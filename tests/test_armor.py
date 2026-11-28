@@ -246,7 +246,8 @@ def test_every_set_has_boots_that_can_be_crafted_and_worn(
     content: Content,
 ) -> None:
     """Boots of every set are in the recipes, craft on a bench and are worn
-    in the feet slot."""
+    in the feet slot.
+    """
     feet = ARMOR_PARTS.index("feet")
     for metal in METALS:
         material = "cloth" if metal == "cloth" else f"{metal}_ingot"

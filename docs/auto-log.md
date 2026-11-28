@@ -702,3 +702,6 @@ Todo: nothing left from this list.
 
 ## Recipe clicks add sets
 - Clicking the same recipe in the recipe book again adds one more set to the crafting grid each time (as far as the inventory has the items and the stacks fit); a different recipe starts over with one set; Shift still fills the most.
+
+## Sorted recipe book
+- The recipe book lists recipes by group (blocks, tools, weapons, armor, food, misc), then kind (tools: pickaxe, axe, shovel, lopper; armor: head, chest, legs, feet), then material tier (wooden, stone, cloth, copper, tin, lead, iron, silver, tungsten, gold, platinum), then name. Recipes you can make now keep their outline. Clicking still picks the right recipe (`RecipeBook.order`).

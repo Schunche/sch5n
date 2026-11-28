@@ -100,6 +100,85 @@ def entries(content: Content) -> list[Entry]:
     ]
 
 
+CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
+"""Groups of the book, in the order they are listed."""
+TOOL_KINDS = ("pickaxe", "axe", "shovel", "lopper")
+ARMOR_ORDER = ("head", "chest", "legs", "feet")
+TIERS = (
+    "wooden",
+    "stone",
+    "cloth",
+    "copper",
+    "tin",
+    "lead",
+    "iron",
+    "silver",
+    "tungsten",
+    "gold",
+    "platinum",
+)
+"""Materials from the weakest to the best; names start with one."""
+LAST = 99
+
+
+def category_of(item: ItemDef) -> str:
+    """Tell which group of the book an item belongs to.
+
+    Returns:
+        str: One of `CATEGORIES`.
+
+    """
+    spec = item.spec
+    if spec.armor:
+        return "armor"
+    if spec.tool_power:
+        return "tools"
+    if spec.damage or spec.ammo or spec.shot_damage:
+        return "weapons"
+    if spec.food:
+        return "food"
+    return "blocks" if spec.places else "misc"
+
+
+def sort_key(entry: Entry) -> tuple[int, int, int, str]:
+    """Order recipes by group, then kind, then material tier, then name.
+
+    Armor goes head, chest, legs, feet; tools pickaxe, axe, shovel, lopper.
+
+    Returns:
+        tuple[int, int, int, str]: The key to sort by.
+
+    """
+    item = entry.result
+    spec = item.spec
+    group = CATEGORIES.index(category_of(item))
+    kind = 0
+    if spec.armor:
+        kind = ARMOR_ORDER.index(spec.armor)
+    elif spec.tool_power:
+        first = next(iter(spec.tool_power))
+        kind = TOOL_KINDS.index(first) if first in TOOL_KINDS else LAST
+    tier = next(
+        (
+            i
+            for i, name in enumerate(TIERS)
+            if item.name.startswith(f"{name}_")
+        ),
+        LAST,
+    )
+    return (group, kind, tier, item.name)
+
+
+def display_order(book: list[Entry]) -> list[int]:
+    """Give the order the recipes are listed in.
+
+    Returns:
+        list[int]: Indexes into `book`, sorted by `sort_key`.
+
+    """
+    return sorted(range(len(book)), key=lambda i: sort_key(book[i]))
+
+
 def have(inventory: Inventory) -> dict[str, int]:
     """Count the items in the inventory's slots.
 
@@ -137,6 +216,8 @@ class RecipeBook:
     def __init__(self, content: Content) -> None:
         """Prepare the recipes."""
         self.entries = entries(content)
+        self.order = display_order(self.entries)
+        """Indexes of `entries` as they are listed."""
         self.open = False
         self.scroll = 0
         """Index of the first row shown."""
@@ -200,9 +281,9 @@ class RecipeBook:
             // self.row_height
         )
         index = self.scroll + row
-        if row < 0 or row >= self.visible_rows or index >= len(self.entries):
+        if row < 0 or row >= self.visible_rows or index >= len(self.order):
             return None
-        return index
+        return self.order[index]
 
     def draw(
         self,
@@ -229,8 +310,9 @@ class RecipeBook:
         )
         totals = have(inventory)
         top = rect.y + 2 * PADDING + TITLE_SIZE
-        shown = self.entries[self.scroll : self.scroll + self.visible_rows]
-        for index, entry in enumerate(shown):
+        shown = self.order[self.scroll : self.scroll + self.visible_rows]
+        for index, position in enumerate(shown):
+            entry = self.entries[position]
             row = Rect(
                 rect.x + PADDING,
                 top + index * self.row_height,

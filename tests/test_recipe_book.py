@@ -68,3 +68,31 @@ def test_scrolling_stays_in_bounds(content: Content) -> None:
     assert book.scroll == book.max_scroll
     book.place(10, 50, 192, 500, ROW)
     assert not book.usable
+
+
+def test_the_book_is_sorted_by_group_kind_and_tier(content: Content) -> None:
+    """Groups come in order; armor runs head to feet, weaker tiers first."""
+    from sch5n.client.recipe_book import (  # ruff: ignore[import-outside-top-level]
+        CATEGORIES,
+        category_of,
+    )
+
+    book = RecipeBook(content)
+    assert sorted(book.order) == list(range(len(book.entries)))
+    groups = [
+        CATEGORIES.index(category_of(book.entries[i].result))
+        for i in book.order
+    ]
+    assert groups == sorted(groups)
+    names = [book.entries[i].result.name for i in book.order]
+    armor = [
+        n for n in names if content.items[n].spec.armor and n.endswith("boots")
+    ]
+    assert armor[0] == "cloth_boots"
+    assert names.index("copper_helmet") < names.index("copper_chestplate")
+    assert names.index("copper_chestplate") < names.index("copper_leggings")
+    assert names.index("copper_leggings") < names.index("copper_boots")
+    assert names.index("wooden_pickaxe") < names.index("stone_pickaxe")
+    assert names.index("stone_pickaxe") < names.index("iron_pickaxe")
+    assert names.index("stone_pickaxe") < names.index("stone_axe")
+    assert names.index("wooden_sword") < names.index("copper_helmet")
