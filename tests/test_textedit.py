@@ -111,12 +111,7 @@ def test_command_completions() -> None:
     items = ["iron_axe", "iron_pickaxe", "stick"]
     assert "time" in completions("/ti", players, items)
     assert "give" in completions("/", players, items)
-    assert completions("/time s", players, items) == [
-        "set",
-        "speed",
-        "sunrise",
-        "sunset",
-    ]
+    assert completions("/time s", players, items) == ["set", "speed"]
     assert completions("/time set ni", players, items) == ["night"]
     assert completions("/give iron_", players, items) == [
         "iron_axe",

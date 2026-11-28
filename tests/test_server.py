@@ -1179,12 +1179,16 @@ def test_the_host_can_set_the_time(server: Server, content: Content) -> None:
     alice = join(server, content, "alice")
     bob = join(server, content, "bob")
     step(server, [alice, bob])
-    bob.say("/time midnight")
+    bob.say("/time set midnight")
     alice.say("/time lunchtime")
     step(server, [alice, bob], 2)
     assert any("Only the host" in m.text for m in bob.chat)
     assert any(m.text.startswith("Use /time") for m in alice.chat)
+    alice.chat.clear()
     alice.say("/time midnight")
+    step(server, [alice, bob], 2)
+    assert any(m.text.startswith("Use /time") for m in alice.chat)
+    alice.say("/time set midnight")
     step(server, [alice, bob], 2)
     assert alice.world is not None
     assert bob.world is not None
@@ -1192,7 +1196,7 @@ def test_the_host_can_set_the_time(server: Server, content: Content) -> None:
     assert daylight(phase(server.game.clock, rate)) == pytest.approx(0.0)
     assert bob.world.clock == server.game.clock
     assert any("set to midnight" in m.text for m in bob.chat)
-    alice.say("/time noon")
+    alice.say("/time set noon")
     step(server, [alice, bob], 2)
     assert daylight(phase(bob.world.clock, rate)) == pytest.approx(1.0)
 
