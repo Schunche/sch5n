@@ -3,9 +3,7 @@
 
 from __future__ import annotations
 
-import secrets
 import time
-import zlib
 from typing import TYPE_CHECKING
 
 import glfw
@@ -21,26 +19,17 @@ from sch5n.client.ui import (
     hit_button,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
-from sch5n.client.world_view import load_start_map
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import Settings
-from sch5n.game.inventory import Inventory
 from sch5n.math.rect import Rect
 from sch5n.net.protocol import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.world.save import (
-    MAX_NAME_LENGTH,
-    World,
-    clean_name,
     delete_world,
     list_worlds,
     load_world,
     set_favorite,
-    unique_name,
-    world_path,
 )
-from sch5n.world.terrain import Terrain
-from sch5n.world.tilemap import TileMap
 lazy from sch5n.client.scenes.menu import draw_menu_background
+lazy from sch5n.client.scenes.newworld import NewWorldScene
 lazy from sch5n.client.scenes.play import PlayScene
 
 if TYPE_CHECKING:
@@ -54,13 +43,9 @@ TITLE_Y = 60
 FIELD_HEIGHT = 36
 FIELD_GAP = 30
 """Space above a field, for its label."""
-CREATE_WIDTH = 120
 ROW_HEIGHT = 36
 ROW_GAP = 8
 MAX_LISTED_WORLDS = 6
-MAX_SEED_LENGTH = 24
-SEED_RANGE = 2**32
-"""Seeds are 32 bit numbers."""
 FOOTER_WIDTH = 160
 DIM = 0.55
 TEXT_SIZE = 14
@@ -99,23 +84,8 @@ def last_played(modified: float, now: float) -> str:
     return "just now"
 
 
-def seed_from_text(text: str) -> int | None:
-    """Turn what was typed in the seed field into a seed.
-
-    Returns:
-        int | None: A number as itself, other text hashed, `None` if blank.
-
-    """
-    text = text.strip()
-    if not text:
-        return None
-    if text.isdigit():
-        return int(text) % SEED_RANGE
-    return zlib.crc32(text.encode()) % SEED_RANGE
-
-
 class WorldsScene(Scene):
-    """Lists saved worlds to play, and creates new ones."""
+    """Lists saved worlds to play; new ones are made on their own screen."""
 
     def __init__(self, app: App, back: Scene) -> None:
         """Create the screen. `back` is shown again when leaving."""
@@ -130,23 +100,8 @@ class WorldsScene(Scene):
             settings.player_name,
             MAX_PLAYER_NAME_LENGTH,
         )
-        self.world_name = TextField(
-            "name", "New world", Rect(0, 0, 0, 0), "", MAX_NAME_LENGTH
-        )
-        self.seed_field = TextField(
-            "seed", "Seed (random)", Rect(0, 0, 0, 0), "", MAX_SEED_LENGTH
-        )
-        """Anything typed here makes the same land every time."""
-        self._world_name_typed = False
-        """Once the world name is typed, it no longer follows the player."""
-        self._suggest_world_name()
-        self.focused = (
-            self.player_name
-            if settings.player_name == Settings().player_name
-            else self.world_name
-        )
-        """The field typing goes to. The player name comes first while it
-        is still the default."""
+        self.focused = self.player_name
+        """The field typing goes to."""
         self.panel = Rect(0, 0, 0, 0)
         self.list_top = 0.0
         self.world_buttons: list[Button] = []
@@ -155,29 +110,12 @@ class WorldsScene(Scene):
         self.confirming: int | None = None
         """The world whose deletion awaits a second click."""
         self.buttons: list[Button] = []
-        self.generated = True
-        """Whether a new world is generated (biomes, trees, ores) instead of
-        loaded from the start map."""
         self.message = ""
         self.ticks = 0
         self.update_layout()
 
-    def _suggest_world_name(self) -> None:
-        if not self._world_name_typed:
-            player = " ".join(self.player_name.text.split()) or "Player"
-            self.world_name.text = unique_name(
-                self.app.worlds_dir, f"{player}'s world"
-            )[:MAX_NAME_LENGTH]
-
     def _type(self, text: str) -> None:
         self.focused.type(text)
-        self._edited()
-
-    def _edited(self) -> None:
-        if self.focused is self.world_name:
-            self._world_name_typed = True
-        else:
-            self._suggest_world_name()
 
     def _take_player_name(self) -> bool:
         """Save the typed player name to the settings.
@@ -199,7 +137,7 @@ class WorldsScene(Scene):
         """Place everything for the window size."""
         w, h = self.app.screen
         list_height = MAX_LISTED_WORLDS * (ROW_HEIGHT + ROW_GAP)
-        height = 2 * PADDING + 4 * FIELD_GAP + 3 * FIELD_HEIGHT + list_height
+        height = 2 * PADDING + 2 * FIELD_GAP + FIELD_HEIGHT + list_height
         height += 2 * TEXT_SIZE
         self.panel = Rect(
             (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
@@ -208,17 +146,16 @@ class WorldsScene(Scene):
         inner = PANEL_WIDTH - 2 * PADDING
         y = self.panel.y + PADDING + FIELD_GAP
         self.player_name.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + FIELD_GAP
-        self.world_name.rect = Rect(
-            left, y, inner - CREATE_WIDTH - PADDING / 2, FIELD_HEIGHT
+        new = Button(
+            "new",
+            "New world",
+            Rect(
+                left + inner / 2 + PADDING / 2,
+                y,
+                inner / 2 - PADDING / 2,
+                FIELD_HEIGHT,
+            ),
         )
-        create = Button(
-            "create",
-            "Create",
-            Rect(left + inner - CREATE_WIDTH, y, CREATE_WIDTH, FIELD_HEIGHT),
-        )
-        y += FIELD_HEIGHT + FIELD_GAP
-        self.seed_field.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
         self.list_top = y + FIELD_HEIGHT + FIELD_GAP
         now = time.time()
         row_width = inner - FAVORITE_WIDTH - DELETE_WIDTH - 2 * SMALL_GAP
@@ -265,17 +202,7 @@ class WorldsScene(Scene):
                 (FOOTER_WIDTH, button_height),
             ),
         )
-        terrain = Button(
-            "terrain",
-            f"Terrain: {"Generated" if self.generated else "Start map"}",
-            Rect(
-                left + inner / 2 + PADDING / 2,
-                self.player_name.rect.y,
-                inner / 2 - PADDING / 2,
-                FIELD_HEIGHT,
-            ),
-        )
-        self.buttons = [create, terrain, back]
+        self.buttons = [new, back]
 
     def play(self, world: WorldInfo) -> None:
         """Load a saved world and play it."""
@@ -287,6 +214,11 @@ class WorldsScene(Scene):
             self.message = f"Cannot open {world.name}: {error}"
             return
         self.app.switch(PlayScene.singleplayer(self.app, loaded, world.path))
+
+    def new_world(self) -> None:
+        """Open the screen that sets up a new world."""
+        if self._take_player_name():
+            self.app.switch(NewWorldScene(self.app, self, self.back))
 
     def toggle_favorite(self, world: WorldInfo) -> None:
         """Pin a world to the top of the list, or unpin it."""
@@ -319,41 +251,7 @@ class WorldsScene(Scene):
         self.confirming = None
         if not keep_message:
             self.message = ""
-        self._suggest_world_name()
         self.layout()
-
-    def create(self) -> None:
-        """Start a new world from the start map, named as typed."""
-        if not self._take_player_name():
-            return
-        directory = self.app.worlds_dir
-        name = clean_name(self.world_name.text)
-        if world_path(directory, name).exists():
-            self.message = f"A world called {name!r} already exists"
-            return
-        if self.generated:
-            tilemap = TileMap(self.app.content.blocks)
-            tilemap.terrain = Terrain(
-                self.app.content.blocks,
-                seed_from_text(self.seed_field.text)
-                or secrets.randbelow(2**32),
-            )
-            # Generated worlds start from nothing; only the start map
-            # keeps the starting items.
-            inventories = {
-                self.app.settings.player_name: Inventory(
-                    self.app.content.game.inventory.size
-                )
-            }
-        else:
-            tilemap = load_start_map(self.app)
-            inventories = {}
-        world = World(name, tilemap, inventories)
-        self.app.switch(
-            PlayScene.singleplayer(
-                self.app, world, world_path(directory, name)
-            )
-        )
 
     def _on_key(self, event: KeyEvent) -> None:
         if event.action not in {glfw.PRESS, glfw.REPEAT}:
@@ -361,28 +259,17 @@ class WorldsScene(Scene):
         match event.key:
             case glfw.KEY_ESCAPE:
                 self.app.switch(self.back)
-            case glfw.KEY_TAB:
-                fields = (self.player_name, self.world_name, self.seed_field)
-                self.focused = fields[
-                    (fields.index(self.focused) + 1) % len(fields)
-                ]
             case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
-                self.create()
+                self.new_world()
             case _:
-                before = self.focused.text
-                if (
-                    self.focused.handle_window_key(
-                        event.key, event.mods, self.app.window
-                    )
-                    and before != self.focused.text
-                ):
-                    self._edited()
+                self.focused.handle_window_key(
+                    event.key, event.mods, self.app.window
+                )
 
     def _on_click(self, pos: tuple[float, float]) -> None:
-        for field in (self.player_name, self.world_name, self.seed_field):
-            if field.contains(pos):
-                self.focused = field
-                return
+        if self.player_name.contains(pos):
+            self.focused = self.player_name
+            return
         button_id = hit_button(
             self.buttons + self.world_buttons + self.side_buttons, pos
         )
@@ -392,11 +279,8 @@ class WorldsScene(Scene):
             self.confirming = None
             self.layout()
         match button_id:
-            case "create":
-                self.create()
-            case "terrain":
-                self.generated = not self.generated
-                self.layout()
+            case "new":
+                self.new_world()
             case "back":
                 self.app.switch(self.back)
             case str() if button_id.startswith("world:"):
@@ -480,14 +364,9 @@ class WorldsScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
-        for field in (self.player_name, self.world_name, self.seed_field):
-            field.draw(
-                app.batch,
-                app.text,
-                style,
-                focused=field is self.focused,
-                caret=caret,
-            )
+        self.player_name.draw(
+            app.batch, app.text, style, focused=True, caret=caret
+        )
         self._text(
             "Your worlds",
             (self.panel.x + PADDING, self.list_top - 4),
@@ -495,7 +374,7 @@ class WorldsScene(Scene):
         )
         if not self.world_buttons:
             self._text(
-                "No saved worlds yet. Create one above.",
+                "No saved worlds yet. Press New world.",
                 (self.panel.x + PADDING, self.list_top + ROW_HEIGHT / 2),
                 TextStyle(TEXT_SIZE + 2, dim_color, Anchor.MIDDLE_LEFT),
             )

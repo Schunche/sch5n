@@ -1,0 +1,264 @@
+# Copyright (c) 2026 Schunche
+"""The screen where a new single player world is set up."""
+
+from __future__ import annotations
+
+import secrets
+import zlib
+from typing import TYPE_CHECKING
+
+import glfw
+
+from sch5n.client.render.batch import rgba
+from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.scenes.base import Scene
+from sch5n.client.ui import (
+    Button,
+    TextField,
+    aligned_rect,
+    draw_panel,
+    hit_button,
+)
+from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
+from sch5n.client.world_view import load_start_map
+from sch5n.game.inventory import Inventory
+from sch5n.math.rect import Rect
+from sch5n.world.save import (
+    MAX_NAME_LENGTH,
+    World,
+    clean_name,
+    unique_name,
+    world_path,
+)
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
+lazy from sch5n.client.scenes.menu import draw_menu_background
+lazy from sch5n.client.scenes.play import PlayScene
+
+if TYPE_CHECKING:
+    from sch5n.client.app import App
+    from sch5n.client.window import Event
+
+PANEL_WIDTH = 520
+PADDING = 24
+TITLE_Y = 60
+FIELD_HEIGHT = 36
+FIELD_GAP = 30
+"""Space above a field, for its label."""
+BUTTON_WIDTH = 160
+DIM = 0.55
+TEXT_SIZE = 14
+CARET_BLINK_TICKS = 30
+MAX_SEED_LENGTH = 24
+SEED_RANGE = 2**32
+"""Seeds are 32 bit numbers."""
+
+
+def seed_from_text(text: str) -> int | None:
+    """Turn what was typed in the seed field into a seed.
+
+    Returns:
+        int | None: A number as itself, other text hashed, `None` if blank.
+
+    """
+    text = text.strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text) % SEED_RANGE
+    return zlib.crc32(text.encode()) % SEED_RANGE
+
+
+class NewWorldScene(Scene):
+    """Name, seed and terrain of a world about to be created."""
+
+    def __init__(self, app: App, back: Scene, backdrop: Scene) -> None:
+        """Create the screen.
+
+        `back` is shown again when leaving; `backdrop` is the main menu
+        whose world is drawn behind.
+        """
+        super().__init__(app)
+        self.back = back
+        self.backdrop = backdrop
+        self.world_name = TextField(
+            "name", "World name", Rect(0, 0, 0, 0), "", MAX_NAME_LENGTH
+        )
+        self.world_name.text = unique_name(
+            app.worlds_dir, f"{self._player()}'s world"
+        )[:MAX_NAME_LENGTH]
+        self.seed_field = TextField(
+            "seed", "Seed (random)", Rect(0, 0, 0, 0), "", MAX_SEED_LENGTH
+        )
+        """Anything typed here makes the same land every time."""
+        self.focused = self.world_name
+        self.generated = True
+        """Whether the world is generated (biomes, trees, ores) instead of
+        loaded from the start map."""
+        self.panel = Rect(0, 0, 0, 0)
+        self.buttons: list[Button] = []
+        self.message = ""
+        self.ticks = 0
+        self.update_layout()
+
+    def _player(self) -> str:
+        return " ".join(self.app.settings.player_name.split()) or "Player"
+
+    def layout(self) -> None:
+        """Place everything for the window size."""
+        w, h = self.app.screen
+        button_height = self.app.ui.button.height
+        height = 2 * PADDING + 2 * (FIELD_GAP + FIELD_HEIGHT)
+        height += FIELD_GAP + button_height
+        self.panel = Rect(
+            (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
+        )
+        left = self.panel.x + PADDING
+        inner = PANEL_WIDTH - 2 * PADDING
+        y = self.panel.y + PADDING + FIELD_GAP
+        self.world_name.rect = Rect(left, y, inner, FIELD_HEIGHT)
+        y += FIELD_HEIGHT + FIELD_GAP
+        self.seed_field.rect = Rect(left, y, inner, FIELD_HEIGHT)
+        y += FIELD_HEIGHT + FIELD_GAP
+        terrain = Button(
+            "terrain",
+            f"Terrain: {"Generated" if self.generated else "Start map"}",
+            Rect(left, y, inner, button_height),
+        )
+        footer_y = min(self.panel.bottom + PADDING, h - button_height - 8)
+        create = Button(
+            "create",
+            "Create",
+            aligned_rect(
+                (w / 2 - BUTTON_WIDTH - PADDING / 2, footer_y),
+                (BUTTON_WIDTH, button_height),
+            ),
+        )
+        back = Button(
+            "back",
+            "Back",
+            aligned_rect(
+                (w / 2 + PADDING / 2, footer_y), (BUTTON_WIDTH, button_height)
+            ),
+        )
+        self.buttons = [terrain, create, back]
+
+    def create(self) -> None:
+        """Start the world, named as typed."""
+        directory = self.app.worlds_dir
+        name = clean_name(self.world_name.text)
+        if world_path(directory, name).exists():
+            self.message = f"A world called {name!r} already exists"
+            return
+        if self.generated:
+            tilemap = TileMap(self.app.content.blocks)
+            tilemap.terrain = Terrain(
+                self.app.content.blocks,
+                seed_from_text(self.seed_field.text)
+                or secrets.randbelow(SEED_RANGE),
+            )
+            # Generated worlds start from nothing; only the start map
+            # keeps the starting items.
+            inventories = {
+                self.app.settings.player_name: Inventory(
+                    self.app.content.game.inventory.size
+                )
+            }
+        else:
+            tilemap = load_start_map(self.app)
+            inventories = {}
+        world = World(name, tilemap, inventories)
+        self.app.switch(
+            PlayScene.singleplayer(
+                self.app, world, world_path(directory, name)
+            )
+        )
+
+    def _on_key(self, event: KeyEvent) -> None:
+        if event.action not in {glfw.PRESS, glfw.REPEAT}:
+            return
+        match event.key:
+            case glfw.KEY_ESCAPE:
+                self.app.switch(self.back)
+            case glfw.KEY_TAB:
+                self.focused = (
+                    self.seed_field
+                    if self.focused is self.world_name
+                    else self.world_name
+                )
+            case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
+                self.create()
+            case _:
+                self.focused.handle_window_key(
+                    event.key, event.mods, self.app.window
+                )
+
+    def _on_click(self, pos: tuple[float, float]) -> None:
+        for field in (self.world_name, self.seed_field):
+            if field.contains(pos):
+                self.focused = field
+                return
+        match hit_button(self.buttons, pos):
+            case "create":
+                self.create()
+            case "terrain":
+                self.generated = not self.generated
+                self.layout()
+            case "back":
+                self.app.switch(self.back)
+            case _:
+                pass
+
+    def on_event(self, event: Event) -> None:
+        """Handle typing and clicks."""
+        match event:
+            case CharEvent(char=char):
+                self.focused.type(char)
+            case KeyEvent():
+                self._on_key(event)
+            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT) if (
+                event.pressed
+            ):
+                self._on_click(event.pos)
+            case _:
+                pass
+
+    def tick(self) -> None:
+        """Keep the menu world going."""
+        self.ticks += 1
+        self.backdrop.tick_backdrop()
+
+    def render(self) -> None:
+        """Draw the screen."""
+        app = self.app
+        style = app.ui
+        mouse = app.window.mouse_pos
+        draw_menu_background(app, self.backdrop, DIM)
+        app.text.draw(
+            app.batch,
+            "New world",
+            (app.screen[0] / 2, TITLE_Y),
+            TextStyle(32, rgba(style.color("text")), Anchor.CENTER),
+        )
+        draw_panel(app.batch, self.panel, style)
+        caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
+        for field in (self.world_name, self.seed_field):
+            field.draw(
+                app.batch,
+                app.text,
+                style,
+                focused=field is self.focused,
+                caret=caret,
+            )
+        if self.message:
+            app.text.draw(
+                app.batch,
+                self.message,
+                (self.panel.x + PADDING, self.panel.bottom - PADDING / 2),
+                TextStyle(
+                    TEXT_SIZE, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
+                ),
+            )
+        for button in self.buttons:
+            button.draw(app.batch, app.text, style, mouse)
+        app.draw_cursor()
