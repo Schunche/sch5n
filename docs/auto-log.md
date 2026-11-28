@@ -684,3 +684,6 @@ Todo: nothing left from this list.
 
 ## Per-wood planks and leaf particles
 - Every tree type (oak, birch, pine) now has its own planks and its own falling-leaf particle; a test (`tests/test_particle_art.py`) fails if a new tree type lacks either. Placeholder particle frames, with the transparent key colour kept, from `dev/make_birch_leaf_particles.py`: `assets/textures/particle/birch_leaf/`, `assets/textures/particle/pine_leaf/` (darker, bluer green). Pine and birch planks are listed above. Settings per particle are in `data/game.json` (`particles`), clips in `data/animations.json`.
+
+## Pine needles
+- Pine drops thin needle sprigs instead of broad leaves: placeholder frames from `dev/make_pine_needles.py` in `assets/textures/particle/pine_leaf/` (transparent key colour kept), and they fall straighter and faster with little sway (`data/game.json`, `pine_leaf`). Replace freely.
