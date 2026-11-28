@@ -56,6 +56,7 @@ from sch5n.net.protocol import (
     InventoryMessage,
     InventoryState,
     ItemState,
+    LeaveBed,
     MobState,
     PlayerState,
     ProjectileState,
@@ -241,6 +242,7 @@ def player_state(player_id: int, player: Player) -> PlayerState:
         jump_hold=player.jump_hold,
         jump_speed=player.jump_speed,
         wall_slide=player.wall_slide,
+        sleeping=player.sleeping,
         use_cooldown=player.use_cooldown,
         health=player.vitals.health,
         hunger=player.vitals.hunger,
@@ -994,6 +996,8 @@ class Server:
                 joined
             ):
                 self._chest_message(client, message)
+            case LeaveBed() if joined and client.player_id is not None:
+                self.game.wake(self.game.players[client.player_id])
             case Goodbye():
                 client.ended = True
                 client.connection.reason = message.reason or "Left"

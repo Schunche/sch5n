@@ -164,6 +164,8 @@ SLIMES_FOR_BOSS = 12
 """Slimes that must be killed before the boss may come."""
 SLEEP_SAFE_TILES = 16
 """A bed will not let you sleep with a creature this close."""
+SLEEP_SPEED = 90
+"""Ticks of the day's clock that pass each tick while everybody sleeps."""
 MORNING = 0.3
 """Moment of the day (see `daylight.phase`) a night's sleep ends at."""
 RESPAWN_SAFE_TICKS = 180
@@ -178,7 +180,7 @@ LIT_SAFE = 8
 """Creatures do not appear this many tiles from a light."""
 
 
-class Game:
+class Game:  # ruff: ignore[too-many-public-methods]
     """Owns the simulation state of one play session.
 
     Any number of players may join and leave. A session starts with one
@@ -459,7 +461,10 @@ class Game:
         )
 
     def sleep_in(self, player: Player, tile: tuple[int, int]) -> bool:
-        """Make the bed at a tile the player's spawn point.
+        """Set the spawn point to a bed and, at night, lie down in it.
+
+        Time only passes faster once every player is in bed (see
+        `_tick_sleep`); leaving or getting hurt gets you up.
 
         Returns:
             bool: Whether there was a bed in reach.
@@ -469,14 +474,21 @@ class Game:
         if block is None or not block.spec.bed or not player.can_reach(tile):
             return False
         player.inventory.home = tile
-        self._sleep_through_night(player)
+        if player.sleeping or not self._can_sleep(player):
+            return True
+        self._lie_down(player, tile, block)
         return True
 
-    def _sleep_through_night(self, player: Player) -> None:
-        """Skip to morning if it is night and no creature is near."""
+    def _can_sleep(self, player: Player) -> bool:
+        """Whether it is night and no creature is near enough to stop it.
+
+        Returns:
+            bool: True when the player may lie down.
+
+        """
         rate = self.config.tick_rate
         if daylight(phase(self.clock, rate)) >= NIGHT_LIGHT:
-            return
+            return False
         reach = SLEEP_SAFE_TILES * self.config.tile_size
         if any(
             math.dist(mob.body.center, player.body.center) < reach
@@ -485,11 +497,70 @@ class Game:
             self.announcements.append(
                 f"{player.name or "A player"} cannot sleep with creatures near"
             )
-            return
-        self.set_time(MORNING)
-        self.announcements.append(
-            f"{player.name or "A player"} slept until morning"
+            return False
+        return True
+
+    def _lie_down(
+        self, player: Player, tile: tuple[int, int], block: BlockDef
+    ) -> None:
+        """Lay the player across the bed, head to the bed's head."""
+        size = self.config.tile_size
+        side = block.spec.bed_side
+        centre = (
+            (tile[0] + min(side, 0) + 1) * size
+            if side
+            else (tile[0] + 0.5) * size
         )
+        is_left = side > 0
+        head_here = self.tilemap.get_variant(*tile) == 1
+        player.facing_left = is_left == head_here if side else False
+        body = player.body
+        body.x = centre - body.w / 2
+        body.y = (tile[1] + 1) * size - body.h
+        body.vx = body.vy = 0.0
+        player.sleeping = True
+        self.announcements.append(
+            f"{player.name or "A player"} is in bed "
+            f"({self._sleeping_count()}/{len(self.players)} sleeping)"
+        )
+
+    def _sleeping_count(self) -> int:
+        return sum(player.sleeping for player in self.players.values())
+
+    def wake(self, player: Player) -> None:
+        """Get a player out of bed."""
+        if not player.sleeping:
+            return
+        player.sleeping = False
+        count = self._sleeping_count()
+        if count:
+            self.announcements.append(
+                f"{player.name or "A player"} left the bed "
+                f"({count}/{len(self.players)} sleeping)"
+            )
+
+    def _tick_sleep(self) -> None:
+        """Let the night run fast while every player is in bed."""
+        sleepers = [p for p in self.players.values() if p.sleeping]
+        for player in sleepers:
+            home = player.inventory.home
+            block = self.content.blocks.get(
+                self.tilemap.get(*home) if home else AIR
+            )
+            if block is None or not block.spec.bed:
+                self.wake(player)
+        if not sleepers or any(not p.sleeping for p in self.players.values()):
+            return
+        rate = self.config.tick_rate
+        left = (MORNING - phase(self.clock, rate)) % 1.0 * DAY_SECONDS * rate
+        if left <= SLEEP_SPEED:
+            self.set_time(MORNING)
+            names = ", ".join(p.name or "A player" for p in sleepers)
+            for player in sleepers:
+                player.sleeping = False
+            self.announcements.append(f"{names} slept until morning")
+        else:
+            self.time_offset += SLEEP_SPEED
 
     def go_home(self, player: Player) -> None:
         """Take a player to their bed, or to spawn without one."""
@@ -502,6 +573,7 @@ class Game:
             self.setup.spawn
         )
         body.vx = body.vy = 0.0
+        player.sleeping = False
         player.jump_hold = 0
         player.jumps = player.max_jumps
         player.air_time = 0
@@ -892,6 +964,10 @@ class Game:
         client can predict its player exactly. See `tick_world`.
         """
         player = self.players[player_id]
+        if player.sleeping:
+            if inp.jump or inp.move_x:
+                self.wake(player)
+            return
         if inp.jump:
             player.jump()
         self._use_held_item(player, inp)
@@ -939,6 +1015,7 @@ class Game:
         if self.setup.mode is GameMode.ADMIN:
             return
         player.vitals.health -= player.inventory.soften(damage)
+        self.wake(player)
         if player.vitals.health <= 0:
             player.vitals.restore()
             player.deaths += 1
@@ -1211,6 +1288,7 @@ class Game:
             self._fit_crafting_grid(player)
         self._tick_swings()
         self._tick_vitals()
+        self._tick_sleep()
         self._announce_days()
         self._tick_mobs()
         self._tick_projectiles()

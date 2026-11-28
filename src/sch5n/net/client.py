@@ -55,6 +55,7 @@ from sch5n.net.protocol import (
     InventoryAction,
     InventoryMessage,
     InventoryState,
+    LeaveBed,
     ProtocolError,
     Reject,
     Snapshot,
@@ -270,6 +271,7 @@ class ClientWorld:
         player.jump_hold = state.jump_hold
         player.jump_speed = state.jump_speed
         player.wall_slide = state.wall_slide
+        player.sleeping = state.sleeping
         player.use_cooldown = state.use_cooldown
         player.vitals.health = state.health
         player.vitals.hunger = state.hunger
@@ -397,6 +399,8 @@ class ClientWorld:
 
     def _step_local(self, player: Player, inp: TickInput) -> None:
         """Move the own player like the server's `Game.step_player`."""
+        if player.sleeping:
+            return
         if inp.jump:
             player.jump()
         swing_tool(player, inp, self.config.tile_size)
@@ -583,6 +587,12 @@ class ClientSession:
             )
         )
         self.connection.flush()
+
+    def leave_bed(self) -> None:
+        """Get up from the bed."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(LeaveBed())
+            self.connection.flush()
 
     def inventory(
         self,

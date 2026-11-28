@@ -434,8 +434,8 @@ def test_the_boss_calls_slimes_once_at_half_health(content: Content) -> None:
     assert any("calls for help" in text for text in game.announcements)
 
 
-def test_sleeping_in_a_bed_skips_the_night(content: Content) -> None:
-    """At night a bed brings the morning, unless a creature is close."""
+def test_sleeping_in_a_bed_is_not_instant(content: Content) -> None:
+    """At night a bed lets you lie down; the morning comes over time."""
     from sch5n.game.session import MORNING  # ruff: ignore[import-outside-top-level]
 
     game = make_game(content)
@@ -445,15 +445,52 @@ def test_sleeping_in_a_bed_skips_the_night(content: Content) -> None:
     game.ticks = MIDNIGHT
     slime = add_slime(game, player.body.x + 3 * TILE)
     assert game.sleep_in(player, bed)
-    assert game.clock == MIDNIGHT  # a creature is near
+    assert not player.sleeping  # a creature is near
     assert any("cannot sleep" in text for text in game.announcements)
     del game.mobs[next(iter(game.mobs))]
     assert slime
     assert game.sleep_in(player, bed)
-    assert phase(game.clock, game.config.tick_rate) == pytest.approx(MORNING)
+    assert player.sleeping
+    assert game.clock == MIDNIGHT  # nothing skipped yet
+    for _ in range(3):
+        game.tick(TickInput())
+    assert game.clock > MIDNIGHT + 100
+    assert phase(game.clock, game.config.tick_rate) != pytest.approx(MORNING)
+    for _ in range(3000):
+        game.tick(TickInput())
+        if not player.sleeping:
+            break
+    assert not player.sleeping
+    assert phase(game.clock, game.config.tick_rate) == pytest.approx(
+        MORNING, abs=0.01
+    )
     game.announcements.clear()
     assert game.sleep_in(player, bed)  # by day nothing happens
-    assert not game.announcements
+    assert not player.sleeping
+
+
+def test_everyone_must_be_in_bed_and_a_hit_wakes_you(content: Content) -> None:
+    """The night only runs fast with all players asleep; damage gets you up."""
+    game = make_game(content)
+    first = game.player
+    second = game.players[game.add_player("bob")]
+    bed = (int(first.body.x // TILE) + 1, 9)
+    game.tilemap.set(*bed, content.blocks.id_of("bed"))
+    game.ticks = MIDNIGHT
+    assert game.sleep_in(first, bed)
+    start = game.clock
+    game.tick(TickInput())
+    assert game.clock == start + 1  # bob is up
+    assert any("1/2 sleeping" in text for text in game.announcements)
+    second.body.x, second.body.y = first.body.x, first.body.y
+    assert game.sleep_in(second, bed)
+    game.tick(TickInput())
+    assert game.clock > start + 50
+    game.hurt_player(first, 1, "was hit")
+    assert not first.sleeping
+    start = game.clock
+    game.tick(TickInput())
+    assert game.clock == start + 1
 
 
 def test_a_new_day_is_announced_at_sunrise(content: Content) -> None:

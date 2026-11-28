@@ -90,6 +90,17 @@ if TYPE_CHECKING:
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
 NOTICE_SIZE = 16
+SLEEP_FADE_IN = 2.5
+"""Seconds in bed until the screen is dark."""
+SLEEP_FADE_OUT = 0.8
+"""Seconds the screen takes to light up after getting up."""
+SLEEP_DARK = 0.88
+"""Opacity of the dark screen at its darkest."""
+SLEEP_TEXT_SHARE = 0.25
+LEAVE_BED_W = 140
+LEAVE_BED_H = 36
+LEAVE_BED_SHARE = 0.68
+"""Where the button sits, as a share of the screen height."""
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
@@ -125,7 +136,7 @@ CARET_TICKS = 30
 """Ticks the chat caret is on or off."""
 
 
-class PlayScene(Scene):
+class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     """Plays a game served by a server, local or remote."""
 
     has_backdrop = True
@@ -172,6 +183,11 @@ class PlayScene(Scene):
         self._deaths_seen = 0
         self.death_ticks = 0
         self.minimap_open = False
+        self.sleep_fade = 0.0
+        """0 awake, 1 fully dark: grows while the own player lies in bed."""
+        self._sleep_chat = False
+        """Whether the chat was opened by going to bed."""
+        self._in_bed = False
         self.minimap: MiniMap | None = None
         self.hurt_ticks = 0
         """Ticks left of the red flash after taking damage."""
@@ -869,6 +885,27 @@ class PlayScene(Scene):
         if text:
             self.session.say(text)
 
+    def _on_sleep_event(self, event: Event) -> bool:
+        """Leave the bed on the button or Escape with the chat closed.
+
+        Returns:
+            bool: Whether the event was used.
+
+        """
+        match event:
+            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT, pos=pos) if (
+                event.pressed and self._leave_bed_button().contains(pos)
+            ):
+                pass
+            case KeyEvent(key=glfw.KEY_ESCAPE) if (
+                event.pressed and not self.chat.open
+            ):
+                pass
+            case _:
+                return False
+        self.session.leave_bed()
+        return True
+
     def _scroll_books(self, dy: float) -> bool:
         """Scroll the recipe list under the mouse.
 
@@ -883,8 +920,10 @@ class PlayScene(Scene):
                 return True
         return False
 
-    def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
+    def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure, too-many-branches]
         """Handle input."""
+        if self.sleeping and self._on_sleep_event(event):
+            return
         if self.chat.open:
             self._on_chat_event(event)
             return
@@ -958,6 +997,7 @@ class PlayScene(Scene):
             self.server.step()
         self.session.poll()
         self._take_chat()
+        self._watch_sleep()
         if (
             self.world.chest is not None
             and self.chest_layout.slot_count != len(self.world.chest)
@@ -1125,6 +1165,73 @@ class PlayScene(Scene):
             audio.play("chat", settings, gain=0.6)
         self._chat_sounded = self.session.chat_count
 
+    def _leave_bed_button(self) -> Button:
+        w, h = self.app.screen
+        return Button(
+            "leave_bed",
+            "Leave bed",
+            Rect(
+                w / 2 - LEAVE_BED_W / 2,
+                h * LEAVE_BED_SHARE,
+                LEAVE_BED_W,
+                LEAVE_BED_H,
+            ),
+        )
+
+    @property
+    def sleeping(self) -> bool:
+        """Whether the own player lies in a bed."""
+        player = self.world.players.get(self.world.local_id)
+        return player is not None and player.sleeping
+
+    def _watch_sleep(self) -> None:
+        """Fade to dark in bed and open the chat; undo it on getting up."""
+        rate = self.app.tick_rate
+        if self.sleeping:
+            if not self._in_bed:
+                self._in_bed = True
+                if not self.chat.open:
+                    self.chat.start()
+                    self._sleep_chat = True
+            self.sleep_fade = min(
+                1.0, self.sleep_fade + 1 / (SLEEP_FADE_IN * rate)
+            )
+            return
+        self.sleep_fade = max(
+            0.0, self.sleep_fade - 1 / (SLEEP_FADE_OUT * rate)
+        )
+        if self._sleep_chat:
+            self._sleep_chat = False
+            if self.chat.open and not self.chat.text:
+                self.chat.close()
+
+    def _draw_sleep(self) -> None:
+        """Darken the screen and say how many players are in bed."""
+        if not self.sleep_fade:
+            return
+        app = self.app
+        w, h = app.screen
+        app.batch.shape(
+            (0, 0, w, h), rgba((4, 6, 20), SLEEP_DARK * self.sleep_fade)
+        )
+        if not self.sleeping:
+            return
+        players = self.world.players.values()
+        asleep = sum(player.sleeping for player in players)
+        app.text.draw(
+            app.batch,
+            f"Sleeping... {asleep}/{len(self.world.players)}",
+            (w / 2, h * SLEEP_TEXT_SHARE),
+            TextStyle(
+                size=NOTICE_SIZE,
+                color=rgba(app.ui.color("text"), self.sleep_fade),
+                anchor=Anchor.CENTER,
+            ),
+        )
+        self._leave_bed_button().draw(
+            app.batch, app.text, app.ui, app.window.mouse_pos
+        )
+
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""
         session = self.session
@@ -1195,11 +1302,13 @@ class PlayScene(Scene):
             self._draw_station()
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)
+        self._draw_sleep()
         if self.notice_ticks:
             self._draw_notice()
         self._draw_vitals()
         self._draw_boss()
-        self._draw_hints()
+        if not self.sleep_fade:
+            self._draw_hints()
         if self.minimap_open:
             self._draw_minimap()
         self._draw_hurt()

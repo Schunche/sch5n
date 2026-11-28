@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 19
+PROTOCOL_VERSION = 20
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -172,6 +172,12 @@ class ChestClose(_Message):
     type: Literal["chest_close"] = "chest_close"
 
 
+class LeaveBed(_Message):
+    """The player gets out of bed."""
+
+    type: Literal["leave_bed"] = "leave_bed"
+
+
 class Goodbye(_Message):
     """The sender is leaving. Either side may send it."""
 
@@ -238,6 +244,7 @@ class PlayerState(_Message):
     jump_hold: int = 0
     jump_speed: float = 0.0
     wall_slide: bool = False
+    sleeping: bool = False
     use_cooldown: int = 0
     health: int = 20
     hunger: int = 20
@@ -355,6 +362,7 @@ type ClientMessage = Annotated[
     | ChestClick
     | ChestFill
     | ChestClose
+    | LeaveBed
     | Goodbye,
     Field(discriminator="type"),
 ]

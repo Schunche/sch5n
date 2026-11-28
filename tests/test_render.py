@@ -2161,3 +2161,44 @@ def test_every_sword_style_has_a_drawn_swing(app: App) -> None:
         player.swing = Swing(sword, 20, 8, style)
         draw(app, play)
     play.leave()
+
+
+SLEEP_TICKS = 170
+DARK_ENOUGH = 0.9
+
+
+def test_going_to_bed_fades_the_screen_and_opens_chat(app: App) -> None:
+    """Lying in a bed darkens the screen, opens chat; leaving undoes it."""
+    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
+
+    play = PlayScene.singleplayer(app)
+    try:
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        awake = draw(app, play).astype(float).mean()
+        server = play.server
+        assert server is not None
+        game = server.game
+        player = next(iter(game.players.values()))
+        size = app.content.game.tile_size
+        tile = (
+            int(player.body.center[0] // size) + 1,
+            int(player.body.y // size),
+        )
+        game.tilemap.set(*tile, app.content.blocks.id_of("bed"))
+        game.ticks = int(((0.0 - START) % 1) * DAY_SECONDS * app.tick_rate)
+        assert game.sleep_in(player, tile)
+        for _ in range(SLEEP_TICKS):
+            play.tick()
+        assert play.chat.open
+        assert play.sleep_fade > DARK_ENOUGH
+        asleep = draw(app, play).astype(float).mean()
+        assert asleep < awake
+        play.session.leave_bed()
+        for _ in range(SLEEP_TICKS):
+            play.tick()
+        assert not play.sleeping
+        assert not play.sleep_fade
+        assert not play.chat.open
+    finally:
+        play.leave()

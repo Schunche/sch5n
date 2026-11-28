@@ -78,6 +78,8 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import Chunk, TileMap
 
 
+LYING_HEIGHT = 22
+"""Pixels from the bed's floor tile bottom up to the middle of a sleeper."""
 CLIMB_MOVING = 0.5
 """Upward speed (pixels per tick) from which the climb animation plays; slower
 and the player hangs still on the ladder."""
@@ -505,6 +507,9 @@ class PlayerRenderer:
         """
         frame = animator.frame
         body = player.body
+        if player.sleeping:
+            self._draw_lying(batch, player, frame)
+            return
         corner = (
             round(body.x + (body.w - frame.width) / 2),
             round(body.y + body.h - frame.height),
@@ -517,6 +522,26 @@ class PlayerRenderer:
             (*corner, frame.width, frame.height),
             frame,
             transform=Transform(flip_x=player.facing_left),
+        )
+
+    def _draw_lying(
+        self, batch: SpriteBatch, player: Player, frame: Region
+    ) -> None:
+        """Queue a sleeper on its back across the bed.
+
+        The head lies at the head of the bed.
+        """
+        body = player.body
+        cx = body.center[0]
+        cy = body.y + body.h - LYING_HEIGHT
+        batch.sprite(
+            self.assets.atlas,
+            (cx - frame.width / 2, cy - frame.height / 2, *frame.size),
+            frame,
+            transform=Transform(
+                flip_x=not player.facing_left,
+                rotation=-math.pi / 2 if player.facing_left else math.pi / 2,
+            ),
         )
 
     def _swing_keys(

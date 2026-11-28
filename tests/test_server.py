@@ -1434,3 +1434,22 @@ def test_the_host_can_clear_the_inventory(
     alice.say("/clear")
     step(server, [alice, bob], 2)
     assert not any(players["alice"].inventory)
+
+
+def test_a_player_can_leave_the_bed(content: Content, server: Server) -> None:
+    """Sleeping shows in snapshots and LeaveBed gets the player up."""
+    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
+
+    alice = join(server, content)
+    game = server.game
+    player = game.players[alice.world.local_id if alice.world else 0]
+    bed = (int(player.body.center[0] // 32) + 1, SURFACE - 1)
+    game.tilemap.set(*bed, content.blocks.id_of("bed"))
+    game.ticks = int(((0.0 - START) % 1) * DAY_SECONDS * game.config.tick_rate)
+    assert game.sleep_in(player, bed)
+    step(server, [alice], 2)
+    assert alice.world is not None
+    assert alice.world.players[alice.world.local_id].sleeping
+    alice.leave_bed()
+    step(server, [alice], 2)
+    assert not alice.world.players[alice.world.local_id].sleeping

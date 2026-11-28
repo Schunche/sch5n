@@ -81,6 +81,8 @@ class Player:
         self.jumps = self.max_jumps
         self.air_time = 0
         self.wall_slide = False
+        self.sleeping = False
+        """Lying in a bed, not moving. See `Game.sleep_in`."""
         self.facing_left = False
         self.action = Action.IDLE
         self.action_age = 0
