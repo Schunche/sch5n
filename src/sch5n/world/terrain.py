@@ -1,0 +1,599 @@
+# Copyright (c) 2026 Schunche
+"""Streamed terrain: any chunk of the world, worked out on its own.
+
+Every tile is a pure function of the seed and its position, so chunks come
+out the same whatever order they are made in, and a world needs no more
+than its seed to be re-created. The work is done with integer hashes and
+vectorised numpy arithmetic: unlike a GPU shader, that gives the same
+numbers on every machine and runs on a server with no graphics card.
+
+The land is a sum of smooth 1D noises (rolling hills, with mountains in
+some biomes) laid on a base level; biomes are stretches of columns; below
+the surface come dirt, stone with dirt and stone pockets, winding caves
+and ores.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from sch5n.game.content import AIR
+from sch5n.game.plants import TREES, grow_tree
+from sch5n.world.biomes import BIOMES, TREE_GAP
+from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
+
+if TYPE_CHECKING:
+    from sch5n.game.content import BlockRegistry
+    from sch5n.world.biomes import Biome
+
+TERRAIN_VERSION = 1
+"""Bumped when the generator changes, so old worlds can keep theirs."""
+BASE = 16
+"""Tile row of the surface where the land is neither high nor low."""
+BOTTOM = 192
+"""First row below the world: nothing is generated from here down."""
+SKY_TOP = -80
+"""Rows above this are always air."""
+MIN_CY = SKY_TOP // CHUNK_SIZE
+MAX_CY = BOTTOM // CHUNK_SIZE - 1
+"""Chunk rows that can hold tiles."""
+REGION = 90
+"""Typical width of a biome."""
+REGION_JITTER = 25
+"""How far a boundary between biomes may move from its even spot."""
+HOME_HALF = 45
+"""Half the width of the plains players start in, at column 0."""
+SMOOTH = 8
+"""Columns either side over which a biome's roughness fades into the next."""
+
+HILLS = ((300.0, 16.0), (72.0, 11.0), (30.0, 4.5), (12.0, 1.5))
+"""Wavelength in columns and height in tiles of each hill octave."""
+MOUNTAIN_WAVE = 190.0
+MOUNTAIN_HEIGHT = 46.0
+MOUNTAIN_FROM = -0.1
+"""Mountain noise below this is flat land."""
+ROUGHNESS = {"plains": 1.0, "desert": 0.55, "tundra": 1.15}
+MOUNTAINS = {"plains": 0.3, "desert": 0.0, "tundra": 1.0}
+"""How much of the mountain noise a biome shows."""
+
+DIRT_ROWS = 5
+"""Rows of dirt under the surface, give or take noise."""
+CAVE_FROM = 5
+"""Rows under the surface before caves may open."""
+CAVE_FLOOR = 8
+"""Rows above the bottom of the world that caves never reach."""
+TUNNELS = ((34.0, 0.045), (18.0, 0.02))
+"""Wavelength and width (as noise distance from zero) of tunnel layers."""
+CAVERN = (48.0, 0.72, 24)
+"""Wavelength, noise level and depth under the surface of big caves."""
+POCKET = (9.0, 0.62)
+"""Wavelength and noise level of dirt and stone patches."""
+
+ORE_PAIRS: tuple[tuple[str, str], ...] = (
+    ("copper", "tin"),
+    ("iron", "lead"),
+    ("silver", "tungsten"),
+    ("gold", "platinum"),
+)
+"""Each world contains exactly one ore of every pair."""
+ORE_BANDS = ((0.0, 0.6), (0.2, 0.8), (0.5, 1.0), (0.7, 1.0))
+"""Share of the stone, from its top, where each pair of ores lies."""
+ORE_CELL = 10
+ORE_CHANCE = 0.12
+"""Chance per cell of tiles that a vein starts in it."""
+VEIN_STEPS = (4, 10)
+VEIN_REACH = 12
+"""Furthest a vein wanders from the cell it starts in."""
+
+GRASS_CHANCE = 0.25
+FLOWERS = ("poppy", "dandelion", "bluebell", "daisy")
+FLOWER_CELL = 4
+FLOWER_CHANCE = 0.2
+"""Chance that a cell of `FLOWER_CELL` columns starts a patch."""
+TREE_REACH = 4
+"""Furthest a tree reaches sideways from its trunk."""
+
+_MASK = np.uint64(0xFFFFFFFF)
+_SCALE = 2.0**32
+_FEATURES = {
+    name: index
+    for index, name in enumerate((
+        "hill0",
+        "hill1",
+        "hill2",
+        "hill3",
+        "mountain",
+        "region",
+        "biome",
+        "dirt",
+        "tunnel0",
+        "tunnel1",
+        "cavern",
+        "pocket_stone",
+        "pocket_dirt",
+        "ore",
+        "tree",
+        "plant",
+        "flower",
+    ))
+}
+
+
+def _mix(value: np.ndarray) -> np.ndarray:
+    first = value ^ (value >> np.uint64(16))
+    second = (first * np.uint64(0x7FEB352D)) & _MASK
+    third = second ^ (second >> np.uint64(15))
+    fourth = (third * np.uint64(0x846CA68B)) & _MASK
+    return fourth ^ (fourth >> np.uint64(16))
+
+
+def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
+    """Mix two whole numbers and a salt into 32 random bits.
+
+    Returns:
+        np.ndarray: uint64 values below 2**32, shaped like the inputs.
+
+    """
+    first = np.asarray(a).astype(np.uint64)
+    second = np.asarray(b).astype(np.uint64)
+    with np.errstate(over="ignore"):
+        mixed = _mix(
+            (first * np.uint64(0x9E3779B1) + np.uint64(salt & 0xFFFFFFFF))
+            & _MASK
+        )
+        return _mix(
+            (mixed ^ ((second * np.uint64(0x85EBCA6B)) & _MASK)) & _MASK
+        )
+
+
+def unit(bits: np.ndarray) -> np.ndarray:
+    """Turn hash bits into numbers in `[0, 1)`.
+
+    Returns:
+        np.ndarray: float64 values.
+
+    """
+    return bits.astype(np.float64) / _SCALE
+
+
+def _smooth(t: np.ndarray) -> np.ndarray:
+    return t * t * (3.0 - 2.0 * t)
+
+
+def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
+    """Smooth noise along a line, between -1 and 1.
+
+    Returns:
+        np.ndarray: One value per position in `x`.
+
+    """
+    scaled = x.astype(np.float64) / wavelength
+    cell = np.floor(scaled)
+    t = _smooth(scaled - cell)
+    index = cell.astype(np.int64)
+    low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
+    high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
+    return low + (high - low) * t
+
+
+def noise2(
+    salt: int, x: np.ndarray, y: np.ndarray, wavelength: float
+) -> np.ndarray:
+    """Smooth noise over a plane, between -1 and 1.
+
+    Returns:
+        np.ndarray: Values shaped like the broadcast of `x` and `y`.
+
+    """
+    sx = x.astype(np.float64) / wavelength
+    sy = y.astype(np.float64) / wavelength
+    cx, cy = np.floor(sx), np.floor(sy)
+    tx, ty = _smooth(sx - cx), _smooth(sy - cy)
+    ix, iy = cx.astype(np.int64), cy.astype(np.int64)
+
+    def corner(dx: int, dy: int) -> np.ndarray:
+        return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
+
+    top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx
+    bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx
+    return top + (bottom - top) * ty
+
+
+class Terrain:
+    """The land of one world, as a function of its seed."""
+
+    def __init__(
+        self, blocks: BlockRegistry, seed: int, *, decorate: bool = True
+    ) -> None:
+        """Prepare to make chunks for `seed`."""
+        self.blocks = blocks
+        self.seed = seed
+        self.decorate = decorate
+        self._salts = {
+            name: (seed * 0x2545F491 + index * 0x632BE5AB) & 0xFFFFFFFF
+            for name, index in _FEATURES.items()
+        }
+        self._names = list(BIOMES)
+        self._biome_of_region: dict[int, str] = {0: self._names[0]}
+        self._bounds: dict[int, int] = {}
+        self._ores = self._pick_ores()
+        self._ids = {block.name: block.id for block in blocks}
+        self._textures = np.ones(max(self._ids.values()) + 1, dtype=np.int64)
+        for block in blocks:
+            self._textures[block.id] = max(1, len(block.spec.textures))
+        self._shapes: dict[str, list[tuple[int, int, int]]] = {}
+        self._heights: dict[tuple[int, int], np.ndarray] = {}
+
+    # Biomes
+
+    def _boundary(self, region: int) -> int:
+        """First column of a biome region."""  # ruff: ignore[docstring-missing-returns]
+        known = self._bounds.get(region)
+        if known is not None:
+            return known
+        if region == 0:
+            edge = -HOME_HALF
+        elif region == 1:
+            edge = HOME_HALF
+        else:
+            jitter = int(hash2(self._salts["region"], region, 0)) % (
+                2 * REGION_JITTER + 1
+            )
+            edge = region * REGION - HOME_HALF + jitter - REGION_JITTER
+        self._bounds[region] = edge
+        return edge
+
+    def _region_biome(self, region: int) -> str:
+        """Biome of a region: plains at home, never the same twice in a row."""  # ruff: ignore[docstring-missing-returns]
+        if region in self._biome_of_region:
+            return self._biome_of_region[region]
+        step = 1 if region > 0 else -1
+        previous = self._region_biome(region - step)
+        options = [name for name in self._names if name != previous]
+        pick = int(hash2(self._salts["biome"], region, 0)) % len(options)
+        self._biome_of_region[region] = options[pick]
+        return options[pick]
+
+    def biome_names(self, columns: np.ndarray) -> list[str]:
+        """Find the biome of each column.
+
+        Returns:
+            list[str]: Biome names, one per column.
+
+        """
+        low, high = int(columns.min()), int(columns.max())
+        first = (low + HOME_HALF) // REGION - 2
+        last = (high + HOME_HALF) // REGION + 2
+        regions = np.arange(first, last + 1)
+        edges = np.array([self._boundary(int(r)) for r in regions])
+        index = np.searchsorted(edges, columns, side="right") - 1
+        return [self._region_biome(int(regions[i])) for i in index]
+
+    # Height
+
+    def heights(self, cx: int) -> np.ndarray:
+        """Surface row of every column of chunk column `cx`.
+
+        Returns:
+            np.ndarray: int64, one per column.
+
+        """
+        cached = self._heights.get((cx, 0))
+        if cached is not None:
+            return cached
+        left = cx * CHUNK_SIZE
+        span = np.arange(left - SMOOTH, left + CHUNK_SIZE + SMOOTH)
+        names = self.biome_names(span)
+        rough = np.array([ROUGHNESS[n] for n in names])
+        peaks = np.array([MOUNTAINS[n] for n in names])
+        window = np.ones(2 * SMOOTH + 1) / (2 * SMOOTH + 1)
+        rough = np.convolve(rough, window, mode="valid")
+        peaks = np.convolve(peaks, window, mode="valid")
+        columns = span[SMOOTH:-SMOOTH]
+        hills = sum(
+            amount * noise1(self._salts[f"hill{i}"], columns, wavelength)
+            for i, (wavelength, amount) in enumerate(HILLS)
+        )
+        high = np.maximum(
+            0.0,
+            noise1(self._salts["mountain"], columns, MOUNTAIN_WAVE)
+            - MOUNTAIN_FROM,
+        ) / (1.0 - MOUNTAIN_FROM)
+        lift = hills * rough + high * peaks * MOUNTAIN_HEIGHT
+        result = (BASE - np.round(lift)).astype(np.int64)
+        if len(self._heights) > 256:  # ruff: ignore[magic-value-comparison]
+            self._heights.clear()
+        self._heights[cx, 0] = result
+        return result
+
+    def surface(self, x: int) -> int:
+        """Surface row of one column.
+
+        Returns:
+            int: The row of its topmost tile.
+
+        """
+        return int(self.heights(x >> 5)[x & (CHUNK_SIZE - 1)])
+
+    # Ores
+
+    def _pick_ores(self) -> list[str]:
+        salt = self._salts["ore"]
+        return [
+            pair[int(hash2(salt, 7919, index)) % len(pair)]
+            for index, pair in enumerate(ORE_PAIRS)
+        ]
+
+    @property
+    def ores(self) -> list[str]:
+        """The ore of each pair this world contains."""
+        return list(self._ores)
+
+    def _ore_veins(self, x0: int, y0: int) -> list[tuple[int, int, str]]:  # ruff: ignore[too-many-locals]
+        """List ore tiles, in no biome in particular, that touch a chunk.
+
+        Returns:
+            list[tuple[int, int, str]]: Absolute tile and ore name.
+
+        """
+        found: list[tuple[int, int, str]] = []
+        stone_top = BASE + DIRT_ROWS
+        rows = BOTTOM - stone_top
+        first_x = (x0 - VEIN_REACH) // ORE_CELL
+        last_x = (x0 + CHUNK_SIZE + VEIN_REACH) // ORE_CELL
+        first_y = (y0 - VEIN_REACH) // ORE_CELL
+        last_y = (y0 + CHUNK_SIZE + VEIN_REACH) // ORE_CELL
+        gx, gy = np.meshgrid(
+            np.arange(first_x, last_x + 1), np.arange(first_y, last_y + 1)
+        )
+        for index, name in enumerate(self._ores):
+            near, far = ORE_BANDS[index]
+            low = stone_top + near * rows
+            high = stone_top + far * rows
+            salt = self._salts["ore"] + 104729 * (index + 1)
+            chance = unit(hash2(salt, gx, gy))
+            for cell_x, cell_y in zip(
+                gx[chance < ORE_CHANCE].tolist(),
+                gy[chance < ORE_CHANCE].tolist(),
+                strict=True,
+            ):
+                bits = int(hash2(salt + 1, cell_x, cell_y))
+                x = cell_x * ORE_CELL + bits % ORE_CELL
+                y = cell_y * ORE_CELL + (bits >> 8) % ORE_CELL
+                if not low <= y < high:
+                    continue
+                steps = VEIN_STEPS[0] + (bits >> 16) % (
+                    VEIN_STEPS[1] - VEIN_STEPS[0] + 1
+                )
+                walk = int(hash2(salt + 2, cell_x, cell_y))
+                for _ in range(steps):
+                    found.append((x, y, name))
+                    walk = int(hash2(salt + 3, walk, 1))
+                    x += walk % 3 - 1
+                    y += (walk >> 8) % 3 - 1
+        return found
+
+    # Trees
+
+    def _shape(self, wood: str) -> list[tuple[int, int, int]]:
+        """Offsets and block ids of a tree, from the base of its trunk."""  # ruff: ignore[docstring-missing-returns]
+        if wood not in self._shapes:
+            scratch = TileMap(self.blocks)
+            scratch.set(0, 0, self._ids[f"{wood}_sapling"])
+            grow_tree(scratch, 0, 0)
+            self._shapes[wood] = [
+                (x, y, block) for x, y, block, _ in scratch.iter_tiles()
+            ]
+        return self._shapes[wood]
+
+    def _trees_near(self, left: int, right: int) -> list[tuple[int, int, str]]:
+        """Find the trees whose trunks stand in `[left, right)`.
+
+        Returns:
+            list[tuple[int, int, str]]: Trunk column, surface row and wood.
+
+        """
+        trees: list[tuple[int, int, str]] = []
+        salt = self._salts["tree"]
+        for cell in range(left // TREE_GAP, (right - 1) // TREE_GAP + 1):
+            bits = int(hash2(salt, cell, 0))
+            x = cell * TREE_GAP + 1 + bits % (TREE_GAP - 2)
+            if not left <= x < right:
+                continue
+            biome = self._biome_at(x)
+            if not biome.trees or not self.decorate:
+                continue
+            if unit(np.asarray(bits >> 8 & 0xFFFF))[()] * 256 >= (
+                biome.tree_chance * 256
+            ):
+                continue
+            wood = biome.trees[(bits >> 4) % len(biome.trees)]
+            if wood in TREES:
+                trees.append((x, self.surface(x), wood))
+        return trees
+
+    def _biome_at(self, x: int) -> Biome:
+        return BIOMES[self.biome_names(np.array([x]))[0]]
+
+    # Chunks
+
+    def chunk(self, cx: int, cy: int) -> Chunk | None:
+        """Make the chunk at a chunk coordinate.
+
+        Returns:
+            Chunk | None: `None` when it holds nothing.
+
+        """
+        if not MIN_CY <= cy <= MAX_CY:
+            return None
+        x0, y0 = cx * CHUNK_SIZE, cy * CHUNK_SIZE
+        heights = self.heights(cx)
+        if y0 + CHUNK_SIZE <= int(heights.min()) - 1 and not self.decorate:
+            return None
+        columns = np.arange(x0, x0 + CHUNK_SIZE)
+        rows = np.arange(y0, y0 + CHUNK_SIZE)
+        names = self.biome_names(columns)
+        blocks = self._ground(columns, rows, heights, names)
+        self._ore_into(blocks, x0, y0)
+        if self.decorate:
+            self._decorate(blocks, columns, heights, names, x0, y0)
+        if not blocks.any():
+            return None
+        chunk = Chunk()
+        chunk.blocks = blocks
+        chunk.filled = int(np.count_nonzero(blocks))
+        chunk.variants = np.zeros_like(chunk.variants)
+        self._variants(chunk, x0, y0)
+        return chunk
+
+    def _variants(self, chunk: Chunk, x0: int, y0: int) -> None:
+        """Give tiles with several textures a random one."""
+        counts = self._textures
+        extra = counts[chunk.blocks] > 1
+        if not extra.any():
+            return
+        ys, xs = np.nonzero(extra)
+        bits = hash2(self._salts["plant"] + 5, xs + x0, ys + y0)
+        chunk.variants[ys, xs] = (
+            bits % counts[chunk.blocks[ys, xs]].astype(np.uint64)
+        ).astype(np.uint8)
+
+    def _ground(
+        self,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+    ) -> np.ndarray:
+        """Lay out dirt, stone, caves and pockets for a chunk's tiles."""  # ruff: ignore[docstring-missing-returns]
+        ids = self._ids
+        depth = rows[:, None] - heights[None, :]
+        out = np.zeros((len(rows), len(columns)), dtype=np.uint16)
+        solid = (depth >= 0) & (rows[:, None] < BOTTOM)
+        dirt_rows = DIRT_ROWS + np.round(
+            2.0 * noise1(self._salts["dirt"], columns, 20.0)
+        ).astype(np.int64)
+        grid_x = np.broadcast_to(columns[None, :], depth.shape)
+        grid_y = np.broadcast_to(rows[:, None], depth.shape)
+        is_dirt = depth < dirt_rows[None, :]
+        stone_in_dirt = (
+            noise2(self._salts["pocket_stone"], grid_x, grid_y, POCKET[0])
+            > POCKET[1]
+        )
+        dirt_in_stone = (
+            noise2(self._salts["pocket_dirt"], grid_x, grid_y, POCKET[0])
+            > POCKET[1]
+        ) & (depth > DIRT_ROWS + 3)
+        is_dirt = (is_dirt & ~(stone_in_dirt & (depth > 2))) | dirt_in_stone  # ruff: ignore[magic-value-comparison]
+        out[solid & is_dirt] = ids["dirt"]
+        out[solid & ~is_dirt] = ids["stone"]
+        for index, name in enumerate(names):
+            biome = BIOMES[name]
+            column = depth[:, index]
+            if biome.depth:
+                out[(column >= 0) & (column < biome.depth), index] = ids[
+                    biome.body
+                ]
+            out[column == 0, index] = ids[biome.top]
+        self._carve(out, grid_x, grid_y, depth)
+        return out
+
+    def _carve(
+        self,
+        out: np.ndarray,
+        grid_x: np.ndarray,
+        grid_y: np.ndarray,
+        depth: np.ndarray,
+    ) -> None:
+        """Open tunnels and caverns in the ground."""
+        cave = np.zeros(out.shape, dtype=bool)
+        for index, (wavelength, width) in enumerate(TUNNELS):
+            line = noise2(
+                self._salts[f"tunnel{index}"], grid_x, grid_y, wavelength
+            )
+            cave |= np.abs(line) < width
+        wave, level, below = CAVERN
+        cave |= (
+            noise2(self._salts["cavern"], grid_x, grid_y, wave) > level
+        ) & (depth > below)
+        allowed = (depth >= CAVE_FROM) & (grid_y < BOTTOM - CAVE_FLOOR)
+        out[cave & allowed] = AIR
+
+    def _ore_into(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        stone = self._ids["stone"]
+        for x, y, name in self._ore_veins(x0, y0):
+            lx, ly = x - x0, y - y0
+            if (
+                0 <= lx < CHUNK_SIZE
+                and 0 <= ly < CHUNK_SIZE
+                and blocks[ly, lx] == stone
+            ):
+                blocks[ly, lx] = self._ids[name]
+
+    def _decorate(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+        x0: int,
+        y0: int,
+    ) -> None:
+        """Put trees, tall grass and flowers on the surface."""
+        left, right = x0 - TREE_REACH, x0 + CHUNK_SIZE + TREE_REACH
+        for trunk, ground, wood in self._trees_near(left, right):
+            for dx, dy, block in self._shape(wood):
+                lx, ly = trunk + dx - x0, ground - 1 + dy - y0
+                if (
+                    0 <= lx < CHUNK_SIZE
+                    and 0 <= ly < CHUNK_SIZE
+                    and blocks[ly, lx] == AIR
+                ):
+                    blocks[ly, lx] = block
+        self._plants(blocks, columns, heights, names, x0, y0)
+
+    def _plants(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+        x0: int,  # ruff: ignore[unused-method-argument]
+        y0: int,
+    ) -> None:
+        ids = self._ids
+        grass = ids["grass"]
+        for index, name in enumerate(names):
+            if BIOMES[name].top != "grass":
+                continue
+            ly = int(heights[index]) - 1 - y0
+            if not 0 <= ly < CHUNK_SIZE or blocks[ly, index] != AIR:
+                continue
+            below = int(heights[index]) - y0
+            if below < CHUNK_SIZE and blocks[below, index] != grass:
+                continue
+            x = int(columns[index])
+            cell, offset = divmod(x, FLOWER_CELL)
+            bits = int(hash2(self._salts["flower"], cell, 0))
+            if (
+                unit(np.asarray(bits & 0xFFFF))[()] * 65536
+                < (FLOWER_CHANCE * 65536)
+                and offset <= (bits >> 16) % 3
+            ):
+                kind = FLOWERS[(bits >> 20) % len(FLOWERS)]
+                blocks[ly, index] = ids[kind]
+            elif (
+                int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
+            ) < GRASS_CHANCE * 65536:
+                blocks[ly, index] = ids["tall_grass"]
+
+    def spawn_column(self) -> int:  # ruff: ignore[no-self-use]
+        """Column where players start: the middle of the home plains.
+
+        Returns:
+            int: Column 0.
+
+        """
+        return 0
