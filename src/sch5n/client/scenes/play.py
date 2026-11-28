@@ -16,7 +16,7 @@ import glfw
 
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox
-from sch5n.client.furnace_view import draw_furnace
+from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
     Hud,
@@ -131,7 +131,7 @@ class PlayScene(Scene):
     _book_taken: tuple[tuple[float, ...], ...] = ()
     """What the recipe book was last placed around."""
 
-    def __init__(
+    def __init__(  # ruff: ignore[too-many-statements]
         self, app: App, session: ClientSession, server: Server | None = None
     ) -> None:
         """Play in a joined session.
@@ -177,6 +177,8 @@ class PlayScene(Scene):
         self._health_seen: int | None = None
         """Ticks left of the death screen."""
         self.book = RecipeBook(app.content)
+        self.furnace_book = RecipeBook(app.content, smelting=True)
+        """The smelting recipes, opened from the furnace's arrow."""
         self._chat_seen = 0
         self._chat_sounded = 0
         self._items_seen = 0
@@ -471,6 +473,8 @@ class PlayScene(Scene):
 
         That way it never lies under another panel.
         """
+        if not self._is_furnace():
+            self.furnace_book.open = False
         taken = tuple((r.x, r.y, r.w, r.h) for r in self._occupied())
         if taken != self._book_taken:
             self._book_taken = taken
@@ -501,6 +505,7 @@ class PlayScene(Scene):
                     else:
                         bottom = min(bottom, rect.rect.y - gap)
             self.book.place(left, top, right, bottom, row)
+            self.furnace_book.place(left, top, right, bottom, row)
             if self.book.usable:
                 return
 
@@ -539,6 +544,7 @@ class PlayScene(Scene):
             self.crafting_layout.bounds().contains_point(*pos)
             or self.armor_layout.bounds(hotbar_only=False).contains_point(*pos)
             or self.book.contains(pos)
+            or self.furnace_book.contains(pos)
             or hit_button(self.buttons, pos) is not None
         )
 
@@ -598,6 +604,38 @@ class PlayScene(Scene):
         self.mouse.cancel()
         if event.button == glfw.MOUSE_BUTTON_LEFT:
             self.book.open = not self.book.open
+            self.furnace_book.open = False
+        return True
+
+    def _furnace_arrow_rect(self) -> Rect | None:
+        """Find the furnace's arrow, which opens its smelting recipes.
+
+        Returns:
+            Rect | None: Where it is, a little generously; `None` when no
+            furnace is open.
+
+        """
+        if not self._is_furnace():
+            return None
+        layout = self.chest_layout
+        cell = max(1, round(self.app.batch.ui_pixel))
+        rects = [layout.slot_rect(index) for index in range(3)]
+        return arrow_rect((rects[0], rects[1], rects[2]), cell).inflated(4)
+
+    def _click_furnace_arrow(self, event: MouseButtonEvent) -> bool:
+        """Open or close the smelting recipes with the furnace's arrow.
+
+        Returns:
+            bool: Whether the click was on the arrow.
+
+        """
+        area = self._furnace_arrow_rect()
+        if area is None or not area.contains_point(*event.pos):
+            return False
+        self.mouse.cancel()
+        if event.button == glfw.MOUSE_BUTTON_LEFT:
+            self.furnace_book.open = not self.furnace_book.open
+            self.book.open = False
         return True
 
     def _on_gui_click(self, event: MouseButtonEvent) -> bool:
@@ -620,6 +658,7 @@ class PlayScene(Scene):
             self._click_chest(event)
             or self._click_armor(event)
             or self._click_arrow(event)
+            or self._click_furnace_arrow(event)
         ):
             return True
         slot = self._slot_under(event.pos)
@@ -681,15 +720,22 @@ class PlayScene(Scene):
                 self.mouse.cancel()
                 self._open_settings()
             case _:
+                smelt = self.furnace_book.entry_at(pos)
+                if smelt is not None:
+                    ore = self.furnace_book.entries[smelt].needs[0].choices[0]
+                    self.session.fill_furnace(ore.name, maximum=shift)
+                    return True
                 index = self.book.entry_at(pos)
-                if index is not None and index < len(self.app.content.recipes):
+                if index is not None:
                     self.session.inventory(
                         InventoryAction.FILL_RECIPE_ALL
                         if shift
                         else InventoryAction.FILL_RECIPE,
                         index,
                     )
-                return self.book.contains(pos)
+                return self.book.contains(pos) or self.furnace_book.contains(
+                    pos
+                )
         return True
 
     def _chest_slot_at(self, pos: tuple[float, float]) -> int | None:
@@ -820,6 +866,20 @@ class PlayScene(Scene):
         if text:
             self.session.say(text)
 
+    def _scroll_books(self, dy: float) -> bool:
+        """Scroll the recipe list under the mouse.
+
+        Returns:
+            bool: Whether the mouse was over a list.
+
+        """
+        mouse = self.app.window.mouse_pos
+        for book in (self.book, self.furnace_book):
+            if book.contains(mouse):
+                book.scroll_by(-1 if dy > 0 else 1)
+                return True
+        return False
+
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
         """Handle input."""
         if self.chat.open:
@@ -846,10 +906,9 @@ class PlayScene(Scene):
             case MouseButtonEvent() if not event.pressed:
                 self.mouse.release(event.button, self.world.inventory)
             case ScrollEvent(dy=dy) if (
-                self.inventory_open
-                and self.book.contains(self.app.window.mouse_pos)
+                self.inventory_open and self._scroll_books(dy)
             ):
-                self.book.scroll_by(-1 if dy > 0 else 1)
+                pass
             case MouseMoveEvent() if self.inventory_open:
                 self.mouse.move(self._slot_under(event.pos))
             case _:
@@ -1127,6 +1186,9 @@ class PlayScene(Scene):
             self._draw_armor(mouse)
             self._draw_chest(mouse)
             self.book.draw(batch, app.text, app.ui, self.hud, inventory)
+            self.furnace_book.draw(
+                batch, app.text, app.ui, self.hud, inventory
+            )
             self._draw_station()
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)

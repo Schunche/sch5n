@@ -46,6 +46,7 @@ from sch5n.net.protocol import (
     ChatSend,
     ChestClick,
     ChestClose,
+    ChestFill,
     ChestOpen,
     ChestState,
     Goodbye,
@@ -603,6 +604,11 @@ class ClientSession:
             self.connection.send(
                 ChestClick(index=index, right=right, quick=quick)
             )
+
+    def fill_furnace(self, item: str, *, maximum: bool = False) -> None:
+        """Lay out a smelting recipe in the open furnace."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(ChestFill(item=item, maximum=maximum))
 
     def close_chest(self) -> None:
         """Close the open chest."""

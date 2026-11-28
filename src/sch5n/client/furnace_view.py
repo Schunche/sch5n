@@ -7,10 +7,10 @@ import math
 from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
+from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from sch5n.client.render.batch import SpriteBatch
-    from sch5n.math.rect import Rect
 
 FLAME = (
     "...1...",
@@ -131,6 +131,23 @@ def draw_arrow(
                 rgba(color),
                 pixel=0,
             )
+
+
+def arrow_rect(slots: tuple[Rect, Rect, Rect], cell: float) -> Rect:
+    """Find the arrow between the ore and the result, for clicking.
+
+    Returns:
+        Rect: Its box on screen.
+
+    """
+    ore, _fuel, result = slots
+    width, height = len(ARROW[0]) * cell, len(ARROW) * cell
+    return Rect(
+        (ore.right + result.x) / 2 - width / 2,
+        result.y + result.h / 2 - height / 2,
+        width,
+        height,
+    )
 
 
 def draw_furnace(

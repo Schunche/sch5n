@@ -1579,6 +1579,65 @@ def test_furnace_screen_shows_fuel_and_progress(app: App) -> None:
     play.leave()
 
 
+def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
+    """Clicking the furnace arrow lists smelting recipes; a click fills ore."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("furnace"))
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    items = app.content.items
+    me = server.game.players[next(iter(server.game.players))]
+    me.inventory.slots[5] = ItemStack(items["tin_ore"], 9)
+    play.tick()
+    play.render()
+    area = play._furnace_arrow_rect()  # ruff: ignore[private-member-access]
+    assert area is not None
+    click = MouseButtonEvent(
+        glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, area.center
+    )
+    play.on_event(click)
+    play.render()
+    assert play.furnace_book.open
+    assert not play.book.open
+    assert play.furnace_book.usable
+    taken = [*play._occupied(), *(b.rect for b in play.buttons)]  # ruff: ignore[private-member-access]
+    assert not any(play.furnace_book.rect.collides(r) for r in taken)
+    row = next(
+        i
+        for i, n in enumerate(play.furnace_book.order)
+        if play.furnace_book.entries[n].needs[0].choices[0].name == "tin_ore"
+    )
+    book = play.furnace_book
+    book.scroll = max(0, min(row, book.max_scroll))
+    visible = row - book.scroll
+    pos = (
+        book.rect.x + 40,
+        book.rect.y + 24 + 8 + (visible + 0.5) * book.row_height,
+    )
+    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    for _ in range(4):
+        play.tick()
+    ore = server.game.chests[tile].slots[0]
+    assert ore is not None
+    assert ore.item.name == "tin_ore"
+    play.on_event(click)
+    assert not play.furnace_book.open
+    play.leave()
+
+
 def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
     """Right clicking a chest opens it beside the inventory; slots work."""
     play = PlayScene.singleplayer(app)

@@ -33,7 +33,7 @@ from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
-from sch5n.game.smelting import FUEL, INPUT
+from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
@@ -46,6 +46,7 @@ from sch5n.net.protocol import (
     ChatSend,
     ChestClick,
     ChestClose,
+    ChestFill,
     ChestOpen,
     ChestState,
     Goodbye,
@@ -864,6 +865,25 @@ class Server:
             chest.left_click(message.index)
         chest.cursor, inventory.cursor = None, chest.cursor
 
+    def _fill_furnace(self, client: _Client, message: ChestFill) -> None:
+        """Put ore from the inventory into the open furnace's ore slot."""
+        chest = self._reachable_chest(client)
+        if chest is None or client.player_id is None or client.chest is None:
+            return
+        block = self.game.content.blocks.get(
+            self.game.tilemap.get(*client.chest)
+        )
+        if block is None or not block.spec.smelter:
+            return
+        inventory = self.game.players[client.player_id].inventory
+        fill_furnace(
+            chest,
+            inventory,
+            self.game.content,
+            message.item,
+            maximum=message.maximum,
+        )
+
     def _chest_state(self, client: _Client) -> ChestState | None:
         """Work out what to tell a client about its chest.
 
@@ -895,9 +915,13 @@ class Server:
         return state
 
     def _chest_message(
-        self, client: _Client, message: ChestOpen | ChestClick | ChestClose
+        self,
+        client: _Client,
+        message: ChestOpen | ChestClick | ChestFill | ChestClose,
     ) -> None:
         match message:
+            case ChestFill():
+                self._fill_furnace(client, message)
             case ChestOpen():
                 self._open_chest(client, message)
             case ChestClick():
@@ -920,9 +944,9 @@ class Server:
                 self._inventory(client, message)
             case ChatSend() if joined:
                 self._chat(client, message)
-            case ChestOpen() | ChestClick() | ChestClose() if joined:
-                self._chest_message(client, message)
-            case ChestOpen() | ChestClick() | ChestClose() if joined:
+            case ChestOpen() | ChestClick() | ChestFill() | ChestClose() if (
+                joined
+            ):
                 self._chest_message(client, message)
             case Goodbye():
                 client.ended = True

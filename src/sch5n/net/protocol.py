@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 17
+PROTOCOL_VERSION = 18
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -152,6 +152,16 @@ class ChestClick(_Message):
     right: bool = False
     quick: bool = False
     """Take the whole stack into the inventory, like a shift click."""
+
+
+class ChestFill(_Message):
+    """Lay out a smelting recipe in the open furnace's ore slot."""
+
+    type: Literal["chest_fill"] = "chest_fill"
+    item: str = Field(max_length=64)
+    """The ore, as `smelting` names it."""
+    maximum: bool = False
+    """Fill the slot with as much as the inventory holds."""
 
 
 class ChestClose(_Message):
@@ -337,6 +347,7 @@ type ClientMessage = Annotated[
     | ChatSend
     | ChestOpen
     | ChestClick
+    | ChestFill
     | ChestClose
     | Goodbye,
     Field(discriminator="type"),

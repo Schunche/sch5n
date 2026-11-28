@@ -113,3 +113,57 @@ def _finish(slots: Inventory, smelt: SmeltSpec, content: Content) -> None:
         slots.slots[OUTPUT] = made
     else:
         out.amount += made.amount
+
+
+def fill_furnace(
+    slots: Inventory,
+    inventory: Inventory,
+    content: Content,
+    name: str,
+    *,
+    maximum: bool = False,
+) -> bool:
+    """Move ore of a smelting recipe from the inventory into the ore slot.
+
+    One more item per call, or a whole stack with `maximum`. Something
+    else in the slot goes back to the inventory first.
+
+    Returns:
+        bool: Whether the ore slot holds more than before.
+
+    """
+    if name not in content.smelting or name not in content.items:
+        return False
+    item = content.items[name]
+    held = slots.slots[INPUT]
+    if held is not None and held.item is not item:
+        left = inventory.add(held)
+        if left is not None:
+            held.amount = left.amount
+            return False
+        slots.slots[INPUT] = held = None
+    have = sum(
+        stack.amount
+        for stack in inventory.slots
+        if stack is not None and stack.item is item
+    )
+    room = item.spec.max_stack - (held.amount if held else 0)
+    count = min(have, room) if maximum else min(have, room, 1)
+    if count <= 0:
+        return False
+    left_to_take = count
+    for index, stack in enumerate(inventory.slots):
+        if left_to_take <= 0:
+            break
+        if stack is None or stack.item is not item:
+            continue
+        taken = min(stack.amount, left_to_take)
+        stack.amount -= taken
+        left_to_take -= taken
+        if stack.amount <= 0:
+            inventory.slots[index] = None
+    if held is None:
+        slots.slots[INPUT] = ItemStack(item, count)
+    else:
+        held.amount += count
+    return True

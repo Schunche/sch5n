@@ -71,7 +71,7 @@ def needs_of(recipe: RecipeSpec, content: Content) -> tuple[Need, ...]:
 
 
 def entries(content: Content) -> list[Entry]:
-    """Prepare every recipe, then what a furnace makes.
+    """Prepare every crafting recipe.
 
     Returns:
         list[Entry]: One entry per recipe, in the order of the file.
@@ -88,7 +88,17 @@ def entries(content: Content) -> list[Entry]:
             recipe.station or "",
         )
         for recipe in content.recipes
-    ] + [
+    ]
+
+
+def smelting_entries(content: Content) -> list[Entry]:
+    """Prepare what a furnace makes, with the ore of each as its need.
+
+    Returns:
+        list[Entry]: One entry per smelting recipe.
+
+    """
+    return [
         Entry(
             content.items[smelt.result.item],
             smelt.result.amount,
@@ -213,9 +223,12 @@ def can_make(entry: Entry, totals: dict[str, int]) -> bool:
 class RecipeBook:
     """A scrolling list of recipes beside the crafting grid."""
 
-    def __init__(self, content: Content) -> None:
-        """Prepare the recipes."""
-        self.entries = entries(content)
+    def __init__(self, content: Content, *, smelting: bool = False) -> None:
+        """Prepare the recipes, or only what a furnace makes."""
+        self.title = "Smelting" if smelting else "Recipes"
+        self.entries = (
+            smelting_entries(content) if smelting else entries(content)
+        )
         self.order = display_order(self.entries)
         """Indexes of `entries` as they are listed."""
         self.open = False
@@ -304,7 +317,7 @@ class RecipeBook:
         )
         text.draw(
             batch,
-            "Recipes",
+            self.title,
             (rect.x + PADDING, rect.y + PADDING),
             TextStyle(size=TITLE_SIZE, color=rgba(style.color("accent"))),
         )
