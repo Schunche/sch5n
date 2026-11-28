@@ -216,6 +216,8 @@ class PlayScene(Scene):
             inventories=world.inventories,
             chests=world.chests,
             clock=world.clock,
+            slime_kills=world.slime_kills,
+            boss_day=world.boss_day,
         )
         server.host = settings.player_name
         session = ClientSession(

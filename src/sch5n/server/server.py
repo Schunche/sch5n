@@ -250,6 +250,8 @@ class Server:
         inventories: dict[str, Inventory] | None = None,
         chests: dict[tuple[int, int], Inventory] | None = None,
         clock: int = 0,
+        slime_kills: int = 0,
+        boss_day: int = -1,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -272,6 +274,8 @@ class Server:
         if chests:
             self.game.chests.update(chests)
         self.game.time_offset = clock
+        self.game.slime_kills = slime_kills
+        self.game.boss_day = boss_day
         self.fingerprint = content_fingerprint(content)
         self.clients: list[_Client] = []
         self.host = ""
@@ -981,6 +985,8 @@ class Server:
             owner,
             self.game.chest_contents(),
             self.game.clock,
+            self.game.slime_kills,
+            self.game.boss_day,
         )
 
     def stop_listening(self) -> None:

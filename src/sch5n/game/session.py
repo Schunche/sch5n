@@ -150,6 +150,8 @@ HELPER = "slime"
 """What a boss calls at half health."""
 BOSS_CHANCE = 0.04
 """Chance per try, at night, that the boss comes, if none is around."""
+SLIMES_FOR_BOSS = 12
+"""Slimes that must be killed before the boss may come."""
 SLEEP_SAFE_TILES = 16
 """A bed will not let you sleep with a creature this close."""
 MORNING = 0.3
@@ -214,6 +216,10 @@ class Game:
         self._next_projectile = 0
         self.chests: dict[tuple[int, int], Inventory] = {}
         self._day: int | None = None
+        self.slime_kills = 0
+        """Slimes killed since the boss last came."""
+        self.boss_day = -1
+        """The day whose night the boss last came in."""
         self.furnaces: dict[tuple[int, int], Furnace] = {}
         """The fire of every furnace that has been opened, by tile."""
         """Contents of the storage blocks that have been opened or
@@ -303,12 +309,39 @@ class Game:
             chest = self.chests[x, y] = Inventory(block.spec.container)
         return chest
 
+    def _day_number(self) -> int:
+        """Count the days, each starting at sunrise.
+
+        Returns:
+            int: Zero on the first day.
+
+        """
+        rate = self.config.tick_rate
+        return (
+            self.clock + round((START - SUNRISE) * DAY_SECONDS * rate)
+        ) // (DAY_SECONDS * rate)
+
+    def _boss_due(self) -> bool:
+        """Tell whether the boss comes now.
+
+        Enough slimes must have been killed, none may be around, and none
+        may have come in this night already.
+
+        Returns:
+            bool: True if a try succeeds this tick.
+
+        """
+        return (
+            self.ticks % SPAWN_EVERY == 0
+            and self.slime_kills >= SLIMES_FOR_BOSS
+            and self.boss_day != self._day_number()
+            and not any(m.kind.boss for m in self.mobs.values())
+            and self.rng.random() < BOSS_CHANCE
+        )
+
     def _announce_days(self) -> None:
         """Tell everyone when a new day starts (at the sunrise phase)."""
-        rate = self.config.tick_rate
-        day = (self.clock + round((START - SUNRISE) * DAY_SECONDS * rate)) // (
-            DAY_SECONDS * rate
-        )
+        day = self._day_number()
         if self._day is not None and day > self._day:
             self.announcements.append(f"Day {day + 1} begins")
         self._day = day
@@ -845,15 +878,18 @@ class Game:
             int(self.rng.choice(len(kinds), p=weights / weights.sum()))
         ]
 
-    def _spawn_mob(self, kind: MobKind | None = None) -> None:
+    def _spawn_mob(self, kind: MobKind | None = None) -> bool:
         """Try to bring a creature out of the dark near a random player.
 
         Args:
             kind: What comes; picked by weight if not given.
 
+        Returns:
+            bool: Whether one came.
+
         """
         if not self.players:
-            return
+            return False
         rng = self.rng
         player = list(self.players.values())[
             int(rng.integers(len(self.players)))
@@ -868,7 +904,7 @@ class Game:
             column, row - SPAWN_SPAN, row + SPAWN_SPAN
         )
         if surface is None:
-            return
+            return False
         kind = kind or self._pick_kind()
         lift = (
             int(rng.integers(BAT_LIFT[0], BAT_LIFT[1])) if kind.flying else 0
@@ -882,15 +918,16 @@ class Game:
             surface + LIT_SAFE + 1,
         )
         if self.tilemap.blocks.light[lit].any():
-            return
+            return False
         wide = -(-kind.size[0] // size)
         high = -(-kind.size[1] // size)
         if self.tilemap.any_solid(
             column, surface - lift - high, column + wide, surface - lift
         ):
-            return
+            return False
         self.mobs[self._next_mob] = mob
         self._next_mob += 1
+        return True
 
     def _strike_mobs(
         self, player: Player, damage: int, target: tuple[int, int]
@@ -924,6 +961,8 @@ class Game:
 
     def _mob_died(self, mob_id: int) -> None:
         mob = self.mobs.pop(mob_id)
+        if mob.kind.name == HELPER:
+            self.slime_kills += 1
         if mob.kind.boss:
             self.announcements.append(f"The {mob.kind.display_name} fell!")
         if self.rng.random() < mob.kind.drop_chance:
@@ -962,11 +1001,11 @@ class Game:
             self._spawn_mob()
         if (
             light < NIGHT_LIGHT
-            and self.ticks % SPAWN_EVERY == 0
-            and not any(m.kind.boss for m in self.mobs.values())
-            and self.rng.random() < BOSS_CHANCE
+            and self._boss_due()
+            and self._spawn_mob(KINDS[BOSS])
         ):
-            self._spawn_mob(KINDS[BOSS])
+            self.slime_kills = 0
+            self.boss_day = self._day_number()
         size = self.config.tile_size
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)

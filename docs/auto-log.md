@@ -630,3 +630,6 @@ Todo: nothing left from this list.
 
 ## Tall grass variants
 - Four tall grass textures, picked at random on placement and generation. Placeholders (mirrored, leaning, shorter copies made by `dev/make_grass_variants.py`): `assets/textures/tile/tall_grass/1.png` to `3.png`. Replace freely.
+
+## King Slime rules
+- The King Slime only comes after `SLIMES_FOR_BOSS` (12) slimes were killed (helpers count), the counter resets when he spawns, and he comes at most once per night (`Game.boss_day`). Both counters are saved with the world (`slime_kills`, `boss_day`). `_spawn_mob` now reports whether a creature really appeared, so a failed placement doesn't use up the chance.

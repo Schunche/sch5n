@@ -261,3 +261,13 @@ def test_the_time_of_day_is_saved(tmp_path: Path, content: Content) -> None:
     assert world.clock == clock
     again = Server(content, world.tilemap, clock=world.clock)
     assert again.game.clock == clock
+
+
+def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
+    """The slime count and the night of the last king come back."""
+    path = world_path(tmp_path, "King")
+    save_world(
+        path, "King", flat_world(content), {}, slime_kills=7, boss_day=3
+    )
+    world = load_world(path, content)
+    assert (world.slime_kills, world.boss_day) == (7, 3)

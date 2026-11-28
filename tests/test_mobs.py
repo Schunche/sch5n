@@ -11,7 +11,7 @@ from sch5n.game.config import GameMode
 from sch5n.game.daylight import DAY_SECONDS, START, SUNRISE, phase
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, Mob
-from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.session import SLIMES_FOR_BOSS, Game, GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from tests.test_session import flat_world
 
@@ -224,12 +224,14 @@ def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
     assert boss.weight == 0
     game = make_game(content)
     game.ticks = MIDNIGHT
+    game.slime_kills = SLIMES_FOR_BOSS
     for _ in range(12000):
         game.tick(TickInput())
         game.player.vitals.health = MAX_HEALTH
         if any(m.kind.boss for m in game.mobs.values()):
             break
     assert sum(m.kind.boss for m in game.mobs.values()) == 1
+    assert game.slime_kills == 0
     for _ in range(600):
         game.tick(TickInput())
         game.player.vitals.health = MAX_HEALTH
@@ -242,6 +244,37 @@ def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
         for f in game.floating_items
     )
     assert any("fell" in text for text in game.announcements)
+
+
+def test_the_boss_needs_slime_kills_and_comes_once_a_night(
+    content: Content,
+) -> None:
+    """No king before enough slimes die; none twice in one night."""
+    from sch5n.game.session import HELPER  # ruff: ignore[import-outside-top-level]
+
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    for _ in range(3000):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+    assert not any(m.kind.boss for m in game.mobs.values())
+    for index in range(SLIMES_FOR_BOSS):
+        game.mobs[900 + index] = Mob(KINDS[HELPER], (0, 0))
+        game._mob_died(900 + index)  # ruff: ignore[private-member-access]
+    assert game.slime_kills == SLIMES_FOR_BOSS
+    for _ in range(12000):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+        if any(m.kind.boss for m in game.mobs.values()):
+            break
+    king = next(i for i, m in game.mobs.items() if m.kind.boss)
+    game._mob_died(king)  # ruff: ignore[private-member-access]
+    game.slime_kills = SLIMES_FOR_BOSS
+    for _ in range(3000):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+    assert not any(m.kind.boss for m in game.mobs.values())
+    assert game.slime_kills == SLIMES_FOR_BOSS
 
 
 def test_bats_fly_to_the_player_without_falling(content: Content) -> None:

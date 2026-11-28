@@ -274,6 +274,10 @@ class World:
     """Contents of the storage blocks, by tile."""
     clock: int = 0
     """Ticks the day and night had counted when it was saved."""
+    slime_kills: int = 0
+    """Slimes killed since the King Slime last came."""
+    boss_day: int = -1
+    """The day whose night the King Slime last came in."""
 
     def hand_over(self, player: str) -> None:
         """Make `player` the owner, taking over the owner's inventory.
@@ -301,6 +305,8 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     owner: str | None = None,
     chests: dict[tuple[int, int], Inventory] | None = None,
     clock: int = 0,
+    slime_kills: int = 0,
+    boss_day: int = -1,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -311,6 +317,8 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "name": clean_name(name),
         "owner": owner,
         "clock": clock,
+        "slime_kills": slime_kills,
+        "boss_day": boss_day,
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -361,6 +369,22 @@ def load_world(path: Path, content: Content) -> World:
         owner=owner if isinstance(owner := data.get("owner"), str) else None,
         chests=_chests_from_json(data.get("chests"), content),
         clock=clock if isinstance(clock := data.get("clock"), int) else 0,
+        slime_kills=_whole(data.get("slime_kills"), 0),
+        boss_day=_whole(data.get("boss_day"), -1),
+    )
+
+
+def _whole(value: Json, default: int) -> int:
+    """Read a saved whole number, `default` if it is missing or odd.
+
+    Returns:
+        int: The number.
+
+    """
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool)
+        else default
     )
 
 
