@@ -173,3 +173,25 @@ def test_plains_carry_some_tall_grass(content: Content) -> None:
                 found += 1
                 assert tiles.get(x, y + 1) == grass
     assert found > 0
+
+
+def test_plains_have_several_kinds_of_flowers(content: Content) -> None:
+    """Flowers grow on grass only, in more than one kind, and walk through."""
+    spec = WorldSpec(left=-300, right=300, home=0)
+    tiles = generate(content.blocks, spec, 4)
+    names = ("poppy", "dandelion", "bluebell", "daisy")
+    ids = {content.blocks.id_of(n): n for n in names}
+    grass = content.blocks.id_of("grass")
+    seen = set()
+    for x in range(spec.left, spec.right):
+        for y in range(spec.top - 20, spec.top + 20):
+            kind = ids.get(tiles.get(x, y))
+            if kind is not None:
+                seen.add(kind)
+                assert tiles.get(x, y + 1) == grass
+    assert len(seen) >= 3  # ruff: ignore[magic-value-comparison]
+    for name in names:
+        block = content.blocks.by_name(name)
+        assert not block.spec.solid
+        assert block.spec.hand_pickup
+        assert name in content.items

@@ -25,6 +25,12 @@ if TYPE_CHECKING:
 DIRT_ROWS = 24
 GRASS_CHANCE = 0.25
 """Share of the grass columns that carry tall grass."""
+FLOWERS = ("poppy", "dandelion", "bluebell", "daisy")
+"""Flowers that grow in the plains, by block name."""
+FLOWER_CHANCE = 0.05
+"""Share of the grass columns where a patch of flowers starts."""
+FLOWER_PATCH = 3
+"""Most flowers of one kind in a patch, side by side."""
 DIRT_STROKES = 0.0015
 """Density of dirt strokes in the stone, per tile."""
 SURFACE_ROWS = 4
@@ -260,6 +266,33 @@ class _Generator:
             ):
                 self.tilemap.set(x, y - 1, plant, int(rng.integers(variants)))
 
+    def sprinkle_flowers(self, band: tuple[int, int, Biome]) -> None:
+        """Plant small patches of flowers on the grass of a biome."""
+        start, end, biome = band
+        if biome.top != "grass" or not self.spec.trees:
+            return
+        spec, rng = self.spec, self.rng
+        grass = self.tilemap.blocks.id_of(biome.top)
+        x = start
+        while x < end:
+            if rng.random() >= FLOWER_CHANCE:
+                x += 1
+                continue
+            flower = self.tilemap.blocks.id_of(
+                FLOWERS[int(rng.integers(len(FLOWERS)))]
+            )
+            for column in range(
+                x, min(end, x + int(rng.integers(1, FLOWER_PATCH + 1)))
+            ):
+                y = self.tilemap.surface_y(column, spec.top, spec.bottom)
+                if (
+                    y is not None
+                    and self.tilemap.get(column, y) == grass
+                    and self.tilemap.get(column, y - 1) == 0
+                ):
+                    self.tilemap.set(column, y - 1, flower)
+            x += FLOWER_PATCH + 1
+
     def grow_surface(self) -> None:
         """Give every stretch of world its biome: ground cover and trees."""
         spec = self.spec
@@ -271,6 +304,8 @@ class _Generator:
             trees += self.plant_trees(band)
         for band in bands:
             self.sprinkle_grass(band)
+        for band in bands:
+            self.sprinkle_flowers(band)
         LOGGER.info(
             "Biomes: %s; %s trees",
             ", ".join(f"{b.name} {a}-{z}" for a, z, b in bands),
