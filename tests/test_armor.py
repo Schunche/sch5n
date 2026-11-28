@@ -264,6 +264,7 @@ def test_every_set_has_boots_that_can_be_crafted_and_worn(
         assert inventory.cursor is not None
         assert inventory.cursor.item.name == boots
         inventory.armor_click(feet)
-        assert inventory.armor[feet] is not None
-        assert inventory.armor[feet].item.name == boots
+        worn = inventory.armor[feet]
+        assert worn is not None
+        assert worn.item.name == boots
         assert inventory.defense > 0

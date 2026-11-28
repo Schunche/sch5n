@@ -186,6 +186,8 @@ class Suggest:
         """Whether the person picked one, so Enter should take it."""
         self._seen = ""
         self._hidden = ""
+        self._cycle: tuple[list[str], str] | None = None
+        """Options being stepped through with Tab, and the text they made."""
 
     def show(self) -> None:
         """Bring the popup back after it was dismissed."""
@@ -200,6 +202,11 @@ class Suggest:
         """
         edit = self.chat.edit
         before = edit.text[: edit.caret]
+        if self._cycle is not None:
+            if before == self._cycle[1]:
+                self._seen = before
+                return self._cycle[0]
+            self._cycle = None
         if before != self._seen:
             self._seen = before
             self.choice = 0
@@ -231,10 +238,31 @@ class Suggest:
         if not found:
             return False
         edit = self.chat.edit
+        self._cycle = None
         before = edit.text[: edit.caret]
         edit.anchor = word_start(before)
         edit.type(found[self.choice] + " ")
         return True
+
+    def cycle(self, step: int) -> None:
+        """Put the next (or previous) option in the word, Tab by Tab.
+
+        A lone option is taken whole; the list stays up while cycling.
+        """
+        found = self.options()
+        if not found:
+            return
+        if len(found) == 1:
+            self.accept()
+            return
+        if self._cycle is not None or step < 0:
+            self.choice = (self.choice + step) % len(found)
+        edit = self.chat.edit
+        edit.anchor = word_start(edit.text[: edit.caret])
+        edit.type(found[self.choice])
+        self.moved = True
+        self._cycle = (found, edit.text[: edit.caret])
+        self._seen = self._cycle[1]
 
     def dismiss(self) -> bool:
         """Hide the popup until the next key.
@@ -336,11 +364,8 @@ class ChatBox:
         self.edit.backspace()
 
     def tab(self, *, back: bool = False) -> None:
-        """Take the highlighted option, or step back with shift."""
-        if back:
-            self.suggest.move(-1)
-        else:
-            self.suggest.accept()
+        """Cycle through the options, backwards with shift."""
+        self.suggest.cycle(-1 if back else 1)
 
     def submit(self) -> str:
         """Finish typing.

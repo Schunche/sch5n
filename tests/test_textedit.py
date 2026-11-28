@@ -124,7 +124,7 @@ def test_command_completions() -> None:
     ]
     assert completions("/msg a", players, items) == ["Alice"]
     assert completions("hello", players, items) == []
-    assert usage_line("/give").startswith("/give <item>")
+    assert usage_line("/give").startswith("/give [player] <item>")
 
 
 def _key(key: int, mods: int = 0) -> KeyEvent:
@@ -169,6 +169,46 @@ def test_popup_lists_and_cycles_suggestions() -> None:
     assert box.open
 
 
+def test_repeated_tab_cycles_the_options() -> None:
+    """Each Tab swaps in the next match, Shift+Tab the previous one."""
+    box = _box()
+    box.start("/give iron_")
+    tab = _key(glfw.KEY_TAB)
+    back = _key(glfw.KEY_TAB, glfw.MOD_SHIFT)
+    box.handle(tab, lambda: "")
+    assert box.text == "/give iron_axe"
+    box.handle(tab, lambda: "")
+    assert box.text == "/give iron_pickaxe"
+    box.handle(tab, lambda: "")
+    assert box.text == "/give iron_axe"
+    box.handle(back, lambda: "")
+    assert box.text == "/give iron_pickaxe"
+    assert box.suggest.options() == ["iron_axe", "iron_pickaxe"]
+    box.handle(_key(glfw.KEY_ENTER), lambda: "")
+    assert box.text == "/give iron_pickaxe "
+    box.start("/")
+    assert len(box.suggest.options()) > len("iron_axe")
+    box.handle(tab, lambda: "")
+    assert box.text == "/clear"
+
+
+def test_give_and_tp_complete_players() -> None:
+    """/give takes an optional player first, then the item."""
+    players = ["Alice", "Bob"]
+    items = ["iron_axe", "stick"]
+    assert completions("/give ", players, items) == [
+        "Alice",
+        "Bob",
+        "iron_axe",
+        "stick",
+    ]
+    assert completions("/give Alice i", players, items) == ["iron_axe"]
+    assert completions("/give stick ", players, items) == []
+    assert completions("/tp Alice ", players, items) == ["Alice", "Bob"]
+    assert completions("/home ", players, items) == ["Alice", "Bob"]
+    assert completions("/clear b", players, items) == ["Bob"]
+
+
 def test_popup_escape_and_enter_without_choosing() -> None:
     """Esc hides the popup first; Enter sends if nothing was picked."""
     box = _box()
@@ -187,7 +227,7 @@ def test_help_explains_one_command() -> None:
     """/help <command> shows its usage; typos get a suggestion."""
     from sch5n.game.commands import help_lines, unknown_command  # ruff: ignore[import-outside-top-level]
 
-    assert help_lines("give") == ("/give <item> [amount]",)
+    assert help_lines("give") == ("/give [player] <item> [amount]",)
     assert help_lines("/w") == ("/msg <player> <text>",)
     assert "Did you mean /time?" in unknown_command("tiem")
     assert "Try /help" in unknown_command("zzzz")

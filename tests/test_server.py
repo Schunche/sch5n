@@ -1332,7 +1332,47 @@ def test_the_host_can_give_items(server: Server, content: Content) -> None:
     assert "gold_ore" not in held["bob"]
     said = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
     assert "Gave 12 Gold Ore." in said
-    assert "Use /give <item name> [amount]." in said
+    assert "Use /give [player] <item> [amount]." in said
+    assert any("Only the host" in m.text for m in bob.chat)
+
+
+def test_the_host_can_target_other_players(
+    server: Server, content: Content
+) -> None:
+    """/give, /clear, /home and /tp take a player; self when omitted."""
+    server.host = "alice"
+    alice = join(server, content, "alice")
+    bob = join(server, content, "bob")
+    step(server, [alice, bob])
+    players = {p.name: p for p in server.game.players.values()}
+
+    def held(name: str, item: str) -> int:
+        return sum(
+            s.amount
+            for s in players[name].inventory.slots
+            if s and s.item.name == item
+        )
+
+    alice.say("/give bob gold ore 5")
+    bob.say("/give bob gold ore 5")
+    step(server, [alice, bob], 2)
+    assert held("bob", "gold_ore") == 5  # ruff: ignore[magic-value-comparison]
+    assert held("alice", "gold_ore") == 0
+    assert any("You were given 5 Gold Ore" in m.text for m in bob.chat)
+    players["bob"].body.x += 500
+    alice.say("/tp bob alice")
+    step(server, [alice, bob], 2)
+    assert players["bob"].body.x == pytest.approx(
+        players["alice"].body.x, abs=8
+    )
+    alice.say("/clear bob")
+    step(server, [alice, bob], 2)
+    assert not any(players["bob"].inventory)
+    assert any(players["alice"].inventory)
+    alice.say("/home bob")
+    bob.say("/home alice")
+    step(server, [alice, bob], 2)
+    assert any("You were sent home" in m.text for m in bob.chat)
     assert any("Only the host" in m.text for m in bob.chat)
 
 

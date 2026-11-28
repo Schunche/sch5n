@@ -96,5 +96,7 @@ def test_stripping_leaves_shows_progress_of_the_strip(
     assert abs(durability_fraction(tilemap, 0, 0) - expected) < 0.02  # ruff: ignore[magic-value-comparison]
     for _ in range(trim.durability):
         hand_hit(tilemap, 0, 0)
-    assert tilemap.blocks.get(tilemap.get(0, 0)).name == "oak_log"
+    left = tilemap.blocks.get(tilemap.get(0, 0))
+    assert left is not None
+    assert left.name == "oak_log"
     assert (0, 0) not in tilemap.damage

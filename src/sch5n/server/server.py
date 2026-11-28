@@ -537,63 +537,104 @@ class Server:
             f"It is {moment} ticks into day {day}; speed {game.time_scale:g}.",
         )
 
+    def _host_only(self, client: _Client) -> bool:
+        """Check the sender is the host, telling them if not.
+
+        Returns:
+            bool: Whether the sender may go on.
+
+        """
+        if self.host and client.name == self.host:
+            return True
+        _tell(client, "Only the host can do that.")
+        return False
+
+    def _split_player(self, argument: str) -> tuple[_Client | None, str]:
+        """Take a leading player name off an argument.
+
+        Returns:
+            tuple[_Client | None, str]: The player, if the argument starts
+            with one who is here, and what is left.
+
+        """
+        words = " ".join(argument.split())
+        lowered = words.lower()
+        names = sorted(
+            (c for c in self.clients if c.player_id is not None),
+            key=lambda c: len(c.name),
+            reverse=True,
+        )
+        for other in names:
+            name = other.name.lower()
+            if lowered == name:
+                return other, ""
+            if lowered.startswith(name + " "):
+                return other, words[len(name) + 1 :]
+        return None, words
+
     def _give(self, client: _Client, argument: str) -> None:
-        """Give the host items: `/give <item> [amount]`."""
-        if not self.host or client.name != self.host:
-            _tell(client, "Only the host can do that.")
+        """Give items: `/give [player] <item> [amount]`, to oneself if none."""
+        if not self._host_only(client):
             return
-        words = argument.split()
+        target, rest = self._split_player(argument)
+        target = target or client
+        words = rest.split()
         amount = 1
         if words and words[-1].isdigit():
             amount = max(1, min(int(words.pop()), MAX_GIVE))
         name = "_".join(words).lower()
         items = self.game.content.items
-        if client.player_id is None or name not in items:
-            _tell(client, "Use /give <item name> [amount].")
+        if target.player_id is None or name not in items:
+            _tell(client, f"Use {usage("give")}.")
             return
         item = items[name]
-        left = self.game.players[client.player_id].inventory.add(
+        left = self.game.players[target.player_id].inventory.add(
             ItemStack(item, amount)
         )
         given = amount - (left.amount if left else 0)
-        _tell(client, f"Gave {given} {item.spec.name}.")
-
-    def _teleport(self, client: _Client, who: str) -> None:
-        """Take the host to another player: `/tp <player>`."""
-        if not self.host or client.name != self.host:
-            _tell(client, "Only the host can do that.")
+        if target is client:
+            _tell(client, f"Gave {given} {item.spec.name}.")
             return
-        wanted = " ".join(who.split()).lower()
-        target = next(
-            (
-                c
-                for c in self.clients
-                if c.player_id is not None and c.name.lower() == wanted
-            ),
-            None,
-        )
-        if (
-            client.player_id is None
-            or target is None
-            or target.player_id is None
-        ):
-            _tell(client, f"Use {usage("tp")}, with a player who is here.")
+        _tell(client, f"Gave {given} {item.spec.name} to {target.name}.")
+        _tell(target, f"You were given {given} {item.spec.name}.")
+
+    def _teleport(self, client: _Client, argument: str) -> None:
+        """Move a player: `/tp <player>` goes there, `/tp <who> <player>`."""
+        if not self._host_only(client):
+            return
+        first, rest = self._split_player(argument)
+        second, extra = self._split_player(rest) if rest else (None, "")
+        who, target = (first, second) if rest else (client, first)
+        bad = first is None or bool(extra) or (bool(rest) and second is None)
+        if bad or who is None or target is None:
+            _tell(client, f"Use {usage("tp")}, with players who are here.")
+            return
+        if who.player_id is None or target.player_id is None:
             return
         players = self.game.players
-        teleport(players[client.player_id], players[target.player_id])
-        _tell(client, f"Went to {target.name}.")
+        teleport(players[who.player_id], players[target.player_id])
+        if who is client:
+            _tell(client, f"Went to {target.name}.")
+        else:
+            _tell(client, f"Sent {who.name} to {target.name}.")
 
-    def _clear(self, client: _Client) -> None:
-        """Empty the host's inventory."""
-        if not self.host or client.name != self.host:
-            _tell(client, "Only the host can do that.")
+    def _clear(self, client: _Client, argument: str = "") -> None:
+        """Empty an inventory: `/clear [player]`, one's own if none."""
+        if not self._host_only(client):
             return
-        if client.player_id is None:
+        target, rest = self._split_player(argument)
+        target = target or client
+        if rest or target.player_id is None:
+            _tell(client, f"Use {usage("clear")}.")
             return
-        inventory = self.game.players[client.player_id].inventory
+        inventory = self.game.players[target.player_id].inventory
         for index in range(len(inventory)):
             inventory.slots[index] = None
-        _tell(client, "Your inventory was cleared.")
+        if target is client:
+            _tell(client, "Your inventory was cleared.")
+            return
+        _tell(client, f"Cleared the inventory of {target.name}.")
+        _tell(target, "Your inventory was cleared.")
 
     def _weather(self, client: _Client, argument: str = "") -> None:
         """Say what the weather is, or, for the host, change it.
@@ -650,11 +691,25 @@ class Server:
     def _rate(self) -> tuple[int, int]:
         return self.game.clock, self.game.config.tick_rate
 
-    def _go_home(self, client: _Client) -> None:
-        if client.player_id is None:
+    def _go_home(self, client: _Client, argument: str = "") -> None:
+        """Send a player to their spawn: `/home`, or `/home <player>`."""
+        target = client
+        if argument.strip():
+            if not self._host_only(client):
+                return
+            found, rest = self._split_player(argument)
+            if found is None or rest:
+                _tell(client, f"Use {usage("home")}.")
+                return
+            target = found
+        if target.player_id is None:
             return
-        self.game.go_home(self.game.players[client.player_id])
-        _tell(client, "You are home.")
+        self.game.go_home(self.game.players[target.player_id])
+        if target is client:
+            _tell(client, "You are home.")
+            return
+        _tell(client, f"Sent {target.name} home.")
+        _tell(target, "You were sent home.")
 
     def _command(self, client: _Client, text: str) -> None:
         command, _, argument = text.removeprefix("/").partition(" ")
@@ -665,8 +720,8 @@ class Server:
             "unmute": lambda: self._moderate(client, command, argument),
             "time": lambda: self._set_time(client, argument),
             "give": lambda: self._give(client, argument),
-            "home": lambda: self._go_home(client),
-            "clear": lambda: self._clear(client),
+            "home": lambda: self._go_home(client, argument),
+            "clear": lambda: self._clear(client, argument),
             "tp": lambda: self._teleport(client, argument),
             "weather": lambda: self._weather(client, argument),
             "msg": lambda: self._whisper(client, argument),

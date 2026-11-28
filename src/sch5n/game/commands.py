@@ -41,14 +41,14 @@ COMMANDS = {
     "recipes": "<item>",
     "me": "<action>",
     "msg": "<player> <text>",
-    "home": "",
+    "home": "[player]",
     "weather": "[clear|cloudy|rain|storm|fog|snow|auto]",
-    "tp": "<player>",
-    "clear": "",
+    "tp": "<player> [to-player]",
+    "clear": "[player]",
     "kick": "<player>",
     "mute": "<player>",
     "unmute": "<player>",
-    "give": "<item> [amount]",
+    "give": "[player] <item> [amount]",
     "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
 }
 """Commands and how they are used; the last few are for the host."""
@@ -60,14 +60,14 @@ NOTES = {
     "recipes": "How an item is crafted",
     "me": "Do an action in chat",
     "msg": "Whisper to one player",
-    "home": "Go back to your spawn",
+    "home": "Go to spawn (host: send a player)",
     "weather": "Look at or change the weather",
-    "tp": "Teleport to a player",
-    "clear": "Empty the chat",
+    "tp": "Teleport to a player (host)",
+    "clear": "Empty an inventory (host)",
     "kick": "Remove a player (host)",
     "mute": "Silence a player (host)",
     "unmute": "Let a player talk again (host)",
-    "give": "Give yourself items (host)",
+    "give": "Give items, to you by default (host)",
     "time": "Look at or change the time (host)",
 }
 """One line on what each command does, shown beside its suggestion."""
@@ -79,12 +79,23 @@ ALIASES = {
     "whisper": "msg",
     "tell": "msg",
 }
-PLAYER_COMMANDS = frozenset({"msg", "kick", "mute", "unmute", "tp"})
+PLAYER_COMMANDS = frozenset({
+    "msg",
+    "kick",
+    "mute",
+    "unmute",
+    "tp",
+    "home",
+    "clear",
+})
+GIVE_ITEM_WORD = 2
+"""Position of the item in `/give <player> <item>`."""
+TP_TARGET_WORD = 2
+"""Position of where to send them in `/tp <who> <player>`."""
 TIME_WORDS = ("set", "add", "speed", "query")
 HELP = (
-    "Commands: " + ", ".join(f"/{name}" for name in COMMANDS),
-    "Type / for a list of commands, Tab to complete; /<command> alone shows its usage.",
-    "T or Enter opens the chat, Esc closes it.",
+    "Commands (type / to browse them, Tab to complete):",
+    "T, Enter or / opens the chat, Esc closes it.",
 )
 
 
@@ -193,18 +204,31 @@ def _arguments(
     players: Iterable[str],
     items: Iterable[str],
 ) -> Iterable[str]:
+    names = _names(players)
+    first = {
+        "time": (*TIME_WORDS, *TIMES),
+        "weather": (*KINDS, "auto"),
+        "give": (*items, *names),
+        "recipes": items,
+    }
+    pool: Iterable[str] = ()
     if index == 1:
-        if command == "time":
-            return (*TIME_WORDS, *TIMES)
-        if command == "weather":
-            return (*KINDS, "auto")
-        if command in PLAYER_COMMANDS:
-            return (name for name in players if " " not in name)
-        if command in {"recipes", "give"}:
-            return items
+        pool = first.get(command, names if command in PLAYER_COMMANDS else ())
     elif command == "time" and words[1].lower() == "set":
-        return TIMES
-    return ()
+        pool = TIMES
+    elif command == "give" and words[1].lower() in _lower(players):
+        pool = items if index == GIVE_ITEM_WORD else ()
+    elif command == "tp" and index == TP_TARGET_WORD:
+        pool = names
+    return pool
+
+
+def _names(players: Iterable[str]) -> list[str]:
+    return [name for name in players if " " not in name]
+
+
+def _lower(players: Iterable[str]) -> set[str]:
+    return {name.lower() for name in players}
 
 
 def suggestion_note(before: str, word: str) -> str:
@@ -249,7 +273,14 @@ def help_lines(topic: str) -> tuple[str, ...]:
         return (usage(name),)
     if name:
         return (unknown_command(name),)
-    return HELP
+    return (
+        *HELP,
+        *(
+            f"{usage(name)}  {NOTES[name]}"
+            for name in COMMANDS
+            if name in NOTES
+        ),
+    )
 
 
 def unknown_command(command: str) -> str:
