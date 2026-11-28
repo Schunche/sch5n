@@ -33,11 +33,7 @@ def test_lines_round_trip(tmp_path: Path) -> None:
     assert read_recent(tmp_path / "none.log", 5) == []
 
 
-def test_chat_is_logged_and_restored(content: Content, tmp_path: Path) -> None:
-    """Chat, commands and replies are written and shown after reopening."""
-    path = chat_log_path(tmp_path / "w.json")
-    server = Server(content, flat_world(content), name="t")
-    server.attach_chat_log(path)
+def _talk(server: Server, content: Content) -> None:
     session = ClientSession(
         server.connect_local(), content, "alice", GameMode.SURVIVAL
     )
@@ -48,11 +44,39 @@ def test_chat_is_logged_and_restored(content: Content, tmp_path: Path) -> None:
     for _ in range(3):
         server.step()
         session.poll()
+
+
+def test_chat_is_logged_when_saved_and_restored(
+    content: Content, tmp_path: Path
+) -> None:
+    """Chat, commands and replies reach the log on saving, and come back."""
+    world = tmp_path / "w.world.json"
+    path = chat_log_path(world)
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path, world)
+    _talk(server, content)
+    assert not path.exists()  # nothing is written before the world is saved
+    server.save(world)
     kinds = [row[1] for row in read_recent(path, 50)]
     assert {"join", "chat", "command", "system"} <= set(kinds)
 
     again = Server(content, flat_world(content), name="t")
-    again.attach_chat_log(path)
+    again.attach_chat_log(path, world)
     texts = [(m.kind, m.text) for m in again.chat_log]
     assert (ChatKind.CHAT, "hello") in texts
     assert any("used /help" in text for _kind, text in texts)
+
+
+def test_an_unsaved_world_leaves_no_log_and_stale_logs_go(
+    content: Content, tmp_path: Path
+) -> None:
+    """A log without its world file is dropped, not shown in a new world."""
+    world = tmp_path / "w.world.json"
+    path = chat_log_path(world)
+    append_line(path, "chat", "old", "from a world nobody saved")
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path, world)
+    assert not path.exists()
+    assert not server.chat_log
+    _talk(server, content)
+    assert not path.exists()

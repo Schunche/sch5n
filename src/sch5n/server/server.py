@@ -295,6 +295,8 @@ class Server:
         """Name of the player who may kick and mute, empty for nobody."""
         self.chat_log: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Everything said lately, oldest first. New players get it."""
+        self._unsaved_chat: list[tuple[str, str, str]] = []
+        """Chat lines not written yet: they go to the log on saving."""
         self.chat_path: Path | None = None
         """File every chat line is appended to, `None` to keep none."""
         self.listener: Listener | None = None
@@ -402,13 +404,21 @@ class Server:
             client.connection.send(line)
         self.broadcast(ChatMessage(kind=ChatKind.JOIN, sender=client.name))
 
-    def attach_chat_log(self, path: Path) -> None:
-        """Keep the chat in a file, and bring back its latest lines.
+    def attach_chat_log(self, path: Path, world_file: Path) -> None:
+        """Keep the chat in a file next to the saved world.
+
+        Its latest lines come back into the chat box.
+
+        Lines wait in memory until the world is saved (`save`), so a world
+        that is never saved leaves no log. A log without its world file is
+        stale, from a world that was deleted or never saved, and goes.
 
         Commands and what the server told players come back as system
         lines, so history shows what happened without repeating it.
         """
         self.chat_path = path
+        if not world_file.exists():
+            path.unlink(missing_ok=True)
         for _stamp, kind, sender, text in read_recent(path, CHAT_HISTORY):
             if kind == COMMAND:
                 line = ChatMessage(
@@ -425,7 +435,7 @@ class Server:
 
     def _record(self, kind: str, sender: str, text: str) -> None:
         if self.chat_path is not None:
-            append_line(self.chat_path, kind, sender, text)
+            self._unsaved_chat.append((kind, sender, text))
 
     def _record_reply(self, text: str) -> None:
         self._record(ChatKind.SYSTEM.value, "", text)
@@ -1179,6 +1189,10 @@ class Server:
             self.game.slime_kills,
             self.game.boss_day,
         )
+        if self.chat_path is not None:
+            for kind, sender, text in self._unsaved_chat:
+                append_line(self.chat_path, kind, sender, text)
+            self._unsaved_chat.clear()
 
     def stop_listening(self) -> None:
         """Stop accepting and announcing. Connected players stay."""

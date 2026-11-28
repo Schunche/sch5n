@@ -771,3 +771,5 @@ Todo: nothing left from this list.
 - Torch light no longer shines through walls (`lightmap.light_reach`): it walks from each source through open tiles, lights the solid faces it touches, and stops there, so nothing behind a wall shows.
 
 - `/seed` tells the seed of a generated world (or that the world has none), for everyone.
+
+- Chat log fix: lines are now kept in memory and only written to `<world>.chat.log` when the world is saved (`Server.save`), so a world that is never saved leaves no log; a log without its world file (never saved or deleted) is removed when a world with that name is opened or created, so a new world never shows an old chat. Deleting a world already removes its log.

@@ -138,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         slime_kills=world.slime_kills,
         boss_day=world.boss_day,
     )
-    server.attach_chat_log(chat_log_path(save_path))
+    server.attach_chat_log(chat_log_path(save_path), save_path)
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:

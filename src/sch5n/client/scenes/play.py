@@ -256,7 +256,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         server.host = settings.player_name
         if save_path is not None:
-            server.attach_chat_log(chat_log_path(save_path))
+            server.attach_chat_log(chat_log_path(save_path), save_path)
         session = ClientSession(
             server.connect_local(),
             app.content,
