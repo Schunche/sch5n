@@ -678,3 +678,6 @@ Todo: nothing left from this list.
 
 ## Birch particle fix
 - Birch leaf particle frames lost their transparent key colour (255, 0, 254) when tinted; fixed, and a test guards it.
+
+## Leaf strip crack
+- Stripping the leaves off a leafy log kept its damage in the strip's units but drew it against the whole log's durability, so the crack jumped to almost broken on the first hit. Damage is now stored in the block's own units, so the overlay shows the real progress and resets when the leaves come off.

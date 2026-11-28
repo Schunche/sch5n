@@ -78,3 +78,23 @@ def test_hands_strip_the_leaves_off_a_leafy_log(content: Content) -> None:
         if game.tilemap.get(x + 1, y) != both:
             break
     assert game.tilemap.get(x + 1, y) == content.blocks.id_of("oak_log")
+
+
+def test_stripping_leaves_shows_progress_of_the_strip(
+    content: Content,
+) -> None:
+    """The crack on a leafy log follows the strip, not the log's durability."""
+    from sch5n.game.mining import durability_fraction, hand_hit  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tilemap = TileMap(content.blocks)
+    tilemap.set(0, 0, content.blocks.id_of("oak_log_leaf"))
+    trim = content.blocks.by_name("oak_log_leaf").spec.trim
+    assert trim is not None
+    hand_hit(tilemap, 0, 0)
+    expected = 1 - trim.hand_power / trim.durability
+    assert abs(durability_fraction(tilemap, 0, 0) - expected) < 0.02  # ruff: ignore[magic-value-comparison]
+    for _ in range(trim.durability):
+        hand_hit(tilemap, 0, 0)
+    assert tilemap.blocks.get(tilemap.get(0, 0)).name == "oak_log"
+    assert (0, 0) not in tilemap.damage

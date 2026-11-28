@@ -124,9 +124,13 @@ def _trim(
 ) -> Hit:
     trim = block.spec.trim
     assert trim is not None  # ruff: ignore[assert]
-    remaining = tilemap.damage.get((x, y), trim.durability) - power
+    # Damage is kept in the block's own durability, so the crack overlay
+    # shows how far the trim is: the share left of the trim's durability.
+    scale = block.durability / trim.durability
+    stored = tilemap.damage.get((x, y), block.durability)
+    remaining = stored / scale - power
     if remaining > 0:
-        tilemap.damage[x, y] = remaining
+        tilemap.damage[x, y] = max(1, round(remaining * scale))
         return Hit(HitResult.DAMAGED, block)
     variant = tilemap.get_variant(x, y)
     tilemap.set(x, y, tilemap.blocks.id_of(trim.into), variant)
