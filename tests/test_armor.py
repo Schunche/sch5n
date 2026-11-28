@@ -244,8 +244,8 @@ METALS = (
 
 def test_every_set_has_boots_that_can_be_crafted_and_worn(
     content: Content,
+) -> None:
     """Boots of every set craft on a bench and go into the feet slot."""
-    """
     feet = ARMOR_PARTS.index("feet")
     for metal in METALS:
         material = "cloth" if metal == "cloth" else f"{metal}_ingot"
