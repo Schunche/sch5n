@@ -629,11 +629,14 @@ def test_a_bed_sets_the_spawn_point(game: Game, content: Content) -> None:
     assert player.inventory.home is None
 
 
+BEDS = 2
+
+
 def test_a_bed_is_two_tiles_facing_the_player(
     game: Game, content: Content
 ) -> None:
     """The foot goes at the target and the head beyond it, ahead."""
-    game.inventory.slots[2] = ItemStack(content.items["bed"], 2)
+    game.inventory.slots[2] = ItemStack(content.items["bed"], BEDS)
     game.inventory.select(2)
     game.player.facing_left = False
     run(game, 40, place=True, target=(3, 9))
@@ -652,7 +655,7 @@ def test_a_bed_is_two_tiles_facing_the_player(
 
 def test_a_bed_needs_two_supported_tiles(game: Game, content: Content) -> None:
     """No bed over a gap, or onto something already there."""
-    game.inventory.slots[2] = ItemStack(content.items["bed"], 2)
+    game.inventory.slots[2] = ItemStack(content.items["bed"], BEDS)
     game.inventory.select(2)
     game.player.facing_left = False
     game.tilemap.set(4, 10, AIR)  # no ground under the head tile
@@ -660,7 +663,7 @@ def test_a_bed_needs_two_supported_tiles(game: Game, content: Content) -> None:
     assert game.tilemap.get(3, 9) == AIR
     held = game.inventory[2]
     assert held is not None
-    assert held.amount == 2
+    assert held.amount == BEDS
 
 
 def test_breaking_one_half_removes_both_and_drops_one_bed(

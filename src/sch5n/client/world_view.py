@@ -78,6 +78,11 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import Chunk, TileMap
 
 
+CLIMB_MOVING = 0.5
+"""Upward speed (pixels per tick) from which the climb animation plays; slower
+and the player hangs still on the ladder."""
+
+
 class TileRenderer:
     """Draws tiles, caching the instance data of each chunk."""
 
@@ -1086,7 +1091,11 @@ class WorldRenderer:
         for player_id in self.animators.keys() - world.players.keys():
             del self.animators[player_id]
         for player_id, player in world.players.items():
-            self._animator(player_id, player).update(player.action.value)
+            self._animator(player_id, player).update(
+                player.action.value,
+                paused=player.action is Action.CLIMB
+                and player.body.vy > -CLIMB_MOVING,
+            )
 
     def _draw_name(self, player: Player) -> None:
         body = player.body

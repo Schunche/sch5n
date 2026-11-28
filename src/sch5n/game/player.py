@@ -20,6 +20,10 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+GROUND_REACH = 0.5
+"""Pixels below the feet that still count as standing on something."""
+
+
 class Action(StrEnum):
     """What the player is doing. Animation names match these."""
 
@@ -137,7 +141,9 @@ class Player:
         self._walk(move_x, hits)
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
-        self._choose_action(hits, move_x)
+        self._choose_action(
+            hits, move_x, jump_held=jump_held, grounded=self._grounded(tilemap)
+        )
         self._track_fall(hits)
         self.action_age += 1
         self.use_cooldown += 1
@@ -261,10 +267,38 @@ class Player:
             self.air_time = 0
             self.jumps = self.max_jumps
 
-    def _choose_action(self, hits: Collisions, move_x: int) -> None:
-        """Pick the action (and so the animation) for this tick."""
+    def _grounded(self, tilemap: TileMap) -> bool:
+        """Whether a solid block is right under the feet.
+
+        Returns:
+            bool: True when standing on something.
+
+        """
+        size = self.config.tile_size
+        body = self.body
+        row = math.floor((body.y + body.h + GROUND_REACH) / size)
+        return tilemap.any_solid(
+            math.floor(body.x / size),
+            row,
+            math.ceil((body.x + body.w) / size),
+            row + 1,
+        )
+
+    def _choose_action(
+        self,
+        hits: Collisions,
+        move_x: int,
+        *,
+        jump_held: bool,
+        grounded: bool,
+    ) -> None:
+        """Pick the action (and so the animation) for this tick.
+
+        A player on the ground next to a ladder walks, unless it is climbing
+        up it.
+        """
         self.wall_slide = hits.horizontal and self.is_airborne
-        if self.on_ladder:
+        if self.on_ladder and (jump_held or not grounded):
             self._set_action(Action.CLIMB)
         elif self.wall_slide:
             self.body.vy = min(self.body.vy, self.tuning.wall_slide_speed)

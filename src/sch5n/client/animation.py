@@ -48,8 +48,11 @@ class Animator:
         """Whether a transition clip is playing."""
         return self.clip != self.action
 
-    def update(self, action: str) -> None:
-        """Advance one tick, following the mob's current action."""
+    def update(self, action: str, *, paused: bool = False) -> None:
+        """Advance one tick, following the mob's current action.
+
+        A `paused` clip keeps its frame (a change of action still plays).
+        """
         if action != self.action:
             bridge = self._bridges.get((self.action, action))
             self.action = action
@@ -57,6 +60,8 @@ class Animator:
             self.age = 0
             return
 
+        if paused:
+            return
         self.age += 1
         if self.in_transition and self.age >= self.clips[self.clip].duration:
             self.clip = self.action

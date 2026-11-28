@@ -740,9 +740,10 @@ class Game:
         target: tuple[int, int],
         block: BlockDef,
     ) -> None:
-        """Lay a two tile bed: the foot at the target, the head beyond it
-        in the direction the player faces. Both tiles need free, solid
-        ground below.
+        """Lay a two tile bed.
+
+        The foot goes at the target, the head beyond it in the direction
+        the player faces. Both tiles need free, solid ground below.
         """
         x, y = target
         size = self.config.tile_size

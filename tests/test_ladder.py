@@ -20,6 +20,7 @@ SLOTS = 40
 THREE = 3
 SEVEN = 7
 CLIMB_TICKS = 40
+IDLE_TICKS = 5
 
 
 def test_seven_sticks_in_an_h_make_three_ladders(content: Content) -> None:
@@ -67,3 +68,26 @@ def test_the_player_climbs_while_jump_is_held(content: Content) -> None:
         game.tick(TickInput())
     assert high < player.body.y < high + CLIMB_TICKS * 2
     assert player.vitals.health == health
+
+
+def test_walking_past_a_ladder_on_the_ground_is_not_climbing(
+    content: Content,
+) -> None:
+    """Standing at the foot of a ladder without climbing it walks or idles."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    for _ in range(IDLE_TICKS):
+        game.tick(TickInput())
+    player = game.player
+    column = int(player.body.center[0] // TILE)
+    ladder = content.blocks.id_of("ladder")
+    for row in range(-5, 10):
+        game.tilemap.set(column, row, ladder)
+    for _ in range(IDLE_TICKS):
+        game.tick(TickInput())
+    assert player.on_ladder
+    assert player.action is Action.IDLE
+    game.tick(TickInput(move_x=1))
+    assert player.action is Action.RUN
+    game.tick(TickInput(jump_held=True))
+    game.tick(TickInput(jump_held=True))
+    assert player.action is Action.CLIMB

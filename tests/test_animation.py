@@ -14,6 +14,7 @@ from sch5n.game.content import load_animations
 from sch5n.utility import path
 
 TICKS = 4
+RESUMED = 2
 """Ticks per frame of the test clips."""
 
 
@@ -120,3 +121,14 @@ def test_invalid_transitions_are_rejected(play: str, message: str) -> None:
     }
     with pytest.raises(pydantic.ValidationError, match=message):
         AnimationsConfig.model_validate(data)
+
+
+def test_a_paused_clip_holds_its_frame() -> None:
+    """Pausing keeps the age; resuming carries on from it."""
+    walker = animator("run")
+    walker.update("run")
+    walker.update("run", paused=True)
+    walker.update("run", paused=True)
+    assert walker.age == 1
+    walker.update("run")
+    assert walker.age == RESUMED
