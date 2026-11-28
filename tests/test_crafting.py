@@ -54,6 +54,26 @@ def test_a_log_anywhere_makes_planks(
     assert not craft(inventory, content)
 
 
+@pytest.mark.parametrize("wood", ["oak", "birch", "pine"])
+def test_each_log_makes_its_own_planks(
+    content: Content, inventory: Inventory, wood: str
+) -> None:
+    """Birch logs give birch planks, and any planks make a bench."""
+    inventory.crafting[0] = ItemStack(content.items[f"{wood}_log"], 1)
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == f"{wood}_planks"
+    inventory.crafting[0] = None
+    inventory.resize_crafting(2)
+    for slot in range(4):
+        inventory.crafting[slot] = ItemStack(
+            content.items[f"{wood}_planks"], 1
+        )
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == "crafting_bench"
+
+
 @pytest.mark.parametrize(
     "grid", [[], ["dirt_block"], ["oak_log", "oak_log"], ["oak_log", "leaf"]]
 )

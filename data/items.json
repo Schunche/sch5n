@@ -19,6 +19,8 @@
         "oak_log": {"name": "Oak Log", "description": "Place it to build.", "icon": "tile/oakLog/0", "max_stack": 1024, "fuel": 30, "places": "oak_log", "drop_size": 16},
         "cobblestone": {"name": "Cobblestone", "description": "Place it to build.", "icon": "tile/cobblestone/0", "max_stack": 1024, "places": "cobblestone", "drop_size": 16},
         "oak_planks": {"name": "Oak Planks", "description": "Place it to build.", "icon": "tile/oakPlanks/0", "max_stack": 1024, "fuel": 12, "places": "oak_planks", "drop_size": 16},
+        "birch_planks": {"name": "Birch Planks", "description": "Place it to build.", "icon": "tile/birchPlanks/0", "max_stack": 1024, "fuel": 12, "places": "birch_planks", "drop_size": 16},
+        "pine_planks": {"name": "Pine Planks", "description": "Place it to build.", "icon": "tile/pinePlanks/0", "max_stack": 1024, "fuel": 12, "places": "pine_planks", "drop_size": 16},
         "crafting_bench": {"name": "Crafting Bench", "description": "Stand near it to craft on a 3x3 grid.", "icon": "tile/craftingBench/0", "max_stack": 1024, "places": "crafting_bench", "drop_size": 16},
         "furnace": {"name": "Furnace", "description": "Stand near it to smelt ore.", "icon": "tile/furnace/0", "max_stack": 1024, "places": "furnace", "drop_size": 16},
         "chest": {"name": "Chest", "description": "Right click it to store things.", "icon": "tile/chest/0", "max_stack": 1024, "places": "chest", "drop_size": 16},

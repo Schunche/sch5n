@@ -644,3 +644,7 @@ Todo: nothing left from this list.
 ## Leaves and sticks
 - Leaf blocks (and leafy logs) drop sticks more often: 75% chance of 1 to 3 (was 50% of 1 to 2).
 - Birch leaves have their own paler falling-leaf particle (`birch_leaf`, placeholder frames from `dev/make_birch_leaf_particles.py` in `assets/textures/particle/birch_leaf/`).
+
+## Birch and pine planks
+- Each log now crafts its own planks (`birch_planks`, `pine_planks`); tools, bench, chest, bed and sword recipes accept planks of any wood.
+- Placeholder textures (oak planks recoloured by `dev/make_plank_variants.py`): `assets/textures/tile/birchPlanks/0.png`, `assets/textures/tile/pinePlanks/0.png`. Replace freely.
