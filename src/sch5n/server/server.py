@@ -68,9 +68,11 @@ from sch5n.net.protocol import (
     decode_client_message,
     encode_chunks,
 )
+from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from sch5n.game.content import Content
@@ -121,6 +123,8 @@ class _Client:
     chat_limit: RateLimit = field(default_factory=RateLimit)
     ended: bool = False
     """The client left, or the server sent it away."""
+    record: Callable[[str], None] | None = None
+    """Writes what the server tells this client to the chat log."""
 
 
 def _reject(client: _Client, reason: str) -> None:
@@ -131,6 +135,8 @@ def _reject(client: _Client, reason: str) -> None:
 
 
 def _tell(client: _Client, text: str) -> None:
+    if client.record is not None:
+        client.record(text)
     client.connection.send(ChatMessage(kind=ChatKind.SYSTEM, text=text))
 
 
@@ -287,6 +293,8 @@ class Server:
         """Name of the player who may kick and mute, empty for nobody."""
         self.chat_log: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Everything said lately, oldest first. New players get it."""
+        self.chat_path: Path | None = None
+        """File every chat line is appended to, `None` to keep none."""
         self.listener: Listener | None = None
         self.announcer: Announcer | None = None
 
@@ -332,7 +340,9 @@ class Server:
 
         """
         client_end, server_end = local_pair()
-        self.clients.append(_Client(server_end, self.game.ticks))
+        self.clients.append(
+            _Client(server_end, self.game.ticks, record=self._record_reply)
+        )
         return client_end
 
     def _accept(self) -> None:
@@ -343,7 +353,9 @@ class Server:
                 sock, decode_client_message, MAX_CLIENT_FRAME
             )
             LOGGER.info("Connection from %s", connection.address)
-            self.clients.append(_Client(connection, self.game.ticks))
+            self.clients.append(
+                _Client(connection, self.game.ticks, record=self._record_reply)
+            )
 
     def _unique_name(self, wanted: str) -> str:
         name = sanitize(wanted, MAX_NAME_LENGTH) or "Player"
@@ -388,9 +400,38 @@ class Server:
             client.connection.send(line)
         self.broadcast(ChatMessage(kind=ChatKind.JOIN, sender=client.name))
 
+    def attach_chat_log(self, path: Path) -> None:
+        """Keep the chat in a file, and bring back its latest lines.
+
+        Commands and what the server told players come back as system
+        lines, so history shows what happened without repeating it.
+        """
+        self.chat_path = path
+        for _stamp, kind, sender, text in read_recent(path, CHAT_HISTORY):
+            if kind == COMMAND:
+                line = ChatMessage(
+                    kind=ChatKind.SYSTEM, text=f"{sender} used {text}"
+                )
+            else:
+                try:
+                    line = ChatMessage(
+                        kind=ChatKind(kind), sender=sender, text=text
+                    )
+                except ValueError:
+                    continue
+            self.chat_log.append(line)
+
+    def _record(self, kind: str, sender: str, text: str) -> None:
+        if self.chat_path is not None:
+            append_line(self.chat_path, kind, sender, text)
+
+    def _record_reply(self, text: str) -> None:
+        self._record(ChatKind.SYSTEM.value, "", text)
+
     def broadcast(self, message: ChatMessage) -> None:
         """Show a line of chat to every joined player, and remember it."""
         self.chat_log.append(message)
+        self._record(message.kind.value, message.sender, message.text)
         for client in self.clients:
             if client.player_id is not None and not client.ended:
                 client.connection.send(message)
@@ -414,6 +455,7 @@ class Server:
             )
             return
         if text.startswith("/"):
+            self._record(COMMAND, client.name, text)
             self._command(client, text)
             return
         if client.muted:
@@ -470,6 +512,7 @@ class Server:
             _tell(client, "You cannot whisper to yourself.")
         else:
             LOGGER.info("<%s> to %s: %s", client.name, target.name, text)
+            self._record(ChatKind.CHAT.value, f"{client.name} (private)", text)
             target.connection.send(
                 ChatMessage(sender=f"{client.name} (private)", text=text)
             )
@@ -736,6 +779,7 @@ class Server:
         names = [c.name for c in self.clients if c.player_id is not None]
         result = run_command(text, client.name, names, self.content)
         for line in result.private:
+            self._record_reply(line)
             client.connection.send(
                 ChatMessage(kind=ChatKind.SYSTEM, text=line)
             )

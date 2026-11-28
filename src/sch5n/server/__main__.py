@@ -20,6 +20,7 @@ from sch5n.log.logger import init as init_logging
 from sch5n.net.connection import finish_closing
 from sch5n.server.server import Server
 from sch5n.utility import path
+from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.save import World, load_world, user_worlds_dir, world_path
 
@@ -137,6 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         slime_kills=world.slime_kills,
         boss_day=world.boss_day,
     )
+    server.attach_chat_log(chat_log_path(save_path))
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:

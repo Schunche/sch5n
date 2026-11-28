@@ -73,6 +73,7 @@ from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.protocol import InventoryAction
 from sch5n.server.server import Server
+from sch5n.world.chatlog import chat_log_path
 from sch5n.world.save import World, save_world, unique_name, world_path
 lazy from sch5n.client.scenes.menu import MainMenu
 lazy from sch5n.math.rect import Rect
@@ -238,6 +239,8 @@ class PlayScene(Scene):
             boss_day=world.boss_day,
         )
         server.host = settings.player_name
+        if save_path is not None:
+            server.attach_chat_log(chat_log_path(save_path))
         session = ClientSession(
             server.connect_local(),
             app.content,

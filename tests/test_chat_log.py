@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Schunche
+"""Chat history saved in a file next to the world."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sch5n.game.chat import ChatKind
+from sch5n.game.config import GameMode
+from sch5n.net.client import ClientSession
+from sch5n.net.protocol import ChatSend
+from sch5n.server.server import Server
+from sch5n.world.chatlog import append_line, chat_log_path, read_recent
+from tests.test_session import flat_world
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from sch5n.game.content import Content
+
+
+def test_lines_round_trip(tmp_path: Path) -> None:
+    """Appended lines come back oldest first, cleaned of tabs."""
+    path = tmp_path / "w.chat.log"
+    append_line(path, "chat", "alice", "hi\tthere")
+    append_line(path, "system", "", "bed set")
+    rows = read_recent(path, 10)
+    assert [row[1:] for row in rows] == [
+        ("chat", "alice", "hi there"),
+        ("system", "", "bed set"),
+    ]
+    assert len(read_recent(path, 1)) == 1
+    assert read_recent(tmp_path / "none.log", 5) == []
+
+
+def test_chat_is_logged_and_restored(content: Content, tmp_path: Path) -> None:
+    """Chat, commands and replies are written and shown after reopening."""
+    path = chat_log_path(tmp_path / "w.json")
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path)
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="hello"))
+    session.connection.send(ChatSend(text="/help"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    kinds = [row[1] for row in read_recent(path, 50)]
+    assert {"join", "chat", "command", "system"} <= set(kinds)
+
+    again = Server(content, flat_world(content), name="t")
+    again.attach_chat_log(path)
+    texts = [(m.kind, m.text) for m in again.chat_log]
+    assert (ChatKind.CHAT, "hello") in texts
+    assert any("used /help" in text for _kind, text in texts)
