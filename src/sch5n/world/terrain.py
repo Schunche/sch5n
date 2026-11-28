@@ -60,15 +60,15 @@ MOUNTAINS = {"plains": 0.3, "desert": 0.0, "tundra": 1.0}
 
 DIRT_ROWS = 5
 """Rows of dirt under the surface, give or take noise."""
-CAVE_FROM = 5
+CAVE_FROM = 9
 """Rows under the surface before caves may open."""
 CAVE_FLOOR = 8
 """Rows above the bottom of the world that caves never reach."""
-TUNNELS = ((34.0, 0.045), (18.0, 0.02))
+TUNNELS = ((46.0, 0.075),)
 """Wavelength and width (as noise distance from zero) of tunnel layers."""
-CAVERN = (48.0, 0.72, 24)
+CAVERN = (56.0, 0.74, 30)
 """Wavelength, noise level and depth under the surface of big caves."""
-POCKET = (9.0, 0.62)
+POCKET = (13.0, 0.7)
 """Wavelength and noise level of dirt and stone patches."""
 
 ORE_PAIRS: tuple[tuple[str, str], ...] = (
@@ -92,6 +92,8 @@ FLOWERS = ("poppy", "dandelion", "bluebell", "daisy")
 FLOWER_CELL = 4
 FLOWER_CHANCE = 0.2
 """Chance that a cell of `FLOWER_CELL` columns starts a patch."""
+FOREST = 70.0
+"""Wavelength of woods and clearings, in tiles."""
 TREE_REACH = 4
 """Furthest a tree reaches sideways from its trunk."""
 
@@ -115,6 +117,7 @@ _FEATURES = {
         "pocket_dirt",
         "ore",
         "tree",
+        "forest",
         "plant",
         "flower",
     ))
@@ -405,9 +408,18 @@ class Terrain:
             biome = self._biome_at(x)
             if not biome.trees or not self.decorate:
                 continue
-            if unit(np.asarray(bits >> 8 & 0xFFFF))[()] * 256 >= (
-                biome.tree_chance * 256
-            ):
+            # Woods and clearings: a slow wave scales the chance.
+            density = float(
+                np.clip(
+                    0.5
+                    + 1.1
+                    * noise1(self._salts["forest"], np.array([x]), FOREST)[0],
+                    0.0,
+                    1.0,
+                )
+            )
+            chance = min(1.0, biome.tree_chance * (0.1 + 2.4 * density))
+            if (bits >> 8 & 0xFFFF) / 65536 >= chance:
                 continue
             wood = biome.trees[(bits >> 4) % len(biome.trees)]
             if wood in TREES:
