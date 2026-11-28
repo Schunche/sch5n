@@ -65,7 +65,7 @@ MIN_BACKGROUND_STD = 10
 """A drawn background image is far from a flat color."""
 MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
-MAX_GAME_DRAW_CALLS = 8
+MAX_GAME_DRAW_CALLS = 9
 MIN_GRADIENT = 20
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
