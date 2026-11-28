@@ -117,6 +117,8 @@ class MiniMap:
         self.ctx = ctx
         self.colors = colors
         self.texture: moderngl.Texture | None = None
+        self.pixels: np.ndarray | None = None
+        """The colors drawn last, to tell what is hidden."""
 
     def draw(
         self,
@@ -134,6 +136,7 @@ class MiniMap:
 
         """
         pixels = minimap_pixels(tilemap, self.colors, center, sky_top=sky_top)
+        self.pixels = pixels
         height, width = pixels.shape[:2]
         if self.texture is None:
             self.texture = create_texture(self.ctx, pixels)
@@ -144,6 +147,18 @@ class MiniMap:
         batch.shape(rect, rgba(BACKDROP))
         batch.sprite(self.texture, rect)
         return rect
+
+    def hidden(self, tile: tuple[int, int]) -> bool:
+        """Tell whether a map position, in map tiles, shows nothing.
+
+        Returns:
+            bool: `True` for tiles the sun does not reach.
+
+        """
+        if self.pixels is None:
+            return False
+        column, row = tile
+        return tuple(self.pixels[row, column]) == UNSEEN
 
     def release(self) -> None:
         """Free the texture."""

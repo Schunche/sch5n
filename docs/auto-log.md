@@ -777,3 +777,4 @@ Todo: nothing left from this list.
 - Singleplayer screen has a "Seed (random)" field under the world name (Tab cycles the three fields): a number is the seed itself, other text is hashed (`worlds.seed_from_text`), blank is random; the same seed makes the same land. `/seed` shows it in game.
 
 - Minimap no longer leaks the underground: tiles the sun does not reach (`sky_light`) are drawn dark, so caves and ores only show once you have seen them lit from above.
+- Minimap creature and player dots are hidden too while they are somewhere the sun does not reach (your own dot always shows).

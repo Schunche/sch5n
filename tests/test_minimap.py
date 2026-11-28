@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import numpy as np
 
@@ -11,6 +12,7 @@ from sch5n.client.render.minimap import (
     MAP_TILES,
     SKY,
     UNSEEN,
+    MiniMap,
     block_colors,
     minimap_pixels,
 )
@@ -67,3 +69,19 @@ def test_minimap_hides_caves_the_sun_does_not_reach(content: Content) -> None:
     assert tuple(hidden[row, column]) == UNSEEN
     top = 10 - (30 - height // 2)
     assert tuple(hidden[top, column]) != UNSEEN
+
+
+def test_minimap_knows_which_tiles_are_hidden(content: Content) -> None:
+    """Creature dots use this to stay out of the dark."""
+    world = flat_world(content)
+    for x in range(-30, 30):
+        for y in range(14, 40):
+            world.set(x, y, content.blocks.id_of("stone"))
+    colors = block_colors(content.blocks, path.TEXTURES_DIR, COLORKEY)
+    ctx = MagicMock()
+    ctx.texture.return_value = MagicMock()
+    mini = MiniMap(ctx, colors)
+    assert not mini.hidden((0, 0))
+    mini.pixels = minimap_pixels(world, colors, (0, 30), sky_top=0)
+    assert mini.hidden((MAP_TILES[0] // 2, MAP_TILES[1] // 2))
+    assert not mini.hidden((MAP_TILES[0] // 2, 0))

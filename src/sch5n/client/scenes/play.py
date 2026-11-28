@@ -1398,10 +1398,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         half_w, half_h = MAP_TILES[0] // 2, MAP_TILES[1] // 2
 
-        def dot(pos: tuple[float, float], color: tuple[int, int, int]) -> None:
+        minimap = self.minimap
+
+        def dot(
+            pos: tuple[float, float],
+            color: tuple[int, int, int],
+            *,
+            secret: bool = True,
+        ) -> None:
             tx = int(pos[0] // size) - cx + half_w
             ty = int(pos[1] // size) - cy + half_h
             if 0 <= tx < MAP_TILES[0] and 0 <= ty < MAP_TILES[1]:
+                if secret and minimap.hidden((tx, ty)):
+                    return
                 app.batch.shape(
                     (x + tx * MAP_SCALE - 1, y + ty * MAP_SCALE - 1, 4, 4),
                     rgba(color),
@@ -1412,7 +1421,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         for other_id, other in self.world.players.items():
             if other_id != self.world.local_id:
                 dot(other.body.center, PLAYER_DOT)
-        dot(player.body.center, SELF_DOT)
+        dot(player.body.center, SELF_DOT, secret=False)
 
     def _draw_boss(self) -> None:
         """Show the health of a boss that is around, at the top."""
