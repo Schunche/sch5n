@@ -20,6 +20,8 @@ class Situation:
     deaths: int
     armed: bool
     """Whether the player carries a sword."""
+    empty: bool = False
+    """Whether the inventory is empty, like at the start of a new world."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,10 @@ BASICS = _Tip(
 NIGHT = _Tip(
     "night",
     "Night: creatures come out. Craft a sword, or wall yourself in.",
+)
+START = _Tip(
+    "start",
+    "Punch leaves for sticks. 4 sticks make planks; planks make a bench.",
 )
 RESPAWN = _Tip(
     "respawn",
@@ -53,6 +59,8 @@ def pick(situation: Situation) -> _Tip | None:
         return RESPAWN
     if situation.night and not situation.armed:
         return NIGHT
+    if situation.empty and situation.seconds_played >= BASICS_SECONDS / 2:
+        return START
     if situation.seconds_played < BASICS_SECONDS:
         return BASICS
     return None

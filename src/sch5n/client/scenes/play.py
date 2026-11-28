@@ -773,6 +773,7 @@ class PlayScene(Scene):
                 night=daylight(phase(self.world.clock, rate)) < NIGHT_BELOW,
                 deaths=player.deaths,
                 armed=armed,
+                empty=not any(self.world.inventory.slots),
             )
         )
 

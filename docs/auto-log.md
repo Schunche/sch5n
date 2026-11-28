@@ -612,3 +612,4 @@ Todo: nothing left from this list.
 
 ## Pixelated interface
 - Interface shapes (panels, buttons, slots, fields, tooltips, bars) are drawn as chunky pixels: snapped to a grid of `ui_pixel` screen pixels (window height / 240, at least 3), no antialiasing, corners that step instead of curve, the odd chipped edge cell and slightly uneven fills (deterministic per shape, so nothing flickers). World shapes (rain streaks, the moon) stay smooth via `pixel=0`. Text was already a pixel font scaled by whole factors. See `assets/shaders/sprite.frag` (`pixel_shape`).
+- New tip for empty-handed starts: punch leaves for sticks, then planks and a bench (`hints.START`).

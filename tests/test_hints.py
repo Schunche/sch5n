@@ -56,3 +56,12 @@ def test_each_tip_shows_once_for_a_while() -> None:
     assert not hints.text
     hints.tick(situation(night=True))
     assert hints.text == NIGHT.text
+
+
+def test_an_empty_handed_player_is_told_where_to_start() -> None:
+    """With nothing in the inventory, the first steps are suggested."""
+    from sch5n.client.hints import START  # ruff: ignore[import-outside-top-level]
+
+    assert pick(situation(empty=True)) is START
+    assert pick(situation(empty=True, night=True)) is NIGHT
+    assert pick(situation(empty=False)) is None
