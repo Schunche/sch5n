@@ -690,3 +690,6 @@ Todo: nothing left from this list.
 
 ## Pine trunk
 - The pine shape had leaves in the middle of its trunk (rows 2 and 4), so it showed only three logs and a gap. The trunk now runs unbroken to the tip with four plain logs; every tree shape is tested for a connected trunk.
+
+## Birch log texture
+- Redrawn placeholder `tile/birchLog/0.png` (made by `dev/make_birch_log.py`): cream bark with streaks, shaded edges and dark horizontal lenticel marks, 32x32 like the other logs. Replace freely.
