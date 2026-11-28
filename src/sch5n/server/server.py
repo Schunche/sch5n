@@ -784,6 +784,7 @@ class Server:
             "weather": lambda: self._weather(client, argument),
             "msg": lambda: self._whisper(client, argument),
             "seed": lambda: self._seed(client),
+            "pos": lambda: self._position(client),
         }
         handler = handlers.get(command)
         if handler is not None:
@@ -798,6 +799,15 @@ class Server:
             )
         if result.public:
             self.say(result.public)
+
+    def _position(self, client: _Client) -> None:
+        """Tell a player the tile they stand on: x to the right, y down."""
+        if client.player_id is None:
+            return
+        center = self.game.players[client.player_id].body.center
+        size = self.content.game.tile_size
+        x, y = (int(v // size) for v in center)
+        _tell(client, f"You are at x {x}, y {y}.")
 
     def _seed(self, client: _Client) -> None:
         """Tell the seed a generated world was made from."""

@@ -168,3 +168,23 @@ def test_seed_command_tells_the_seed(content: Content) -> None:
         server.step()
         session.poll()
     assert any("Seed: 7" in message.text for message in session.chat)
+
+
+def test_pos_command_tells_the_tile(content: Content) -> None:
+    """`/pos` answers with the tile the player stands on."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="/pos"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    assert any("You are at x " in message.text for message in session.chat)
