@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sch5n.game.crafting import crafted
+from sch5n.game.crafting import craft, crafted, fill_recipe
 from sch5n.game.inventory import (
     ARMOR_PARTS,
     HOTBAR_SIZE,
@@ -227,3 +227,44 @@ def test_boots_fill_the_fourth_slot(content: Content) -> None:
     inventory.armor_click(len(ARMOR_PARTS) - 1)
     assert inventory.armor[-1] is not None
     assert inventory.defense == content.items["iron_boots"].spec.defense
+
+
+METALS = (
+    "cloth",
+    "copper",
+    "iron",
+    "tin",
+    "lead",
+    "silver",
+    "tungsten",
+    "gold",
+    "platinum",
+)
+
+
+def test_every_set_has_boots_that_can_be_crafted_and_worn(
+    content: Content,
+) -> None:
+    """Boots of every set are in the recipes, craft on a bench and are worn
+    in the feet slot."""
+    feet = ARMOR_PARTS.index("feet")
+    for metal in METALS:
+        material = "cloth" if metal == "cloth" else f"{metal}_ingot"
+        boots = f"{metal}_boots"
+        assert boots in content.items, boots
+        assert content.items[boots].spec.armor == "feet", boots
+        index = next(
+            i for i, r in enumerate(content.recipes) if r.result.item == boots
+        )
+        inventory = Inventory(40)
+        inventory.stations = frozenset({"crafting_bench"})
+        inventory.resize_crafting(3)
+        inventory.add(stack(content, material, 8))
+        assert fill_recipe(inventory, content, index), boots
+        assert craft(inventory, content), boots
+        assert inventory.cursor is not None
+        assert inventory.cursor.item.name == boots
+        inventory.armor_click(feet)
+        assert inventory.armor[feet] is not None
+        assert inventory.armor[feet].item.name == boots
+        assert inventory.defense > 0
