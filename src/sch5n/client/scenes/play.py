@@ -61,6 +61,7 @@ from sch5n.game.commands import completions
 from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
+from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
@@ -77,7 +78,6 @@ if TYPE_CHECKING:
 
     from sch5n.client.app import App
     from sch5n.client.window import Event
-    from sch5n.game.inventory import ItemStack
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
 
@@ -152,6 +152,10 @@ class PlayScene(Scene):
         self.debug = False
         self.chat = ChatBox()
         self.chat.complete = self._complete_chat
+        self.chat.labels = {
+            item.name: ItemStack(item, 1).display_name
+            for item in app.content.items
+        }
         self._deaths_seen = 0
         self.death_ticks = 0
         self.minimap_open = False
@@ -543,6 +547,8 @@ class PlayScene(Scene):
             bool: Whether the click hit the GUI.
 
         """
+        if self._link_item(event):
+            return True
         if not self.inventory_open:
             slot = self.inventory_layout.slot_at(event.pos, hotbar_only=True)
             if slot is None:
@@ -573,6 +579,29 @@ class PlayScene(Scene):
             return self._click_button_or_book(
                 event.pos, shift=bool(event.mods & glfw.MOD_SHIFT)
             )
+        return True
+
+    def _link_item(self, event: MouseButtonEvent) -> bool:
+        """Alt+click an item of the open inventory to link it in chat.
+
+        Opens the chat if it is closed. Does nothing unless the inventory
+        is open.
+
+        Returns:
+            bool: Whether an item was linked.
+
+        """
+        if (
+            not self.inventory_open
+            or event.button != glfw.MOUSE_BUTTON_LEFT
+            or not event.mods & glfw.MOD_ALT
+        ):
+            return False
+        stack = self._stack_at(event.pos)
+        if stack is None:
+            return False
+        self.mouse.cancel()
+        self.chat.insert_item(stack.item.name)
         return True
 
     def _click_button_or_book(
@@ -711,6 +740,16 @@ class PlayScene(Scene):
         """Type into the open chat box."""
         if isinstance(event, CharEvent) and self._skip_char:
             self._skip_char = False
+            return
+        if (
+            isinstance(event, MouseButtonEvent)
+            and event.pressed
+            and event.button == glfw.MOUSE_BUTTON_LEFT
+            and self.inventory_open
+        ):
+            stack = self._stack_at(event.pos)
+            if stack is not None:
+                self.chat.insert_item(stack.item.name)
             return
         window = self.app.window
         text = self.chat.handle(
@@ -1022,6 +1061,7 @@ class PlayScene(Scene):
             app.tick_rate,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
+        self._draw_link_tooltip()
         if self.debug:
             self._draw_debug()
         app.draw_cursor()
@@ -1186,8 +1226,20 @@ class PlayScene(Scene):
             the inventory, or while the cursor holds a stack.
 
         """
+        if self.world.inventory.cursor is not None:
+            return None
+        return self._stack_at(mouse)
+
+    def _stack_at(self, mouse: tuple[float, float]) -> ItemStack | None:
+        """Find the stack under the mouse in the open inventory.
+
+        Returns:
+            ItemStack | None: The stack, whatever the cursor holds; `None`
+            over an empty slot or when the inventory is closed.
+
+        """
         inventory = self.world.inventory
-        if not self.inventory_open or inventory.cursor is not None:
+        if not self.inventory_open:
             return None
         chest_slot = self._chest_slot_at(mouse)
         if chest_slot is not None and self.world.chest is not None:
@@ -1208,6 +1260,23 @@ class PlayScene(Scene):
         if self.crafting_layout.on_result(mouse):
             return crafted(inventory, self.app.content)
         return None
+
+    def _draw_link_tooltip(self) -> None:
+        """Show the tooltip of the item link under the mouse in the chat."""
+        mouse = self.app.window.mouse_pos
+        name = self.chat.link_at(mouse)
+        item = (
+            self.app.content.items[name]
+            if name and name in self.app.content.items
+            else None
+        )
+        if item is not None:
+            self.hud.draw_tooltip(
+                self.app.batch,
+                item_tooltip(ItemStack(item, 1), self.app.tick_rate),
+                mouse,
+                self.app.screen,
+            )
 
     def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
         stack = self.hovered_stack(mouse)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -44,7 +45,42 @@ PAGE_LINES = 4
 """Lines the page keys scroll."""
 
 
-def format_line(message: ChatMessage) -> str:
+ITEM_LINK = re.compile(r"\{item:([a-z0-9_]+)\}")
+"""How an item is written in a chat message: `{item:oak_planks}`."""
+
+
+def item_token(name: str) -> str:
+    """Write an item as it travels in a chat message.
+
+    Returns:
+        str: The token.
+
+    """
+    return f"{{item:{name}}}"
+
+
+def show_links(text: str, labels: dict[str, str]) -> str:
+    """Replace item tokens by `[Display Name]`; unknown items stay as typed.
+
+    Args:
+        text: A chat message.
+        labels: Display name of every item, by item name.
+
+    Returns:
+        str: The text as shown.
+
+    """
+
+    def label(found: re.Match[str]) -> str:
+        name = labels.get(found.group(1))
+        return found.group(0) if name is None else f"[{name}]"
+
+    return ITEM_LINK.sub(label, text)
+
+
+def format_line(
+    message: ChatMessage, labels: dict[str, str] | None = None
+) -> str:
     """Write a chat message as shown on screen.
 
     Returns:
@@ -53,7 +89,8 @@ def format_line(message: ChatMessage) -> str:
     """
     match message.kind:
         case ChatKind.CHAT:
-            return f"<{message.sender}> {message.text}"
+            text = show_links(message.text, labels or {})
+            return f"<{message.sender}> {text}"
         case ChatKind.JOIN:
             return f"{message.sender} joined the game"
         case ChatKind.LEAVE:
@@ -126,6 +163,12 @@ class ChatBox:
         """Lines scrolled back from the newest."""
         self.complete: Callable[[str], list[str]] = lambda _text: []
         """Words that could finish the text before the caret."""
+        self.labels: dict[str, str] = {}
+        """Display name of every item by item name, for item links."""
+        self.link_rects: list[
+            tuple[tuple[float, float, float, float], str]
+        ] = []
+        """Where item links were drawn last, with their item names."""
         self.sent: list[str] = []
         self._recall: int | None = None
         self._pending = ""
@@ -162,6 +205,12 @@ class ChatBox:
     def type(self, chars: str) -> None:
         """Add printable characters, up to the longest message."""
         self.edit.type(chars)
+
+    def insert_item(self, name: str) -> None:
+        """Put a link to an item at the caret, opening the box if needed."""
+        if not self.open:
+            self.start()
+        self.edit.type(f"{item_token(name)} ")
 
     def backspace(self) -> None:
         """Delete the character before the caret."""
@@ -292,7 +341,7 @@ class ChatBox:
                     continue
             shown.extend(
                 (line, entry.message.kind, alpha)
-                for line in wrap(format_line(entry.message), fits)
+                for line in wrap(format_line(entry.message, self.labels), fits)
             )
         return shown
 
@@ -304,7 +353,7 @@ class ChatBox:
 
         """
         return sum(
-            len(wrap(format_line(entry.message), fits))
+            len(wrap(format_line(entry.message, self.labels), fits))
             for entry in self.entries
         )
 
@@ -323,6 +372,7 @@ class ChatBox:
         width = min(MAX_WIDTH, int(screen[0] * WIDTH_SHARE))
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
         fits = max(8, (width - 2 * PADDING) // char_w)
+        self.link_rects = []
         lines = self._wrapped(tick, tick_rate, fits)
         count = SHOWN_LINES if self.open else RECENT_LINES
         end = len(lines) - self.scroll
@@ -356,13 +406,13 @@ class ChatBox:
                     (margin, top + i * line_h, width, line_h),
                     rgba(style.color("button_inner"), 0.45 * alpha),
                 )
-            text.draw(
+            self._draw_line(
                 batch,
+                text,
+                style,
                 line,
                 (margin + PADDING, top + i * line_h),
-                TextStyle(
-                    size=TEXT_SIZE, color=rgba(style.color(name), alpha)
-                ),
+                (name, alpha, char_w),
             )
         if self.open:
             self._draw_hint(
@@ -383,6 +433,65 @@ class ChatBox:
                 width - 4 * PADDING,
                 caret=caret,
             )
+
+    def _draw_line(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        line: str,
+        origin: tuple[float, float],
+        look: tuple[str, float, int],
+    ) -> None:
+        """Queue one line, with item links in the accent color."""
+        color_name, alpha, char_w = look
+        x, y = origin
+        by_label = {f"[{label}]": name for name, label in self.labels.items()}
+        plain = list(line)
+        links: list[tuple[int, str, str]] = []
+        for label, item in by_label.items():
+            start = line.find(label)
+            while start >= 0:
+                links.append((start, label, item))
+                plain[start : start + len(label)] = " " * len(label)
+                start = line.find(label, start + len(label))
+        text.draw(
+            batch,
+            "".join(plain),
+            (x, y),
+            TextStyle(
+                size=TEXT_SIZE, color=rgba(style.color(color_name), alpha)
+            ),
+        )
+        line_h = text.measure("Mg", TEXT_SIZE)[1]
+        for start, label, item in links:
+            left = x + start * char_w
+            text.draw(
+                batch,
+                label,
+                (left, y),
+                TextStyle(
+                    size=TEXT_SIZE, color=rgba(style.color("accent"), alpha)
+                ),
+            )
+            if self.open:
+                self.link_rects.append((
+                    (left, y, len(label) * char_w, line_h),
+                    item,
+                ))
+
+    def link_at(self, pos: tuple[float, float]) -> str | None:
+        """Find the item whose link is drawn at `pos`.
+
+        Returns:
+            str | None: The item name, `None` if no link is there.
+
+        """
+        px, py = pos
+        for (x, y, w, h), item in self.link_rects:
+            if x <= px < x + w and y <= py < y + h:
+                return item
+        return None
 
     def _visible_slice(
         self, text: TextRenderer, room: float

@@ -669,3 +669,12 @@ Todo: nothing left from this list.
 - Weather is more than rain now, still a pure function of the clock so every client agrees (`game/weather.py`, `weather_at`): showers, thunderstorms (30% of rainy days; heavier, wind-bent rain, lightning flashes from `lightning`), fog and cloud spells on dry days, and snow instead of rain where the ground under the camera is snow (tundra).
 - Storms make the wind gustier and stronger (`Wind.storminess`), which moves the falling-leaf particles and wind streaks.
 - `/weather` tells the sky; the host can set it with `/weather <clear|cloudy|rain|storm|fog|snow>` for half a day, or `/weather auto`. The choice travels in `Snapshot.weather` (protocol 16). No new art: everything is drawn with shapes (`client/render/rain.py`).
+
+## Item links in chat
+- With the inventory open, Alt+click on an item opens the chat (if closed) and inserts `{item:name}` at the caret; with the chat already open a plain click on an item inserts it. Nothing happens with the inventory closed. Chat shows links as an accent coloured `[Item Name]`, with the item tooltip on hover. (`client/chat.py`, `PlayScene._link_item`.) Icons are not drawn inline yet.
+
+## World favorites heart
+- The heart was drawn as 2 px shapes, which the pixel UI snapped into a smear. It now uses whole-pixel cells that match the UI pixel size.
+
+## Birch particle fix
+- Birch leaf particle frames lost their transparent key colour (255, 0, 254) when tinted; fixed, and a test guards it.

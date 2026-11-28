@@ -412,7 +412,10 @@ class WorldsScene(Scene):
         label_width, _ = app.text.measure(
             button.label, app.ui.button.font_size
         )
-        width = len(HEART_ROWS[0]) * HEART_PIXEL
+        cell = max(HEART_PIXEL, round(app.batch.ui_pixel))
+        """One heart pixel in screen pixels: a whole number, so it stays
+        sharp and lines up with the chunky interface."""
+        width = len(HEART_ROWS[0]) * cell
         center_x, center_y = button.rect.center
         left = round(
             max(
@@ -420,18 +423,19 @@ class WorldsScene(Scene):
                 center_x - label_width / 2 - HEART_GAP - width,
             )
         )
-        top = round(center_y - len(HEART_ROWS) * HEART_PIXEL / 2)
+        top = round(center_y - len(HEART_ROWS) * cell / 2)
         for row, pixels in enumerate(HEART_ROWS):
             for column, pixel in enumerate(pixels):
                 if pixel in HEART_COLORS:
                     app.batch.shape(
                         (
-                            left + column * HEART_PIXEL,
-                            top + row * HEART_PIXEL,
-                            HEART_PIXEL,
-                            HEART_PIXEL,
+                            left + column * cell,
+                            top + row * cell,
+                            cell,
+                            cell,
                         ),
                         rgba(HEART_COLORS[pixel]),
+                        pixel=0,
                     )
 
     def render(self) -> None:

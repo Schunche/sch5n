@@ -1690,6 +1690,65 @@ def test_every_weather_changes_the_picture(app: App, kind: str) -> None:
     play.leave()
 
 
+def test_alt_click_links_an_item_in_chat(app: App) -> None:
+    """Alt+click links an item in chat, but only with the inventory open."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    inventory = server.game.players[play.world.local_id].inventory
+    inventory.slots[20] = ItemStack(app.content.items["oak_log"], 3)
+    inventory.slots[21] = ItemStack(app.content.items["dirt_block"], 3)
+    play.tick()
+    play.render()
+    alt = MouseButtonEvent(
+        glfw.MOUSE_BUTTON_LEFT,
+        glfw.PRESS,
+        glfw.MOD_ALT,
+        play.inventory_layout.slot_rect(20).center,
+    )
+    play.on_event(alt)
+    assert not play.chat.open  # the inventory is closed
+    play.inventory_open = True
+    play.render()
+    play.on_event(alt)
+    assert play.chat.open
+    assert "{item:oak_log}" in play.chat.text
+    play.on_event(
+        MouseButtonEvent(
+            glfw.MOUSE_BUTTON_LEFT,
+            glfw.PRESS,
+            0,
+            play.inventory_layout.slot_rect(21).center,
+        )
+    )
+    assert "{item:dirt_block}" in play.chat.text
+    play.render()
+    play.leave()
+
+
+def test_the_favorite_heart_is_drawn_sharp(app: App) -> None:
+    """A favorite world shows a heart of whole, square pixels."""
+    import shutil  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.world.save import WorldInfo  # ruff: ignore[import-outside-top-level]
+
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.worlds = [WorldInfo("Heart", app.worlds_dir / "heart", 0.0, True)]
+    worlds.layout()
+    button = worlds.world_buttons[0]
+    shot = draw(app, worlds)
+    x, y, w, h = (int(v) for v in (*button.rect.center, 0, 0))
+    area = shot[y - 20 : y + 20, int(button.rect.x) : x]
+    heart = (area[..., 0] > 200) & (area[..., 1] < 120)  # ruff: ignore[magic-value-comparison]
+    assert heart.any()
+    cell = max(2, round(app.batch.ui_pixel))
+    ys, xs = heart.nonzero()
+    assert (xs.max() - xs.min() + 1) % cell == 0
+    shutil.rmtree(app.worlds_dir / "heart", ignore_errors=True)
+
+
 def test_the_minimap_toggles_and_draws(app: App) -> None:
     """The M key shows the map in the corner; it changes the picture."""
     play = PlayScene.singleplayer(app)
