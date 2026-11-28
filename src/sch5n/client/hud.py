@@ -269,9 +269,13 @@ class Hud:
         style = self.style
         border = inner.inflated(border_width)
         fill = "button_hover" if look.hovered else "button_inner"
+        # Fill the whole box, border included, like a button: filling only
+        # the inside leaves a see-through row when the pixel UI snaps the
+        # fill and the outline to different pixels.
         batch.shape(
-            (inner.x, inner.y, inner.w, inner.h),
+            (border.x, border.y, border.w, border.h),
             rgba(style.color(fill), look.alpha),
+            radius=style.button.border_radius,
         )
         edge = "accent" if look.selected else "button_border"
         batch.shape(

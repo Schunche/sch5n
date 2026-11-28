@@ -1797,6 +1797,25 @@ def test_stripping_leaves_sounds_like_breaking_them(app: App) -> None:
     play.leave()
 
 
+def test_slots_have_no_see_through_rows(app: App) -> None:
+    """The fill of a slot, including the crafting result, is solid: no
+    pixel inside its outline shows the world behind it.
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    shot = draw(app, play)
+    layout = play.crafting_layout
+    for rect in (layout.result_rect, layout.slot_rect(0)):
+        x0, y0 = int(rect.x) + 1, int(rect.y) + 1
+        x1, y1 = int(rect.right) - 1, int(rect.bottom) - 1
+        area = shot[y0:y1, x0:x1, :3].astype(int)
+        # The slot is dark; the sky behind the world is light blue.
+        assert (area.sum(axis=2) < 3 * 140).all(), rect
+    play.leave()
+
+
 def test_the_minimap_toggles_and_draws(app: App) -> None:
     """The M key shows the map in the corner; it changes the picture."""
     play = PlayScene.singleplayer(app)

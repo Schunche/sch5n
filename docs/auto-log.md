@@ -718,3 +718,6 @@ Todo: nothing left from this list.
 
 ## Stack size
 - Items stack to 64 by default (was 1024); the items that spelled out 1024 now say 64, and tools, armor and the rest keep their own caps. Stacks of more than 64 in old saves are kept as they are but take no more items (`ItemStack.room` never goes negative).
+
+## Slot fill
+- Slots were filled only inside their border, so the pixel UI could leave a see-through row (the top of the crafting result). The fill now covers the whole box like a button, and a render test checks the result and grid slots for gaps.
