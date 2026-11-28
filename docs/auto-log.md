@@ -633,3 +633,7 @@ Todo: nothing left from this list.
 
 ## King Slime rules
 - The King Slime only comes after `SLIMES_FOR_BOSS` (12) slimes were killed (helpers count), the counter resets when he spawns, and he comes at most once per night (`Game.boss_day`). Both counters are saved with the world (`slime_kills`, `boss_day`). `_spawn_mob` now reports whether a creature really appeared, so a failed placement doesn't use up the chance.
+
+## Sword hitboxes and combos
+- Swords no longer hit at the cursor when a swing starts. During the active part of a swing (progress 0.25 to 0.9) the blade, a line from the shoulder along the swing arc, damages creatures it touches, once per swing per creature (`game/swordplay.py`, `Game._tick_swings`). Arcs are sampled between ticks so fast swings cannot skip.
+- Sword swings form a combo: overhead, underhand, then a stab (1.5x damage, longer reach); the combo restarts if you pause. The style travels in `SwingState.style` (protocol 13) and picks the keyframes `sword_underhand` / `sword_stab` in `data/animations.json` (the overhead swing keeps the default arc).

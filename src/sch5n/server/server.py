@@ -224,7 +224,10 @@ def player_state(player_id: int, player: Player) -> PlayerState:
         swing=None
         if swing is None
         else SwingState(
-            item=swing.item.name, age=swing.age, duration=swing.duration
+            item=swing.item.name,
+            age=swing.age,
+            duration=swing.duration,
+            style=swing.style,
         ),
         jumps=player.jumps,
         air_time=player.air_time,

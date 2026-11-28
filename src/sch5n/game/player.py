@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sch5n.game.physics import Body, approach, move_and_collide
+from sch5n.game.swordplay import COMBO_SLACK, next_style
 
 if TYPE_CHECKING:
     from sch5n.game.config import GameConfig, GameMode
@@ -41,6 +42,10 @@ class Swing:
     duration: int
     """Ticks the swing takes."""
     age: int = 0
+    style: int = 0
+    """Which swing of a sword combo this is, see `swordplay.STYLES`."""
+    hit: set[int] = field(default_factory=set)
+    """Creatures this swing already struck; each is struck once."""
 
     @property
     def progress(self) -> float:
@@ -86,6 +91,10 @@ class Player:
         """Ticks the current jump may still be held to rise higher."""
         self.swing: Swing | None = None
         """The item swing in progress, if any."""
+        self.combo = 0
+        """Style of the last sword swing."""
+        self.since_swing = 10**6
+        """Ticks since the last swing began."""
         self.jump_speed = self.tuning.jump_velocity
         self.on_ladder = False
         """Whether the body is inside something climbable."""
@@ -132,6 +141,7 @@ class Player:
         self._track_fall(hits)
         self.action_age += 1
         self.use_cooldown += 1
+        self.since_swing += 1
         if self.swing is not None:
             self.swing.age += 1
             # Hold the last pose for a tick: a held button starts the next
@@ -161,7 +171,17 @@ class Player:
         The swing takes the item's use time; the player keeps facing that
         way until it ends.
         """
-        self.swing = Swing(item, item.spec.use_time)
+        style = 0
+        if (
+            item.spec.damage > 0
+            and next(iter(item.spec.tool_power), None) == "sword"
+        ):
+            style = next_style(
+                self.combo, self.since_swing, item.spec.use_time + COMBO_SLACK
+            )
+            self.combo = style
+        self.since_swing = 0
+        self.swing = Swing(item, item.spec.use_time, style=style)
         self.facing_left = toward_x < self.body.center[0]
 
     def _walk(self, move_x: int, hits: Collisions) -> None:

@@ -34,6 +34,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.daylight import phase
 from sch5n.game.mining import durability_fraction
 from sch5n.game.player import Action
+from sch5n.game.swordplay import STYLES
 from sch5n.game.weather import rain_amount
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.tilemap import CHUNK_SHIFT, CHUNK_SIZE
@@ -507,6 +508,25 @@ class PlayerRenderer:
             transform=Transform(flip_x=player.facing_left),
         )
 
+    def _swing_keys(
+        self, kind: str, swing: Swing
+    ) -> tuple[SwingKey, ...] | None:
+        """Find the keyframes of a swing: its tool's, or its combo style's.
+
+        Returns:
+            tuple[SwingKey, ...] | None: The keyframes; `None` for the plain
+            overhead swing.
+
+        """
+        styles = self.tool_use.styles if self.tool_use is not None else {}
+        keys = styles.get(kind)
+        if kind == "sword":
+            # Later swings of a combo have their own keyframes; the first
+            # is the plain overhead swing.
+            name = f"sword_{STYLES[swing.style % len(STYLES)]}"
+            keys = styles.get(name, keys)
+        return keys
+
     def _swing_pose(
         self, player: Player, animator: Animator, swing: Swing
     ) -> tuple[Region, HeldItemPose]:
@@ -524,7 +544,7 @@ class PlayerRenderer:
             raise RuntimeError(msg)
         rig = self.assets.rigs["player"]
         kind = tool_kind(swing.item) or ""
-        keys = self.tool_use.styles.get(kind)
+        keys = self._swing_keys(kind, swing)
         frame = None if keys is None else swing_frame(keys, swing.progress)
         clip = animator.clip
         index = None

@@ -1820,3 +1820,23 @@ def test_creatures_animate_from_how_they_move(app: App) -> None:
         bat.age = age
         frames.add(mob_frame(app.assets, bat).uv)
     assert len(frames) > 1
+
+
+def test_every_sword_style_has_a_drawn_swing(app: App) -> None:
+    """The combo's underhand and stab swings have keyframes, and draw."""
+    from sch5n.game.player import Swing  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.swordplay import STYLES  # ruff: ignore[import-outside-top-level]
+
+    styles = app.animations.tool_use["player"].styles
+    for name in STYLES[1:]:
+        assert f"sword_{name}" in styles
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    sword = app.content.items["iron_sword"]
+    for style in range(len(STYLES)):
+        player.swing = Swing(sword, 20, 8, style)
+        draw(app, play)
+    play.leave()

@@ -39,6 +39,7 @@ from sch5n.game.plants import Garden
 from sch5n.game.player import Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.smelting import Furnace, tick_furnace
+from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -652,7 +653,6 @@ class Game:
             return
 
         if swing_tool(player, inp, self.config.tile_size):
-            self._strike_mobs(player, held.item.spec.damage, (x, y))
             hit = hit_tile(self.tilemap, x, y, held.item)
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
@@ -929,22 +929,35 @@ class Game:
         self._next_mob += 1
         return True
 
-    def _strike_mobs(
-        self, player: Player, damage: int, target: tuple[int, int]
-    ) -> None:
-        """Hurt the creatures at the tile a player swung at."""
+    def _tick_swings(self) -> None:
+        """Hurt the creatures that each swung blade touches.
+
+        Only while the swing is in its active part, and each creature at
+        most once per swing.
+        """
         size = self.config.tile_size
-        area = Rect(
-            (target[0] - 0.5) * size,
-            (target[1] - 0.5) * size,
-            2 * size,
-            2 * size,
-        )
-        for mob_id, mob in list(self.mobs.items()):
-            if not mob.body.rect.collides(area):
+        for player in self.players.values():
+            swing = player.swing
+            damage = 0 if swing is None else swing.item.spec.damage
+            if swing is None or damage <= 0:
                 continue
-            if mob.hit(max(1, damage), player.body.center[0]):
-                self._mob_died(mob_id)
+            now = swing.progress
+            before = max(0.0, now - 1 / max(swing.duration, 1))
+            for mob_id, mob in list(self.mobs.items()):
+                if mob_id in swing.hit or not blade_touches(
+                    player.body.rect,
+                    facing_left=player.facing_left,
+                    style=swing.style,
+                    progress=(before, now),
+                    tile_size=size,
+                    target=mob.body.rect,
+                ):
+                    continue
+                swing.hit.add(mob_id)
+                if mob.hit(
+                    damage_for(swing.style, damage), player.body.center[0]
+                ):
+                    self._mob_died(mob_id)
 
     def _boss_summons(self, boss: Mob) -> None:
         """Call slimes to the boss's side once, at half health."""
@@ -1069,6 +1082,7 @@ class Game:
         self._tick_furnaces()
         for player in self.players.values():
             self._fit_crafting_grid(player)
+        self._tick_swings()
         self._tick_vitals()
         self._announce_days()
         self._tick_mobs()

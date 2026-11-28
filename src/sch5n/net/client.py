@@ -272,6 +272,7 @@ class ClientWorld:
                 self.content.items[state.swing.item],
                 state.swing.duration,
                 state.swing.age,
+                state.swing.style,
             )
         return player
 

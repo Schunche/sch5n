@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
@@ -323,7 +324,7 @@ def test_one_sword_blow_can_kill_a_slime(content: Content) -> None:
     player.inventory.slots[player.inventory.selected] = ItemStack(sword)
     slime = add_slime(game, player.body.x + 2 * TILE)
     tile = (int(slime.body.center[0] // TILE), 9)
-    for _ in range(sword.spec.use_time + 2):
+    for _ in range(3 * sword.spec.use_time):
         game.tick(TickInput(use=True, target=tile))
         if not game.mobs:
             break
@@ -416,3 +417,61 @@ def test_a_new_day_is_announced_at_sunrise(content: Content) -> None:
     for _ in range(10):
         game.tick(TickInput())
     assert game.announcements.count("Day 2 begins") == 1
+
+
+def swing_at(game: Game, sword_name: str, x: float) -> list[int]:
+    """Swing a sword at a slime and record the swing's progress at hits.
+
+    Returns:
+        list[int]: Health the slime had after each tick.
+
+    """
+    content = game.content
+    player = game.player
+    player.inventory.slots[player.inventory.selected] = ItemStack(
+        content.items[sword_name]
+    )
+    slime = add_slime(game, x)
+    slime.health = 10**6
+    tile = (int(slime.body.center[0] // TILE), 9)
+    healths = []
+    for _ in range(4 * content.items[sword_name].spec.use_time):
+        game.tick(TickInput(use=True, target=tile))
+        healths.append(slime.health)
+    return healths
+
+
+def test_swords_only_hurt_what_the_blade_touches(content: Content) -> None:
+    """A slime out of the blade's reach is never hurt; one in reach is."""
+    near = swing_at(make_game(content), "iron_sword", 2 * TILE)
+    far = swing_at(make_game(content), "iron_sword", 8 * TILE)
+    assert min(near) < near[0]
+    assert len(set(far)) == 1
+
+
+def test_each_swing_hits_a_creature_once(content: Content) -> None:
+    """One slash cannot hit the same creature on every tick."""
+    healths = swing_at(make_game(content), "iron_sword", 2 * TILE)
+    iron = content.items["iron_sword"].spec
+    drops = [a - b for a, b in pairwise(healths) if b < a]
+    swings = 4
+    assert 1 <= len(drops) <= swings
+    assert all(drop >= iron.damage for drop in drops)
+
+
+def test_sword_swings_follow_a_combo(content: Content) -> None:
+    """Back to back swings go overhead, underhand, stab, then start over."""
+    game = make_game(content)
+    player = game.player
+    sword = content.items["iron_sword"]
+    player.inventory.slots[player.inventory.selected] = ItemStack(sword)
+    tile = (int((player.body.x + 2 * TILE) // TILE), 9)
+    styles = []
+    last = None
+    for _ in range(8 * sword.spec.use_time):
+        game.tick(TickInput(use=True, target=tile))
+        swing = player.swing
+        if swing is not None and swing is not last:
+            last = swing
+            styles.append(swing.style)
+    assert styles[:4] == [0, 1, 2, 0]

@@ -77,6 +77,20 @@
                     {"at": 0.6, "arm": "down", "item": 90, "body": "dig_press"},
                     {"at": 0.8, "arm": "down_forward", "item": 60, "body": "dig_hold"},
                     {"at": 1.0, "arm": "down_forward", "item": 70, "body": "dig_hold"}
+                ],
+                "sword_underhand": [
+                    {"at": 0.0, "arm": "down_forward", "item": 85},
+                    {"at": 0.25, "arm": "down_forward", "item": 60},
+                    {"at": 0.45, "arm": "forward", "item": 15},
+                    {"at": 0.7, "arm": "up", "item": -45},
+                    {"at": 1.0, "arm": "up", "item": -80}
+                ],
+                "sword_stab": [
+                    {"at": 0.0, "arm": "back_short", "item": 0},
+                    {"at": 0.3, "arm": "back_short", "item": 0},
+                    {"at": 0.5, "arm": "forward", "item": 0},
+                    {"at": 0.75, "arm": "forward", "item": 0},
+                    {"at": 1.0, "arm": "back_short", "item": 0}
                 ]
             }
         }
