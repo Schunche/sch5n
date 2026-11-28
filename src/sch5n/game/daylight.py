@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 
-DAY_SECONDS = 600
+DAY_SECONDS = 1440
 """Length of a whole day and night."""
 START = 0.35
 """Where in the day a new game starts: just after sunrise."""

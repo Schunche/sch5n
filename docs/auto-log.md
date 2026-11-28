@@ -154,7 +154,7 @@ Todo: nothing left from this list.
 
 ## Day and night
 
-- `sch5n.game.daylight`: a day lasts 10 minutes (`DAY_SECONDS`) and a new
+- `sch5n.game.daylight`: a day lasts 24 minutes (`DAY_SECONDS`) and a new
   game starts in the morning. Time is the server's tick count, which
   snapshots already carry, so everybody sees the same time and no protocol
   change was needed. Loading a world starts a new morning.
@@ -637,3 +637,6 @@ Todo: nothing left from this list.
 ## Sword hitboxes and combos
 - Swords no longer hit at the cursor when a swing starts. During the active part of a swing (progress 0.25 to 0.9) the blade, a line from the shoulder along the swing arc, damages creatures it touches, once per swing per creature (`game/swordplay.py`, `Game._tick_swings`). Arcs are sampled between ticks so fast swings cannot skip.
 - Sword swings form a combo: overhead, underhand, then a stab (1.5x damage, longer reach); the combo restarts if you pause. The style travels in `SwingState.style` (protocol 13) and picks the keyframes `sword_underhand` / `sword_stab` in `data/animations.json` (the overhead swing keeps the default arc).
+
+## Day length
+- A full day-night cycle now takes 24 minutes at the default tick rate (`DAY_SECONDS = 1440`).
