@@ -194,8 +194,7 @@ def test_creatures_never_spawn_in_view(content: Content) -> None:
 
 
 def test_bats_hang_from_ceilings(content: Content) -> None:
-    """A bat with nobody near climbs to a ceiling and hangs there, and
-    wakes when a player comes close or it is hit."""
+    """A lone bat hangs from a ceiling; a player or a hit wakes it."""
     tilemap = flat_world(content)
     stone = content.blocks.id_of("dirt")
     for x in range(-10, 10):
