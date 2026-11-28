@@ -33,6 +33,8 @@ SKY_STEPS = 16
 """Brightness levels of the sun's light."""
 SKY_FADE = 2
 """Levels the sun's light loses with every tile it seeps into a cave."""
+SKY_BLUR = 4
+"""Tiles over which the edge of the sunlight is softened."""
 CAVE_SHADE = 0.97
 """How opaque the dark is where no sunlight reaches, day or night."""
 
@@ -164,6 +166,35 @@ def sky_light(solid: np.ndarray) -> np.ndarray:
     return (level / SKY_STEPS).astype(np.float32)
 
 
+def soften(level: np.ndarray, reach: int = SKY_BLUR) -> np.ndarray:
+    """Blur a light field so its edges fade over several tiles.
+
+    Args:
+        level: Light from 0 to 1, a value per tile.
+        reach: Tiles on each side that still count.
+
+    Returns:
+        np.ndarray: Float array like `level`, smoothed.
+
+    """
+    if reach <= 0:
+        return level
+    weights = np.concatenate((
+        np.arange(1, reach + 2),
+        np.arange(reach, 0, -1),
+    )).astype(np.float32)
+    weights /= weights.sum()
+    out = np.pad(level.astype(np.float32), reach, mode="edge")
+    rows, columns = level.shape
+    across = np.zeros((rows + 2 * reach, columns), dtype=np.float32)
+    for i, weight in enumerate(weights.tolist()):
+        across += weight * out[:, i : i + columns]
+    down = np.zeros((rows, columns), dtype=np.float32)
+    for i, weight in enumerate(weights.tolist()):
+        down += weight * across[i : i + rows]
+    return down
+
+
 def night_pixels(
     light: np.ndarray, shade: float, sky: np.ndarray | None = None
 ) -> np.ndarray:
@@ -184,6 +215,7 @@ def night_pixels(
     mix = (light * GLOW_TINT)[..., None]
     base = tint
     if sky is not None:
+        sky = soften(sky)
         base = tint * sky[..., None]
         tile_shade = shade * sky + CAVE_SHADE * (1.0 - sky)
     else:

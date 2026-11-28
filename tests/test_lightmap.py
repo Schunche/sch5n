@@ -86,13 +86,24 @@ def test_sunlight_stops_at_the_ground() -> None:
 
 def test_dark_ground_is_black_by_day() -> None:
     """Without sunlight a tile is nearly opaque even at noon."""
-    light = np.zeros((1, 2), dtype=np.float32)
-    sky = np.array([[1.0, 0.0]], dtype=np.float32)
+    light = np.zeros((1, 40), dtype=np.float32)
+    sky = np.zeros((1, 40), dtype=np.float32)
+    sky[0, :20] = 1.0
     pixels = night_pixels(light, 0.0, sky)
     assert pixels[0, 0, 3] == 0
-    assert pixels[0, 1, 3] > NEARLY_OPAQUE
-    lit = night_pixels(np.ones((1, 2), dtype=np.float32), 0.0, sky)
-    assert lit[0, 1, 3] < pixels[0, 1, 3]  # a torch still shows it
+    assert pixels[0, 39, 3] > NEARLY_OPAQUE
+    lit = night_pixels(np.ones((1, 40), dtype=np.float32), 0.0, sky)
+    assert lit[0, 39, 3] < pixels[0, 39, 3]  # a torch still shows it
+
+
+def test_the_edge_of_the_sun_fades_over_several_tiles() -> None:
+    """Between full sun and full dark the shade steps through many values."""
+    light = np.zeros((1, 40), dtype=np.float32)
+    sky = np.zeros((1, 40), dtype=np.float32)
+    sky[0, :20] = 1.0
+    alpha = night_pixels(light, 0.0, sky)[0, :, 3].astype(int)
+    assert (np.diff(alpha) >= 0).all()
+    assert len(set(alpha[12:28])) > 6  # ruff: ignore[magic-value-comparison]
 
 
 def test_torch_light_stops_at_walls() -> None:

@@ -781,3 +781,4 @@ Todo: nothing left from this list.
 - `/pos` tells the tile you stand on (x right, y down), handy in the endless world.
 - F3 overlay shows the tile and chunk the player is in.
 - Light fades smoothly: the night overlay texture is now filtered linearly, so sunlight, torch glow and cave darkness blend between tiles instead of changing in one-tile steps.
+- Shade gradient is wider: the sunlight field is blurred over 4 tiles (`lightmap.soften`) before it is drawn, so the edge between sun and cave darkness fades over several tiles.
