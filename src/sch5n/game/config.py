@@ -106,6 +106,8 @@ class FloatingItemConfig(_Model):
     terminal_velocity: float = 8.0
     gravity: float = 0.3
     air_resistance: float = 0.03
+    pickup_delay: int = 20
+    """Ticks after dropping before a player can pick an item up."""
 
 
 class StartingItem(_Model):

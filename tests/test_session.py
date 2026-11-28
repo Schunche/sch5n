@@ -481,17 +481,25 @@ def test_a_sapling_without_ground_drops(game: Game, content: Content) -> None:
     assert [f.stack.item.name for f in game.floating_items] == ["oak_sapling"]
 
 
-def test_an_empty_hand_picks_a_sapling_up_at_once(
+def test_a_picked_plant_drops_and_waits_before_pickup(
     game: Game, content: Content
 ) -> None:
-    """One tick of use puts the sapling in the inventory."""
+    """A plant taken by hand falls as an item, not into the inventory."""
     game.tilemap.set(3, 9, content.blocks.id_of("oak_sapling"))
     game.inventory.select(4)  # Nothing there.
     run(game, 1, use=True, target=(3, 9))
     assert game.tilemap.get(3, 9) == AIR
+    assert game.inventory.held is None
+    assert [f.stack.item.name for f in game.floating_items] == ["oak_sapling"]
+    delay = game.config.floating_item.pickup_delay
+    game.floating_items[0].body.x = game.player.body.x
+    game.floating_items[0].body.y = game.player.body.y
+    run(game, delay - 5)
+    assert game.floating_items
+    run(game, 30)
+    assert not game.floating_items
     assert game.inventory.held is not None
     assert game.inventory.held.item.name == "oak_sapling"
-    assert not game.floating_items
 
 
 def test_an_empty_hand_picks_up_nothing_else(game: Game) -> None:

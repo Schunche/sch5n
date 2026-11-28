@@ -749,3 +749,5 @@ Todo: nothing left from this list.
 - Flowers: `poppy`, `dandelion`, `bluebell`, `daisy` (blocks and items in `data/`, walk-through, hand pickup, plantable on dirt/grass like tall grass). The plains get small patches (`generator.sprinkle_flowers`, 5 % of grass columns, patches up to 3). Placeholder art: `assets/textures/tile/{poppy,dandelion,bluebell,daisy}/0.png` (`dev/make_flowers.py`).
 
 - Chat item links: a link now draws only the full icon (whole-number nearest-neighbour scale into a 16 px box, centred, never cropped), no name text; hovering it shows the same tooltip as the inventory.
+
+- Broken things never go straight into the inventory: taking a plant, torch or ladder by hand (`_pick_by_hand`) now drops it as an item like every other break. Dropped items wait `FloatingItemConfig.pickup_delay` (20 ticks) before they can be picked up or pulled by the magnet; this covers tools, leaf stripping, felled trees, chests, and multiplayer (the server runs the same game).

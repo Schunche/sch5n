@@ -42,6 +42,8 @@ class FloatingItem:
         self.stack = stack
         size = stack.item.spec.drop_size
         self.size = size
+        self.age = 0
+        """Ticks since it dropped. It cannot be picked up at first."""
         self.body = Body(
             pos[0] + size / 4, pos[1] + size / 4, size / 2, size / 2
         )

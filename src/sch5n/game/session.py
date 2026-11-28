@@ -744,10 +744,7 @@ class Game:
         ):
             return
         self.tilemap.set(*inp.target, AIR)
-        stack = ItemStack(self.content.items[block.spec.drop])
-        leftover = player.inventory.add(stack)
-        if leftover is not None:
-            self.drop(leftover, inp.target)
+        self.drop(ItemStack(self.content.items[block.spec.drop]), inp.target)
 
     def _drop_extras(self, block: BlockDef, tile: tuple[int, int]) -> None:
         """Roll the block's chance drops, like sticks from leaves."""
@@ -796,12 +793,14 @@ class Game:
         remaining: list[FloatingItem] = []
         for floating in self.floating_items:
             nearest = self._nearest_player(floating.body.center)
+            ready = floating.age >= self.config.floating_item.pickup_delay
             floating.tick(
                 self.tilemap,
                 self.config.tile_size,
                 self.config.floating_item,
-                None if nearest is None else nearest.body.center,
+                nearest.body.center if nearest and ready else None,
             )
+            floating.age += 1
             if floating.body.y > self.void_y or self._pick_up(floating):
                 continue
             remaining.append(floating)
@@ -814,6 +813,8 @@ class Game:
             bool: Whether all of it was picked up.
 
         """
+        if floating.age < self.config.floating_item.pickup_delay:
+            return False
         rect = floating.body.rect
         for player in self.players.values():
             if (

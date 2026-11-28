@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
     from sch5n.game.content import BlockRegistry
     from sch5n.math.vector import IntTuple2
+    from sch5n.world.terrain import Terrain
 
 CHUNK_SHIFT = 5
 CHUNK_SIZE = 1 << CHUNK_SHIFT
@@ -68,6 +69,14 @@ class TileMap:
         self.changes: list[tuple[int, int, int, int]] | None = None
         """When a list, `set` records every change in it as
         `(x, y, block, variant)`. Servers use it to tell clients."""
+        self.terrain: Terrain | None = None
+        """Makes chunks nobody has visited yet. `None` for a fixed map."""
+        self.generated: set[IntTuple2] = set()
+        """Chunk coordinates the terrain has been asked for. Needed because
+        emptied chunks are deleted, and must not grow back."""
+        self.fresh: list[IntTuple2] | None = None
+        """When a list, `ensure` records every chunk it makes in it.
+        Servers use it to send those chunks to clients."""
 
     def __len__(self) -> int:
         """Count non-air tiles.
@@ -102,9 +111,31 @@ class TileMap:
             return 0
         return int(chunk.variants[y & _CHUNK_MASK, x & _CHUNK_MASK])
 
+    def ensure(self, cx: int, cy: int) -> None:
+        """Make a chunk from the terrain if it never existed."""
+        key = (cx, cy)
+        if self.terrain is None or key in self.generated:
+            return
+        self.generated.add(key)
+        chunk = self.terrain.chunk(cx, cy)
+        if chunk is None:
+            return
+        self.chunks[key] = chunk
+        if self.fresh is not None:
+            self.fresh.append(key)
+
+    def ensure_area(self, x0: int, y0: int, x1: int, y1: int) -> None:
+        """Make every chunk touching the tile rectangle."""
+        if self.terrain is None:
+            return
+        for cy in range(y0 >> CHUNK_SHIFT, ((y1 - 1) >> CHUNK_SHIFT) + 1):
+            for cx in range(x0 >> CHUNK_SHIFT, ((x1 - 1) >> CHUNK_SHIFT) + 1):
+                self.ensure(cx, cy)
+
     def set(self, x: int, y: int, block: int, variant: int = 0) -> None:
         """Place a block (or `AIR`) at a tile. Clears breaking progress."""
         key = (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)
+        self.ensure(*key)
         chunk = self.chunks.get(key)
         if chunk is None:
             if block == AIR:
