@@ -775,3 +775,5 @@ Todo: nothing left from this list.
 - Chat log fix: lines are now kept in memory and only written to `<world>.chat.log` when the world is saved (`Server.save`), so a world that is never saved leaves no log; a log without its world file (never saved or deleted) is removed when a world with that name is opened or created, so a new world never shows an old chat. Deleting a world already removes its log.
 
 - Singleplayer screen has a "Seed (random)" field under the world name (Tab cycles the three fields): a number is the seed itself, other text is hashed (`worlds.seed_from_text`), blank is random; the same seed makes the same land. `/seed` shows it in game.
+
+- Minimap no longer leaks the underground: tiles the sun does not reach (`sky_light`) are drawn dark, so caves and ores only show once you have seen them lit from above.

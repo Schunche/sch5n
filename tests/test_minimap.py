@@ -10,6 +10,7 @@ import numpy as np
 from sch5n.client.render.minimap import (
     MAP_TILES,
     SKY,
+    UNSEEN,
     block_colors,
     minimap_pixels,
 )
@@ -47,3 +48,22 @@ def test_minimap_shows_sky_above_and_ground_below(content: Content) -> None:
     assert tuple(pixels[row, width // 2]) != SKY
     assert tuple(pixels[row + 1, width // 2]) != SKY
     assert pixels.dtype == np.uint8
+
+
+def test_minimap_hides_caves_the_sun_does_not_reach(content: Content) -> None:
+    """A buried pocket and the stone around it are not shown."""
+    world = flat_world(content)
+    for x in range(-30, 30):
+        for y in range(14, 40):
+            world.set(x, y, content.blocks.id_of("stone"))
+    world.set(0, 30, 0)
+    colors = block_colors(content.blocks, path.TEXTURES_DIR, COLORKEY)
+    height = MAP_TILES[1]
+    center = (0, 30)
+    shown = minimap_pixels(world, colors, center)
+    hidden = minimap_pixels(world, colors, center, sky_top=0)
+    row, column = height // 2, MAP_TILES[0] // 2
+    assert tuple(shown[row, column]) == SKY
+    assert tuple(hidden[row, column]) == UNSEEN
+    top = 10 - (30 - height // 2)
+    assert tuple(hidden[top, column]) != UNSEEN

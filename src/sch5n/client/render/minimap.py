@@ -10,6 +10,7 @@ import numpy as np
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.image import load_rgba
+from sch5n.client.render.lightmap import sky_light
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +29,10 @@ SKY = (120, 170, 230, 90)
 """Color of empty tiles: see-through sky."""
 BACKDROP = (10, 14, 24, 150)
 """Dark behind the whole map."""
+UNSEEN = (6, 8, 14, 255)
+"""Color of tiles the sun does not reach: the underground stays hidden."""
+SKY_REACH = 16
+"""Tiles beside the map whose blocks still shade it."""
 
 
 def average_color(
@@ -75,8 +80,13 @@ def minimap_pixels(
     colors: np.ndarray,
     center: tuple[int, int],
     size: tuple[int, int] = MAP_TILES,
+    sky_top: int | None = None,
 ) -> np.ndarray:
     """Color the tiles around a point.
+
+    Tiles the sun does not reach are drawn as `UNSEEN`, so the map shows no
+    caves or ores below the ground. `sky_top` is a row of open sky above the
+    map; without it everything is shown.
 
     Returns:
         np.ndarray: `(height, width, 4)` uint8 RGBA, the top row first.
@@ -87,6 +97,15 @@ def minimap_pixels(
     ids = tilemap.region(x0, y0, x0 + width, y0 + height)
     pixels = colors[np.minimum(ids, len(colors) - 1)]
     pixels[ids == 0] = SKY
+    if sky_top is not None:
+        top = min(sky_top, y0)
+        solid = tilemap.blocks.solid[
+            tilemap.region(
+                x0 - SKY_REACH, top, x0 + width + SKY_REACH, y0 + height
+            )
+        ]
+        lit = sky_light(solid)[y0 - top :, SKY_REACH : SKY_REACH + width] > 0
+        pixels[~lit] = UNSEEN
     return pixels
 
 
@@ -105,6 +124,7 @@ class MiniMap:
         tilemap: TileMap,
         center: tuple[int, int],
         corner: tuple[float, float],
+        sky_top: int | None = None,
     ) -> tuple[float, float, float, float]:
         """Draw the map with its top right at `corner`.
 
@@ -113,7 +133,7 @@ class MiniMap:
             covers, as x, y, width and height.
 
         """
-        pixels = minimap_pixels(tilemap, self.colors, center)
+        pixels = minimap_pixels(tilemap, self.colors, center, sky_top=sky_top)
         height, width = pixels.shape[:2]
         if self.texture is None:
             self.texture = create_texture(self.ctx, pixels)

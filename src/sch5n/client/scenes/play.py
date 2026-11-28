@@ -1394,6 +1394,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.world.tilemap,
             (cx, cy),
             (app.screen[0] - pad, pad),
+            sky_top=math.floor(self.world.horizon / size) - 1,
         )
         half_w, half_h = MAP_TILES[0] // 2, MAP_TILES[1] // 2
 
