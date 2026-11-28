@@ -59,33 +59,46 @@ def item_token(name: str) -> str:
     return f"{{item:{name}}}"
 
 
-def link_label(name: str) -> str:
-    """Write how an item link reads on screen.
+LINK_BASE = 0xE000
+"""First private character; item number `i` is `chr(LINK_BASE + i)`."""
+LINK_CELLS = 2
+"""Characters a link takes on a line: just room for the picture."""
+LINK_ICON = 16
+"""Side in pixels of the box an item picture is drawn in."""
+LINK_RUN = re.compile(r"([\ue000-\uf8ff])\1")
 
-    The item's picture goes in the two blank spaces after the bracket.
+
+def link_label(index: int) -> str:
+    """Write how an item link reads on screen: blank room for its picture.
+
+    Each item has its own private character, so the picture can be found
+    again in a wrapped line.
 
     Returns:
-        str: The label.
+        str: The label, `LINK_CELLS` characters long.
 
     """
-    return f"[  {name}]"
+    return chr(LINK_BASE + index) * LINK_CELLS
 
 
 def show_links(text: str, labels: dict[str, str]) -> str:
-    """Replace item tokens by `[Display Name]`; unknown items stay as typed.
+    """Replace item tokens by the room for their picture; unknown items stay.
 
     Args:
         text: A chat message.
-        labels: Display name of every item, by item name.
+        labels: Every item by item name; its order numbers the items.
 
     Returns:
         str: The text as shown.
 
     """
+    names = list(labels)
 
     def label(found: re.Match[str]) -> str:
-        name = labels.get(found.group(1))
-        return found.group(0) if name is None else link_label(name)
+        name = found.group(1)
+        if name not in labels:
+            return found.group(0)
+        return link_label(names.index(name))
 
     return ITEM_LINK.sub(label, text)
 
@@ -590,47 +603,41 @@ class ChatBox:
         origin: tuple[float, float],
         look: tuple[str, float, int],
     ) -> None:
-        """Queue one line, with item links in the accent color."""
+        """Queue one line; each item link is a picture and nothing else."""
         color_name, alpha, char_w = look
         x, y = origin
-        by_label = {link_label(label): n for n, label in self.labels.items()}
-        plain = list(line)
-        links: list[tuple[int, str, str]] = []
-        for label, item in by_label.items():
-            start = line.find(label)
-            while start >= 0:
-                links.append((start, label, item))
-                plain[start : start + len(label)] = " " * len(label)
-                start = line.find(label, start + len(label))
+        names = list(self.labels)
+        links = [
+            (found.start(), names[ord(found.group(1)) - LINK_BASE])
+            for found in LINK_RUN.finditer(line)
+            if ord(found.group(1)) - LINK_BASE < len(names)
+        ]
+        plain = LINK_RUN.sub(" " * LINK_CELLS, line)
         text.draw(
             batch,
-            "".join(plain),
+            plain,
             (x, y),
             TextStyle(
                 size=TEXT_SIZE, color=rgba(style.color(color_name), alpha)
             ),
         )
         line_h = text.measure("Mg", TEXT_SIZE)[1]
-        for start, label, item in links:
+        for start, item in links:
             left = x + start * char_w
-            text.draw(
-                batch,
-                label,
-                (left, y),
-                TextStyle(
-                    size=TEXT_SIZE, color=rgba(style.color("accent"), alpha)
-                ),
-            )
-            icon = min(line_h, 2 * char_w)
+            width = LINK_CELLS * char_w
             self.draw_icon(
                 batch,
                 item,
-                (left + char_w, y + (line_h - icon) / 2, icon),
+                (
+                    left + (width - LINK_ICON) / 2,
+                    y + (line_h - LINK_ICON) / 2,
+                    LINK_ICON,
+                ),
                 alpha,
             )
             if self.open:
                 self.link_rects.append((
-                    (left, y, len(label) * char_w, line_h),
+                    (left, y, width, line_h),
                     item,
                 ))
 

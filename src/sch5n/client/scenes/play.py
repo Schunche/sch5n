@@ -1436,14 +1436,24 @@ class PlayScene(Scene):
         if name not in items:
             return
         x, y, size = box
-        icon = self.app.assets.slot_icon(items[name], round(size))
+        full = self.app.assets.icons[name]
+        width, height = full.width, full.height
+        longest = max(width, height)
+        if longest > size:
+            # Shrink by a whole factor: every other pixel of a big picture.
+            shrink = -(-longest // round(size))
+            width, height = width // shrink, height // shrink
+        else:
+            factor = round(size) // longest
+            width, height = width * factor, height * factor
+        icon = full.drawn_at(width, height)
         batch.sprite(
             self.app.assets.atlas,
             (
-                round(x + (size - icon.width) / 2),
-                round(y + (size - icon.height) / 2),
-                icon.width,
-                icon.height,
+                round(x + (size - width) / 2),
+                round(y + (size - height) / 2),
+                width,
+                height,
             ),
             icon,
             (1.0, 1.0, 1.0, alpha),

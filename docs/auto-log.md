@@ -747,3 +747,5 @@ Todo: nothing left from this list.
 - Mob sizes: zombie and skeleton now stand as tall as the player (hitbox 20x46) and their placeholder frames are the player's frames recoloured (`dev/make_humanoid_mobs.py`, `assets/textures/mob/{zombie,skeleton}/...`), so poses match the player's. Bat hitbox 32x24 and slime 32x24 draw their 16x12 art at `MobKind.art_scale = 2` (whole-number scale, nearest neighbour); the King Slime stays 96x72. Mobs are drawn at their art size, bottom-centred on the hitbox. Placeholder art to replace.
 
 - Flowers: `poppy`, `dandelion`, `bluebell`, `daisy` (blocks and items in `data/`, walk-through, hand pickup, plantable on dirt/grass like tall grass). The plains get small patches (`generator.sprinkle_flowers`, 5 % of grass columns, patches up to 3). Placeholder art: `assets/textures/tile/{poppy,dandelion,bluebell,daisy}/0.png` (`dev/make_flowers.py`).
+
+- Chat item links: a link now draws only the full icon (whole-number nearest-neighbour scale into a 16 px box, centred, never cropped), no name text; hovering it shows the same tooltip as the inventory.

@@ -3,15 +3,24 @@
 
 from __future__ import annotations
 
-from sch5n.client.chat import ChatBox, item_token, show_links
+from sch5n.client.chat import (
+    LINK_CELLS,
+    ChatBox,
+    item_token,
+    link_label,
+    show_links,
+)
 
 LABELS = {"oak_log": "Oak Log"}
 
 
-def test_tokens_show_as_item_names() -> None:
-    """Known items read as `[Name]`; unknown ones stay as typed."""
+def test_tokens_show_as_a_picture_only() -> None:
+    """Known items are blank room for the picture, no name; unknown stay."""
     text = f"see {item_token("oak_log")} and {item_token("nope")}"
-    assert show_links(text, LABELS) == "see [  Oak Log] and {item:nope}"
+    shown = show_links(text, LABELS)
+    assert "Oak" not in shown
+    assert shown == f"see {link_label(0)} and {{item:nope}}"
+    assert len(link_label(0)) == LINK_CELLS
 
 
 def test_insert_opens_the_box_and_types_at_the_caret() -> None:
