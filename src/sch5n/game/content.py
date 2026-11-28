@@ -142,7 +142,7 @@ class ItemSpec(_Model):
     icon: str
     description: str = ""
     """Shown when the item is hovered in the inventory."""
-    max_stack: int = 1024
+    max_stack: int = 64
     use_time: int = 30
     """Ticks between uses."""
     tool_power: dict[str, int] = Field(default_factory=dict)

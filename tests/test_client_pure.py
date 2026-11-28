@@ -297,7 +297,7 @@ def test_item_tooltips(content: Content) -> None:
 
     dirt = item_tooltip(ItemStack(content.items["dirt_block"], 5), 60)
     assert dirt[0].text == "Dirt Block (x5)"
-    assert "Stacks up to 1024" in [line.text for line in dirt]
+    assert "Stacks up to 64" in [line.text for line in dirt]
 
 
 def test_tooltip_stays_on_screen() -> None:

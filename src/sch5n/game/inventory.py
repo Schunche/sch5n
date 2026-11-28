@@ -41,7 +41,7 @@ class ItemStack:
     @property
     def room(self) -> int:
         """How many more fit in this stack."""
-        return self.max_amount - self.amount
+        return max(0, self.max_amount - self.amount)
 
     def can_merge(self, other: ItemStack) -> bool:
         """Whether `other` may be added onto this stack.

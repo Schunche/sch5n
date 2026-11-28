@@ -715,3 +715,6 @@ Todo: nothing left from this list.
 
 ## Leaf strip sound
 - Taking the leaves off a leafy log played the "hit" sound while breaking a leaf block played "break". Stripping now counts as breaking (and so does any block turning into its `transform_to`).
+
+## Stack size
+- Items stack to 64 by default (was 1024); the items that spelled out 1024 now say 64, and tools, armor and the rest keep their own caps. Stacks of more than 64 in old saves are kept as they are but take no more items (`ItemStack.room` never goes negative).
