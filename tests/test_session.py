@@ -573,6 +573,23 @@ def test_each_sapling_grows_its_own_tree(content: Content) -> None:
     assert len({tuple(s) for s in TREES.values()}) == len(TREES)
 
 
+def test_every_tree_has_a_connected_trunk(content: Content) -> None:
+    """Every tree has an unbroken trunk and shows several plain logs."""
+    from sch5n.game.plants import TREES, grow_tree  # ruff: ignore[import-outside-top-level]
+
+    ids = content.blocks.id_of
+    for wood in TREES:
+        tilemap = flat_world(content)
+        x, y = 40, 9
+        tilemap.set(x, y, ids(f"{wood}_sapling"))
+        assert grow_tree(tilemap, x, y)
+        trunk = {ids(f"{wood}_log"), ids(f"{wood}_log_leaf")}
+        column = [tilemap.get(x, y - up) for up in range(len(TREES[wood]))]
+        height = max(i for i, block in enumerate(column) if block in trunk)
+        assert all(block in trunk for block in column[: height + 1]), wood
+        assert column.count(ids(f"{wood}_log")) >= 3, wood  # ruff: ignore[magic-value-comparison]
+
+
 def test_every_wood_has_a_sapling_and_planks(content: Content) -> None:
     """Birch and pine leaves drop their own sapling; logs make planks."""
     for wood in ("birch", "pine"):

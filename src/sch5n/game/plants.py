@@ -44,15 +44,16 @@ BIRCH = (
 PINE = (
     "  o  ",
     "  B  ",
-    " ooo ",
     " oBo ",
-    "ooooo",
+    " oBo ",
+    "ooBoo",
     "ooBoo",
     "  L  ",
     "  L  ",
     "  L  ",
+    "  L  ",
 )
-"""A pine with a pointed crown."""
+"""A pine with a pointed crown. The trunk runs unbroken to the tip."""
 TREES = {"oak": OAK, "birch": BIRCH, "pine": PINE}
 """Tree shapes by the wood; a sapling `<wood>_sapling` grows one."""
 SKY_ROWS = 256

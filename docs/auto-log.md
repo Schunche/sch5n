@@ -687,3 +687,6 @@ Todo: nothing left from this list.
 
 ## Pine needles
 - Pine drops thin needle sprigs instead of broad leaves: placeholder frames from `dev/make_pine_needles.py` in `assets/textures/particle/pine_leaf/` (transparent key colour kept), and they fall straighter and faster with little sway (`data/game.json`, `pine_leaf`). Replace freely.
+
+## Pine trunk
+- The pine shape had leaves in the middle of its trunk (rows 2 and 4), so it showed only three logs and a gap. The trunk now runs unbroken to the tip with four plain logs; every tree shape is tested for a connected trunk.
