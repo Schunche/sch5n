@@ -1741,12 +1741,12 @@ def test_the_favorite_heart_is_drawn_sharp(app: App) -> None:
     worlds.layout()
     button = worlds.world_buttons[0]
     shot = draw(app, worlds)
-    x, y, w, h = (int(v) for v in (*button.rect.center, 0, 0))
+    x, y = (int(v) for v in button.rect.center)
     area = shot[y - 20 : y + 20, int(button.rect.x) : x]
     heart = (area[..., 0] > 200) & (area[..., 1] < 120)  # ruff: ignore[magic-value-comparison]
     assert heart.any()
     cell = max(2, round(app.batch.ui_pixel))
-    ys, xs = heart.nonzero()
+    xs = heart.nonzero()[1]
     assert (xs.max() - xs.min() + 1) % cell == 0
     shutil.rmtree(app.worlds_dir / "heart", ignore_errors=True)
 

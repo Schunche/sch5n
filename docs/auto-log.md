@@ -681,3 +681,6 @@ Todo: nothing left from this list.
 
 ## Leaf strip crack
 - Stripping the leaves off a leafy log kept its damage in the strip's units but drew it against the whole log's durability, so the crack jumped to almost broken on the first hit. Damage is now stored in the block's own units, so the overlay shows the real progress and resets when the leaves come off.
+
+## Per-wood planks and leaf particles
+- Every tree type (oak, birch, pine) now has its own planks and its own falling-leaf particle; a test (`tests/test_particle_art.py`) fails if a new tree type lacks either. Placeholder particle frames, with the transparent key colour kept, from `dev/make_birch_leaf_particles.py`: `assets/textures/particle/birch_leaf/`, `assets/textures/particle/pine_leaf/` (darker, bluer green). Pine and birch planks are listed above. Settings per particle are in `data/game.json` (`particles`), clips in `data/animations.json`.

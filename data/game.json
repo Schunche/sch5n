@@ -60,6 +60,14 @@
             "sway_frequency": 0.035,
             "follows_wind": true
         },
+        "pine_leaf": {
+            "lifetime": 600,
+            "spawn_chance": 0.0042,
+            "drift": [0.15, 0.3],
+            "sway_amplitude": 0.18,
+            "sway_frequency": 0.03,
+            "follows_wind": true
+        },
         "birch_leaf": {
             "lifetime": 480,
             "spawn_chance": 0.0064,

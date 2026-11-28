@@ -105,6 +105,7 @@
     },
     "particles": {
         "leaf": {"path": "particle/leaf", "frame_ticks": 30, "loop": false},
+        "pine_leaf": {"path": "particle/pine_leaf", "frame_ticks": 34, "loop": false},
         "birch_leaf": {"path": "particle/birch_leaf", "frame_ticks": 26, "loop": false}
     },
     "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
