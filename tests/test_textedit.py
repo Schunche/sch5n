@@ -204,7 +204,7 @@ def test_give_and_tp_complete_players() -> None:
     ]
     assert completions("/give Alice i", players, items) == ["iron_axe"]
     assert completions("/give stick ", players, items) == []
-    assert completions("/tp Alice ", players, items) == ["Alice", "Bob"]
+    assert completions("/tp Alice ", players, items) == ["Bob"]
     assert completions("/home ", players, items) == ["Alice", "Bob"]
     assert completions("/clear b", players, items) == ["Bob"]
 

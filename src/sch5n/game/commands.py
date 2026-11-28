@@ -88,10 +88,8 @@ PLAYER_COMMANDS = frozenset({
     "home",
     "clear",
 })
-GIVE_ITEM_WORD = 2
-"""Position of the item in `/give <player> <item>`."""
-TP_TARGET_WORD = 2
-"""Position of where to send them in `/tp <who> <player>`."""
+TP_ARGUMENTS = 2
+"""`/tp <who> [to-player]` takes two players."""
 TIME_WORDS = ("set", "add", "speed", "query")
 HELP = (
     "Commands (type / to browse them, Tab to complete):",
@@ -177,8 +175,10 @@ def completions(
 ) -> list[str]:
     """Words that could finish the last word of a chat line.
 
-    Only lines that start with a slash complete. Names with spaces are
-    skipped for players; items use underscores.
+    Only lines that start with a slash complete. What is offered follows the
+    command's arguments: only values valid at that position, none once the
+    command is complete, and never a word already typed. Names with spaces
+    are skipped for players; items use underscores.
 
     Returns:
         list[str]: Sorted candidates for the word being typed.
@@ -187,39 +187,66 @@ def completions(
     if not text.startswith("/"):
         return []
     words = text[1:].split(" ")
-    index = len(words) - 1
     prefix = words[-1].lower()
-    if index == 0:
+    if len(words) == 1:
         pool: Iterable[str] = COMMANDS
     else:
         command = ALIASES.get(words[0].lower(), words[0].lower())
-        pool = _arguments(command, index, words, players, items)
+        typed = [word.lower() for word in words[1:-1]]
+        pool = [
+            word
+            for word in _arguments(command, typed, players, items)
+            if word.lower() not in typed
+        ]
     return sorted(w for w in set(pool) if w.lower().startswith(prefix))
+
+
+def _time_arguments(typed: list[str]) -> Iterable[str]:
+    if not typed:
+        return (*TIME_WORDS, *TIMES)
+    if typed == ["set"]:
+        return TIMES
+    return ()
+
+
+def _give_arguments(
+    typed: list[str], names: list[str], items: Iterable[str], players: set[str]
+) -> Iterable[str]:
+    if not typed:
+        return (*items, *names)
+    if len(typed) == 1 and typed[0] in players:
+        return items
+    return ()
 
 
 def _arguments(
     command: str,
-    index: int,
-    words: list[str],
+    typed: list[str],
     players: Iterable[str],
     items: Iterable[str],
 ) -> Iterable[str]:
+    """Find what may come after the arguments already `typed` (lowercase).
+
+    Returns:
+        Iterable[str]: The values valid at that position, maybe none.
+
+    """
     names = _names(players)
-    first = {
-        "time": (*TIME_WORDS, *TIMES),
-        "weather": (*KINDS, "auto"),
-        "give": (*items, *names),
-        "recipes": items,
-    }
+    first = not typed
     pool: Iterable[str] = ()
-    if index == 1:
-        pool = first.get(command, names if command in PLAYER_COMMANDS else ())
-    elif command == "time" and words[1].lower() == "set":
-        pool = TIMES
-    elif command == "give" and words[1].lower() in _lower(players):
-        pool = items if index == GIVE_ITEM_WORD else ()
-    elif command == "tp" and index == TP_TARGET_WORD:
-        pool = names
+    match command:
+        case "time":
+            pool = _time_arguments(typed)
+        case "weather" if first:
+            pool = (*KINDS, "auto")
+        case "recipes" if first:
+            pool = items
+        case "give":
+            pool = _give_arguments(typed, names, items, _lower(players))
+        case "tp" if len(typed) < TP_ARGUMENTS:
+            pool = names
+        case _ if first and command in PLAYER_COMMANDS:
+            pool = names
     return pool
 
 
