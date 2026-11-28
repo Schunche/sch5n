@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -43,6 +44,9 @@ class MobKind:
     """It shoots arrows, and keeps its distance."""
     keep: float = 0.0
     """Tiles a ranged creature tries to stay away from a player."""
+    hops: bool = False
+    """It moves in jumps: it waits on the ground, and only travels while
+    it is in the air."""
 
     @property
     def display_name(self) -> str:
@@ -53,6 +57,7 @@ class MobKind:
 KINDS = {
     "slime": MobKind(
         name="slime",
+        hops=True,
         size=(32, 24),
         health=8,
         speed=0.55,
@@ -103,6 +108,7 @@ KINDS = {
     ),
     "king_slime": MobKind(
         name="king_slime",
+        hops=True,
         size=(96, 72),
         health=120,
         speed=0.35,
@@ -128,6 +134,14 @@ HURT_TICKS = 12
 """Ticks a mob flashes after being hit."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
+HOP_WAIT = (25, 55)
+"""Fewest and most ticks a hopping creature rests between jumps."""
+IDLE_HOP = 0.4
+"""Chance a resting creature with nothing to chase hops anyway."""
+HOP_REACH = 2.0
+"""How much faster a hop travels than a walk."""
+HOP_BOOST = 1.5
+"""How much higher a hop goes than a hop over a step."""
 CONTACT_COOLDOWN = 70
 """Ticks a player is safe after being touched."""
 
@@ -148,6 +162,10 @@ class Mob:
         self.age = 0
         self.shoot_wait = SHOOT_EVERY // 2
         self.summoned = False
+        self.hop_wait = HOP_WAIT[0]
+        self.hop_speed = 0.0
+        """Horizontal speed of the hop in progress."""
+        """Ticks a hopping creature still rests."""
         """Whether a boss has already called its helpers."""
         """Ticks until a ranged creature may shoot again."""
 
@@ -182,6 +200,28 @@ class Mob:
             if abs(dx) < keep:
                 return 0.0
         return math.copysign(speed, dx)
+
+    def _hop(self, walk: float, *, grounded: bool) -> float:
+        """Rest on the ground, jump when rested, and travel only in the air.
+
+        Returns:
+            float: Horizontal speed for this tick.
+
+        """
+        if not grounded:
+            return self.hop_speed
+        self.hop_speed = 0.0
+        if self.hop_wait > 0:
+            self.hop_wait -= 1
+            return 0.0
+        self.hop_wait = random.randint(*HOP_WAIT)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        if not walk and random.random() > IDLE_HOP:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            return 0.0
+        direction = walk or random.choice((-1.0, 1.0))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        self.hop_speed = math.copysign(self.kind.speed * HOP_REACH, direction)
+        self.facing_left = direction < 0
+        self.body.vy = -self.kind.jump * HOP_BOOST
+        return self.hop_speed
 
     def _flutter(
         self,
@@ -232,6 +272,8 @@ class Mob:
                 self.facing_left = target[0] < cx
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
         grounded = body.collisions.down
+        if self.kind.hops:
+            walk = self._hop(walk, grounded=grounded)
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size
         )

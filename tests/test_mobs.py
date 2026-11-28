@@ -71,6 +71,20 @@ def test_slimes_walk_towards_the_player(content: Content) -> None:
     assert far.body.x == pytest.approx(far_start)
 
 
+def test_slimes_hop(content: Content) -> None:
+    """A slime rests, then jumps off the ground towards the player."""
+    game = make_game(content)
+    slime = add_slime(game, game.player.body.x + 6 * TILE)
+    start = slime.body.x
+    airborne = 0
+    for _ in range(120):
+        game.tick(TickInput())
+        if slime.body.y < GROUND - SLIME.size[1] - 1:
+            airborne += 1
+    assert airborne > 0
+    assert slime.body.x < start
+
+
 def test_a_touch_hurts_with_a_pause_between(content: Content) -> None:
     """A touch takes health and pushes the player; a second has to wait."""
     game = make_game(content)

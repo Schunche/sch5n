@@ -651,3 +651,6 @@ Todo: nothing left from this list.
 
 ## Torch light
 - Overlapping lights add up (screen blend, so never past full light) instead of taking the strongest.
+
+## Slimes hop
+- Slimes and the King Slime now move in jumps: they rest 25 to 55 ticks, then leap towards a player in sight (or sometimes in a random direction), travelling sideways only while airborne (`MobKind.hops`).
