@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 SEED = 11
+NIGHT_TICKS = 1500
 
 
 def streamed(content: Content, seed: int = 7) -> TileMap:
@@ -136,3 +137,14 @@ def test_clients_receive_chunks_as_they_walk(content: Content) -> None:
         ours.region(x0, 0, x0 + 8, 80) == theirs.region(x0, 0, x0 + 8, 80)
     ).all()
     assert theirs.region(x0, 0, x0 + 8, 80).any()
+
+
+def test_creatures_spawn_in_a_streamed_world(content: Content) -> None:
+    """Night brings creatures near the player, on the generated land."""
+    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, streamed(content), GameSetup(seed=3))
+    game.ticks = int(((0.0 - START) % 1) * DAY_SECONDS * game.config.tick_rate)
+    for _ in range(NIGHT_TICKS):
+        game.tick({})
+    assert game.mobs

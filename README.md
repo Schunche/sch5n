@@ -110,7 +110,7 @@ slimes, zombies, bats and arrow-shooting skeletons come out, and rarely the King
 them away and light the dark. Defeated creatures drop slime balls (torches),
 cloth (armor, beds) and more. Smelt ore in a furnace (right click it: ore, fuel such as sticks, planks or logs, and the ingots come out) and craft
 tools and armor of copper, iron and the other metals; wear armor in the three
-slots next to the crafting grid. A bed (right click it) sets where you respawn, and at night skips to morning if no creature is within 16 tiles.
+slots next to the crafting grid. A bed is two tiles wide (foot where you click, head the way you face; breaking either half drops one bed). Right click it to set where you respawn; at night, with no creature within 16 tiles, you lie down, the screen fades, and once everyone is in bed the night runs by fast. Getting hurt, moving, the Leave bed button or Esc gets you up; the chat opens while you sleep. Below ground it is dark: sunlight only reaches open air, so caves and ores stay black until you light them with torches (you carry a faint light of your own).
 Worlds made by `python -m sch5n.world` have plains, desert and snow biomes,
 trees, and one ore of every pair; use one with `--map <name>`, or pick
 "Terrain: Generated" on the Worlds screen to start a fresh one: that world is endless, with hills, mountains, caves, biomes and ores made chunk by chunk as you walk (the same land for the same seed, whichever way you go) and saved with your edits. Falls of more
@@ -295,6 +295,8 @@ The suite runs on every push (`.github/workflows/tests.yml`).
 
 - [Logging](https://www.youtube.com/watch?v=9L77QExPmI0)
 ### Chat
+
+Every line, command and reply is also appended with a timestamp to `<world>.chat.log` next to the world file (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
 
 `T`, Enter or `/` opens the chat (`/` prefills it). Lines starting with `/` are commands (`/help`
 lists them); typing `/` pops up a live list of commands (with usage), then players and
