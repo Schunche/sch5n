@@ -7,17 +7,23 @@ The format is the one of the original game: a JSON object mapping
 
 from __future__ import annotations
 
+import base64
+import binascii
 import errno
 import json
 import operator
+import zlib
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from sch5n.error.exceptions import ParseError
 from sch5n.log.logger import LOGGER
 from sch5n.utility.path import MAPS_DIR, is_developing
-from sch5n.world.tilemap import TileMap
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
 
 if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
@@ -141,6 +147,107 @@ def tilemap_to_json(tilemap: TileMap) -> dict[str, dict[str, str | int]]:
             continue
         out[f"{x};{y}"] = {"block": definition.name, "variant": variant}
     return out
+
+
+def _pack(array: np.ndarray) -> str:
+    return base64.b64encode(zlib.compress(array.tobytes(), 6)).decode("ascii")
+
+
+def _unpack(text: str, dtype: str) -> np.ndarray:
+    try:
+        raw = zlib.decompress(base64.b64decode(text))
+        array = np.frombuffer(raw, dtype=dtype)
+    except (binascii.Error, zlib.error, ValueError) as error:
+        msg = "Corrupt chunk data"
+        raise ParseError(msg) from error
+    if array.size != CHUNK_SIZE * CHUNK_SIZE:
+        msg = "Chunk data has the wrong size"
+        raise ParseError(msg)
+    return array.reshape(CHUNK_SIZE, CHUNK_SIZE).copy()
+
+
+def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
+    """Encode a streamed world: its seed and every chunk made so far.
+
+    Blocks are stored as indices into a list of names, so saves survive
+    blocks being renumbered.
+
+    Returns:
+        dict[str, Json] | None: `None` for a map without terrain.
+
+    """
+    terrain = tilemap.terrain
+    if terrain is None:
+        return None
+    names = [block.name for block in tilemap.blocks]
+    ids = {block.id: index + 1 for index, block in enumerate(tilemap.blocks)}
+    lookup = np.zeros(max(ids, default=0) + 1, dtype="<u2")
+    for block_id, index in ids.items():
+        lookup[block_id] = index
+    chunks: dict[str, Json] = {
+        f"{cx};{cy}": {
+            "blocks": _pack(lookup[chunk.blocks]),
+            "variants": _pack(chunk.variants),
+        }
+        for (cx, cy), chunk in sorted(tilemap.chunks.items())
+    }
+    result: dict[str, Json] = {"seed": terrain.seed}
+    result["palette"] = list(names)
+    result["generated"] = [
+        f"{cx};{cy}" for cx, cy in sorted(tilemap.generated)
+    ]
+    result["chunks"] = chunks
+    return result
+
+
+def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
+    """Rebuild a streamed world.
+
+    Returns:
+        TileMap: The map, with its terrain ready to make more.
+
+    Raises:
+        ParseError: The data does not describe a streamed world.
+
+    """
+    if (
+        not isinstance(data, dict)
+        or not isinstance(seed := data.get("seed"), int)
+        or not isinstance(palette := data.get("palette"), list)
+        or not isinstance(chunks := data.get("chunks"), dict)
+        or not isinstance(generated := data.get("generated"), list)
+    ):
+        msg = "Invalid terrain data"
+        raise ParseError(msg)
+    known = {block.name: block.id for block in blocks}
+    lookup = np.array(
+        [
+            0,
+            *(
+                known.get(name, 0) if isinstance(name, str) else 0
+                for name in palette
+            ),
+        ],
+        dtype=np.uint16,
+    )
+    tilemap = TileMap(blocks)
+    tilemap.terrain = Terrain(blocks, seed)
+    tilemap.generated = {_parse_key(str(key)) for key in generated}
+    for key, packed in chunks.items():
+        if not isinstance(packed, dict):
+            msg = f"Invalid chunk {key!r}"
+            raise ParseError(msg)
+        indices = _unpack(str(packed.get("blocks")), "<u2")
+        if indices.size and int(indices.max()) >= len(lookup):
+            msg = f"Chunk {key!r} has unknown blocks"
+            raise ParseError(msg)
+        ids = lookup[indices]
+        filled = int(np.count_nonzero(ids))
+        if filled:
+            tilemap.chunks[_parse_key(key)] = Chunk(
+                ids, _unpack(str(packed.get("variants")), "u1"), filled
+            )
+    return tilemap
 
 
 def load_tilemap(path: Path, blocks: BlockRegistry) -> TileMap:

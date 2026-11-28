@@ -113,7 +113,7 @@ tools and armor of copper, iron and the other metals; wear armor in the three
 slots next to the crafting grid. A bed (right click it) sets where you respawn, and at night skips to morning if no creature is within 16 tiles.
 Worlds made by `python -m sch5n.world` have plains, desert and snow biomes,
 trees, and one ore of every pair; use one with `--map <name>`, or pick
-"Terrain: Generated" on the Worlds screen to start a fresh one. Falls of more
+"Terrain: Generated" on the Worlds screen to start a fresh one: that world is endless, with hills, mountains, caves, biomes and ores made chunk by chunk as you walk (the same land for the same seed, whichever way you go) and saved with your edits. Falls of more
 than 7 tiles hurt (one health per extra tile; admins are immune). Weather
 changes by itself (showers, thunderstorms with lightning, fog, cloud, snow in
 cold places; rain stops under a roof) and a day lasts 24 minutes. Short tips appear for

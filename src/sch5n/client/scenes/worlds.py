@@ -26,7 +26,6 @@ from sch5n.game.config import Settings
 from sch5n.game.inventory import Inventory
 from sch5n.math.rect import Rect
 from sch5n.net.protocol import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
-from sch5n.world.generator import WorldSpec, generate
 from sch5n.world.save import (
     MAX_NAME_LENGTH,
     World,
@@ -38,6 +37,8 @@ from sch5n.world.save import (
     unique_name,
     world_path,
 )
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
 lazy from sch5n.client.scenes.menu import draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 
@@ -306,9 +307,9 @@ class WorldsScene(Scene):
             self.message = f"A world called {name!r} already exists"
             return
         if self.generated:
-            spec = WorldSpec(left=-150, right=150, bottom=160, home=0)
-            tilemap = generate(
-                self.app.content.blocks, spec, secrets.randbelow(2**32)
+            tilemap = TileMap(self.app.content.blocks)
+            tilemap.terrain = Terrain(
+                self.app.content.blocks, secrets.randbelow(2**32)
             )
             # Generated worlds start from nothing; only the start map
             # keeps the starting items.

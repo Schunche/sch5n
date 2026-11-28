@@ -25,10 +25,12 @@ from sch5n.game.config import MAX_NAME_LENGTH
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 18
+PROTOCOL_VERSION = 19
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -198,6 +200,8 @@ class Welcome(_Message):
     player_id: int
     server_name: str
     chunks: list[ChunkData]
+    horizon: float | None = None
+    """World y where the sky begins, `None` to work it out from `chunks`."""
 
 
 class Reject(_Message):
@@ -295,6 +299,8 @@ class Snapshot(_Message):
     """Tiles changed since the last snapshot: `(x, y, block, variant)`."""
     damage: list[tuple[int, int, float]] = []
     """Every partially broken tile: `(x, y, remaining durability)`."""
+    chunks: list[ChunkData] = []
+    """Chunks the terrain made since the last snapshot, as they are now."""
 
 
 class StackState(_Message):
@@ -447,8 +453,10 @@ def _unpack(text: str, dtype: str) -> np.ndarray:
     return array.reshape(CHUNK_SIZE, CHUNK_SIZE).copy()
 
 
-def encode_chunks(tilemap: TileMap) -> list[ChunkData]:
-    """Pack every chunk of a tilemap.
+def encode_chunks(
+    tilemap: TileMap, keys: Iterable[tuple[int, int]] | None = None
+) -> list[ChunkData]:
+    """Pack chunks of a tilemap: all, or those at `keys` that exist.
 
     Returns:
         list[ChunkData]: The chunks.
@@ -461,7 +469,15 @@ def encode_chunks(tilemap: TileMap) -> list[ChunkData]:
             blocks=_pack(chunk.blocks.astype("<u2")),
             variants=_pack(chunk.variants),
         )
-        for (cx, cy), chunk in tilemap.chunks.items()
+        for (cx, cy), chunk in (
+            tilemap.chunks.items()
+            if keys is None
+            else (
+                (key, tilemap.chunks[key])
+                for key in keys
+                if key in tilemap.chunks
+            )
+        )
     ]
 
 

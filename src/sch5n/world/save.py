@@ -25,7 +25,12 @@ from sch5n.game.inventory import (
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.utility.path import user_dirs
-from sch5n.world.io import tilemap_from_json, tilemap_to_json
+from sch5n.world.io import (
+    terrain_from_json,
+    terrain_to_json,
+    tilemap_from_json,
+    tilemap_to_json,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -329,6 +334,9 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         },
         "map": tilemap_to_json(tilemap),
     }
+    if (terrain := terrain_to_json(tilemap)) is not None:
+        data["map"] = {}
+        data["terrain"] = terrain
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
@@ -361,7 +369,11 @@ def load_world(path: Path, content: Content) -> World:
     size = content.game.inventory.size
     return World(
         name=clean_name(str(data.get("name", path.stem))),
-        tilemap=tilemap_from_json(data.get("map"), content.blocks),
+        tilemap=(
+            terrain_from_json(data["terrain"], content.blocks)
+            if "terrain" in data
+            else tilemap_from_json(data.get("map"), content.blocks)
+        ),
         inventories={
             str(player): inventory_from_json(inventory, content.items, size)
             for player, inventory in inventories.items()

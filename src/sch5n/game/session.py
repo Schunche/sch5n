@@ -42,6 +42,8 @@ from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
+from sch5n.world.terrain import BOTTOM, SKY_TOP
+from sch5n.world.tilemap import CHUNK_SHIFT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -53,6 +55,8 @@ if TYPE_CHECKING:
 SPAWN_SEARCH_DEPTH = 512
 """How many tiles below the spawn point to look for ground."""
 
+STREAM_RADIUS = (3, 2)
+"""Chunks kept made around every player, sideways and up/down."""
 VOID_DEPTH = 32
 """How many tiles below the world's bottom players respawn and items vanish."""
 
@@ -239,17 +243,26 @@ class Game:
         self.announcements: list[str] = []
         """Things everyone should hear, like deaths. Servers send and clear
         them."""
-        bounds = tilemap.bounds()
-        self.horizon = (bounds[1] if bounds else 0) * self.config.tile_size
-        """World y of the top of the world, where the sky begins."""
-        self.void_y = (
-            (bounds[3] + VOID_DEPTH) * self.config.tile_size
-            if bounds
-            else math.inf
-        )
-        """World y below which things have fallen out of the world."""
+        self.horizon, self.void_y = self._limits(tilemap)
+        """World y of the top of the world, where the sky begins, and the y
+        below which things have fallen out of the world."""
         if setup.host_player:
             self.add_player()
+
+    def _limits(self, tilemap: TileMap) -> tuple[float, float]:
+        """Horizon and void, in world y pixels.
+
+        Returns:
+            tuple[float, float]: The sky's top and the fall-out line.
+
+        """
+        size = self.config.tile_size
+        if tilemap.terrain is not None:
+            return ((SKY_TOP + 32) * size, (BOTTOM + VOID_DEPTH) * size)
+        bounds = tilemap.bounds()
+        if bounds is None:
+            return (0, math.inf)
+        return (bounds[1] * size, (bounds[3] + VOID_DEPTH) * size)
 
     def _starting_inventory(self) -> Inventory:
         items = self.content.items
@@ -401,6 +414,10 @@ class Game:
         width, height = self.config.player.size
         x, y = preferred
         column = int(x // size)
+        if self.tilemap.terrain is not None:
+            self._stream_around(column, 0)
+            ground = self.tilemap.terrain.surface(column)
+            return (column * size + (size - width) / 2, ground * size - height)
         bounds = self.tilemap.bounds()
         if bounds is None:
             return (x, y)
@@ -1124,8 +1141,26 @@ class Game:
             ),
         )
 
+    def _stream_around(self, column: int, row: int) -> None:
+        """Make the chunks around a tile, if the world is generated."""
+        reach_x, reach_y = STREAM_RADIUS
+        cx, cy = column >> CHUNK_SHIFT, row >> CHUNK_SHIFT
+        for y in range(cy - reach_y, cy + reach_y + 1):
+            for x in range(cx - reach_x, cx + reach_x + 1):
+                self.tilemap.ensure(x, y)
+
+    def _stream_terrain(self) -> None:
+        """Generate the land as players walk into it."""
+        if self.tilemap.terrain is None:
+            return
+        size = self.config.tile_size
+        for player in self.players.values():
+            x, y = player.body.center
+            self._stream_around(int(x // size), int(y // size))
+
     def tick_world(self, view: Rect | None = None) -> None:
         """Advance everything but the players by one tick."""
+        self._stream_terrain()
         self.garden.tick(self._broken)
         self._tick_furnaces()
         for player in self.players.values():

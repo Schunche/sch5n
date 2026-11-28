@@ -268,6 +268,7 @@ class Server:
         self.max_players = MAX_PLAYERS
         """Players admitted; later ones are told the server is full."""
         tilemap.changes = []
+        tilemap.fresh = []
         self.game = Game(
             content,
             tilemap,
@@ -377,6 +378,7 @@ class Server:
                 player_id=client.player_id,
                 server_name=self.name,
                 chunks=encode_chunks(self.game.tilemap),
+                horizon=self.game.horizon,
             )
         )
         LOGGER.info(
@@ -1025,6 +1027,8 @@ class Server:
         tilemap = game.tilemap
         changes = tilemap.changes or []
         tilemap.changes = []
+        fresh = tilemap.fresh or []
+        tilemap.fresh = []
         return Snapshot(
             tick=game.ticks,
             clock=game.clock,
@@ -1065,6 +1069,7 @@ class Server:
             ],
             tiles=changes,
             damage=[(x, y, left) for (x, y), left in tilemap.damage.items()],
+            chunks=encode_chunks(tilemap, fresh),
         )
 
     def step(self) -> None:

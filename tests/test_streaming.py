@@ -1,0 +1,138 @@
+# Copyright (c) 2026 Schunche
+"""Streamed world generation: chunks appear as players walk."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sch5n.game.session import Game, GameSetup
+from sch5n.net.protocol import decode_chunks, encode_chunks
+from sch5n.world.save import World, load_world, save_world
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from sch5n.game.content import Content
+
+SEED = 11
+
+
+def streamed(content: Content, seed: int = 7) -> TileMap:
+    """Make a map with terrain of this seed and nothing made yet.
+
+    Returns:
+        TileMap: The map.
+
+    """
+    tilemap = TileMap(content.blocks)
+    tilemap.terrain = Terrain(content.blocks, seed)
+    return tilemap
+
+
+def test_chunks_follow_the_player(content: Content) -> None:
+    """Walking far makes new chunks; staying makes none."""
+    tilemap = streamed(content)
+    game = Game(content, tilemap, GameSetup())
+    before = len(tilemap.generated)
+    assert before > 0
+    game.tick({})
+    assert len(tilemap.generated) == before
+    game.player.body.x += 40 * 32
+    game.tick({})
+    assert len(tilemap.generated) > before
+
+
+def test_player_spawns_on_the_ground(content: Content) -> None:
+    """The spawn column's surface is where the player stands."""
+    tilemap = streamed(content)
+    game = Game(content, tilemap, GameSetup())
+    for _ in range(30):
+        game.tick({})
+    body = game.player.body
+    assert tilemap.is_solid(
+        int(body.center[0] // 32), int((body.y + body.h) // 32)
+    )
+
+
+def test_order_does_not_matter(content: Content) -> None:
+    """A chunk is the same whichever chunk was made first."""
+    a, b = streamed(content), streamed(content)
+    a.ensure(0, 0)
+    a.ensure(5, 0)
+    b.ensure(5, 0)
+    b.ensure(0, 0)
+    assert (a.region(0, 0, 32, 32) == b.region(0, 0, 32, 32)).all()
+    assert (a.region(160, 0, 192, 32) == b.region(160, 0, 192, 32)).all()
+
+
+def test_emptied_chunks_stay_empty(content: Content) -> None:
+    """Digging a chunk empty does not make it grow back."""
+    tilemap = streamed(content)
+    tilemap.ensure(0, 3)
+    for x, y, _block, _variant in list(tilemap.iter_tiles()):
+        tilemap.set(x, y, 0)
+    tilemap.chunks.clear()
+    tilemap.ensure(0, 3)
+    assert (0, 3) not in tilemap.chunks
+
+
+def test_edits_survive_saving(content: Content, tmp_path: Path) -> None:
+    """A saved streamed world loads with its edits and its seed."""
+    tilemap = streamed(content, seed=SEED)
+    tilemap.ensure_area(0, 0, 64, 64)
+    stone = content.blocks.id_of("stone")
+    tilemap.set(3, 20, stone, 0)
+    tilemap.set(4, 20, 0)
+    path = tmp_path / "w.json"
+    save_world(path, "w", tilemap, {})
+    loaded: World = load_world(path, content)
+    assert loaded.tilemap.terrain is not None
+    assert loaded.tilemap.terrain.seed == SEED
+    assert loaded.tilemap.get(3, 20) == stone
+    assert loaded.tilemap.get(4, 20) == 0
+    assert loaded.tilemap.generated == tilemap.generated
+    assert (
+        loaded.tilemap.region(0, 0, 64, 64) == tilemap.region(0, 0, 64, 64)
+    ).all()
+
+
+def test_fresh_chunks_reach_clients(content: Content) -> None:
+    """Chunks made while `fresh` is a list can be sent on."""
+    tilemap = streamed(content)
+    tilemap.fresh = []
+    tilemap.ensure(2, 1)
+    assert tilemap.fresh == [(2, 1)]
+    copy = TileMap(content.blocks)
+    decode_chunks(encode_chunks(tilemap, tilemap.fresh), copy)
+    assert (
+        copy.region(64, 32, 96, 64) == tilemap.region(64, 32, 96, 64)
+    ).all()
+
+
+def test_clients_receive_chunks_as_they_walk(content: Content) -> None:
+    """A guest sees land the server generated after it joined."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession, SessionState  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    assert session.state is SessionState.PLAYING
+    assert session.world is not None
+    server.game.players[session.world.local_id].body.x += 60 * 32
+    for _ in range(3):
+        server.step()
+        session.poll()
+    far = (server.game.players[session.world.local_id].body.x // 32) + 20
+    ours, theirs = session.world.tilemap, server.game.tilemap
+    x0 = int(far)
+    assert (
+        ours.region(x0, 0, x0 + 8, 80) == theirs.region(x0, 0, x0 + 8, 80)
+    ).all()
+    assert theirs.region(x0, 0, x0 + 8, 80).any()

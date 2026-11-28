@@ -210,7 +210,11 @@ class ClientWorld:
         self.tilemap = TileMap(content.blocks)
         decode_chunks(welcome.chunks, self.tilemap)
         bounds = self.tilemap.bounds()
-        self.horizon = (bounds[1] if bounds else 0) * self.config.tile_size
+        self.horizon = (
+            welcome.horizon
+            if welcome.horizon is not None
+            else (bounds[1] if bounds else 0) * self.config.tile_size
+        )
         """World y of the top of the world, where the sky begins."""
         self.ambience = Ambience(self.config, np.random.default_rng())
         self.players: dict[int, Player] = {}
@@ -304,6 +308,7 @@ class ClientWorld:
             msg = f"Invalid snapshot: {error}"
             raise ProtocolError(msg) from error
         known = len(self.content.blocks)
+        decode_chunks(snapshot.chunks, self.tilemap)
         self.tile_changes = []
         for x, y, block, variant in snapshot.tiles:
             if not 0 <= block < known or not 0 <= variant <= MAX_VARIANT:
