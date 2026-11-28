@@ -1447,6 +1447,31 @@ def test_slash_opens_chat_with_a_suggestion_popup(app: App) -> None:
     play.leave()
 
 
+def test_chat_opens_over_the_open_inventory(app: App) -> None:
+    """T and / open chat with the inventory open; it stays open."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    for key, char, text in ((glfw.KEY_T, "t", ""), (glfw.KEY_SLASH, "/", "/")):
+        play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+        assert play.inventory_open
+        play.on_event(KeyEvent(key, glfw.PRESS, 0))
+        play.on_event(CharEvent(char))
+        assert play.chat.open
+        assert play.chat.text == text
+        assert play.inventory_open
+        play.on_event(KeyEvent(glfw.KEY_E, glfw.PRESS, 0))
+        play.on_event(CharEvent("e"))
+        assert play.inventory_open
+        assert play.chat.text == text + "e"
+        play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+        assert not play.chat.open
+        assert play.inventory_open
+        play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+        assert not play.inventory_open
+    play.leave()
+
+
 def test_crafting_arrow_is_whole_ui_pixels(app: App) -> None:
     """The arrow is the art scaled by an integer UI pixel, never smoothed."""
     play = PlayScene.singleplayer(app)

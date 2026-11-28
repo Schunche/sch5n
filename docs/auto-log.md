@@ -739,3 +739,5 @@ Todo: nothing left from this list.
 
 - Furnace recipe book: the furnace has its own "Smelting" list (`RecipeBook(smelting=True)`), opened by clicking the furnace's arrow (the crafting book no longer lists smelting). Clicking a recipe sends `ChestFill` (protocol 18) and `smelting.fill_furnace` moves one ore from the inventory into the ore slot per click, Shift fills the slot, another ore goes back to the inventory; never overlaps other panels.
 - Charcoal: `item/charcoal` (fuel 80 s, logs are 30 s), made by smelting any log (8 s); `stick + charcoal` makes 4 torches. Placeholder art: `assets/textures/item/charcoal.png`.
+
+- Chat opens over the open inventory: T, Enter and `/` no longer ignore the open inventory; chat takes the keyboard while it is open, so inventory hotkeys do not fire and Alt+click item links keep working.

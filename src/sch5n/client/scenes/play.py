@@ -568,7 +568,7 @@ class PlayScene(Scene):
                 self.minimap_open = not self.minimap_open
             case Action.ZOOM_IN | Action.ZOOM_OUT:
                 self._zoom_by(1 if action is Action.ZOOM_IN else -1)
-            case Action.CHAT if not self.inventory_open:
+            case Action.CHAT:
                 self.chat.start()
                 self._skip_char = True
             case Action.HOTBAR_NEXT if not self.inventory_open:
@@ -886,7 +886,7 @@ class PlayScene(Scene):
             self._on_chat_event(event)
             return
         match event:
-            case CharEvent(char="/") if not self.inventory_open:
+            case CharEvent(char="/"):
                 self.chat.start("/")
                 return
             case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
