@@ -803,6 +803,7 @@ def draw_wind_streaks(batch: SpriteBatch, ambience: Ambience) -> None:
             ),
             (1.0, 1.0, 1.0, STREAK_OPACITY * streak.opacity),
             radius=STREAK_THICKNESS / 2,
+            pixel=0,
         )
 
 

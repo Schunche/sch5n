@@ -7,8 +7,8 @@ in vec2 in_corner;
 in vec4 i_rect;    // x, y, width, height (world or screen pixels)
 in vec4 i_uv;      // u0, v0, u1, v1
 in vec4 i_color;   // tint / fill color
-in vec4 i_params;  // kind, corner radius, border width, unused
-in vec4 i_transform;  // rotation (radians, clockwise), pivot x, pivot y (fractions), unused
+in vec4 i_params;  // kind, corner radius, border width, seed
+in vec4 i_transform;  // rotation (radians, clockwise), pivot x, pivot y (fractions), pixel size of shapes
 
 uniform vec2 u_screen;  // viewport size in pixels
 uniform vec2 u_offset;  // camera top left in world pixels
@@ -19,6 +19,7 @@ out vec4 v_color;
 out vec2 v_local;  // pixel position inside the quad
 flat out vec2 v_size;
 flat out vec4 v_params;
+flat out float v_pixel;
 
 void main() {
     vec2 local = in_corner * i_rect.zw;
@@ -40,4 +41,5 @@ void main() {
     v_local = in_corner * i_rect.zw;
     v_size = i_rect.zw;
     v_params = i_params;
+    v_pixel = i_transform.w;
 }

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
@@ -116,6 +117,9 @@ class SpriteBatch:
         self._allocate(capacity)
         self.draw_calls = 0
         """Draw calls issued. Reset by the application every frame."""
+        self.ui_pixel = 1.0
+        """Size of one chunky interface pixel, in screen pixels."""
+        self._pixel = 0.0
 
     def _allocate(self, capacity: int) -> None:
         self._capacity = capacity
@@ -162,6 +166,9 @@ class SpriteBatch:
         uniform(self.program, "u_screen").value = screen
         uniform(self.program, "u_offset").value = offset
         uniform(self.program, "u_zoom").value = zoom
+        # Only the screen space interface is drawn in chunky pixels.
+        screen_space = offset == (0.0, 0.0) and math.isclose(zoom, 1.0)
+        self._pixel = self.ui_pixel if screen_space else 0.0
 
     def _use_texture(self, texture: moderngl.Texture | None) -> None:
         if texture is not None and texture is not self._texture:
@@ -205,9 +212,28 @@ class SpriteBatch:
         color: RGBA,
         radius: float = 0.0,
         border: float = 0.0,
+        *,
+        pixel: float | None = None,
     ) -> None:
-        """Queue a filled (or, with `border`, outlined) rounded rectangle."""
+        """Queue a filled (or, with `border`, outlined) rounded rectangle.
+
+        In the interface it is drawn in chunky pixels with stepped corners
+        and the odd chipped edge. `pixel=0` keeps a shape smooth.
+        """
         self._reserve(1)
+        step = self._pixel if pixel is None else pixel
+        seed = 0.0
+        if step > 0:
+            x, y, w, h = rect
+            left, top = round(x / step), round(y / step)
+            right, bottom = round((x + w) / step), round((y + h) / step)
+            rect = (
+                left * step,
+                top * step,
+                max(1, right - left) * step,
+                max(1, bottom - top) * step,
+            )
+            seed = float((left * 7 + top * 13) % 97)
         self._instances[self._count] = (
             *rect,
             0,
@@ -218,11 +244,11 @@ class SpriteBatch:
             Kind.SHAPE,
             radius,
             border,
+            seed,
             0,
             0,
             0,
-            0,
-            0,
+            step,
         )
         self._count += 1
 

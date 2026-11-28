@@ -129,4 +129,5 @@ def draw_stars_and_moon(
             ),
             rgba(MOON_COLOR, night),
             radius=MOON_RADIUS,
+            pixel=0,
         )

@@ -47,6 +47,8 @@ if TYPE_CHECKING:
 MAX_TICKS_PER_FRAME = 5
 """Ticks are dropped beyond this, so a slow frame does not snowball."""
 WINDOW_ICON_SIZE = 64
+UI_PIXEL_DIVISOR = 240
+"""Window height per chunky interface pixel: 720 pixels tall gives 3."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +207,7 @@ class App:
         self.screen = self.window.size
         fb_w, fb_h = self.window.framebuffer_size
         self.ctx.viewport = (0, 0, fb_w, fb_h)
+        self.batch.ui_pixel = max(3, round(self.screen[1] / UI_PIXEL_DIVISOR))
 
     @property
     def pending_scene(self) -> Scene | None:
