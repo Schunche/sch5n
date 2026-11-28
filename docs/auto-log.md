@@ -696,3 +696,6 @@ Todo: nothing left from this list.
 
 ## Birch shape
 - Birch trees are taller and narrower: a 3 tile wide crown on a long trunk (13 tiles tall, was 10 tiles, 5 wide). The trunk stays unbroken.
+
+## Recipe book and chests
+- The recipe book was only placed around the panels that existed when it was last laid out, so opening a chest (or a bench) afterwards left it underneath. It is now re-placed whenever the set of open panels changes (`PlayScene._keep_book_clear`); a test opens a chest with the book open and checks that no panels overlap.

@@ -119,6 +119,8 @@ class PlayScene(Scene):
     """Plays a game served by a server, local or remote."""
 
     has_backdrop = True
+    _book_taken: tuple[tuple[float, ...], ...] = ()
+    """What the recipe book was last placed around."""
 
     def __init__(
         self, app: App, session: ClientSession, server: Server | None = None
@@ -409,6 +411,16 @@ class PlayScene(Scene):
         if self.world.chest is not None:
             taken.append(self.chest_layout.bounds(hotbar_only=False))
         return taken
+
+    def _keep_book_clear(self) -> None:
+        """Move the recipe book when a chest, bench or armor change the screen.
+
+        That way it never lies under another panel.
+        """
+        taken = tuple((r.x, r.y, r.w, r.h) for r in self._occupied())
+        if taken != self._book_taken:
+            self._book_taken = taken
+            self._place_book()
 
     def _place_book(self) -> None:
         """Put the recipe book where nothing else is.
@@ -838,6 +850,7 @@ class PlayScene(Scene):
             self._lay_out_chest()
         self._play_sounds()
         self._lay_out_crafting()
+        self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
             reason = self.session.error or "Disconnected"
             self.leave()

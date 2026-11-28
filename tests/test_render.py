@@ -1455,6 +1455,40 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
+    """Opening a chest with the book open leaves no panels overlapping."""
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    pos = play._arrow_rect().center  # ruff: ignore[private-member-access]
+    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    play.tick()
+    assert play.book.open
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("chest"))
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    play.render()
+    assert play.world.chest is not None
+    taken = play._occupied()  # ruff: ignore[private-member-access]
+    assert len(taken) == 4  # ruff: ignore[magic-value-comparison]
+    panels = [*taken, play.book.rect, *(b.rect for b in play.buttons)]
+    for i, first in enumerate(panels):
+        for second in panels[i + 1 :]:
+            assert not first.collides(second), (first, second)
+    play.leave()
+
+
 def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
     """Right clicking a chest opens it beside the inventory; slots work."""
     play = PlayScene.singleplayer(app)
