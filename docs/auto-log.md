@@ -640,3 +640,7 @@ Todo: nothing left from this list.
 
 ## Day length
 - A full day-night cycle now takes 24 minutes at the default tick rate (`DAY_SECONDS = 1440`).
+
+## Leaves and sticks
+- Leaf blocks (and leafy logs) drop sticks more often: 75% chance of 1 to 3 (was 50% of 1 to 2).
+- Birch leaves have their own paler falling-leaf particle (`birch_leaf`, placeholder frames from `dev/make_birch_leaf_particles.py` in `assets/textures/particle/birch_leaf/`).
