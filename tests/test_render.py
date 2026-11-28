@@ -1520,6 +1520,65 @@ def test_recipe_book_moves_aside_for_a_chest(app: App) -> None:
     play.leave()
 
 
+def test_open_inventory_never_uses_the_held_item(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clicks in the inventory must not eat food or place blocks."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    keys = app.keybinds[Context.GAME]
+    monkeypatch.setattr(type(keys), "is_held", lambda *_a, **_k: True)
+    assert play._input().use  # ruff: ignore[private-member-access]
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    assert play.inventory_open
+    taken = play._input()  # ruff: ignore[private-member-access]
+    assert not taken.use
+    assert not taken.place
+    play.leave()
+
+
+def test_furnace_screen_shows_fuel_and_progress(app: App) -> None:
+    """An open furnace is framed, laid out as a flame and arrow, and live."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("furnace"))
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    assert play.world.chest is not None
+    items = app.content.items
+    slots = server.game.chests[tile]
+    slots.slots[0] = ItemStack(items["iron_ore"], 5)
+    slots.slots[1] = ItemStack(items["oak_planks"], 3)
+    idle = draw(app, play)
+    for _ in range(40):
+        play.tick()
+    fuel, progress = play.world.furnace
+    assert fuel > 0
+    assert progress > 0
+    assert (draw(app, play) != idle).any()
+    layout = play.chest_layout
+    ore, burn, out = (layout.slot_rect(i) for i in range(3))
+    assert burn.y > ore.bottom  # fuel sits below the ore
+    assert out.x > ore.right  # and the result is at the far end
+    area = play._chest_area()  # ruff: ignore[private-member-access]
+    assert area.contains_point(*out.center)
+    assert not area.collides(play.inventory_layout.bounds(hotbar_only=False))
+    play.leave()
+
+
 def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
     """Right clicking a chest opens it beside the inventory; slots work."""
     play = PlayScene.singleplayer(app)

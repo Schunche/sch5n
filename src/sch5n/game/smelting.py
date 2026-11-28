@@ -24,11 +24,29 @@ class Furnace:
     """Ticks of fuel left."""
     progress: int = 0
     """Ticks spent on the current item."""
+    burn_total: int = 0
+    """Ticks the current fuel lasts in all."""
+    total: int = 0
+    """Ticks the current item needs in all."""
 
     @property
     def lit(self) -> bool:
         """Whether the fire is going."""
         return self.burning > 0
+
+    @property
+    def fuel_percent(self) -> int:
+        """How much of the current fuel is left, 0 to 100."""
+        if not self.burn_total:
+            return 0
+        return round(100 * max(0, self.burning) / self.burn_total)
+
+    @property
+    def progress_percent(self) -> int:
+        """How far the current item is done, 0 to 100."""
+        if not self.total:
+            return 0
+        return min(100, round(100 * self.progress / self.total))
 
 
 def _recipe(slots: Inventory, content: Content) -> SmeltSpec | None:
@@ -62,7 +80,9 @@ def tick_furnace(
         and fuel is not None
         and fuel.item.spec.fuel > 0
     ):
-        furnace.burning = round(fuel.item.spec.fuel * tick_rate)
+        furnace.burning = furnace.burn_total = round(
+            fuel.item.spec.fuel * tick_rate
+        )
         fuel.amount -= 1
         if fuel.amount <= 0:
             slots.slots[FUEL] = None
@@ -72,7 +92,8 @@ def tick_furnace(
             furnace.progress = 0
             return
         furnace.progress += 1
-        if furnace.progress >= round(smelt.seconds * tick_rate):
+        furnace.total = round(smelt.seconds * tick_rate)
+        if furnace.progress >= furnace.total:
             furnace.progress = 0
             _finish(slots, smelt, content)
     else:

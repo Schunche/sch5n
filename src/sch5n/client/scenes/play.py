@@ -8,6 +8,7 @@ it to the local network makes that server listen for other players too.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ import glfw
 
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox
+from sch5n.client.furnace_view import draw_furnace
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
     Hud,
@@ -39,6 +41,8 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.ui import (
+    PANEL_PAD,
+    PANEL_TITLE,
     Align,
     Button,
     CraftingLayout,
@@ -97,6 +101,10 @@ PLAYER_DOT = (80, 220, 110)
 SELF_DOT = (250, 240, 120)
 HURT_FLASH_TICKS = 12
 HINT_Y = 48
+FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
+"""Ore above fuel, with the flame between, and the result at the far end."""
+FURNACE_LABELS_BESIDE = 2
+"""The first labels (ore, fuel) sit beside their slots, the last below."""
 FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 """Names above the slots of an open furnace."""
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
@@ -381,6 +389,20 @@ class PlayScene(Scene):
         bounds = self.inventory_layout.bounds(hotbar_only=False)
         gap = self.app.ui.outer_padding
         layout = self.inventory_layout
+        if self._is_furnace():
+            pad = PANEL_PAD + layout.border
+            self.chest_layout = replace(
+                layout,
+                columns=3,
+                slot_count=3,
+                cells=FURNACE_CELLS,
+                origin=(
+                    bounds.right + 2 * gap + pad,
+                    layout.origin[1] + PANEL_TITLE + PANEL_PAD,
+                ),
+            )
+            self._place_book()
+            return
         self.chest_layout = replace(
             layout,
             columns=CHEST_COLUMNS,
@@ -391,6 +413,36 @@ class PlayScene(Scene):
             origin=(bounds.right + 2 * gap + layout.border, layout.origin[1]),
         )
         self._place_book()
+
+    def _is_furnace(self) -> bool:
+        """Check whether the open chest is a furnace.
+
+        Returns:
+            bool: True for a smelter.
+
+        """
+        tile = self.world.chest_tile
+        block = None if tile is None else self.world.tilemap.get(*tile)
+        info = self.app.content.blocks.get(block) if block else None
+        return info is not None and bool(info.spec.smelter)
+
+    def _chest_area(self) -> Rect:
+        """Area the open chest takes, with its frame if it has one.
+
+        Returns:
+            Rect: Screen rectangle.
+
+        """
+        area = self.chest_layout.bounds(hotbar_only=False)
+        if not self._is_furnace():
+            return area
+        pad = PANEL_PAD
+        return Rect(
+            area.x - pad,
+            area.y - pad - PANEL_TITLE,
+            area.w + 2 * pad,
+            area.h + 2 * pad + PANEL_TITLE,
+        )
 
     def _lay_out_crafting(self) -> None:
         """Place the grid, whatever size the server says it has."""
@@ -411,7 +463,7 @@ class PlayScene(Scene):
             self.armor_layout.bounds(hotbar_only=False),
         ]
         if self.world.chest is not None:
-            taken.append(self.chest_layout.bounds(hotbar_only=False))
+            taken.append(self._chest_area())
         return taken
 
     def _keep_book_clear(self) -> None:
@@ -476,9 +528,7 @@ class PlayScene(Scene):
         if (
             self.inventory_open
             and self.world.chest is not None
-            and self.chest_layout.bounds(hotbar_only=False).contains_point(
-                *pos
-            )
+            and self._chest_area().contains_point(*pos)
         ):
             return True
         if self.inventory_layout.bounds(
@@ -824,6 +874,8 @@ class PlayScene(Scene):
             )
         )
         keys = app.keybinds[Context.GAME]
+        # Clicks in the open inventory move stacks, never use the held item.
+        acting = not self.inventory_open
         move_x = int(keys.is_held(Action.MOVE_RIGHT, window)) - int(
             keys.is_held(Action.MOVE_LEFT, window)
         )
@@ -831,8 +883,8 @@ class PlayScene(Scene):
             move_x=move_x,
             jump=self._jump_requested,
             jump_held=keys.is_held(Action.JUMP, window),
-            use=keys.is_held(Action.USE_ITEM, window),
-            place=keys.is_held(Action.PLACE_BLOCK, window),
+            use=acting and keys.is_held(Action.USE_ITEM, window),
+            place=acting and keys.is_held(Action.PLACE_BLOCK, window),
             target=target,
             view=self.camera.view(self.app.screen),
         )
@@ -1138,7 +1190,10 @@ class PlayScene(Scene):
         self.app.text.draw(
             self.app.batch,
             f"Defense {defense}",
-            (first.x - self.app.ui.outer_padding, first.bottom),
+            (
+                layout.bounds(hotbar_only=False).right,
+                first.y - layout.border - 2,
+            ),
             ARMOR_LABEL,
         )
 
@@ -1209,7 +1264,8 @@ class PlayScene(Scene):
             return
         layout = self.chest_layout
         hovered = layout.slot_at(mouse, hotbar_only=False)
-        self._draw_furnace_labels(layout)
+        if self._is_furnace():
+            self._draw_furnace(layout)
         for index in range(len(chest)):
             self.hud.draw_slot(
                 self.app.batch,
@@ -1219,24 +1275,33 @@ class PlayScene(Scene):
                 SlotLook(hovered=index == hovered, selected=False, alpha=1.0),
             )
 
-    def _draw_furnace_labels(self, layout: InventoryLayout) -> None:
-        """Name the slots of an open furnace."""
-        tile = self.world.chest_tile
-        block = None if tile is None else self.world.tilemap.get(*tile)
-        info = self.app.content.blocks.get(block) if block else None
-        if info is None or not info.spec.smelter:
-            return
+    def _draw_furnace(self, layout: InventoryLayout) -> None:
+        """Frame the furnace and show its fuel and progress."""
         app = self.app
+        self.hud.draw_panel(app.batch, self._chest_area(), "Furnace")
+        rects = [layout.slot_rect(index) for index in range(3)]
+        cell = max(1, round(app.batch.ui_pixel))
+        draw_furnace(
+            app.batch,
+            (rects[0], rects[1], rects[2]),
+            cell,
+            self.world.furnace,
+            time.monotonic(),
+        )
+        gap = layout.padding + layout.border
         for index, label in enumerate(FURNACE_SLOTS):
-            rect = layout.slot_rect(index)
+            rect = rects[index]
+            beside = index < FURNACE_LABELS_BESIDE
             app.text.draw(
                 app.batch,
                 label,
-                (rect.x + rect.w / 2, rect.bottom + 10),
+                (rect.right + gap, rect.y + rect.h / 2)
+                if beside
+                else (rect.x + rect.w / 2, rect.bottom + gap + 8),
                 TextStyle(
                     size=14,
                     color=rgba(app.ui.color("text_dim")),
-                    anchor=Anchor.CENTER,
+                    anchor=Anchor.MIDDLE_LEFT if beside else Anchor.CENTER,
                 ),
             )
 

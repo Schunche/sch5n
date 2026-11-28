@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
 
@@ -30,6 +31,20 @@ TOOLTIP_OFFSET = (18, 18)
 TOOLTIP_TITLE_SIZE = 16
 TOOLTIP_TEXT_SIZE = 14
 TOOLTIP_RADIUS = 6
+
+
+OUTLINE = (
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+)
+"""Offsets, in outline steps, of the dark copies behind a stack size."""
+OUTLINE_COLOR = (24, 18, 32)
 
 
 class LineKind(StrEnum):
@@ -209,16 +224,35 @@ class Hud:
             region,
         )
         if stack.amount > 1:
+            self._draw_amount(batch, str(stack.amount), (x + size, y + size))
+
+    def _draw_amount(
+        self, batch: SpriteBatch, amount: str, corner: tuple[float, float]
+    ) -> None:
+        """Write a stack size with a dark outline, so it reads on any icon."""
+        step = max(1, round(batch.ui_pixel / 2))
+        size = self.style.slot.amount_font_size
+        for dx, dy in OUTLINE:
             self.text.draw(
                 batch,
-                str(stack.amount),
-                (x + size, y + size),
+                amount,
+                (corner[0] + dx * step, corner[1] + dy * step),
                 TextStyle(
-                    size=self.style.slot.amount_font_size,
-                    color=rgba(self.style.color("text")),
+                    size=size,
+                    color=rgba(OUTLINE_COLOR),
                     anchor=Anchor.BOTTOM_RIGHT,
                 ),
             )
+        self.text.draw(
+            batch,
+            amount,
+            corner,
+            TextStyle(
+                size=size,
+                color=rgba(self.style.color("text")),
+                anchor=Anchor.BOTTOM_RIGHT,
+            ),
+        )
 
     def draw_inventory(
         self,
@@ -287,6 +321,31 @@ class Hud:
         if stack is not None:
             self.draw_stack(batch, stack, inner.center)
 
+    def draw_panel(self, batch: SpriteBatch, rect: Rect, title: str) -> None:
+        """Frame an area on its own, with a title strip on top."""
+        style = self.style
+        batch.shape(
+            (rect.x, rect.y, rect.w, rect.h),
+            rgba(style.color("button_inner"), 0.7),
+            radius=6,
+        )
+        batch.shape(
+            (rect.x, rect.y, rect.w, rect.h),
+            rgba(style.color("accent"), 0.6),
+            radius=6,
+            border=2,
+        )
+        self.text.draw(
+            batch,
+            title,
+            (rect.x + PANEL_PAD, rect.y + PANEL_TITLE / 2 + 2),
+            TextStyle(
+                size=style.button.font_size,
+                color=rgba(style.color("accent")),
+                anchor=Anchor.MIDDLE_LEFT,
+            ),
+        )
+
     def draw_crafting(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
@@ -297,10 +356,11 @@ class Hud:
         *,
         arrow_lit: bool = False,
     ) -> None:
-        """Draw the crafting grid, an arrow and the result.
+        """Draw the framed crafting grid, an arrow and the result.
 
         The arrow opens the recipe book; `arrow_lit` highlights it.
         """
+        self.draw_panel(batch, layout.bounds(), "Crafting")
         hovered = layout.slot_at(mouse)
         border = layout.inventory.border
         for index, stack in enumerate(inventory.crafting):

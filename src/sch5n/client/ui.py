@@ -33,7 +33,11 @@ FIELD_PADDING = 10
 FIELD_LABEL_SIZE = 14
 PANEL_BORDER = 2
 CRAFTING_GAP = 16
-"""Pixels between the inventory slots and the crafting grid."""
+"""Pixels between the inventory slots and the crafting panel's edge."""
+PANEL_PAD = 10
+"""Pixels between a panel's frame and the slots inside."""
+PANEL_TITLE = 24
+"""Height of the title strip at the top of a panel."""
 
 
 class Align(StrEnum):
@@ -278,6 +282,9 @@ class InventoryLayout:
     border: float
     origin: tuple[float, float]
     """Top left of the first slot's inner area."""
+    cells: tuple[tuple[float, float], ...] = ()
+    """Where each slot goes, in slot steps from `origin` as (column, row),
+    instead of a plain grid."""
 
     @classmethod
     def create(
@@ -307,9 +314,14 @@ class InventoryLayout:
 
         """
         step = self.slot_size + self.padding
+        column, row = (
+            self.cells[index]
+            if self.cells
+            else (index % self.columns, index // self.columns)
+        )
         return Rect(
-            self.origin[0] + (index % self.columns) * step,
-            self.origin[1] + (index // self.columns) * step,
+            self.origin[0] + column * step,
+            self.origin[1] + row * step,
             self.slot_size,
             self.slot_size,
         )
@@ -350,6 +362,16 @@ class InventoryLayout:
             if hotbar_only
             else self.slot_count
         )
+        if self.cells:
+            rects = [self.slot_rect(i) for i in range(count)]
+            left = min(r.x for r in rects)
+            top = min(r.y for r in rects)
+            return Rect(
+                left - self.border,
+                top - self.border,
+                max(r.right for r in rects) - left + 2 * self.border,
+                max(r.bottom for r in rects) - top + 2 * self.border,
+            )
         first = self.slot_rect(0)
         last = self.slot_rect(count - 1)
         right = self.slot_rect(min(self.columns, count) - 1)
@@ -379,7 +401,13 @@ class CraftingLayout:
     @property
     def _top(self) -> float:
         slots = self.inventory.bounds(hotbar_only=False)
-        return slots.bottom + CRAFTING_GAP + self.inventory.border
+        return (
+            slots.bottom
+            + CRAFTING_GAP
+            + self.inventory.border
+            + PANEL_PAD
+            + PANEL_TITLE
+        )
 
     def slot_rect(self, index: int) -> Rect:
         """Inner rectangle of a grid slot.
@@ -456,7 +484,7 @@ class CraftingLayout:
         return box.contains_point(*pos)
 
     def bounds(self) -> Rect:
-        """Area covered by the grid and the result, borders included.
+        """Area of the framed panel: grid, arrow, result and its title.
 
         Returns:
             Rect: Screen rectangle.
@@ -466,10 +494,10 @@ class CraftingLayout:
         first = self.slot_rect(0)
         last = self.slot_rect(self.side**2 - 1)
         return Rect(
-            first.x - border,
-            first.y - border,
-            self.result_rect.right - first.x + 2 * border,
-            last.bottom - first.y + 2 * border,
+            first.x - border - PANEL_PAD,
+            first.y - border - PANEL_PAD - PANEL_TITLE,
+            self.result_rect.right - first.x + 2 * (border + PANEL_PAD),
+            last.bottom - first.y + 2 * (border + PANEL_PAD) + PANEL_TITLE,
         )
 
 

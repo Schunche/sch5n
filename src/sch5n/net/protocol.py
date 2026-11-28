@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 16
+PROTOCOL_VERSION = 17
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -314,6 +314,10 @@ class ChestState(_Message):
     x: int = 0
     y: int = 0
     slots: list[StackState | None] | None = None
+    fuel: int = 0
+    """For a furnace: percent of the burning fuel left."""
+    progress: int = 0
+    """For a furnace: percent of the current item smelted."""
 
 
 class ChatMessage(_Message):

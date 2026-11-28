@@ -233,6 +233,8 @@ class ClientWorld:
         self.chest: Inventory | None = None
         """The chest this player has open, as the server shows it."""
         self.chest_tile: tuple[int, int] | None = None
+        self.furnace = (0, 0)
+        """Percent of fuel left and of the item smelted, if it is a furnace."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
 
@@ -440,6 +442,7 @@ class ClientWorld:
         if state.slots is None:
             self.chest = None
             self.chest_tile = None
+            self.furnace = (0, 0)
             return
         try:
             slots = [_stack(self.content, slot) for slot in state.slots]
@@ -450,6 +453,7 @@ class ClientWorld:
         chest.slots = slots
         self.chest = chest
         self.chest_tile = (state.x, state.y)
+        self.furnace = (state.fuel, state.progress)
 
     def tick_ambience(self, view: Rect | None) -> None:
         """Move leaves, clouds and wind streaks with the server's wind."""

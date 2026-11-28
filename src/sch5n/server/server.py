@@ -877,8 +877,13 @@ class Server:
             state = ChestState()
         else:
             x, y = client.chest
+            fire = self.game.furnaces.get((x, y))
             state = ChestState(
-                x=x, y=y, slots=[_stack_state(slot) for slot in chest]
+                x=x,
+                y=y,
+                slots=[_stack_state(slot) for slot in chest],
+                fuel=fire.fuel_percent if fire else 0,
+                progress=fire.progress_percent if fire else 0,
             )
         previous = client.sent_chest
         if state.slots is None:
