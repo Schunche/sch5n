@@ -1430,6 +1430,23 @@ def test_chat_in_the_game(app: App) -> None:
     play.leave()
 
 
+def test_slash_opens_chat_with_a_suggestion_popup(app: App) -> None:
+    """Typing / opens the chat prefilled, listing the commands to pick."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    before = draw(app, play)
+    play.on_event(CharEvent("/"))
+    assert play.chat.open
+    assert play.chat.text == "/"
+    assert "help" in play.chat.suggest.options()
+    assert (draw(app, play) != before).any()
+    play.on_event(KeyEvent(glfw.KEY_DOWN, glfw.PRESS, 0))
+    assert play.chat.suggest.choice == 1
+    assert (draw(app, play) != before).any()
+    play.leave()
+
+
 def test_crafting_arrow_is_whole_ui_pixels(app: App) -> None:
     """The arrow is the art scaled by an integer UI pixel, never smoothed."""
     play = PlayScene.singleplayer(app)

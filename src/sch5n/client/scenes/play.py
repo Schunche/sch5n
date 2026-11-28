@@ -65,13 +65,13 @@ from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
-lazy from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.protocol import InventoryAction
 from sch5n.server.server import Server
 from sch5n.world.save import World, save_world, unique_name, world_path
 lazy from sch5n.client.scenes.menu import MainMenu
+lazy from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -770,12 +770,15 @@ class PlayScene(Scene):
         if text:
             self.session.say(text)
 
-    def on_event(self, event: Event) -> None:
+    def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
         """Handle input."""
         if self.chat.open:
             self._on_chat_event(event)
             return
         match event:
+            case CharEvent(char="/") if not self.inventory_open:
+                self.chat.start("/")
+                return
             case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
                 if self.inventory_open:
                     self._toggle_inventory()

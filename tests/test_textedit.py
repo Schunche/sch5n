@@ -7,7 +7,7 @@ import glfw
 
 from sch5n.client.chat import ChatBox
 from sch5n.client.textedit import TextEdit
-from sch5n.client.window import KeyEvent
+from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.commands import completions, usage_line
 
 CTRL = glfw.MOD_CONTROL
@@ -127,19 +127,60 @@ def test_command_completions() -> None:
     assert usage_line("/give").startswith("/give <item>")
 
 
-def test_tab_completes_in_the_chat_box() -> None:
-    """Tab fills a unique word, or the shared start of several."""
+def _key(key: int, mods: int = 0) -> KeyEvent:
+    return KeyEvent(key, glfw.PRESS, mods)
+
+
+def _box() -> ChatBox:
     box = ChatBox()
     box.complete = lambda text: completions(
         text, [], ["iron_axe", "iron_pickaxe"]
     )
-    box.start("/give iro")
-    box.handle(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0), lambda: "")
-    assert box.text == "/give iron_"
-    box.type("a")
-    box.handle(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0), lambda: "")
+    return box
+
+
+def test_tab_completes_in_the_chat_box() -> None:
+    """Tab takes the highlighted suggestion and moves on to the next word."""
+    box = _box()
+    box.start("/giv")
+    box.handle(_key(glfw.KEY_TAB), lambda: "")
+    assert box.text == "/give "
+    box.type("iron_a")
+    box.handle(_key(glfw.KEY_TAB), lambda: "")
     assert box.text == "/give iron_axe "
     assert box.hint().startswith("/give")
+
+
+def test_popup_lists_and_cycles_suggestions() -> None:
+    """Up, Down and Shift+Tab move the highlight; Enter takes it."""
+    box = _box()
+    box.start("/give iron_")
+    assert box.suggest.options() == ["iron_axe", "iron_pickaxe"]
+    assert box.suggest.ghost() == "axe"
+    box.handle(_key(glfw.KEY_DOWN), lambda: "")
+    assert box.suggest.choice == 1
+    assert box.suggest.ghost() == "pickaxe"
+    box.handle(_key(glfw.KEY_TAB, glfw.MOD_SHIFT), lambda: "")
+    assert box.suggest.choice == 0
+    box.handle(_key(glfw.KEY_UP), lambda: "")
+    assert box.suggest.choice == 1
+    assert not box.handle(_key(glfw.KEY_ENTER), lambda: "")
+    assert box.text == "/give iron_pickaxe "
+    assert box.open
+
+
+def test_popup_escape_and_enter_without_choosing() -> None:
+    """Esc hides the popup first; Enter sends if nothing was picked."""
+    box = _box()
+    box.start("/he")
+    assert box.suggest.options() == ["help"]
+    box.handle(_key(glfw.KEY_ESCAPE), lambda: "")
+    assert box.open
+    assert not box.suggest.options()
+    box.handle(CharEvent("x"), lambda: "")
+    box.handle(_key(glfw.KEY_BACKSPACE), lambda: "")
+    assert box.suggest.options() == ["help"]
+    assert box.handle(_key(glfw.KEY_ENTER), lambda: "") == "/he"
 
 
 def test_help_explains_one_command() -> None:

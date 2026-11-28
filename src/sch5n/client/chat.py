@@ -14,7 +14,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
-from sch5n.game.commands import usage_line
+from sch5n.game.commands import suggestion_note, usage_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -163,6 +163,107 @@ class Entry:
     tick: int
 
 
+def word_start(text: str) -> int:
+    """Find where the last word of a chat line starts, after any slash.
+
+    Returns:
+        int: Index into `text`.
+
+    """
+    start = text.rfind(" ") + 1
+    return start or int(text.startswith("/"))
+
+
+class Suggest:
+    """The words the popup offers, and which one is lit."""
+
+    def __init__(self, chat: ChatBox) -> None:
+        """Offer words for what `chat` has typed."""
+        self.chat = chat
+        self.choice = 0
+        """Index of the lit option."""
+        self.moved = False
+        """Whether the person picked one, so Enter should take it."""
+        self._seen = ""
+        self._hidden = ""
+
+    def show(self) -> None:
+        """Bring the popup back after it was dismissed."""
+        self._hidden = ""
+
+    def options(self) -> list[str]:
+        """Find the words that could finish the word being typed.
+
+        Returns:
+            list[str]: Empty when nothing is offered or it was dismissed.
+
+        """
+        edit = self.chat.edit
+        before = edit.text[: edit.caret]
+        if before != self._seen:
+            self._seen = before
+            self.choice = 0
+            self.moved = False
+        if not before.startswith("/") or before == self._hidden:
+            return []
+        found = self.chat.complete(before)
+        word = before[word_start(before) :]
+        if found == [word]:
+            return []
+        self.choice = min(self.choice, max(0, len(found) - 1))
+        return found
+
+    def move(self, step: int) -> None:
+        """Light another option, wrapping around."""
+        found = self.options()
+        if found:
+            self.choice = (self.choice + step) % len(found)
+            self.moved = True
+
+    def accept(self) -> bool:
+        """Complete the word with the lit option.
+
+        Returns:
+            bool: Whether there was an option to take.
+
+        """
+        found = self.options()
+        if not found:
+            return False
+        edit = self.chat.edit
+        before = edit.text[: edit.caret]
+        edit.anchor = word_start(before)
+        edit.type(found[self.choice] + " ")
+        return True
+
+    def dismiss(self) -> bool:
+        """Hide the popup until the next key.
+
+        Returns:
+            bool: Whether a popup was showing.
+
+        """
+        if not self.options():
+            return False
+        edit = self.chat.edit
+        self._hidden = edit.text[: edit.caret]
+        return True
+
+    def ghost(self) -> str:
+        """Give the rest of the lit option, to show greyed out.
+
+        Returns:
+            str: Empty unless the caret is at the end of the text.
+
+        """
+        found = self.options()
+        edit = self.chat.edit
+        if not found or edit.caret != len(edit.text):
+            return ""
+        word = edit.text[word_start(edit.text) :]
+        return found[self.choice][len(word) :]
+
+
 class ChatBox:
     """Chat lines, the typed text, and how both are drawn."""
 
@@ -186,6 +287,8 @@ class ChatBox:
         ] = []
         """Where item links were drawn last, with their item names."""
         self.sent: list[str] = []
+        self.suggest = Suggest(self)
+        """The popup of words that could finish the typed one."""
         self._recall: int | None = None
         self._pending = ""
 
@@ -232,22 +335,12 @@ class ChatBox:
         """Delete the character before the caret."""
         self.edit.backspace()
 
-    def tab(self) -> None:
-        """Complete the word before the caret as far as is certain."""
-        edit = self.edit
-        before = edit.text[: edit.caret]
-        found = self.complete(before)
-        if not found:
-            return
-        start = before.rfind(" ") + 1
-        word = before[start:]
-        common = _shared_start([w.lower() for w in found])
-        fill = found[0][: len(common)]
-        if len(found) == 1:
-            fill += " "
-        if len(fill) > len(word):
-            edit.anchor = start
-            edit.type(fill)
+    def tab(self, *, back: bool = False) -> None:
+        """Take the highlighted option, or step back with shift."""
+        if back:
+            self.suggest.move(-1)
+        else:
+            self.suggest.accept()
 
     def submit(self) -> str:
         """Finish typing.
@@ -285,7 +378,7 @@ class ChatBox:
         limit = max(0, total - SHOWN_LINES)
         self.scroll = max(0, min(limit, self.scroll + lines))
 
-    def handle(
+    def handle(  # ruff: ignore[complex-structure]
         self,
         event: Event,
         clipboard: Callable[[], str],
@@ -297,17 +390,22 @@ class ChatBox:
             str: A message to send, empty for none.
 
         """
+        if not (isinstance(event, KeyEvent) and event.key == glfw.KEY_ESCAPE):
+            self.suggest.show()
         match event:
             case CharEvent(char=char):
                 self.type(char)
             case KeyEvent(action=glfw.RELEASE):
                 pass
             case KeyEvent(key=glfw.KEY_ESCAPE):
-                self.close()
+                if not self.suggest.dismiss():
+                    self.close()
             case KeyEvent(key=glfw.KEY_ENTER | glfw.KEY_KP_ENTER):
+                if self.suggest.moved and self.suggest.accept():
+                    return ""
                 return self.submit()
-            case KeyEvent(key=glfw.KEY_TAB):
-                self.tab()
+            case KeyEvent(key=glfw.KEY_TAB, mods=mods):
+                self.tab(back=bool(mods & glfw.MOD_SHIFT))
             case KeyEvent(key=key, mods=mods):
                 if not self.edit.handle_key(
                     key, mods, clipboard, set_clipboard
@@ -321,6 +419,8 @@ class ChatBox:
 
     def _on_key(self, key: int) -> None:
         match key:
+            case glfw.KEY_UP | glfw.KEY_DOWN if self.suggest.options():
+                self.suggest.move(-1 if key == glfw.KEY_UP else 1)
             case glfw.KEY_UP:
                 self.recall(-1)
             case glfw.KEY_DOWN:
@@ -431,9 +531,15 @@ class ChatBox:
                 (name, alpha, char_w),
             )
         if self.open:
-            self._draw_hint(
-                batch, text, style, (margin, top - PADDING - line_h), width
-            )
+            found = self.suggest.options()
+            if found:
+                self._draw_popup(
+                    batch, text, style, found, (margin, top - PADDING), width
+                )
+            else:
+                self._draw_hint(
+                    batch, text, style, (margin, top - PADDING - line_h), width
+                )
             field_y = bottom + PADDING
             batch.shape(
                 (margin + PADDING // 2, field_y, width - PADDING, field_h),
@@ -576,6 +682,18 @@ class ChatBox:
                 anchor=Anchor.MIDDLE_LEFT,
             ),
         )
+        ghost = self.suggest.ghost()
+        if ghost and last == len(edit.text):
+            text.draw(
+                batch,
+                ghost,
+                (at(len(edit.text)) + 1, y),
+                TextStyle(
+                    size=TEXT_SIZE,
+                    color=rgba(style.color("text_dim"), 0.7),
+                    anchor=Anchor.MIDDLE_LEFT,
+                ),
+            )
         if caret:
             batch.shape(
                 (at(edit.caret), y - height / 2, 2, height),
@@ -589,20 +707,69 @@ class ChatBox:
             str: Empty when there is nothing to suggest.
 
         """
-        before = self.edit.text[: self.edit.caret]
-        if not before.startswith("/"):
+        if self.suggest.options():
             return ""
-        found = self.complete(before)
-        word = before[before.rfind(" ") + 1 :]
-        if found and not (len(found) == 1 and found[0] == word):
-            shown = found[:HINT_WORDS]
-            more = (
-                f" +{len(found) - len(shown)}"
-                if len(found) > len(shown)
-                else ""
-            )
-            return "Tab: " + "  ".join(shown) + more
         return usage_line(self.edit.text)
+
+    def _draw_popup(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, too-many-locals]
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        found: list[str],
+        origin: tuple[float, float],
+        width: float,
+    ) -> None:
+        """Queue the list of suggestions, the chosen one lit, above the box.
+
+        `origin` is the bottom left corner of the list.
+        """
+        char_w = max(1, text.measure("M", TEXT_SIZE)[0])
+        height = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
+        choice = self.suggest.choice
+        first = max(0, min(choice - HINT_WORDS // 2, len(found) - HINT_WORDS))
+        shown = found[first : first + HINT_WORDS]
+        x, bottom = origin
+        top = bottom - len(shown) * height
+        batch.shape(
+            (x, top, width, bottom - top),
+            rgba(style.color("button_inner"), 0.92),
+            radius=4,
+        )
+        before = self.edit.text[: self.edit.caret]
+        room = int((width - 2 * PADDING) // char_w)
+        word_w = max(len(w) for w in shown) + 3
+        for i, word in enumerate(shown):
+            y = top + i * height
+            chosen = first + i == choice
+            if chosen:
+                batch.shape(
+                    (x + 2, y, width - 4, height),
+                    rgba(style.color("accent"), 0.35),
+                )
+            line = f"/{word}" if " " not in before else word
+            note = suggestion_note(before, word)
+            lead = len(line) + 2
+            pad = max(0, word_w + (1 if " " not in before else 0) - len(line))
+            point = x + PADDING
+            text.draw(
+                batch,
+                line,
+                (point, y),
+                TextStyle(
+                    size=TEXT_SIZE,
+                    color=rgba(style.color("accent" if chosen else "text")),
+                ),
+            )
+            if note and lead < room:
+                text.draw(
+                    batch,
+                    note[: max(0, room - lead - pad)],
+                    (point + (len(line) + pad) * char_w, y),
+                    TextStyle(
+                        size=TEXT_SIZE, color=rgba(style.color("text_dim"))
+                    ),
+                )
 
     def _draw_hint(
         self,

@@ -726,3 +726,5 @@ Todo: nothing left from this list.
 - Chat item links now show the item picture inside the bracket (`[icon Name]`), drawn at an integer scale. Tooltip on hover as before.
 
 - Crafting arrow: redrawn as an 11x9 pixel arrow (`gui/arrow.png`) and drawn at a whole-number multiple of the UI pixel (`CraftingLayout.arrow_rect`), so it matches the pixel UI.
+
+- Chat typing: typing `/` with the chat closed opens it prefilled with `/`. A popup above the box lists matching commands (or arguments) live, each with its usage and a one-line note (`commands.NOTES`); Up/Down/Shift+Tab move the highlight, Tab takes it (adds the space), Enter takes it if you moved the highlight (else sends), Esc hides the popup first. The highlighted rest of the word shows as grey ghost text. Fixed Tab on a command name replacing the slash (`word_start`). Popup state lives in `chat.Suggest`.

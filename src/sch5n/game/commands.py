@@ -52,6 +52,25 @@ COMMANDS = {
     "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
 }
 """Commands and how they are used; the last few are for the host."""
+MAX_ARGS_SHOWN = 18
+"""Longest usage shown beside a suggestion; longer ones are left to /help."""
+NOTES = {
+    "help": "List the commands",
+    "players": "Who is online",
+    "recipes": "How an item is crafted",
+    "me": "Do an action in chat",
+    "msg": "Whisper to one player",
+    "home": "Go back to your spawn",
+    "weather": "Look at or change the weather",
+    "tp": "Teleport to a player",
+    "clear": "Empty the chat",
+    "kick": "Remove a player (host)",
+    "mute": "Silence a player (host)",
+    "unmute": "Let a player talk again (host)",
+    "give": "Give yourself items (host)",
+    "time": "Look at or change the time (host)",
+}
+"""One line on what each command does, shown beside its suggestion."""
 ALIASES = {
     "?": "help",
     "list": "players",
@@ -64,7 +83,7 @@ PLAYER_COMMANDS = frozenset({"msg", "kick", "mute", "unmute", "tp"})
 TIME_WORDS = ("set", "add", "speed", "query")
 HELP = (
     "Commands: " + ", ".join(f"/{name}" for name in COMMANDS),
-    "Type / and press Tab to complete; /<command> alone shows its usage.",
+    "Type / for a list of commands, Tab to complete; /<command> alone shows its usage.",
     "T or Enter opens the chat, Esc closes it.",
 )
 
@@ -186,6 +205,21 @@ def _arguments(
     elif command == "time" and words[1].lower() == "set":
         return TIMES
     return ()
+
+
+def suggestion_note(before: str, word: str) -> str:
+    """Say what a suggested word is, if it is a command.
+
+    Returns:
+        str: Its arguments and what it does; empty for other words.
+
+    """
+    if " " in before or word not in COMMANDS:
+        return ""
+    args = COMMANDS[word]
+    note = NOTES.get(word, "")
+    short = args if len(args) <= MAX_ARGS_SHOWN else ""
+    return f"{short}  {note}".strip()
 
 
 def usage_line(text: str) -> str:
