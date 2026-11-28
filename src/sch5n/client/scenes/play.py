@@ -1263,7 +1263,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.renderer.draw(
             self.world, self.camera, local_id=self.world.local_id
         )
-        self.renderer.draw_night(self.world, self.camera)
+        self.renderer.draw_night(self.world, self.camera, self.world.local_id)
         self.renderer.draw_rain(self.world, self.camera)
 
     def render(self) -> None:

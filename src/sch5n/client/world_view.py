@@ -27,6 +27,7 @@ from sch5n.client.render.lightmap import (
     LightMap,
     light_field,
     night_pixels,
+    sky_light,
 )
 from sch5n.client.render.rain import (
     draw_cloud_gloom,
@@ -78,6 +79,12 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import Chunk, TileMap
 
 
+PLAYER_LIGHT = 4
+"""Radius of the faint light around the own player, so a dark cave still shows
+where you stand."""
+SKY_REACH = 16
+"""Tiles beyond the screen the sun's light is worked out for, so light
+seeping in from the sides is seen."""
 LYING_HEIGHT = 22
 """Pixels from the bed's floor tile bottom up to the middle of a sleeper."""
 CLIMB_MOVING = 0.5
@@ -1067,7 +1074,12 @@ class WorldRenderer:
             math.ceil(view.bottom / size) + 1,
         )
 
-    def draw_night(self, world: WorldView, camera: Camera) -> None:
+    def draw_night(
+        self,
+        world: WorldView,
+        camera: Camera,
+        local_id: int | None = None,
+    ) -> None:
         """Darken the screen at night, except where lights shine.
 
         Draws in screen space, over the world.
@@ -1075,16 +1087,10 @@ class WorldRenderer:
         app = self.app
         game = app.content.game
         shade = darkness(phase(world.clock, game.tick_rate))
-        if shade <= 0.0:
-            return
-        x0, y0, x1, y1 = self._night_tiles(camera)
-        tilemap = world.tilemap
-        radii = tilemap.blocks.light[
-            tilemap.region(
-                x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
-            )
-        ]
-        field = light_field(radii)[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
+        bounds = self._night_tiles(camera)
+        x0, y0, x1, y1 = bounds
+        field = self._torch_light(world, bounds, local_id)
+        sky = self._sky_light(world, bounds)
         size, zoom = game.tile_size, camera.zoom
         left, top = camera.top_left(app.screen)
         rect = (
@@ -1094,7 +1100,58 @@ class WorldRenderer:
             (y1 - y0) * size * zoom,
         )
         app.batch.begin(app.screen)
-        self.lightmap.draw(app.batch, night_pixels(field, shade), rect)
+        self.lightmap.draw(app.batch, night_pixels(field, shade, sky), rect)
+
+    def _sky_light(
+        self, world: WorldView, bounds: tuple[int, int, int, int]
+    ) -> np.ndarray:
+        """Work out where the sun reaches, for the tiles of `bounds`.
+
+        Returns:
+            np.ndarray: Sunlight from 0 to 1, a value per tile.
+
+        """
+        x0, y0, x1, y1 = bounds
+        tilemap = world.tilemap
+        sky_top = min(
+            y0, math.floor(world.horizon / self.app.content.game.tile_size) - 1
+        )
+        solid = tilemap.blocks.solid[
+            tilemap.region(
+                x0 - SKY_REACH, sky_top, x1 + SKY_REACH, y1 + SKY_REACH
+            )
+        ]
+        sky = sky_light(solid)
+        return sky[y0 - sky_top : y1 - sky_top, SKY_REACH:-SKY_REACH]
+
+    def _torch_light(
+        self,
+        world: WorldView,
+        bounds: tuple[int, int, int, int],
+        local_id: int | None,
+    ) -> np.ndarray:
+        """Spread the light of torches, and a little around the own player.
+
+        Returns:
+            np.ndarray: Light from 0 to 1, a value per tile.
+
+        """
+        x0, y0, x1, y1 = bounds
+        tilemap = world.tilemap
+        radii = tilemap.blocks.light[
+            tilemap.region(
+                x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
+            )
+        ]
+        player = world.players.get(local_id) if local_id is not None else None
+        if player is not None:
+            size = self.app.content.game.tile_size
+            col = math.floor(player.body.center[0] / size) - x0 + MAX_LIGHT
+            row = math.floor(player.body.center[1] / size) - y0 + MAX_LIGHT
+            if 0 <= row < radii.shape[0] and 0 <= col < radii.shape[1]:
+                radii[row, col] = max(radii[row, col], PLAYER_LIGHT)
+        field = light_field(radii)
+        return field[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
 
     def _animator(self, player_id: int, player: Player) -> Animator:
         animator = self.animators.get(player_id)

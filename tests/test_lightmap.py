@@ -10,7 +10,10 @@ from sch5n.client.render.lightmap import (
     MAX_SOURCES,
     light_field,
     night_pixels,
+    sky_light,
 )
+
+NEARLY_OPAQUE = 240
 
 
 def test_no_sources_means_dark() -> None:
@@ -62,3 +65,31 @@ def test_light_lifts_the_dark() -> None:
     assert pixels[0, 1, 3] < pixels[0, 0, 3] / 4
     assert pixels[0, 1, 0] > pixels[0, 0, 0]
     assert pixels[0, 0, 3] == int(0.55 * 255)
+
+
+def test_sunlight_stops_at_the_ground() -> None:
+    """Open air is lit; buried tiles are black; a cave mouth fades inwards."""
+    solid = np.zeros((12, 20), dtype=bool)
+    solid[4:, :] = True  # ground from row 4 down
+    solid[4:12, 8] = False  # a shaft going down
+    solid[10, 8:19] = False  # a tunnel leading off sideways at the bottom
+    sky = sky_light(solid)
+    assert sky[0, 3] == pytest.approx(1.0)  # open sky
+    assert sky[3, 3] == pytest.approx(1.0)  # air above the ground
+    assert sky[4, 3] > 0.0  # the surface block catches light from above
+    assert not sky[8, 3]  # buried
+    assert not sky[5, 12]
+    assert sky[6, 8] == pytest.approx(1.0)  # the shaft sees the sky
+    assert 0.0 < sky[10, 10] < sky[10, 9] < 1.0  # seeping along the tunnel
+    assert not sky[10, 17]  # too far in
+
+
+def test_dark_ground_is_black_by_day() -> None:
+    """Without sunlight a tile is nearly opaque even at noon."""
+    light = np.zeros((1, 2), dtype=np.float32)
+    sky = np.array([[1.0, 0.0]], dtype=np.float32)
+    pixels = night_pixels(light, 0.0, sky)
+    assert pixels[0, 0, 3] == 0
+    assert pixels[0, 1, 3] > NEARLY_OPAQUE
+    lit = night_pixels(np.ones((1, 2), dtype=np.float32), 0.0, sky)
+    assert lit[0, 1, 3] < pixels[0, 1, 3]  # a torch still shows it

@@ -29,6 +29,14 @@ GLOW_ALPHA = 0.10
 """Warm haze left at full light, as a share of the night's darkness."""
 
 
+SKY_STEPS = 16
+"""Brightness levels of the sun's light."""
+SKY_FADE = 2
+"""Levels the sun's light loses with every tile it seeps into a cave."""
+CAVE_SHADE = 0.97
+"""How opaque the dark is where no sunlight reaches, day or night."""
+
+
 @functools.cache
 def _glow(radius: int) -> np.ndarray:
     """Make the light of one source, a square around its middle.
@@ -80,12 +88,49 @@ def light_field(radii: np.ndarray) -> np.ndarray:
     return field
 
 
-def night_pixels(light: np.ndarray, shade: float) -> np.ndarray:
+def sky_light(solid: np.ndarray) -> np.ndarray:
+    """Spread the sun's light down from the sky into open space.
+
+    Row 0 of `solid` must be open sky. Air with no solid block above it is
+    fully lit; the light seeps sideways and down into caves and fades by
+    `SKY_FADE` a tile; solid blocks catch the light of the air beside them
+    but pass none on, so buried blocks stay black.
+
+    Args:
+        solid: Whether each tile blocks light, `(rows, columns)`.
+
+    Returns:
+        np.ndarray: Float array of the same shape, 0 (dark) to 1 (lit).
+
+    """
+    covered = np.cumsum(solid, axis=0) - solid
+    level = np.where(~solid & (covered == 0), SKY_STEPS, 0).astype(np.int16)
+    for _ in range(SKY_STEPS // SKY_FADE + 1):
+        padded = np.pad(level, 1)
+        near = np.maximum(
+            np.maximum(padded[:-2, 1:-1], padded[2:, 1:-1]),
+            np.maximum(padded[1:-1, :-2], padded[1:-1, 2:]),
+        )
+        level = np.where(solid, 0, np.maximum(level, near - SKY_FADE))
+    padded = np.pad(level, 1)
+    near = np.maximum(
+        np.maximum(padded[:-2, 1:-1], padded[2:, 1:-1]),
+        np.maximum(padded[1:-1, :-2], padded[1:-1, 2:]),
+    )
+    level = np.where(solid, np.maximum(near - SKY_FADE, 0), level)
+    return (level / SKY_STEPS).astype(np.float32)
+
+
+def night_pixels(
+    light: np.ndarray, shade: float, sky: np.ndarray | None = None
+) -> np.ndarray:
     """Color the night over every tile of a light field.
 
     Args:
         light: Output of `light_field`.
         shade: How opaque the dark is where there is no light.
+        sky: Output of `sky_light`; tiles the sun does not reach turn
+            nearly black, by day too. `None` for open sky everywhere.
 
     Returns:
         np.ndarray: `(h, w, 4)` uint8 RGBA, ready to draw over the world.
@@ -94,8 +139,14 @@ def night_pixels(light: np.ndarray, shade: float) -> np.ndarray:
     tint = np.array(NIGHT_TINT, dtype=np.float32)
     glow = np.array(GLOW_COLOR, dtype=np.float32)
     mix = (light * GLOW_TINT)[..., None]
-    rgb = tint * (1.0 - mix) + glow * mix
-    alpha = shade * ((1.0 - light) + light * GLOW_ALPHA)
+    base = tint
+    if sky is not None:
+        base = tint * sky[..., None]
+        tile_shade = shade * sky + CAVE_SHADE * (1.0 - sky)
+    else:
+        tile_shade = np.full(light.shape, shade, dtype=np.float32)
+    rgb = base * (1.0 - mix) + glow * mix
+    alpha = tile_shade * ((1.0 - light) + light * GLOW_ALPHA)
     pixels = np.empty((*light.shape, 4), dtype=np.uint8)
     pixels[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
     pixels[..., 3] = np.clip(alpha * 255, 0, 255).astype(np.uint8)
@@ -125,8 +176,8 @@ class LightMap:
             self.texture = texture
         else:
             texture.write(np.ascontiguousarray(pixels).tobytes())
-        # A smooth blend between tiles is wanted here, it is no art.
-        texture.filter = (self.ctx.LINEAR, self.ctx.LINEAR)
+        # One crisp block of darkness per tile, like the pixel art.
+        texture.filter = (self.ctx.NEAREST, self.ctx.NEAREST)
         batch.sprite(texture, rect)
 
     def release(self) -> None:
