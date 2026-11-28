@@ -705,3 +705,6 @@ Todo: nothing left from this list.
 
 ## Sorted recipe book
 - The recipe book lists recipes by group (blocks, tools, weapons, armor, food, misc), then kind (tools: pickaxe, axe, shovel, lopper; armor: head, chest, legs, feet), then material tier (wooden, stone, cloth, copper, tin, lead, iron, silver, tungsten, gold, platinum), then name. Recipes you can make now keep their outline. Clicking still picks the right recipe (`RecipeBook.order`).
+
+## Baked apple icon
+- The baked apple shared the apple's icon. New placeholder `assets/textures/item/baked_apple.png` (the apple browned, with two wisps of steam, from `dev/make_baked_apple.py`); the apple is untouched. `tests/test_item_art.py` fails if two non-block items share an icon path or identical pixels.

@@ -66,9 +66,7 @@ def test_a_missing_ingredient_changes_nothing(content: Content) -> None:
 
 
 def test_clicking_again_adds_another_set(content: Content) -> None:
-    """Each click on the same recipe puts one more set in the grid, until
-    the inventory runs out.
-    """
+    """Each click on the same recipe adds one more set, until items run out."""
     inventory = Inventory(SLOTS)
     inventory.add(ItemStack(content.items["oak_log"], 3))
     index = recipe_index(content, "oak_planks")
