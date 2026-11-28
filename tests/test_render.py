@@ -1735,7 +1735,9 @@ def test_the_favorite_heart_is_drawn_sharp(app: App) -> None:
     from sch5n.world.save import WorldInfo  # ruff: ignore[import-outside-top-level]
 
     worlds = WorldsScene(app, back=MainMenu(app))
-    worlds.worlds = [WorldInfo("Heart", app.worlds_dir / "heart", 0.0, True)]
+    worlds.worlds = [
+        WorldInfo("Heart", app.worlds_dir / "heart", 0.0, favorite=True)
+    ]
     worlds.layout()
     button = worlds.world_buttons[0]
     shot = draw(app, worlds)
