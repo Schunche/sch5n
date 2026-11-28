@@ -691,7 +691,7 @@ def draw_projectiles(
 ) -> None:
     """Queue arrows in flight, turned the way they fly."""
     for arrow in arrows.values():
-        region = assets.items[arrow.item]
+        region = assets.shots.get(arrow.item) or assets.items[arrow.item]
         w, h = region.width, region.height
         batch.sprite(
             assets.atlas,

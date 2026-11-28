@@ -345,6 +345,11 @@ class ClientAssets:
         )
         item_keys = {item.name: add(item.spec.icon) for item in content.items}
         sprite_keys = {name: add(f"mob/{name}") for name in KINDS}
+        shot_keys = {
+            item.name: add(f"projectile/{item.name}")
+            for item in content.items
+            if (textures_dir / "projectile" / f"{item.name}.png").exists()
+        }
         mob_keys = {
             (mob, action): (clip, add_clip(clip))
             for mob, actions in animations.mobs.items()
@@ -398,6 +403,8 @@ class ClientAssets:
             key: Animation(clip, tuple(regions[k] for k in keys))
             for key, (clip, keys) in mob_keys.items()
         }
+        self.shots = {name: regions[key] for name, key in shot_keys.items()}
+        """What a projectile looks like in flight, drawn pointing right."""
         self.mob_sprites = {
             name: regions[key] for name, key in sprite_keys.items()
         }

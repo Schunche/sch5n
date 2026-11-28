@@ -1472,6 +1472,13 @@ def test_chat_opens_over_the_open_inventory(app: App) -> None:
     play.leave()
 
 
+def test_arrow_in_flight_has_its_own_horizontal_sprite(app: App) -> None:
+    """The diagonal inventory icon is not what flies: a shot uses its own."""
+    shot = app.assets.shots["arrow"]
+    icon = app.assets.items["arrow"]
+    assert shot.uv != icon.uv
+
+
 def test_crafting_arrow_is_whole_ui_pixels(app: App) -> None:
     """The arrow is the art scaled by an integer UI pixel, never smoothed."""
     play = PlayScene.singleplayer(app)

@@ -741,3 +741,5 @@ Todo: nothing left from this list.
 - Charcoal: `item/charcoal` (fuel 80 s, logs are 30 s), made by smelting any log (8 s); `stick + charcoal` makes 4 torches. Placeholder art: `assets/textures/item/charcoal.png`.
 
 - Chat opens over the open inventory: T, Enter and `/` no longer ignore the open inventory; chat takes the keyboard while it is open, so inventory hotkeys do not fire and Alt+click item links keep working.
+
+- Arrow shot fix: flying arrows use their own horizontal sprite `assets/textures/projectile/<item>.png` (found by item name, falls back to the icon), rotated along the velocity; the diagonal icon stays for inventory. Placeholder art.
