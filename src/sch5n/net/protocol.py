@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 13
+PROTOCOL_VERSION = 14
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -73,6 +73,9 @@ class InputMessage(_Message):
     use: bool = False
     place: bool = False
     target: tuple[int, int] | None = None
+    view: tuple[int, int] | None = Field(default=None)
+    """Width and height in world pixels of what the player can see. The
+    server never spawns creatures inside it."""
 
 
 class InventoryAction(StrEnum):

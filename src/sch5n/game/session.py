@@ -126,8 +126,12 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
     return True
 
 
-SPAWN_NEAR, SPAWN_FAR = 14, 24
-"""Tiles from a player where creatures appear, nearest and farthest."""
+SPAWN_MARGIN = 3
+"""Tiles beyond the edge of every player's view where creatures may appear."""
+SPAWN_SPREAD = 10
+"""How many tiles further out than the margin a creature may appear."""
+DEFAULT_VIEW = (1280, 720)
+"""View size in pixels assumed for a player who has not said."""
 SPAWN_SPAN = 40
 """Rows above and below a player searched for ground to appear on."""
 SPAWN_EVERY = 130
@@ -209,6 +213,8 @@ class Game:
         self.floating_items: list[FloatingItem] = []
         self.ambience = Ambience(self.config, self.rng)
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
+        self.views: dict[int, tuple[int, int]] = {}
+        """Size in pixels of what each player sees, as they last said."""
         self.mobs: dict[int, Mob] = {}
         """Hostile creatures by id."""
         self._next_mob = 0
@@ -275,6 +281,7 @@ class Game:
     def remove_player(self, player_id: int) -> None:
         """Take a player out of the world, keeping its inventory by name."""
         player = self.players.pop(player_id, None)
+        self.views.pop(player_id, None)
         if player is None:
             return
         self.return_cursor_stack(player)
@@ -878,6 +885,49 @@ class Game:
             int(self.rng.choice(len(kinds), p=weights / weights.sum()))
         ]
 
+    def _seen_by_anyone(self, mob: Mob) -> bool:
+        """Tell whether any player could see a creature, margin included.
+
+        Returns:
+            bool: True if it lies inside someone's view.
+
+        """
+        margin = SPAWN_MARGIN * self.config.tile_size
+        cx, cy = mob.body.center
+        for player_id, player in self.players.items():
+            width, height = self.views.get(player_id, DEFAULT_VIEW)
+            px, py = player.body.center
+            if (
+                abs(cx - px) < width / 2 + margin
+                and abs(cy - py) < height / 2 + margin
+            ):
+                return True
+        return False
+
+    def _room_for(
+        self, kind: MobKind, column: int, surface: int, lift: int
+    ) -> bool:
+        """Tell whether a creature may stand here: unlit and not in rock.
+
+        Returns:
+            bool: True if it fits.
+
+        """
+        size = self.config.tile_size
+        lit = self.tilemap.region(
+            column - LIT_SAFE,
+            surface - LIT_SAFE,
+            column + LIT_SAFE + 1,
+            surface + LIT_SAFE + 1,
+        )
+        if self.tilemap.blocks.light[lit].any():
+            return False
+        wide = -(-kind.size[0] // size)
+        high = -(-kind.size[1] // size)
+        return not self.tilemap.any_solid(
+            column, surface - lift - high, column + wide, surface - lift
+        )
+
     def _spawn_mob(self, kind: MobKind | None = None) -> bool:
         """Try to bring a creature out of the dark near a random player.
 
@@ -891,13 +941,15 @@ class Game:
         if not self.players:
             return False
         rng = self.rng
-        player = list(self.players.values())[
+        player_id, player = list(self.players.items())[
             int(rng.integers(len(self.players)))
         ]
         size = self.config.tile_size
         side = int(rng.choice((-1, 1)))
-        column = int(player.body.center[0] // size) + side * int(
-            rng.integers(SPAWN_NEAR, SPAWN_FAR)
+        half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
+        reach = math.ceil(half_width / size) + SPAWN_MARGIN
+        column = int(player.body.center[0] // size) + side * (
+            reach + int(rng.integers(SPAWN_SPREAD))
         )
         row = int(player.body.center[1] // size)
         surface = self.tilemap.surface_y(
@@ -911,19 +963,9 @@ class Game:
         )
         top = ((surface - lift) * size) - kind.size[1]
         mob = Mob(kind, (column * size + (size - kind.size[0]) / 2, top))
-        lit = self.tilemap.region(
-            column - LIT_SAFE,
-            surface - LIT_SAFE,
-            column + LIT_SAFE + 1,
-            surface + LIT_SAFE + 1,
-        )
-        if self.tilemap.blocks.light[lit].any():
+        if self._seen_by_anyone(mob):
             return False
-        wide = -(-kind.size[0] // size)
-        high = -(-kind.size[1] // size)
-        if self.tilemap.any_solid(
-            column, surface - lift - high, column + wide, surface - lift
-        ):
+        if not self._room_for(kind, column, surface, lift):
             return False
         self.mobs[self._next_mob] = mob
         self._next_mob += 1

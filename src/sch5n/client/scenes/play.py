@@ -782,6 +782,7 @@ class PlayScene(Scene):
             use=keys.is_held(Action.USE_ITEM, window),
             place=keys.is_held(Action.PLACE_BLOCK, window),
             target=target,
+            view=self.camera.view(self.app.screen),
         )
 
     def _advance(self, inp: TickInput) -> None:

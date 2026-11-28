@@ -561,6 +561,11 @@ class ClientSession:
                 use=inp.use,
                 place=inp.place,
                 target=inp.target,
+                view=(
+                    None
+                    if inp.view is None
+                    else (round(inp.view.w), round(inp.view.h))
+                ),
             )
         )
         self.connection.flush()

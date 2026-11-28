@@ -896,6 +896,8 @@ class Server:
                         target=message.target,
                     ),
                 )
+                if message.view is not None:
+                    self.game.views[client.player_id] = message.view
                 client.ack = message.seq
 
     def _snapshot(self) -> Snapshot:

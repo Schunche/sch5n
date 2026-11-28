@@ -654,3 +654,6 @@ Todo: nothing left from this list.
 
 ## Slimes hop
 - Slimes and the King Slime now move in jumps: they rest 25 to 55 ticks, then leap towards a player in sight (or sometimes in a random direction), travelling sideways only while airborne (`MobKind.hops`).
+
+## Off-screen spawning
+- Clients send the size of their view with every input (`InputMessage.view`, protocol 14). Creatures only spawn at least 3 tiles beyond the edge of every player's view (`Game.views`, `_seen_by_anyone`); a player who has not said is assumed to see 1280x720.

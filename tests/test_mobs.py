@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 SLIME = KINDS["slime"]
 TILE = 32
+VIEW_WIDTH = 640
 GROUND = 10 * TILE
 """World y of the top of `flat_world`."""
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
@@ -177,6 +178,19 @@ def test_slimes_appear_at_night_only(content: Content) -> None:
         night.tick(TickInput())
         night.player.vitals.health = MAX_HEALTH
     assert not night.mobs
+
+
+def test_creatures_never_spawn_in_view(content: Content) -> None:
+    """New creatures appear beyond the edge of what the player sees."""
+    game = make_game(content)
+    game.views[0] = (VIEW_WIDTH, 360)
+    game.ticks = MIDNIGHT
+    centre = game.player.body.center[0]
+    for _ in range(2000):
+        game.mobs.clear()
+        game._spawn_mob()  # ruff: ignore[private-member-access]
+        for mob in game.mobs.values():
+            assert abs(mob.body.center[0] - centre) >= VIEW_WIDTH / 2
 
 
 def test_mobs_are_synced_to_clients(content: Content) -> None:
