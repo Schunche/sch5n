@@ -57,7 +57,7 @@ def test_what_can_be_made(content: Content) -> None:
 def test_scrolling_stays_in_bounds(content: Content) -> None:
     """The list scrolls only as far as it has recipes."""
     book = RecipeBook(content)
-    book.place(100, 50, (900, 220), ROW)
+    book.place(100, 50, 892, 220, ROW)
     assert book.usable
     book.open = True
     assert book.contains((120, 80))
@@ -66,5 +66,5 @@ def test_scrolling_stays_in_bounds(content: Content) -> None:
     assert book.scroll == 0
     book.scroll_by(1000)
     assert book.scroll == book.max_scroll
-    book.place(10, 50, (200, 500), ROW)
+    book.place(10, 50, 192, 500, ROW)
     assert not book.usable

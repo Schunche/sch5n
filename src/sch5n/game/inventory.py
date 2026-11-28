@@ -312,14 +312,19 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         target = slots[place]
         if target is None:
             return
-        for other, stack in enumerate(self.slots):
-            if stack is None or stack is target or not target.can_merge(stack):
-                continue
-            moved = min(target.room, stack.amount)
-            target.amount += moved
-            stack.amount -= moved
-            if stack.amount == 0:
-                self.slots[other] = None
+        for pile in (self.slots, self.crafting):
+            for other, stack in enumerate(pile):
+                if (
+                    stack is None
+                    or stack is target
+                    or not target.can_merge(stack)
+                ):
+                    continue
+                moved = min(target.room, stack.amount)
+                target.amount += moved
+                stack.amount -= moved
+                if stack.amount == 0:
+                    pile[other] = None
 
     def room_for(self, item: ItemDef) -> int:
         """Count how many more of an item the slots can take.

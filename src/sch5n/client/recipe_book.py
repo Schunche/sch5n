@@ -144,13 +144,16 @@ class RecipeBook:
         self.row_height = 0.0
 
     def place(
-        self, left: float, top: float, screen: tuple[int, int], row: float
+        self, left: float, top: float, right: float, bottom: float, row: float
     ) -> None:
-        """Fit the list between a corner and the screen's bottom right."""
-        width = min(MAX_WIDTH, screen[0] - left - PADDING)
-        height = screen[1] - top - 3 * PADDING - row
+        """Fit the list into the free area, top left to bottom right."""
         self.row_height = row
-        self.rect = Rect(left, top, max(0, width), max(0, height))
+        self.rect = Rect(
+            left,
+            top,
+            max(0, min(MAX_WIDTH, right - left)),
+            max(0, bottom - top),
+        )
         self.scroll = max(0, min(self.scroll, self.max_scroll))
 
     @property

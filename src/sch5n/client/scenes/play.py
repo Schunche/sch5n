@@ -40,6 +40,7 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.ui import (
     Align,
+    Button,
     CraftingLayout,
     InventoryLayout,
     button_at,
@@ -63,6 +64,7 @@ from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
+from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.protocol import InventoryAction
@@ -105,6 +107,8 @@ SOUND_RANGE = 24
 HURT_FLASH_ALPHA = 0.3
 BOSS_BAR_WIDTH = 360
 BOSS_NAME = TextStyle(size=16, anchor=Anchor.BOTTOM_CENTER)
+MIN_BOOK_WIDTH = 220
+"""Narrowest recipe book worth showing."""
 CHEST_COLUMNS = 9
 """Slots per row in an open chest."""
 CARET_TICKS = 30
@@ -174,6 +178,7 @@ class PlayScene(Scene):
         player = self.world.player
         if player is not None:
             self.camera.center_on(player.body.center)
+        self.buttons: list[Button] = []
         self._build_hud()
         self.update_layout()
         app.at_exit(self.leave)
@@ -344,6 +349,7 @@ class PlayScene(Scene):
         self._lay_out_crafting()
         self._lay_out_armor()
         self._lay_out_chest()
+        self._place_book()
 
     def _lay_out_armor(self) -> None:
         """Place the armor slots at the right end of the crafting row."""
@@ -374,27 +380,57 @@ class PlayScene(Scene):
             or CHEST_COLUMNS,
             origin=(bounds.right + 2 * gap + layout.border, layout.origin[1]),
         )
+        self._place_book()
 
     def _lay_out_crafting(self) -> None:
         """Place the grid, whatever size the server says it has."""
         self.crafting_layout = CraftingLayout(
             self.inventory_layout, self.world.inventory.crafting_side
         )
-        self._place_book()
+
+    def _occupied(self) -> list[Rect]:
+        """List what the recipe book must stay clear of.
+
+        Returns:
+            list[Rect]: The inventory, crafting, armor and chest areas.
+
+        """
+        taken = [
+            self.inventory_layout.bounds(hotbar_only=False),
+            self.crafting_layout.bounds(),
+            self.armor_layout.bounds(hotbar_only=False),
+        ]
+        if self.world.chest is not None:
+            taken.append(self.chest_layout.bounds(hotbar_only=False))
+        return taken
 
     def _place_book(self) -> None:
-        """Put the recipe book beside the crafting grid.
+        """Put the recipe book where nothing else is.
 
-        A window too narrow for that gets it below the inventory.
+        Beside the inventory if there is room, else below it. It never
+        covers the inventory, crafting, armor, chest or settings button.
         """
-        crafting = self.crafting_layout.bounds()
-        inventory = self.inventory_layout.bounds(hotbar_only=False)
+        taken = self._occupied()
         gap = self.app.ui.outer_padding
         row = self.app.settings.gui_size * 1.5 + 8
-        screen = self.app.screen
-        self.book.place(crafting.right + gap, crafting.y, screen, row)
-        if not self.book.usable:
-            self.book.place(inventory.x, inventory.bottom + gap, screen, row)
+        width, height = self.app.screen
+        inventory = self.inventory_layout.bounds(hotbar_only=False)
+        beside = max(rect.right for rect in taken if rect.y < inventory.bottom)
+        below = max(rect.bottom for rect in taken if rect.x < inventory.right)
+        for left, top in (
+            (beside + gap, inventory.y),
+            (inventory.x, below + gap),
+        ):
+            right, bottom = width - gap, height - gap
+            for rect in self.buttons:
+                if rect.rect.right > left and rect.rect.bottom > top:
+                    if rect.rect.x > left + MIN_BOOK_WIDTH:
+                        right = min(right, rect.rect.x - gap)
+                    else:
+                        bottom = min(bottom, rect.rect.y - gap)
+            self.book.place(left, top, right, bottom, row)
+            if self.book.usable:
+                return
 
     def on_enter(self) -> None:
         """Pick up settings changed while away, like the GUI size."""
@@ -405,7 +441,6 @@ class PlayScene(Scene):
         """Place the settings button for the window size."""
         w, h = self.app.screen
         pad = self.app.ui.outer_padding
-        step = self.app.ui.button.height + pad
         self.buttons = [
             button_at(
                 "settings",
@@ -414,14 +449,8 @@ class PlayScene(Scene):
                 self.app.ui,
                 Align.BOTTOM_RIGHT,
             ),
-            button_at(
-                "recipes",
-                "Recipes",
-                (w - pad, h - pad - step),
-                self.app.ui,
-                Align.BOTTOM_RIGHT,
-            ),
         ]
+        self._place_book()
 
     def _over_gui(self, pos: tuple[float, float]) -> bool:
         if (
@@ -475,6 +504,36 @@ class PlayScene(Scene):
             case _:
                 pass
 
+    def _arrow_rect(self) -> Rect:
+        """Find the crafting arrow, which opens the recipe book.
+
+        Returns:
+            Rect: Where it is on screen, a little generously.
+
+        """
+        arrow = self.app.assets.arrow
+        x, y = self.crafting_layout.arrow_center
+        return Rect(
+            x - arrow.width / 2,
+            y - arrow.height / 2,
+            arrow.width,
+            arrow.height,
+        ).inflated(4)
+
+    def _click_arrow(self, event: MouseButtonEvent) -> bool:
+        """Open or close the recipe book with the crafting arrow.
+
+        Returns:
+            bool: Whether the click was on the arrow.
+
+        """
+        if not self._arrow_rect().contains_point(*event.pos):
+            return False
+        self.mouse.cancel()
+        if event.button == glfw.MOUSE_BUTTON_LEFT:
+            self.book.open = not self.book.open
+        return True
+
     def _on_gui_click(self, event: MouseButtonEvent) -> bool:
         """Handle a click on the inventory GUI.
 
@@ -489,7 +548,11 @@ class PlayScene(Scene):
             if event.button == glfw.MOUSE_BUTTON_LEFT:
                 self.session.inventory(InventoryAction.SELECT, slot)
             return True
-        if self._click_chest(event) or self._click_armor(event):
+        if (
+            self._click_chest(event)
+            or self._click_armor(event)
+            or self._click_arrow(event)
+        ):
             return True
         slot = self._slot_under(event.pos)
         if slot is not None:
@@ -526,9 +589,6 @@ class PlayScene(Scene):
             case "settings":
                 self.mouse.cancel()
                 self._open_settings()
-            case "recipes":
-                self.mouse.cancel()
-                self.book.open = not self.book.open
             case _:
                 index = self.book.entry_at(pos)
                 if index is not None and index < len(self.app.content.recipes):
@@ -931,6 +991,8 @@ class PlayScene(Scene):
                 inventory,
                 crafted(inventory, app.content),
                 mouse,
+                arrow_lit=self.book.open
+                or self._arrow_rect().contains_point(*mouse),
             )
             self._draw_armor(mouse)
             self._draw_chest(mouse)

@@ -321,6 +321,22 @@ def test_gathering_stops_at_a_full_stack(
     assert inventory.cursor is None
 
 
+def test_gathering_also_takes_from_the_crafting_grid(
+    content: Content, inventory: Inventory
+) -> None:
+    """A double click pulls matching items out of the grid too."""
+    stick = content.items["stick"]
+    inventory.slots[2] = ItemStack(stick, 3)
+    inventory.crafting[1] = ItemStack(stick, 2)
+    inventory.crafting[3] = ItemStack(content.items["leaf"], 2)
+    inventory.gather(2)
+    gathered = inventory[2]
+    assert gathered is not None
+    assert gathered.amount == 3 + 2
+    assert inventory.crafting[1] is None
+    assert inventory.crafting[3] is not None
+
+
 def test_crafting_all_stops_when_full(
     content: Content, inventory: Inventory
 ) -> None:

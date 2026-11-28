@@ -283,15 +283,20 @@ class Hud:
         if stack is not None:
             self.draw_stack(batch, stack, inner.center)
 
-    def draw_crafting(
+    def draw_crafting(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
         layout: CraftingLayout,
         inventory: Inventory,
         result: ItemStack | None,
         mouse: tuple[float, float],
+        *,
+        arrow_lit: bool = False,
     ) -> None:
-        """Draw the crafting grid, an arrow and the result."""
+        """Draw the crafting grid, an arrow and the result.
+
+        The arrow opens the recipe book; `arrow_lit` highlights it.
+        """
         hovered = layout.slot_at(mouse)
         border = layout.inventory.border
         for index, stack in enumerate(inventory.crafting):
@@ -313,7 +318,7 @@ class Hud:
                 arrow.height,
             ),
             arrow,
-            rgba(self.style.color("text")),
+            rgba(self.style.color("accent" if arrow_lit else "text")),
         )
         self.draw_slot(
             batch,

@@ -1427,19 +1427,24 @@ def test_chat_in_the_game(app: App) -> None:
     play.leave()
 
 
-def test_recipe_book_opens_and_draws(app: App) -> None:
-    """The recipes button shows the book beside the open inventory."""
+def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
+    """Clicking the arrow shows the book, clear of everything else."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
     play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
     assert play.inventory_open
+    assert not any(b.id == "recipes" for b in play.buttons)
     closed = draw(app, play)
-    button = next(b for b in play.buttons if b.id == "recipes")
-    pos = button.rect.center
+    pos = play._arrow_rect().center  # ruff: ignore[private-member-access]
     play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
     assert play.book.open
     assert play.book.usable
+    book = play.book.rect
+    for other in play._occupied() + [  # ruff: ignore[private-member-access]
+        button.rect for button in play.buttons
+    ]:
+        assert not book.collides(other)
     opened = draw(app, play)
     assert (opened != closed).any()
     play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
