@@ -80,3 +80,20 @@ def test_grass_survives_if_the_cover_is_removed(content: Content) -> None:
         game.tick(TickInput())
     assert tiles.get(5, 10) == grass
     assert ItemStack(content.items["tall_grass"]).amount == 1
+
+
+def test_tall_grass_comes_in_variants(content: Content) -> None:
+    """Generated meadows mix the tall grass variants."""
+    from sch5n.world.generator import WorldSpec, generate  # ruff: ignore[import-outside-top-level]
+
+    plant = content.blocks.id_of("tall_grass")
+    assert len(content.blocks.by_name("tall_grass").spec.textures) > 1
+    world = generate(
+        content.blocks, WorldSpec(left=-150, right=150, bottom=160, home=0), 7
+    )
+    seen = {
+        variant
+        for _x, _y, block, variant in world.iter_tiles()
+        if block == plant
+    }
+    assert len(seen) > 1

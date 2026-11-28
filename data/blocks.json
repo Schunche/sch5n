@@ -35,6 +35,6 @@
         "snow": {"textures": ["tile/snow/0"], "solid": true, "durability": 100, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "snow_block"},
         "bed": {"textures": ["tile/bed/0"], "durability": 60, "tool": "axe", "drop": "bed", "bed": true},
         "ladder": {"textures": ["tile/ladder/0"], "durability": 20, "tool": "axe", "drop": "ladder", "climbable": true, "hand_pickup": true},
-        "tall_grass": {"textures": ["tile/tall_grass/0"], "durability": 5, "tool": "lopper", "drop": "tall_grass", "plant_on": ["dirt", "grass"], "hand_pickup": true}
+        "tall_grass": {"textures": ["tile/tall_grass/0", "tile/tall_grass/1", "tile/tall_grass/2", "tile/tall_grass/3"], "durability": 5, "tool": "lopper", "drop": "tall_grass", "plant_on": ["dirt", "grass"], "hand_pickup": true}
     }
 }

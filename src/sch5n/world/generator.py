@@ -248,6 +248,7 @@ class _Generator:
             return
         spec, rng = self.spec, self.rng
         plant = self.tilemap.blocks.id_of("tall_grass")
+        variants = len(self.tilemap.blocks.by_name("tall_grass").spec.textures)
         grass = self.tilemap.blocks.id_of(biome.top)
         for x in range(start, end):
             y = self.tilemap.surface_y(x, spec.top, spec.bottom)
@@ -257,7 +258,7 @@ class _Generator:
                 and self.tilemap.get(x, y - 1) == 0
                 and rng.random() < GRASS_CHANCE
             ):
-                self.tilemap.set(x, y - 1, plant)
+                self.tilemap.set(x, y - 1, plant, int(rng.integers(variants)))
 
     def grow_surface(self) -> None:
         """Give every stretch of world its biome: ground cover and trees."""
