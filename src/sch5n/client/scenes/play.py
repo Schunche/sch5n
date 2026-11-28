@@ -963,6 +963,28 @@ class PlayScene(Scene):
             ),
         )
 
+    def _tile_sound(self, old: int, new: int) -> str:
+        """Pick the sound of a block changing: break, place or hit.
+
+        Taking the leaves off a leafy log counts as breaking them.
+
+        Returns:
+            str: The sound's name.
+
+        """
+        if new == 0:
+            return "break"
+        if old == 0:
+            return "place"
+        blocks = self.world.tilemap.blocks
+        before, after = blocks.get(old), blocks.get(new)
+        if before is not None and after is not None:
+            spec = before.spec
+            stripped = spec.trim is not None and spec.trim.into == after.name
+            if stripped or spec.transform_to == after.name:
+                return "break"
+        return "hit"
+
     def _play_sounds(self) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
@@ -977,7 +999,7 @@ class PlayScene(Scene):
                 SOUND_RANGE * size
             ):
                 continue
-            heard.add("break" if new == 0 else "place" if old == 0 else "hit")
+            heard.add(self._tile_sound(old, new))
         for name in sorted(heard):
             audio.play(name, settings)
         held = sum(s.amount for s in self.world.inventory.slots if s)

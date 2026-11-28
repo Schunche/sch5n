@@ -1785,6 +1785,18 @@ def test_the_favorite_heart_is_drawn_sharp(app: App) -> None:
     shutil.rmtree(app.worlds_dir / "heart", ignore_errors=True)
 
 
+def test_stripping_leaves_sounds_like_breaking_them(app: App) -> None:
+    """A leafy log losing its leaves makes the break sound, like a leaf."""
+    play = PlayScene.singleplayer(app)
+    ids = app.content.blocks.id_of
+    sound = play._tile_sound  # ruff: ignore[private-member-access]
+    assert sound(ids("oak_leaf"), 0) == "break"
+    assert sound(ids("oak_log_leaf"), ids("oak_log")) == "break"
+    assert sound(0, ids("oak_log")) == "place"
+    assert sound(ids("oak_log"), ids("oak_planks")) == "hit"
+    play.leave()
+
+
 def test_the_minimap_toggles_and_draws(app: App) -> None:
     """The M key shows the map in the corner; it changes the picture."""
     play = PlayScene.singleplayer(app)

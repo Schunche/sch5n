@@ -712,3 +712,6 @@ Todo: nothing left from this list.
 ## Birch log art and fuller crown
 - Birch log redrawn again to match the oak: 16x16 cells doubled, a few flat tones, short dark dashes and two knots, no outline or noise (`dev/make_birch_log.py`, still a placeholder).
 - Birch trees have a fuller crown: leaves down the upper trunk and two wider rows (14 tiles tall, up to 5 wide); the trunk stays unbroken.
+
+## Leaf strip sound
+- Taking the leaves off a leafy log played the "hit" sound while breaking a leaf block played "break". Stripping now counts as breaking (and so does any block turning into its `transform_to`).
