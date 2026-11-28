@@ -44,6 +44,8 @@ class MobKind:
     """It shoots arrows, and keeps its distance."""
     keep: float = 0.0
     """Tiles a ranged creature tries to stay away from a player."""
+    roosts: bool = False
+    """It hangs from the underside of a block when nothing is near."""
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
@@ -91,6 +93,7 @@ KINDS = {
         drop_chance=0.1,
         weight=2,
         flying=True,
+        roosts=True,
     ),
     "skeleton": MobKind(
         name="skeleton",
@@ -136,6 +139,12 @@ KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
 HOP_WAIT = (25, 55)
 """Fewest and most ticks a hopping creature rests between jumps."""
+ROOST_SEARCH = 8
+"""Tiles above a bat in which it looks for a ceiling to hang from."""
+ROOST_CLIMB = 0.5
+"""Share of its flying speed a bat climbs at towards a ceiling."""
+ROOST_WAKE = 6
+"""Tiles a player must come within to wake a hanging bat."""
 IDLE_HOP = 0.4
 """Chance a resting creature with nothing to chase hops anyway."""
 HOP_REACH = 2.0
@@ -163,6 +172,8 @@ class Mob:
         self.shoot_wait = SHOOT_EVERY // 2
         self.summoned = False
         self.hop_wait = HOP_WAIT[0]
+        self.roosting = False
+        """Whether a bat is hanging from a block."""
         self.hop_speed = 0.0
         """Horizontal speed of the hop in progress."""
         """Ticks a hopping creature still rests."""
@@ -178,6 +189,7 @@ class Mob:
         """
         self.health -= damage
         self.hurt = HURT_TICKS
+        self.roosting = False
         away = 1.0 if self.body.center[0] >= from_x else -1.0
         self.knock = away * KNOCK_SPEED
         self.body.vy = -2.5
@@ -223,6 +235,61 @@ class Mob:
         self.body.vy = -self.kind.jump * HOP_BOOST
         return self.hop_speed
 
+    def _roost(
+        self,
+        tilemap: TileMap,
+        tile_size: int,
+        target: tuple[float, float] | None,
+    ) -> bool:
+        """Keep a hanging creature still, or wake it.
+
+        It wakes when a player comes close, when it is hurt, or when the
+        block it hangs from is gone.
+
+        Returns:
+            bool: Whether it is still hanging, so nothing else moves.
+
+        """
+        if not self.roosting:
+            return False
+        body = self.body
+        column = math.floor(body.center[0] / tile_size)
+        row = math.floor((body.y - 1) / tile_size)
+        near = (
+            target is not None
+            and math.hypot(
+                target[0] - body.center[0], target[1] - body.center[1]
+            )
+            < ROOST_WAKE * tile_size
+        )
+        if (
+            near
+            or self.hurt
+            or not tilemap.any_solid(column, row, column + 1, row + 1)
+        ):
+            self.roosting = False
+            return False
+        body.vy = 0.0
+        self.knock = 0.0
+        return True
+
+    def _seek_ceiling(self, tilemap: TileMap, tile_size: int) -> float:
+        """Climb towards a solid block overhead, if one is near.
+
+        Returns:
+            float: Vertical speed, negative is up; 0 with no ceiling near.
+
+        """
+        body = self.body
+        column = math.floor(body.center[0] / tile_size)
+        row = math.floor(body.y / tile_size)
+        for rise in range(1, ROOST_SEARCH + 1):
+            if tilemap.any_solid(
+                column, row - rise, column + 1, row - rise + 1
+            ):
+                return -self.kind.speed * ROOST_CLIMB
+        return 0.0
+
     def _flutter(
         self,
         tilemap: TileMap,
@@ -232,7 +299,10 @@ class Mob:
         """Fly towards the target, bobbing up and down, or drift about."""
         body = self.body
         self.age += 1
+        if self._roost(tilemap, tile_size, target):
+            return
         vx = vy = 0.0
+        chasing = False
         if target is not None:
             reach = self.kind.sight * tile_size
             dx = target[0] - body.center[0]
@@ -242,9 +312,15 @@ class Mob:
                 vx = dx / dist * self.kind.speed
                 vy = dy / dist * self.kind.speed
                 self.facing_left = vx < 0
+                chasing = True
+        if not chasing and self.kind.roosts:
+            vy = self._seek_ceiling(tilemap, tile_size)
         vy += math.sin(self.age * FLUTTER_RATE) * FLUTTER_SIZE
         body.vy = vy
-        move_and_collide(body, vx + self.knock, vy, tilemap, tile_size)
+        hits = move_and_collide(body, vx + self.knock, vy, tilemap, tile_size)
+        if hits.up and self.kind.roosts and not chasing:
+            self.roosting = True
+            body.vy = 0.0
         self.knock *= KNOCK_DECAY
         if abs(self.knock) < 0.05:  # ruff: ignore[magic-value-comparison]
             self.knock = 0.0

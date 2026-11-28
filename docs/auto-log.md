@@ -660,3 +660,7 @@ Todo: nothing left from this list.
 
 ## Distinct ore tiles
 - Seven ore tiles (copper, tin, silver, gold, lead, tungsten, platinum) were byte-identical. Placeholders with their own colour and vein layout, made by `dev/make_ore_textures.py`: `assets/textures/tile/<ore>/0.png` (iron untouched). Replace freely.
+
+## Hanging bats
+- Bats with no player in sight climb to the underside of a solid block (up to 8 tiles above) and hang there (`Mob.roosting`, sent in `MobState.roosting`, protocol 15). They take off when a player comes within 6 tiles, when hit, or when the block is removed.
+- Placeholder hanging frames (flipped, wings folded) made by `dev/make_bat_hang.py`: `assets/textures/mob/bat/hang/0.png`, `1.png`; clip `hang` in `data/animations.json`.

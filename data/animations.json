@@ -34,7 +34,8 @@
             "fall": {"path": "mob/king_slime/fall", "frame_ticks": 8, "loop": true}
         },
         "bat": {
-            "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true}
+            "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true},
+            "hang": {"path": "mob/bat/hang", "frame_ticks": 40, "loop": true}
         }
     },
     "tool_use": {

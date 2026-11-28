@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 14
+PROTOCOL_VERSION = 15
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -247,6 +247,8 @@ class MobState(_Message):
     y: float
     facing_left: bool = False
     hurt: bool = False
+    roosting: bool = False
+    """A bat hanging from a block."""
     health: int = 0
     """Health left. Zero means it is not told."""
 

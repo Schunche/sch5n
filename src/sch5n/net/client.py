@@ -355,6 +355,7 @@ class ClientWorld:
             mob.age = before.age + 1
         mob.facing_left = state.facing_left
         mob.hurt = 1 if state.hurt else 0
+        mob.roosting = state.roosting
         if state.health > 0:
             mob.health = state.health
         return mob

@@ -716,7 +716,7 @@ def mob_action(mob: Mob) -> str:
     vx, vy = mob.body.vx, mob.body.vy
     match mob.kind.name:
         case "bat":
-            return "fly"
+            return "hang" if mob.roosting else "fly"
         case "slime" | "king_slime":
             if vy < -AIR_SPEED:
                 return "jump"

@@ -193,6 +193,30 @@ def test_creatures_never_spawn_in_view(content: Content) -> None:
             assert abs(mob.body.center[0] - centre) >= VIEW_WIDTH / 2
 
 
+def test_bats_hang_from_ceilings(content: Content) -> None:
+    """A bat with nobody near climbs to a ceiling and hangs there, and
+    wakes when a player comes close or it is hit."""
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("dirt")
+    for x in range(-10, 10):
+        tilemap.set(x, 0, stone)
+    physics = content.game.physics
+    bat = Mob(KINDS["bat"], (0, 4 * TILE))
+    far = (200 * TILE, 5 * TILE)
+    for _ in range(300):
+        bat.tick(tilemap, physics, TILE, far)
+    assert bat.roosting
+    hung = (bat.body.x, bat.body.y)
+    for _ in range(30):
+        bat.tick(tilemap, physics, TILE, far)
+    assert (bat.body.x, bat.body.y) == hung
+    bat.tick(tilemap, physics, TILE, (hung[0], hung[1] + 2 * TILE))
+    assert not bat.roosting
+    bat.roosting = True
+    bat.hit(1, hung[0] - 10)
+    assert not bat.roosting
+
+
 def test_mobs_are_synced_to_clients(content: Content) -> None:
     """Clients get the creatures and the death counter."""
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]

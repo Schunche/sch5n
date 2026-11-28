@@ -926,6 +926,7 @@ class Server:
                     y=mob.body.y,
                     facing_left=mob.facing_left,
                     hurt=mob.hurt > 0,
+                    roosting=mob.roosting,
                     health=mob.health,
                 )
                 for mob in game.mobs.values()
