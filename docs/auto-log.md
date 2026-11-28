@@ -779,3 +779,4 @@ Todo: nothing left from this list.
 - Minimap no longer leaks the underground: tiles the sun does not reach (`sky_light`) are drawn dark, so caves and ores only show once you have seen them lit from above.
 - Minimap creature and player dots are hidden too while they are somewhere the sun does not reach (your own dot always shows).
 - `/pos` tells the tile you stand on (x right, y down), handy in the endless world.
+- F3 overlay shows the tile and chunk the player is in.

@@ -1859,6 +1859,9 @@ def test_debug_lines_show_the_time_of_day(app: App) -> None:
     lines = play.debug_lines()
     clock = next(line for line in lines if line.startswith("time "))
     assert ", day 1" in clock
+    assert any(
+        line.startswith("tile ") and ", chunk " in line for line in lines
+    )
     assert any(line.endswith("creatures") for line in lines)
     play.debug = True
     play.render()

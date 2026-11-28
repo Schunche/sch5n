@@ -75,6 +75,7 @@ from sch5n.net.protocol import InventoryAction
 from sch5n.server.server import Server
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.save import World, save_world, unique_name, world_path
+from sch5n.world.tilemap import CHUNK_SHIFT
 lazy from sch5n.client.scenes.menu import MainMenu
 lazy from sch5n.math.rect import Rect
 
@@ -1645,8 +1646,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         player = self.player
         if player is not None:
             body = player.body
+            size = self.tile_size
+            tile_x, tile_y = (int(v // size) for v in body.center)
             lines += [
                 f"player {body.x:.1f}, {body.y:.1f}",
+                (
+                    f"tile {tile_x}, {tile_y}, "
+                    f"chunk {tile_x >> CHUNK_SHIFT}, {tile_y >> CHUNK_SHIFT}"
+                ),
                 f"velocity {body.vx:.2f}, {body.vy:.2f}",
             ]
         lines += [
