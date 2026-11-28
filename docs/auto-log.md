@@ -708,3 +708,7 @@ Todo: nothing left from this list.
 
 ## Baked apple icon
 - The baked apple shared the apple's icon. New placeholder `assets/textures/item/baked_apple.png` (the apple browned, with two wisps of steam, from `dev/make_baked_apple.py`); the apple is untouched. `tests/test_item_art.py` fails if two non-block items share an icon path or identical pixels.
+
+## Birch log art and fuller crown
+- Birch log redrawn again to match the oak: 16x16 cells doubled, a few flat tones, short dark dashes and two knots, no outline or noise (`dev/make_birch_log.py`, still a placeholder).
+- Birch trees have a fuller crown: leaves down the upper trunk and two wider rows (14 tiles tall, up to 5 wide); the trunk stays unbroken.
