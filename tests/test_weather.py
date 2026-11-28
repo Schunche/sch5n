@@ -12,6 +12,7 @@ from sch5n.game.weather import FADE, rain_amount
 
 RATE = 60
 DAYS = 400
+NEARLY_ONE = 0.99
 
 
 def samples(day: int, count: int = 200) -> list[float]:
@@ -61,3 +62,47 @@ def test_rain_is_repeatable() -> None:
     assert [rain_amount(c, RATE) for c in clocks] == [
         rain_amount(c, RATE) for c in clocks
     ]
+
+
+def test_days_bring_every_kind_of_weather() -> None:
+    """Over many days there are showers, storms, fog and cloud."""
+    from sch5n.game.weather import weather_at  # ruff: ignore[import-outside-top-level]
+
+    day_ticks = DAY_SECONDS * RATE
+    seen = set()
+    for day in range(1, DAYS):
+        for i in range(50):
+            weather = weather_at(day * day_ticks + day_ticks * i // 50, RATE)
+            for name in ("rain", "fog", "cloud"):
+                if getattr(weather, name) > 0:
+                    seen.add(name)
+            if weather.storm:
+                seen.add("storm")
+            assert 0 <= weather.fog <= 1
+            assert 0 <= weather.cloud <= 1
+    assert seen == {"rain", "fog", "cloud", "storm"}
+
+
+def test_overrides_set_the_sky() -> None:
+    """The host's choice wins over the natural weather."""
+    from sch5n.game.weather import Sky, weather_at  # ruff: ignore[import-outside-top-level]
+
+    assert weather_at(0, RATE, "storm").storm
+    assert weather_at(0, RATE, "fog").fog > NEARLY_ONE
+    assert not weather_at(0, RATE, "clear").cloud
+    assert weather_at(0, RATE, "snow").rain > NEARLY_ONE
+    sky = Sky()
+    sky.set("rain", 100, RATE)
+    assert sky.now(100, RATE).rain > NEARLY_ONE
+    sky.tick(100 + DAY_SECONDS * RATE)
+    assert not sky.override
+
+
+def test_lightning_only_strikes_in_storms() -> None:
+    """Flashes come in a storm, and nowhere else."""
+    from sch5n.game.weather import lightning  # ruff: ignore[import-outside-top-level]
+
+    storm = [lightning(c, RATE, "storm") for c in range(6000)]
+    assert max(storm) > 0.5  # ruff: ignore[magic-value-comparison]
+    assert not min(storm)
+    assert not any(lightning(c, RATE, "rain") for c in range(6000))

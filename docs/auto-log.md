@@ -664,3 +664,8 @@ Todo: nothing left from this list.
 ## Hanging bats
 - Bats with no player in sight climb to the underside of a solid block (up to 8 tiles above) and hang there (`Mob.roosting`, sent in `MobState.roosting`, protocol 15). They take off when a player comes within 6 tiles, when hit, or when the block is removed.
 - Placeholder hanging frames (flipped, wings folded) made by `dev/make_bat_hang.py`: `assets/textures/mob/bat/hang/0.png`, `1.png`; clip `hang` in `data/animations.json`.
+
+## Weather
+- Weather is more than rain now, still a pure function of the clock so every client agrees (`game/weather.py`, `weather_at`): showers, thunderstorms (30% of rainy days; heavier, wind-bent rain, lightning flashes from `lightning`), fog and cloud spells on dry days, and snow instead of rain where the ground under the camera is snow (tundra).
+- Storms make the wind gustier and stronger (`Wind.storminess`), which moves the falling-leaf particles and wind streaks.
+- `/weather` tells the sky; the host can set it with `/weather <clear|cloudy|rain|storm|fog|snow>` for half a day, or `/weather auto`. The choice travels in `Snapshot.weather` (protocol 16). No new art: everything is drawn with shapes (`client/render/rain.py`).

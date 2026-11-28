@@ -40,6 +40,7 @@ from sch5n.game.player import Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
+from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -213,6 +214,10 @@ class Game:
         self.floating_items: list[FloatingItem] = []
         self.ambience = Ambience(self.config, self.rng)
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
+        self.sky = Sky()
+        self.weather = ""
+        """Kind of weather the host set, empty when it is natural."""
+        """The weather the host set, if any."""
         self.views: dict[int, tuple[int, int]] = {}
         """Size in pixels of what each player sees, as they last said."""
         self.mobs: dict[int, Mob] = {}
@@ -1129,10 +1134,20 @@ class Game:
         self._announce_days()
         self._tick_mobs()
         self._tick_projectiles()
+        self._tick_weather()
         self.ambience.tick(self.tilemap, view, self.config.tile_size)
         self._tick_floating_items()
         self.ticks += 1
         self._run_clock()
+
+    def _tick_weather(self) -> None:
+        """End a weather the host set once it runs out; storms blow harder."""
+        self.sky.tick(self.clock)
+        self.weather = self.sky.override
+        weather = self.sky.now(self.clock, self.config.tick_rate)
+        self.ambience.wind.storminess = (
+            1.0 if weather.storm else weather.rain * 0.5
+        )
 
     def _run_clock(self) -> None:
         """Make the day pass faster or slower than the ticks."""

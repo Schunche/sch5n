@@ -1674,6 +1674,22 @@ def test_rain_veils_the_screen_but_not_under_a_roof(app: App) -> None:
     play.leave()
 
 
+@pytest.mark.parametrize("kind", ["cloudy", "rain", "storm", "fog", "snow"])
+def test_every_weather_changes_the_picture(app: App, kind: str) -> None:
+    """Each kind of weather draws something over a clear sky."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.world.weather = ""
+    play.renderer.rain_cover = 1.0
+    clear = draw(app, play).astype(int).sum()
+    play.world.weather = kind
+    play.renderer.rain_cover = 1.0
+    other = draw(app, play).astype(int).sum()
+    assert other != clear
+    play.leave()
+
+
 def test_the_minimap_toggles_and_draws(app: App) -> None:
     """The M key shows the map in the corner; it changes the picture."""
     play = PlayScene.singleplayer(app)

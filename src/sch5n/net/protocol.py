@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 15
+PROTOCOL_VERSION = 16
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -275,6 +275,8 @@ class Snapshot(_Message):
     """`seq` of the receiver's last input the server applied, `None`
     before the first. The receiver replays its later inputs on top."""
     wind: float
+    weather: str = ""
+    """Kind of weather the host set, empty for natural weather."""
     players: list[PlayerState]
     items: list[ItemState]
     mobs: list[MobState] = []

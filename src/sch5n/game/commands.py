@@ -14,6 +14,8 @@ import difflib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.game.weather import KINDS
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -40,7 +42,7 @@ COMMANDS = {
     "me": "<action>",
     "msg": "<player> <text>",
     "home": "",
-    "weather": "",
+    "weather": "[clear|cloudy|rain|storm|fog|snow|auto]",
     "tp": "<player>",
     "clear": "",
     "kick": "<player>",
@@ -175,6 +177,8 @@ def _arguments(
     if index == 1:
         if command == "time":
             return (*TIME_WORDS, *TIMES)
+        if command == "weather":
+            return (*KINDS, "auto")
         if command in PLAYER_COMMANDS:
             return (name for name in players if " " not in name)
         if command in {"recipes", "give"}:

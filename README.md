@@ -298,6 +298,6 @@ The suite runs on every push (`.github/workflows/tests.yml`).
 `T` or Enter opens the chat. Lines starting with `/` are commands (`/help`
 lists them); Tab completes commands, players and items and a hint line shows
 the options. The host has `/time set <day|night|ticks>`, `/time add <ticks>`,
-`/time speed <n>` and `/time query`. Every text input supports arrows,
+`/time speed <n>` and `/time query`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
 Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
 and Ctrl+A/C/X/V; chat history is on Up/Down.

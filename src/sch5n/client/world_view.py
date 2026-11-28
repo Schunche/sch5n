@@ -28,14 +28,20 @@ from sch5n.client.render.lightmap import (
     light_field,
     night_pixels,
 )
-from sch5n.client.render.rain import draw_rain
+from sch5n.client.render.rain import (
+    draw_cloud_gloom,
+    draw_flash,
+    draw_fog,
+    draw_rain,
+    draw_snow,
+)
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.daylight import phase
 from sch5n.game.mining import durability_fraction
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
-from sch5n.game.weather import rain_amount
+from sch5n.game.weather import lightning, weather_at
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.tilemap import CHUNK_SHIFT, CHUNK_SIZE
 
@@ -888,6 +894,11 @@ class WorldView(Protocol):
         ...
 
     @property
+    def weather(self) -> str:
+        """Kind of weather the host set, empty when it is natural."""
+        ...
+
+    @property
     def horizon(self) -> float:
         """World y where the sky begins."""
         ...
@@ -915,6 +926,12 @@ class WorldView(Protocol):
 
 ROOF_SEARCH = 24
 """Rows above the top of the world searched for a roof over the camera."""
+SNOW_DEPTH = 40
+"""Rows below the camera searched for the ground, to tell if it is snow."""
+STORM_BEND = 2.5
+"""How much more a storm's wind slants the rain."""
+STORM_DENSITY = 1.6
+"""How many more streaks a storm has than a shower."""
 RAIN_COVER_SPEED = 0.08
 """Share of the way rain fades in or out each frame, under or from a roof."""
 
@@ -944,12 +961,37 @@ class WorldRenderer:
             NAME_TAG_SIZE, NAME_TAG_SHADOW, Anchor.BOTTOM_CENTER
         )
 
+    def _snowing_here(self, world: WorldView, camera: Camera) -> bool:
+        """Tell whether the ground under the camera is snow, so it snows.
+
+        Returns:
+            bool: True over snow.
+
+        """
+        size = self.app.content.game.tile_size
+        column = math.floor(camera.center_x / size)
+        row = math.floor(camera.center_y / size)
+        top = math.floor(world.horizon / size) - ROOF_SEARCH
+        surface = world.tilemap.surface_y(column, top, row + SNOW_DEPTH)
+        if surface is None:
+            return False
+        block = world.tilemap.get(column, surface)
+        return block == self.app.content.blocks.id_of("snow")
+
     def draw_rain(self, world: WorldView, camera: Camera) -> None:
-        """Draw rain over the world while it showers, unless under a roof."""
+        """Draw the weather over the world: rain, snow, fog, flashes.
+
+        Rain and snow fade out under a roof; fog and cloud do not.
+        """
         app = self.app
         game = app.content.game
-        amount = rain_amount(world.clock, game.tick_rate)
-        if amount <= 0.0 and self.rain_cover <= 0.0:
+        weather = weather_at(world.clock, game.tick_rate, world.weather)
+        flash = lightning(world.clock, game.tick_rate, world.weather)
+        if (
+            weather.rain <= 0.0
+            and self.rain_cover <= 0.0
+            and not (weather.fog or weather.cloud or flash)
+        ):
             return
         size = game.tile_size
         column = math.floor(camera.center_x / size)
@@ -959,13 +1001,24 @@ class WorldRenderer:
         target = 0.0 if covered else 1.0
         self.rain_cover += (target - self.rain_cover) * RAIN_COVER_SPEED
         app.batch.begin(app.screen)
-        draw_rain(
-            app.batch,
-            app.screen,
-            amount * self.rain_cover,
-            world.clock,
-            world.ambience.wind.strength,
-        )
+        wind = world.ambience.wind.strength
+        draw_cloud_gloom(app.batch, app.screen, weather.cloud)
+        fall = weather.rain * self.rain_cover
+        if self._snowing_here(world, camera):
+            draw_snow(app.batch, app.screen, fall, world.clock, wind)
+        else:
+            draw_rain(
+                app.batch,
+                app.screen,
+                fall,
+                world.clock,
+                (
+                    wind * (STORM_BEND if weather.storm else 1.0),
+                    STORM_DENSITY if weather.storm else 1.0,
+                ),
+            )
+        draw_fog(app.batch, app.screen, weather.fog, world.clock)
+        draw_flash(app.batch, app.screen, flash * self.rain_cover)
 
     def _night_tiles(self, camera: Camera) -> tuple[int, int, int, int]:
         size = self.app.content.game.tile_size

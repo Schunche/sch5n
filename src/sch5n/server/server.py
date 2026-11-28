@@ -34,7 +34,7 @@ from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT
-from sch5n.game.weather import rain_amount
+from sch5n.game.weather import KINDS, rain_amount
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
 from sch5n.net.discovery import Announcer
@@ -595,24 +595,60 @@ class Server:
             inventory.slots[index] = None
         _tell(client, "Your inventory was cleared.")
 
-    def _weather(self, client: _Client) -> None:
-        """Say whether it rains, and when the next shower comes."""
-        rate = self.game.config.tick_rate
-        day_ticks = DAY_SECONDS * rate
-        clock = self.game.clock
-        if rain_amount(clock, rate) > 0:
-            _tell(client, "It is raining.")
+    def _weather(self, client: _Client, argument: str = "") -> None:
+        """Say what the weather is, or, for the host, change it.
+
+        `/weather` tells; `/weather <clear|cloudy|rain|storm|fog|snow>` sets
+        it for half a day and `/weather auto` gives it back to nature.
+        """
+        word = argument.strip().lower()
+        if word:
+            if not self.host or client.name != self.host:
+                _tell(client, "Only the host can do that.")
+                return
+            if word not in {*KINDS, "auto"}:
+                _tell(client, f"Use {usage("weather")}.")
+                return
+            self.game.sky.set("" if word == "auto" else word, *self._rate())
+            _tell(
+                client,
+                "The weather is natural again."
+                if word == "auto"
+                else f"The weather is now {word}.",
+            )
             return
-        step = max(1, day_ticks // 48)
-        for ahead in range(step, day_ticks * MAX_RAIN_LOOKAHEAD, step):
+        rate = self.game.config.tick_rate
+        clock = self.game.clock
+        now = self.game.sky.now(clock, rate)
+        if self.game.sky.override or now.rain > 0:
+            kind = self.game.sky.override or ("storm" if now.storm else "rain")
+            _tell(client, f"The weather is {kind}.")
+            return
+        parts = [
+            name
+            for name, amount in (("foggy", now.fog), ("cloudy", now.cloud))
+            if amount > 0
+        ]
+        step = max(1, DAY_SECONDS * rate // 48)
+        for ahead in range(
+            step, DAY_SECONDS * rate * MAX_RAIN_LOOKAHEAD, step
+        ):
             if rain_amount(clock + ahead, rate) > 0:
-                hours = ahead / day_ticks * 24
+                hours = ahead / (DAY_SECONDS * rate) * 24
                 _tell(
                     client,
-                    f"Dry. The next rain is in about {hours:.0f} hours.",
+                    f"It is {parts[0] if parts else "clear"}. "
+                    f"The next rain is in about {hours:.0f} hours.",
                 )
                 return
-        _tell(client, "Dry, and no rain is coming soon.")
+        _tell(
+            client,
+            f"It is {parts[0] if parts else "clear"}, and no rain "
+            "is coming soon.",
+        )
+
+    def _rate(self) -> tuple[int, int]:
+        return self.game.clock, self.game.config.tick_rate
 
     def _go_home(self, client: _Client) -> None:
         if client.player_id is None:
@@ -632,7 +668,7 @@ class Server:
             "home": lambda: self._go_home(client),
             "clear": lambda: self._clear(client),
             "tp": lambda: self._teleport(client, argument),
-            "weather": lambda: self._weather(client),
+            "weather": lambda: self._weather(client, argument),
             "msg": lambda: self._whisper(client, argument),
         }
         handler = handlers.get(command)
@@ -909,6 +945,7 @@ class Server:
             tick=game.ticks,
             clock=game.clock,
             wind=game.ambience.wind.strength,
+            weather=game.sky.override,
             players=list(starmap(player_state, game.players.items())),
             items=[
                 ItemState(

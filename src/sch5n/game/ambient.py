@@ -61,6 +61,12 @@ class Cloud:
     """Which cloud image to use, 0 the smallest and 1 the largest."""
 
 
+STORM_GUSTS = 1.0
+"""How much wider gusts swing in a full storm (1 doubles them)."""
+STORM_LEAN = 0.6
+"""How much a full storm adds to the prevailing wind."""
+
+
 @dataclass(slots=True)
 class WindStreak:
     """A faint line in the air, blown along by the wind. World pixels."""
@@ -95,17 +101,22 @@ class Wind:
         self.strength = self.prevailing
         self.target = self.prevailing
         self._next_gust = 0
+        self.storminess = 0.0
+        """0 in calm weather up to 1 in a storm: gusts grow stronger."""
 
     def _roll_gust(self) -> None:
         config = self.config
+        gale = 1.0 + STORM_GUSTS * self.storminess
+        lean = math.copysign(1.0, self.prevailing) * self.storminess
         self.target = float(
             np.clip(
                 self.prevailing
+                + lean * STORM_LEAN
                 + self.rng.uniform(
-                    -config.gust_strength, config.gust_strength
+                    -config.gust_strength * gale, config.gust_strength * gale
                 ),
-                -config.max,
-                config.max,
+                -config.max * gale,
+                config.max * gale,
             )
         )
         low, high = config.gust_interval

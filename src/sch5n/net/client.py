@@ -222,6 +222,8 @@ class ClientWorld:
         self.inventory = Inventory(self.config.inventory.size)
         self.ticks = 0
         self.clock = 0
+        self.weather = ""
+        """Weather the host set, empty when it is natural."""
         """Ticks that tell the time of day."""
         self.prediction = True
         """Move the own player right away instead of waiting for the
@@ -333,6 +335,7 @@ class ClientWorld:
         self.ambience.wind.strength = snapshot.wind
         self.ticks = snapshot.tick
         self.clock = snapshot.clock
+        self.weather = snapshot.weather
         self._reconcile(snapshot.ack, predicted)
 
     @staticmethod

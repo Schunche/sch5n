@@ -1337,12 +1337,23 @@ def test_the_host_can_give_items(server: Server, content: Content) -> None:
 
 
 def test_weather_command(server: Server, content: Content) -> None:
-    """/weather says if it rains or when it will."""
+    """/weather tells the sky; only the host may change it."""
+    server.host = "alice"
     alice = join(server, content, "alice")
-    step(server, [alice])
+    bob = join(server, content, "bob")
+    step(server, [alice, bob])
     alice.say("/weather")
-    step(server, [alice], 2)
-    assert any(m.text.startswith(("Dry", "It is raining")) for m in alice.chat)
+    step(server, [alice, bob], 2)
+    assert any(m.text.startswith("It is ") for m in alice.chat)
+    bob.say("/weather storm")
+    alice.say("/weather storm")
+    step(server, [alice, bob], 2)
+    assert any("Only the host" in m.text for m in bob.chat)
+    assert server.game.sky.override == "storm"
+    assert server.game.sky.now(server.game.clock, 60).storm
+    alice.say("/weather auto")
+    step(server, [alice, bob], 2)
+    assert not server.game.sky.override
 
 
 def test_the_host_can_teleport_to_a_player(
