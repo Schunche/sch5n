@@ -657,3 +657,6 @@ Todo: nothing left from this list.
 
 ## Off-screen spawning
 - Clients send the size of their view with every input (`InputMessage.view`, protocol 14). Creatures only spawn at least 3 tiles beyond the edge of every player's view (`Game.views`, `_seen_by_anyone`); a player who has not said is assumed to see 1280x720.
+
+## Distinct ore tiles
+- Seven ore tiles (copper, tin, silver, gold, lead, tungsten, platinum) were byte-identical. Placeholders with their own colour and vein layout, made by `dev/make_ore_textures.py`: `assets/textures/tile/<ore>/0.png` (iron untouched). Replace freely.
