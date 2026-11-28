@@ -21,6 +21,7 @@ class MobKind:
 
     name: str
     size: tuple[int, int]
+    """Hitbox, which is also the size it is drawn at."""
     health: int
     speed: float
     jump: float
@@ -46,6 +47,8 @@ class MobKind:
     """Tiles a ranged creature tries to stay away from a player."""
     roosts: bool = False
     """It hangs from the underside of a block when nothing is near."""
+    art_scale: int = 1
+    """Whole-number factor between the drawn pixels and world pixels."""
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
@@ -60,6 +63,7 @@ KINDS = {
     "slime": MobKind(
         name="slime",
         hops=True,
+        art_scale=2,
         size=(32, 24),
         health=8,
         speed=0.55,
@@ -72,7 +76,7 @@ KINDS = {
     ),
     "zombie": MobKind(
         name="zombie",
-        size=(16, 32),
+        size=(20, 46),
         health=14,
         speed=0.4,
         jump=3.6,
@@ -83,7 +87,8 @@ KINDS = {
     ),
     "bat": MobKind(
         name="bat",
-        size=(16, 12),
+        size=(32, 24),
+        art_scale=2,
         health=4,
         speed=0.9,
         jump=0.0,
@@ -97,7 +102,7 @@ KINDS = {
     ),
     "skeleton": MobKind(
         name="skeleton",
-        size=(16, 32),
+        size=(20, 46),
         health=10,
         speed=0.45,
         jump=3.6,

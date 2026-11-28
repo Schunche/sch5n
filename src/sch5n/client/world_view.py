@@ -751,9 +751,16 @@ def draw_mobs(
     for mob in mobs.values():
         body = mob.body
         region = mob_frame(assets, mob)
+        scale = mob.kind.art_scale
+        width, height = region.width * scale, region.height * scale
         batch.sprite(
             assets.atlas,
-            (body.x, body.y, body.w, body.h),
+            (
+                round(body.x + (body.w - width) / 2),
+                round(body.y + body.h - height),
+                width,
+                height,
+            ),
             region,
             HURT_TINT if mob.hurt else WHITE,
             Transform(flip_x=mob.facing_left),
