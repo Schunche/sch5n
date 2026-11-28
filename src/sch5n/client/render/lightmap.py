@@ -45,21 +45,19 @@ def _glow(radius: int) -> np.ndarray:
 
 
 def _stamp(field: np.ndarray, row: int, column: int, radius: int) -> None:
-    """Add the glow of one source to a field, keeping the stronger light."""
+    """Add the glow of one source; overlapping lights add up, capped at 1."""
     glow = _glow(radius)
     reach = radius + 1
     top, left = max(row - reach, 0), max(column - reach, 0)
     bottom = min(row + reach + 1, field.shape[0])
     right = min(column + reach + 1, field.shape[1])
     window = field[top:bottom, left:right]
-    np.maximum(
-        window,
-        glow[
-            top - row + reach : bottom - row + reach,
-            left - column + reach : right - column + reach,
-        ],
-        out=window,
-    )
+    added = glow[
+        top - row + reach : bottom - row + reach,
+        left - column + reach : right - column + reach,
+    ]
+    # Lights add up, but never past full light: 1 - (1 - a)(1 - b).
+    window[:] = 1.0 - (1.0 - window) * (1.0 - added)
 
 
 def light_field(radii: np.ndarray) -> np.ndarray:

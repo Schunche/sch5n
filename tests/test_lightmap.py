@@ -29,11 +29,15 @@ def test_light_fades_with_distance() -> None:
     assert field[10, 12] == pytest.approx(field[12, 10])
 
 
-def test_lights_combine_by_strongest() -> None:
-    """Two sources never light a tile more than fully."""
+def test_lights_add_up_but_stay_capped() -> None:
+    """Overlapping lights are brighter than either, and never past 1."""
     radii = np.zeros((5, 9), dtype=np.uint8)
-    radii[2, 2] = radii[2, 4] = 3
-    assert light_field(radii).max() <= 1.0
+    radii[2, 2] = radii[2, 6] = 4
+    both = light_field(radii)
+    radii[2, 6] = 0
+    alone = light_field(radii)
+    assert both[2, 4] > alone[2, 4]
+    assert both.max() <= 1.0
 
 
 def test_sources_near_the_edge_are_clipped() -> None:

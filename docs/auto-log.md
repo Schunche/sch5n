@@ -648,3 +648,6 @@ Todo: nothing left from this list.
 ## Birch and pine planks
 - Each log now crafts its own planks (`birch_planks`, `pine_planks`); tools, bench, chest, bed and sword recipes accept planks of any wood.
 - Placeholder textures (oak planks recoloured by `dev/make_plank_variants.py`): `assets/textures/tile/birchPlanks/0.png`, `assets/textures/tile/pinePlanks/0.png`. Replace freely.
+
+## Torch light
+- Overlapping lights add up (screen blend, so never past full light) instead of taking the strongest.
