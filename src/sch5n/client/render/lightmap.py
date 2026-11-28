@@ -197,7 +197,7 @@ def night_pixels(
 
 
 class LightMap:
-    """Draws the night as one smooth texture, a pixel per tile."""
+    """Draws the night as one texture, a pixel per tile, blended smoothly."""
 
     def __init__(self, ctx: moderngl.Context) -> None:
         """Remember the context; the texture is made on first use."""
@@ -219,8 +219,9 @@ class LightMap:
             self.texture = texture
         else:
             texture.write(np.ascontiguousarray(pixels).tobytes())
-        # One crisp block of darkness per tile, like the pixel art.
-        texture.filter = (self.ctx.NEAREST, self.ctx.NEAREST)
+        # Linear filtering blends neighbouring tiles, so light fades smoothly
+        # instead of changing in one-tile steps.
+        texture.filter = (self.ctx.LINEAR, self.ctx.LINEAR)
         batch.sprite(texture, rect)
 
     def release(self) -> None:

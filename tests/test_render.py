@@ -2228,3 +2228,16 @@ def test_typed_seed_makes_the_same_world(app: App) -> None:
     assert terrain.seed == SEED_TYPED
     play.leave()
     app.update_settings(player_name=Settings().player_name)
+
+
+def test_the_night_texture_is_blended_between_tiles(app: App) -> None:
+    """Light fades smoothly: the night overlay is filtered, not blocky."""
+    from sch5n.client.render.lightmap import LightMap  # ruff: ignore[import-outside-top-level]
+
+    lightmap = LightMap(app.ctx)
+    pixels = np.zeros((4, 4, 4), dtype=np.uint8)
+    app.batch.begin(app.screen)
+    lightmap.draw(app.batch, pixels, (0.0, 0.0, 16.0, 16.0))
+    assert lightmap.texture is not None
+    assert lightmap.texture.filter == (moderngl.LINEAR, moderngl.LINEAR)
+    lightmap.release()

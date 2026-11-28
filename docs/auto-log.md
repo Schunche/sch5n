@@ -780,3 +780,4 @@ Todo: nothing left from this list.
 - Minimap creature and player dots are hidden too while they are somewhere the sun does not reach (your own dot always shows).
 - `/pos` tells the tile you stand on (x right, y down), handy in the endless world.
 - F3 overlay shows the tile and chunk the player is in.
+- Light fades smoothly: the night overlay texture is now filtered linearly, so sunlight, torch glow and cave darkness blend between tiles instead of changing in one-tile steps.
