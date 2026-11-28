@@ -59,6 +59,18 @@ def item_token(name: str) -> str:
     return f"{{item:{name}}}"
 
 
+def link_label(name: str) -> str:
+    """Write how an item link reads on screen.
+
+    The item's picture goes in the two blank spaces after the bracket.
+
+    Returns:
+        str: The label.
+
+    """
+    return f"[  {name}]"
+
+
 def show_links(text: str, labels: dict[str, str]) -> str:
     """Replace item tokens by `[Display Name]`; unknown items stay as typed.
 
@@ -73,7 +85,7 @@ def show_links(text: str, labels: dict[str, str]) -> str:
 
     def label(found: re.Match[str]) -> str:
         name = labels.get(found.group(1))
-        return found.group(0) if name is None else f"[{name}]"
+        return found.group(0) if name is None else link_label(name)
 
     return ITEM_LINK.sub(label, text)
 
@@ -165,6 +177,10 @@ class ChatBox:
         """Words that could finish the text before the caret."""
         self.labels: dict[str, str] = {}
         """Display name of every item by item name, for item links."""
+        self.draw_icon: Callable[
+            [SpriteBatch, str, tuple[float, float, float], float], None
+        ] = lambda _batch, _item, _box, _alpha: None
+        """Draws an item's picture in a square `(x, y, size)`."""
         self.link_rects: list[
             tuple[tuple[float, float, float, float], str]
         ] = []
@@ -446,7 +462,7 @@ class ChatBox:
         """Queue one line, with item links in the accent color."""
         color_name, alpha, char_w = look
         x, y = origin
-        by_label = {f"[{label}]": name for name, label in self.labels.items()}
+        by_label = {link_label(label): n for n, label in self.labels.items()}
         plain = list(line)
         links: list[tuple[int, str, str]] = []
         for label, item in by_label.items():
@@ -473,6 +489,13 @@ class ChatBox:
                 TextStyle(
                     size=TEXT_SIZE, color=rgba(style.color("accent"), alpha)
                 ),
+            )
+            icon = min(line_h, 2 * char_w)
+            self.draw_icon(
+                batch,
+                item,
+                (left + char_w, y + (line_h - icon) / 2, icon),
+                alpha,
             )
             if self.open:
                 self.link_rects.append((

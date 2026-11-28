@@ -11,7 +11,7 @@ LABELS = {"oak_log": "Oak Log"}
 def test_tokens_show_as_item_names() -> None:
     """Known items read as `[Name]`; unknown ones stay as typed."""
     text = f"see {item_token("oak_log")} and {item_token("nope")}"
-    assert show_links(text, LABELS) == "see [Oak Log] and {item:nope}"
+    assert show_links(text, LABELS) == "see [  Oak Log] and {item:nope}"
 
 
 def test_insert_opens_the_box_and_types_at_the_caret() -> None:

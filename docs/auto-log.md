@@ -671,7 +671,7 @@ Todo: nothing left from this list.
 - `/weather` tells the sky; the host can set it with `/weather <clear|cloudy|rain|storm|fog|snow>` for half a day, or `/weather auto`. The choice travels in `Snapshot.weather` (protocol 16). No new art: everything is drawn with shapes (`client/render/rain.py`).
 
 ## Item links in chat
-- With the inventory open, Alt+click on an item opens the chat (if closed) and inserts `{item:name}` at the caret; with the chat already open a plain click on an item inserts it. Nothing happens with the inventory closed. Chat shows links as an accent coloured `[Item Name]`, with the item tooltip on hover. (`client/chat.py`, `PlayScene._link_item`.) Icons are not drawn inline yet.
+- With the inventory open, Alt+click on an item opens the chat (if closed) and inserts `{item:name}` at the caret; with the chat already open a plain click on an item inserts it. Nothing happens with the inventory closed. Chat shows links as an accent coloured `[Item Name]`, with the item tooltip on hover. (`client/chat.py`, `PlayScene._link_item`.)
 
 ## World favorites heart
 - The heart was drawn as 2 px shapes, which the pixel UI snapped into a smear. It now uses whole-pixel cells that match the UI pixel size.
@@ -721,3 +721,6 @@ Todo: nothing left from this list.
 
 ## Slot fill
 - Slots were filled only inside their border, so the pixel UI could leave a see-through row (the top of the crafting result). The fill now covers the whole box like a button, and a render test checks the result and grid slots for gaps.
+
+## Item icons in chat links
+- Chat item links now show the item picture inside the bracket (`[icon Name]`), drawn at an integer scale. Tooltip on hover as before.

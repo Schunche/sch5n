@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.client.app import App
+    from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.window import Event
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
@@ -154,6 +155,7 @@ class PlayScene(Scene):
         self.debug = False
         self.chat = ChatBox()
         self.chat.complete = self._complete_chat
+        self.chat.draw_icon = self._draw_chat_icon
         self.chat.labels = {
             item.name: ItemStack(item, 1).display_name
             for item in app.content.items
@@ -1295,6 +1297,31 @@ class PlayScene(Scene):
         if self.crafting_layout.on_result(mouse):
             return crafted(inventory, self.app.content)
         return None
+
+    def _draw_chat_icon(
+        self,
+        batch: SpriteBatch,
+        name: str,
+        box: tuple[float, float, float],
+        alpha: float,
+    ) -> None:
+        """Draw an item's picture inside a chat line, in a square."""
+        items = self.app.content.items
+        if name not in items:
+            return
+        x, y, size = box
+        icon = self.app.assets.slot_icon(items[name], round(size))
+        batch.sprite(
+            self.app.assets.atlas,
+            (
+                round(x + (size - icon.width) / 2),
+                round(y + (size - icon.height) / 2),
+                icon.width,
+                icon.height,
+            ),
+            icon,
+            (1.0, 1.0, 1.0, alpha),
+        )
 
     def _draw_link_tooltip(self) -> None:
         """Show the tooltip of the item link under the mouse in the chat."""
