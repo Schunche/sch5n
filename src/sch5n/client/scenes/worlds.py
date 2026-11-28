@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import secrets
 import time
+import zlib
 from typing import TYPE_CHECKING
 
 import glfw
@@ -57,6 +58,9 @@ CREATE_WIDTH = 120
 ROW_HEIGHT = 36
 ROW_GAP = 8
 MAX_LISTED_WORLDS = 6
+MAX_SEED_LENGTH = 24
+SEED_RANGE = 2**32
+"""Seeds are 32 bit numbers."""
 FOOTER_WIDTH = 160
 DIM = 0.55
 TEXT_SIZE = 14
@@ -95,6 +99,21 @@ def last_played(modified: float, now: float) -> str:
     return "just now"
 
 
+def seed_from_text(text: str) -> int | None:
+    """Turn what was typed in the seed field into a seed.
+
+    Returns:
+        int | None: A number as itself, other text hashed, `None` if blank.
+
+    """
+    text = text.strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text) % SEED_RANGE
+    return zlib.crc32(text.encode()) % SEED_RANGE
+
+
 class WorldsScene(Scene):
     """Lists saved worlds to play, and creates new ones."""
 
@@ -114,6 +133,10 @@ class WorldsScene(Scene):
         self.world_name = TextField(
             "name", "New world", Rect(0, 0, 0, 0), "", MAX_NAME_LENGTH
         )
+        self.seed_field = TextField(
+            "seed", "Seed (random)", Rect(0, 0, 0, 0), "", MAX_SEED_LENGTH
+        )
+        """Anything typed here makes the same land every time."""
         self._world_name_typed = False
         """Once the world name is typed, it no longer follows the player."""
         self._suggest_world_name()
@@ -176,7 +199,7 @@ class WorldsScene(Scene):
         """Place everything for the window size."""
         w, h = self.app.screen
         list_height = MAX_LISTED_WORLDS * (ROW_HEIGHT + ROW_GAP)
-        height = 2 * PADDING + 3 * FIELD_GAP + 2 * FIELD_HEIGHT + list_height
+        height = 2 * PADDING + 4 * FIELD_GAP + 3 * FIELD_HEIGHT + list_height
         height += 2 * TEXT_SIZE
         self.panel = Rect(
             (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
@@ -194,6 +217,8 @@ class WorldsScene(Scene):
             "Create",
             Rect(left + inner - CREATE_WIDTH, y, CREATE_WIDTH, FIELD_HEIGHT),
         )
+        y += FIELD_HEIGHT + FIELD_GAP
+        self.seed_field.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
         self.list_top = y + FIELD_HEIGHT + FIELD_GAP
         now = time.time()
         row_width = inner - FAVORITE_WIDTH - DELETE_WIDTH - 2 * SMALL_GAP
@@ -309,7 +334,9 @@ class WorldsScene(Scene):
         if self.generated:
             tilemap = TileMap(self.app.content.blocks)
             tilemap.terrain = Terrain(
-                self.app.content.blocks, secrets.randbelow(2**32)
+                self.app.content.blocks,
+                seed_from_text(self.seed_field.text)
+                or secrets.randbelow(2**32),
             )
             # Generated worlds start from nothing; only the start map
             # keeps the starting items.
@@ -335,11 +362,10 @@ class WorldsScene(Scene):
             case glfw.KEY_ESCAPE:
                 self.app.switch(self.back)
             case glfw.KEY_TAB:
-                self.focused = (
-                    self.world_name
-                    if self.focused is self.player_name
-                    else self.player_name
-                )
+                fields = (self.player_name, self.world_name, self.seed_field)
+                self.focused = fields[
+                    (fields.index(self.focused) + 1) % len(fields)
+                ]
             case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
                 self.create()
             case _:
@@ -353,7 +379,7 @@ class WorldsScene(Scene):
                     self._edited()
 
     def _on_click(self, pos: tuple[float, float]) -> None:
-        for field in (self.player_name, self.world_name):
+        for field in (self.player_name, self.world_name, self.seed_field):
             if field.contains(pos):
                 self.focused = field
                 return
@@ -454,7 +480,7 @@ class WorldsScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
-        for field in (self.player_name, self.world_name):
+        for field in (self.player_name, self.world_name, self.seed_field):
             field.draw(
                 app.batch,
                 app.text,

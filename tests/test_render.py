@@ -2164,6 +2164,7 @@ def test_every_sword_style_has_a_drawn_swing(app: App) -> None:
 
 
 SLEEP_TICKS = 170
+SEED_TYPED = 42
 DARK_ENOUGH = 0.9
 
 
@@ -2202,3 +2203,25 @@ def test_going_to_bed_fades_the_screen_and_opens_chat(app: App) -> None:
         assert not play.chat.open
     finally:
         play.leave()
+
+
+def test_typed_seed_makes_the_same_world(app: App) -> None:
+    """The seed field turns text into a fixed seed; blank is random."""
+    from sch5n.client.scenes.worlds import seed_from_text  # ruff: ignore[import-outside-top-level]
+
+    assert seed_from_text("") is None
+    assert seed_from_text(" 42 ") == SEED_TYPED
+    assert seed_from_text("hello") == seed_from_text("hello")
+    assert seed_from_text("hello") != seed_from_text("world")
+    app.update_settings(player_name="Seedy")
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.seed_field.text = str(SEED_TYPED)
+    worlds.create()
+    play = app.pending_scene
+    assert isinstance(play, PlayScene)
+    assert play.server is not None
+    terrain = play.server.game.tilemap.terrain
+    assert terrain is not None
+    assert terrain.seed == SEED_TYPED
+    play.leave()
+    app.update_settings(player_name=Settings().player_name)
