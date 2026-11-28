@@ -168,12 +168,58 @@ def tile_regions(
     return tiles, blocks
 
 
+def content_region(region: Region, pixels: np.ndarray) -> Region:
+    """Tight part of an image that is not transparent.
+
+    Used to centre artwork that sits off centre in its texture.
+
+    Returns:
+        Region: The smallest sub region holding every visible pixel, or
+        `region` itself if it has none.
+
+    """
+    atlas_h, atlas_w = pixels.shape[:2]
+    x0, y0 = round(region.u0 * atlas_w), round(region.v0 * atlas_h)
+    patch = pixels[y0 : y0 + region.height, x0 : x0 + region.width, 3]
+    rows = np.flatnonzero(patch.any(axis=1))
+    columns = np.flatnonzero(patch.any(axis=0))
+    if len(rows) == 0 or len(columns) == 0:
+        return region
+    left, right = int(columns[0]), int(columns[-1]) + 1
+    top, bottom = int(rows[0]), int(rows[-1]) + 1
+    u = (region.u1 - region.u0) / region.width
+    v = (region.v1 - region.v0) / region.height
+    return Region(
+        region.u0 + left * u,
+        region.v0 + top * v,
+        region.u0 + right * u,
+        region.v0 + bottom * v,
+        right - left,
+        bottom - top,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ItemImages:
+    """The images of every item."""
+
+    icons: dict[str, Region]
+    """As packed."""
+    drawn: dict[str, Region]
+    """As drawn in hand."""
+    content: dict[str, Region]
+    """The visible part of each icon, to centre it."""
+    ground: dict[str, Region]
+    """As drawn on the ground, centred on the visible part."""
+
+
 def item_images(
     content: Content,
     regions: Mapping[Key, Region],
     tiles: Mapping[Key, Region],
     item_keys: Mapping[str, Key],
-) -> tuple[dict[str, Region], dict[str, Region]]:
+    pixels: np.ndarray,
+) -> ItemImages:
     """Images of items, as packed and as drawn on the ground and in hand.
 
     A block item is drawn as its tile, `drop_size` across. Other images
@@ -181,18 +227,21 @@ def item_images(
     keep their size.
 
     Returns:
-        tuple[dict[str, Region], dict[str, Region]]: Packed images and
-        drawn images, by item name.
+        ItemImages: The images by item name.
 
     """
     icons: dict[str, Region] = {}
     drawn: dict[str, Region] = {}
+    visible: dict[str, Region] = {}
+    ground: dict[str, Region] = {}
     for item in content.items:
         size = item.spec.drop_size
         tile = tiles.get(item.spec.icon)
         if tile is not None:
             icons[item.name] = tile
             drawn[item.name] = tile.drawn_at(size, size)
+            visible[item.name] = tile
+            ground[item.name] = drawn[item.name]
             continue
         image = regions[item_keys[item.name]]
         factor = whole_factor(size, max(image.size))
@@ -200,7 +249,12 @@ def item_images(
         drawn[item.name] = image.drawn_at(
             image.width * factor, image.height * factor
         )
-    return icons, drawn
+        tight = content_region(image, pixels)
+        visible[item.name] = tight
+        ground[item.name] = tight.drawn_at(
+            tight.width * factor, tight.height * factor
+        )
+    return ItemImages(icons, drawn, visible, ground)
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,9 +391,9 @@ class ClientAssets:
         )
 
         self.tiles, self.blocks = tile_regions(content, regions, tile_keys)
-        self.icons, self.items = item_images(
-            content, regions, self.tiles, item_keys
-        )
+        images = item_images(content, regions, self.tiles, item_keys, pixels)
+        self.icons, self.items = images.icons, images.drawn
+        self.icon_content, self.ground_items = images.content, images.ground
         self.mobs = {
             key: Animation(clip, tuple(regions[k] for k in keys))
             for key, (clip, keys) in mob_keys.items()
@@ -449,8 +503,12 @@ class ClientAssets:
             Region: The image, with the size to draw it at.
 
         """
-        image = self.icons[item.name].crop(slot_size, slot_size)
+        full = self.icons[item.name]
+        image = full.crop(slot_size, slot_size)
         factor = whole_factor(slot_size, max(image.size))
+        if image is full:
+            # Centre the visible artwork, not the texture around it.
+            image = self.icon_content[item.name]
         return image.drawn_at(image.width * factor, image.height * factor)
 
     def load_image(

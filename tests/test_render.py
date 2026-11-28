@@ -17,6 +17,7 @@ import pytest
 
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action, Binding, Context, Mod
+from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import Transform
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.map_tools import MapScene
@@ -250,15 +251,17 @@ def test_item_images_grow_by_whole_factors(app: App) -> None:
         source = app.assets.icons[item.name]
         slot = app.assets.slot_icon(item, SLOT)
         assert max(slot.size) <= SLOT
-        assert slot.width % min(source.width, SLOT) == 0
+        visible = app.assets.icon_content[item.name]
+        assert slot.width % min(visible.width, SLOT) == 0
         if item.spec.icon not in app.assets.tiles:
             assert app.assets.items[item.name].width % source.width == 0
     assert app.assets.items["iron_axe"].size == (32, 32)
     assert app.assets.items["leaf"].size == (16, 16)
     assert app.assets.items["cobblestone"].size == (16, 16)
+    leaf = app.assets.icon_content["leaf"]
     assert app.assets.slot_icon(app.content.items["leaf"], SLOT).size == (
-        32,
-        32,
+        leaf.width * 2,
+        leaf.height * 2,
     )
     assert app.assets.atlas.filter == (moderngl.NEAREST, moderngl.NEAREST)
 
@@ -1757,3 +1760,20 @@ def test_picking_up_items_makes_a_sound(app: App) -> None:
         play.tick()
     assert "pickup" in app.audio.played
     play.leave()
+
+
+def test_item_icons_are_centred_on_their_artwork(app: App) -> None:
+    """Icons are cut to the visible part, so off centre art is centred."""
+    from sch5n.client.assets import content_region  # ruff: ignore[import-outside-top-level]
+
+    pixels = np.zeros((8, 8, 4), dtype=np.uint8)
+    pixels[1:3, 5:7, 3] = 255
+    whole = Region(0.0, 0.0, 1.0, 1.0, 8, 8)
+    tight = content_region(whole, pixels)
+    assert tight.size == (2, 2)
+    assert tight.u0 == pytest.approx(5 / 8)
+    assert tight.v0 == pytest.approx(1 / 8)
+    assert content_region(whole, np.zeros((8, 8, 4), dtype=np.uint8)) == whole
+    for item in app.content.items:
+        icon = app.assets.slot_icon(item, SLOT)
+        assert 0 < max(icon.size) <= SLOT

@@ -618,3 +618,6 @@ Todo: nothing left from this list.
 - The recipe book opens and closes by clicking the crafting arrow (lit while open or hovered); the "Recipes" corner button is gone. It is placed in free space (right of the inventory, chest and armor, else below), clear of the settings button; `PlayScene._place_book`/`_occupied`.
 - Double-click gather also pulls matching items from the crafting grid (not the result).
 - Hunger drains 3x slower (`vitals.HUNGER_SECONDS` 24 -> 72).
+
+## Centred item icons
+- Item icons in slots (hotbar, inventory, crafting, furnace, chest, cursor, recipe book) are cut to their visible pixels and centred, with the same whole-number scale as before; dropped items are centred on the visible art too. Textures are untouched (`assets.content_region`).

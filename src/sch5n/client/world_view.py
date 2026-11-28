@@ -649,7 +649,7 @@ def draw_floating_items(
     """Queue dropped items."""
     for floating in items:
         r = floating.sprite_rect
-        region = assets.items[floating.stack.item.name]
+        region = assets.ground_items[floating.stack.item.name]
         w, h = region.width, region.height
         # At their own size, images sit on the bottom, centered.
         batch.sprite(
