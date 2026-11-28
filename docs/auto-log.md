@@ -724,3 +724,5 @@ Todo: nothing left from this list.
 
 ## Item icons in chat links
 - Chat item links now show the item picture inside the bracket (`[icon Name]`), drawn at an integer scale. Tooltip on hover as before.
+
+- Crafting arrow: redrawn as an 11x9 pixel arrow (`gui/arrow.png`) and drawn at a whole-number multiple of the UI pixel (`CraftingLayout.arrow_rect`), so it matches the pixel UI.

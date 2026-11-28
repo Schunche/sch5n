@@ -65,7 +65,7 @@ from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
-from sch5n.math.rect import Rect
+lazy from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.protocol import InventoryAction
@@ -532,12 +532,8 @@ class PlayScene(Scene):
 
         """
         arrow = self.app.assets.arrow
-        x, y = self.crafting_layout.arrow_center
-        return Rect(
-            x - arrow.width / 2,
-            y - arrow.height / 2,
-            arrow.width,
-            arrow.height,
+        return self.crafting_layout.arrow_rect(
+            (arrow.width, arrow.height), self.app.batch.ui_pixel
         ).inflated(4)
 
     def _click_arrow(self, event: MouseButtonEvent) -> bool:

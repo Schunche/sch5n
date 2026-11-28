@@ -312,15 +312,10 @@ class Hud:
                 SlotLook(hovered=index == hovered),
             )
         arrow = self.assets.arrow
-        x, y = layout.arrow_center
+        rect = layout.arrow_rect((arrow.width, arrow.height), batch.ui_pixel)
         batch.sprite(
             self.assets.atlas,
-            (
-                round(x - arrow.width / 2),
-                round(y - arrow.height / 2),
-                arrow.width,
-                arrow.height,
-            ),
+            (rect.x, rect.y, rect.w, rect.h),
             arrow,
             rgba(self.style.color("accent" if arrow_lit else "text")),
         )

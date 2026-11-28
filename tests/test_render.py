@@ -1430,6 +1430,20 @@ def test_chat_in_the_game(app: App) -> None:
     play.leave()
 
 
+def test_crafting_arrow_is_whole_ui_pixels(app: App) -> None:
+    """The arrow is the art scaled by an integer UI pixel, never smoothed."""
+    play = PlayScene.singleplayer(app)
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    arrow = app.assets.arrow
+    rect = play._arrow_rect().inflated(-4)  # ruff: ignore[private-member-access]
+    cell = max(1, round(app.batch.ui_pixel))
+    assert rect.w == arrow.width * cell
+    assert rect.h == arrow.height * cell
+    assert rect.x == round(rect.x)
+    assert rect.y == round(rect.y)
+    play.leave()
+
+
 def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     """Clicking the arrow shows the book, clear of everything else."""
     play = PlayScene.singleplayer(app)

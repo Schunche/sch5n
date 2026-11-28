@@ -420,6 +420,18 @@ class CraftingLayout:
         left = self.slot_rect(self.side - 1).right
         return ((left + self.result_rect.x) / 2, self.result_rect.center[1])
 
+    def arrow_rect(self, art: tuple[int, int], pixel: float) -> Rect:
+        """Place the arrow with each art pixel as one whole UI pixel.
+
+        Returns:
+            Rect: Its box, snapped to the UI pixel grid.
+
+        """
+        cell = max(1, round(pixel))
+        width, height = art[0] * cell, art[1] * cell
+        x, y = self.arrow_center
+        return Rect(round(x - width / 2), round(y - height / 2), width, height)
+
     def slot_at(self, pos: tuple[float, float]) -> int | None:
         """Grid slot whose border box contains `pos`.
 
