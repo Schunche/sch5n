@@ -1455,8 +1455,8 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
+def test_recipe_book_moves_aside_for_a_chest(app: App) -> None:
     """Opening a chest with the book open leaves no panels overlapping."""
-    """
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
