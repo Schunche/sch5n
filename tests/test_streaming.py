@@ -148,3 +148,23 @@ def test_creatures_spawn_in_a_streamed_world(content: Content) -> None:
     for _ in range(NIGHT_TICKS):
         game.tick({})
     assert game.mobs
+
+
+def test_seed_command_tells_the_seed(content: Content) -> None:
+    """`/seed` says the seed of a generated world, and says so for others."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="/seed"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    assert any("Seed: 7" in message.text for message in session.chat)

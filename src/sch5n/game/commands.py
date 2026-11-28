@@ -38,6 +38,7 @@ MAX_TIME_SPEED = 100.0
 COMMANDS = {
     "help": "",
     "players": "",
+    "seed": "",
     "recipes": "<item>",
     "me": "<action>",
     "msg": "<player> <text>",
@@ -57,6 +58,7 @@ MAX_ARGS_SHOWN = 18
 NOTES = {
     "help": "List the commands",
     "players": "Who is online",
+    "seed": "The seed of the generated world",
     "recipes": "How an item is crafted",
     "me": "Do an action in chat",
     "msg": "Whisper to one player",

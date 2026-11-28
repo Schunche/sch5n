@@ -769,3 +769,5 @@ Todo: nothing left from this list.
 - Underground is dark: the client works out sunlight per tile (`lightmap.sky_light`): open air with nothing solid above it is fully lit, the light seeps into caves and shafts and fades by 2 of 16 levels per tile (about 7 tiles), and solid blocks only catch the light of air beside them, so buried blocks, caves and ores stay black day and night (`CAVE_SHADE` 0.97) until a torch lights them. The night overlay is drawn with nearest filtering, one crisp block per tile, no blur. The own player carries a faint 4 tile light (`PLAYER_LIGHT`) so a dark cave still shows where you stand. All client side from the tiles it has, so streamed chunks and multiplayer need nothing extra.
 
 - Torch light no longer shines through walls (`lightmap.light_reach`): it walks from each source through open tiles, lights the solid faces it touches, and stops there, so nothing behind a wall shows.
+
+- `/seed` tells the seed of a generated world (or that the world has none), for everyone.

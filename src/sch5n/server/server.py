@@ -773,6 +773,7 @@ class Server:
             "tp": lambda: self._teleport(client, argument),
             "weather": lambda: self._weather(client, argument),
             "msg": lambda: self._whisper(client, argument),
+            "seed": lambda: self._seed(client),
         }
         handler = handlers.get(command)
         if handler is not None:
@@ -787,6 +788,16 @@ class Server:
             )
         if result.public:
             self.say(result.public)
+
+    def _seed(self, client: _Client) -> None:
+        """Tell the seed a generated world was made from."""
+        terrain = self.game.tilemap.terrain
+        _tell(
+            client,
+            f"Seed: {terrain.seed}"
+            if terrain is not None
+            else "This world was not generated from a seed.",
+        )
 
     def _inventory(self, client: _Client, message: InventoryMessage) -> None:
         if client.player_id is None:
