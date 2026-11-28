@@ -61,7 +61,7 @@
         "glass_block": {"name": "Glass", "description": "Place it to build.", "icon": "tile/glass/0", "max_stack": 64, "places": "glass", "drop_size": 16},
         "sand_block": {"name": "Sand Block", "description": "Place it to build.", "icon": "tile/sand/0", "max_stack": 64, "places": "sand", "drop_size": 16},
         "snow_block": {"name": "Snow Block", "description": "Place it to build.", "icon": "tile/snow/0", "max_stack": 64, "places": "snow", "drop_size": 16},
-        "bed": {"name": "Bed", "description": "Place it, then use it to set where you respawn.", "icon": "tile/bed/0", "max_stack": 16, "places": "bed", "drop_size": 16},
+        "bed": {"name": "Bed", "description": "Two tiles wide. Place it, then use it to set where you respawn and to sleep through the night.", "icon": "item/bed", "max_stack": 16, "places": "bed", "drop_size": 16},
         "tin_ingot": {"name": "Tin Ingot", "description": "Smelted from tin ore.", "icon": "item/tin_ingot", "drop_size": 16},
         "tin_helmet": {"name": "Tin Helmet", "description": "Wear it in an armor slot of the inventory (shift click).", "icon": "item/tin_helmet", "drop_size": 16, "max_stack": 1, "armor": "head", "defense": 1},
         "tin_chestplate": {"name": "Tin Chestplate", "description": "Wear it in an armor slot of the inventory (shift click).", "icon": "item/tin_chestplate", "drop_size": 16, "max_stack": 1, "armor": "chest", "defense": 2},

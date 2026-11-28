@@ -120,6 +120,11 @@ class BlockSpec(_Model):
     """An empty hand picks it up at once."""
     bed: bool = False
     """Using it sets the spawn point of the player."""
+    bed_partner: str | None = None
+    """For a half of a two tile bed: the block of the other half."""
+    bed_side: int = Field(default=0, ge=-1, le=1)
+    """For a half of a two tile bed: which side (-1 left, 1 right) the
+    other half is on."""
     light: int = Field(default=0, ge=0, le=32)
     """How many tiles around it the block lights up at night."""
     smelter: bool = False

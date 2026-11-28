@@ -716,8 +716,11 @@ class Game:
             return
         x, y = target
         size = self.config.tile_size
-        tile = Rect(x * size, y * size, size, size)
         block = self.content.blocks.by_name(item.spec.places)
+        if block.spec.bed_partner is not None:
+            self._place_bed(player, item, target, block)
+            return
+        tile = Rect(x * size, y * size, size, size)
         if any(
             other.body.rect.collides(tile) for other in self.players.values()
         ) or not can_place(self.tilemap, x, y, block):
@@ -726,6 +729,41 @@ class Game:
         variant = int(self.rng.integers(variants)) if variants > 1 else 0
         self.tilemap.set(x, y, block.id, variant)
         self.garden.plant(x, y)
+        player.start_swing(item, (x + 0.5) * size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+
+    def _place_bed(
+        self,
+        player: Player,
+        item: ItemDef,
+        target: tuple[int, int],
+        block: BlockDef,
+    ) -> None:
+        """Lay a two tile bed: the foot at the target, the head beyond it
+        in the direction the player faces. Both tiles need free, solid
+        ground below.
+        """
+        x, y = target
+        size = self.config.tile_size
+        step = -1 if player.facing_left else 1
+        first, second = (x, x + step) if step > 0 else (x + step, x)
+        left = block if block.spec.bed_side > 0 else None
+        left = left or self.content.blocks.by_name(
+            block.spec.bed_partner or ""
+        )
+        right = self.content.blocks.by_name(left.spec.bed_partner or "")
+        tiles = Rect(first * size, y * size, 2 * size, size)
+        if any(
+            other.body.rect.collides(tiles) for other in self.players.values()
+        ) or not all(
+            self.tilemap.get(tx, y) == AIR and self.tilemap.is_solid(tx, y + 1)
+            for tx in (first, second)
+        ):
+            return
+        head_left = step < 0
+        self.tilemap.set(first, y, left.id, 1 if head_left else 0)
+        self.tilemap.set(second, y, right.id, 0 if head_left else 1)
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
@@ -788,6 +826,11 @@ class Game:
                 if stack is not None:
                     self.drop(stack, tile)
         self._drop_extras(block, tile)
+        partner = block.spec.bed_partner
+        if partner is not None:
+            other = (tile[0] + block.spec.bed_side, tile[1])
+            if self.tilemap.get(*other) == self.content.blocks.id_of(partner):
+                self.tilemap.set(*other, AIR)
         if (
             self.tilemap.get(*tile) != AIR
             or block.spec.tree is not TreePart.TRUNK

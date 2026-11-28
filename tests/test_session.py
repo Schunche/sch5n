@@ -627,3 +627,53 @@ def test_a_bed_sets_the_spawn_point(game: Game, content: Content) -> None:
     game.tilemap.set(*spot, AIR)
     game._respawn(player)  # ruff: ignore[private-member-access]
     assert player.inventory.home is None
+
+
+def test_a_bed_is_two_tiles_facing_the_player(
+    game: Game, content: Content
+) -> None:
+    """The foot goes at the target and the head beyond it, ahead."""
+    game.inventory.slots[2] = ItemStack(content.items["bed"], 2)
+    game.inventory.select(2)
+    game.player.facing_left = False
+    run(game, 40, place=True, target=(3, 9))
+    left, right = (
+        content.blocks.id_of("bed"),
+        content.blocks.id_of("bed_right"),
+    )
+    assert game.tilemap.get(3, 9) == left
+    assert game.tilemap.get(4, 9) == right
+    assert game.tilemap.get_variant(3, 9) == 0  # foot
+    assert game.tilemap.get_variant(4, 9) == 1  # head
+    held = game.inventory[2]
+    assert held is not None
+    assert held.amount == 1
+
+
+def test_a_bed_needs_two_supported_tiles(game: Game, content: Content) -> None:
+    """No bed over a gap, or onto something already there."""
+    game.inventory.slots[2] = ItemStack(content.items["bed"], 2)
+    game.inventory.select(2)
+    game.player.facing_left = False
+    game.tilemap.set(4, 10, AIR)  # no ground under the head tile
+    run(game, 40, place=True, target=(3, 9))
+    assert game.tilemap.get(3, 9) == AIR
+    held = game.inventory[2]
+    assert held is not None
+    assert held.amount == 2
+
+
+def test_breaking_one_half_removes_both_and_drops_one_bed(
+    game: Game, content: Content
+) -> None:
+    """Either half takes the whole bed, which drops once."""
+    game.inventory.slots[2] = ItemStack(content.items["bed"], 1)
+    game.inventory.select(2)
+    game.player.facing_left = True
+    run(game, 40, place=True, target=(4, 9))
+    assert game.tilemap.get(3, 9) == content.blocks.id_of("bed")
+    game.inventory.select(1)  # The axe.
+    run(game, 300, use=True, target=(3, 9))
+    assert game.tilemap.get(3, 9) == AIR
+    assert game.tilemap.get(4, 9) == AIR
+    assert [f.stack.item.name for f in game.floating_items] == ["bed"]
