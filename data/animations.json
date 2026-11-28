@@ -14,6 +14,27 @@
             "dig_hold": {"path": "mob/player/dig_hold", "frame_ticks": 10, "loop": false},
             "dig_step": {"path": "mob/player/dig_step", "frame_ticks": 10, "loop": false},
             "dig_press": {"path": "mob/player/dig_press", "frame_ticks": 10, "loop": false}
+        },
+        "zombie": {
+            "idle": {"path": "mob/zombie/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/zombie/walk", "frame_ticks": 8, "loop": true}
+        },
+        "skeleton": {
+            "idle": {"path": "mob/skeleton/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true}
+        },
+        "slime": {
+            "idle": {"path": "mob/slime/idle", "frame_ticks": 24, "loop": true},
+            "jump": {"path": "mob/slime/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/slime/fall", "frame_ticks": 8, "loop": true}
+        },
+        "king_slime": {
+            "idle": {"path": "mob/king_slime/idle", "frame_ticks": 30, "loop": true},
+            "jump": {"path": "mob/king_slime/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/king_slime/fall", "frame_ticks": 8, "loop": true}
+        },
+        "bat": {
+            "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true}
         }
     },
     "tool_use": {

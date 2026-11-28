@@ -8,7 +8,12 @@ import random
 from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
-from sch5n.game.daylight import daylight, sun_height, sun_position
+from sch5n.game.daylight import (
+    DAY_SECONDS,
+    daylight,
+    sun_height,
+    sun_position,
+)
 
 if TYPE_CHECKING:
     from sch5n.client.render.batch import SpriteBatch
@@ -67,7 +72,19 @@ def darkness(day_phase: float) -> float:
 
 STAR_COUNT = 90
 STAR_SIZE = 2
-MOON_RADIUS = 22
+MOON_SIZE = 11
+"""Width of the moon, in blocks."""
+MOON_CELL = 4
+"""Size of one block of the moon, in pixels."""
+MOON_COLORS: dict[str, Color] = {
+    "#": (226, 232, 246),
+    "o": (176, 186, 214),
+    ".": (52, 60, 100),
+}
+"""Lit moon, its craters, and the dark side."""
+MOON_PHASES = 8
+FULL_MOON = 0.5
+CRATERS = ((3, 3), (6, 5), (4, 7), (7, 3), (5, 8))
 MOON_HIDDEN_BELOW = -0.1
 MOON_COLOR: Color = (226, 232, 246)
 SKY_SHARE = 0.75
@@ -92,13 +109,59 @@ def _stars() -> list[tuple[float, float, float]]:
 STARS = _stars()
 
 
+def moon_phase_of(clock: int, tick_rate: int) -> float:
+    """Tell the moon's phase on the day of a clock reading.
+
+    Returns:
+        float: 0 for a new moon, 0.5 for a full one, in eighths.
+
+    """
+    day = clock // (DAY_SECONDS * tick_rate)
+    return (day % MOON_PHASES) / MOON_PHASES
+
+
+def moon_bitmap(moon_phase: float) -> list[str]:
+    """Draw the moon as blocks, lit and shadowed for its phase.
+
+    Returns:
+        list[str]: Rows of `MOON_SIZE` characters: `#` lit, `o` a crater,
+        `.` the dark side and a space outside the moon.
+
+    """
+    radius = MOON_SIZE / 2
+    angle = math.cos(2 * math.pi * moon_phase)
+    rows: list[str] = []
+    for row in range(MOON_SIZE):
+        dy = row + 0.5 - radius
+        reach = math.sqrt(max(0.0, radius * radius - dy * dy))
+        line = ""
+        for column in range(MOON_SIZE):
+            dx = column + 0.5 - radius
+            if dx * dx + dy * dy > (radius - 0.2) ** 2:
+                line += " "
+                continue
+            edge = reach * angle
+            lit = dx >= edge if moon_phase < FULL_MOON else dx <= -edge
+            if not lit:
+                line += "."
+            elif (column, row) in CRATERS:
+                line += "o"
+            else:
+                line += "#"
+        rows.append(line)
+    return rows
+
+
 def draw_stars_and_moon(
     batch: SpriteBatch,
     screen: tuple[int, int],
     horizon_y: float,
     day_phase: float,
+    moon_phase: float = 0.5,
 ) -> None:
     """Draw stars and the moon over the sky, fading in with the night.
+
+    `moon_phase` runs from 0 (new) through 0.5 (full) back to 1.
 
     Draws in screen space. `horizon_y` is the screen y of the horizon.
     """
@@ -120,14 +183,20 @@ def draw_stars_and_moon(
     moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
     if moon_up > MOON_HIDDEN_BELOW:
         y = horizon_y - moon_up * span
-        batch.shape(
-            (
-                moon_across * width - MOON_RADIUS,
-                y - MOON_RADIUS,
-                2 * MOON_RADIUS,
-                2 * MOON_RADIUS,
-            ),
-            rgba(MOON_COLOR, night),
-            radius=MOON_RADIUS,
-            pixel=0,
-        )
+        size = MOON_SIZE * MOON_CELL
+        left, top = round(moon_across * width - size / 2), round(y - size / 2)
+        for row, line in enumerate(moon_bitmap(moon_phase)):
+            for column, cell in enumerate(line):
+                if cell == " ":
+                    continue
+                color = MOON_COLORS[cell]
+                batch.shape(
+                    (
+                        left + column * MOON_CELL,
+                        top + row * MOON_CELL,
+                        MOON_CELL,
+                        MOON_CELL,
+                    ),
+                    rgba(color, night),
+                    pixel=0,
+                )

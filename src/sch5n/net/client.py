@@ -120,6 +120,10 @@ def parse_address(
     return host, int(port_text)
 
 
+MOB_MATCH_DISTANCE = 64.0
+"""Pixels a creature may move in a tick and still be the same one."""
+
+
 class Dialer:
     """Connects to a server in the background, so the screen stays live."""
 
@@ -303,7 +307,7 @@ class ClientWorld:
             self.tilemap.set(x, y, block, variant)
         try:
             mobs = {
-                index: self._mob(state)
+                index: self._mob(state, self.mobs.get(index))
                 for index, state in enumerate(snapshot.mobs)
             }
         except KeyError as error:
@@ -331,8 +335,23 @@ class ClientWorld:
         self._reconcile(snapshot.ack, predicted)
 
     @staticmethod
-    def _mob(state: MobState) -> Mob:
+    def _mob(state: MobState, before: Mob | None = None) -> Mob:
+        """Build a creature, with its speed and age if it was seen before.
+
+        Returns:
+            Mob: The creature.
+
+        """
         mob = Mob(KINDS[state.kind], (state.x, state.y))
+        if (
+            before is not None
+            and before.kind is mob.kind
+            and abs(before.body.x - state.x) < MOB_MATCH_DISTANCE
+            and abs(before.body.y - state.y) < MOB_MATCH_DISTANCE
+        ):
+            mob.body.vx = state.x - before.body.x
+            mob.body.vy = state.y - before.body.y
+            mob.age = before.age + 1
         mob.facing_left = state.facing_left
         mob.hurt = 1 if state.hurt else 0
         if state.health > 0:

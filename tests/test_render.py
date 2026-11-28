@@ -1777,3 +1777,46 @@ def test_item_icons_are_centred_on_their_artwork(app: App) -> None:
     for item in app.content.items:
         icon = app.assets.slot_icon(item, SLOT)
         assert 0 < max(icon.size) <= SLOT
+
+
+def test_the_moon_is_blocky_and_has_phases() -> None:
+    """The moon is a bitmap: full, half, crescent and new differ."""
+    from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
+        MOON_SIZE,
+        moon_bitmap,
+    )
+
+    full = moon_bitmap(0.5)
+    assert len(full) == MOON_SIZE
+    assert all(len(row) == MOON_SIZE for row in full)
+    assert sum(row.count(".") for row in full) == 0
+    new = moon_bitmap(0.0)
+    assert sum(row.count("#") for row in new) == 0
+    half = "".join(moon_bitmap(0.25))
+    assert 0 < half.count("#") < "".join(full).count("#")
+    assert moon_bitmap(0.25) != moon_bitmap(0.75)
+
+
+def test_creatures_animate_from_how_they_move(app: App) -> None:
+    """Walkers walk, slimes hop and bats flap; each clip has frames."""
+    from sch5n.client.world_view import mob_action, mob_frame  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
+
+    zombie = Mob(KINDS["zombie"], (0, 0))
+    assert mob_action(zombie) == "idle"
+    zombie.body.vx = 1.0
+    assert mob_action(zombie) == "walk"
+    slime = Mob(KINDS["slime"], (0, 0))
+    slime.body.vy = -3.0
+    assert mob_action(slime) == "jump"
+    slime.body.vy = 3.0
+    assert mob_action(slime) == "fall"
+    assert mob_action(Mob(KINDS["bat"], (0, 0))) == "fly"
+    walk = [mob_frame(app.assets, zombie) for _ in range(1)]
+    assert walk[0].size == app.assets.mob_sprites["zombie"].size
+    bat = Mob(KINDS["bat"], (0, 0))
+    frames = set()
+    for age in range(0, 40, 4):
+        bat.age = age
+        frames.add(mob_frame(app.assets, bat).uv)
+    assert len(frames) > 1

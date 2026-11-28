@@ -19,6 +19,7 @@ from sch5n.client.render.batch import (
 from sch5n.client.render.daynight import (
     darkness,
     draw_stars_and_moon,
+    moon_phase_of,
     sky_at,
 )
 from sch5n.client.render.lightmap import (
@@ -679,13 +680,51 @@ HURT_TINT = (1.0, 0.45, 0.45, 1.0)
 """Color multiplied onto a creature that was just hit."""
 
 
+WALK_SPEED = 0.1
+"""Pixels per tick above which a creature is walking."""
+AIR_SPEED = 0.5
+"""Vertical pixels per tick above which a creature is jumping or falling."""
+
+
+def mob_action(mob: Mob) -> str:
+    """Choose the animation a creature plays from how it moves.
+
+    Returns:
+        str: `fly`, `jump`, `fall`, `walk` or `idle`.
+
+    """
+    vx, vy = mob.body.vx, mob.body.vy
+    match mob.kind.name:
+        case "bat":
+            return "fly"
+        case "slime" | "king_slime":
+            if vy < -AIR_SPEED:
+                return "jump"
+            return "fall" if vy > AIR_SPEED else "idle"
+        case _:
+            return "walk" if abs(vx) > WALK_SPEED else "idle"
+
+
+def mob_frame(assets: ClientAssets, mob: Mob) -> Region:
+    """Pick the picture of a creature: its animation frame, else its image.
+
+    Returns:
+        Region: What to draw.
+
+    """
+    clip = assets.mobs.get((mob.kind.name, mob_action(mob)))
+    if clip is None:
+        return assets.mob_sprites[mob.kind.name]
+    return clip.frame(mob.age)
+
+
 def draw_mobs(
     batch: SpriteBatch, assets: ClientAssets, mobs: Mapping[int, Mob]
 ) -> None:
     """Queue hostile creatures, red while hurt."""
     for mob in mobs.values():
         body = mob.body
-        region = assets.mob_sprites[mob.kind.name]
+        region = mob_frame(assets, mob)
         batch.sprite(
             assets.atlas,
             (body.x, body.y, body.w, body.h),
@@ -1006,6 +1045,7 @@ class WorldRenderer:
                 camera, world.horizon, app.screen[1], sky.parallax
             ),
             day_phase,
+            moon_phase_of(world.clock, game.tick_rate),
         )
         view = camera.view(app.screen)
         draw_clouds(batch, app.assets, world, view.center, app.screen)
