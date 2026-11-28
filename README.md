@@ -114,8 +114,9 @@ slots next to the crafting grid. A bed (right click it) sets where you respawn, 
 Worlds made by `python -m sch5n.world` have plains, desert and snow biomes,
 trees, and one ore of every pair; use one with `--map <name>`, or pick
 "Terrain: Generated" on the Worlds screen to start a fresh one. Falls of more
-than 7 tiles hurt (one health per extra tile; admins are immune). Rain falls
-on about a third of the days and stops under a roof. Short tips appear for
+than 7 tiles hurt (one health per extra tile; admins are immune). Weather
+changes by itself (showers, thunderstorms with lightning, fog, cloud, snow in
+cold places; rain stops under a roof) and a day lasts 24 minutes. Short tips appear for
 new players (turn them off in Settings, Interface). Sound
 effects are generated placeholders that follow the master and effects
 volume; music is not implemented.
@@ -300,4 +301,6 @@ lists them); Tab completes commands, players and items and a hint line shows
 the options. The host has `/time set <day|night|ticks>`, `/time add <ticks>`,
 `/time speed <n>` and `/time query`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
 Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
-and Ctrl+A/C/X/V; chat history is on Up/Down.
+and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
+an item to put a link to it in the chat (a plain click does it once the chat
+is open); everyone sees it as `[Item Name]` with a tooltip on hover.
