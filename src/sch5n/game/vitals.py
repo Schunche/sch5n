@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 MAX_HEALTH = 20
 MAX_HUNGER = 20
-HUNGER_SECONDS = 24
+HUNGER_SECONDS = 72
 """Seconds until a well fed player loses one point of hunger."""
 REGEN_SECONDS = 4
 """Seconds between points of health regained while well fed."""

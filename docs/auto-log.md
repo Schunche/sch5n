@@ -617,3 +617,4 @@ Todo: nothing left from this list.
 ## Recipe book on the arrow, no overlaps
 - The recipe book opens and closes by clicking the crafting arrow (lit while open or hovered); the "Recipes" corner button is gone. It is placed in free space (right of the inventory, chest and armor, else below), clear of the settings button; `PlayScene._place_book`/`_occupied`.
 - Double-click gather also pulls matching items from the crafting grid (not the result).
+- Hunger drains 3x slower (`vitals.HUNGER_SECONDS` 24 -> 72).
