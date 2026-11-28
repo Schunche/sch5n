@@ -699,3 +699,6 @@ Todo: nothing left from this list.
 
 ## Recipe book and chests
 - The recipe book was only placed around the panels that existed when it was last laid out, so opening a chest (or a bench) afterwards left it underneath. It is now re-placed whenever the set of open panels changes (`PlayScene._keep_book_clear`); a test opens a chest with the book open and checks that no panels overlap.
+
+## Recipe clicks add sets
+- Clicking the same recipe in the recipe book again adds one more set to the crafting grid each time (as far as the inventory has the items and the stacks fit); a different recipe starts over with one set; Shift still fills the most.

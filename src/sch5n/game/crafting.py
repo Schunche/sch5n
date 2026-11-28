@@ -256,12 +256,38 @@ def fill_recipe(
             sets, *(content.items[name].spec.max_stack for name in need)
         )
     else:
-        sets = 1
+        # Clicking the same recipe again adds one more set, as far as the
+        # inventory has the items and the stacks fit.
+        sets = min(
+            sets,
+            _grid_sets(before, chosen) + 1,
+            *(content.items[name].spec.max_stack for name in need),
+        )
     for name, count in need.items():
         _take(inventory, name, count * sets)
     for slot, name in chosen:
         inventory.crafting[slot] = ItemStack(content.items[name], sets)
     return True
+
+
+def _grid_sets(inventory: Inventory, chosen: list[tuple[int, str]]) -> int:
+    """Count the sets of a layout the crafting grid already holds.
+
+    Returns:
+        int: The sets, 0 if the grid holds something else.
+
+    """
+    slots = inventory.crafting
+    filled = {i for i, stack in enumerate(slots) if stack is not None}
+    if filled != {slot for slot, _ in chosen}:
+        return 0
+    amounts = set()
+    for slot, name in chosen:
+        stack = slots[slot]
+        if stack is None or stack.item.name != name:
+            return 0
+        amounts.add(stack.amount)
+    return amounts.pop() if len(amounts) == 1 else 0
 
 
 def _restore(inventory: Inventory, before: Inventory) -> None:
