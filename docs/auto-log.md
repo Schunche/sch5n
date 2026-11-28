@@ -693,3 +693,6 @@ Todo: nothing left from this list.
 
 ## Birch log texture
 - Redrawn placeholder `tile/birchLog/0.png` (made by `dev/make_birch_log.py`): cream bark with streaks, shaded edges and dark horizontal lenticel marks, 32x32 like the other logs. Replace freely.
+
+## Birch shape
+- Birch trees are taller and narrower: a 3 tile wide crown on a long trunk (13 tiles tall, was 10 tiles, 5 wide). The trunk stays unbroken.

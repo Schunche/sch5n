@@ -29,18 +29,22 @@ OAK = (
 """A grown oak, top row first. The sapling's tile is the bottom of the
 trunk, in the middle column."""
 BIRCH = (
-    "  o  ",
-    " ooo ",
-    " oBo ",
-    " oBo ",
-    "  L  ",
-    "  L  ",
-    "  L  ",
-    "  L  ",
-    "  L  ",
-    "  L  ",
+    " o ",
+    "oBo",
+    "oBo",
+    " B ",
+    "oBo",
+    " B ",
+    " L ",
+    " L ",
+    " L ",
+    " L ",
+    " L ",
+    " L ",
+    " L ",
 )
-"""A tall, slim birch."""
+"""A tall, very slim birch: a long bare trunk with a narrow crown, three
+tiles wide."""
 PINE = (
     "  o  ",
     "  B  ",
