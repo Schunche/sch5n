@@ -1798,9 +1798,7 @@ def test_stripping_leaves_sounds_like_breaking_them(app: App) -> None:
 
 
 def test_slots_have_no_see_through_rows(app: App) -> None:
-    """The fill of a slot, including the crafting result, is solid: no
-    pixel inside its outline shows the world behind it.
-    """
+    """Slot fills, the crafting result included, are solid, with no gaps."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
