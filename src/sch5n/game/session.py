@@ -683,6 +683,8 @@ class Game:
         player.use_cooldown = 0
         if hit.result is HitResult.BROKEN:
             self._broken(hit.block, (x, y))
+        elif hit.result is HitResult.TRIMMED:
+            self._drop_extras(hit.block, (x, y))
 
     def _pick_by_hand(self, player: Player, inp: TickInput) -> None:
         """Take a block that an empty hand picks up whole, like a sapling."""

@@ -61,3 +61,20 @@ def test_hands_break_leaves_and_the_sticks_make_planks(
     result = crafted(crafting, content)
     assert result is not None
     assert result.item.name == "oak_planks"
+
+
+def test_hands_strip_the_leaves_off_a_leafy_log(content: Content) -> None:
+    """A merged log and leaf block loses its leaves to bare hands."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.tick(TickInput())
+    for index in range(len(game.player.inventory)):
+        game.player.inventory.slots[index] = None
+    x = int(game.player.body.center[0] // 32)
+    y = int(game.player.body.y // 32)
+    both = content.blocks.id_of("oak_log_leaf")
+    game.tilemap.set(x + 1, y, both)
+    for _ in range(600):
+        game.tick(TickInput(use=True, target=(x + 1, y)))
+        if game.tilemap.get(x + 1, y) != both:
+            break
+    assert game.tilemap.get(x + 1, y) == content.blocks.id_of("oak_log")

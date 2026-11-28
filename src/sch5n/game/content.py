@@ -53,6 +53,8 @@ class Trim(_Model):
     into: str
     """Block left after trimming."""
     durability: int = Field(default=50, gt=0)
+    hand_power: int = Field(default=0, ge=0)
+    """Durability an empty hand removes per hit; zero: hands cannot trim."""
 
 
 class ChanceDrop(_Model):

@@ -92,13 +92,7 @@ def hit_tile(tilemap: TileMap, x: int, y: int, tool: ItemDef | None) -> Hit:
 
     trim = block.spec.trim
     if trim is not None and (power := tool.spec.tool_power.get(trim.tool, 0)):
-        remaining = tilemap.damage.get((x, y), trim.durability) - power
-        if remaining > 0:
-            tilemap.damage[x, y] = remaining
-            return Hit(HitResult.DAMAGED, block)
-        variant = tilemap.get_variant(x, y)
-        tilemap.set(x, y, tilemap.blocks.id_of(trim.into), variant)
-        return Hit(HitResult.TRIMMED, block)
+        return _trim(tilemap, x, y, block, power)
 
     power = tool_power(tool, block)
     if power <= 0:
@@ -115,9 +109,28 @@ def hand_hit(tilemap: TileMap, x: int, y: int) -> Hit:
 
     """
     block = tilemap.blocks.get(tilemap.get(x, y))
-    if block is None or block.spec.hand_power <= 0:
+    if block is None:
+        return Hit(HitResult.WRONG_TOOL, block)
+    trim = block.spec.trim
+    if trim is not None and trim.hand_power > 0:
+        return _trim(tilemap, x, y, block, trim.hand_power)
+    if block.spec.hand_power <= 0:
         return Hit(HitResult.WRONG_TOOL, block)
     return _wear(tilemap, x, y, block, block.spec.hand_power)
+
+
+def _trim(
+    tilemap: TileMap, x: int, y: int, block: BlockDef, power: int
+) -> Hit:
+    trim = block.spec.trim
+    assert trim is not None  # ruff: ignore[assert]
+    remaining = tilemap.damage.get((x, y), trim.durability) - power
+    if remaining > 0:
+        tilemap.damage[x, y] = remaining
+        return Hit(HitResult.DAMAGED, block)
+    variant = tilemap.get_variant(x, y)
+    tilemap.set(x, y, tilemap.blocks.id_of(trim.into), variant)
+    return Hit(HitResult.TRIMMED, block)
 
 
 def _wear(
