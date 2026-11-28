@@ -93,3 +93,18 @@ def test_dark_ground_is_black_by_day() -> None:
     assert pixels[0, 1, 3] > NEARLY_OPAQUE
     lit = night_pixels(np.ones((1, 2), dtype=np.float32), 0.0, sky)
     assert lit[0, 1, 3] < pixels[0, 1, 3]  # a torch still shows it
+
+
+def test_torch_light_stops_at_walls() -> None:
+    """A light fills its room and touches the wall, not what is behind it."""
+    from sch5n.client.render.lightmap import light_reach  # ruff: ignore[import-outside-top-level]
+
+    solid = np.zeros((7, 13), dtype=bool)
+    solid[:, 6] = True  # a wall down the middle
+    radii = np.zeros(solid.shape, dtype=np.uint8)
+    radii[3, 3] = 8
+    reach = light_reach(radii, solid)
+    assert reach[3, 5]  # open air in the room
+    assert reach[3, 6]  # the wall's face
+    assert not reach[3, 7]  # behind the wall
+    assert not reach[3, 10]

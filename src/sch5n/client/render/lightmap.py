@@ -88,6 +88,49 @@ def light_field(radii: np.ndarray) -> np.ndarray:
     return field
 
 
+def _spread(level: np.ndarray) -> np.ndarray:
+    """Find the highest value among the eight neighbours of every tile.
+
+    Returns:
+        np.ndarray: An array like `level`.
+
+    """
+    padded = np.pad(level, 1)
+    rows, columns = level.shape
+    near = np.zeros_like(level)
+    for dy in range(3):
+        for dx in range(3):
+            if (dy, dx) != (1, 1):
+                near = np.maximum(
+                    near, padded[dy : dy + rows, dx : dx + columns]
+                )
+    return near
+
+
+def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
+    """Find the tiles a light can see: it does not pass through solid blocks.
+
+    Light walks from every source through open tiles, a radius step per
+    tile; solid blocks that touch it are lit too but stop it.
+
+    Args:
+        radii: Light radius of every tile, 0 for tiles that give none.
+        solid: Whether each tile blocks light.
+
+    Returns:
+        np.ndarray: Boolean array, True where a light may shine.
+
+    """
+    level = radii.astype(np.int16)
+    for _ in range(int(radii.max(initial=0))):
+        new = np.where(solid, 0, np.maximum(level, _spread(level) - 1))
+        if np.array_equal(new, level):
+            break
+        level = new
+    open_lit = level > 0
+    return open_lit | (solid & (_spread(open_lit.astype(np.int16)) > 0))
+
+
 def sky_light(solid: np.ndarray) -> np.ndarray:
     """Spread the sun's light down from the sky into open space.
 

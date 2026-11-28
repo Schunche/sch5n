@@ -26,6 +26,7 @@ from sch5n.client.render.lightmap import (
     MAX_LIGHT,
     LightMap,
     light_field,
+    light_reach,
     night_pixels,
     sky_light,
 )
@@ -1138,11 +1139,10 @@ class WorldRenderer:
         """
         x0, y0, x1, y1 = bounds
         tilemap = world.tilemap
-        radii = tilemap.blocks.light[
-            tilemap.region(
-                x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
-            )
-        ]
+        region = tilemap.region(
+            x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
+        )
+        radii = tilemap.blocks.light[region]
         player = world.players.get(local_id) if local_id is not None else None
         if player is not None:
             size = self.app.content.game.tile_size
@@ -1150,7 +1150,9 @@ class WorldRenderer:
             row = math.floor(player.body.center[1] / size) - y0 + MAX_LIGHT
             if 0 <= row < radii.shape[0] and 0 <= col < radii.shape[1]:
                 radii[row, col] = max(radii[row, col], PLAYER_LIGHT)
-        field = light_field(radii)
+        field = light_field(radii) * light_reach(
+            radii, tilemap.blocks.solid[region]
+        )
         return field[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
 
     def _animator(self, player_id: int, player: Player) -> Animator:
