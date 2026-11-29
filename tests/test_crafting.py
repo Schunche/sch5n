@@ -546,3 +546,15 @@ def test_stone_blocks_make_bricks_and_cobblestone_smelts_to_stone(
     assert content.items["stone_bricks"].spec.places == "stone_bricks"
     assert content.blocks.by_name("stone_bricks").spec.drop == "stone_bricks"
     assert content.smelting["cobblestone"].result.item == "stone_block"
+
+
+def test_sand_blocks_press_into_sandstone_that_stays_put(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four sand blocks make four sandstone, which does not fall."""
+    for slot in range(CRAFTING_SIZE):
+        inventory.crafting[slot] = ItemStack(content.items["sand_block"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("sandstone", PLANKS)
+    assert not content.blocks.by_name("sandstone").spec.falls

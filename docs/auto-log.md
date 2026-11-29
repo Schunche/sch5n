@@ -1060,3 +1060,7 @@ Todo: nothing left from this list.
 
 - New `stone_bricks` block and item: four stone blocks in a 2x2 square make four. Cobblestone now smelts into a stone block in a furnace. Art: `assets/textures/tile/stone_bricks/0.png`, a placeholder drawn over the stone texture.
 - Vault walls are now built of stone bricks instead of cobblestone (`world/terrain.py`).
+
+## Sandstone
+
+- New `sandstone` block and item: four sand blocks in a 2x2 square make four, and it does not fall like sand. Art: `assets/textures/tile/sandstone/0.png`, a placeholder drawn over the sand texture.
