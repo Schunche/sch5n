@@ -9,6 +9,7 @@ import numpy as np
 
 from sch5n.game.mining import can_place
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.vitals import MAX_HEALTH
 from sch5n.world.terrain import WATER_LEVEL, Terrain
 from sch5n.world.tilemap import TileMap
 
@@ -351,3 +352,30 @@ def test_a_fishing_rod_catches_fish_from_water(content: Content) -> None:
     for _ in range(FISH_WAIT[1] * content.game.tick_rate * 2):
         game.tick(TickInput(place=True, target=sky))
     assert fish() == 1
+
+
+def test_fish_live_in_lakes_and_stay_wet(content: Content) -> None:
+    """Fish spawn in water near players, never leave it, and hurt nobody."""
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    for _ in range(900):
+        body.x, body.y = column * size, (WATER_LEVEL - 6) * size
+        body.vy = 0.0
+        game.player.vitals.health = MAX_HEALTH
+        game.tick(TickInput())
+    fish = [m for m in game.mobs.values() if m.kind.name == "fish"]
+    assert fish
+    for mob in fish:
+        cx, cy = mob.body.center
+        assert tiles.any_liquid(
+            int(cx // size),
+            int(cy // size),
+            int(cx // size) + 1,
+            int(cy // size) + 1,
+        )
+    assert game.player.vitals.health == MAX_HEALTH

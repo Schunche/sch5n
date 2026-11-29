@@ -49,6 +49,8 @@ class MobKind:
     """It hangs from the underside of a block when nothing is near."""
     art_scale: int = 1
     """Whole-number factor between the drawn pixels and world pixels."""
+    swims: bool = False
+    """It lives in water: it drifts about there and is harmless."""
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
@@ -114,6 +116,19 @@ KINDS = {
         ranged=True,
         keep=9.0,
     ),
+    "fish": MobKind(
+        name="fish",
+        size=(20, 12),
+        health=2,
+        speed=0.35,
+        jump=0.0,
+        damage=0,
+        sight=0.0,
+        drop="raw_fish",
+        drop_chance=1.0,
+        weight=0,
+        swims=True,
+    ),
     "king_slime": MobKind(
         name="king_slime",
         hops=True,
@@ -131,6 +146,10 @@ KINDS = {
     ),
 }
 """Every kind by name; each has a texture `mob/<name>.png`."""
+FISH_BOB = 0.15
+"""How far, in pixels a tick, a fish bobs up and down."""
+FISH_TURN = 240
+"""Ticks after which a fish may turn round for no reason."""
 FLUTTER_RATE = 0.25
 FLUTTER_SIZE = 0.6
 """How fast and how far a flying creature bobs."""
@@ -336,12 +355,50 @@ class Mob:
         if self.hurt:
             self.hurt -= 1
 
+    def _swim(
+        self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
+    ) -> None:
+        """Drift along in water, turning at the edge; fall when stranded."""
+        body = self.body
+        self.age += 1
+        if not self._in_water(tilemap, tile_size):
+            body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+            hits = move_and_collide(body, 0.0, body.vy, tilemap, tile_size)
+            if hits.down or hits.up:
+                body.vy = 0.0
+            return
+        if self.age % FISH_TURN == 0 and (self.age // FISH_TURN) % 3 == 0:
+            self.facing_left = not self.facing_left
+        direction = -1.0 if self.facing_left else 1.0
+        ahead = (body.center[0] + direction * (body.w / 2 + 2)) / tile_size
+        row = body.center[1] / tile_size
+        if not tilemap.any_liquid(
+            math.floor(ahead),
+            math.floor(row),
+            math.floor(ahead) + 1,
+            math.floor(row) + 1,
+        ):
+            self.facing_left = not self.facing_left
+            direction = -direction
+        bob = FISH_BOB * math.sin(self.age / 20.0)
+        hits = move_and_collide(
+            body,
+            direction * self.kind.speed + self.knock,
+            bob,
+            tilemap,
+            tile_size,
+        )
+        body.vy = 0.0
+        if hits.horizontal:
+            self.facing_left = not self.facing_left
+        self.knock *= KNOCK_DECAY
+
     def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
         cx, cy = self.body.center
         x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
         return tilemap.any_liquid(x, y, x + 1, y + 1)
 
-    def tick(
+    def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
         physics: PhysicsConfig,
@@ -350,6 +407,9 @@ class Mob:
     ) -> None:
         """Advance one tick, walking towards `target` if there is one."""
         body = self.body
+        if self.kind.swims:
+            self._swim(tilemap, physics, tile_size)
+            return
         if self.kind.flying:
             self._flutter(tilemap, tile_size, target)
             return

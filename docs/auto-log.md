@@ -819,3 +819,4 @@ Todo: nothing left from this list.
 
 - `fishing_rod` (`fishes: true`; recipe: 3 sticks and 2 cloth on a diagonal). Hold right click with it on a water tile in reach and in sight; after 3 to 9 seconds (`session.FISH_WAIT`) a `raw_fish` lands in the inventory. Aiming away resets the wait (`Game._fish`, `Player.fishing`/`bite`). Raw fish feed 3 hunger; the furnace makes `cooked_fish` (8).
 - Placeholder art: `assets/textures/item/{fishing_rod,raw_fish,cooked_fish}.png`, drawn by `dev/make_fishing.py` (replace freely).
+- Fish: harmless creatures (`fish`, `swims: true` in `MobKind`) drift about in lakes near players (`Game._spawn_fish`, up to 4 per player, own random stream so other spawns are unchanged), turn at the water's edge, never fade by day, and drop a `raw_fish` when hit. Placeholder art: `assets/textures/mob/fish.png`, drawn by `dev/make_fish_mob.py`.

@@ -219,6 +219,11 @@ DROWN_DAMAGE = 2
 """Health lost each second a player has no air left."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
+FISH_EVERY = 90
+"""Ticks between tries to add a fish to a lake."""
+FISH_RANGE = 24
+"""Tiles either side of a player in which fish live."""
+FISH_PER_PLAYER = 4
 FISH_WAIT = (3, 9)
 """Fewest and most seconds a line hangs before a fish bites."""
 LOOSE_EVERY = 4
@@ -259,6 +264,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.tilemap = tilemap
         self.setup = setup
         self.rng = np.random.default_rng(setup.seed)
+        self._fish_rng = np.random.default_rng(
+            None if setup.seed is None else setup.seed + 1
+        )
         self.ticks = 0
         self.time_offset = 0
         self.time_scale = 1.0
@@ -1358,10 +1366,46 @@ class Game:  # ruff: ignore[too-many-public-methods]
             Projectile("arrow", *start, vx, vy, mob.kind.damage, hostile=True)
         )
 
+    def _spawn_fish(self) -> None:
+        """Let a fish appear in a lake near a player, a few at most."""
+        rng = self._fish_rng
+        size = self.config.tile_size
+        for player in self.players.values():
+            near = sum(
+                mob.kind.swims
+                and abs(mob.body.center[0] - player.body.center[0])
+                < FISH_RANGE * size
+                for mob in self.mobs.values()
+            )
+            if near >= FISH_PER_PLAYER:
+                continue
+            column = int(player.body.center[0] // size) + int(
+                rng.integers(-FISH_RANGE, FISH_RANGE + 1)
+            )
+            row = int(player.body.center[1] // size)
+            bed = self.tilemap.surface_y(
+                column, row - SPAWN_SPAN, row + SPAWN_SPAN
+            )
+            if bed is None:
+                continue
+            spot = bed - int(rng.integers(1, 4))
+            if not self.tilemap.blocks.liquid[self.tilemap.get(column, spot)]:
+                continue
+            kind = KINDS["fish"]
+            pos = (
+                column * size + (size - kind.size[0]) / 2,
+                spot * size + (size - kind.size[1]) / 2,
+            )
+            self.mobs[self._next_mob] = Mob(kind, pos)
+            self._next_mob += 1
+
     def _spawn_wave(self, light: float) -> None:
         """Bring creatures out now and then, in the caves by day."""
+        if not self.ticks % FISH_EVERY:
+            self._spawn_fish()
         wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
-        if len(self.mobs) >= wanted or self.ticks % SPAWN_EVERY:
+        crowd = sum(not mob.kind.swims for mob in self.mobs.values())
+        if crowd >= wanted or self.ticks % SPAWN_EVERY:
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
 
@@ -1392,12 +1436,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 > DESPAWN_TILES * size
                 or (
                     light > DAY_LIGHT
+                    and not mob.kind.swims
                     and not self._in_caves(mob.body.y)
                     and self.rng.random() < FADE_CHANCE
                 )
             )
             if gone:
                 del self.mobs[mob_id]
+                continue
+            if mob.kind.damage <= 0:
                 continue
             for player in self.players.values():
                 if player.hurt_cooldown <= 0 and mob.body.rect.collides(
