@@ -888,3 +888,4 @@ Todo: nothing left from this list.
 ## Huts
 
 - Ruined wooden huts stand on flat, dry, tree-free plains (about one per 240 columns, `Terrain._hut_at`, `_huts`, new `hut` salt): oak planks, a doorway on the left, a torch and a treasure chest. Only made when the world is decorated, like trees.
+- Birds: harmless flyers (`bird`, `flying` + `timid` in `MobKind`) that drift about 3 to 8 tiles above plains grass by day, turn now and then and fly away from players who come close; two in five of the animals `Game._spawn_animal` brings out. They drop a stick sometimes. Pictures are a blue recolor of the bat's, made by `dev/make_bird.py` (`mob/bird.png`, `mob/bird/fly/*.png`; replace freely).

@@ -609,3 +609,20 @@ def test_rabbits_flee_from_the_player(content: Content) -> None:
         game.tick(TickInput())
     assert 1 in game.mobs
     assert mob.body.center[0] - game.player.body.center[0] > start
+
+
+def test_birds_fly_about_and_keep_away_from_players(content: Content) -> None:
+    """A bird stays in the air, drifts about, and flies from a close player."""
+    game = make_game(content)
+    kind = KINDS["bird"]
+    bird = Mob(kind, (game.player.body.x + 4 * TILE, GROUND - 6 * TILE))
+    game.mobs[1] = bird
+    height = bird.body.y
+    start = bird.body.center[0] - game.player.body.center[0]
+    for _ in range(200):
+        game.player.vitals.health = MAX_HEALTH
+        game.tick(TickInput())
+    assert 1 in game.mobs
+    assert abs(bird.body.y - height) < 3 * TILE
+    assert bird.body.center[0] - game.player.body.center[0] > start
+    assert game.player.vitals.health == MAX_HEALTH

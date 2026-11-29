@@ -145,6 +145,21 @@ KINDS = {
         keep=9.0,
         weight=3,
     ),
+    "bird": MobKind(
+        name="bird",
+        size=(32, 24),
+        art_scale=2,
+        health=2,
+        speed=0.8,
+        jump=0.0,
+        damage=0,
+        sight=8.0,
+        drop="stick",
+        drop_chance=0.5,
+        weight=0,
+        flying=True,
+        timid=True,
+    ),
     "zombie": MobKind(
         name="zombie",
         size=(20, 46),
@@ -219,6 +234,8 @@ FISH_BOB = 0.15
 """How far, in pixels a tick, a fish bobs up and down."""
 FISH_TURN = 240
 """Ticks after which a fish may turn round for no reason."""
+BIRD_TURN = 300
+"""Ticks after which a wandering bird turns round."""
 FLUTTER_RATE = 0.25
 FLUTTER_SIZE = 0.6
 """How fast and how far a flying creature bobs."""
@@ -387,7 +404,7 @@ class Mob:
                 return -self.kind.speed * ROOST_CLIMB
         return 0.0
 
-    def _flutter(
+    def _flutter(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
         tile_size: int,
@@ -406,15 +423,22 @@ class Mob:
             dy = target[1] - body.center[1]
             if abs(dx) < reach and abs(dy) < reach:
                 dist = math.hypot(dx, dy) or 1.0
-                vx = dx / dist * self.kind.speed
-                vy = dy / dist * self.kind.speed
+                way = -1.0 if self.kind.timid else 1.0
+                vx = way * dx / dist * self.kind.speed
+                vy = 0.0 if self.kind.timid else dy / dist * self.kind.speed
                 self.facing_left = vx < 0
                 chasing = True
+        if not chasing and self.kind.timid:
+            if self.age % BIRD_TURN == 0:
+                self.facing_left = not self.facing_left
+            vx = (-1.0 if self.facing_left else 1.0) * self.kind.speed / 2
         if not chasing and self.kind.roosts:
             vy = self._seek_ceiling(tilemap, tile_size)
         vy += math.sin(self.age * FLUTTER_RATE) * FLUTTER_SIZE
         body.vy = vy
         hits = move_and_collide(body, vx + self.knock, vy, tilemap, tile_size)
+        if hits.horizontal and self.kind.timid:
+            self.facing_left = not self.facing_left
         if hits.up and self.kind.roosts and not chasing:
             self.roosting = True
             body.vy = 0.0

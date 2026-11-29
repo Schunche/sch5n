@@ -23,6 +23,9 @@
             "idle": {"path": "mob/skeleton/idle", "frame_ticks": 30, "loop": true},
             "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true}
         },
+        "bird": {
+            "fly": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true}
+        },
         "husk": {
             "idle": {"path": "mob/husk/idle", "frame_ticks": 30, "loop": true},
             "walk": {"path": "mob/husk/walk", "frame_ticks": 8, "loop": true}

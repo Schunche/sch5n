@@ -235,6 +235,8 @@ ANIMAL_EVERY = 200
 ANIMAL_RANGE = 40
 """Tiles either side of a player in which rabbits live."""
 ANIMALS_PER_PLAYER = 3
+BIRD_SHARE = 0.4
+"""Share of the animals that come out that are birds."""
 FISH_EVERY = 90
 """Ticks between tries to add a fish to a lake."""
 FISH_RANGE = 24
@@ -1535,17 +1537,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Let a rabbit come out on the grass near a player, in daylight."""
         rng = self._fish_rng
         size = self.config.tile_size
-        kind = KINDS["rabbit"]
         grass = self.content.blocks.id_of("grass")
         for player in self.players.values():
+            kind = KINDS["bird" if rng.random() < BIRD_SHARE else "rabbit"]
             near = sum(
-                mob.kind.timid
+                mob.kind is kind
                 and abs(mob.body.center[0] - player.body.center[0])
                 < ANIMAL_RANGE * size
                 for mob in self.mobs.values()
             )
             if near >= ANIMALS_PER_PLAYER:
                 continue
+            lift = int(rng.integers(3, 8)) * size if kind.flying else 0
             side = int(rng.choice((-1, 1)))
             column = int(player.body.center[0] // size) + side * int(
                 rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
@@ -1560,7 +1563,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             pos = (
                 column * size + (size - kind.size[0]) / 2,
-                ground * size - kind.size[1],
+                ground * size - kind.size[1] - lift,
             )
             self.mobs[self._next_mob] = Mob(kind, pos)
             self._next_mob += 1
