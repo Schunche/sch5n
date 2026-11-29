@@ -146,7 +146,7 @@
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
         "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket", "scoops_into": {"lava": "lava_bucket"}},
-        "lava_bucket": {"name": "Lava Bucket", "description": "Right click to pour the lava out. Handle with care.", "icon": "item/lava_bucket", "max_stack": 16, "drop_size": 16, "places": "lava", "becomes": "bucket", "fuel": 100},
+        "lava_bucket": {"name": "Lava Bucket", "description": "Right click to pour the lava out. Handle with care.", "icon": "item/lava_bucket", "max_stack": 1, "drop_size": 16, "places": "lava", "becomes": "bucket", "fuel": 100},
         "water_bucket": {"name": "Water Bucket", "description": "Right click to pour the water out.", "icon": "item/water_bucket", "max_stack": 16, "drop_size": 16, "places": "water", "becomes": "bucket"}
     }
 }

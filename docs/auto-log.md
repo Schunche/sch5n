@@ -910,7 +910,7 @@ Todo: nothing left from this list.
 
 ## Lava bucket fuel
 
-- A lava bucket burns 100 seconds in a furnace and leaves an empty bucket in the fuel slot (`becomes` is honoured by `tick_furnace` when the stack runs out; a stack of several loses the empties).
+- A lava bucket burns 100 seconds in a furnace and leaves an empty bucket in the fuel slot (`becomes` is honoured by `tick_furnace`; lava buckets no longer stack, so no empties are lost).
 
 ## Compost
 
