@@ -45,6 +45,7 @@
         "pine_planks": {"name": "Pine Planks", "description": "Place it to build.", "icon": "tile/pinePlanks/0", "max_stack": 64, "fuel": 12, "places": "pine_planks", "drop_size": 16},
         "crafting_bench": {"name": "Crafting Bench", "description": "Stand near it to craft on a 3x3 grid.", "icon": "tile/craftingBench/0", "max_stack": 64, "places": "crafting_bench", "drop_size": 16},
         "furnace": {"name": "Furnace", "description": "Stand near it to smelt ore.", "icon": "tile/furnace/0", "max_stack": 64, "places": "furnace", "drop_size": 16},
+        "large_chest": {"name": "Large Chest", "description": "Two chests side by side hold twice as much. Right click it to store things.", "icon": "tile/large_chest/0", "max_stack": 64, "places": "large_chest", "drop_size": 16},
         "chest": {"name": "Chest", "description": "Right click it to store things.", "icon": "tile/chest/0", "max_stack": 64, "places": "chest", "drop_size": 16},
         "lantern": {"name": "Lantern", "description": "Burns brighter than a torch and never needs fuel.", "icon": "tile/lantern/0", "places": "lantern", "drop_size": 16},
         "campfire": {"name": "Campfire", "description": "Place it, then right click it holding raw food to cook it.", "icon": "tile/campfire/0", "places": "campfire", "drop_size": 16},

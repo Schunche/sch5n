@@ -956,3 +956,13 @@ def test_signs_hold_text_until_broken(game: Game, content: Content) -> None:
     assert game.sign_texts() == {(column + 1, row): "Welcome home"}
     game._broken(content.blocks.by_name("sign"), (column + 1, row))  # ruff: ignore[private-member-access]
     assert (column + 1, row) not in game.signs
+
+
+def test_a_large_chest_holds_twice_as_much(game: Game, content: Content) -> None:
+    """The storage of a large chest has 54 slots, a chest 27."""
+    game.tilemap.set(1, 9, content.blocks.id_of("chest"))
+    game.tilemap.set(3, 9, content.blocks.id_of("large_chest"))
+    small, large = game.chest_at(1, 9), game.chest_at(3, 9)
+    assert small is not None
+    assert large is not None
+    assert len(large) == 2 * len(small)

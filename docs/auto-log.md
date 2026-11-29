@@ -1243,3 +1243,7 @@ Todo: nothing left from this list.
 ## Signs
 
 - Three signs from two rows of three planks and a stick (3x3 bench). A `sign` block (`BlockSpec.sign`) is non-solid; `/sign <text>` writes (60 characters at most) on the nearest sign in reach (`Game.write_sign`), and right clicking one tells you what it says in chat (`Server._open_chest`). Text is kept in `Game.signs`, saved with the world (`"signs"`, `World.signs`) and dropped when the sign breaks. Design call: the text is read through chat rather than drawn over the sign in the world, which needs per-tile text in the snapshots. Placeholder art.
+
+## Large chests
+
+- Two chests side by side in the crafting grid (any size) make a `large_chest`: one block with a 54 slot storage instead of 27, shown as six rows in the chest panel (the layout already follows the storage's size; the render test covers it). Design call: a crafted upgrade, not two placed chests merging. Placeholder art (a bluer chest with gold bands).

@@ -786,3 +786,17 @@ def test_two_worn_tools_join_into_a_mended_one(
     assert inventory.cursor is not None
     assert inventory.cursor.wear < uses - 1
     assert not any(inventory.crafting)
+
+
+def test_two_chests_side_by_side_make_a_large_chest(
+    content: Content, inventory: Inventory
+) -> None:
+    """Two chests in a row craft one chest with twice the room."""
+    inventory.crafting[0] = ItemStack(content.items["chest"])
+    inventory.crafting[1] = ItemStack(content.items["chest"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == "large_chest"
+    small = content.blocks.by_name("chest").spec.container or 0
+    large = content.blocks.by_name("large_chest").spec.container or 0
+    assert large == 2 * small

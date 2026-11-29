@@ -37,6 +37,7 @@
         "grass": {"textures": ["tile/grass/0"], "solid": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "dirt_block", "extra_drops": [{"item": "tall_grass", "chance": 0.3}], "spreads_onto": ["dirt"]},
         "oak_sapling": {"washes_away": true, "textures": ["item/oak_sapling"], "durability": 25, "tool": "lopper", "drop": "oak_sapling", "plant_on": ["dirt", "grass", "jungle_grass", "mud"], "grows_after": [60, 120], "hand_pickup": true},
         "furnace": {"textures": ["tile/furnace/0"], "durability": 200, "tool": "pickaxe", "drop": "furnace", "station": "furnace", "smelter": true, "container": 3},
+        "large_chest": {"textures": ["tile/large_chest/0"], "durability": 200, "tool": "axe", "drop": "large_chest", "container": 54},
         "chest": {"textures": ["tile/chest/0"], "durability": 150, "tool": "axe", "drop": "chest", "container": 27},
         "lantern": {"washes_away": true, "textures": ["tile/lantern/0"], "durability": 20, "tool": "pickaxe", "drop": "lantern", "hand_pickup": true, "light": 12},
         "campfire": {"washes_away": true, "flickers": true, "cooks": true, "textures": ["tile/campfire/0"], "durability": 20, "tool": "axe", "drop": "campfire", "hand_pickup": true, "light": 9},

@@ -1522,7 +1522,10 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
-def test_recipe_book_moves_aside_for_a_chest(app: App) -> None:
+@pytest.mark.parametrize("chest_block", ["chest", "large_chest"])
+def test_recipe_book_moves_aside_for_a_chest(
+    app: App, chest_block: str
+) -> None:
     """Opening a chest with the book open leaves no panels overlapping."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
@@ -1541,7 +1544,7 @@ def test_recipe_book_moves_aside_for_a_chest(app: App) -> None:
         int(player.body.center[0] // size) + 1,
         int((player.body.y + player.body.h) // size) - 1,
     )
-    server.game.tilemap.set(*tile, app.content.blocks.id_of("chest"))
+    server.game.tilemap.set(*tile, app.content.blocks.id_of(chest_block))
     play.session.open_chest(*tile)
     for _ in range(4):
         play.tick()

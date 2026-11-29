@@ -18,6 +18,7 @@
         {"pattern": ["C", "S", "S"], "key": {"C": ["cobblestone", "stone_block"], "S": "stick"}, "result": {"item": "stone_shovel"}},
         {"pattern": ["CCC", "C C", "CCC"], "key": {"C": ["cobblestone", "stone_block"]}, "result": {"item": "furnace"}},
         {"pattern": ["PPP", "P P", "PPP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"]}, "result": {"item": "chest"}},
+        {"pattern": ["CC"], "key": {"C": "chest"}, "result": {"item": "large_chest"}},
         {"pattern": ["MMM", "M M"], "key": {"M": "leather"}, "result": {"item": "leather_cap"}},
         {"pattern": ["M M", "MMM", "MMM"], "key": {"M": "leather"}, "result": {"item": "leather_tunic"}},
         {"pattern": ["MMM", "M M", "M M"], "key": {"M": "leather"}, "result": {"item": "leather_pants"}},
