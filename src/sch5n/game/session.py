@@ -40,6 +40,7 @@ from sch5n.game.mobs import (
     LOVE_TICKS,
     PET_BITE_WAIT,
     PET_HEAL,
+    PET_SIT_WAIT,
     PET_LEASH,
     SHOOT_EVERY,
     Mob,
@@ -995,7 +996,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Eat the held food, or pick up a plant with an empty hand."""
         held = player.inventory.held
         if held is None:
-            self._pick_by_hand(player, inp)
+            if not self._sit_pet(player, inp):
+                self._pick_by_hand(player, inp)
             self._punch(player, inp)
         elif (
             held.item.spec.tames
@@ -1120,6 +1122,37 @@ class Game:  # ruff: ignore[too-many-public-methods]
         wolf.health = min(wolf.kind.health, wolf.health + PET_HEAL)
         player.start_swing(item, (target[0] + 0.5) * size)
         player.inventory.consume_held()
+        player.use_cooldown = 0
+        return True
+
+    def _sit_pet(self, player: Player, inp: TickInput) -> bool:
+        """Tell the tamed wolf under the cursor to sit, or to follow again.
+
+        Returns:
+            bool: Whether a pet was clicked.
+
+        """
+        if (
+            not inp.place
+            or inp.target is None
+            or player.use_cooldown < PET_SIT_WAIT
+            or not self._can_use(player, inp.target)
+        ):
+            return False
+        size = self.config.tile_size
+        x, y = inp.target
+        spot = Rect(x * size, y * size, size, size)
+        pet = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.tamed and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if pet is None:
+            return False
+        pet.sitting = not pet.sitting
         player.use_cooldown = 0
         return True
 
@@ -1914,6 +1947,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
+            if mob.sitting:
+                target = None
             mob.fleece = max(0, mob.fleece - 1)
             held = None if nearest is None else nearest.inventory.held
             mob.tick(
@@ -1934,7 +1969,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._boss_summons(mob)
             if self._scorch(mob_id, mob):
                 continue
-            if mob.tamed and nearest is not None:
+            if mob.tamed and not mob.sitting and nearest is not None:
                 self._call_pet(mob, nearest)
             gone = mob.body.y > self.void_y or (
                 nearest is None

@@ -1033,3 +1033,7 @@ Todo: nothing left from this list.
 
 - Feed wheat to an unshorn sheep, or raw meat to a healthy tamed wolf, and it is in the mood (`Mob.love`). Two in the mood close together have a baby (`Game._tick_breeding`): half size (`Mob.baby`, `make_baby`), grows up after `GROW_TICKS`, drops nothing. Parents rest `BREED_WAIT` ticks. `MobState` now carries `tamed` and `baby`; tamed wolves no longer growl. Babies are not saved.
 - Breeding stops while a world holds `HERD_LIMIT` creatures of the kind.
+
+## Sitting pets
+
+- Right click a tamed wolf with an empty hand to make it sit (`Mob.sitting`, `Game._sit_pet`) or follow again. A sitting wolf stays put and is not called back. Not saved or shown to clients.

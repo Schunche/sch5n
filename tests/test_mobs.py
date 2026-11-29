@@ -916,3 +916,28 @@ def test_a_full_herd_does_not_breed(content: Content) -> None:
     game._next_mob = HERD_LIMIT  # ruff: ignore[private-member-access]
     game._tick_breeding()  # ruff: ignore[private-member-access]
     assert len(game.mobs) == HERD_LIMIT
+
+
+def test_a_pet_sits_when_clicked_with_an_empty_hand(content: Content) -> None:
+    """An empty hand toggles a tamed wolf between sitting and following."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    game.mobs[1] = wolf
+    game.inventory.slots[game.inventory.selected] = None
+    for _ in range(60):
+        game.tick(TickInput())
+    tile = (int(wolf.body.center[0] // size), int(wolf.body.center[1] // size))
+    for _ in range(15):
+        game.tick(TickInput(place=True, target=tile))
+    assert wolf.sitting
+    spot = wolf.body.x
+    for _ in range(120):
+        game.tick(TickInput())
+    assert wolf.body.x == spot
+    for _ in range(30):
+        game.tick(TickInput())
+    for _ in range(15):
+        game.tick(TickInput(place=True, target=tile))
+    assert not wolf.sitting

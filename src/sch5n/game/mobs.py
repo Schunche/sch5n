@@ -28,6 +28,8 @@ HERD_LIMIT = 12
 stops."""
 BREED_REACH = 2.0
 """Tiles within which two adults in the mood have a baby."""
+PET_SIT_WAIT = 20
+"""Ticks between a player's orders to a pet."""
 PET_HEAL = 4
 """Health a tamed wolf regains from one meal."""
 PET_LEASH = 24
@@ -359,6 +361,8 @@ class Mob:
         """Ticks an adult is still in the mood to breed."""
         self.breed_wait = 0
         """Ticks until an adult may breed again."""
+        self.sitting = False
+        """Whether a tamed wolf stays where it is."""
         self.bite_wait = 0
         """Ticks until a tamed wolf may bite again."""
         self.tamed = False
