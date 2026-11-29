@@ -1011,3 +1011,7 @@ Todo: nothing left from this list.
 ## Luring sheep
 
 - A sheep follows a player who holds wheat (`Mob.tick(lured=)`, set in `Game._tick_mobs`) and stops `LURE_STOP` tiles away; otherwise it still flees. Combine with shears for easy wool.
+
+## Feeding sheep
+
+- Right click a shorn sheep holding wheat (`feeds` item flag, `Game._feed`) to use one wheat and bring its wool back at once. `Game._sheep_at` is shared with shearing.

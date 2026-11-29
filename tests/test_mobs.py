@@ -745,3 +745,22 @@ def test_sheep_follow_wheat_but_flee_otherwise(content: Content) -> None:
         game.tick(TickInput())
     px = game.player.body.center[0]
     assert abs(sheep.body.center[0] - px) < abs(start - px)
+
+
+def test_wheat_regrows_a_shorn_sheeps_wool(content: Content) -> None:
+    """Feeding wheat to a shorn sheep brings its wool back and uses one."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    sheep = Mob(KINDS["sheep"], (3 * size, 10 * size - KINDS["sheep"].size[1]))
+    sheep.fleece = 1000
+    game.mobs[1] = sheep
+    game.inventory.slots[3] = ItemStack(content.items["wheat"], 2)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert sheep.fleece == 0
+    held = game.inventory.held
+    assert held is not None
+    assert held.amount == 1

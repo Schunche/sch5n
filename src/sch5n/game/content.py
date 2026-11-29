@@ -179,6 +179,8 @@ class ItemSpec(_Model):
     """Block this item picks up when used on it, like a bucket on water."""
     shears: bool = False
     """Whether using it on a sheep takes its wool without harm."""
+    feeds: bool = False
+    """Whether using it on a shorn sheep feeds it, so its wool regrows."""
     fishes: bool = False
     """Whether holding it over water can catch fish."""
     fertilizes: bool = False

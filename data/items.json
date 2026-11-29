@@ -68,7 +68,7 @@
         "glow_crystal": {"name": "Glow Crystal", "description": "Shines brighter than a torch. Place it to light a cave.", "icon": "tile/glow_crystal/0", "max_stack": 64, "places": "glow_crystal", "drop_size": 16},
         "cactus": {"name": "Cactus", "description": "Prickly. Plant it on sand.", "icon": "item/cactus", "max_stack": 64, "places": "cactus", "drop_size": 16},
         "wheat_seeds": {"name": "Wheat Seeds", "description": "Plant them on dirt or grass and wait.", "icon": "item/wheat_seeds", "places": "wheat_seedling", "drop_size": 16},
-        "wheat": {"name": "Wheat", "description": "Ripe grain. Three make a loaf of bread.", "icon": "item/wheat", "drop_size": 16},
+        "wheat": {"name": "Wheat", "description": "Ripe grain. Three make a loaf of bread. Feed it to a shorn sheep to regrow its wool.", "icon": "item/wheat", "drop_size": 16, "feeds": true},
         "bread": {"name": "Bread", "description": "A proper loaf. Fills you up.", "icon": "item/bread", "drop_size": 16, "food": 7},
         "snow_block": {"name": "Snow Block", "description": "Place it to build.", "icon": "tile/snow/0", "max_stack": 64, "places": "snow", "drop_size": 16},
         "bed": {"name": "Bed", "description": "Two tiles wide. Place it, then use it to set where you respawn and to sleep through the night.", "icon": "item/bed", "max_stack": 16, "places": "bed", "drop_size": 16},

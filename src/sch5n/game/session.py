@@ -898,6 +898,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if item.spec.shears:
             self._shear(player, item, inp.target)
+        elif item.spec.feeds:
+            self._feed(player, item, inp.target)
         elif item.spec.fertilizes:
             self._fertilize(player, item, inp.target)
         elif item.spec.scoops is not None or item.spec.scoops_into:
@@ -996,6 +998,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self._hand_over(player, self._catch())
 
+    def _sheep_at(
+        self, target: tuple[int, int], *, shorn: bool
+    ) -> Mob | None:
+        """Find a sheep in a tile whose wool is gone (`shorn`) or grown."""
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        return next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.kind.name == "sheep"
+                and bool(mob.fleece) == shorn
+                and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+
     def _shear(
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> None:
@@ -1003,17 +1022,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.use_cooldown < item.spec.use_time:
             return
         size = self.config.tile_size
-        spot = Rect(target[0] * size, target[1] * size, size, size)
-        sheep = next(
-            (
-                mob
-                for mob in self.mobs.values()
-                if mob.kind.name == "sheep"
-                and not mob.fleece
-                and mob.body.rect.collides(spot)
-            ),
-            None,
-        )
+        sheep = self._sheep_at(target, shorn=False)
         if sheep is None:
             return
         sheep.fleece = SHEAR_REGROW * self.config.tick_rate
@@ -1021,6 +1030,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         where = (int(sheep.body.center[0] // size), int(sheep.body.y // size))
         self.drop(ItemStack(self.content.items["cloth"], 2), where)
+
+    def _feed(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Feed a shorn sheep at a tile, so its wool grows back at once."""
+        if player.use_cooldown < item.spec.use_time:
+            return
+        sheep = self._sheep_at(target, shorn=True)
+        if sheep is None:
+            return
+        sheep.fleece = 0
+        player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
 
     def _fertilize(
         self, player: Player, item: ItemDef, target: tuple[int, int]
