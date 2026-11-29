@@ -1196,3 +1196,4 @@ Todo: nothing left from this list.
 ## Sling
 
 - `sling` (stick, two string and leather, shapeless) is a bow-like item that slings `gravel` (3 damage, slower than an arrow); some gravel can be picked up again where it lands, like arrows. Placeholder art.
+- Terrain version 2 adds grand halls (`GRAND`): wide, low cave rooms deep under the surface. Jungles grow ferns, swamps lily pads and cattails, mountains stone boulders; grass and flower density differ per biome.

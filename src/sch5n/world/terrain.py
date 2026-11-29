@@ -178,6 +178,10 @@ CATTAIL_CHANCE = 0.35
 BOULDER_CELL = 23
 BOULDER_CHANCE = 0.4
 """Columns per cell, and chance that a mountain cell holds a boulder."""
+GRAND = (110.0, 0.6, 55, 2.4)
+"""Terrain version 2's grand halls: wavelength, noise level, depth under
+the surface and how much taller than wide the noise is stretched, which
+squashes the halls into wide, low rooms."""
 SMOOTH_V2 = 18
 """Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
 FLAT_TOPS = ("sand", "red_sand")
@@ -267,6 +271,7 @@ _FEATURES = {
         "pocket_gravel",
         "decor",
         "boulder",
+        "grand",
     ))
 }
 
@@ -1212,6 +1217,12 @@ class Terrain:
         cave |= (
             noise2(self._salts["cavern"], grid_x, grid_y, wave) > level
         ) & (depth > below)
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            reach, high, deep, squash = GRAND
+            cave |= (
+                noise2(self._salts["grand"], grid_x, grid_y * squash, reach)
+                > high
+            ) & (depth > deep)
         allowed = (depth >= CAVE_FROM) & (grid_y < BOTTOM - CAVE_FLOOR)
         out[cave & allowed] = AIR
         columns = grid_x[0]
