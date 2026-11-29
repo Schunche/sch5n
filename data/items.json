@@ -142,7 +142,7 @@
         "fishing_rod": {"name": "Fishing Rod", "description": "Hold it on water and wait for a bite.", "icon": "item/fishing_rod", "max_stack": 1, "use_time": 10, "fishes": true, "drop_size": 16},
         "raw_fish": {"name": "Raw Fish", "description": "Caught in a lake. Eat it, or cook it in a furnace.", "icon": "item/raw_fish", "drop_size": 16, "food": 3},
         "cooked_fish": {"name": "Cooked Fish", "description": "A fish cooked in a furnace. A proper meal.", "icon": "item/cooked_fish", "drop_size": 16, "food": 8},
-        "raw_meat": {"name": "Raw Meat", "description": "From rabbits, sheep and wolves. Cook it in a furnace or on a campfire.", "icon": "item/raw_meat", "drop_size": 16, "food": 2},
+        "raw_meat": {"name": "Raw Meat", "description": "From rabbits, sheep and wolves. Cook it in a furnace or on a campfire. Right click a wolf with it to tame it.", "icon": "item/raw_meat", "drop_size": 16, "food": 2, "tames": true},
         "cooked_meat": {"name": "Cooked Meat", "description": "A hearty meal.", "icon": "item/cooked_meat", "drop_size": 16, "food": 10},
         "stew": {"name": "Mushroom Stew", "description": "A hearty meal of mushroom, meat and wheat.", "icon": "item/stew", "max_stack": 16, "drop_size": 16, "food": 9},
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},

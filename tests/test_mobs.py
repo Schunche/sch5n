@@ -764,3 +764,26 @@ def test_wheat_regrows_a_shorn_sheeps_wool(content: Content) -> None:
     held = game.inventory.held
     assert held is not None
     assert held.amount == 1
+
+
+def test_raw_meat_tames_a_wolf_that_then_follows(content: Content) -> None:
+    """A tamed wolf comes to the player and never bites."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
+    game.mobs[1] = wolf
+    game.inventory.slots[3] = ItemStack(content.items["raw_meat"], 2)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert wolf.tamed
+    held = game.inventory.held
+    assert held is not None
+    assert held.amount == 1
+    health = game.inventory.vitals.health
+    for _ in range(300):
+        game.tick(TickInput())
+    assert game.inventory.vitals.health >= health
+    assert abs(wolf.body.center[0] - game.player.body.center[0]) < 6 * size

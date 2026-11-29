@@ -326,6 +326,8 @@ class Mob:
         self.hop_wait = HOP_WAIT[0]
         self.fleece = 0
         """Ticks until a shorn creature has grown its wool back."""
+        self.tamed = False
+        """Whether a wolf follows players and leaves them alone."""
         self.roosting = False
         """Whether a bat is hanging from a block."""
         self.hop_speed = 0.0

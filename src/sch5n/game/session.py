@@ -968,6 +968,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._pick_by_hand(player, inp)
             self._punch(player, inp)
         elif (
+            held.item.spec.tames
+            and inp.place
+            and inp.target is not None
+            and self._can_use(player, inp.target)
+            and self._tame(player, held.item, inp.target)
+        ):
+            return
+        elif (
             inp.use
             and player.use_cooldown >= held.item.spec.use_time
             and player.vitals.eat(held.item.spec.food)
@@ -1044,6 +1052,37 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+
+    def _tame(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> bool:
+        """Win over a wild wolf at a tile with held food.
+
+        Returns:
+            bool: Whether a wolf was tamed.
+
+        """
+        if player.use_cooldown < item.spec.use_time:
+            return False
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        wolf = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.kind.name == "wolf"
+                and not mob.tamed
+                and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if wolf is None:
+            return False
+        wolf.tamed = True
+        player.start_swing(item, (target[0] + 0.5) * size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        return True
 
     def _fertilize(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -1783,9 +1822,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.config.physics,
                 size,
                 target,
-                lured=mob.kind.name == "sheep"
-                and held is not None
-                and held.item.name == "wheat",
+                lured=mob.tamed
+                or (
+                    mob.kind.name == "sheep"
+                    and held is not None
+                    and held.item.name == "wheat"
+                ),
             )
             if mob.kind.ranged and nearest is not None:
                 self._mob_shoots(mob, nearest)
@@ -1800,6 +1842,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 or (
                     light > DAY_LIGHT
                     and not mob.kind.peaceful
+                    and not mob.tamed
                     and not self._in_caves(mob.body.y)
                     and self.rng.random() < FADE_CHANCE
                 )
@@ -1807,7 +1850,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if gone:
                 del self.mobs[mob_id]
                 continue
-            if mob.kind.damage <= 0:
+            if mob.kind.damage <= 0 or mob.tamed:
                 continue
             for player in self.players.values():
                 if player.hurt_cooldown <= 0 and mob.body.rect.collides(

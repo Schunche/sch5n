@@ -1015,3 +1015,7 @@ Todo: nothing left from this list.
 ## Feeding sheep
 
 - Right click a shorn sheep holding wheat (`feeds` item flag, `Game._feed`) to use one wheat and bring its wool back at once. `Game._sheep_at` is shared with shearing.
+
+## Taming wolves
+
+- Right click a wild wolf holding raw meat (`tames` item flag, `Game._tame`) to use one meat and tame it (`Mob.tamed`). A tamed wolf follows the nearest player like a lured sheep, never hurts anyone and does not fade at dawn. Not saved with worlds yet.
