@@ -51,6 +51,7 @@ from sch5n.game.player import Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
+from sch5n.game.vitals import MAX_HEALTH
 from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
 from sch5n.world.terrain import BASE, BOTTOM, SKY_TOP
@@ -707,6 +708,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             names = ", ".join(p.name or "A player" for p in sleepers)
             for player in sleepers:
                 player.sleeping = False
+                player.vitals.health = MAX_HEALTH
             self.announcements.append(f"{names} slept until morning")
         else:
             self.time_offset += SLEEP_SPEED

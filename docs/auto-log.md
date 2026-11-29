@@ -1046,3 +1046,7 @@ Todo: nothing left from this list.
 
 - Creatures picked by weight no longer spawn where a torch, lantern, campfire, mushroom or crystal lights the spot (`Game._lit_up`, `LAMP_SCAN`). Bosses and fish ignore this.
 - Tamed wolves are never despawned, not even when no player is online.
+
+## Rest heals
+
+- Sleeping until morning restores a sleeper's health (not hunger).

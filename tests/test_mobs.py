@@ -962,3 +962,21 @@ def test_a_tamed_wolf_stays_when_nobody_is_near(content: Content) -> None:
     game.players.clear()
     game.tick_world()
     assert 1 in game.mobs
+
+
+def test_a_night_in_bed_heals(content: Content) -> None:
+    """Sleeping until morning brings health back, but not hunger."""
+    game = make_game(content)
+    player = game.player
+    bed = (int(player.body.x // TILE) + 1, 9)
+    game.tilemap.set(*bed, content.blocks.id_of("bed"))
+    game.ticks = MIDNIGHT
+    player.vitals.health = 3
+    player.vitals.hunger = 5
+    assert game.sleep_in(player, bed)
+    for _ in range(3000):
+        game.tick(TickInput())
+        if not player.sleeping:
+            break
+    assert player.vitals.health == MAX_HEALTH
+    assert player.vitals.hunger <= 5  # ruff: ignore[magic-value-comparison]
