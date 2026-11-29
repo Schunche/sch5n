@@ -949,3 +949,7 @@ Todo: nothing left from this list.
 ## Mineshafts
 
 - Long timbered corridors cut through the rock (`Terrain._mines`, `_mine_at`, appended `mine` salt): 3 tiles high, a plank floor over any gaps, a beam every 6 tiles, a torch every 12 and a treasure chest at the far end. One per 96x48 cell at most, 45% of cells, rows 60 to 150. `/locate mine` (host) finds the nearest chest (`Terrain.nearest_mine`).
+
+## Hungry tip
+
+- When hunger drops to the sprint limit a tip says to eat (`hints.HUNGRY`, after the night warning).

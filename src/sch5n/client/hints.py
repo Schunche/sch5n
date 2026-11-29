@@ -24,6 +24,8 @@ class Situation:
     """Whether the player carries a sword."""
     empty: bool = False
     """Whether the inventory is empty, like at the start of a new world."""
+    hungry: bool = False
+    """Whether hunger is so low that sprinting no longer works."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +41,10 @@ BASICS = _Tip(
 NIGHT = _Tip(
     "night",
     "Night: creatures come out. Craft a sword, or wall yourself in.",
+)
+HUNGRY = _Tip(
+    "hungry",
+    "You are hungry and cannot sprint. Eat bread, meat, fish or fruit.",
 )
 START = _Tip(
     "start",
@@ -61,17 +67,20 @@ def pick(situation: Situation) -> _Tip | None:
         _Tip | None: A tip, or `None` if nothing is worth saying.
 
     """
-    if situation.deaths:
-        return RESPAWN
-    if situation.night and not situation.armed:
-        return NIGHT
-    if situation.empty and situation.seconds_played >= BASICS_SECONDS / 2:
-        return START
-    if situation.seconds_played < BASICS_SECONDS:
-        return BASICS
-    if situation.seconds_played < BASICS_SECONDS + AIM_SECONDS:
-        return AIM
-    return None
+    early = situation.seconds_played < BASICS_SECONDS
+    aiming = situation.seconds_played < BASICS_SECONDS + AIM_SECONDS
+    ordered = (
+        (bool(situation.deaths), RESPAWN),
+        (situation.night and not situation.armed, NIGHT),
+        (situation.hungry, HUNGRY),
+        (
+            situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,
+            START,
+        ),
+        (early, BASICS),
+        (aiming, AIM),
+    )
+    return next((tip for when, tip in ordered if when), None)
 
 
 class Hints:

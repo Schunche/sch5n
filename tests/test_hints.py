@@ -67,3 +67,11 @@ def test_an_empty_handed_player_is_told_where_to_start() -> None:
     assert pick(situation(empty=True)) is START
     assert pick(situation(empty=True, night=True)) is NIGHT
     assert pick(situation(empty=False)) is None
+
+
+def test_a_hungry_player_is_told_to_eat() -> None:
+    """Low hunger shows the eating tip, but night danger still comes first."""
+    from sch5n.client.hints import HUNGRY  # ruff: ignore[import-outside-top-level]
+
+    assert pick(situation(hungry=True)) is HUNGRY
+    assert pick(situation(hungry=True, night=True)) is NIGHT

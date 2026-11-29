@@ -70,7 +70,7 @@ from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
 from sch5n.game.player import HEAD_OFFSET
-from sch5n.game.session import GameSetup, TickInput, can_see
+from sch5n.game.session import MIN_SPRINT_HUNGER, GameSetup, TickInput, can_see
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
@@ -1160,6 +1160,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 deaths=player.deaths,
                 armed=armed,
                 empty=not any(self.world.inventory.slots),
+                hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
             )
         )
 
