@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
@@ -22,6 +22,7 @@ from sch5n.game.inventory import (
     Inventory,
     ItemStack,
 )
+from sch5n.game.mobs import PetState
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.utility.path import user_dirs
@@ -285,7 +286,7 @@ class World:
     """Slimes killed since the King Slime last came."""
     boss_day: int = -1
     """The day whose night the King Slime last came in."""
-    pets: list[tuple[float, float, int]] = field(default_factory=list)
+    pets: list[PetState] = field(default_factory=list)
     """Tamed wolves: position and health of each."""
 
     def hand_over(self, player: str) -> None:
@@ -316,7 +317,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     clock: int = 0,
     slime_kills: int = 0,
     boss_day: int = -1,
-    pets: list[tuple[float, float, int]] | None = None,
+    pets: list[PetState] | None = None,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -329,7 +330,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "clock": clock,
         "slime_kills": slime_kills,
         "boss_day": boss_day,
-        "pets": [list(pet) for pet in pets or []],
+        "pets": [asdict(pet) for pet in pets or []],
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -393,16 +394,30 @@ def load_world(path: Path, content: Content) -> World:
     )
 
 
-def _pets_from_json(data: Json) -> list[tuple[float, float, int]]:
+def _pets_from_json(data: Json) -> list[PetState]:
     """Decode saved tamed wolves. Entries that cannot be read are skipped.
 
     Returns:
-        list[tuple[float, float, int]]: Position and health of each.
+        list[PetState]: Place, health, mood and age of each.
 
     """
-    pets: list[tuple[float, float, int]] = []
+    pets: list[PetState] = []
     if not isinstance(data, list):
         return pets
+    for entry in data:
+        try:
+            pets.append(
+                PetState(
+                    float(entry["x"]),
+                    float(entry["y"]),
+                    int(entry["health"]),
+                    bool(entry.get("sitting", False)),
+                    int(entry.get("baby", 0)),
+                )
+            )
+        except KeyError, TypeError, ValueError:
+            LOGGER.warning("Skipping unreadable pet %r", entry)
+    return pets
     for entry in data:
         match entry:
             case [int() | float() as x, int() | float() as y, int(health)]:

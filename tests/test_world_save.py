@@ -11,6 +11,7 @@ import pytest
 
 from sch5n.error.exceptions import ParseError
 from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.game.mobs import PetState
 from sch5n.game.session import Game, GameSetup
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.world.save import (
@@ -276,17 +277,18 @@ def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
 def test_tamed_wolves_survive_a_save(tmp_path: Path, content: Content) -> None:
     """Pets are written with the world and come back tame."""
     path = world_path(tmp_path, "Pets")
-    save_world(
-        path, "Pets", flat_world(content), {}, pets=[(10.5, 20.0, 5)]
-    )
+    pet = PetState(10.5, 20.0, 5, sitting=True, baby=100)
+    save_world(path, "Pets", flat_world(content), {}, pets=[pet])
     world = load_world(path, content)
-    assert world.pets == [(10.5, 20.0, 5)]
+    assert world.pets == [pet]
     game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
     game.restore_pets(world.pets)
     (wolf,) = game.mobs.values()
     assert wolf.tamed
+    assert wolf.sitting
+    assert wolf.baby == 100  # ruff: ignore[magic-value-comparison]
     assert wolf.health == 5  # ruff: ignore[magic-value-comparison]
-    assert game.pets() == [(10.5, 20.0, 5)]
+    assert game.pets() == [pet]
 
 
 def test_odd_saved_pets_are_skipped(tmp_path: Path, content: Content) -> None:
@@ -294,6 +296,6 @@ def test_odd_saved_pets_are_skipped(tmp_path: Path, content: Content) -> None:
     path = world_path(tmp_path, "Odd")
     save_world(path, "Odd", flat_world(content), {})
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["pets"] = [[1, 2], "x", [3, 4, 2]]
+    data["pets"] = [[1, 2], "x", {"x": 3, "y": 4, "health": 2}]
     path.write_text(json.dumps(data), encoding="utf-8")
-    assert load_world(path, content).pets == [(3.0, 4.0, 2)]
+    assert load_world(path, content).pets == [PetState(3.0, 4.0, 2)]

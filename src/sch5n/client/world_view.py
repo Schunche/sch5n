@@ -796,6 +796,8 @@ def draw_mobs(
         width, height = region.width * scale, region.height * scale
         if mob.baby:
             width, height = width // 2, height // 2
+        if mob.sitting:
+            height = height * 3 // 4
         batch.sprite(
             assets.atlas,
             (

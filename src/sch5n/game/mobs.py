@@ -39,6 +39,18 @@ LURE_STOP = 1.5
 
 
 @dataclass(frozen=True, slots=True)
+class PetState:
+    """A tamed wolf as it is saved."""
+
+    x: float
+    y: float
+    health: int
+    sitting: bool = False
+    baby: int = 0
+    """Ticks left until it grows up; zero for an adult."""
+
+
+@dataclass(frozen=True, slots=True)
 class MobKind:
     """What a kind of creature is like. Units are pixels and ticks."""
 
@@ -379,6 +391,25 @@ class Mob:
         """Turn into a baby: half the size, until it has grown up."""
         self.baby = GROW_TICKS
         self._resize(self.kind.size[0] // 2, self.kind.size[1] // 2)
+
+    def restore(self, pet: PetState) -> None:
+        """Take on a saved tamed wolf's mood, health and age."""
+        self.tamed = True
+        self.health = min(max(pet.health, 1), self.kind.health)
+        self.sitting = pet.sitting
+        if pet.baby:
+            self.baby = pet.baby
+            self.body.w, self.body.h = (n // 2 for n in self.kind.size)
+
+    def state(self) -> PetState:
+        """What to save of a tamed wolf.
+
+        Returns:
+            PetState: Its place, health, mood and age.
+
+        """
+        body = self.body
+        return PetState(body.x, body.y, self.health, self.sitting, self.baby)
 
     def _resize(self, width: float, height: float) -> None:
         """Change the hitbox, keeping the feet where they are."""

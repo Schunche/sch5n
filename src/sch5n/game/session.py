@@ -41,6 +41,7 @@ from sch5n.game.mobs import (
     PET_BITE_WAIT,
     PET_HEAL,
     PET_SIT_WAIT,
+    PetState,
     PET_LEASH,
     SHOOT_EVERY,
     Mob,
@@ -510,26 +511,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
             fire = self.furnaces.setdefault(tile, Furnace())
             tick_furnace(fire, slots, self.content, rate)
 
-    def pets(self) -> list[tuple[float, float, int]]:
+    def pets(self) -> list[PetState]:
         """Tamed wolves, for saving.
 
         Returns:
-            list[tuple[float, float, int]]: Each one's position and health.
+            list[PetState]: Each one's place, health, mood and age.
 
         """
-        return [
-            (mob.body.x, mob.body.y, mob.health)
-            for mob in self.mobs.values()
-            if mob.tamed
-        ]
+        return [mob.state() for mob in self.mobs.values() if mob.tamed]
 
-    def restore_pets(self, pets: list[tuple[float, float, int]]) -> None:
+    def restore_pets(self, pets: list[PetState]) -> None:
         """Bring saved tamed wolves back into the world."""
         kind = KINDS["wolf"]
-        for x, y, health in pets:
-            wolf = Mob(kind, (x, y))
-            wolf.tamed = True
-            wolf.health = min(max(health, 1), kind.health)
+        for pet in pets:
+            wolf = Mob(kind, (pet.x, pet.y))
+            wolf.restore(pet)
             self.mobs[self._next_mob] = wolf
             self._next_mob += 1
 

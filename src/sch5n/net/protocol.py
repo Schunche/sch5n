@@ -282,6 +282,8 @@ class MobState(_Message):
     """A wolf that follows players."""
     baby: bool = False
     """A young creature, drawn small."""
+    sitting: bool = False
+    """A tamed wolf told to stay put."""
 
 
 class ProjectileState(_Message):

@@ -374,6 +374,7 @@ class ClientWorld:
         mob.hurt = 1 if state.hurt else 0
         mob.roosting = state.roosting
         mob.tamed = state.tamed
+        mob.sitting = state.sitting
         if state.baby:
             mob.baby = 1
             mob.body.w, mob.body.h = (size // 2 for size in mob.kind.size)

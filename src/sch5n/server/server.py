@@ -34,6 +34,7 @@ from sch5n.game.config import MAX_PLAYERS
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.mobs import PetState
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
@@ -266,7 +267,7 @@ class Server:
         clock: int = 0,
         slime_kills: int = 0,
         boss_day: int = -1,
-        pets: list[tuple[float, float, int]] | None = None,
+        pets: list[PetState] | None = None,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -1193,6 +1194,7 @@ class Server:
                     health=mob.health,
                     tamed=mob.tamed,
                     baby=mob.baby > 0,
+                    sitting=mob.sitting,
                 )
                 for mob in game.mobs.values()
             ],
