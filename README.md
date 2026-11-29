@@ -121,6 +121,18 @@ new players (turn them off in Settings, Interface). Sound
 effects are generated placeholders that follow the master and effects
 volume; music is composed from a few rules (day, night and cave pieces that fade into each other) and follows the master and music volume.
 
+#### What generated worlds hold
+
+Valleys fill with lakes (frozen over in the snow) that you can swim in; you
+hold your breath under water, and a bucket carries it. Fish live in lakes and
+bite on a fishing rod. Dig down to find caves with glowing crystals, pools of
+water and, deepest of all, lava that burns (water turns it to cobblestone) and
+magma slimes. Small cobblestone vaults with treasure chests lie buried (the
+host can use `/locate vault`). Deserts grow cacti that prick; tall grass gives
+seeds for wheat, and three wheat bake into bread. Water and lava run downhill,
+and sand falls. All of this is made when the land is first generated, so a
+world saved before it was added only shows it in places you have not been to.
+
 ### Controls
 
 Default game controls:
