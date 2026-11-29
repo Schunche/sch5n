@@ -961,3 +961,4 @@ Todo: nothing left from this list.
 ## Flickering torches
 
 - Torch light wavers: each torch is one tile smaller on about a third of the beats (`lightmap.flicker`, `flickers` block flag), every torch on its own rhythm. Only the drawn light changes, not the game.
+- Lava flickers as well.
