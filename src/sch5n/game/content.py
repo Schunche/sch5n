@@ -161,6 +161,8 @@ class ItemSpec(_Model):
     """Block id placed by this item."""
     scoops: str | None = None
     """Block this item picks up when used on it, like a bucket on water."""
+    fishes: bool = False
+    """Whether holding it over water can catch fish."""
     becomes: str | None = None
     """Item that takes the place of one of these once it scooped or placed."""
     drop_size: int = 16

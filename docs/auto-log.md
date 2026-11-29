@@ -814,3 +814,8 @@ Todo: nothing left from this list.
 
 - New block `ice` (solid, pickaxe or slow hand digging, drops the `ice` item). Lakes in the tundra get their top row of water turned into ice (`Terrain._freeze`), so you can walk across them; the water stays below. Generated chunks only, so old saves keep what they have.
 - Placeholder art: `assets/textures/tile/ice/0.png`, drawn by `dev/make_ice.py` (replace freely).
+
+## Fishing
+
+- `fishing_rod` (`fishes: true`; recipe: 3 sticks and 2 cloth on a diagonal). Hold right click with it on a water tile in reach and in sight; after 3 to 9 seconds (`session.FISH_WAIT`) a `raw_fish` lands in the inventory. Aiming away resets the wait (`Game._fish`, `Player.fishing`/`bite`). Raw fish feed 3 hunger; the furnace makes `cooked_fish` (8).
+- Placeholder art: `assets/textures/item/{fishing_rod,raw_fish,cooked_fish}.png`, drawn by `dev/make_fishing.py` (replace freely).

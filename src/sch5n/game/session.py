@@ -219,6 +219,8 @@ DROWN_DAMAGE = 2
 """Health lost each second a player has no air left."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
+FISH_WAIT = (3, 9)
+"""Fewest and most seconds a line hangs before a fish bites."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
 HAND_USE_TICKS = 24
@@ -804,6 +806,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
     ) -> None:
         """Punch with a held item that is no tool, or build with it."""
         self._punch(player, inp)
+        if item.spec.fishes:
+            self._fish(player, item, inp)
+            return
         if not inp.place or inp.target is None:
             return
         if not self._can_use(player, inp.target):
@@ -852,6 +857,29 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ):
             player.inventory.consume_held()
             player.use_cooldown = 0
+
+    def _fish(self, player: Player, item: ItemDef, inp: TickInput) -> None:
+        """Hang a line in the water; a fish bites after a while."""
+        target = inp.target
+        if (
+            not inp.place
+            or target is None
+            or not self._can_use(player, target)
+            or self.tilemap.get(*target) != self.content.blocks.id_of("water")
+        ):
+            player.fishing = 0
+            return
+        if player.fishing == 0:
+            low, high = FISH_WAIT
+            ticks = self.config.tick_rate
+            player.bite = int(self.rng.integers(low * ticks, high * ticks))
+            player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
+        player.fishing += 1
+        if player.fishing < player.bite:
+            return
+        player.fishing = 0
+        player.use_cooldown = 0
+        self._hand_over(player, "raw_fish")
 
     def _scoop(
         self, player: Player, item: ItemDef, target: tuple[int, int]

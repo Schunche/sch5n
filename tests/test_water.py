@@ -313,3 +313,41 @@ def test_tundra_lakes_freeze_over(content: Content) -> None:
             break
     assert frozen
     assert open_
+
+
+def test_a_fishing_rod_catches_fish_from_water(content: Content) -> None:
+    """Holding the rod on water long enough lands a fish; land does not."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.session import FISH_WAIT  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    body.x, body.y = column * size, (WATER_LEVEL - 3) * size
+    for _ in range(30):
+        body.y, body.vy = (WATER_LEVEL - 3) * size, 0.0
+        game.tick(TickInput())
+    game.inventory.slots[3] = ItemStack(content.items["fishing_rod"])
+    game.inventory.select(3)
+
+    def fish() -> int:
+        return sum(
+            s.amount for s in game.inventory if s and s.item.name == "raw_fish"
+        )
+
+    water = (column, WATER_LEVEL + 1)
+    assert tiles.get(*water) == content.blocks.id_of("water")
+    for _ in range(FISH_WAIT[0] * content.game.tick_rate - 5):
+        game.tick(TickInput(place=True, target=water))
+    assert fish() == 0
+    for _ in range(FISH_WAIT[1] * content.game.tick_rate):
+        game.tick(TickInput(place=True, target=water))
+    assert fish() == 1
+    sky = (column, WATER_LEVEL - 2)
+    for _ in range(FISH_WAIT[1] * content.game.tick_rate * 2):
+        game.tick(TickInput(place=True, target=sky))
+    assert fish() == 1

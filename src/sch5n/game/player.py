@@ -93,6 +93,10 @@ class Player:
         """Ticks since `action` last changed."""
         self.use_cooldown = 0
         """Ticks since the held item was last used."""
+        self.fishing = 0
+        """Ticks a line has hung in water without being reeled in."""
+        self.bite = 0
+        """Ticks the line must hang before a fish bites."""
         self.hurt_cooldown = 0
         """Ticks left before another touch can hurt."""
         self.deaths = 0
