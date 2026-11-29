@@ -832,3 +832,4 @@ Todo: nothing left from this list.
 - New block `lava` (liquid, light 10). Caves below a wavy level (`terrain.LAVA`, about row 170 +-5) are full of it, over the pools of water. In lava a player swims like in water and burns: 3 health every quarter second (`Game._in_lava`, `LAVA_DAMAGE`, "burned in lava").
 - `Fluids` now moves water and lava alike. Lava that touches water cools into cobblestone (`Fluids._cool`), so water can be used to tame it. Fish only spawn in water.
 - Placeholder art: `assets/textures/tile/lava/0.png`, drawn by `dev/make_lava.py` (replace freely).
+- With the head in lava the screen gets an orange veil instead of the blue one.

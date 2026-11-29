@@ -995,9 +995,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if not tiles.any_liquid(head[0], head[1], head[0] + 1, head[1] + 1):
             return
         screen = self.app.screen
+        lava = tiles.blocks.id_of("lava")
+        burning = tiles.get(*head) == lava
         self.app.batch.shape(
             (0, 0, screen[0], screen[1]),
-            rgba((20, 70, 160), UNDERWATER_TINT),
+            rgba((220, 70, 10) if burning else (20, 70, 160), UNDERWATER_TINT),
             pixel=0,
         )
 
