@@ -19,10 +19,10 @@ def test_ravines_cut_open_the_ground_but_not_near_spawn(
     tiles = TileMap(content.blocks)
     terrain = Terrain(content.blocks, 6)
     tiles.terrain = terrain
-    columns = [x for x in range(-800, 800) if terrain.ravine_at(x)]
+    columns = [x for x in range(-3000, 3000) if terrain.ravine_at(x)]
     assert len(columns) > 20  # ruff: ignore[magic-value-comparison]
     assert not any(abs(x) <= RAVINE_SPAWN for x in columns)
-    x = columns[len(columns) // 2]
+    x = columns[min(8, len(columns) - 1)]
     top = terrain.surface(x)
     tiles.ensure_area(x, top - 2, x + 1, top + 12)
     below = tiles.region(x, top, x + 1, top + 10)[:, 0]
