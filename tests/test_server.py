@@ -1453,3 +1453,17 @@ def test_a_player_can_leave_the_bed(content: Content, server: Server) -> None:
     alice.leave_bed()
     step(server, [alice], 2)
     assert not alice.world.players[alice.world.local_id].sleeping
+
+
+def test_a_dedicated_server_autosaves_while_it_runs(
+    content: Content, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run loop calls the autosave callback now and then."""
+    from sch5n.server import __main__ as dedicated  # ruff: ignore[import-outside-top-level]
+
+    monkeypatch.setattr(dedicated, "AUTOSAVE_SECONDS", 0.1)
+    rate = 100
+    server = Server(content, TileMap(content.blocks), GameSetup(), name="t")
+    saves: list[int] = []
+    dedicated.run(server, rate, 25, lambda: saves.append(len(saves)))
+    assert len(saves) == 2  # ruff: ignore[magic-value-comparison]

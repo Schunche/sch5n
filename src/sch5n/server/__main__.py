@@ -25,8 +25,10 @@ from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.save import World, load_world, user_worlds_dir, world_path
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
+AUTOSAVE_SECONDS = 180.0
+"""Seconds between the saves of a running dedicated server."""
 MAX_CATCH_UP_TICKS = 5
 """Ticks skipped instead of run late after a stall, like a slow disk."""
 
@@ -91,14 +93,31 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def run(server: Server, tick_rate: int, ticks: int | None = None) -> None:
-    """Step the server at `tick_rate` until interrupted or `ticks` ran."""
+def run(
+    server: Server,
+    tick_rate: int,
+    ticks: int | None = None,
+    autosave: Callable[[], None] | None = None,
+) -> None:
+    """Step the server at `tick_rate` until interrupted or `ticks` ran.
+
+    `autosave` is called every `AUTOSAVE_SECONDS`, so a crash that skips
+    the final save loses little.
+    """
     period = 1.0 / tick_rate
     deadline = time.perf_counter()
     done = 0
     while ticks is None or done < ticks:
         server.step()
         done += 1
+        if (
+            autosave is not None
+            and done % max(1, round(AUTOSAVE_SECONDS * tick_rate)) == 0
+        ):
+            try:
+                autosave()
+            except OSError:
+                LOGGER.exception("Autosave failed")
         deadline += period
         now = time.perf_counter()
         if now - deadline > period * MAX_CATCH_UP_TICKS:
@@ -150,7 +169,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         port,
     )
     try:
-        run(server, content.game.tick_rate, args.ticks)
+        run(
+            server,
+            content.game.tick_rate,
+            args.ticks,
+            lambda: server.save(save_path),
+        )
     except KeyboardInterrupt:
         # Shutting down takes a moment; another Ctrl+C must not cut it.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
