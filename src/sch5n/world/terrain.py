@@ -571,6 +571,28 @@ class Terrain:
             return None
         return left, min(tops)
 
+    def nearest_hut(self, column: int) -> tuple[int, int]:
+        """Find the chest of the hut closest to a column.
+
+        Returns:
+            tuple[int, int]: The tile of its treasure chest.
+
+        Raises:
+            LookupError: No hut is anywhere near.
+
+        """
+        home = column // HUT_CELL
+        for ring in range(40):
+            found = []
+            for cell in {home - ring, home + ring}:
+                spot = self._huts_made.setdefault(cell, self._hut_at(cell))
+                if spot is not None:
+                    found.append((spot[0] + HUT_WIDTH // 2, spot[1] - 1))
+            if found:
+                return min(found, key=lambda tile: abs(tile[0] - column))
+        msg = "no hut"
+        raise LookupError(msg)
+
     def _huts(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         """Stand ruined wooden huts, each with a treasure chest, on plains."""
         first = (x0 - HUT_WIDTH) // HUT_CELL
