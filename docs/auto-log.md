@@ -1041,3 +1041,7 @@ Todo: nothing left from this list.
 ## Rain grows crops
 
 - Plants with no block within `RAIN_SHELTER` tiles above them grow `RAIN_GROWTH` times as fast while it rains (`Garden.tick(raining=)`).
+
+## Lamps repel spawns
+
+- Creatures picked by weight no longer spawn where a torch, lantern, campfire, mushroom or crystal lights the spot (`Game._lit_up`, `LAMP_SCAN`). Bosses and fish ignore this.

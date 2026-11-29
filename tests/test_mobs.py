@@ -941,3 +941,12 @@ def test_a_pet_sits_when_clicked_with_an_empty_hand(content: Content) -> None:
     for _ in range(15):
         game.tick(TickInput(place=True, target=tile))
     assert not wolf.sitting
+
+
+def test_lamps_keep_hostile_creatures_from_spawning(content: Content) -> None:
+    """A torch near the spawn spot stops night creatures coming."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    assert not game._lit_up(30, 9)  # ruff: ignore[private-member-access]
+    game.tilemap.set(31, 8, content.blocks.id_of("torch"))
+    assert game._lit_up(30, 9)  # ruff: ignore[private-member-access]
+    assert not game._lit_up(60, 9)  # ruff: ignore[private-member-access]

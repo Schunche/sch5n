@@ -187,6 +187,8 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
 
 
 SPAWN_MARGIN = 3
+LAMP_SCAN = 10
+"""Tiles around a spawn spot searched for lamps, as far as any lights."""
 """Tiles beyond the edge of every player's view where creatures may appear."""
 SPAWN_SPREAD = 10
 """How many tiles further out than the margin a creature may appear."""
@@ -1708,6 +1710,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
             and y > self.surface + CAVE_DEPTH * self.config.tile_size
         )
 
+    def _lit_up(self, column: int, row: int) -> bool:
+        """Whether a torch, lantern or other lamp lights up a tile.
+
+        Returns:
+            bool: `True` if a lamp's radius reaches it.
+
+        """
+        blocks = self.tilemap.blocks
+        for y in range(row - LAMP_SCAN, row + LAMP_SCAN + 1):
+            for x in range(column - LAMP_SCAN, column + LAMP_SCAN + 1):
+                block = blocks.get(self.tilemap.get(x, y))
+                if (
+                    block is not None
+                    and block.spec.light > 0
+                    and not block.spec.liquid
+                    and math.hypot(x - column, y - row) <= block.spec.light
+                ):
+                    return True
+        return False
+
     def _spawn_mob(
         self, kind: MobKind | None = None, *, caves_only: bool = False
     ) -> bool:
@@ -1745,6 +1767,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
             return False  # nothing is born under water
+        if kind is None and self._lit_up(column, surface):
+            return False  # lamps keep the dark things away
         kind = kind or self._pick_kind(
             surface, self._biome_at(column), self._floor_name(column, surface)
         )
