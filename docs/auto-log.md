@@ -903,3 +903,7 @@ Todo: nothing left from this list.
 
 - Deep cave floors sprout glowing mushrooms (`Terrain._mushrooms`, appended `mushroom` salt, 3% of floor tiles). They give a dim light, can be picked by hand, placed, and eaten for 2 food. Liquid washes them away.
 - Placeholder art: `assets/textures/tile/mushroom/0.png` (made by `dev/make_mushroom.py`); it doubles as the item icon.
+
+## Sheep
+
+- Sheep graze on grass by day alongside rabbits and birds (`SHEEP_SHARE`), flee like rabbits, never attack and drop two cloth each, a way to make cloth armour without slimes. Placeholder art `assets/textures/mob/sheep.png` from `dev/make_sheep.py`. The rabbit test now runs 4000 ticks since the animal mix changed.

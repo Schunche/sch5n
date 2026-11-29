@@ -589,7 +589,7 @@ def test_rabbits_come_out_by_day_run_away_and_are_harmless(
     game.ticks = 0
     game.time_offset = 0
     game.set_time(0.5)
-    for _ in range(2500):
+    for _ in range(4000):
         game.player.vitals.health = MAX_HEALTH
         game.tick(TickInput())
     rabbits = [m for m in game.mobs.values() if m.kind.name == "rabbit"]
@@ -626,3 +626,25 @@ def test_birds_fly_about_and_keep_away_from_players(content: Content) -> None:
     assert abs(bird.body.y - height) < 3 * TILE
     assert bird.body.center[0] - game.player.body.center[0] > start
     assert game.player.vitals.health == MAX_HEALTH
+
+
+def test_sheep_graze_by_day_harmlessly_and_drop_cloth(
+    content: Content,
+) -> None:
+    """Sheep come out on grass, never fight, and are worth cloth."""
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    assert KINDS["sheep"].drop == "cloth"
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 2)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0, 0)))
+    game.ticks = 0
+    game.time_offset = 0
+    game.set_time(0.5)
+    for _ in range(4000):
+        game.player.vitals.health = MAX_HEALTH
+        game.tick(TickInput())
+    sheep = [m for m in game.mobs.values() if m.kind.name == "sheep"]
+    assert sheep
+    assert all(m.kind.damage == 0 and m.kind.peaceful for m in sheep)

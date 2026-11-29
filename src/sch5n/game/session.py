@@ -237,6 +237,8 @@ ANIMAL_RANGE = 40
 ANIMALS_PER_PLAYER = 3
 BIRD_SHARE = 0.4
 """Share of the animals that come out that are birds."""
+SHEEP_SHARE = 0.25
+"""Share of the animals that come out that are sheep."""
 FISH_EVERY = 90
 """Ticks between tries to add a fish to a lake."""
 FISH_RANGE = 24
@@ -1541,7 +1543,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         size = self.config.tile_size
         grass = self.content.blocks.id_of("grass")
         for player in self.players.values():
-            kind = KINDS["bird" if rng.random() < BIRD_SHARE else "rabbit"]
+            roll = rng.random()
+            kind = KINDS[
+                "bird"
+                if roll < BIRD_SHARE
+                else "sheep"
+                if roll < BIRD_SHARE + SHEEP_SHARE
+                else "rabbit"
+            ]
             near = sum(
                 mob.kind is kind
                 and abs(mob.body.center[0] - player.body.center[0])
