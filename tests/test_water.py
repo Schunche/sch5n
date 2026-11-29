@@ -585,3 +585,14 @@ def test_lava_kills_creatures_but_not_magma_slimes(content: Content) -> None:
         zombie.body.y = slime.body.y = 11 * size - 20
     assert zombie_id not in game.mobs
     assert slime_id in game.mobs
+
+
+def test_fishing_sometimes_lands_treasure(content: Content) -> None:
+    """Most bites are fish, now and then something better."""
+    game = Game(
+        content, TileMap(content.blocks), GameSetup(seed=1, spawn=(0, 0))
+    )
+    catches = [game._catch() for _ in range(400)]  # ruff: ignore[private-member-access]
+    assert catches.count("raw_fish") > len(catches) * 0.8
+    assert set(catches) - {"raw_fish"}
+    assert all(name in content.items for name in set(catches))

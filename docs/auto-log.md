@@ -978,3 +978,7 @@ Todo: nothing left from this list.
 ## /sort
 
 - `/sort` (any player) merges split stacks and orders the backpack by item name, leaving the hotbar alone (`Inventory.tidy`).
+
+## Fishing treasure
+
+- One bite in twelve or so (8%) brings up treasure instead of a fish: a bucket, lantern, glow crystal, gold ingot or compost (`Game._catch`, drawn from the fish random stream so other spawns are unaffected).

@@ -252,6 +252,10 @@ FISH_RANGE = 24
 FISH_PER_PLAYER = 4
 FISH_WAIT = (3, 9)
 """Fewest and most seconds a line hangs before a fish bites."""
+FISH_TREASURE_CHANCE = 0.08
+"""Chance that a bite brings up treasure instead of a fish."""
+FISH_TREASURE = ("bucket", "lantern", "glow_crystal", "gold_ingot", "compost")
+"""What a lucky cast can bring up."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
 HAND_USE_TICKS = 24
@@ -954,7 +958,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         player.fishing = 0
         player.use_cooldown = 0
-        self._hand_over(player, "raw_fish")
+        self._hand_over(player, self._catch())
 
     def _fertilize(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -990,6 +994,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.inventory.consume_held()
         player.use_cooldown = 0
         self._hand_over(player, result)
+
+    def _catch(self) -> str:
+        """Pick what a bite brings up: nearly always a fish.
+
+        Returns:
+            str: The item's name.
+
+        """
+        rng = self._fish_rng
+        if rng.random() < FISH_TREASURE_CHANCE:
+            return FISH_TREASURE[int(rng.integers(len(FISH_TREASURE)))]
+        return "raw_fish"
 
     def _hand_over(self, player: Player, name: str | None) -> None:
         """Give a player an item, or drop it if there is no room."""
