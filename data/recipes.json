@@ -99,6 +99,7 @@
         {"pattern": ["M M", "M M"], "key": {"M": "tungsten_ingot"}, "result": {"item": "tungsten_boots"}},
         {"pattern": ["M M", "M M"], "key": {"M": "gold_ingot"}, "result": {"item": "gold_boots"}},
         {"pattern": ["M M", "M M"], "key": {"M": "platinum_ingot"}, "result": {"item": "platinum_boots"}},
+        {"pattern": [" I", "I "], "key": {"I": "iron_ingot"}, "result": {"item": "shears"}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},
         {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}}
     ],

@@ -1002,3 +1002,7 @@ Todo: nothing left from this list.
 
 - A hosted world is saved every 3 minutes (`AUTOSAVE_SECONDS`, `PlayScene._autosave`) besides on leaving. Saves already write a temp file and then replace the old one, so a crash mid-save leaves the previous save whole; a Python crash still saves on the way out (exit callback), and a hard kill loses only the last few minutes.
 - The dedicated server (`python -m sch5n.server`) autosaves every 3 minutes too (`server.__main__.run(autosave=)`).
+
+## Shears
+
+- New `shears` item (two iron ingots, `shears` item flag). Right click a sheep with them to take 2 cloth without killing it; `Mob.fleece` counts down the 90 s until the wool is back (`Game._shear`). Art: `assets/textures/item/shears.png`, placeholder made by `dev/make_shears.py`.

@@ -258,6 +258,8 @@ FISH_TREASURE = ("bucket", "lantern", "glow_crystal", "gold_ingot", "compost")
 """What a lucky cast can bring up."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
+SHEAR_REGROW = 90
+"""Seconds a shorn sheep takes to grow its wool back."""
 ITEM_LIFETIME = 600
 """Seconds a dropped item lies about before it is gone."""
 COOK_TICKS = 30
@@ -894,7 +896,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if not self._can_use(player, inp.target):
             return
-        if item.spec.fertilizes:
+        if item.spec.shears:
+            self._shear(player, item, inp.target)
+        elif item.spec.fertilizes:
             self._fertilize(player, item, inp.target)
         elif item.spec.scoops is not None or item.spec.scoops_into:
             self._scoop(player, item, inp.target)
@@ -991,6 +995,32 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.fishing = 0
         player.use_cooldown = 0
         self._hand_over(player, self._catch())
+
+    def _shear(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Take the wool of a sheep at a tile; it grows back in a while."""
+        if player.use_cooldown < item.spec.use_time:
+            return
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        sheep = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.kind.name == "sheep"
+                and not mob.fleece
+                and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if sheep is None:
+            return
+        sheep.fleece = SHEAR_REGROW * self.config.tick_rate
+        player.start_swing(item, (target[0] + 0.5) * size)
+        player.use_cooldown = 0
+        where = (int(sheep.body.center[0] // size), int(sheep.body.y // size))
+        self.drop(ItemStack(self.content.items["cloth"], 2), where)
 
     def _fertilize(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -1721,6 +1751,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
+            mob.fleece = max(0, mob.fleece - 1)
             mob.tick(self.tilemap, self.config.physics, size, target)
             if mob.kind.ranged and nearest is not None:
                 self._mob_shoots(mob, nearest)

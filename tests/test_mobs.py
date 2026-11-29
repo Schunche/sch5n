@@ -694,3 +694,23 @@ def test_picking_a_kind_never_fails_high_above_the_ground(
     assert kinds
     assert "magma_slime" not in kinds
     assert game._pick_kind(-40, "no_such_biome").name  # ruff: ignore[private-member-access]
+
+
+def test_shears_take_wool_from_a_sheep_once_in_a_while(
+    content: Content,
+) -> None:
+    """Shearing drops cloth, spares the sheep and waits for the wool."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    sheep = Mob(KINDS["sheep"], (3 * size, 10 * size - KINDS["sheep"].size[1]))
+    game.mobs[1] = sheep
+    game.inventory.slots[3] = ItemStack(content.items["shears"])
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert 1 in game.mobs
+    assert sheep.fleece > 0
+    cloth = [f for f in game.floating_items if f.stack.item.name == "cloth"]
+    assert sum(f.stack.amount for f in cloth) == 2  # ruff: ignore[magic-value-comparison]
