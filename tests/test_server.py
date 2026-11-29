@@ -1467,3 +1467,41 @@ def test_a_dedicated_server_autosaves_while_it_runs(
     saves: list[int] = []
     dedicated.run(server, rate, 25, lambda: saves.append(len(saves)))
     assert len(saves) == 2  # ruff: ignore[magic-value-comparison]
+
+
+def test_a_player_can_open_and_shut_a_door(
+    content: Content, server: Server
+) -> None:
+    """Right clicking a door stack toggles all of it; chests are not opened."""
+    alice = join(server, content)
+    game = server.game
+    player = game.players[alice.world.local_id if alice.world else 0]
+    column = int(player.body.center[0] // 32) + 2
+    shut = content.blocks.id_of("wooden_door")
+    opened = content.blocks.id_of("wooden_door_open")
+    for row in (SURFACE - 1, SURFACE - 2):
+        game.tilemap.set(column, row, shut)
+    alice.open_chest(column, SURFACE - 1)
+    step(server, [alice], 2)
+    assert game.tilemap.get(column, SURFACE - 1) == opened
+    assert game.tilemap.get(column, SURFACE - 2) == opened
+    assert not game.tilemap.is_solid(column, SURFACE - 1)
+    alice.open_chest(column, SURFACE - 2)
+    step(server, [alice], 2)
+    assert game.tilemap.get(column, SURFACE - 1) == shut
+    assert game.tilemap.is_solid(column, SURFACE - 2)
+
+
+def test_a_door_does_not_shut_on_a_player(
+    content: Content, server: Server
+) -> None:
+    """Someone standing in an open doorway keeps it open."""
+    alice = join(server, content)
+    game = server.game
+    player = game.players[alice.world.local_id if alice.world else 0]
+    column = int(player.body.center[0] // 32)
+    row = int(player.body.center[1] // 32)
+    open_door = content.blocks.id_of("wooden_door_open")
+    game.tilemap.set(column, row, open_door)
+    assert game.toggle_door(player, (column, row))
+    assert game.tilemap.get(column, row) == open_door

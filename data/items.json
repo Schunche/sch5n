@@ -142,6 +142,7 @@
         "arrow": {"name": "Arrow", "description": "Ammunition for a bow.", "icon": "item/arrow", "drop_size": 16},
         "snowball": {"name": "Snowball", "description": "Hold the left mouse button to throw it at the cursor.", "icon": "item/snowball", "max_stack": 16, "use_time": 14, "ammo": "snowball", "shot_damage": 2, "shot_speed": 8.0, "drop_size": 16},
         "bow": {"name": "Bow", "description": "Hold the left mouse button to shoot arrows at the cursor.", "icon": "item/bow", "max_stack": 1, "use_time": 28, "ammo": "arrow", "shot_damage": 5, "shot_speed": 9.0, "drop_size": 32},
+        "wooden_door": {"name": "Wooden Door", "description": "Right click to open or close; stack two for a doorway. Creatures cannot pass a shut door.", "icon": "tile/door/0", "places": "wooden_door", "drop_size": 16},
         "ladder": {"name": "Ladder", "description": "Climb it: hold jump to go up, or let go to slide down slowly.", "icon": "tile/ladder/0", "places": "ladder", "drop_size": 16},
         "poppy": {"name": "Poppy", "description": "Plant it on dirt or grass. Walk right through it.", "icon": "tile/poppy/0", "places": "poppy", "drop_size": 16},
         "dandelion": {"name": "Dandelion", "description": "Plant it on dirt or grass. Walk right through it.", "icon": "tile/dandelion/0", "places": "dandelion", "drop_size": 16},

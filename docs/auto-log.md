@@ -1092,3 +1092,7 @@ Todo: nothing left from this list.
 ## Bone meal
 
 - Skeletons drop a `bone` along with arrows (`extra_drop`); one bone grinds into three `bone_meal`, a fertilizer that works like compost. Icons are hand drawn placeholders (`item/bone.png`, `item/bone_meal.png`).
+
+## Doors
+
+- New `wooden_door` (closed, solid) and `wooden_door_open` blocks (`BlockSpec.door` names the other state); one item places the closed one, two doors come from six planks. Right click toggles the whole vertical stack (`Game.toggle_door`, reached through the same `ChestOpen` message as chests and beds) and refuses to shut on a player or creature. Art: `assets/textures/tile/door/0.png`, `1.png`, placeholders drawn over the planks.

@@ -851,7 +851,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         block = self.world.tilemap.blocks.get(self.world.tilemap.get(*tile))
         if (
             block is None
-            or not (block.spec.container or block.spec.bed)
+            or not (
+                block.spec.container
+                or block.spec.bed
+                or block.spec.door is not None
+            )
             or not player.can_reach(tile)
         ):
             return False

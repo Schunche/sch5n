@@ -130,6 +130,8 @@ class BlockSpec(_Model):
     """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
+    door: str | None = None
+    """For a door: the block it turns into when used, open or shut."""
     bed: bool = False
     """Using it sets the spawn point of the player."""
     bed_partner: str | None = None
@@ -343,6 +345,9 @@ class BlockRegistry:
                     f"{block.name}: unknown grows_into "
                     f"{block.spec.grows_into!r}"
                 )
+                raise ValueError(msg)
+            if block.spec.door is not None and block.spec.door not in self._by_name:
+                msg = f"{block.name}: unknown door {block.spec.door!r}"
                 raise ValueError(msg)
             for key, names in (
                 ("plant_on", block.spec.plant_on),

@@ -626,6 +626,45 @@ class Game:  # ruff: ignore[too-many-public-methods]
             home[1] * size - body.h,
         )
 
+    def toggle_door(self, player: Player, tile: tuple[int, int]) -> bool:
+        """Open or shut the door at a tile, and the doors stacked with it.
+
+        A door does not shut on someone standing in it.
+
+        Returns:
+            bool: Whether there was a door in reach.
+
+        """
+        blocks = self.content.blocks
+        x, y = tile
+        here = blocks.get(self.tilemap.get(x, y))
+        if here is None or here.spec.door is None or not player.can_reach(tile):
+            return False
+        top = y
+        while self._is_door(x, top - 1):
+            top -= 1
+        bottom = y
+        while self._is_door(x, bottom + 1):
+            bottom += 1
+        size = self.config.tile_size
+        shutting = not here.spec.solid
+        for row in range(top, bottom + 1):
+            spot = Rect(x * size, row * size, size, size)
+            if shutting and (
+                any(p.body.rect.collides(spot) for p in self.players.values())
+                or any(m.body.rect.collides(spot) for m in self.mobs.values())
+            ):
+                return True
+        for row in range(top, bottom + 1):
+            door = blocks.get(self.tilemap.get(x, row))
+            if door is not None and door.spec.door is not None:
+                self.tilemap.set(x, row, blocks.id_of(door.spec.door))
+        return True
+
+    def _is_door(self, x: int, y: int) -> bool:
+        block = self.content.blocks.get(self.tilemap.get(x, y))
+        return block is not None and block.spec.door is not None
+
     def sleep_in(self, player: Player, tile: tuple[int, int]) -> bool:
         """Set the spawn point to a bed and, at night, lie down in it.
 

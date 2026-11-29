@@ -978,6 +978,8 @@ class Server:
     def _open_chest(self, client: _Client, message: ChestOpen) -> None:
         if client.player_id is not None:
             player = self.game.players[client.player_id]
+            if self.game.toggle_door(player, (message.x, message.y)):
+                return
             if self.game.sleep_in(player, (message.x, message.y)):
                 _tell(client, "Your spawn point is set to this bed.")
                 return

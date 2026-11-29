@@ -107,6 +107,7 @@
         {"pattern": [" I", "I "], "key": {"I": "iron_ingot"}, "result": {"item": "shears"}},
         {"pattern": ["SS", "SS"], "key": {"S": "sand_block"}, "result": {"item": "sandstone", "amount": 4}},
         {"pattern": ["SS", "SS"], "key": {"S": "stone_block"}, "result": {"item": "stone_bricks", "amount": 4}},
+        {"pattern": ["PP", "PP", "PP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "wooden_door", "amount": 2}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},
         {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}}
     ],
