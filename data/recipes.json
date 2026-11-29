@@ -29,6 +29,7 @@
         {"pattern": ["  S", " SC", "S C"], "key": {"S": "stick", "C": "cloth"}, "result": {"item": "fishing_rod"}},
         {"ingredients": ["mushroom", "cooked_meat", "wheat"], "result": {"item": "stew"}},
         {"ingredients": ["mushroom", "cooked_meat", "carrot"], "result": {"item": "stew"}},
+        {"ingredients": ["wheat", "wheat", "egg", "carrot"], "result": {"item": "carrot_cake"}},
         {"pattern": ["LLL"], "key": {"L": "leaf"}, "result": {"item": "compost", "amount": 2}},
         {"pattern": ["B"], "key": {"B": "bone"}, "result": {"item": "bone_meal", "amount": 3}},
         {"pattern": ["WWW"], "key": {"W": "wheat"}, "result": {"item": "bread"}},

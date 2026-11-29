@@ -1135,3 +1135,7 @@ Todo: nothing left from this list.
 ## Cloth blocks
 
 - Four cloth craft two `cloth_block`s (a solid, hand-breakable building block); one block crafts back into two cloth. Placeholder art.
+
+## Carrot cake
+
+- Two wheat, an egg and a carrot (shapeless) bake a `carrot_cake` (food 12), the best meal so far. Placeholder art.

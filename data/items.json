@@ -161,6 +161,7 @@
         "gravel": {"name": "Gravel", "description": "Place it to build. It falls when nothing holds it.", "icon": "tile/gravel/0", "max_stack": 64, "places": "gravel", "drop_size": 16},
         "flint": {"name": "Flint", "description": "A sharp stone chip. Makes an arrow head.", "icon": "item/flint", "drop_size": 16},
         "feather": {"name": "Feather", "description": "Light and straight. Fletches an arrow.", "icon": "item/feather", "drop_size": 16},
+        "carrot_cake": {"name": "Carrot Cake", "description": "Wheat, egg and carrot baked sweet. Fills you up.", "icon": "item/carrot_cake", "drop_size": 16, "food": 12},
         "egg": {"name": "Egg", "description": "Laid by a chicken. Fry it for a better meal.", "icon": "item/egg", "drop_size": 16, "food": 3},
         "fried_egg": {"name": "Fried Egg", "description": "An egg fried on a fire.", "icon": "item/fried_egg", "drop_size": 16, "food": 7},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
