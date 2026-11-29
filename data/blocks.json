@@ -59,6 +59,10 @@
         "dandelion": {"washes_away": true, "textures": ["tile/dandelion/0"], "durability": 5, "tool": "lopper", "drop": "dandelion", "plant_on": ["dirt", "grass"], "hand_pickup": true},
         "bluebell": {"washes_away": true, "textures": ["tile/bluebell/0"], "durability": 5, "tool": "lopper", "drop": "bluebell", "plant_on": ["dirt", "grass"], "hand_pickup": true},
         "daisy": {"washes_away": true, "textures": ["tile/daisy/0"], "durability": 5, "tool": "lopper", "drop": "daisy", "plant_on": ["dirt", "grass"], "hand_pickup": true},
-        "tall_grass": {"washes_away": true, "textures": ["tile/tall_grass/0", "tile/tall_grass/1", "tile/tall_grass/2", "tile/tall_grass/3"], "durability": 5, "tool": "lopper", "drop": "tall_grass", "extra_drops": [{"item": "wheat_seeds", "chance": 0.3}], "plant_on": ["dirt", "grass"], "hand_pickup": true}
+        "carrot_seedling": {"washes_away": true, "textures": ["tile/carrot/0"], "durability": 5, "tool": "lopper", "plant_on": ["dirt", "grass", "farmland"], "hand_pickup": true, "drop": "carrot_seeds", "grows_after": [30, 60], "grows_into": "carrot_sprout"},
+        "carrot_sprout": {"washes_away": true, "textures": ["tile/carrot/1"], "durability": 5, "tool": "lopper", "plant_on": ["dirt", "grass", "farmland"], "hand_pickup": true, "drop": "carrot_seeds", "grows_after": [30, 60], "grows_into": "carrot_growing"},
+        "carrot_growing": {"washes_away": true, "textures": ["tile/carrot/2"], "durability": 5, "tool": "lopper", "plant_on": ["dirt", "grass", "farmland"], "hand_pickup": true, "drop": "carrot_seeds", "grows_after": [30, 60], "grows_into": "carrot_ripe"},
+        "carrot_ripe": {"washes_away": true, "textures": ["tile/carrot/3"], "durability": 5, "tool": "lopper", "plant_on": ["dirt", "grass", "farmland"], "hand_pickup": true, "drop": "carrot", "extra_drops": [{"item": "carrot_seeds", "chance": 0.7, "min_amount": 1, "max_amount": 2}]},
+        "tall_grass": {"washes_away": true, "textures": ["tile/tall_grass/0", "tile/tall_grass/1", "tile/tall_grass/2", "tile/tall_grass/3"], "durability": 5, "tool": "lopper", "drop": "tall_grass", "extra_drops": [{"item": "wheat_seeds", "chance": 0.3}, {"item": "carrot_seeds", "chance": 0.08}], "plant_on": ["dirt", "grass"], "hand_pickup": true}
     }
 }

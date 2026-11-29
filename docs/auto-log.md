@@ -1082,3 +1082,7 @@ Todo: nothing left from this list.
 ## Hoes and farmland
 
 - New `wooden_hoe`, `stone_hoe` and `iron_hoe` (`tills` item flag, art from `assets/textures/tool`). Right click dirt or grass with open air above to make `farmland` (`Game._till`, `TILLABLE`). Wheat can be planted on farmland and grows `FARMLAND_SPEED` times as fast there (`Garden.plant`), and `FARMLAND_WET_SPEED` times as fast when water lies within `WATER_REACH` columns (level with the soil or one row above). Farmland art is a placeholder over the dirt texture.
+
+## Carrots
+
+- New crop: `carrot_seeds` (found with a small chance in tall grass, `extra_drops`) grow through four stages (`carrot_seedling` .. `carrot_ripe`, 30 to 60 s each) into a `carrot` (food 4) and more seeds. Farmland, rain and water bonuses apply as for wheat. Art is a placeholder: stages reuse the wheat pictures, with orange tops when ripe; icons drawn by hand.

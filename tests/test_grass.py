@@ -207,3 +207,25 @@ def test_water_nearby_makes_farmland_better(content: Content) -> None:
             total += game.garden.waiting[x, 9]
         start[index] = total / 60
     assert start[0] < start[1] * 0.8
+
+
+def test_carrots_grow_in_stages_and_feed_you(content: Content) -> None:
+    """Carrot seeds ripen over four stages into food and more seeds."""
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("farmland"))
+    game.inventory.slots[4] = ItemStack(content.items["carrot_seeds"], 3)
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert tiles.get(3, 9) == content.blocks.id_of("carrot_seedling")
+    ripe = content.blocks.id_of("carrot_ripe")
+    stages = {tiles.get(3, 9)}
+    for _ in range(12000):
+        game.tick(TickInput())
+        stages.add(tiles.get(3, 9))
+        if tiles.get(3, 9) == ripe:
+            break
+    assert len(stages) == 4  # ruff: ignore[magic-value-comparison]
+    assert content.blocks.by_name("carrot_ripe").spec.drop == "carrot"
+    assert content.items["carrot"].spec.food > 0
