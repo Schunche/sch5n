@@ -884,3 +884,7 @@ Todo: nothing left from this list.
 - Lava gives off rising ember particles (`particle: ember` in `blocks.json`, `game.json` and `animations.json`; art `assets/textures/particle/ember/*.png` from `dev/make_ember.py`).
 
 - Dead bushes (`dead_bush`, drops a stick, sits on sand) dot bare dry desert columns (`terrain.BUSH_CHANCE`). Art: `assets/textures/tile/dead_bush/0.png` from `dev/make_dead_bush.py`.
+
+## Huts
+
+- Ruined wooden huts stand on flat, dry, tree-free plains (about one per 240 columns, `Terrain._hut_at`, `_huts`, new `hut` salt): oak planks, a doorway on the left, a torch and a treasure chest. Only made when the world is decorated, like trees.

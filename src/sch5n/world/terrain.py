@@ -47,6 +47,14 @@ BUSH_CHANCE = 0.06
 """Chance per bare column of dry desert that a dead bush stands there."""
 CACTUS_CHANCE = 0.05
 """Chance per column of dry desert that a cactus stands there."""
+HUT_CELL = 240
+"""Columns per cell; each holds at most one hut."""
+HUT_MARGIN = 20
+HUT_PERCENT = 70
+"""Share of cells that try to hold a hut."""
+HUT_WIDTH = 7
+HUT_SLOPE = 2
+"""Most rows of difference between the ground under a hut."""
 VAULT_SIZE = (7, 4)
 """Width and height of the inside of a vault."""
 VAULT_CELL = (64, 40)
@@ -161,6 +169,7 @@ _FEATURES = {
         "cactus",
         "ravine",
         "ravine_depth",
+        "hut",
     ))
 }
 
@@ -261,6 +270,7 @@ class Terrain:
         }
         self._names = list(BIOMES)
         self._biome_of_region: dict[int, str] = {0: self._names[0]}
+        self._huts_made: dict[int, tuple[int, int] | None] = {}
         self._bounds: dict[int, int] = {}
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -500,6 +510,7 @@ class Terrain:
         self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
+            self._huts(blocks, x0, y0)
         if not blocks.any():
             return None
         chunk = Chunk()
@@ -530,6 +541,68 @@ class Terrain:
             blocks, (AIR, self._ids["water"])
         )
         blocks[hot] = self._ids["lava"]
+
+    def _hut_at(self, cell: int) -> tuple[int, int] | None:
+        """Find the left column and floor row of the hut of a cell.
+
+        Returns:
+            tuple[int, int] | None: `None` if the cell has none, or the
+            ground there is wet, steep, wooded or not in the plains.
+
+        """
+        bits = int(hash2(self._salts["hut"], cell, 0))
+        if bits % 100 >= HUT_PERCENT:
+            return None
+        left = (
+            cell * HUT_CELL
+            + HUT_MARGIN
+            + (bits >> 8) % (HUT_CELL - 2 * HUT_MARGIN)
+        )
+        right = left + HUT_WIDTH
+        tops = [self.surface(x) for x in range(left, right)]
+        if max(tops) > WATER_LEVEL - 3 or max(tops) - min(tops) > HUT_SLOPE:
+            return None
+        if any(self.ravine_at(x) for x in range(left - 1, right + 1)):
+            return None
+        names = self.biome_names(np.arange(left, right))
+        if any(name != "plains" for name in names):
+            return None
+        if self._trees_near(left - 4, right + 4):
+            return None
+        return left, min(tops)
+
+    def _huts(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Stand ruined wooden huts, each with a treasure chest, on plains."""
+        first = (x0 - HUT_WIDTH) // HUT_CELL
+        last = (x0 + CHUNK_SIZE) // HUT_CELL
+        ids = self._ids
+        for cell in range(first, last + 1):
+            if cell not in self._huts_made:
+                self._huts_made[cell] = self._hut_at(cell)
+            spot = self._huts_made[cell]
+            if spot is None:
+                continue
+            left, floor = spot
+            plan: dict[tuple[int, int], int] = {}
+            for dx in range(HUT_WIDTH):
+                column = left + dx
+                for y in range(floor + 1, self.surface(column)):
+                    plan[column, y] = ids["dirt"]
+                plan[column, floor] = ids["oak_planks"]
+                plan[column, floor - 4] = ids["oak_planks"]
+                wall = dx in {0, HUT_WIDTH - 1}
+                for lift in (1, 2, 3):
+                    plan[column, floor - lift] = (
+                        ids["oak_planks"]
+                        if wall and not (dx == 0 and lift < 3)  # ruff: ignore[magic-value-comparison]
+                        else AIR
+                    )
+            plan[left + HUT_WIDTH // 2, floor - 1] = ids["treasure_chest"]
+            plan[left + 1, floor - 2] = ids["torch"]
+            for (x, y), block in plan.items():
+                lx, ly = x - x0, y - y0
+                if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                    blocks[ly, lx] = block
 
     def _vault_at(self, cell_x: int, cell_y: int) -> tuple[int, int] | None:
         """Find the corner of the vault of a cell, if it has one.

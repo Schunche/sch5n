@@ -114,3 +114,27 @@ def test_deserts_have_dead_bushes_on_sand(content: Content) -> None:
             found += 1
             assert region[row + 1, column] == sand
     assert found > 3  # ruff: ignore[magic-value-comparison]
+
+
+def test_plains_have_huts_with_treasure(content: Content) -> None:
+    """A hut is a planks room standing on the plains with a chest in it."""
+    chest = content.blocks.id_of("treasure_chest")
+    planks = content.blocks.id_of("oak_planks")
+    tiles = TileMap(content.blocks)
+    terrain = Terrain(content.blocks, 4)
+    tiles.terrain = terrain
+    spot = None
+    for x in range(-1500, 1500, 16):
+        tiles.ensure_area(x, -10, x + 16, 40)
+        found = np.argwhere(tiles.region(x, -10, x + 16, 40) == chest)
+        for row, column in found.tolist():
+            if -10 + row < 20:  # ruff: ignore[magic-value-comparison]
+                spot = (x + column, -10 + row)
+        if spot is not None:
+            break
+    assert spot is not None
+    x, y = spot
+    assert tiles.get(x, y + 1) == planks
+    assert tiles.get(x, y - 1) == 0
+    assert tiles.get(x, y - 3) == planks
+    assert terrain.biome_names(np.array([x]))[0] == "plains"
