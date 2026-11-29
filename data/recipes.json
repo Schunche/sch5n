@@ -100,6 +100,7 @@
         {"pattern": ["M M", "M M"], "key": {"M": "gold_ingot"}, "result": {"item": "gold_boots"}},
         {"pattern": ["M M", "M M"], "key": {"M": "platinum_ingot"}, "result": {"item": "platinum_boots"}},
         {"pattern": [" I", "I "], "key": {"I": "iron_ingot"}, "result": {"item": "shears"}},
+        {"pattern": ["SS", "SS"], "key": {"S": "stone_block"}, "result": {"item": "stone_bricks", "amount": 4}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},
         {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}}
     ],
@@ -115,6 +116,7 @@
         {"input": "raw_meat", "result": {"item": "cooked_meat"}},
         {"input": "raw_fish", "result": {"item": "cooked_fish"}},
         {"input": "apple", "result": {"item": "baked_apple"}},
+        {"input": "cobblestone", "result": {"item": "stone_block"}},
         {"input": "sand_block", "result": {"item": "glass_block"}},
         {"input": "oak_log", "result": {"item": "charcoal"}, "seconds": 8},
         {"input": "birch_log", "result": {"item": "charcoal"}, "seconds": 8},

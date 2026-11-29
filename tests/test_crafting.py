@@ -532,3 +532,17 @@ def test_ores_come_in_tiers_of_pickaxe_power(content: Content) -> None:
     assert best("platinum", "silver_pickaxe") == 0
     assert best("platinum", "gold_pickaxe") > 0
     assert best("dirt", "wooden_pickaxe") > 0
+
+
+def test_stone_blocks_make_bricks_and_cobblestone_smelts_to_stone(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four stone blocks in a square give four bricks you can place."""
+    for slot in range(CRAFTING_SIZE):
+        inventory.crafting[slot] = ItemStack(content.items["stone_block"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("stone_bricks", PLANKS)
+    assert content.items["stone_bricks"].spec.places == "stone_bricks"
+    assert content.blocks.by_name("stone_bricks").spec.drop == "stone_bricks"
+    assert content.smelting["cobblestone"].result.item == "stone_block"

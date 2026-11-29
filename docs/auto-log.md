@@ -1055,3 +1055,7 @@ Todo: nothing left from this list.
 
 - A player's arrow that sticks in a block drops as an item half the time (`ARROW_RECOVERY`, `ArrowWorld.on_block`). Skeleton arrows and arrows that hit creatures do not.
 - Players' blades and arrows no longer hurt tamed wolves.
+
+## Stone bricks
+
+- New `stone_bricks` block and item: four stone blocks in a 2x2 square make four. Cobblestone now smelts into a stone block in a furnace. Art: `assets/textures/tile/stone_bricks/0.png`, a placeholder drawn over the stone texture.

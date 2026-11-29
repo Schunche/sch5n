@@ -17,6 +17,7 @@
         "dirt_block": {"name": "Dirt Block", "description": "Place it to build.", "icon": "tile/dirt/0", "max_stack": 64, "places": "dirt", "drop_size": 16},
         "stone_block": {"name": "Stone Block", "description": "Place it to build.", "icon": "tile/stone/0", "max_stack": 64, "places": "stone", "drop_size": 16},
         "oak_log": {"name": "Oak Log", "description": "Place it to build.", "icon": "tile/oakLog/0", "max_stack": 64, "fuel": 30, "places": "oak_log", "drop_size": 16},
+        "stone_bricks": {"name": "Stone Bricks", "description": "Neat walls. Four stone blocks make four.", "icon": "tile/stone_bricks/0", "max_stack": 64, "places": "stone_bricks", "drop_size": 16},
         "cobblestone": {"name": "Cobblestone", "description": "Place it to build.", "icon": "tile/cobblestone/0", "max_stack": 64, "places": "cobblestone", "drop_size": 16},
         "oak_planks": {"name": "Oak Planks", "description": "Place it to build.", "icon": "tile/oakPlanks/0", "max_stack": 64, "fuel": 12, "places": "oak_planks", "drop_size": 16},
         "birch_planks": {"name": "Birch Planks", "description": "Place it to build.", "icon": "tile/birchPlanks/0", "max_stack": 64, "fuel": 12, "places": "birch_planks", "drop_size": 16},
