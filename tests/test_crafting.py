@@ -559,3 +559,14 @@ def test_sand_blocks_press_into_sandstone_that_stays_put(
     assert result is not None
     assert (result.item.name, result.amount) == ("sandstone", PLANKS)
     assert not content.blocks.by_name("sandstone").spec.falls
+
+
+def test_hay_bale_unpacks_into_wheat_and_drops_itself(
+    content: Content, inventory: Inventory
+) -> None:
+    """A hay bale breaks into itself and crafts back into nine wheat."""
+    assert content.blocks.by_name("hay_bale").spec.drop == "hay_bale"
+    inventory.crafting[0] = ItemStack(content.items["hay_bale"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("wheat", 9)

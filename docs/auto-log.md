@@ -1118,3 +1118,7 @@ Todo: nothing left from this list.
 ## Desert wells
 
 - Flat desert ground holds small sandstone wells (5 columns wide, water 3 wide and 2 deep, a rim two high at each end; one per `WELL_CELL` columns in `WELL_PERCENT` of the cells, `Terrain._well_at`, `_wells`, new `well` salt). `/locate well` (host) names the tile of the nearest one.
+
+## Hay bales
+
+- `hay_bale` is a solid, axe-friendly block crafted from nine wheat (3x3) and unpacked with one bale into nine wheat; breaking it drops itself. Placeholder art.
