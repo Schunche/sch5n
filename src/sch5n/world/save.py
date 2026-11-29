@@ -405,18 +405,22 @@ def _pets_from_json(data: Json) -> list[PetState]:
     if not isinstance(data, list):
         return pets
     for entry in data:
-        try:
-            pets.append(
-                PetState(
-                    float(entry["x"]),
-                    float(entry["y"]),
-                    int(entry["health"]),
-                    bool(entry.get("sitting", False)),
-                    int(entry.get("baby", 0)),
-                )
-            )
-        except KeyError, TypeError, ValueError:
+        if not isinstance(entry, dict):
             LOGGER.warning("Skipping unreadable pet %r", entry)
+            continue
+        x, y = entry.get("x"), entry.get("y")
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            LOGGER.warning("Skipping unreadable pet %r", entry)
+            continue
+        pets.append(
+            PetState(
+                float(x),
+                float(y),
+                _whole(entry.get("health"), 1),
+                entry.get("sitting") is True,
+                _whole(entry.get("baby"), 0),
+            )
+        )
     return pets
     for entry in data:
         match entry:
