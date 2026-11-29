@@ -1191,3 +1191,8 @@ Todo: nothing left from this list.
 - Fishing's rare catches (`FISH_TREASURE`) now include string, leather and bone.
 - Mountains are taller (`UPLIFT` 34, peaks near the top of the world) and veins are richer by biome (`ORE_RICH`: mountains 2.2x with ore up high, badlands 1.5x with gold near the surface).
 - Each biome has distant ridges behind the land (`biome_sky.SKYLINES`): two layers at different parallax speeds, blended by the same eased biome mix as the sky, hazed by day and dark at night. They are drawn as screen-space strips in `WorldRenderer._draw_ridges`. `SpriteBatch.shape` no longer keeps a stale texture when it starts a batch.
+
+
+## Sling
+
+- `sling` (stick, two string and leather, shapeless) is a bow-like item that slings `gravel` (3 damage, slower than an arrow); some gravel can be picked up again where it lands, like arrows. Placeholder art.

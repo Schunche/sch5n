@@ -213,3 +213,26 @@ def test_a_thrown_egg_is_lost_but_sometimes_hatches(content: Content) -> None:
     chicks = [m for m in game.mobs.values() if m.kind.name == "chicken"]
     assert chicks
     assert all(m.baby for m in chicks)
+
+
+def test_a_sling_shoots_gravel(content: Content) -> None:
+    """Stick, string and leather make a sling that slings up gravel."""
+    from sch5n.game.crafting import crafted  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    inventory = game.inventory
+    inventory.crafting = [None] * 4
+    for slot, name in enumerate(("stick", "string", "string", "leather")):
+        inventory.crafting[slot] = ItemStack(content.items[name])
+    made = crafted(inventory, content)
+    assert made is not None
+    assert made.item.name == "sling"
+    inventory.slots[2] = ItemStack(content.items["sling"])
+    inventory.slots[3] = ItemStack(content.items["gravel"], 4)
+    inventory.select(2)
+    for _ in range(40):
+        game.tick(TickInput(use=True, target=(6, 0)))
+    assert any(p.item == "gravel" for p in game.projectiles.values())
+    left = inventory.slots[3]
+    assert left is not None
+    assert left.amount < 4  # ruff: ignore[magic-value-comparison]
