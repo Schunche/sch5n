@@ -847,3 +847,9 @@ Todo: nothing left from this list.
 
 - Generated worlds bury small cobblestone rooms (7 x 4 inside, two torches) between rows 40 and 160, at most one per 64 x 40 cell and in about half of the cells (`Terrain._vaults`, new `vault` salt). Each holds a `treasure_chest`, a chest (`loot: true` in `blocks.json`) that fills itself the first time it is opened or broken with a seeded roll of `game/loot.py` `LOOT` (torches, arrows, ingots, fish, crystals, sometimes a bucket). Breaking it drops a normal `chest`.
 - Placeholder art: `assets/textures/tile/treasure_chest/0.png`, a gold tint of the chest made by `dev/make_treasure_chest.py` (replace freely).
+
+## Cacti
+
+- New block `cactus` (not solid, axe or slow bare hands, drops the placeable `cactus` item that only grows on sand or cactus). Dry desert columns have one in twenty a cactus one to three tiles tall (`Terrain._cacti`, new `cactus` salt).
+- Touching it hurts, and so does lava: blocks now have `hurts` (health lost every quarter second) and `hurt_cause` (`BlockSpec`, `BlockRegistry.hurts`); `Game._touching` picks the worst block a player's body touches, replacing the lava-only check.
+- Placeholder art: `assets/textures/tile/cactus/0.png` and `assets/textures/item/cactus.png`, drawn by `dev/make_cactus.py` (replace freely).

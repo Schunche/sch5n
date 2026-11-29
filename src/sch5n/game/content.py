@@ -137,6 +137,10 @@ class BlockSpec(_Model):
     """Players inside it can climb: jump goes up, otherwise they slide."""
     liquid: bool = False
     """Not solid: bodies inside it swim, and blocks can be built over it."""
+    hurts: int = Field(default=0, ge=0)
+    """Health a body inside it loses every quarter second."""
+    hurt_cause: str = "was hurt"
+    """How the player is said to have died of it."""
     slippery: bool = False
     """Bodies standing on it speed up and slow down slowly, like on ice."""
 
@@ -362,6 +366,8 @@ class BlockRegistry:
         """`climbable[block_id]` lookup table."""
         self.liquid = np.zeros(count, dtype=np.bool_)
         """`liquid[block_id]` lookup table."""
+        self.hurts = np.zeros(count, dtype=np.uint8)
+        """`hurts[block_id]` lookup table, health lost by touching it."""
         self.slippery = np.zeros(count, dtype=np.bool_)
         """`slippery[block_id]` lookup table."""
         self.light = np.zeros(count, dtype=np.uint8)
@@ -374,6 +380,7 @@ class BlockRegistry:
             self.climbable[block.id] = block.spec.climbable
             self.liquid[block.id] = block.spec.liquid
             self.slippery[block.id] = block.spec.slippery
+            self.hurts[block.id] = block.spec.hurts
             self.particle[block.id] = block.spec.particle is not None
 
     def __len__(self) -> int:

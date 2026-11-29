@@ -33,6 +33,8 @@ TERRAIN_VERSION = 1
 LAVA = (170.0, 5.0, 60.0)
 """Row, swing in rows and wavelength in columns of the level below which
 the caves hold lava."""
+CACTUS_CHANCE = 0.05
+"""Chance per column of dry desert that a cactus stands there."""
 VAULT_SIZE = (7, 4)
 """Width and height of the inside of a vault."""
 VAULT_CELL = (64, 40)
@@ -144,6 +146,7 @@ _FEATURES = {
         "crystal",
         "lava",
         "vault",
+        "cactus",
     ))
 }
 
@@ -745,6 +748,29 @@ class Terrain:
                 ):
                     blocks[ly, lx] = block
         self._plants(blocks, columns, heights, names, x0, y0)
+        self._cacti(blocks, columns, heights, names, y0)
+
+    def _cacti(
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+        y0: int,
+    ) -> None:
+        """Stand one to three tall cacti on dry desert sand."""
+        cactus = self._ids["cactus"]
+        for index, name in enumerate(names):
+            ground = int(heights[index])
+            if BIOMES[name].top != "sand" or ground > WATER_LEVEL - 1:
+                continue
+            bits = int(hash2(self._salts["cactus"], int(columns[index]), 0))
+            if (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
+                continue
+            for lift in range(1, 2 + (bits >> 16) % 3):
+                ly = ground - lift - y0
+                if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
+                    blocks[ly, index] = cactus
 
     def _plants(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,

@@ -222,10 +222,8 @@ THROW_SPEED = 4.0
 """Sideways speed of a thrown item."""
 THROW_LIFT = 1.5
 """Upward speed of a thrown item."""
-LAVA_EVERY = 15
-"""Ticks between burns while a player is in lava."""
-LAVA_DAMAGE = 3
-"""Health lost with each burn."""
+HAZARD_EVERY = 15
+"""Ticks between hurts while a player touches a harmful block."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
 FISH_EVERY = 90
@@ -1214,8 +1212,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             if player.breath <= 0 and not self.ticks % self.config.tick_rate:
                 self.hurt_player(player, DROWN_DAMAGE, "drowned")
-            if not self.ticks % LAVA_EVERY and self._in_lava(player):
-                self.hurt_player(player, LAVA_DAMAGE, "burned in lava")
+            if not self.ticks % HAZARD_EVERY:
+                harmful = self._touching(player)
+                if harmful is not None:
+                    self.hurt_player(
+                        player, harmful.spec.hurts, harmful.spec.hurt_cause
+                    )
             if player.vitals.tick(self.config.tick_rate, immune=immune):
                 player.vitals.restore()
                 player.deaths += 1
@@ -1224,24 +1226,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     f"{player.name or "A player"} starved"
                 )
 
-    def _in_lava(self, player: Player) -> bool:
-        """Whether a player's body is touching lava.
+    def _touching(self, player: Player) -> BlockDef | None:
+        """Find the most harmful block a player's body touches.
 
         Returns:
-            bool: True in lava.
+            BlockDef | None: A block that hurts, or `None`.
 
         """
-        lava = self.fluids.lava
-        if lava is None:
-            return False
         size = self.config.tile_size
         body = player.body
         x0, y0 = math.floor(body.x / size), math.floor(body.y / size)
         x1 = math.floor((body.x + body.w - 1) / size)
         y1 = math.floor((body.y + body.h - 1) / size)
-        return bool(
-            (self.tilemap.region(x0, y0, x1 + 1, y1 + 1) == lava).any()
-        )
+        blocks = self.tilemap.blocks
+        found = np.unique(self.tilemap.region(x0, y0, x1 + 1, y1 + 1))
+        harm = blocks.hurts[found]
+        if not harm.any():
+            return None
+        return blocks.get(int(found[int(np.argmax(harm))]))
 
     @property
     def clock(self) -> int:

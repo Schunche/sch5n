@@ -68,3 +68,33 @@ def test_treasure_chests_hold_loot_that_stays_put(content: Content) -> None:
     assert empty is not None
     assert not any(empty)
     game.tick(TickInput())
+
+
+def test_deserts_grow_cacti_that_prick(content: Content) -> None:
+    """Cacti stand on sand and hurt a player who touches them."""
+    cactus = content.blocks.id_of("cactus")
+    sand = content.blocks.id_of("sand")
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 4)
+    spot = None
+    for x in range(-600, 600, 16):
+        tiles.ensure_area(x, -10, x + 16, 40)
+        found = np.argwhere(tiles.region(x, -10, x + 16, 40) == cactus)
+        if len(found):
+            row, column = found[0].tolist()
+            spot = (x + column, -10 + row)
+            break
+    assert spot is not None
+    x, y = spot
+    while tiles.get(x, y + 1) == cactus:
+        y += 1
+    assert tiles.get(x, y + 1) == sand
+    game = Game(content, tiles, GameSetup(seed=4, spawn=(0.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    body.x, body.y = x * size + 4, y * size - 4
+    health = game.player.vitals.health
+    for _ in range(30):
+        body.vy = 0.0
+        game.tick(TickInput())
+    assert game.player.vitals.health < health
