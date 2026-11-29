@@ -24,6 +24,7 @@
         "crafting_bench": {"name": "Crafting Bench", "description": "Stand near it to craft on a 3x3 grid.", "icon": "tile/craftingBench/0", "max_stack": 64, "places": "crafting_bench", "drop_size": 16},
         "furnace": {"name": "Furnace", "description": "Stand near it to smelt ore.", "icon": "tile/furnace/0", "max_stack": 64, "places": "furnace", "drop_size": 16},
         "chest": {"name": "Chest", "description": "Right click it to store things.", "icon": "tile/chest/0", "max_stack": 64, "places": "chest", "drop_size": 16},
+        "lantern": {"name": "Lantern", "description": "Burns brighter than a torch and never needs fuel.", "icon": "tile/lantern/0", "places": "lantern", "drop_size": 16},
         "torch": {"name": "Torch", "description": "Lights up the night around it.", "icon": "tile/torch/0", "places": "torch", "drop_size": 16},
         "charcoal": {"name": "Charcoal", "description": "Burns a long time in a furnace. Makes torches.", "icon": "item/charcoal", "drop_size": 16, "fuel": 80},
         "stick": {"name": "Stick", "description": "A twig from a tree.", "icon": "item/stick", "drop_size": 16, "fuel": 8, "aliases": ["branch"]},

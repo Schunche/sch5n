@@ -61,3 +61,15 @@ def test_caves_grow_edible_mushrooms_on_their_floors(content: Content) -> None:
                     assert chunk.blocks[row + 1, column] == stone
                 found += 1
     assert found > 0
+
+
+def test_a_lantern_outshines_a_torch_and_is_crafted(content: Content) -> None:
+    """Iron and a crystal make a lantern that lights further than a torch."""
+    lantern = content.blocks.id_of("lantern")
+    torch = content.blocks.id_of("torch")
+    assert content.blocks.light[lantern] > content.blocks.light[torch]
+    assert any(
+        set(r.ingredients) == {"iron_ingot", "glow_crystal"}
+        and r.result.item == "lantern"
+        for r in content.recipes
+    )

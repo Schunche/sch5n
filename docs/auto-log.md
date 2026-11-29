@@ -915,3 +915,7 @@ Todo: nothing left from this list.
 ## Compost
 
 - Three leaves craft two compost (`fertilizes` item flag). Using it on a growing sapling or crop makes it grow on the next tick (`Garden.fertilize`, `Game._fertilize`). Placeholder art `assets/textures/item/compost.png` from `dev/make_compost.py`.
+
+## Lantern
+
+- An iron ingot and a glow crystal craft a lantern (light 12, torch is 7). Placeholder art `assets/textures/tile/lantern/0.png` from `dev/make_lantern.py`, also used as the item icon.
