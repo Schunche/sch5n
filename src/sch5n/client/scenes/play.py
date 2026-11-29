@@ -67,7 +67,7 @@ from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
-from sch5n.game.session import GameSetup, TickInput
+from sch5n.game.session import GameSetup, TickInput, can_see
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
@@ -969,12 +969,39 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             glfw.KEY_RIGHT_CONTROL
         )
 
+    def _reachable_under_mouse(self) -> tuple[int, int] | None:
+        """Find the tile under the mouse, if the player can use it from here.
+
+        Returns:
+            tuple[int, int] | None: The tile, else `None`.
+
+        """
+        app = self.app
+        player = self.player
+        mouse = app.window.mouse_pos
+        if player is None or self._over_gui(mouse):
+            return None
+        x, y = self.camera.screen_to_world(mouse, app.screen)
+        size = self.tile_size
+        tile = (math.floor(x / size), math.floor(y / size))
+        if player.can_reach(tile) and can_see(
+            self.world.tilemap, player.body, tile, size
+        ):
+            return tile
+        return None
+
     def _draw_smart_cursor(self) -> None:
         """Outline the block the smart cursor aims at."""
-        tile = self.smart_tile
-        if tile is None or self.inventory_open or self.chat.open:
+        if self.inventory_open or self.chat.open:
             return
         app = self.app
+        tile = self.smart_tile
+        alpha = 0.9
+        if tile is None:
+            tile = self._reachable_under_mouse()
+            alpha = 0.3
+        if tile is None:
+            return
         size, zoom = self.tile_size, self.camera.zoom
         left, top = self.camera.top_left(app.screen)
         rect = (
@@ -983,7 +1010,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             size * zoom,
             size * zoom,
         )
-        app.batch.shape(rect, rgba((255, 255, 255), 0.9), border=2, pixel=0)
+        app.batch.shape(rect, rgba((255, 255, 255), alpha), border=2, pixel=0)
 
     def _input(self) -> TickInput:
         if self.chat.open:

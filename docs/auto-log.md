@@ -788,3 +788,4 @@ Todo: nothing left from this list.
 - Smart cursor: while Ctrl is held, the target becomes the first solid block on a ray from the player towards the mouse (`client/aim.py`, within reach); it is outlined in white and used for breaking and placing.
 - The minimap fades into the dark with the sunlight level instead of cutting off at once.
 - The softened sunlight never dims open sky (max of blurred and sharp), so no haze hangs over the ground; the fade only reaches into the dark.
+- A faint outline follows the mouse over any tile the player can reach and see, so it is clear what a click will hit; the smart cursor outline is bright.
