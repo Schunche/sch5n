@@ -1157,3 +1157,5 @@ Todo: nothing left from this list.
 ## Trapdoors
 
 - Six planks (two rows of three, 3x3 bench) make two `trapdoor`s. They reuse the door mechanic (`BlockSpec.door`): right click swaps solid and open, so one set in a floor is a hatch. Placeholder art.
+
+- Carrots bake into `baked_carrot` (food 7) in a furnace or on a campfire (smelting recipe), like eggs into fried eggs. Placeholder art (a darkened carrot).

@@ -663,3 +663,11 @@ def test_six_planks_make_two_trapdoors(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("trapdoor", 2)
+
+
+def test_carrots_and_eggs_cook_into_better_food(content: Content) -> None:
+    """Furnace and fire recipes exist for carrots and eggs and feed more."""
+    assert content.smelting["carrot"].result.item == "baked_carrot"
+    assert content.smelting["egg"].result.item == "fried_egg"
+    for raw, done in (("carrot", "baked_carrot"), ("egg", "fried_egg")):
+        assert content.items[done].spec.food > (content.items[raw].spec.food or 0)

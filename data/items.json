@@ -78,6 +78,7 @@
         "glow_crystal": {"name": "Glow Crystal", "description": "Shines brighter than a torch. Place it to light a cave.", "icon": "tile/glow_crystal/0", "max_stack": 64, "places": "glow_crystal", "drop_size": 16},
         "cactus": {"name": "Cactus", "description": "Prickly. Plant it on sand.", "icon": "item/cactus", "max_stack": 64, "places": "cactus", "drop_size": 16},
         "wheat_seeds": {"name": "Wheat Seeds", "description": "Plant them on dirt or grass and wait.", "icon": "item/wheat_seeds", "places": "wheat_seedling", "drop_size": 16},
+        "baked_carrot": {"name": "Baked Carrot", "description": "A carrot cooked in a furnace or over a fire. Sweeter and more filling.", "icon": "item/baked_carrot", "drop_size": 16, "food": 7},
         "carrot_seeds": {"name": "Carrot Seeds", "description": "Plant them on dirt, grass or farmland and wait.", "icon": "item/carrot_seeds", "places": "carrot_seedling", "drop_size": 16},
         "carrot": {"name": "Carrot", "description": "Crunchy and filling. Grows from carrot seeds.", "icon": "item/carrot", "drop_size": 16, "food": 4},
         "wheat": {"name": "Wheat", "description": "Ripe grain. Three make a loaf of bread. Feed it to a shorn sheep to regrow its wool.", "icon": "item/wheat", "drop_size": 16, "feeds": true},
