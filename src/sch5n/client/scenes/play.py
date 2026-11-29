@@ -194,6 +194,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._deaths_seen = 0
         self.death_ticks = 0
         self.minimap_open = False
+        self._was_wet = False
+        """Whether the player was in water a tick ago, to hear the splash."""
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
         self.sleep_fade = 0.0
@@ -1236,6 +1238,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return "break"
         return "hit"
 
+    def _is_water(self, block_id: int) -> bool:
+        return bool(self.world.tilemap.blocks.liquid[block_id])
+
     def _play_sounds(self) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
@@ -1250,9 +1255,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 SOUND_RANGE * size
             ):
                 continue
+            if self._is_water(new) or (self._is_water(old) and new == 0):
+                continue  # running water is silent
             heard.add(self._tile_sound(old, new))
         for name in sorted(heard):
             audio.play(name, settings)
+        if player.in_water and not self._was_wet:
+            audio.play("splash", settings)
+        self._was_wet = player.in_water
         held = sum(s.amount for s in self.world.inventory.slots if s)
         if held > self._items_seen > 0 and not self.inventory_open:
             audio.play("pickup", settings, gain=0.5)
