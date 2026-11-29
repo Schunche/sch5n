@@ -1247,3 +1247,10 @@ Todo: nothing left from this list.
 ## Large chests
 
 - Two chests side by side in the crafting grid (any size) make a `large_chest`: one block with a 54 slot storage instead of 27, shown as six rows in the chest panel (the layout already follows the storage's size; the render test covers it). Design call: a crafted upgrade, not two placed chests merging. Placeholder art (a bluer chest with gold bands).
+
+## Wall torches
+
+- A torch now leans onto what holds it: upright on the floor or hung from a
+  ceiling, tilted away from a wall on its left or right (`mounts` in
+  `data/blocks.json`, textures `tile/torch/0..2`).
+- Break the block a torch hangs on and it drops as an item instead of floating.

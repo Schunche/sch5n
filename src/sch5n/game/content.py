@@ -132,6 +132,9 @@ class BlockSpec(_Model):
     """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
+    mounts: bool = False
+    """Hangs on what is beside it: wall-side textures 1 (left) and 2 (right),
+    and it drops when nothing holds it any more (torches)."""
     cushion: bool = False
     """Whether landing on it softens a fall (hay)."""
     sign: bool = False

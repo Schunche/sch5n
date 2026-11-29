@@ -6,6 +6,7 @@ import pytest
 from sch5n.game.config import GameMode
 from sch5n.game.content import AIR, Content
 from sch5n.game.inventory import ItemStack
+from sch5n.game.mining import mount_variant
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.math.rect import Rect
 from sch5n.world.tilemap import TileMap
@@ -966,3 +967,23 @@ def test_a_large_chest_holds_twice_as_much(game: Game, content: Content) -> None
     assert small is not None
     assert large is not None
     assert len(large) == 2 * len(small)
+
+
+def test_torches_lean_onto_the_wall_and_fall_without_it(
+    game: Game, content: Content
+) -> None:
+    """A torch's texture follows what holds it; it drops when that goes."""
+    dirt = content.blocks.id_of("dirt")
+    torch = content.blocks.id_of("torch")
+    game.tilemap.set(10, 5, dirt)  # a wall stub with air around it
+    assert mount_variant(game.tilemap, 11, 5) == 1  # wall on the left
+    assert mount_variant(game.tilemap, 9, 5) == 2  # wall on the right
+    assert mount_variant(game.tilemap, 3, 9) == 0  # ground below
+    game.tilemap.set(9, 5, torch, 2)
+    game.tilemap.set(10, 5, AIR)
+    game._unmount((10, 5))  # ruff: ignore[private-member-access]
+    assert game.tilemap.get(9, 5) == AIR  # nothing holds it any more
+    assert any(i.stack.item.name == "torch" for i in game.floating_items)
+    game.tilemap.set(3, 9, torch)
+    game._unmount((3, 8))  # ruff: ignore[private-member-access]
+    assert game.tilemap.get(3, 9) == torch  # still stands on the ground

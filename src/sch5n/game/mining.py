@@ -235,6 +235,33 @@ def can_place(
     )
 
 
+def mount_variant(tilemap: TileMap, x: int, y: int) -> int:
+    """The texture a mounted block (a torch) gets: 0 floor, 1 left, 2 right.
+
+    Returns:
+        int: The variant, by what it rests on.
+
+    """
+    if _supports(tilemap, x, y + 1) or _supports(tilemap, x, y - 1):
+        return 0
+    if _supports(tilemap, x - 1, y):
+        return 1
+    return 2 if _supports(tilemap, x + 1, y) else 0
+
+
+def mount_held(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether a mounted block at a tile still has something to hang on.
+
+    Returns:
+        bool: True if any side is supported.
+
+    """
+    return any(
+        _supports(tilemap, x + dx, y + dy)
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
+    )
+
+
 def _supports(tilemap: TileMap, x: int, y: int) -> bool:
     """Whether blocks can be built against a tile.
 

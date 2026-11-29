@@ -30,6 +30,8 @@ from sch5n.game.mining import (
     hand_hit,
     hit_tile,
     log_of,
+    mount_held,
+    mount_variant,
 )
 from sch5n.game.mobs import (
     BREED_REACH,
@@ -1568,6 +1570,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         variants = len(block.spec.textures)
         variant = int(self.rng.integers(variants)) if variants > 1 else 0
+        if block.spec.mounts:
+            variant = mount_variant(self.tilemap, x, y)
         if block.spec.liquid:
             variant = int(self.tilemap.get(x, y - 1) == AIR)
         self.tilemap.set(x, y, block.id, variant)
@@ -1708,6 +1712,19 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             self.drop(ItemStack(self.content.items[extra.item], amount), tile)
 
+    def _unmount(self, tile: tuple[int, int]) -> None:
+        """Knock off mounted blocks (torches) left with nothing to hang on."""
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            x, y = tile[0] + dx, tile[1] + dy
+            block = self.content.blocks.get(self.tilemap.get(x, y))
+            if block is None or not block.spec.mounts:
+                continue
+            if mount_held(self.tilemap, x, y):
+                continue
+            self.tilemap.set(x, y, AIR)
+            if block.spec.drop is not None:
+                self.drop(ItemStack(self.content.items[block.spec.drop]), (x, y))
+
     def _broken(  # ruff: ignore[complex-structure]
         self, block: BlockDef, tile: tuple[int, int]
     ) -> None:
@@ -1720,6 +1737,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.fluids.wake(*tile)
         if block.spec.sign:
             self.signs.pop(tile, None)
+        self._unmount(tile)
         swap = self._replacement(block)
         if swap is not None:
             self.drop(ItemStack(self.content.items[swap]), tile)

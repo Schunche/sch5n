@@ -41,7 +41,7 @@
         "chest": {"textures": ["tile/chest/0"], "durability": 150, "tool": "axe", "drop": "chest", "container": 27},
         "lantern": {"washes_away": true, "textures": ["tile/lantern/0"], "durability": 20, "tool": "pickaxe", "drop": "lantern", "hand_pickup": true, "light": 12},
         "campfire": {"washes_away": true, "flickers": true, "cooks": true, "textures": ["tile/campfire/0"], "durability": 20, "tool": "axe", "drop": "campfire", "hand_pickup": true, "light": 9},
-        "torch": {"flickers": true, "washes_away": true, "textures": ["tile/torch/0"], "durability": 10, "tool": "axe", "drop": "torch", "hand_pickup": true, "light": 7},
+        "torch": {"flickers": true, "washes_away": true, "mounts": true, "textures": ["tile/torch/0", "tile/torch/1", "tile/torch/2"], "durability": 10, "tool": "axe", "drop": "torch", "hand_pickup": true, "light": 7},
         "crafting_bench": {"textures": ["tile/craftingBench/0", "tile/craftingBench/1"], "durability": 200, "tool": "axe", "drop": "crafting_bench", "crafting_side": 3},
         "birch_log": {"textures": ["tile/birchLog/0"], "durability": 300, "tool": "axe", "drop": "birch_log", "tree": "trunk"},
         "birch_leaf": {"textures": ["tile/birchLeaf/0"], "durability": 50, "hand_power": 10, "tool": "lopper", "slower_tools": ["axe"], "tree": "crown", "extra_drops": [{"item": "stick", "chance": 0.75, "min_amount": 1, "max_amount": 3}, {"item": "leaf", "chance": 0.7, "min_amount": 1, "max_amount": 2}, {"item": "bird_nest", "chance": 0.03}, {"item": "birch_sapling", "chance": 0.08}], "particle": "birch_leaf"},
