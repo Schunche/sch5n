@@ -779,6 +779,7 @@ def test_raw_meat_tames_a_wolf_that_then_follows(content: Content) -> None:
     for _ in range(60):
         game.tick(TickInput(place=True, target=(3, 9)))
     assert wolf.tamed
+    assert any("tamed a wolf" in line for line in game.announcements)
     held = game.inventory.held
     assert held is not None
     assert held.amount == 1

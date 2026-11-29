@@ -1027,3 +1027,4 @@ Todo: nothing left from this list.
 ## Bait
 
 - `MobKind.lure` names the item that makes a timid creature follow a player holding it: wheat for sheep, apples for rabbits, wheat seeds for birds. Replaces the sheep-only check in `Game._tick_mobs`; flying creatures honour it too (`Mob._flutter(lured=)`).
+- Taming a wolf announces it in chat (`Game.announcements`).

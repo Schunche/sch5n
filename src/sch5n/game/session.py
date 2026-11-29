@@ -1104,6 +1104,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         if wolf is None:
             return False
+        if not wolf.tamed:
+            self.announcements.append(
+                f"{player.name or "A player"} tamed a wolf"
+            )
         wolf.tamed = True
         wolf.health = min(wolf.kind.health, wolf.health + PET_HEAL)
         player.start_swing(item, (target[0] + 0.5) * size)
