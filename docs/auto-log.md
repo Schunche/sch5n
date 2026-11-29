@@ -1006,3 +1006,4 @@ Todo: nothing left from this list.
 ## Shears
 
 - New `shears` item (two iron ingots, `shears` item flag). Right click a sheep with them to take 2 cloth without killing it; `Mob.fleece` counts down the 90 s until the wool is back (`Game._shear`). Art: `assets/textures/item/shears.png`, placeholder made by `dev/make_shears.py`.
+- A shorn sheep that is killed before its wool grows back drops only meat.

@@ -1623,12 +1623,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if self.rng.random() < mob.kind.drop_chance:
             size = self.config.tile_size
             tile = (int(mob.body.center[0] // size), int(mob.body.y // size))
-            self.drop(
-                ItemStack(
-                    self.content.items[mob.kind.drop], mob.kind.drop_amount
-                ),
-                tile,
-            )
+            if not mob.fleece:
+                self.drop(
+                    ItemStack(
+                        self.content.items[mob.kind.drop],
+                        mob.kind.drop_amount,
+                    ),
+                    tile,
+                )
             if mob.kind.extra_drop is not None:
                 self.drop(
                     ItemStack(self.content.items[mob.kind.extra_drop]), tile

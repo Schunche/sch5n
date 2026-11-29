@@ -714,3 +714,15 @@ def test_shears_take_wool_from_a_sheep_once_in_a_while(
     assert sheep.fleece > 0
     cloth = [f for f in game.floating_items if f.stack.item.name == "cloth"]
     assert sum(f.stack.amount for f in cloth) == 2  # ruff: ignore[magic-value-comparison]
+
+
+def test_a_shorn_sheep_drops_no_cloth(content: Content) -> None:
+    """Killing a sheep whose wool is gone only yields meat."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    sheep = Mob(KINDS["sheep"], (3 * size, 10 * size - KINDS["sheep"].size[1]))
+    sheep.fleece = 100
+    game.mobs[1] = sheep
+    game._mob_died(1)  # ruff: ignore[private-member-access]
+    names = {f.stack.item.name for f in game.floating_items}
+    assert "cloth" not in names
