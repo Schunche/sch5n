@@ -119,3 +119,21 @@ def test_torch_light_stops_at_walls() -> None:
     assert reach[3, 6]  # the wall's face
     assert not reach[3, 7]  # behind the wall
     assert not reach[3, 10]
+
+
+def test_flames_waver_but_only_by_a_tile_and_not_in_step() -> None:
+    """Flickering lights shrink by one on some beats; others stay put."""
+    from sch5n.client.render.lightmap import flicker  # ruff: ignore[import-outside-top-level]
+
+    radii = np.full((12, 12), 7, dtype=np.uint8)
+    flames = np.ones_like(radii, dtype=bool)
+    none = np.zeros_like(flames)
+    assert (flicker(radii, none, (0, 0), 0) == radii).all()
+    sizes = set()
+    for clock in range(0, 200, 5):
+        out = flicker(radii, flames, (0, 0), clock)
+        assert out.dtype == radii.dtype
+        assert ((out == 7) | (out == 6)).all()  # ruff: ignore[magic-value-comparison]
+        sizes.add(int((out == 6).sum()))  # ruff: ignore[magic-value-comparison]
+    assert len(sizes) > 1
+    assert (flicker(radii, flames, (0, 0), 0) == radii).sum() > 0

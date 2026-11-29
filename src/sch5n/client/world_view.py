@@ -25,6 +25,7 @@ from sch5n.client.render.daynight import (
 from sch5n.client.render.lightmap import (
     MAX_LIGHT,
     LightMap,
+    flicker,
     light_field,
     light_reach,
     night_pixels,
@@ -1149,7 +1150,12 @@ class WorldRenderer:
         region = tilemap.region(
             x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
         )
-        radii = tilemap.blocks.light[region]
+        radii = flicker(
+            tilemap.blocks.light[region],
+            tilemap.blocks.flickers[region],
+            (x0 - MAX_LIGHT, y0 - MAX_LIGHT),
+            world.clock,
+        )
         player = world.players.get(local_id) if local_id is not None else None
         if player is not None:
             size = self.app.content.game.tile_size

@@ -124,6 +124,8 @@ class BlockSpec(_Model):
     """Loose, like sand: it drops down when nothing holds it up."""
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
+    flickers: bool = False
+    """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
     bed: bool = False
@@ -389,6 +391,8 @@ class BlockRegistry:
         """`slippery[block_id]` lookup table."""
         self.light = np.zeros(count, dtype=np.uint8)
         """`light[block_id]` lookup table, the radius it lights."""
+        self.flickers = np.zeros(count, dtype=np.bool_)
+        """`flickers[block_id]` lookup table, flames that waver."""
         self.particle = np.zeros(count, dtype=np.bool_)
         """`particle[block_id]` lookup table, whether it emits particles."""
         for block in self._by_name.values():
@@ -398,6 +402,7 @@ class BlockRegistry:
             self.liquid[block.id] = block.spec.liquid
             self.slippery[block.id] = block.spec.slippery
             self.hurts[block.id] = block.spec.hurts
+            self.flickers[block.id] = block.spec.flickers
             self.particle[block.id] = block.spec.particle is not None
 
     def __len__(self) -> int:

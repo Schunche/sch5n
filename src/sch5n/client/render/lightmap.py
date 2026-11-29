@@ -70,6 +70,42 @@ def _stamp(field: np.ndarray, row: int, column: int, radius: int) -> None:
     window[:] = 1.0 - (1.0 - window) * (1.0 - added)
 
 
+FLICKER_STEP = 5
+"""Ticks a flame holds its size before it may change."""
+FLICKER_ODDS = 3
+"""A flame is one tile smaller on one step in this many."""
+
+
+def flicker(
+    radii: np.ndarray,
+    flames: np.ndarray,
+    origin: tuple[int, int],
+    clock: int,
+) -> np.ndarray:
+    """Make flames burn a little smaller now and then, each on its own beat.
+
+    Args:
+        radii: Light radius of every tile of a region.
+        flames: Which tiles of the region flicker.
+        origin: Tile column and row of the region's top left corner.
+        clock: Ticks of the world.
+
+    Returns:
+        np.ndarray: The radii, with some flames one tile smaller.
+
+    """
+    if not flames.any():
+        return radii
+    rows, columns = np.indices(radii.shape)
+    mixed = (
+        (columns + origin[0]) * 73856093
+        ^ (rows + origin[1]) * 19349663
+        ^ (clock // FLICKER_STEP) * 83492791
+    )
+    dim = flames & (mixed % FLICKER_ODDS == 0) & (radii > 1)
+    return np.where(dim, radii - 1, radii).astype(radii.dtype)
+
+
 def light_field(radii: np.ndarray) -> np.ndarray:
     """Spread the light of the sources over their surroundings.
 
