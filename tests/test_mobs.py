@@ -1174,3 +1174,29 @@ def test_goats_give_milk_and_leather(content: Content) -> None:
 
     assert "goat" in MILKERS
     assert KINDS["goat"].extra_drop == "leather"
+
+
+@pytest.mark.parametrize("name", ["zombie", "wolf", "husk"])
+def test_creatures_climb_out_of_water_onto_a_bank(
+    content: Content, name: str
+) -> None:
+    """A creature chasing the player does not stay stuck in a pool."""
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    water = content.blocks.id_of("water")
+    stone = content.blocks.id_of("stone")
+    for x in range(-12, 60):
+        for y in range(10, 16):
+            tiles.set(x, y, stone)
+    for x in range(-2, 2):
+        for y in range(10, 15):
+            tiles.set(x, y, water)
+    for x in range(2, 60):
+        tiles.set(x, 9, stone)  # a bank one tile above the water
+    kind = KINDS[name]
+    mob = Mob(kind, (-1 * TILE, 12 * TILE))
+    physics = content.game.physics
+    for _ in range(900):
+        mob.tick(tiles, physics, TILE, (8 * TILE, 8 * TILE))
+    assert mob.body.x > 2 * TILE

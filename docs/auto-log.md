@@ -1208,3 +1208,5 @@ Todo: nothing left from this list.
 ## Breaking with a full hand
 
 - Food in hand now breaks soft blocks at bare-hand speed when the cursor is on a block hands can work on, and only eats when it is not (`Game._hand_can_break`). Other plain items (blocks, seeds, bones) already did. Items that shoot (bows, slings, snowballs, eggs) still shoot instead.
+
+- Land creatures (zombies, wolves, husks...) pressed against a bank while their feet are in water now hop out at `WATER_HOP` instead of bobbing at the surface for ever (`Mob._feet_wet`). Hopping creatures (slimes) are left as they were.

@@ -437,6 +437,8 @@ WATER_RISE = 0.8
 """Speed at which a creature floats up in water."""
 WATER_WALK = 0.6
 """Share of its walking speed a creature keeps in water."""
+WATER_HOP = 6.0
+"""Upward speed of the hop that gets a creature out onto a bank."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
 HOP_WAIT = (25, 55)
@@ -737,6 +739,14 @@ class Mob:
         x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
         return tilemap.any_liquid(x, y, x + 1, y + 1)
 
+    def _feet_wet(self, tilemap: TileMap, tile_size: int) -> bool:
+        """Whether the creature's feet are in water, so it may hop out."""
+        body = self.body
+        row = math.floor((body.y + body.h - 1) / tile_size)
+        left = math.floor(body.x / tile_size)
+        right = math.floor((body.x + body.w - 1) / tile_size)
+        return tilemap.any_liquid(left, row, right + 1, row + 1)
+
     def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
@@ -774,6 +784,7 @@ class Mob:
             # Creatures bob up to the surface instead of sinking.
             body.vy = -WATER_RISE
             walk *= WATER_WALK
+        wet = self._feet_wet(tilemap, tile_size)
         grounded = body.collisions.down
         if self.kind.hops:
             walk = self._hop(walk, grounded=grounded)
@@ -782,8 +793,8 @@ class Mob:
         )
         if hits.down or hits.up:
             body.vy = 0.0
-        if hits.horizontal and (grounded or hits.down):
-            body.vy = -self.kind.jump
+        if hits.horizontal and (grounded or hits.down or wet):
+            body.vy = -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
         self.knock *= KNOCK_DECAY
         if abs(self.knock) < 0.05:  # ruff: ignore[magic-value-comparison]
             self.knock = 0.0
