@@ -191,6 +191,7 @@ KINDS = {
         drop="raw_meat",
         drop_chance=1.0,
         drop_amount=2,
+        extra_drop="leather",
         weight=0,
         timid=True,
         lure="wheat",

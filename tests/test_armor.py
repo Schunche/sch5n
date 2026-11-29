@@ -268,3 +268,17 @@ def test_every_set_has_boots_that_can_be_crafted_and_worn(
         assert worn is not None
         assert worn.item.name == boots
         assert inventory.defense > 0
+
+
+def test_cows_leave_leather_that_makes_armor(content: Content) -> None:
+    """Leather comes from cows and is sewn like cloth but tougher."""
+    from sch5n.game.mobs import KINDS  # ruff: ignore[import-outside-top-level]
+
+    assert KINDS["cow"].extra_drop == "leather"
+    results = {r.result.item for r in content.recipes}
+    parts = ("cap", "tunic", "pants", "boots")
+    assert {f"leather_{part}" for part in parts} <= results
+    assert (
+        content.items["leather_tunic"].spec.defense
+        > content.items["cloth_tunic"].spec.defense
+    )

@@ -1169,3 +1169,7 @@ Todo: nothing left from this list.
 ## Potatoes
 
 - A planted `potato` (item with both `food` and `places`) grows in four stages on dirt, grass or farmland like carrots and gives one to three potatoes; tall grass sometimes drops one (5%). Bakes into `baked_potato` (food 6) in a furnace or on a campfire. A food item that can also be placed plants on place and eats on use (`_use_tool_or_food`). Placeholder art (recolored carrot).
+
+## Leather
+
+- Cows leave one `leather` (their `extra_drop`); it sews into leather cap, tunic, pants and boots with the same patterns as cloth, a point tougher in the tunic (defense 2). Placeholder art (browned cloth icons).
