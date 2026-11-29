@@ -312,6 +312,10 @@ FISH_TREASURE = (
     "bone",
 )
 """What a lucky cast can bring up."""
+MERGE_EVERY = 30
+"""Ticks between two rounds of folding dropped stacks together."""
+MERGE_REACH = 14
+"""Pixels within which dropped stacks of one item fold together."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
 SHEAR_REGROW = 90
@@ -1697,6 +1701,38 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             remaining.append(floating)
         self.floating_items = remaining
+        if not self.ticks % MERGE_EVERY:
+            self._merge_items()
+
+    def _merge_items(self) -> None:
+        """Fold dropped stacks of one item that lie close together into one."""
+        by_item: dict[str, list[FloatingItem]] = {}
+        for floating in self.floating_items:
+            if floating.age >= self.config.floating_item.pickup_delay:
+                by_item.setdefault(floating.stack.item.name, []).append(
+                    floating
+                )
+        gone: set[int] = set()
+        for stacks in by_item.values():
+            for i, keep in enumerate(stacks):
+                if id(keep) in gone:
+                    continue
+                room = keep.stack.item.spec.max_stack - keep.stack.amount
+                for other in stacks[i + 1 :]:
+                    if id(other) in gone or other.stack.amount > room:
+                        continue
+                    near = (
+                        abs(keep.body.x - other.body.x) <= MERGE_REACH
+                        and abs(keep.body.y - other.body.y) <= MERGE_REACH
+                    )
+                    if near:
+                        keep.stack.amount += other.stack.amount
+                        room -= other.stack.amount
+                        gone.add(id(other))
+        if gone:
+            self.floating_items = [
+                f for f in self.floating_items if id(f) not in gone
+            ]
 
     def _scorch(self, mob_id: int, mob: Mob) -> bool:
         """Burn a creature that stands in lava, on a beat.

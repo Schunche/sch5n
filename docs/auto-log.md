@@ -1227,3 +1227,7 @@ Todo: nothing left from this list.
 ## Placing blocks with the inventory open
 
 - Bug: with the inventory open, every click was kept from the world. Now `TickInput.use`/`place` go through when the cursor is on the world outside the panel (`target` is `None` over any panel) and no stack is being dragged (`acts_on_world`, `InventoryMouse.dragging`). Clicks over the panel still only move stacks. The decision is a pure function and is tested; the wiring in `PlayScene._input` needs a window to run.
+
+## Dropped stacks fold together
+
+- Every `MERGE_EVERY` ticks, dropped stacks of one item that lie within `MERGE_REACH` pixels of each other (and are past the pickup delay) fold into one, up to a full stack (`Game._merge_items`). Fewer floating items to simulate and draw after a felled tree or an egg farm.

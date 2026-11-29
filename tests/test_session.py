@@ -888,3 +888,27 @@ def test_gravel_falls_and_sometimes_gives_flint(
         seen |= {f.stack.item.name for f in game.floating_items}
         assert len(game.floating_items) == 1
     assert seen == {"gravel", "flint"}
+
+
+def test_dropped_stacks_of_one_item_fold_together(
+    game: Game, content: Content
+) -> None:
+    """Items piling up in one spot become one stack of the same item."""
+    dirt = content.items["dirt_block"]
+    for _ in range(5):
+        game.drop(ItemStack(dirt), (20, 3))
+    game.drop(ItemStack(content.items["stick"]), (20, 3))
+    game.drop(ItemStack(dirt), (30, 3))  # a tile column away from the pile
+    for floating in game.floating_items:
+        floating.age = 100
+        floating.body.vx = floating.body.vy = 0.0
+    for floating in game.floating_items:
+        if floating.stack.item is dirt and floating.body.x > 25 * 32:
+            floating.body.x += 1000  # keep this one far from the rest
+    game._merge_items()  # ruff: ignore[private-member-access]
+    kinds = sorted(
+        (f.stack.item.name, f.stack.amount) for f in game.floating_items
+    )
+    assert ("dirt_block", 5) in kinds
+    assert ("dirt_block", 1) in kinds
+    assert ("stick", 1) in kinds
