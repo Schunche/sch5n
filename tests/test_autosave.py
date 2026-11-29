@@ -15,7 +15,7 @@ class _Server:
         self.fail = fail
         self.saved: list[Path] = []
 
-    def save(self, path: Path, owner: str | None = None) -> None:  # ruff: ignore[unused-function-argument]
+    def save(self, path: Path, owner: str | None = None) -> None:  # ruff: ignore[unused-method-argument]
         """Pretend to save.
 
         Raises:
