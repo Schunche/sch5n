@@ -1048,3 +1048,20 @@ def test_carrots_make_rabbits_breed(content: Content) -> None:
     for _ in range(5):
         game.tick(TickInput())
     assert any(m.baby for m in game.mobs.values())
+
+
+def test_a_tamed_wolf_hunts_nearby_hostiles(content: Content) -> None:
+    """A pet leaves its player's side for a zombie close by, not a sheep."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (2 * size, 10 * size - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    zombie = Mob(KINDS["zombie"], (9 * size, 10 * size - KINDS["zombie"].size[1]))
+    sheep = Mob(KINDS["sheep"], (6 * size, 10 * size - KINDS["sheep"].size[1]))
+    game.mobs.update({1: wolf, 2: zombie, 3: sheep})
+    assert game._pet_foe(wolf) is zombie  # ruff: ignore[private-member-access]
+    wolf.sitting = True
+    assert game._pet_foe(wolf) is None  # ruff: ignore[private-member-access]
+    wolf.sitting = False
+    del game.mobs[2]
+    assert game._pet_foe(wolf) is None  # ruff: ignore[private-member-access]

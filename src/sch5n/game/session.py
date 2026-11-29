@@ -207,6 +207,8 @@ BLOOMS = ("tall_grass", "tall_grass", "poppy", "dandelion", "bluebell", "daisy")
 BLOOM_REACH = 2
 """Columns either side of the clicked grass that may bloom too."""
 BLOOM_CHANCE = 0.5
+PET_SIGHT = 8
+"""Tiles within which a tamed wolf goes for hostile creatures."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -2096,12 +2098,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))
             held = None if nearest is None else nearest.inventory.held
+            foe = self._pet_foe(mob) if mob.tamed else None
+            if foe is not None:
+                target = foe.body.center
             mob.tick(
                 self.tilemap,
                 self.config.physics,
                 size,
                 target,
-                lured=mob.tamed
+                lured=(mob.tamed and foe is None)
                 or (
                     mob.kind.lure is not None
                     and held is not None
@@ -2152,6 +2157,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     self.hurt_player(player, mob.kind.damage, "was slain")
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+
+    def _pet_foe(self, pet: Mob) -> Mob | None:
+        """Find the hostile creature a tamed wolf goes for, if one is near.
+
+        Returns:
+            Mob | None: The nearest one within `PET_SIGHT` tiles.
+
+        """
+        if pet.sitting or pet.baby:
+            return None
+        reach = PET_SIGHT * self.config.tile_size
+        best: Mob | None = None
+        best_dist = reach
+        for other in self.mobs.values():
+            if other.kind.peaceful or other.tamed:
+                continue
+            dist = math.dist(other.body.center, pet.body.center)
+            if dist < best_dist:
+                best, best_dist = other, dist
+        return best
 
     def _call_pet(self, pet: Mob, owner: Player) -> None:
         """Bring a tamed wolf that fell far behind to its player's side."""

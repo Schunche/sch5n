@@ -1108,3 +1108,4 @@ Todo: nothing left from this list.
 
 - Fertilizer (compost or bone meal) used on bare grass with open air above scatters tall grass and flowers on it and up to `BLOOM_REACH` columns either side (`Game._bloom`), spending one.
 - Tamed wolves show as blue dots on the minimap (`PET_DOT`), not red like wild creatures.
+- A tamed wolf goes for the nearest hostile creature within `PET_SIGHT` tiles instead of following its player (`Game._pet_foe`); sitting wolves and pups stay out of fights.
