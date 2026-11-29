@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from sch5n.client.hints import (
+    AIM,
     BASICS,
     BASICS_SECONDS,
     NIGHT,
@@ -36,6 +37,7 @@ def situation(**changes: object) -> Situation:
 def test_the_most_urgent_tip_wins() -> None:
     """Respawn beats night, which beats the basics; calm days are silent."""
     assert pick(situation()) is None
+    assert pick(situation(seconds_played=BASICS_SECONDS + 1.0)) is AIM
     assert pick(situation(seconds_played=1.0)) is BASICS
     assert pick(situation(seconds_played=1.0, night=True)) is NIGHT
     assert pick(situation(night=True, armed=True)) is None

@@ -9,6 +9,8 @@ SHOW_SECONDS = 8
 """How long a tip stays on screen."""
 BASICS_SECONDS = 20
 """The controls tip is only useful in this first stretch of play."""
+AIM_SECONDS = 20
+"""The smart cursor tip follows the controls tip for this long."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,10 @@ START = _Tip(
     "start",
     "Punch leaves for sticks. 4 sticks make planks; planks make a bench.",
 )
+AIM = _Tip(
+    "aim",
+    "Hold Ctrl to aim at the closest block towards the mouse.",
+)
 RESPAWN = _Tip(
     "respawn",
     "You came back at spawn. Sleep in a bed to set a new home.",
@@ -63,6 +69,8 @@ def pick(situation: Situation) -> _Tip | None:
         return START
     if situation.seconds_played < BASICS_SECONDS:
         return BASICS
+    if situation.seconds_played < BASICS_SECONDS + AIM_SECONDS:
+        return AIM
     return None
 
 
