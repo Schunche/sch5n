@@ -297,6 +297,8 @@ class World:
     """The day whose night the King Slime last came in."""
     pets: list[PetState] = field(default_factory=list)
     """Tamed wolves: position and health of each."""
+    signs: dict[tuple[int, int], str] = field(default_factory=dict)
+    """Text written on the sign blocks, by tile."""
 
     def hand_over(self, player: str) -> None:
         """Make `player` the owner, taking over the owner's inventory.
@@ -327,6 +329,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     slime_kills: int = 0,
     boss_day: int = -1,
     pets: list[PetState] | None = None,
+    signs: dict[tuple[int, int], str] | None = None,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -340,6 +343,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "slime_kills": slime_kills,
         "boss_day": boss_day,
         "pets": [asdict(pet) for pet in pets or []],
+        "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -400,6 +404,7 @@ def load_world(path: Path, content: Content) -> World:
         slime_kills=_whole(data.get("slime_kills"), 0),
         boss_day=_whole(data.get("boss_day"), -1),
         pets=_pets_from_json(data.get("pets")),
+        signs=_signs_from_json(data.get("signs")),
     )
 
 
@@ -452,6 +457,23 @@ def _whole(value: Json, default: int) -> int:
         if isinstance(value, int) and not isinstance(value, bool)
         else default
     )
+
+
+def _signs_from_json(data: Json) -> dict[tuple[int, int], str]:
+    """Decode saved sign text. Entries that cannot be read are skipped.
+
+    Returns:
+        dict[tuple[int, int], str]: Text by tile.
+
+    """
+    signs: dict[tuple[int, int], str] = {}
+    if not isinstance(data, dict):
+        return signs
+    for key, value in data.items():
+        x, _, y = str(key).partition(";")
+        if isinstance(value, str) and x.lstrip("-").isdigit() and y.lstrip("-").isdigit():
+            signs[int(x), int(y)] = value
+    return signs
 
 
 def _chests_from_json(

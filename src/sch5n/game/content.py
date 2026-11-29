@@ -134,6 +134,8 @@ class BlockSpec(_Model):
     """Whether flowing liquid sweeps the block away."""
     cushion: bool = False
     """Whether landing on it softens a fall (hay)."""
+    sign: bool = False
+    """Whether right clicking it reads the text written on it."""
     door: str | None = None
     """For a door: the block it turns into when used, open or shut."""
     bed: bool = False

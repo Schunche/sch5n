@@ -940,3 +940,19 @@ def test_better_materials_last_longer(content: Content) -> None:
         for m in ("wooden", "stone", "iron")
     ]
     assert 0 < uses[0] < uses[1] < uses[2]  # ruff: ignore[magic-value-comparison]
+
+
+def test_signs_hold_text_until_broken(game: Game, content: Content) -> None:
+    """Writing goes to the nearest sign in reach; breaking it wipes the text."""
+    sign = content.blocks.id_of("sign")
+    px, py = game.player.body.center
+    column, row = int(px // 32), int(py // 32)
+    assert game.sign_text((column + 1, row)) is None
+    assert not game.write_sign(game.player, "hello")
+    game.tilemap.set(column + 1, row, sign)
+    assert game.sign_text((column + 1, row)) == ""
+    assert game.write_sign(game.player, "  Welcome home  ")
+    assert game.sign_text((column + 1, row)) == "Welcome home"
+    assert game.sign_texts() == {(column + 1, row): "Welcome home"}
+    game._broken(content.blocks.by_name("sign"), (column + 1, row))  # ruff: ignore[private-member-access]
+    assert (column + 1, row) not in game.signs

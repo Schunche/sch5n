@@ -312,6 +312,8 @@ FISH_TREASURE = (
     "bone",
 )
 """What a lucky cast can bring up."""
+MAX_SIGN = 60
+"""Most characters on a sign."""
 MERGE_EVERY = 30
 """Ticks between two rounds of folding dropped stacks together."""
 MERGE_REACH = 14
@@ -395,6 +397,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Arrows in flight by id."""
         self._next_projectile = 0
         self.chests: dict[tuple[int, int], Inventory] = {}
+        self.signs: dict[tuple[int, int], str] = {}
+        """Text written on the sign blocks, by tile."""
         self._day: int | None = None
         self.slime_kills = 0
         """Slimes killed since the boss last came."""
@@ -581,6 +585,54 @@ class Game:  # ruff: ignore[too-many-public-methods]
             wolf.restore(pet)
             self.mobs[self._next_mob] = wolf
             self._next_mob += 1
+
+    def sign_text(self, tile: tuple[int, int]) -> str | None:
+        """Read the sign at a tile.
+
+        Returns:
+            str | None: Its text (empty if blank), `None` if no sign is there.
+
+        """
+        block = self.content.blocks.get(self.tilemap.get(*tile))
+        if block is None or not block.spec.sign:
+            return None
+        return self.signs.get(tile, "")
+
+    def write_sign(self, player: Player, text: str) -> bool:
+        """Write on the sign nearest to a player, within reach.
+
+        Returns:
+            bool: Whether there was a sign to write on.
+
+        """
+        size = self.config.tile_size
+        px, py = player.body.center
+        x0, y0 = int(px // size), int(py // size)
+        reach = int(player.tuning.reach)
+        found = [
+            (math.dist((x, y), (x0, y0)), (x, y))
+            for x in range(x0 - reach, x0 + reach + 1)
+            for y in range(y0 - reach, y0 + reach + 1)
+            if self.sign_text((x, y)) is not None
+            and player.can_reach((x, y))
+        ]
+        if not found:
+            return False
+        self.signs[min(found)[1]] = text[:MAX_SIGN].strip()
+        return True
+
+    def sign_texts(self) -> dict[tuple[int, int], str]:
+        """The writing on signs that are in the world, for saving.
+
+        Returns:
+            dict[tuple[int, int], str]: Text by tile.
+
+        """
+        return {
+            tile: text
+            for tile, text in self.signs.items()
+            if text and self.sign_text(tile) is not None
+        }
 
     def chest_contents(self) -> dict[tuple[int, int], Inventory]:
         """Storage that is in the world, for saving.
@@ -1666,6 +1718,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         self._loose.add((tile[0], tile[1] - 1))
         self.fluids.wake(*tile)
+        if block.spec.sign:
+            self.signs.pop(tile, None)
         swap = self._replacement(block)
         if swap is not None:
             self.drop(ItemStack(self.content.items[swap]), tile)

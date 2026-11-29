@@ -1239,3 +1239,7 @@ Todo: nothing left from this list.
 ## Repairing tools
 
 - Put two tools of one kind, at least one worn, in the crafting grid (any size, no bench): the result is one tool with what is left in both plus a tenth of its full life (`crafting._repair`, `REPAIR_BONUS`), never more than new. Two new tools, mixed kinds, and stacked tools do not join. Done in `crafted()`, so the preview, the click and shift-click all work.
+
+## Signs
+
+- Three signs from two rows of three planks and a stick (3x3 bench). A `sign` block (`BlockSpec.sign`) is non-solid; `/sign <text>` writes (60 characters at most) on the nearest sign in reach (`Game.write_sign`), and right clicking one tells you what it says in chat (`Server._open_chest`). Text is kept in `Game.signs`, saved with the world (`"signs"`, `World.signs`) and dropped when the sign breaks. Design call: the text is read through chat rather than drawn over the sign in the world, which needs per-tile text in the snapshots. Placeholder art.

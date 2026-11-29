@@ -289,6 +289,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             slime_kills=world.slime_kills,
             boss_day=world.boss_day,
             pets=world.pets,
+            signs=world.signs,
         )
         server.host = settings.player_name
         if save_path is not None:
@@ -857,6 +858,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 block.spec.container
                 or block.spec.bed
                 or block.spec.door is not None
+                or block.spec.sign
             )
             or not player.can_reach(tile)
         ):

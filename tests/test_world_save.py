@@ -313,3 +313,21 @@ def test_tool_wear_survives_saving(content: Content) -> None:
     assert first is not None
     assert second is not None
     assert (first.wear, second.wear) == (17, 0)
+
+
+def test_sign_text_survives_saving(
+    content: Content, tmp_path: Path
+) -> None:
+    """Writing on signs is saved and loaded back."""
+    path = tmp_path / "signs.json"
+    save_world(
+        path,
+        "Signs",
+        flat_world(content),
+        {},
+        signs={(3, 9): "Mine ahead", (-4, 2): "Home"},
+    )
+    assert load_world(path, content).signs == {
+        (3, 9): "Mine ahead",
+        (-4, 2): "Home",
+    }

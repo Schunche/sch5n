@@ -28,6 +28,7 @@
         "yellow_cloth_block": {"textures": ["tile/yellow_cloth_block/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "yellow_cloth_block"},
         "blue_cloth_block": {"textures": ["tile/blue_cloth_block/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "blue_cloth_block"},
         "white_cloth_block": {"textures": ["tile/white_cloth_block/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "white_cloth_block"},
+        "sign": {"textures": ["tile/sign/0"], "sign": true, "durability": 10, "tool": "axe", "hand_power": 10, "drop": "sign"},
         "hay_bale": {"cushion": true, "textures": ["tile/hay_bale/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 8, "drop": "hay_bale"},
         "cobblestone": {"textures": ["tile/cobblestone/0"], "solid": true, "tool": "pickaxe", "drop": "cobblestone"},
         "oak_planks": {"textures": ["tile/oakPlanks/0"], "solid": true, "durability": 200, "tool": "axe", "drop": "oak_planks"},

@@ -453,3 +453,35 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
 
     column = int(found.group(1))
     assert tiles.terrain.biome_names(np.array([column]))[0] == "jungle"
+
+
+def test_sign_command_and_right_click(content: Content) -> None:
+    """`/sign` writes on a sign in reach, and right clicking reads it."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend, ChestOpen  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    player = next(iter(server.game.players.values()))
+    size = content.game.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int(player.body.center[1] // size),
+    )
+    server.game.tilemap.set(*tile, content.blocks.id_of("sign"))
+    session.connection.send(ChestOpen(x=tile[0], y=tile[1]))
+    session.connection.send(ChatSend(text="/sign Beware of slimes"))
+    session.connection.send(ChestOpen(x=tile[0], y=tile[1]))
+    for _ in range(4):
+        server.step()
+        session.poll()
+    said = [message.text for message in session.chat]
+    assert any("sign is blank" in text for text in said)
+    assert any("You wrote on the sign" in text for text in said)
+    assert any("The sign reads: Beware of slimes" in text for text in said)

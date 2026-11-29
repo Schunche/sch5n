@@ -271,6 +271,7 @@ class Server:
         slime_kills: int = 0,
         boss_day: int = -1,
         pets: list[PetState] | None = None,
+        signs: dict[tuple[int, int], str] | None = None,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -298,6 +299,8 @@ class Server:
         self.game.boss_day = boss_day
         if pets:
             self.game.restore_pets(pets)
+        if signs:
+            self.game.signs.update(signs)
         self.fingerprint = content_fingerprint(content)
         self.clients: list[_Client] = []
         self.host = ""
@@ -805,6 +808,7 @@ class Server:
             "pos": lambda: self._position(client),
             "biome": lambda: self._biome(client),
             "pets": lambda: self._pets(client, argument),
+            "sign": lambda: self._sign(client, argument),
             "locate": lambda: self._locate(client, argument),
         }
         handler = handlers.get(command)
@@ -829,6 +833,20 @@ class Server:
         size = self.content.game.tile_size
         x, y = (int(v // size) for v in center)
         _tell(client, f"You are at x {x}, y {y}.")
+
+    def _sign(self, client: _Client, argument: str) -> None:
+        """Write the text on the nearest sign in reach."""
+        if client.player_id is None:
+            return
+        text = argument.strip()
+        if not text:
+            _tell(client, f"Use {usage("sign")}.")
+            return
+        player = self.game.players[client.player_id]
+        if self.game.write_sign(player, text):
+            _tell(client, "You wrote on the sign.")
+        else:
+            _tell(client, "No sign within reach.")
 
     def _pets(self, client: _Client, argument: str) -> None:
         """List the tamed wolves, or `/pets call` them to the player."""
@@ -1024,6 +1042,14 @@ class Server:
                 return
             if self.game.sleep_in(player, (message.x, message.y)):
                 _tell(client, "Your spawn point is set to this bed.")
+                return
+            text = self.game.sign_text((message.x, message.y))
+            if text is not None and player.can_reach((message.x, message.y)):
+                _tell(
+                    client,
+                    f"The sign reads: {text}" if text
+                    else "The sign is blank. Write on it with /sign <text>.",
+                )
                 return
         client.chest = (message.x, message.y)
         if self._reachable_chest(client) is None:
@@ -1307,6 +1333,7 @@ class Server:
             self.game.slime_kills,
             self.game.boss_day,
             self.game.pets(),
+            self.game.sign_texts(),
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:
