@@ -5,7 +5,8 @@ import pytest
 
 from sch5n.game.config import GameConfig, GameMode
 from sch5n.game.inventory import Inventory
-from sch5n.game.player import Action, Player
+from sch5n.game.content import Content
+from sch5n.game.player import WEB_SPEED, Action, Player
 from tests.conftest import floor
 lazy from sch5n.world.tilemap import TileMap
 
@@ -142,3 +143,20 @@ def test_gravity_is_snappy(tilemap: TileMap) -> None:
         player.tick(tilemap, 0)
         ticks += 1
     assert ticks < CONFIG.tick_rate * 0.6
+
+
+def test_a_cobweb_holds_a_falling_player(content: Content) -> None:
+    """Inside a web the player drifts down slowly and lands unhurt."""
+    web = content.blocks.id_of("cobweb")
+    tiles = TileMap(content.blocks)
+    for x in range(-2, 3):
+        for y in range(-20, 4):
+            tiles.set(x, y, web)
+        tiles.set(x, 4, content.blocks.id_of("stone"))
+    player = make_player(pos=(0, -20 * 32))
+    fastest = 0.0
+    for _ in range(2000):
+        player.tick(tiles, 0)
+        fastest = max(fastest, player.body.vy)
+    assert fastest <= WEB_SPEED + 1e-6
+    assert player.landed_from == 0

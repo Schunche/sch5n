@@ -1159,3 +1159,7 @@ Todo: nothing left from this list.
 - Six planks (two rows of three, 3x3 bench) make two `trapdoor`s. They reuse the door mechanic (`BlockSpec.door`): right click swaps solid and open, so one set in a floor is a hatch. Placeholder art.
 
 - Carrots bake into `baked_carrot` (food 7) in a furnace or on a campfire (smelting recipe), like eggs into fried eggs. Placeholder art (a darkened carrot).
+
+## Cobwebs
+
+- `cobweb` is a non-solid block with the new `sticky` flag (lookup table `Blocks.sticky`, `TileMap.any_sticky`): a player inside one is held to `WEB_SPEED` sideways and down and its fall is broken (`Player._snare`). Five string in an X (3x3 bench) make two; breaking one drops itself. Creatures are not slowed by webs (a design call, spiders would otherwise be stuck). Placeholder art.

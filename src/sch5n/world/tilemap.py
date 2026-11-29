@@ -208,6 +208,15 @@ class TileMap:
         """
         return bool(self.blocks.climbable[self.region(x0, y0, x1, y1)].any())
 
+    def any_sticky(self, x0: int, y0: int, x1: int, y1: int) -> bool:
+        """Whether any tile in `[x0, x1) x [y0, y1)` is a cobweb or the like.
+
+        Returns:
+            bool: True if something sticky is present.
+
+        """
+        return bool(self.blocks.sticky[self.region(x0, y0, x1, y1)].any())
+
     def any_liquid(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` is water or the like.
 

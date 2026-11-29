@@ -19,6 +19,7 @@
         "sandstone": {"textures": ["tile/sandstone/0"], "solid": true, "tool": "pickaxe", "drop": "sandstone"},
         "cloth_block": {"textures": ["tile/cloth_block/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "cloth_block"},
         "bone_block": {"textures": ["tile/bone_block/0"], "solid": true, "durability": 120, "tool": "pickaxe", "drop": "bone_block"},
+        "cobweb": {"textures": ["tile/cobweb/0"], "sticky": true, "durability": 10, "hand_power": 10, "drop": "cobweb"},
         "hay_bale": {"cushion": true, "textures": ["tile/hay_bale/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 8, "drop": "hay_bale"},
         "cobblestone": {"textures": ["tile/cobblestone/0"], "solid": true, "tool": "pickaxe", "drop": "cobblestone"},
         "oak_planks": {"textures": ["tile/oakPlanks/0"], "solid": true, "durability": 200, "tool": "axe", "drop": "oak_planks"},

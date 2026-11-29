@@ -671,3 +671,13 @@ def test_carrots_and_eggs_cook_into_better_food(content: Content) -> None:
     assert content.smelting["egg"].result.item == "fried_egg"
     for raw, done in (("carrot", "baked_carrot"), ("egg", "fried_egg")):
         assert content.items[done].spec.food > (content.items[raw].spec.food or 0)
+
+
+def test_five_strings_in_an_x_make_two_cobwebs(
+    content: Content, inventory: Inventory
+) -> None:
+    """The corners and the middle of the grid, all string."""
+    fill(inventory, content, "T T", " T ", "T T")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("cobweb", 2)

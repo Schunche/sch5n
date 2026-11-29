@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 
 HEAD_OFFSET = 8
+WEB_SPEED = 0.6
+"""Fastest a player moves, sideways or down, inside a cobweb."""
 """Pixels below the top of the body where the eyes are."""
 BREATH_REFILL = 6
 """Ticks of air a player takes back each tick with the head in the open."""
@@ -169,6 +171,7 @@ class Player:
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
         self._swim(tilemap, jump_held=jump_held)
+        self._snare(tilemap)
         self._choose_action(
             hits, move_x, jump_held=jump_held, grounded=self._grounded(tilemap)
         )
@@ -275,6 +278,22 @@ class Player:
         self.jump_hold = 0
         self.jumps = self.max_jumps
         self.air_time = 0
+
+    def _snare(self, tilemap: TileMap) -> None:
+        """Slow a body that is caught in a cobweb, and break its fall."""
+        size = self.config.tile_size
+        body = self.body
+        caught = tilemap.any_sticky(
+            math.floor(body.x / size),
+            math.floor(body.y / size),
+            math.floor((body.x + body.w - 1) / size) + 1,
+            math.floor((body.y + body.h - 1) / size) + 1,
+        )
+        if not caught:
+            return
+        body.vx = max(-WEB_SPEED, min(WEB_SPEED, body.vx))
+        body.vy = min(body.vy, WEB_SPEED)
+        self.fall_peak = body.y
 
     def _swim(self, tilemap: TileMap, *, jump_held: bool) -> None:
         """In water, sink slowly, swim up while jump is held and slow down."""

@@ -156,6 +156,8 @@ class BlockSpec(_Model):
     hurt_cause: str = "was hurt"
     """How the player is said to have died of it."""
     slippery: bool = False
+    sticky: bool = False
+    """Whether a body in it is held back, like in a cobweb."""
     """Bodies standing on it speed up and slow down slowly, like on ice."""
 
 
@@ -408,6 +410,8 @@ class BlockRegistry:
         """`liquid[block_id]` lookup table."""
         self.hurts = np.zeros(count, dtype=np.uint8)
         """`hurts[block_id]` lookup table, health lost by touching it."""
+        self.sticky = np.zeros(count, dtype=np.bool_)
+        """`sticky[block_id]` lookup table, webs that hold a body back."""
         self.slippery = np.zeros(count, dtype=np.bool_)
         """`slippery[block_id]` lookup table."""
         self.light = np.zeros(count, dtype=np.uint8)
@@ -422,6 +426,7 @@ class BlockRegistry:
             self.climbable[block.id] = block.spec.climbable
             self.liquid[block.id] = block.spec.liquid
             self.slippery[block.id] = block.spec.slippery
+            self.sticky[block.id] = block.spec.sticky
             self.hurts[block.id] = block.spec.hurts
             self.flickers[block.id] = block.spec.flickers
             self.particle[block.id] = block.spec.particle is not None
