@@ -596,3 +596,28 @@ def test_fishing_sometimes_lands_treasure(content: Content) -> None:
     assert catches.count("raw_fish") > len(catches) * 0.8
     assert set(catches) - {"raw_fish"}
     assert all(name in content.items for name in set(catches))
+
+
+def test_fish_bite_sooner_in_the_rain(content: Content) -> None:
+    """The wait for a bite is shorter while it rains."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.session import FISH_WAIT, RAIN_BITE  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    body.x, body.y = column * size, (WATER_LEVEL - 3) * size
+    for _ in range(30):
+        body.y, body.vy = (WATER_LEVEL - 3) * size, 0.0
+        game.tick(TickInput())
+    game.inventory.slots[3] = ItemStack(content.items["fishing_rod"])
+    game.inventory.select(3)
+    game.sky.set("rain", game.clock, content.game.tick_rate)
+    water = (column, WATER_LEVEL + 1)
+    game.tick(TickInput(place=True, target=water))
+    longest = int(FISH_WAIT[1] * content.game.tick_rate * RAIN_BITE)
+    assert 0 < game.player.bite <= longest

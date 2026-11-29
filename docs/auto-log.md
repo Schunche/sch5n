@@ -1074,3 +1074,7 @@ Todo: nothing left from this list.
 ## Grazing
 
 - A shorn sheep standing on grass regrows its wool `GRAZE_GROWTH` times as fast (`Game._graze`).
+
+## Rain bites
+
+- Fish bite after `RAIN_BITE` (60%) of the usual wait while it rains.

@@ -194,6 +194,8 @@ FIRE_REACH = 3
 """Tiles from a campfire within which it mends."""
 GRAZE_GROWTH = 2
 """Times faster a shorn sheep regrows its wool while standing on grass."""
+RAIN_BITE = 0.6
+"""Share of the usual wait before a fish bites while it rains."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -1041,6 +1043,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             low, high = FISH_WAIT
             ticks = self.config.tick_rate
             player.bite = int(self.rng.integers(low * ticks, high * ticks))
+            if self.sky.now(self.clock, ticks).rain > 0:
+                player.bite = int(player.bite * RAIN_BITE)
             player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
         player.fishing += 1
         if player.fishing < player.bite:
