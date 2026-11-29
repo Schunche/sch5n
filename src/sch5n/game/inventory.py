@@ -380,6 +380,27 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
 
         return stack
 
+    def tidy(self) -> None:
+        """Merge and order the stacks outside the hotbar, by item name."""
+        rest = [s for s in self.slots[HOTBAR_SIZE:] if s is not None]
+        merged: list[ItemStack] = []
+        for stack in sorted(rest, key=lambda s: s.item.name):
+            same = next((m for m in merged if m.can_merge(stack)), None)
+            while same is not None and stack.amount and same.room:
+                moved = min(same.room, stack.amount)
+                same.amount += moved
+                stack.amount -= moved
+                same = next(
+                    (m for m in merged if m.can_merge(stack) and m.room), None
+                )
+            if stack.amount:
+                merged.append(ItemStack(stack.item, stack.amount))
+        for index in range(HOTBAR_SIZE, len(self.slots)):
+            position = index - HOTBAR_SIZE
+            self.slots[index] = (
+                merged[position] if position < len(merged) else None
+            )
+
     def add_between(self, stack: ItemStack, start: int, stop: int) -> None:
         """Put as much of a stack as fits into slots `[start, stop)`."""
         places = range(start, min(stop, len(self.slots)))

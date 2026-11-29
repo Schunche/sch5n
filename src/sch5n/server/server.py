@@ -697,6 +697,13 @@ class Server:
         _tell(client, f"Cleared the inventory of {target.name}.")
         _tell(target, "Your inventory was cleared.")
 
+    def _sort(self, client: _Client) -> None:
+        """Tidy the backpack: `/sort` merges stacks and orders them."""
+        if client.player_id is None:
+            return
+        self.game.players[client.player_id].inventory.tidy()
+        _tell(client, "Your backpack was sorted.")
+
     def _weather(self, client: _Client, argument: str = "") -> None:
         """Say what the weather is, or, for the host, change it.
 
@@ -783,6 +790,7 @@ class Server:
             "give": lambda: self._give(client, argument),
             "home": lambda: self._go_home(client, argument),
             "clear": lambda: self._clear(client, argument),
+            "sort": lambda: self._sort(client),
             "tp": lambda: self._teleport(client, argument),
             "weather": lambda: self._weather(client, argument),
             "msg": lambda: self._whisper(client, argument),

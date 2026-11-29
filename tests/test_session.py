@@ -782,3 +782,23 @@ def test_a_starving_player_cannot_sprint(content: Content) -> None:
             game.tick(TickInput(move_x=1, sprint=True))
         speeds[hunger] = game.player.body.vx
     assert speeds[20] > speeds[3] * 1.2
+
+
+def test_tidy_merges_and_orders_the_backpack(content: Content) -> None:
+    """Sorting joins split stacks beyond the hotbar and leaves the hotbar."""
+    from sch5n.game.inventory import HOTBAR_SIZE, Inventory, ItemStack  # ruff: ignore[import-outside-top-level]
+
+    inventory = Inventory(HOTBAR_SIZE + 6)
+    inventory.slots[0] = ItemStack(content.items["torch"], 3)
+    inventory.slots[HOTBAR_SIZE + 4] = ItemStack(content.items["stick"], 5)
+    inventory.slots[HOTBAR_SIZE + 1] = ItemStack(content.items["leaf"], 2)
+    inventory.slots[HOTBAR_SIZE + 3] = ItemStack(content.items["stick"], 4)
+    inventory.tidy()
+    backpack = [
+        (s.item.name, s.amount) for s in inventory.slots[HOTBAR_SIZE:] if s
+    ]
+    assert backpack == [("leaf", 2), ("stick", 9)]
+    assert inventory.slots[HOTBAR_SIZE + 2] is None
+    first = inventory.slots[0]
+    assert first is not None
+    assert first.item.name == "torch"

@@ -974,3 +974,7 @@ Todo: nothing left from this list.
 ## Wolf growls
 
 - A wolf within 22 tiles now and then growls (synthesized `growl` sound, checked with the music), a warning of what the dark holds.
+
+## /sort
+
+- `/sort` (any player) merges split stacks and orders the backpack by item name, leaving the hotbar alone (`Inventory.tidy`).
