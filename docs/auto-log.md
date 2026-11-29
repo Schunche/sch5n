@@ -1198,3 +1198,5 @@ Todo: nothing left from this list.
 - `sling` (stick, two string and leather, shapeless) is a bow-like item that slings `gravel` (3 damage, slower than an arrow); some gravel can be picked up again where it lands, like arrows. Placeholder art.
 - Terrain version 2 adds grand halls (`GRAND`): wide, low cave rooms deep under the surface. Jungles grow ferns, swamps lily pads and cattails, mountains stone boulders; grass and flower density differ per biome.
 - Terrain version 2 also cuts rivers (`RIVER_*`, skipping mountains and desert), turns low shores of grassy biomes to sand beaches (`BEACH_ROWS`) and builds small buried-chest shrines (`SHRINES`): igloo in tundra, stepped temple in jungle, terracotta tower in badlands.
+
+- Four red sand blocks press into four `red_sandstone` (stays put), the badlands twin of sandstone. Placeholder art (recolored sandstone).

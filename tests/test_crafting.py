@@ -721,3 +721,15 @@ def test_mud_bakes_into_terracotta_and_presses_into_bricks(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("mud_bricks", PLANKS)
+
+
+def test_red_sand_presses_into_red_sandstone(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four red sand blocks make four red sandstone, which does not fall."""
+    for slot in range(CRAFTING_SIZE):
+        inventory.crafting[slot] = ItemStack(content.items["red_sand_block"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("red_sandstone", PLANKS)
+    assert not content.blocks.by_name("red_sandstone").spec.falls

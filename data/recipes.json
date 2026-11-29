@@ -119,6 +119,7 @@
         {"pattern": ["M M", "M M"], "key": {"M": "platinum_ingot"}, "result": {"item": "platinum_boots"}},
         {"pattern": [" I", "I "], "key": {"I": "iron_ingot"}, "result": {"item": "shears"}},
         {"pattern": ["SS", "SS"], "key": {"S": "sand_block"}, "result": {"item": "sandstone", "amount": 4}},
+        {"pattern": ["SS", "SS"], "key": {"S": "red_sand_block"}, "result": {"item": "red_sandstone", "amount": 4}},
         {"pattern": ["SS", "SS"], "key": {"S": "stone_block"}, "result": {"item": "stone_bricks", "amount": 4}},
         {"pattern": ["WWW", "WWW", "WWW"], "key": {"W": "wheat"}, "result": {"item": "hay_bale"}},
         {"pattern": ["MM", "MM"], "key": {"M": "cloth"}, "result": {"item": "cloth_block", "amount": 2}},
