@@ -85,7 +85,10 @@ def tick_furnace(
         )
         fuel.amount -= 1
         if fuel.amount <= 0:
-            slots.slots[FUEL] = None
+            empty = fuel.item.spec.becomes
+            slots.slots[FUEL] = (
+                ItemStack(content.items[empty]) if empty else None
+            )
     if furnace.lit:
         furnace.burning -= 1
         if smelt is None:

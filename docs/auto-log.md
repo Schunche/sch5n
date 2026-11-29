@@ -907,3 +907,7 @@ Todo: nothing left from this list.
 ## Sheep
 
 - Sheep graze on grass by day alongside rabbits and birds (`SHEEP_SHARE`), flee like rabbits, never attack and drop two cloth each, a way to make cloth armour without slimes. Placeholder art `assets/textures/mob/sheep.png` from `dev/make_sheep.py`. The rabbit test now runs 4000 ticks since the animal mix changed.
+
+## Lava bucket fuel
+
+- A lava bucket burns 100 seconds in a furnace and leaves an empty bucket in the fuel slot (`becomes` is honoured by `tick_furnace` when the stack runs out; a stack of several loses the empties).

@@ -116,3 +116,14 @@ def test_sand_smelts_into_glass(content: Content) -> None:
     assert content.smelting["sand_block"].result.item == "glass_block"
     assert content.items["glass_block"].spec.places == "glass"
     assert content.blocks.by_name("glass").spec.solid
+
+
+def test_a_lava_bucket_fuels_a_furnace_and_leaves_a_bucket(
+    content: Content,
+) -> None:
+    """Lava burns for a long while; the empty bucket stays in the slot."""
+    slots = furnace_slots(content, "raw_meat", "lava_bucket")
+    run(content, slots, 1)
+    fuel = slots.slots[FUEL]
+    assert fuel is not None
+    assert fuel.item.name == "bucket"
