@@ -460,6 +460,7 @@ class Terrain:
         self._ore_into(blocks, x0, y0)
         self._flood(blocks, rows, heights)
         self._aquifer(blocks, columns, rows)
+        self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
         if not blocks.any():
@@ -481,6 +482,16 @@ class Terrain:
         open_above[1:] = chunk.blocks[:-1] == AIR
         open_above[0] = rows[0] <= WATER_LEVEL
         chunk.variants[water] = open_above[water].astype(np.uint8)
+
+    def _freeze(
+        self, blocks: np.ndarray, rows: np.ndarray, names: list[str]
+    ) -> None:
+        """Cover lakes in the tundra with a skin of ice."""
+        if not rows[0] <= WATER_LEVEL <= rows[-1]:
+            return
+        cold = np.array([name == "tundra" for name in names])
+        top = blocks[WATER_LEVEL - rows[0]]
+        top[cold & (top == self._ids["water"])] = self._ids["ice"]
 
     def _aquifer(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray

@@ -809,3 +809,8 @@ Todo: nothing left from this list.
 - Underground pools: caves below a wavy level (`terrain.AQUIFER`, about row 110 +-38) are flooded, so the bottoms of deep caves hold still water; the top tile of every body of water (lake or pool) shows the surface texture.
 - Bucket: 3 iron ingots in a V make a `bucket` (`scoops`/`becomes` in `items.json`). Right-click on water scoops one tile into a `water_bucket`; right-click on air pours it back out and the bucket is empty again (`Game._scoop`, `_hand_over`). Scooping a surface tile leaves a one-tile notch until neighbours flow in.
 - Placeholder art: `assets/textures/item/bucket.png` and `water_bucket.png`, drawn by `dev/make_bucket.py` (replace freely).
+
+## Ice
+
+- New block `ice` (solid, pickaxe or slow hand digging, drops the `ice` item). Lakes in the tundra get their top row of water turned into ice (`Terrain._freeze`), so you can walk across them; the water stays below. Generated chunks only, so old saves keep what they have.
+- Placeholder art: `assets/textures/tile/ice/0.png`, drawn by `dev/make_ice.py` (replace freely).

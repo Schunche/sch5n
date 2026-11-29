@@ -287,3 +287,29 @@ def test_a_bucket_carries_water_away_and_pours_it_back(
     game.tick(TickInput(place=True, target=scoop))
     assert tiles.get(*scoop) == water
     assert any(s and s.item.name == "bucket" for s in game.inventory)
+
+
+def test_tundra_lakes_freeze_over(content: Content) -> None:
+    """Cold lakes get a skin of ice on top; warm ones stay open."""
+    ice = content.blocks.id_of("ice")
+    water = content.blocks.id_of("water")
+    frozen = open_ = 0
+    for seed in range(1, 40):
+        tiles = streamed(content, seed)
+        terrain = tiles.terrain
+        assert terrain is not None
+        for x in range(-400, 400, 5):
+            if terrain.surface(x) <= WATER_LEVEL + 3:
+                continue
+            tiles.ensure_area(x, WATER_LEVEL, x + 1, WATER_LEVEL + 2)
+            top = tiles.get(x, WATER_LEVEL)
+            cold = terrain.biome_names(np.array([x]))[0] == "tundra"
+            assert top == (ice if cold else water)
+            below = tiles.get(x, WATER_LEVEL + 1)
+            assert below == water
+            frozen += cold
+            open_ += not cold
+        if frozen and open_:
+            break
+    assert frozen
+    assert open_
