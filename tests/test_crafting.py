@@ -637,3 +637,19 @@ def test_a_fishing_rod_is_sticks_and_string(
         result = crafted(inventory, content)
         assert result is not None
         assert result.item.name == "fishing_rod"
+
+
+def test_bones_pack_into_a_block_and_back(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four bones make a bone block; a block breaks into four bones."""
+    for slot in range(CRAFTING_SIZE):
+        inventory.crafting[slot] = ItemStack(content.items["bone"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("bone_block", 1)
+    inventory.crafting[:] = [None] * len(inventory.crafting)
+    inventory.crafting[0] = ItemStack(content.items["bone_block"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("bone", PLANKS)
