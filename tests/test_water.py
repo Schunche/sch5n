@@ -170,3 +170,31 @@ def test_staying_under_water_drowns(content: Content) -> None:
         body.y, body.vy = (WATER_LEVEL - 8) * size, 0.0
         game.tick(TickInput())
     assert game.player.breath == full
+
+
+def test_items_sink_slowly_and_creatures_float(content: Content) -> None:
+    """In water drops drift down and creatures bob up to the surface."""
+    from sch5n.game.floating_item import FloatingItem  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    tiles.ensure_area(
+        column - 2, WATER_LEVEL - 6, column + 3, WATER_LEVEL + 12
+    )
+    size = content.game.tile_size
+    top = (WATER_LEVEL + 1) * size
+    item = FloatingItem(
+        ItemStack(content.items["dirt_block"]), (column * size, top)
+    )
+    for _ in range(30):
+        item.tick(tiles, size, content.game.floating_item, None)
+    assert item.body.vy <= 0.7 + 1e-6
+    mob = Mob(next(iter(KINDS.values())), (column * size, top + 3 * size))
+    start = mob.body.y
+    for _ in range(40):
+        mob.tick(tiles, content.game.physics, size, None)
+    assert mob.body.y < start

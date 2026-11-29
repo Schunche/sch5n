@@ -140,6 +140,10 @@ SHOOT_EVERY = 110
 """Ticks between the arrows of a skeleton."""
 HURT_TICKS = 12
 """Ticks a mob flashes after being hit."""
+WATER_RISE = 0.8
+"""Speed at which a creature floats up in water."""
+WATER_WALK = 0.6
+"""Share of its walking speed a creature keeps in water."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
 HOP_WAIT = (25, 55)
@@ -332,6 +336,11 @@ class Mob:
         if self.hurt:
             self.hurt -= 1
 
+    def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
+        cx, cy = self.body.center
+        x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
+        return tilemap.any_liquid(x, y, x + 1, y + 1)
+
     def tick(
         self,
         tilemap: TileMap,
@@ -352,6 +361,10 @@ class Mob:
                 walk = self._walk_towards(target[0] - cx, tile_size)
                 self.facing_left = target[0] < cx
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+        if self._in_water(tilemap, tile_size):
+            # Creatures bob up to the surface instead of sinking.
+            body.vy = -WATER_RISE
+            walk *= WATER_WALK
         grounded = body.collisions.down
         if self.kind.hops:
             walk = self._hop(walk, grounded=grounded)

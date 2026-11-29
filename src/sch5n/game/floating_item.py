@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from sch5n.game.inventory import ItemStack
     from sch5n.world.tilemap import TileMap
 
+WATER_SINK = 0.7
+"""Items sink no faster than this in water."""
+WATER_DRAG = 0.85
+"""Share of the sideways speed an item keeps each tick in water."""
+
 
 def magnet_pull(offset: float) -> float:
     """Attraction towards the player along one axis.
@@ -58,6 +63,11 @@ class FloatingItem:
             self.size,
         )
 
+    def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
+        cx, cy = self.body.center
+        x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
+        return tilemap.any_liquid(x, y, x + 1, y + 1)
+
     def tick(
         self,
         tilemap: TileMap,
@@ -92,5 +102,8 @@ class FloatingItem:
         limit = config.terminal_velocity
         body.vx = clamp(body.vx, -limit, limit)
         body.vy = clamp(body.vy + config.gravity, -limit, limit)
+        if self._in_water(tilemap, tile_size):
+            body.vx *= WATER_DRAG
+            body.vy = min(body.vy, WATER_SINK)
         if hits.vertical:
             body.vy = 0.0
