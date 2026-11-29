@@ -1165,3 +1165,7 @@ Todo: nothing left from this list.
 - `cobweb` is a non-solid block with the new `sticky` flag (lookup table `Blocks.sticky`, `TileMap.any_sticky`): a player inside one is held to `WEB_SPEED` sideways and down and its fall is broken (`Player._snare`). Five string in an X (3x3 bench) make two; breaking one drops itself. Creatures are not slowed by webs (a design call, spiders would otherwise be stuck). Placeholder art.
 
 - `fence` (two rows of plank, stick, plank on the 3x3 bench make three): a solid axe-breakable block drawn as posts and rails, for pens and borders. Placeholder art.
+
+## Potatoes
+
+- A planted `potato` (item with both `food` and `places`) grows in four stages on dirt, grass or farmland like carrots and gives one to three potatoes; tall grass sometimes drops one (5%). Bakes into `baked_potato` (food 6) in a furnace or on a campfire. A food item that can also be placed plants on place and eats on use (`_use_tool_or_food`). Placeholder art (recolored carrot).

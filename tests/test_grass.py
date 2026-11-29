@@ -231,6 +231,29 @@ def test_carrots_grow_in_stages_and_feed_you(content: Content) -> None:
     assert content.items["carrot"].spec.food > 0
 
 
+def test_potatoes_grow_from_a_potato_and_bake_better(content: Content) -> None:
+    """A planted potato ripens in stages into more potatoes."""
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("farmland"))
+    game.inventory.slots[4] = ItemStack(content.items["potato"], 3)
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert tiles.get(3, 9) == content.blocks.id_of("potato_seedling")
+    ripe = content.blocks.id_of("potato_ripe")
+    stages = {tiles.get(3, 9)}
+    for _ in range(12000):
+        game.tick(TickInput())
+        stages.add(tiles.get(3, 9))
+        if tiles.get(3, 9) == ripe:
+            break
+    assert len(stages) == 4  # ruff: ignore[magic-value-comparison]
+    assert content.smelting["potato"].result.item == "baked_potato"
+    baked = content.items["baked_potato"].spec.food
+    assert baked > content.items["potato"].spec.food
+
+
 def test_bone_meal_comes_from_bones_and_brings_a_crop_on(
     content: Content,
 ) -> None:

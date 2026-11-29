@@ -1048,6 +1048,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
+        if (
+            held is not None
+            and held.item.spec.food
+            and held.item.spec.places is not None
+            and inp.place
+        ):
+            self._use_plain_item(player, held.item, inp)  # a potato plants
+            return
         if held is None or held.item.spec.food:
             self._use_by_hand(player, inp)
             return

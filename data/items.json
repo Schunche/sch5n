@@ -82,6 +82,8 @@
         "wheat_seeds": {"name": "Wheat Seeds", "description": "Plant them on dirt or grass and wait.", "icon": "item/wheat_seeds", "places": "wheat_seedling", "drop_size": 16},
         "baked_carrot": {"name": "Baked Carrot", "description": "A carrot cooked in a furnace or over a fire. Sweeter and more filling.", "icon": "item/baked_carrot", "drop_size": 16, "food": 7},
         "carrot_seeds": {"name": "Carrot Seeds", "description": "Plant them on dirt, grass or farmland and wait.", "icon": "item/carrot_seeds", "places": "carrot_seedling", "drop_size": 16},
+        "potato": {"name": "Potato", "description": "Plant it on dirt, grass or farmland and wait; it grows more potatoes. Better baked.", "icon": "item/potato", "places": "potato_seedling", "drop_size": 16, "food": 2},
+        "baked_potato": {"name": "Baked Potato", "description": "A potato cooked in a furnace or over a fire.", "icon": "item/baked_potato", "drop_size": 16, "food": 6},
         "carrot": {"name": "Carrot", "description": "Crunchy and filling. Grows from carrot seeds.", "icon": "item/carrot", "drop_size": 16, "food": 4},
         "wheat": {"name": "Wheat", "description": "Ripe grain. Three make a loaf of bread. Feed it to a shorn sheep to regrow its wool.", "icon": "item/wheat", "drop_size": 16, "feeds": true},
         "bread": {"name": "Bread", "description": "A proper loaf. Fills you up.", "icon": "item/bread", "drop_size": 16, "food": 7},
