@@ -182,6 +182,8 @@ EXTRA_TREES = {
     "mountains": (("pine", "spruce"), 0.08),
 }
 """Woods and tree chance that replace a biome's own in terrain version 2."""
+STALACTITE_CHANCE = 0.12
+"""Chance that a cave ceiling tile with room below grows a stalactite."""
 LOG_CELL = 37
 LOG_CHANCE = {"forest": 0.8, "plains": 0.35}
 """Columns per cell, and chance per biome that a cell has a fallen log."""
@@ -371,6 +373,7 @@ _FEATURES = {
         "shrine",
         "grove",
         "meadow",
+        "stalactite",
     ))
 }
 
@@ -825,6 +828,8 @@ class Terrain:
         self._lava(blocks, columns, rows)
         self._crystals(blocks, columns, rows)
         self._mushrooms(blocks, columns, rows)
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            self._stalactites(blocks, columns, rows)
         self._vaults(blocks, x0, y0)
         self._mines(blocks, x0, y0)
         self._freeze(blocks, rows, names)
@@ -1331,6 +1336,30 @@ class Terrain:
         blocks[air & held & deep & (luck < CRYSTAL_CHANCE)] = self._ids[
             "glow_crystal"
         ]
+
+    def _stalactites(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Hang stone points from cave ceilings, never closing a passage."""
+        air = blocks == AIR
+        ceiling = np.zeros_like(air)
+        ceiling[1:] = air[1:] & (blocks[:-1] == self._ids["stone"])
+        room = np.zeros_like(air)  # three or more tiles of air below
+        room[:-3] = air[1:-2] & air[2:-1] & air[3:]
+        longer = np.zeros_like(air)  # four tiles below
+        longer[:-4] = room[:-4] & air[4:]
+        deep = rows[:, None] >= BASE + CAVE_FROM + 2
+        luck = unit(
+            hash2(self._salts["stalactite"], columns[None, :], rows[:, None])
+        )
+        first = ceiling & room & deep & (luck < STALACTITE_CHANCE)
+        second = np.zeros_like(first)
+        second[1:] = (
+            first[:-1] & longer[1:] & (luck[1:] < STALACTITE_CHANCE / 2)
+        )
+        stone = self._ids["stone"]
+        blocks[first] = stone
+        blocks[second & (blocks == AIR)] = stone
 
     def _mushrooms(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray

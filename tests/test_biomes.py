@@ -428,3 +428,27 @@ def test_tree_variants_have_trunks_and_grow_in_their_biomes(
     assert new["acacia"] > 0
     old = Terrain(content.blocks, 6, version=1)._trees_near(-3000, 3000)  # ruff: ignore[private-member-access]
     assert not {kind for _, _, kind in old} & set(VARIANTS)
+
+
+def test_cave_ceilings_grow_stalactites(
+    content: Content, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stalactites add stone under ceilings, and never fill a passage."""
+    from sch5n.world import terrain as terrain_module  # ruff: ignore[import-outside-top-level]
+
+    stone = content.blocks.id_of("stone")
+
+    def region() -> np.ndarray:
+        tiles = TileMap(content.blocks)
+        tiles.terrain = terrain_module.Terrain(content.blocks, 6)
+        tiles.ensure_area(-200, 60, 200, 160)
+        return tiles.region(-200, 60, 200, 160)
+
+    with_points = region()
+    monkeypatch.setattr(terrain_module, "STALACTITE_CHANCE", 0.0)
+    without = region()
+    added = (with_points == stone) & (without == 0)
+    assert added.sum() > 20  # ruff: ignore[magic-value-comparison]
+    # Every point hangs from stone or from another point.
+    held = with_points[:-1] == stone
+    assert (added[1:] <= held).all()
