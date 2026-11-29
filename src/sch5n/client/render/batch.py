@@ -220,6 +220,10 @@ class SpriteBatch:
         In the interface it is drawn in chunky pixels with stepped corners
         and the odd chipped edge. `pixel=0` keeps a shape smooth.
         """
+        if self._count == 0:
+            # A shape needs no texture, so do not hold on to the last one,
+            # which may be gone by now (assets rebuilt for a new font).
+            self._texture = self._white
         self._reserve(1)
         step = self._pixel if pixel is None else pixel
         seed = 0.0
