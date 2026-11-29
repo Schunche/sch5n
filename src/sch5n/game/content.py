@@ -124,6 +124,8 @@ class BlockSpec(_Model):
     """Loose, like sand: it drops down when nothing holds it up."""
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
+    washes_away: bool = False
+    """Whether flowing liquid sweeps the block away."""
     bed: bool = False
     """Using it sets the spawn point of the player."""
     bed_partner: str | None = None

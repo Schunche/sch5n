@@ -40,6 +40,8 @@ class Fluids:
         self.lava = ids["lava"]
         self.rock = ids["cobblestone"]
         self.liquids = {i for i in (self.water, self.lava) if i is not None}
+        self.soft = {b.id for b in tilemap.blocks if b.spec.washes_away}
+        """Blocks, like torches and flowers, that liquid washes away."""
         self.active: set[IntTuple2] = set()
         """Liquid tiles that may be able to move."""
 
@@ -97,15 +99,25 @@ class Fluids:
 
         """
         tiles = self.tilemap
-        if tiles.get(x, y + 1) == AIR:
+        if self._open(x, y + 1):
             return (x, y + 1)
         pressed = tiles.get(x, y - 1) == block
         order = list(SIDES)
         if self.rng.integers(2):
             order.reverse()
         for side in order:
-            if tiles.get(x + side, y) != AIR:
+            if not self._open(x + side, y):
                 continue
-            if pressed or tiles.get(x + side, y + 1) == AIR:
+            if pressed or self._open(x + side, y + 1):
                 return (x + side, y)
         return None
+
+    def _open(self, x: int, y: int) -> bool:
+        """Whether liquid can flow into a tile: air or something soft.
+
+        Returns:
+            bool: `True` if so.
+
+        """
+        tile = self.tilemap.get(x, y)
+        return tile == AIR or tile in self.soft

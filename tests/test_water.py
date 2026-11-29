@@ -537,3 +537,25 @@ def test_a_bucket_can_carry_lava_too(content: Content) -> None:
         game.tick(TickInput())
     game.tick(TickInput(place=True, target=(2, 9)))
     assert tiles.get(2, 9) == lava
+
+
+def test_flowing_water_sweeps_torches_away(content: Content) -> None:
+    """A torch in the path of running water is washed out, a ladder stays."""
+    tiles = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    water = content.blocks.id_of("water")
+    torch = content.blocks.id_of("torch")
+    ladder = content.blocks.id_of("ladder")
+    for x in range(-5, 6):
+        tiles.set(x, 10, stone)
+    tiles.set(0, 9, water)
+    tiles.set(0, 8, water)
+    tiles.set(1, 9, torch)
+    tiles.set(-1, 9, ladder)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, -200.0)))
+    game.fluids.wake(0, 9)
+    game.fluids.wake(0, 8)
+    for _ in range(200):
+        game.tick(TickInput())
+    assert tiles.get(-1, 9) == ladder
+    assert torch not in {tiles.get(x, 9) for x in range(-5, 6)}

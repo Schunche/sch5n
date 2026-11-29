@@ -894,3 +894,7 @@ Todo: nothing left from this list.
 
 - Buckets can now scoop lava as well as water (`scoops_into` on the item spec), giving a `lava_bucket` that pours lava back out and returns the empty bucket.
 - Placeholder art: `assets/textures/item/lava_bucket.png` (made by `dev/make_lava_bucket.py`).
+
+## Washed-away blocks
+
+- Running water and lava now flow into tiles holding torches, flowers, saplings, wheat, dead bushes and tall grass, sweeping them away (`washes_away` on the block spec). Ladders, crystals and solid blocks still stop liquid.
