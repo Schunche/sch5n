@@ -23,8 +23,13 @@ LOOT = (
     ("baked_apple", 0.3, 1, 3),
     ("glow_crystal", 0.4, 1, 4),
     ("bucket", 0.15, 1, 1),
+    ("lantern", 0.12, 1, 1),
+    ("compost", 0.3, 2, 6),
+    ("stew", 0.2, 1, 2),
 )
-"""Item, chance it is in a chest, and the fewest and most of it."""
+"""Item, chance it is in a chest, and the fewest and most of it.
+
+New entries go last, so the loot of older chests keeps its draws."""
 MASK = 0xFFFFFFFF
 
 

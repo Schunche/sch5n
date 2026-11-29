@@ -953,3 +953,7 @@ Todo: nothing left from this list.
 ## Hungry tip
 
 - When hunger drops to the sprint limit a tip says to eat (`hints.HUNGRY`, after the night warning).
+
+## More loot
+
+- Treasure chests may also hold a lantern, compost and mushroom stew (appended to `LOOT`, so earlier draws are unchanged).
