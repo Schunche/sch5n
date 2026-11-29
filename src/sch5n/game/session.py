@@ -22,6 +22,7 @@ from sch5n.game.daylight import (
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
+from sch5n.game.loot import treasure
 from sch5n.game.mining import (
     HitResult,
     can_place,
@@ -412,8 +413,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return None
         chest = self.chests.get((x, y))
         if chest is None:
-            chest = self.chests[x, y] = Inventory(block.spec.container)
+            chest = self.chests[x, y] = self._new_chest(block, (x, y))
         return chest
+
+    def _new_chest(self, block: BlockDef, tile: tuple[int, int]) -> Inventory:
+        """Make the storage of a block nobody has opened yet.
+
+        Returns:
+            Inventory: Empty, or full of treasure for a loot chest.
+
+        """
+        size = block.spec.container or 1
+        if block.spec.loot:
+            seed = self.setup.seed or 0
+            return treasure(size, self.content.items, seed, tile)
+        return Inventory(size)
 
     def _day_number(self) -> int:
         """Count the days, each starting at sunrise.
@@ -1073,7 +1087,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             self.drop(ItemStack(self.content.items[extra.item], amount), tile)
 
-    def _broken(self, block: BlockDef, tile: tuple[int, int]) -> None:
+    def _broken(  # ruff: ignore[complex-structure]
+        self, block: BlockDef, tile: tuple[int, int]
+    ) -> None:
         """Drop what a broken block leaves, and fell a tree above it.
 
         Every felled log drops where it was, so the whole tree comes down.
@@ -1085,6 +1101,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.drop(ItemStack(self.content.items[block.spec.drop]), tile)
         if block.spec.container is not None:
             chest = self.chests.pop(tile, None)
+            if chest is None and block.spec.loot:
+                chest = self._new_chest(block, tile)
             self.furnaces.pop(tile, None)
             for stack in chest or ():
                 if stack is not None:

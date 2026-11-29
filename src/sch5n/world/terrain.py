@@ -33,6 +33,14 @@ TERRAIN_VERSION = 1
 LAVA = (170.0, 5.0, 60.0)
 """Row, swing in rows and wavelength in columns of the level below which
 the caves hold lava."""
+VAULT_SIZE = (7, 4)
+"""Width and height of the inside of a vault."""
+VAULT_CELL = (64, 40)
+"""Size of the cells that hold at most one vault each."""
+VAULT_PERCENT = 55
+"""Share of cells that hold a vault."""
+VAULT_ROWS = (40, 160)
+"""Rows between which vaults are buried."""
 CRYSTAL_CHANCE = 0.012
 """Chance that a cave tile touching stone holds a glowing crystal."""
 BASE = 16
@@ -135,6 +143,7 @@ _FEATURES = {
         "aquifer",
         "crystal",
         "lava",
+        "vault",
     ))
 }
 
@@ -469,6 +478,7 @@ class Terrain:
         self._aquifer(blocks, columns, rows)
         self._lava(blocks, columns, rows)
         self._crystals(blocks, columns, rows)
+        self._vaults(blocks, x0, y0)
         self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
@@ -502,6 +512,57 @@ class Terrain:
             blocks, (AIR, self._ids["water"])
         )
         blocks[hot] = self._ids["lava"]
+
+    def _vaults(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Bury small rooms with a treasure chest, one per cell at most."""
+        wide, high = VAULT_SIZE
+        first_x = (x0 - wide - 2) // VAULT_CELL[0]
+        last_x = (x0 + CHUNK_SIZE) // VAULT_CELL[0]
+        first_y = (y0 - high - 2) // VAULT_CELL[1]
+        last_y = (y0 + CHUNK_SIZE) // VAULT_CELL[1]
+        ids = self._ids
+        salt = self._salts["vault"]
+        for cell_x in range(first_x, last_x + 1):
+            for cell_y in range(first_y, last_y + 1):
+                bits = int(hash2(salt, cell_x, cell_y))
+                if bits % 100 >= VAULT_PERCENT:
+                    continue
+                left = cell_x * VAULT_CELL[0] + (bits >> 8) % (
+                    VAULT_CELL[0] - wide - 2
+                )
+                top = cell_y * VAULT_CELL[1] + (bits >> 16) % (
+                    VAULT_CELL[1] - high - 2
+                )
+                if not (
+                    VAULT_ROWS[0] <= top and top + high + 2 < VAULT_ROWS[1]
+                ):
+                    continue
+                self._stamp_vault(blocks, x0, y0, left, top, ids)
+
+    def _stamp_vault(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, no-self-use]
+        self,
+        blocks: np.ndarray,
+        x0: int,
+        y0: int,
+        left: int,
+        top: int,
+        ids: dict[str, int],
+    ) -> None:
+        """Draw one vault whose outer corner is at `(left, top)`."""
+        wide, high = VAULT_SIZE
+        plan: dict[tuple[int, int], int] = {}
+        for dx in range(wide + 2):
+            for dy in range(high + 2):
+                edge = dx in {0, wide + 1} or dy in {0, high + 1}
+                plan[left + dx, top + dy] = ids["cobblestone"] if edge else AIR
+        floor = top + high
+        plan[left + 1 + wide // 2, floor] = ids["treasure_chest"]
+        plan[left + 1, floor] = ids["torch"]
+        plan[left + wide, floor] = ids["torch"]
+        for (x, y), block in plan.items():
+            lx, ly = x - x0, y - y0
+            if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                blocks[ly, lx] = block
 
     def _crystals(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray

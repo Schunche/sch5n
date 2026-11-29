@@ -108,6 +108,8 @@ class BlockSpec(_Model):
     open to the sky next to it."""
     grows_after: tuple[float, float] | None = None
     """For saplings: the shortest and longest seconds until it is a tree."""
+    loot: bool = False
+    """A new one holds treasure, found by chance, instead of being empty."""
     container: int | None = Field(default=None, gt=0, le=256)
     """For chests: how many slots of storage the block holds."""
     station: str | None = None

@@ -842,3 +842,8 @@ Todo: nothing left from this list.
 ## Magma slimes
 
 - New creature `magma_slime`: a faster, tougher slime (12 health, 3 damage) that only appears below tile row 150 (`MobKind.deep`; `Game._pick_kind(row)` weighs kinds by the depth of the player's spot). It drops charcoal. Its pictures are a recolor of the slime's, made by `dev/make_magma_slime.py` (`mob/magma_slime.png` and `mob/magma_slime/*/*.png`; replace freely).
+
+## Buried vaults
+
+- Generated worlds bury small cobblestone rooms (7 x 4 inside, two torches) between rows 40 and 160, at most one per 64 x 40 cell and in about half of the cells (`Terrain._vaults`, new `vault` salt). Each holds a `treasure_chest`, a chest (`loot: true` in `blocks.json`) that fills itself the first time it is opened or broken with a seeded roll of `game/loot.py` `LOOT` (torches, arrows, ingots, fish, crystals, sometimes a bucket). Breaking it drops a normal `chest`.
+- Placeholder art: `assets/textures/tile/treasure_chest/0.png`, a gold tint of the chest made by `dev/make_treasure_chest.py` (replace freely).

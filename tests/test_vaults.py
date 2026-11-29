@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Schunche
+"""Tests for buried vaults and their treasure."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+
+
+def find_chest(content: Content, tiles: TileMap) -> tuple[int, int]:
+    """Find a treasure chest in a streamed world.
+
+    Returns:
+        tuple[int, int]: Its tile.
+
+    Raises:
+        AssertionError: There is none.
+
+    """
+    chest = content.blocks.id_of("treasure_chest")
+    for x in range(-400, 400, 16):
+        tiles.ensure_area(x, 40, x + 16, 160)
+        found = np.argwhere(tiles.region(x, 40, x + 16, 160) == chest)
+        if len(found):
+            row, column = found[0].tolist()
+            return x + column, 40 + row
+    msg = "no vault"
+    raise AssertionError(msg)
+
+
+def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
+    """A vault is a cobblestone room with a chest and light inside."""
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 4)
+    x, y = find_chest(content, tiles)
+    assert tiles.get(x, y + 1) == content.blocks.id_of("cobblestone")
+    assert tiles.get(x, y - 1) == 0
+    torch = content.blocks.id_of("torch")
+    assert any(tiles.get(x + d, y) == torch for d in range(-4, 5))
+
+
+def test_treasure_chests_hold_loot_that_stays_put(content: Content) -> None:
+    """Opening fills the chest the same way every time; breaking spills it."""
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 4)
+    x, y = find_chest(content, tiles)
+    game = Game(content, tiles, GameSetup(seed=4, spawn=(0.0, 0.0)))
+    chest = game.chest_at(x, y)
+    assert chest is not None
+    first = [(s.item.name, s.amount) for s in chest if s is not None]
+    assert first
+    assert game.chest_at(x, y) is chest
+    other = Game(content, tiles, GameSetup(seed=4, spawn=(0.0, 0.0)))
+    again = other.chest_at(x, y)
+    assert again is not None
+    assert first == [(s.item.name, s.amount) for s in again if s is not None]
+    plain = content.blocks.id_of("chest")
+    tiles.set(0, 0, plain)
+    empty = game.chest_at(0, 0)
+    assert empty is not None
+    assert not any(empty)
+    game.tick(TickInput())

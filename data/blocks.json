@@ -36,6 +36,7 @@
         "ice": {"textures": ["tile/ice/0"], "solid": true, "slippery": true, "durability": 60, "tool": "pickaxe", "hand_power": 5, "drop": "ice"},
         "glow_crystal": {"textures": ["tile/glow_crystal/0"], "durability": 25, "tool": "pickaxe", "drop": "glow_crystal", "hand_pickup": true, "light": 9},
         "lava": {"textures": ["tile/lava/0"], "liquid": true, "light": 10},
+        "treasure_chest": {"textures": ["tile/treasure_chest/0"], "durability": 150, "tool": "axe", "drop": "chest", "container": 27, "loot": true},
         "water": {"textures": ["tile/water/0", "tile/water/1"], "liquid": true},
         "glass": {"textures": ["tile/glass/0"], "solid": true, "durability": 30, "tool": "pickaxe", "drop": "glass_block"},
         "snow": {"textures": ["tile/snow/0"], "solid": true, "durability": 100, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "snow_block"},
