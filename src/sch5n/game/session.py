@@ -301,7 +301,16 @@ FISH_WAIT = (3, 9)
 """Fewest and most seconds a line hangs before a fish bites."""
 FISH_TREASURE_CHANCE = 0.08
 """Chance that a bite brings up treasure instead of a fish."""
-FISH_TREASURE = ("bucket", "lantern", "glow_crystal", "gold_ingot", "compost")
+FISH_TREASURE = (
+    "bucket",
+    "lantern",
+    "glow_crystal",
+    "gold_ingot",
+    "compost",
+    "string",
+    "leather",
+    "bone",
+)
 """What a lucky cast can bring up."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""

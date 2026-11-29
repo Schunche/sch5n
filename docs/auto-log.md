@@ -1187,3 +1187,5 @@ Todo: nothing left from this list.
 ## Uses for the new biomes
 
 - Four mud make four `mud_bricks`; mud smelts into `terracotta` in a furnace or on a campfire. Goats can be milked like cows (`MILKERS`) and leave leather. Jungle planks already work in the plank recipes. Placeholder art for mud bricks.
+
+- Fishing's rare catches (`FISH_TREASURE`) now include string, leather and bone.

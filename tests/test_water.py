@@ -621,3 +621,11 @@ def test_fish_bite_sooner_in_the_rain(content: Content) -> None:
     game.tick(TickInput(place=True, target=water))
     longest = int(FISH_WAIT[1] * content.game.tick_rate * RAIN_BITE)
     assert 0 < game.player.bite <= longest
+
+
+def test_fishing_can_bring_up_string_leather_and_bones(content: Content) -> None:
+    """The odd cast hauls up junk that is useful on land."""
+    from sch5n.game.session import FISH_TREASURE  # ruff: ignore[import-outside-top-level]
+
+    assert {"string", "leather", "bone"} <= set(FISH_TREASURE)
+    assert all(name in content.items for name in FISH_TREASURE)
