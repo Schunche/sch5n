@@ -129,7 +129,7 @@ bite on a fishing rod. Dig down to find caves with glowing crystals and edible m
 water and, deepest of all, lava that burns (water turns it to cobblestone) and
 magma slimes. Small cobblestone vaults with treasure chests lie buried (the
 host can use `/locate vault`). Deserts grow cacti that prick; tall grass gives
-seeds for wheat, and three wheat bake into bread. Rabbits, birds and sheep roam the grass by day (sheep drop cloth, rabbits meat). Water and lava run downhill,
+seeds for wheat, and three wheat bake into bread; compost (three leaves make two) makes a sapling or crop grow at once. Rabbits, birds and sheep roam the grass by day (sheep drop cloth, rabbits meat). Water and lava run downhill,
 and sand falls. All of this is made when the land is first generated, so a
 world saved before it was added only shows it in places you have not been to.
 
