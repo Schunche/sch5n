@@ -1183,3 +1183,7 @@ Todo: nothing left from this list.
 - New blocks: `jungle_*` wood (tall tree), `jungle_grass`, `mud`, `red_sand`, `terracotta`. Placeholder art, recoloured from existing tiles.
 - Saves store `terrain_version`; a save without it loads as version 1 (plains, desert, tundra only, old caves) so unexplored parts of old worlds keep matching. New world-gen salts go at the end of `_FEATURES`.
 - The sky is tinted by biome (`client/render/biome_sky.py`): the surface blocks across the view name the biome, and the mix eases over `FADE_SECONDS`, so borders blend.
+
+## Uses for the new biomes
+
+- Four mud make four `mud_bricks`; mud smelts into `terracotta` in a furnace or on a campfire. Goats can be milked like cows (`MILKERS`) and leave leather. Jungle planks already work in the plank recipes. Placeholder art for mud bricks.

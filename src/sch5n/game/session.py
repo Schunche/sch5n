@@ -209,6 +209,8 @@ BLOOM_REACH = 2
 BLOOM_CHANCE = 0.5
 PET_SIGHT = 8
 """Tiles within which a tamed wolf goes for hostile creatures."""
+MILKERS = ("cow", "goat")
+"""Animals a bucket takes milk from."""
 MILK_REGROW = 120
 """Seconds a milked cow needs before it gives milk again."""
 COW_SHARE = 0.15
@@ -1363,10 +1365,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _milk(
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> bool:
-        """Fill a held bucket with milk from a grown cow at a tile.
+        """Fill a held bucket with milk from a grown cow or goat at a tile.
 
         Returns:
-            bool: Whether a cow gave milk.
+            bool: Whether an animal gave milk.
 
         """
         if player.use_cooldown < item.spec.use_time or item.spec.milks is None:
@@ -1377,7 +1379,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             (
                 mob
                 for mob in self.mobs.values()
-                if mob.kind.name == "cow"
+                if mob.kind.name in MILKERS
                 and not mob.baby
                 and not mob.fleece
                 and mob.body.rect.collides(spot)

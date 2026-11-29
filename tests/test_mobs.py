@@ -1163,3 +1163,11 @@ def test_biome_creatures_have_art_and_a_place(content: Content) -> None:
         assert content.blocks.by_name(KINDS[kind].home or "stone")
         art = path.TEXTURES_DIR / "mob" / f"{kind}.png"
         assert art.exists(), kind
+
+
+def test_goats_give_milk_and_leather(content: Content) -> None:
+    """A bucket milks goats like cows, and goats leave leather."""
+    from sch5n.game.session import MILKERS  # ruff: ignore[import-outside-top-level]
+
+    assert "goat" in MILKERS
+    assert KINDS["goat"].extra_drop == "leather"

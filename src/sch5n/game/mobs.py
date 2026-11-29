@@ -268,6 +268,7 @@ KINDS = {
         sight=8.0,
         drop="raw_meat",
         drop_chance=1.0,
+        extra_drop="leather",
         weight=0,
         timid=True,
         home="stone",
