@@ -858,7 +858,7 @@ class Server:
             return
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
-        if what not in {"vault", "hut", "mine"} or terrain is None:
+        if what not in {"vault", "hut", "mine", "well"} or terrain is None:
             _tell(client, f"Use {usage("locate")}.")
             return
         size = self.content.game.tile_size
@@ -868,6 +868,8 @@ class Server:
             x, y = (
                 terrain.nearest_hut(column)
                 if what == "hut"
+                else terrain.nearest_well(column)
+                if what == "well"
                 else terrain.nearest_mine(column, row)
                 if what == "mine"
                 else terrain.nearest_vault(column, row)
@@ -875,7 +877,7 @@ class Server:
         except LookupError:
             _tell(client, f"No {what} nearby.")
             return
-        _tell(client, f"Nearest {what} chest: x {x}, y {y}.")
+        _tell(client, f"Nearest {what} {'water' if what == 'well' else 'chest'}: x {x}, y {y}.")
 
     def _biome(self, client: _Client) -> None:
         """Tell which biome a player stands in."""

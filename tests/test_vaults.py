@@ -162,3 +162,20 @@ def test_mineshafts_are_timbered_corridors_ending_in_a_chest(
     row = tiles.region(x - 30, y, x, y + 1)[0]
     assert (row == torch).any()
     assert tiles.get(x - 1, y) in {0, torch}
+
+
+def test_deserts_have_sandstone_wells_with_water(content: Content) -> None:
+    """A well is a sandstone basin holding water in the desert."""
+    water = content.blocks.id_of("water")
+    sandstone = content.blocks.id_of("sandstone")
+    tiles = TileMap(content.blocks)
+    terrain = Terrain(content.blocks, 4)
+    tiles.terrain = terrain
+    x, y = terrain.nearest_well(0)
+    tiles.ensure_area(x - 4, y - 4, x + 4, y + 6)
+    assert tiles.get(x, y) == water
+    assert tiles.get(x, y + 1) == water
+    assert tiles.get(x, y + 2) == sandstone
+    assert tiles.get(x - 2, y - 1) == sandstone  # the rim stands higher
+    assert tiles.get(x, y - 1) == 0
+    assert terrain.biome_names(np.array([x]))[0] == "desert"

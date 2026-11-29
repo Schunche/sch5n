@@ -47,6 +47,11 @@ BUSH_CHANCE = 0.06
 """Chance per bare column of dry desert that a dead bush stands there."""
 CACTUS_CHANCE = 0.05
 """Chance per column of dry desert that a cactus stands there."""
+WELL_CELL = 180
+"""Columns per cell; each holds at most one desert well."""
+WELL_PERCENT = 65
+"""Share of cells that try to hold a well."""
+WELL_WIDTH = 5
 HUT_CELL = 240
 """Columns per cell; each holds at most one hut."""
 HUT_MARGIN = 20
@@ -188,6 +193,7 @@ _FEATURES = {
         "hut",
         "mushroom",
         "mine",
+        "well",
     ))
 }
 
@@ -289,6 +295,7 @@ class Terrain:
         self._names = list(BIOMES)
         self._biome_of_region: dict[int, str] = {0: self._names[0]}
         self._huts_made: dict[int, tuple[int, int] | None] = {}
+        self._wells_made: dict[int, tuple[int, int] | None] = {}
         self._bounds: dict[int, int] = {}
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -531,6 +538,7 @@ class Terrain:
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
             self._huts(blocks, x0, y0)
+            self._wells(blocks, x0, y0)
         if not blocks.any():
             return None
         chunk = Chunk()
@@ -590,6 +598,79 @@ class Terrain:
         if self._trees_near(left - 4, right + 4):
             return None
         return left, min(tops)
+
+    def _well_at(self, cell: int) -> tuple[int, int] | None:
+        """Find the left column and rim row of the well of a cell.
+
+        Returns:
+            tuple[int, int] | None: `None` if the cell has none, or the
+            ground there is wet, steep or not all desert.
+
+        """
+        bits = int(hash2(self._salts["well"], cell, 0))
+        if bits % 100 >= WELL_PERCENT:
+            return None
+        left = cell * WELL_CELL + HUT_MARGIN + (bits >> 8) % (
+            WELL_CELL - 2 * HUT_MARGIN
+        )
+        right = left + WELL_WIDTH
+        tops = [self.surface(x) for x in range(left, right)]
+        if max(tops) > WATER_LEVEL - 3 or max(tops) - min(tops) > HUT_SLOPE:
+            return None
+        if any(self.ravine_at(x) for x in range(left - 1, right + 1)):
+            return None
+        names = self.biome_names(np.arange(left, right))
+        if any(name != "desert" for name in names):
+            return None
+        return left, min(tops)
+
+    def _wells(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Dig small sandstone wells with fresh water in the desert."""
+        first = (x0 - WELL_WIDTH) // WELL_CELL
+        last = (x0 + CHUNK_SIZE) // WELL_CELL
+        ids = self._ids
+        for cell in range(first, last + 1):
+            spot = self._wells_made.setdefault(cell, self._well_at(cell))
+            if spot is None:
+                continue
+            left, rim = spot
+            plan: dict[tuple[int, int], int] = {}
+            for dx in range(WELL_WIDTH):
+                column = left + dx
+                for y in range(rim, self.surface(column) + 1):
+                    plan[column, y] = ids["sandstone"]
+                if dx in {0, WELL_WIDTH - 1}:
+                    plan[column, rim - 1] = ids["sandstone"]
+                    continue
+                plan[column, rim] = ids["water"]
+                plan[column, rim + 1] = ids["water"]
+                plan[column, rim + 2] = ids["sandstone"]
+            for (x, y), block in plan.items():
+                lx, ly = x - x0, y - y0
+                if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                    blocks[ly, lx] = block
+
+    def nearest_well(self, column: int) -> tuple[int, int]:
+        """Find the water of the desert well closest to a column.
+
+        Returns:
+            tuple[int, int]: The tile of its water.
+
+        Raises:
+            LookupError: No well is anywhere near.
+
+        """
+        home = column // WELL_CELL
+        for ring in range(40):
+            found = []
+            for cell in {home - ring, home + ring}:
+                spot = self._wells_made.setdefault(cell, self._well_at(cell))
+                if spot is not None:
+                    found.append((spot[0] + WELL_WIDTH // 2, spot[1]))
+            if found:
+                return min(found, key=lambda tile: abs(tile[0] - column))
+        msg = "no well"
+        raise LookupError(msg)
 
     def nearest_hut(self, column: int) -> tuple[int, int]:
         """Find the chest of the hut closest to a column.
