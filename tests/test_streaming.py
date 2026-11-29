@@ -455,33 +455,67 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
     assert tiles.terrain.biome_names(np.array([column]))[0] == "jungle"
 
 
-def test_sign_command_and_right_click(content: Content) -> None:
-    """`/sign` writes on a sign in reach, and right clicking reads it."""
+def test_signs_are_written_by_text_box_and_reach_every_client(
+    content: Content,
+) -> None:
+    """A placed sign asks its owner for text; all clients then see it."""
     from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
-    from sch5n.net.protocol import ChatSend, ChestOpen  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
-    server.step()
-    session.poll()
-    player = next(iter(server.game.players.values()))
+    sessions = [
+        ClientSession(
+            server.connect_local(), content, name, GameMode.SURVIVAL
+        )
+        for name in ("alice", "bob")
+    ]
+    for _ in range(3):
+        server.step()
+        for session in sessions:
+            session.poll()
+    alice = next(iter(server.game.players.values()))
     size = content.game.tile_size
     tile = (
-        int(player.body.center[0] // size) + 1,
-        int(player.body.center[1] // size),
+        int(alice.body.center[0] // size) + 1,
+        int(alice.body.center[1] // size),
     )
     server.game.tilemap.set(*tile, content.blocks.id_of("sign"))
-    session.connection.send(ChestOpen(x=tile[0], y=tile[1]))
-    session.connection.send(ChatSend(text="/sign Beware of slimes"))
-    session.connection.send(ChestOpen(x=tile[0], y=tile[1]))
-    for _ in range(4):
-        server.step()
+    server.game.new_signs.append((next(iter(server.game.players)), tile))
+    server.step()
+    for session in sessions:
         session.poll()
-    said = [message.text for message in session.chat]
-    assert any("sign is blank" in text for text in said)
-    assert any("You wrote on the sign" in text for text in said)
-    assert any("The sign reads: Beware of slimes" in text for text in said)
+    assert sessions[0].sign_to_edit == tile  # only the placer is asked
+    assert sessions[1].sign_to_edit is None
+    sessions[0].write_sign(*tile, "Beware of slimes")
+    for _ in range(3):
+        server.step()
+        for session in sessions:
+            session.poll()
+    for session in sessions:
+        assert session.world is not None
+        assert session.world.signs[tile] == "Beware of slimes"
+    server.game.tilemap.set(*tile, 0)
+    server.game._broken(  # ruff: ignore[private-member-access]
+        content.blocks.by_name("sign"), tile
+    )
+    for _ in range(2):
+        server.step()
+        for session in sessions:
+            session.poll()
+    for session in sessions:
+        assert session.world is not None
+        assert tile not in session.world.signs
+    server.step()
+    late = ClientSession(
+        server.connect_local(), content, "carol", GameMode.SURVIVAL
+    )
+    server.game.signs[(1, 1)] = "old"
+    server.game.tilemap.set(1, 1, content.blocks.id_of("sign"))
+    for _ in range(3):
+        server.step()
+        late.poll()
+    assert late.world is not None
+    assert late.world.signs.get((1, 1)) == "old"  # sent with the welcome
+    sessions[0].connection.send(ChatSend(text="/sign hi"))  # still works

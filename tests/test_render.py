@@ -2374,3 +2374,32 @@ def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
         app.sky.draw = original  # type: ignore[method-assign]
     steps = np.abs(np.diff(np.array(seen, dtype=float), axis=0))
     assert steps.max() <= 6  # ruff: ignore[magic-value-comparison]
+
+
+def test_sign_text_box_opens_and_the_text_shows_in_the_world(app: App) -> None:
+    """The box opens for a new sign, saves its text, and it gets drawn."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = next(iter(server.game.players.values()))
+    size = app.content.game.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int(player.body.center[1] // size),
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("sign"))
+    server.game.new_signs.append((next(iter(server.game.players)), tile))
+    for _ in range(3):
+        play.tick()
+    assert play.sign_box.open
+    for char in "Hi":
+        play.on_event(CharEvent(char))
+    play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    assert not play.sign_box.open
+    for _ in range(4):
+        play.tick()
+    assert play.world.signs[tile] == "Hi"
+    play.render()
+    play.leave()

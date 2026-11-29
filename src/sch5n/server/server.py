@@ -64,6 +64,8 @@ from sch5n.net.protocol import (
     PlayerState,
     ProjectileState,
     Reject,
+    SignEdit,
+    SignWrite,
     Snapshot,
     StackState,
     SwingState,
@@ -408,6 +410,10 @@ class Server:
                 chunks=encode_chunks(self.game.tilemap),
                 horizon=self.game.horizon,
                 surface=self.game.surface,
+                signs=[
+                    (*tile, text)
+                    for tile, text in self.game.sign_texts().items()
+                ],
             )
         )
         LOGGER.info(
@@ -1043,14 +1049,8 @@ class Server:
             if self.game.sleep_in(player, (message.x, message.y)):
                 _tell(client, "Your spawn point is set to this bed.")
                 return
-            text = self.game.sign_text((message.x, message.y))
-            if text is not None and player.can_reach((message.x, message.y)):
-                _tell(
-                    client,
-                    f"The sign reads: {text}" if text
-                    else "The sign is blank. Write on it with /sign <text>.",
-                )
-                return
+            if self.game.sign_text((message.x, message.y)) is not None:
+                return  # the client opens its own text box
         client.chest = (message.x, message.y)
         if self._reachable_chest(client) is None:
             client.chest = None
@@ -1156,6 +1156,12 @@ class Server:
                 joined
             ):
                 self._chest_message(client, message)
+            case SignWrite() if joined and client.player_id is not None:
+                self.game.write_sign_at(
+                    self.game.players[client.player_id],
+                    (message.x, message.y),
+                    message.text,
+                )
             case LeaveBed() if joined and client.player_id is not None:
                 self.game.wake(self.game.players[client.player_id])
             case Goodbye():
@@ -1238,6 +1244,8 @@ class Server:
         tilemap.changes = []
         fresh = tilemap.fresh or []
         tilemap.fresh = []
+        signs = game.sign_changes
+        game.sign_changes = []
         return Snapshot(
             tick=game.ticks,
             clock=game.clock,
@@ -1281,6 +1289,7 @@ class Server:
                 for arrow in game.projectiles.values()
             ],
             tiles=changes,
+            signs=signs,
             damage=[(x, y, left) for (x, y), left in tilemap.damage.items()],
             chunks=encode_chunks(tilemap, fresh),
         )
@@ -1297,6 +1306,7 @@ class Server:
         for text in self.game.announcements:
             self.say(text)
         self.game.announcements.clear()
+        self._offer_signs()
 
         snapshot = self._snapshot()
         for client in self.clients:
@@ -1316,6 +1326,14 @@ class Server:
                 client.connection.send(chest_state)
         for client in self.clients:
             client.connection.flush()
+
+    def _offer_signs(self) -> None:
+        """Open the text box of whoever just put up a sign."""
+        for player_id, (x, y) in self.game.new_signs:
+            for client in self.clients:
+                if client.player_id == player_id:
+                    client.connection.send(SignEdit(x=x, y=y))
+        self.game.new_signs.clear()
 
     def save(self, path: Path, owner: str | None = None) -> None:
         """Save the world, with every player's inventory, as `self.name`.

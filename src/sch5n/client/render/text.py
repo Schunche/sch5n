@@ -31,6 +31,7 @@ class Anchor(StrEnum):
     TOP_LEFT = "top_left"
     MIDDLE_LEFT = "middle_left"
     CENTER = "center"
+    TOP_CENTER = "top_center"
     BOTTOM_RIGHT = "bottom_right"
     BOTTOM_CENTER = "bottom_center"
     BOTTOM_LEFT = "bottom_left"
@@ -54,6 +55,8 @@ def anchored(
             y -= h / 2
         case Anchor.CENTER:
             x, y = x - w / 2, y - h / 2
+        case Anchor.TOP_CENTER:
+            x -= w / 2
         case Anchor.BOTTOM_RIGHT:
             x, y = x - w, y - h
         case Anchor.BOTTOM_CENTER:

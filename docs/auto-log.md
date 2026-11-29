@@ -1254,3 +1254,9 @@ Todo: nothing left from this list.
   ceiling, tilted away from a wall on its left or right (`mounts` in
   `data/blocks.json`, textures `tile/torch/0..2`).
 - Break the block a torch hangs on and it drops as an item instead of floating.
+
+## Signs, properly
+
+- Putting a sign up opens a small text box (`client/signbox.py`) for the placer; Enter saves, Esc leaves it blank. Right clicking a sign opens the same box with its text, so it can be read and rewritten. `/sign <text>` still works.
+- The text is drawn above the sign in the world for anyone within nine tiles. It travels in the network: `Welcome.signs` carries every sign, `Snapshot.signs` only the ones written on or broken since the last tick, and the client keeps them in `ClientWorld.signs`. New messages: `SignEdit` (server asks the placer for text) and `SignWrite` (client sends it; the server checks reach and limits it to 60 characters on one line).
+- Design call: anyone in reach may rewrite a sign, there is no ownership.

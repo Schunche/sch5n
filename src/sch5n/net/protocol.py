@@ -146,6 +146,23 @@ class ChestOpen(_Message):
     y: int
 
 
+class SignWrite(_Message):
+    """The player writes on the sign at a tile. The server limits the text."""
+
+    type: Literal["sign_write"] = "sign_write"
+    x: int
+    y: int
+    text: str
+
+
+class SignEdit(_Message):
+    """The player just put up the sign at a tile: open the text box."""
+
+    type: Literal["sign_edit"] = "sign_edit"
+    x: int
+    y: int
+
+
 class ChestClick(_Message):
     """A click on slot `index` of the open chest.
 
@@ -214,6 +231,8 @@ class Welcome(_Message):
     surface: float | None = None
     """World y of the typical ground, where the underground starts; `None`
     to use the horizon."""
+    signs: list[tuple[int, int, str]] = []
+    """The writing on every sign: `(x, y, text)`."""
 
 
 class Reject(_Message):
@@ -322,6 +341,9 @@ class Snapshot(_Message):
     """Every partially broken tile: `(x, y, remaining durability)`."""
     chunks: list[ChunkData] = []
     """Chunks the terrain made since the last snapshot, as they are now."""
+    signs: list[tuple[int, int, str]] = []
+    """Signs written on or broken since the last snapshot: `(x, y, text)`,
+    empty text for none."""
 
 
 class StackState(_Message):
@@ -374,6 +396,7 @@ type ClientMessage = Annotated[
     | InventoryMessage
     | ChatSend
     | ChestOpen
+    | SignWrite
     | ChestClick
     | ChestFill
     | ChestClose
@@ -387,6 +410,7 @@ type ServerMessage = Annotated[
     | Snapshot
     | InventoryState
     | ChestState
+    | SignEdit
     | ChatMessage
     | Goodbye,
     Field(discriminator="type"),

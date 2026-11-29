@@ -17,8 +17,9 @@ import glfw
 
 from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
-from sch5n.client.chat import ChatBox
+from sch5n.client.chat import ChatBox, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
+from sch5n.client.signbox import SignBox
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
     Hud,
@@ -165,6 +166,10 @@ CHEST_COLUMNS = 9
 """Slots per row in an open chest."""
 CARET_TICKS = 30
 """Ticks the chat caret is on or off."""
+SIGN_READ_TILES = 9
+"""How close the player must be to read a sign's text in the world."""
+SIGN_TEXT_SIZE = 12
+SIGN_LINE_CHARS = 20
 
 
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
@@ -205,6 +210,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.mouse = InventoryMouse(session)
         self.debug = False
         self.chat = ChatBox()
+        self.sign_box = SignBox()
         self.chat.complete = self._complete_chat
         self.chat.draw_icon = self._draw_chat_icon
         self.chat.labels = {
@@ -863,6 +869,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or not player.can_reach(tile)
         ):
             return False
+        if block.spec.sign:
+            self.sign_box.start(tile, self.world.signs.get(tile, ""))
+            return True
         self.session.open_chest(*tile)
         self.inventory_open = block.spec.container is not None
         return True
@@ -905,6 +914,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return completions(
             text, players, [item.name for item in self.app.content.items]
         )
+
+    def _on_sign_event(self, event: Event) -> None:
+        """Type into the box of the sign being written on."""
+        window = self.app.window
+        done = self.sign_box.handle(
+            event,
+            lambda: window.clipboard,
+            lambda value: setattr(window, "clipboard", value),
+        )
+        if done is not None:
+            (x, y), text = done
+            self.session.write_sign(x, y, text)
 
     def _on_chat_event(self, event: Event) -> None:
         """Type into the open chat box."""
@@ -968,6 +989,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure, too-many-branches]
         """Handle input."""
         if self.sleeping and self._on_sleep_event(event):
+            return
+        if self.sign_box.open:
+            self._on_sign_event(event)
             return
         if self.chat.open:
             self._on_chat_event(event)
@@ -1053,7 +1077,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_smart_cursor(self) -> None:
         """Outline the block the smart cursor aims at."""
-        if self.inventory_open or self.chat.open:
+        if self.inventory_open or self.chat.open or self.sign_box.open:
             return
         app = self.app
         tile = self.smart_tile
@@ -1074,7 +1098,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app.batch.shape(rect, rgba((255, 255, 255), alpha), border=2, pixel=0)
 
     def _input(self) -> TickInput:
-        if self.chat.open:
+        if self.chat.open or self.sign_box.open:
             return TickInput()
         app = self.app
         window = app.window
@@ -1442,6 +1466,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             for message in list(session.chat)[-new:]:
                 self.chat.add(message, self.ticks)
         self._chat_seen = session.chat_count
+        if session.sign_to_edit is not None:
+            tile = session.sign_to_edit
+            session.sign_to_edit = None
+            self.sign_box.start(tile, self.world.signs.get(tile, ""))
 
     def tick(self) -> None:
         """Advance the game by one tick."""
@@ -1539,10 +1567,56 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.tick_rate,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
+        self._draw_signs()
+        self.sign_box.draw(
+            batch,
+            app.text,
+            app.ui,
+            app.screen,
+            caret=(self.ticks // CARET_TICKS) % 2 == 0,
+        )
         self._draw_link_tooltip()
         if self.debug:
             self._draw_debug()
         app.draw_cursor()
+
+    def _draw_signs(self) -> None:
+        """Write the text of the signs near the player above them."""
+        player = self.player
+        if player is None or not self.world.signs:
+            return
+        app = self.app
+        size, zoom = self.tile_size, self.camera.zoom
+        left, top = self.camera.top_left(app.screen)
+        px, py = player.body.center
+        reach = SIGN_READ_TILES * size
+        text_size = max(10, round(SIGN_TEXT_SIZE * min(zoom, 2.0)))
+        for (x, y), words in self.world.signs.items():
+            cx, cy = (x + 0.5) * size, y * size
+            if math.dist((cx, cy), (px, py)) > reach:
+                continue
+            lines = wrap(words, SIGN_LINE_CHARS)
+            line_h = app.text.measure("Mg", text_size)[1]
+            width = max(app.text.measure(line, text_size)[0] for line in lines)
+            sx, sy = (cx - left) * zoom, (cy - top) * zoom - 4
+            pad = 4
+            box_h = len(lines) * line_h + 2 * pad
+            app.batch.shape(
+                (sx - width / 2 - pad, sy - box_h, width + 2 * pad, box_h),
+                rgba(app.ui.color("button_inner"), 0.7),
+                radius=3,
+            )
+            for i, line in enumerate(lines):
+                app.text.draw(
+                    app.batch,
+                    line,
+                    (sx, sy - box_h + pad + i * line_h),
+                    TextStyle(
+                        size=text_size,
+                        color=rgba(app.ui.color("text")),
+                        anchor=Anchor.TOP_CENTER,
+                    ),
+                )
 
     def _draw_vitals(self) -> None:
         """Draw health and hunger at the bottom, unless an admin plays."""

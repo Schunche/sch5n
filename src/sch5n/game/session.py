@@ -401,6 +401,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.chests: dict[tuple[int, int], Inventory] = {}
         self.signs: dict[tuple[int, int], str] = {}
         """Text written on the sign blocks, by tile."""
+        self.sign_changes: list[tuple[int, int, str]] = []
+        """Signs written on or broken since the server last looked."""
+        self.new_signs: list[tuple[int, tuple[int, int]]] = []
+        """Signs players just put up, by player id, awaiting their text."""
         self._day: int | None = None
         self.slime_kills = 0
         """Slimes killed since the boss last came."""
@@ -620,7 +624,22 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ]
         if not found:
             return False
-        self.signs[min(found)[1]] = text[:MAX_SIGN].strip()
+        return self.write_sign_at(player, min(found)[1], text)
+
+    def write_sign_at(
+        self, player: Player, tile: tuple[int, int], text: str
+    ) -> bool:
+        """Write on the sign at a tile, if the player can reach it.
+
+        Returns:
+            bool: Whether the text was written.
+
+        """
+        if self.sign_text(tile) is None or not player.can_reach(tile):
+            return False
+        text = " ".join(text.split())[:MAX_SIGN]
+        self.signs[tile] = text
+        self.sign_changes.append((*tile, text))
         return True
 
     def sign_texts(self) -> dict[tuple[int, int], str]:
@@ -1575,6 +1594,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if block.spec.liquid:
             variant = int(self.tilemap.get(x, y - 1) == AIR)
         self.tilemap.set(x, y, block.id, variant)
+        if block.spec.sign:
+            for pid, who in self.players.items():
+                if who is player:
+                    self.new_signs.append((pid, (x, y)))
         self.garden.plant(x, y)
         self._loose.add((x, y))
         self.fluids.wake(x, y)
@@ -1735,8 +1758,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         self._loose.add((tile[0], tile[1] - 1))
         self.fluids.wake(*tile)
-        if block.spec.sign:
-            self.signs.pop(tile, None)
+        if block.spec.sign and self.signs.pop(tile, None):
+            self.sign_changes.append((*tile, ""))
         self._unmount(tile)
         swap = self._replacement(block)
         if swap is not None:

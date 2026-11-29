@@ -987,3 +987,21 @@ def test_torches_lean_onto_the_wall_and_fall_without_it(
     game.tilemap.set(3, 9, torch)
     game._unmount((3, 8))  # ruff: ignore[private-member-access]
     assert game.tilemap.get(3, 9) == torch  # still stands on the ground
+
+
+def test_placing_a_sign_asks_for_its_text_and_writing_is_reach_checked(
+    game: Game, content: Content
+) -> None:
+    """A new sign is queued for the placer; text goes to the sign changes."""
+    game.inventory.slots[2] = ItemStack(content.items["sign"], 2)
+    game.inventory.select(2)
+    run(game, 40, place=True, target=(3, 9))
+    assert game.tilemap.get(3, 9) == content.blocks.id_of("sign")
+    assert game.new_signs == [(next(iter(game.players)), (3, 9))]
+    assert game.write_sign_at(game.player, (3, 9), "  hello   there ")
+    assert game.signs[3, 9] == "hello there"
+    assert game.sign_changes[-1] == (3, 9, "hello there")
+    assert not game.write_sign_at(game.player, (3, 7), "x")  # no sign there
+    far = (25, 9)
+    game.tilemap.set(*far, content.blocks.id_of("sign"))
+    assert not game.write_sign_at(game.player, far, "x")  # out of reach

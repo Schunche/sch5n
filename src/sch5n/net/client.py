@@ -58,6 +58,8 @@ from sch5n.net.protocol import (
     LeaveBed,
     ProtocolError,
     Reject,
+    SignEdit,
+    SignWrite,
     Snapshot,
     Welcome,
     content_fingerprint,
@@ -247,6 +249,10 @@ class ClientWorld:
         self.chest_tile: tuple[int, int] | None = None
         self.furnace = (0, 0)
         """Percent of fuel left and of the item smelted, if it is a furnace."""
+        self.signs: dict[tuple[int, int], str] = {
+            (x, y): text for x, y, text in welcome.signs if text
+        }
+        """The writing on signs, by tile."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
 
@@ -317,6 +323,11 @@ class ClientWorld:
             raise ProtocolError(msg) from error
         known = len(self.content.blocks)
         decode_chunks(snapshot.chunks, self.tilemap)
+        for x, y, text in snapshot.signs:
+            if text:
+                self.signs[x, y] = text
+            else:
+                self.signs.pop((x, y), None)
         self.tile_changes = []
         for x, y, block, variant in snapshot.tiles:
             if not 0 <= block < known or not 0 <= variant <= MAX_VARIANT:
@@ -530,6 +541,8 @@ class ClientSession:
         self.chat: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Chat lines received, oldest first."""
         self.chat_count = 0
+        self.sign_to_edit: tuple[int, int] | None = None
+        """A sign the player just put up, whose text box should open."""
         """Lines received so far; tells the screen something new came."""
         connection.send(
             Hello(
@@ -556,6 +569,8 @@ class ClientSession:
                 self.world.apply_inventory(message)
             case ChestState() if self.world is not None:
                 self.world.apply_chest(message)
+            case SignEdit():
+                self.sign_to_edit = (message.x, message.y)
             case ChatMessage() if self.world is not None:
                 self.chat.append(message)
                 self.chat_count += 1
@@ -628,6 +643,11 @@ class ClientSession:
         """Ask to open the storage block at a tile."""
         if self.state is SessionState.PLAYING:
             self.connection.send(ChestOpen(x=x, y=y))
+
+    def write_sign(self, x: int, y: int, text: str) -> None:
+        """Write text on the sign at a tile."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(SignWrite(x=x, y=y, text=text))
 
     def click_chest(
         self, index: int, *, right: bool = False, quick: bool = False
