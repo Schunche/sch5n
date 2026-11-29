@@ -238,6 +238,11 @@ CAVE_FLOOR = 8
 """Rows above the bottom of the world that caves never reach."""
 TUNNELS = ((46.0, 0.075),)
 """Wavelength and width (as noise distance from zero) of tunnel layers."""
+CAVE_LINING = {"tundra": "ice", "jungle": "jungle_grass", "swamp": "mud"}
+"""Block that lines the walls of big caves below each biome."""
+LINING_WIDTH = 0.045
+"""How far past a cavern's edge, in noise level, its wall is lined."""
+
 CAVERN = (56.0, 0.74, 30)
 """Wavelength, noise level and depth under the surface of big caves."""
 GRAVEL_DEPTH = 6
@@ -1397,7 +1402,31 @@ class Terrain:
                 top = "snow"
             out[column == 0, index] = ids[top]
         self._carve(out, grid_x, grid_y, depth)
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            self._line_caves(out, names, grid_x, grid_y, depth)
         return out
+
+    def _line_caves(
+        self,
+        out: np.ndarray,
+        names: list[str],
+        grid_x: np.ndarray,
+        grid_y: np.ndarray,
+        depth: np.ndarray,
+    ) -> None:
+        """Coat the walls of big caves: ice, moss-like grass or mud."""
+        wave, level, below = CAVERN_V2
+        edge = noise2(self._salts["cavern"], grid_x, grid_y, wave)
+        wall = (
+            (edge > level - LINING_WIDTH) & (edge <= level) & (depth > below)
+        )
+        stone = out == self._ids["stone"]
+        for index, name in enumerate(names):
+            lining = CAVE_LINING.get(name)
+            if lining is not None:
+                out[wall[:, index] & stone[:, index], index] = self._ids[
+                    lining
+                ]
 
     def _carve(
         self,

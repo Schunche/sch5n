@@ -15,6 +15,8 @@ from sch5n.world.tilemap import TileMap
 from tests.test_world_io import block_name
 
 if TYPE_CHECKING:
+    import pytest
+
     from sch5n.game.content import Content
 
 WIDTH = 400
@@ -329,3 +331,25 @@ def test_rivers_beaches_and_shrines(content: Content) -> None:
             shrines.add(spot[2])
     assert beach > 0
     assert shrines == set(SHRINES)
+
+
+def test_big_caves_are_lined_by_biome(
+    content: Content, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deep tundra caves have icy walls that the lining adds."""
+    from sch5n.world import terrain as terrain_module  # ruff: ignore[import-outside-top-level]
+
+    ice = content.blocks.id_of("ice")
+
+    def deep_ice() -> int:
+        tiles = TileMap(content.blocks)
+        tiles.terrain = terrain_module.Terrain(content.blocks, 6)
+        total = 0
+        for x in range(-2000, 2000, 32):
+            tiles.ensure_area(x, 60, x + 32, 200)
+            total += int((tiles.region(x, 60, x + 32, 200) == ice).sum())
+        return total
+
+    lined = deep_ice()
+    monkeypatch.setattr(terrain_module, "CAVE_LINING", {})
+    assert lined > deep_ice()
