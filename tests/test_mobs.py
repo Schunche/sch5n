@@ -838,12 +838,12 @@ def test_meat_heals_a_hurt_tamed_wolf(content: Content) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "bait"), [("rabbit", "apple"), ("bird", "wheat_seeds")]
+    ("kind", "bait"), [("rabbit", "carrot"), ("bird", "wheat_seeds")]
 )
 def test_small_animals_follow_their_bait(
     content: Content, kind: str, bait: str
 ) -> None:
-    """Rabbits come for an apple and birds for seeds."""
+    """Rabbits come for a carrot and birds for seeds."""
     from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
 
     game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))

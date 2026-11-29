@@ -28,6 +28,7 @@
         {"pattern": ["MMM", "M M", "M M"], "key": {"M": "iron_ingot"}, "result": {"item": "iron_leggings"}},
         {"pattern": ["  S", " SC", "S C"], "key": {"S": "stick", "C": "cloth"}, "result": {"item": "fishing_rod"}},
         {"ingredients": ["mushroom", "cooked_meat", "wheat"], "result": {"item": "stew"}},
+        {"ingredients": ["mushroom", "cooked_meat", "carrot"], "result": {"item": "stew"}},
         {"pattern": ["LLL"], "key": {"L": "leaf"}, "result": {"item": "compost", "amount": 2}},
         {"pattern": ["WWW"], "key": {"W": "wheat"}, "result": {"item": "bread"}},
         {"pattern": ["CCC", "PPP"], "key": {"C": "cloth", "P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "bed"}},

@@ -149,7 +149,7 @@ KINDS = {
     ),
     "rabbit": MobKind(
         name="rabbit",
-        lure="apple",
+        lure="carrot",
         hops=True,
         size=(24, 18),
         health=3,
