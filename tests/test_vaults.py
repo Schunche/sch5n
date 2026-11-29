@@ -37,11 +37,11 @@ def find_chest(content: Content, tiles: TileMap) -> tuple[int, int]:
 
 
 def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
-    """A vault is a cobblestone room with a chest and light inside."""
+    """A vault is a stone brick room with a chest and light inside."""
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
     x, y = find_chest(content, tiles)
-    assert tiles.get(x, y + 1) == content.blocks.id_of("cobblestone")
+    assert tiles.get(x, y + 1) == content.blocks.id_of("stone_bricks")
     assert tiles.get(x, y - 1) == 0
     torch = content.blocks.id_of("torch")
     assert any(tiles.get(x + d, y) == torch for d in range(-4, 5))

@@ -724,7 +724,7 @@ class Terrain:
         for dx in range(wide + 2):
             for dy in range(high + 2):
                 edge = dx in {0, wide + 1} or dy in {0, high + 1}
-                plan[left + dx, top + dy] = ids["cobblestone"] if edge else AIR
+                plan[left + dx, top + dy] = ids["stone_bricks"] if edge else AIR
         floor = top + high
         plan[left + 1 + wide // 2, floor] = ids["treasure_chest"]
         plan[left + 1, floor] = ids["torch"]
