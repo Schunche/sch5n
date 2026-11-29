@@ -1024,6 +1024,10 @@ class WorldView(Protocol):
 
 
 RIDGE_STEP = 6
+LAND_DEPTH = 24
+"""Rows under the surface that must be solid for a column to be land."""
+MIN_LAND_COLUMNS = 5
+"""Sampled columns, of six, that must be land for the biome backdrop."""
 RIDGE_NEAR_SHRINK = 0.35
 """How much lower the near ridge is than the far one."""
 """Width in pixels of a strip of far hills."""
@@ -1057,6 +1061,8 @@ class WorldRenderer:
         self.biome_sky = BiomeSky()
         """The eased mix of biomes the sky is tinted with."""
         self._sky_time = time.monotonic()
+        self._on_land = False
+        """Whether the camera looks at solid land, not floating islands."""
         self._view_surface: float | None = None
         """Screen-independent world y of the ground the camera looks at."""
         self.player_renderer = PlayerRenderer(
@@ -1087,7 +1093,7 @@ class WorldRenderer:
         for share in (-1 / 3, -1 / 6, 0.0, 0.0, 1 / 6, 1 / 3):
             x = column + round(width * share)
             surface = world.tilemap.surface_y(x, top, row + SNOW_DEPTH)
-            if surface is not None:
+            if surface is not None and self._is_land(world, x, surface):
                 heights.append(surface)
                 block = app.content.blocks.get(world.tilemap.get(x, surface))
                 if block is not None:
@@ -1095,7 +1101,18 @@ class WorldRenderer:
         self._view_surface = (
             sum(heights) / len(heights) * size if heights else None
         )
+        self._on_land = len(found) >= MIN_LAND_COLUMNS
         return found
+
+    def _is_land(self, world: WorldView, x: int, surface: int) -> bool:
+        """Whether a column is solid ground deep down, not a floating island.
+
+        Returns:
+            bool: True when there is a solid tile `LAND_DEPTH` rows below.
+
+        """
+        below = world.tilemap.get(x, surface + LAND_DEPTH)
+        return bool(self.app.content.blocks.solid[below])
 
     def _biome_sky(self, world: WorldView, camera: Camera) -> SkyConfig:
         """Tint the daytime sky with the biomes the camera looks at.
@@ -1107,8 +1124,9 @@ class WorldRenderer:
         """
         now = time.monotonic()
         seconds, self._sky_time = now - self._sky_time, now
+        target = biome_weights(self._ground_in_view(world, camera))
         self.biome_sky.update(
-            biome_weights(self._ground_in_view(world, camera)), seconds
+            target if self._on_land else {"plains": 1.0}, seconds
         )
         return tint_sky(self.app.content.game.sky, self.biome_sky.weights)
 
@@ -1131,6 +1149,8 @@ class WorldRenderer:
             if self._view_surface is not None
             else world.surface
         )
+        if not self._on_land:
+            return
         foot = (ground - camera.center_y) * camera.zoom + height / 2
         if foot <= 0:
             return
@@ -1143,7 +1163,12 @@ class WorldRenderer:
                 top = mixed_ridge(weights, x, layer * 0.31) * camera.zoom
                 top *= 1.0 - RIDGE_NEAR_SHRINK * layer
                 app.batch.shape(
-                    (left, foot - top, RIDGE_STEP, min(top + 160, height)),
+                    (
+                        left,
+                        foot - top,
+                        RIDGE_STEP,
+                        min(top + 160 * camera.zoom, height),
+                    ),
                     color,
                     pixel=0.0,
                 )

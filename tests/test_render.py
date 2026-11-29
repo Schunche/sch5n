@@ -2316,3 +2316,12 @@ def test_bubbles_show_while_the_air_runs_out(app: App) -> None:
     bubbles = draw(app, play)
     assert not np.array_equal(full, bubbles)
     play.leave()
+
+
+def test_menu_backdrop_has_no_biome_hills(app: App) -> None:
+    """Floating islands are not land: no ridges hang in the menu's sky."""
+    menu = MainMenu(app)
+    draw(app, menu)
+    renderer = menu.world.renderer
+    assert not renderer._on_land  # ruff: ignore[private-member-access]
+    assert set(renderer.biome_sky.weights) <= {"plains"}
