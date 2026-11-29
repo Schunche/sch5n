@@ -235,6 +235,39 @@ SHRINES: dict[str, tuple[tuple[str, ...], str]] = {
         ("  s  ", "  s  ", " sss ", " sCs ", " sss ", "sssss"),
         "terracotta",
     ),
+    "desert": (
+        (
+            "     s     ",
+            "    sss    ",
+            "   sssss   ",
+            "  sssssss  ",
+            " sssoTosss ",
+            "ssssoCossss",
+            "sssssssssss",
+        ),
+        "sandstone",
+    ),
+    "swamp": (
+        (
+            "  sss  ",
+            " sssss ",
+            "sooToos",
+            "sooCoos",
+            "sssssss",
+        ),
+        "oak_planks",
+    ),
+    "mountains": (
+        (
+            "s s s",
+            "sssss",
+            "soTos",
+            "sooos",
+            "soCos",
+            "sssss",
+        ),
+        "stone_bricks",
+    ),
 }
 """Small buried-chest buildings of a biome, top row first: `s` is wall,
 `o` clears the space, `T` is a torch and `C` a treasure chest. The bottom
