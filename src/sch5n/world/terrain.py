@@ -32,6 +32,9 @@ TERRAIN_VERSION = 1
 """Bumped when the generator changes, so old worlds can keep theirs."""
 BASE = 16
 """Tile row of the surface where the land is neither high nor low."""
+AQUIFER = (110.0, 38.0, 150.0)
+"""Row, swing in rows and wavelength in columns of the level below which
+caves are flooded."""
 BED_ROWS = 3
 """Rows of sand under and around a lake."""
 WATER_LEVEL = BASE + 9
@@ -124,6 +127,7 @@ _FEATURES = {
         "forest",
         "plant",
         "flower",
+        "aquifer",
     ))
 }
 
@@ -455,6 +459,7 @@ class Terrain:
         blocks = self._ground(columns, rows, heights, names)
         self._ore_into(blocks, x0, y0)
         self._flood(blocks, rows, heights)
+        self._aquifer(blocks, columns, rows)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
         if not blocks.any():
@@ -464,12 +469,30 @@ class Terrain:
         chunk.filled = int(np.count_nonzero(blocks))
         chunk.variants = np.zeros_like(chunk.variants)
         self._variants(chunk, x0, y0)
-        water = chunk.blocks == self._ids["water"]
-        if water.any():
-            # Only the top row of a lake shows its surface.
-            top = np.broadcast_to((rows == WATER_LEVEL)[:, None], water.shape)
-            chunk.variants[water] = top[water].astype(np.uint8)
+        self._water_surface(chunk, rows)
         return chunk
+
+    def _water_surface(self, chunk: Chunk, rows: np.ndarray) -> None:
+        """Give the top tile of every body of water its surface texture."""
+        water = chunk.blocks == self._ids["water"]
+        if not water.any():
+            return
+        open_above = np.zeros_like(water)
+        open_above[1:] = chunk.blocks[:-1] == AIR
+        open_above[0] = rows[0] <= WATER_LEVEL
+        chunk.variants[water] = open_above[water].astype(np.uint8)
+
+    def _aquifer(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Flood the caves under a wavy level, deep in the ground."""
+        base, swing, wave = AQUIFER
+        level = base + swing * noise1(self._salts["aquifer"], columns, wave)
+        wet = (rows[:, None] >= np.round(level)[None, :]) & (blocks == AIR)
+        wet &= (rows[:, None] >= BASE + CAVE_FROM + 4) & (
+            rows[:, None] < BOTTOM
+        )
+        blocks[wet] = self._ids["water"]
 
     def _flood(
         self,

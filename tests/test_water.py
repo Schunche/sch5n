@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from sch5n.game.mining import can_place
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.world.terrain import WATER_LEVEL, Terrain
@@ -226,3 +228,22 @@ def test_wandering_around_lakes_never_crashes(content: Content) -> None:
             )
         )
     assert game.player.vitals.health > 0
+
+
+def test_deep_caves_are_flooded_in_pools(content: Content) -> None:
+    """Below the flood level, caves hold water with a surface on top."""
+    from sch5n.world.terrain import AQUIFER  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    water = content.blocks.id_of("water")
+    tiles.ensure_area(-200, 20, 200, 190)
+    ids = tiles.region(-200, 20, 200, 190)
+    wet = ids == water
+    assert wet.any()
+    # Pools only form deep, never in the topmost rows.
+    assert not wet[: int(AQUIFER[0] - AQUIFER[1]) - 30 - 20].any()
+    # Wherever water has air straight above, that tile shows the surface.
+    for row, column in zip(
+        *np.nonzero(wet[1:] & (ids[:-1] == 0)), strict=False
+    ):
+        assert tiles.get_variant(column - 200, row + 21) == 1

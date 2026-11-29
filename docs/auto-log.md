@@ -806,3 +806,4 @@ Todo: nothing left from this list.
 - Breath: with the head under water `Player.breath` runs down (`breath_ticks`, 15 s) and refills six times as fast in the open; at zero the server hurts the player 2 health a second ("drowned"). A row of bubbles over the health bar shows it. Respawning refills the air.
 - Drops sink slowly and creatures float up and bob at the surface in water; both are slowed sideways.
 - Water is quiet when it runs, entering it makes a splash (`splash`, synthesized like the other sounds).
+- Underground pools: caves below a wavy level (`terrain.AQUIFER`, about row 110 +-38) are flooded, so the bottoms of deep caves hold still water; the top tile of every body of water (lake or pool) shows the surface texture.
