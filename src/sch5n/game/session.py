@@ -1537,9 +1537,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.tilemap.set(*inp.target, AIR)
         self.drop(ItemStack(self.content.items[block.spec.drop]), inp.target)
 
+    def _replacement(self, block: BlockDef) -> str | None:
+        """Roll the chance drops that stand in for a block's own drop.
+
+        Returns:
+            str | None: The item that drops instead, or `None`.
+
+        """
+        for extra in block.spec.extra_drops:
+            if extra.instead and self.rng.random() < extra.chance:
+                return extra.item
+        return None
+
     def _drop_extras(self, block: BlockDef, tile: tuple[int, int]) -> None:
         """Roll the block's chance drops, like sticks from leaves."""
         for extra in block.spec.extra_drops:
+            if extra.instead:
+                continue
             if self.rng.random() >= extra.chance:
                 continue
             amount = int(
@@ -1557,7 +1571,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         self._loose.add((tile[0], tile[1] - 1))
         self.fluids.wake(*tile)
-        if block.spec.drop is not None:
+        swap = self._replacement(block)
+        if swap is not None:
+            self.drop(ItemStack(self.content.items[swap]), tile)
+        elif block.spec.drop is not None:
             self.drop(ItemStack(self.content.items[block.spec.drop]), tile)
         if block.spec.container is not None:
             chest = self.chests.pop(tile, None)

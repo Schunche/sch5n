@@ -122,7 +122,7 @@ def test_the_grid_is_saved(content: Content, inventory: Inventory) -> None:
 def fill(inventory: Inventory, content: Content, *rows: str) -> None:
     """Lay out a grid, one row per string.
 
-    L leaf, P planks, S stick, C cobblestone, B stone block.
+    L leaf, P planks, S stick, C cobblestone, B stone block, M cloth, F flint, A feather.
     """
     names = {
         "L": "leaf",
@@ -130,6 +130,9 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         "S": "stick",
         "C": "cobblestone",
         "B": "stone_block",
+        "M": "cloth",
+        "F": "flint",
+        "A": "feather",
     }
     inventory.resize_crafting(len(rows))
     for index, symbol in enumerate("".join(rows)):
@@ -162,6 +165,17 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         (("PPP", " S ", "S  "), None),
         (("PP ", "PS ", " S "), ("wooden_axe", 1)),
         (("PP ", "SP ", "S  "), ("wooden_axe", 1)),  # mirrored
+        (("FSA", "   ", "   "), ("arrow", 3)),
+        (("ASF", "   ", "   "), ("arrow", 3)),
+        (("F  ", "S  ", "A  "), ("arrow", 3)),
+        (("  A", "  S", "  F"), ("arrow", 3)),
+        (("F  ", " S ", "  A"), ("arrow", 3)),
+        (("  F", " S ", "A  "), ("arrow", 3)),
+        (("A  ", " S ", "  F"), ("arrow", 3)),
+        (("  A", " S ", "F  "), ("arrow", 3)),
+        (("SFA", "   ", "   "), None),
+        ((" SM", "S M", " SM"), ("bow", 1)),
+        (("MS ", "M S", "MS "), ("bow", 1)),  # mirrored
         (("PP ", "S  ", "S  "), ("wooden_hoe", 1)),  # mirrored
         ((" PP", " S ", " S "), ("wooden_hoe", 1)),
         (("P  ", "S  ", "S  "), ("wooden_shovel", 1)),

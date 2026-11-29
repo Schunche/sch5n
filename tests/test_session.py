@@ -848,3 +848,24 @@ def test_hay_softens_a_fall(game: Game, content: Content) -> None:
     assert game._cushioned(game.player)  # ruff: ignore[private-member-access]
     game.tilemap.set(3, 10, content.blocks.id_of("stone"))
     assert not game._cushioned(game.player)  # ruff: ignore[private-member-access]
+
+
+def test_gravel_falls_and_sometimes_gives_flint(
+    game: Game, content: Content
+) -> None:
+    """Gravel drops when unsupported; breaking it gives itself or flint."""
+    gravel = content.blocks.id_of("gravel")
+    block = content.blocks.by_name("gravel")
+    assert block.spec.falls
+    game.tilemap.set(3, 9, gravel)
+    game.tilemap.set(3, 10, AIR)
+    game._loose.add((3, 9))  # ruff: ignore[private-member-access]
+    run(game, 60)
+    assert game.tilemap.get(3, 9) == AIR
+    seen: set[str] = set()
+    for _ in range(400):
+        game.floating_items.clear()
+        game._broken(block, (3, 9))  # ruff: ignore[private-member-access]
+        seen |= {f.stack.item.name for f in game.floating_items}
+        assert len(game.floating_items) == 1
+    assert seen == {"gravel", "flint"}

@@ -179,3 +179,17 @@ def test_deserts_have_sandstone_wells_with_water(content: Content) -> None:
     assert tiles.get(x - 2, y - 1) == sandstone  # the rim stands higher
     assert tiles.get(x, y - 1) == 0
     assert terrain.biome_names(np.array([x]))[0] == "desert"
+
+
+def test_gravel_pockets_hide_in_the_stone(content: Content) -> None:
+    """Underground gravel turns up somewhere in the first stretch of world."""
+    gravel = content.blocks.id_of("gravel")
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 4)
+    tiles.ensure_area(-200, 0, 200, 150)
+    found = sum(
+        tiles.get(x, y) == gravel
+        for x in range(-200, 200)
+        for y in range(0, 150)
+    )
+    assert found > 0

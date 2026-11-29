@@ -65,6 +65,8 @@ class ChanceDrop(_Model):
     """Probability that it drops at all."""
     min_amount: int = Field(default=1, gt=0)
     max_amount: int = Field(default=1, gt=0)
+    instead: bool = False
+    """Whether it takes the place of the block's own `drop` when it comes up."""
 
 
 class BlockSpec(_Model):

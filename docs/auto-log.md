@@ -1124,3 +1124,10 @@ Todo: nothing left from this list.
 - `hay_bale` is a solid, axe-friendly block crafted from nine wheat (3x3) and unpacked with one bale into nine wheat; breaking it drops itself. Placeholder art.
 
 - Blocks with the `cushion` flag (hay bales) cut fall damage to a quarter for a player landing on them (`Game._cushioned`, `CUSHION_DIVISOR`).
+
+## Chickens, mirrored recipes, arrows and gravel
+
+- `chicken` (peaceful, breeds on wheat seeds) lays an `egg` now and then (`Game._lay_egg`, `EGG_SECONDS`); fry it on a campfire for `fried_egg`. Birds and chickens drop a `feather`. Placeholder art.
+- Shaped recipes match mirrored left to right too (`crafting._same`), so axes, hoes and bows work either way round.
+- Arrows are flint, stick, feather in a line (any direction, straight or diagonal), three arrows per craft; the old cloth arrow is gone. Needs the 3x3 bench.
+- `gravel` falls like sand, generates in stone pockets (`pocket_gravel` salt, below `GRAVEL_DEPTH`, new chunks only), and breaking it drops itself or, 12% of the time, `flint` instead (`ChanceDrop.instead`, `Game._replacement`).

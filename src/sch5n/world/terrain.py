@@ -131,6 +131,8 @@ TUNNELS = ((46.0, 0.075),)
 """Wavelength and width (as noise distance from zero) of tunnel layers."""
 CAVERN = (56.0, 0.74, 30)
 """Wavelength, noise level and depth under the surface of big caves."""
+GRAVEL_DEPTH = 6
+"""Rows below the surface where gravel pockets start."""
 POCKET = (13.0, 0.7)
 """Wavelength and noise level of dirt and stone patches."""
 
@@ -194,6 +196,7 @@ _FEATURES = {
         "mushroom",
         "mine",
         "well",
+        "pocket_gravel",
     ))
 }
 
@@ -1033,6 +1036,11 @@ class Terrain:
         is_dirt = (is_dirt & ~(stone_in_dirt & (depth > 2))) | dirt_in_stone  # ruff: ignore[magic-value-comparison]
         out[solid & is_dirt] = ids["dirt"]
         out[solid & ~is_dirt] = ids["stone"]
+        gravel = (
+            noise2(self._salts["pocket_gravel"], grid_x, grid_y, POCKET[0])
+            > POCKET[1]
+        ) & (depth > GRAVEL_DEPTH)
+        out[gravel & (out == ids["stone"])] = ids["gravel"]
         for index, name in enumerate(names):
             biome = BIOMES[name]
             column = depth[:, index]
