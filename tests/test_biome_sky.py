@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from sch5n.client.render.biome_sky import (
     TINTS,
     BiomeSky,
@@ -86,7 +88,11 @@ def test_deserts_and_badlands_are_dry() -> None:
         dryness,
     )
 
-    assert dryness({"plains": 1.0}) < 0.01
-    assert dryness({"desert": 1.0}) > 0.99
-    assert dryness({"desert": 0.5, "badlands": 0.5, "plains": 0.2}) > 0.99
+    assert dryness({"plains": 1.0}) == pytest.approx(0.0)
+    assert dryness({"desert": 1.0}) == pytest.approx(1.0)
+    assert dryness({
+        "desert": 0.5,
+        "badlands": 0.5,
+        "plains": 0.2,
+    }) == pytest.approx(1.0)
     assert 0.0 < dryness({"desert": 0.4, "plains": 0.6}) < 1.0
