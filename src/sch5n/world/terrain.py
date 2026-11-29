@@ -516,6 +516,56 @@ class Terrain:
         )
         blocks[hot] = self._ids["lava"]
 
+    def _vault_at(self, cell_x: int, cell_y: int) -> tuple[int, int] | None:
+        """Find the corner of the vault of a cell, if it has one.
+
+        Returns:
+            tuple[int, int] | None: Outer left column and top row.
+
+        """
+        wide, high = VAULT_SIZE
+        bits = int(hash2(self._salts["vault"], cell_x, cell_y))
+        if bits % 100 >= VAULT_PERCENT:
+            return None
+        left = cell_x * VAULT_CELL[0] + (bits >> 8) % (
+            VAULT_CELL[0] - wide - 2
+        )
+        top = cell_y * VAULT_CELL[1] + (bits >> 16) % (
+            VAULT_CELL[1] - high - 2
+        )
+        if not (VAULT_ROWS[0] <= top and top + high + 2 < VAULT_ROWS[1]):
+            return None
+        return left, top
+
+    def nearest_vault(self, column: int, row: int) -> tuple[int, int]:
+        """Find the chest of the vault closest to a tile.
+
+        Returns:
+            tuple[int, int]: The tile of its treasure chest.
+
+        Raises:
+            LookupError: No vault is anywhere near.
+
+        """
+        wide, high = VAULT_SIZE
+        best: tuple[int, int] | None = None
+        best_distance = 0
+        for ring in range(1, 40):
+            cx, cy = column // VAULT_CELL[0], row // VAULT_CELL[1]
+            for cell_x in range(cx - ring, cx + ring + 1):
+                for cell_y in range(cy - ring, cy + ring + 1):
+                    spot = self._vault_at(cell_x, cell_y)
+                    if spot is None:
+                        continue
+                    chest = (spot[0] + 1 + wide // 2, spot[1] + high)
+                    distance = abs(chest[0] - column) + abs(chest[1] - row)
+                    if best is None or distance < best_distance:
+                        best, best_distance = chest, distance
+            if best is not None and best_distance <= ring * VAULT_CELL[0]:
+                return best
+        msg = "no vault"
+        raise LookupError(msg)
+
     def _vaults(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         """Bury small rooms with a treasure chest, one per cell at most."""
         wide, high = VAULT_SIZE
@@ -524,23 +574,11 @@ class Terrain:
         first_y = (y0 - high - 2) // VAULT_CELL[1]
         last_y = (y0 + CHUNK_SIZE) // VAULT_CELL[1]
         ids = self._ids
-        salt = self._salts["vault"]
         for cell_x in range(first_x, last_x + 1):
             for cell_y in range(first_y, last_y + 1):
-                bits = int(hash2(salt, cell_x, cell_y))
-                if bits % 100 >= VAULT_PERCENT:
-                    continue
-                left = cell_x * VAULT_CELL[0] + (bits >> 8) % (
-                    VAULT_CELL[0] - wide - 2
-                )
-                top = cell_y * VAULT_CELL[1] + (bits >> 16) % (
-                    VAULT_CELL[1] - high - 2
-                )
-                if not (
-                    VAULT_ROWS[0] <= top and top + high + 2 < VAULT_ROWS[1]
-                ):
-                    continue
-                self._stamp_vault(blocks, x0, y0, left, top, ids)
+                spot = self._vault_at(cell_x, cell_y)
+                if spot is not None:
+                    self._stamp_vault(blocks, x0, y0, *spot, ids)
 
     def _stamp_vault(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, no-self-use]
         self,

@@ -789,6 +789,7 @@ class Server:
             "seed": lambda: self._seed(client),
             "pos": lambda: self._position(client),
             "biome": lambda: self._biome(client),
+            "locate": lambda: self._locate(client, argument),
         }
         handler = handlers.get(command)
         if handler is not None:
@@ -812,6 +813,24 @@ class Server:
         size = self.content.game.tile_size
         x, y = (int(v // size) for v in center)
         _tell(client, f"You are at x {x}, y {y}.")
+
+    def _locate(self, client: _Client, argument: str) -> None:
+        """Point to the nearest buried vault: `/locate vault` (host)."""
+        if not self._host_only(client) or client.player_id is None:
+            return
+        terrain = self.game.tilemap.terrain
+        if argument.strip().lower() != "vault" or terrain is None:
+            _tell(client, f"Use {usage("locate")}.")
+            return
+        size = self.content.game.tile_size
+        cx, cy = self.game.players[client.player_id].body.center
+        column, row = int(cx // size), int(cy // size)
+        try:
+            x, y = terrain.nearest_vault(column, row)
+        except LookupError:
+            _tell(client, "No vault nearby.")
+            return
+        _tell(client, f"Nearest vault chest: x {x}, y {y}.")
 
     def _biome(self, client: _Client) -> None:
         """Tell which biome a player stands in."""

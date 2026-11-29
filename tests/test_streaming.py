@@ -227,3 +227,37 @@ def test_caves_are_dark_all_day_and_creatures_stay(content: Content) -> None:
     assert game._in_caves(game.surface + 40 * size)  # ruff: ignore[private-member-access]
     flat = Game(content, TileMap(content.blocks), GameSetup(seed=3))
     assert not flat._in_caves(1e9)  # ruff: ignore[private-member-access]
+
+
+def test_locate_command_finds_a_real_vault_chest(content: Content) -> None:
+    """`/locate vault` names the tile of a treasure chest."""
+    import re  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    server = Server(content, tiles, GameSetup(), name="t")
+    server.host = "alice"
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="/locate vault"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    found = [
+        re.search(r"x (-?\d+), y (-?\d+)", m.text)
+        for m in session.chat
+        if "Nearest vault" in m.text
+    ]
+    assert found
+    match = found[0]
+    assert match is not None
+    x, y = int(match.group(1)), int(match.group(2))
+    tiles.ensure_area(x, y, x + 1, y + 1)
+    assert tiles.get(x, y) == content.blocks.id_of("treasure_chest")
