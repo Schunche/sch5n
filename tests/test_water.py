@@ -447,3 +447,21 @@ def test_lava_cools_into_rock_where_it_meets_water(content: Content) -> None:
         game.fluids.step()
     assert tiles.get(0, 9) == content.blocks.id_of("cobblestone")
     assert tiles.get(1, 9) == water
+
+
+def test_items_burn_up_in_lava(content: Content) -> None:
+    """A dropped item that lands in lava is gone."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    lava = content.blocks.id_of("lava")
+    for x in range(-4, 5):
+        tiles.set(x, 12, stone)
+        tiles.set(x, 11, lava)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, -200.0)))
+    game.drop(ItemStack(content.items["torch"]), (0, 9))
+    assert len(game.floating_items) == 1
+    for _ in range(120):
+        game.tick(TickInput())
+    assert not game.floating_items

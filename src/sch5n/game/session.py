@@ -1125,10 +1125,31 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 nearest.body.center if nearest and ready else None,
             )
             floating.age += 1
-            if floating.body.y > self.void_y or self._pick_up(floating):
+            if (
+                floating.body.y > self.void_y
+                or self._burns(floating)
+                or self._pick_up(floating)
+            ):
                 continue
             remaining.append(floating)
         self.floating_items = remaining
+
+    def _burns(self, floating: FloatingItem) -> bool:
+        """Whether an item has fallen into lava, which destroys it.
+
+        Returns:
+            bool: True when it is gone.
+
+        """
+        lava = self.fluids.lava
+        if lava is None:
+            return False
+        size = self.config.tile_size
+        cx, cy = floating.body.center
+        return (
+            self.tilemap.get(math.floor(cx / size), math.floor(cy / size))
+            == lava
+        )
 
     def _pick_up(self, floating: FloatingItem) -> bool:
         """Give an item to a player touching it.

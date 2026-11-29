@@ -837,3 +837,4 @@ Todo: nothing left from this list.
 ## Throwing items
 
 - New control `drop_item` (default Q): throws one item of the selected hotbar stack, Ctrl + Q the whole stack (`InventoryAction.DROP`, `Game.throw_held`). The item flies out in front of the player and waits for the usual pickup delay. Protocol version 22.
+- Items that fall into lava burn up (`Game._burns`).
