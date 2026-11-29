@@ -931,3 +931,7 @@ Todo: nothing left from this list.
 ## Bubbling lava
 
 - Within 8 tiles of lava the client now and then plays a synthesized `bubble` sound (checked with the music, `LAVA_BUBBLE_CHANCE`), a warning before you see the glow.
+
+## No sprinting when starving
+
+- Sprinting needs more than 6 hunger points left (`MIN_SPRINT_HUNGER`), so a starving player has to eat first.

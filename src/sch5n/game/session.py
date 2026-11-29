@@ -224,6 +224,8 @@ THROW_SPEED = 4.0
 """Sideways speed of a thrown item."""
 THROW_LIFT = 1.5
 """Upward speed of a thrown item."""
+MIN_SPRINT_HUNGER = 6
+"""A hungrier player than this (in hunger points left) cannot sprint."""
 SPRINT_HUNGER = 2
 """Extra ticks of hunger each tick of sprinting costs."""
 HAZARD_EVERY = 15
@@ -1256,7 +1258,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap,
             inp.move_x,
             jump_held=inp.jump_held,
-            sprint=inp.sprint,
+            sprint=inp.sprint and player.vitals.hunger > MIN_SPRINT_HUNGER,
         )
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)

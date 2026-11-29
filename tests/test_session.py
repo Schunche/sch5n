@@ -768,3 +768,17 @@ def test_sprinting_runs_faster_and_costs_hunger(content: Content) -> None:
         hunger_ticks[sprint] = game.player.vitals._hunger_ticks  # ruff: ignore[private-member-access]
     assert speeds[True] > speeds[False] * 1.2
     assert hunger_ticks[True] > hunger_ticks[False]
+
+
+def test_a_starving_player_cannot_sprint(content: Content) -> None:
+    """With little hunger left, holding sprint gives no extra speed."""
+    speeds = {}
+    for hunger in (20, 3):
+        game = Game(
+            content, flat_world(content), GameSetup(seed=1, spawn=(0, 0))
+        )
+        game.player.vitals.hunger = hunger
+        for _ in range(60):
+            game.tick(TickInput(move_x=1, sprint=True))
+        speeds[hunger] = game.player.body.vx
+    assert speeds[20] > speeds[3] * 1.2
