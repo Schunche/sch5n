@@ -116,6 +116,8 @@ ARMOR_LABEL = TextStyle(
 MOB_DOT = (230, 60, 60)
 PLAYER_DOT = (80, 220, 110)
 SELF_DOT = (250, 240, 120)
+PET_DOT = (110, 190, 255)
+"""Minimap colour of a tamed wolf."""
 HURT_FLASH_TICKS = 12
 HINT_Y = 48
 FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
@@ -1646,7 +1648,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 )
 
         for mob in self.world.mobs.values():
-            dot(mob.body.center, MOB_DOT)
+            dot(mob.body.center, PET_DOT if mob.tamed else MOB_DOT)
         for other_id, other in self.world.players.items():
             if other_id != self.world.local_id:
                 dot(other.body.center, PLAYER_DOT)
