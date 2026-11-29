@@ -20,6 +20,7 @@ from sch5n.game.daylight import (
     phase,
 )
 from sch5n.game.floating_item import FloatingItem
+from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
 from sch5n.game.mining import (
     HitResult,
@@ -214,6 +215,8 @@ MORNING = 0.3
 """Moment of the day (see `daylight.phase`) a night's sleep ends at."""
 RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
+FLOW_EVERY = 6
+"""Ticks between steps of running water."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
 HAND_USE_TICKS = 24
@@ -266,6 +269,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.floating_items: list[FloatingItem] = []
         self.ambience = Ambience(self.config, self.rng)
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
+        self.fluids = Fluids(tilemap, self.rng)
         self._loose: set[tuple[int, int]] = set()
         """Tiles of loose blocks that may have lost what held them up."""
         self.sky = Sky()
@@ -960,6 +964,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         Felled leaves and leafy logs roll their chance drops there too.
         """
         self._loose.add((tile[0], tile[1] - 1))
+        self.fluids.wake(*tile)
         if block.spec.drop is not None:
             self.drop(ItemStack(self.content.items[block.spec.drop]), tile)
         if block.spec.container is not None:
@@ -1379,6 +1384,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._stream_terrain()
         self.garden.tick(self._broken)
         self._tick_loose()
+        if not self.ticks % FLOW_EVERY:
+            self.fluids.step()
         self._tick_furnaces()
         for player in self.players.values():
             self._fit_crafting_grid(player)

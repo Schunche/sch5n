@@ -802,3 +802,4 @@ Todo: nothing left from this list.
 - Placeholder art: `assets/textures/tile/water/{0,1}.png`, drawn by `dev/make_water.py` (translucent blue with ripples; replace freely).
 - Fixed a test that released a texture still queued in the batch, which broke later render tests.
 - With the head under water the screen gets a blue veil (`PlayScene._draw_underwater`).
+- Water runs (`game/fluids.py`): tiles of water next to a change fall into air below them, and under pressure (water above) or into a hole also go sideways. Water is moved, never made, so digging a pit next to a lake drains the lake a little. Only disturbed tiles are looked at, 48 a step, every 6 ticks.

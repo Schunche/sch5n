@@ -108,3 +108,36 @@ def test_blocks_can_be_built_over_water(content: Content) -> None:
     bed = terrain.surface(column)
     assert can_place(tiles, column, bed - 1)
     assert not can_place(tiles, column, WATER_LEVEL + 1)  # nothing to hold it
+
+
+def test_water_runs_into_a_hole_and_is_conserved(content: Content) -> None:
+    """Dig next to a lake and water falls in; none is made or lost."""
+    from sch5n.game.content import AIR  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    game = Game(content, tiles, GameSetup(seed=1))
+    column = lake_column(terrain)
+    water = content.blocks.id_of("water")
+    tiles.ensure_area(
+        column - 6, WATER_LEVEL - 4, column + 7, WATER_LEVEL + 12
+    )
+    bed = terrain.surface(column)
+
+    def count() -> int:
+        return sum(
+            tiles.get(x, y) == water
+            for x in range(column - 6, column + 7)
+            for y in range(WATER_LEVEL - 2, bed + 8)
+        )
+
+    before = count()
+    # Pump a pit into the lake floor: the water above must fall in.
+    for y in range(bed, bed + 4):
+        tiles.set(column, y, AIR)
+    game.fluids.wake(column, bed)
+    for _ in range(400):
+        game.tick(TickInput())
+    assert tiles.get(column, bed + 3) == water
+    assert count() == before
