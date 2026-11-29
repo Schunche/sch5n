@@ -980,3 +980,19 @@ def test_a_night_in_bed_heals(content: Content) -> None:
             break
     assert player.vitals.health == MAX_HEALTH
     assert player.vitals.hunger <= 5  # ruff: ignore[magic-value-comparison]
+
+
+def test_players_cannot_hurt_tamed_wolves(content: Content) -> None:
+    """A blade or an arrow passes harmlessly over a pet."""
+    from sch5n.game.projectiles import Projectile  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    game.mobs[1] = wolf
+    cx, cy = wolf.body.center
+    arrow = Projectile("arrow", cx - 3, cy, 3.0, 0.0, 5, hostile=False)
+    game._arrow_hit_mob(1, wolf, arrow)  # ruff: ignore[private-member-access]
+    assert wolf.health == KINDS["wolf"].health
+    assert 1 in game.mobs

@@ -1804,7 +1804,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             now = swing.progress
             before = max(0.0, now - 1 / max(swing.duration, 1))
             for mob_id, mob in list(self.mobs.items()):
-                if mob_id in swing.hit or not blade_touches(
+                if mob.tamed or mob_id in swing.hit or not blade_touches(
                     player.body.rect,
                     facing_left=player.facing_left,
                     style=swing.style,
@@ -2060,6 +2060,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
 
     def _arrow_hit_mob(self, mob_id: int, mob: Mob, arrow: Projectile) -> None:
+        if mob.tamed:
+            return
         if mob.hit(arrow.damage, arrow.x - arrow.vx):
             self._mob_died(mob_id)
 

@@ -1054,3 +1054,4 @@ Todo: nothing left from this list.
 ## Recovering arrows
 
 - A player's arrow that sticks in a block drops as an item half the time (`ARROW_RECOVERY`, `ArrowWorld.on_block`). Skeleton arrows and arrows that hit creatures do not.
+- Players' blades and arrows no longer hurt tamed wolves.
