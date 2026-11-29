@@ -821,3 +821,8 @@ Todo: nothing left from this list.
 - Placeholder art: `assets/textures/item/{fishing_rod,raw_fish,cooked_fish}.png`, drawn by `dev/make_fishing.py` (replace freely).
 - Fish: harmless creatures (`fish`, `swims: true` in `MobKind`) drift about in lakes near players (`Game._spawn_fish`, up to 4 per player, own random stream so other spawns are unchanged), turn at the water's edge, never fade by day, and drop a `raw_fish` when hit. Placeholder art: `assets/textures/mob/fish.png`, drawn by `dev/make_fish_mob.py`.
 - Ice is slippery (`slippery: true` in `blocks.json`, `BlockRegistry.slippery`): on it a player keeps only 15% of the usual grip (`player.SLICK_GRIP`), so speeding up and stopping take long. The client predicts it with the same code.
+
+## Cave crystals
+
+- New block `glow_crystal` (light 9, brighter than a torch; the pickaxe or bare hands take it; drops the `glow_crystal` item, which can be placed). Generated caves grow them from floors and ceilings of stone, 1.2% of such tiles, below row 27 (`Terrain._crystals`, `CRYSTAL_CHANCE`, new `crystal` salt at the end of the list).
+- Placeholder art: `assets/textures/tile/glow_crystal/0.png`, drawn by `dev/make_crystal.py` (replace freely).

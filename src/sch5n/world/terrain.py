@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 TERRAIN_VERSION = 1
 """Bumped when the generator changes, so old worlds can keep theirs."""
+CRYSTAL_CHANCE = 0.012
+"""Chance that a cave tile touching stone holds a glowing crystal."""
 BASE = 16
 """Tile row of the surface where the land is neither high nor low."""
 AQUIFER = (110.0, 38.0, 150.0)
@@ -128,6 +130,7 @@ _FEATURES = {
         "plant",
         "flower",
         "aquifer",
+        "crystal",
     ))
 }
 
@@ -460,6 +463,7 @@ class Terrain:
         self._ore_into(blocks, x0, y0)
         self._flood(blocks, rows, heights)
         self._aquifer(blocks, columns, rows)
+        self._crystals(blocks, columns, rows)
         self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
@@ -482,6 +486,23 @@ class Terrain:
         open_above[1:] = chunk.blocks[:-1] == AIR
         open_above[0] = rows[0] <= WATER_LEVEL
         chunk.variants[water] = open_above[water].astype(np.uint8)
+
+    def _crystals(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Grow glowing crystals from the floors and ceilings of caves."""
+        stone = self._ids["stone"]
+        air = blocks == AIR
+        held = np.zeros_like(air)
+        held[1:] |= blocks[:-1] == stone
+        held[:-1] |= blocks[1:] == stone
+        deep = rows[:, None] >= BASE + CAVE_FROM + 2
+        luck = unit(
+            hash2(self._salts["crystal"], columns[None, :], rows[:, None])
+        )
+        blocks[air & held & deep & (luck < CRYSTAL_CHANCE)] = self._ids[
+            "glow_crystal"
+        ]
 
     def _freeze(
         self, blocks: np.ndarray, rows: np.ndarray, names: list[str]

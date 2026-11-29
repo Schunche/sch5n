@@ -61,6 +61,7 @@
         "glass_block": {"name": "Glass", "description": "Place it to build.", "icon": "tile/glass/0", "max_stack": 64, "places": "glass", "drop_size": 16},
         "sand_block": {"name": "Sand Block", "description": "Place it to build.", "icon": "tile/sand/0", "max_stack": 64, "places": "sand", "drop_size": 16},
         "ice": {"name": "Ice", "description": "Place it to build.", "icon": "tile/ice/0", "max_stack": 64, "places": "ice", "drop_size": 16},
+        "glow_crystal": {"name": "Glow Crystal", "description": "Shines brighter than a torch. Place it to light a cave.", "icon": "tile/glow_crystal/0", "max_stack": 64, "places": "glow_crystal", "drop_size": 16},
         "snow_block": {"name": "Snow Block", "description": "Place it to build.", "icon": "tile/snow/0", "max_stack": 64, "places": "snow", "drop_size": 16},
         "bed": {"name": "Bed", "description": "Two tiles wide. Place it, then use it to set where you respawn and to sleep through the night.", "icon": "item/bed", "max_stack": 16, "places": "bed", "drop_size": 16},
         "tin_ingot": {"name": "Tin Ingot", "description": "Smelted from tin ore.", "icon": "item/tin_ingot", "drop_size": 16},
