@@ -217,6 +217,10 @@ RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
 DROWN_DAMAGE = 2
 """Health lost each second a player has no air left."""
+LAVA_EVERY = 15
+"""Ticks between burns while a player is in lava."""
+LAVA_DAMAGE = 3
+"""Health lost with each burn."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
 FISH_EVERY = 90
@@ -1141,6 +1145,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             if player.breath <= 0 and not self.ticks % self.config.tick_rate:
                 self.hurt_player(player, DROWN_DAMAGE, "drowned")
+            if not self.ticks % LAVA_EVERY and self._in_lava(player):
+                self.hurt_player(player, LAVA_DAMAGE, "burned in lava")
             if player.vitals.tick(self.config.tick_rate, immune=immune):
                 player.vitals.restore()
                 player.deaths += 1
@@ -1148,6 +1154,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.announcements.append(
                     f"{player.name or "A player"} starved"
                 )
+
+    def _in_lava(self, player: Player) -> bool:
+        """Whether a player's body is touching lava.
+
+        Returns:
+            bool: True in lava.
+
+        """
+        lava = self.fluids.lava
+        if lava is None:
+            return False
+        size = self.config.tile_size
+        body = player.body
+        x0, y0 = math.floor(body.x / size), math.floor(body.y / size)
+        x1 = math.floor((body.x + body.w - 1) / size)
+        y1 = math.floor((body.y + body.h - 1) / size)
+        return bool(
+            (self.tilemap.region(x0, y0, x1 + 1, y1 + 1) == lava).any()
+        )
 
     @property
     def clock(self) -> int:
@@ -1389,7 +1414,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if bed is None:
                 continue
             spot = bed - int(rng.integers(1, 4))
-            if not self.tilemap.blocks.liquid[self.tilemap.get(column, spot)]:
+            if self.tilemap.get(column, spot) != self.fluids.water:
                 continue
             kind = KINDS["fish"]
             pos = (

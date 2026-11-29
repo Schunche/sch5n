@@ -401,3 +401,49 @@ def test_ice_is_slippery(content: Content) -> None:
             game.tick(TickInput())
         slid[name] = body.x - start
     assert slid["ice"] > slid["stone"] * 2
+
+
+def test_deep_caves_hold_lava_that_burns(content: Content) -> None:
+    """Lava fills the deepest caves, hurts players and glows."""
+    lava = content.blocks.id_of("lava")
+    assert content.blocks.liquid[lava]
+    assert content.blocks.light[lava] > 0
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    spot = None
+    for x in range(-300, 300, 3):
+        tiles.ensure_area(x, 160, x + 1, 192)
+        column = tiles.region(x, 160, x + 1, 192)[:, 0]
+        if (column == lava).any():
+            spot = (x, 160 + int(np.argmax(column == lava)))
+            break
+    assert spot is not None
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    body.x = spot[0] * size + 4
+    body.y = spot[1] * size
+    health = game.player.vitals.health
+    for _ in range(40):
+        body.vy = 0.0
+        game.tick(TickInput())
+    assert game.player.vitals.health < health
+
+
+def test_lava_cools_into_rock_where_it_meets_water(content: Content) -> None:
+    """Water running into lava turns the lava to cobblestone."""
+    tiles = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    lava = content.blocks.id_of("lava")
+    water = content.blocks.id_of("water")
+    for x in range(-5, 6):
+        tiles.set(x, 10, stone)
+    tiles.set(0, 9, lava)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, 0.0)))
+    tiles.set(1, 9, water)
+    game.fluids.wake(1, 9)
+    for _ in range(30):
+        game.fluids.step()
+    assert tiles.get(0, 9) == content.blocks.id_of("cobblestone")
+    assert tiles.get(1, 9) == water

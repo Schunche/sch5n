@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
 TERRAIN_VERSION = 1
 """Bumped when the generator changes, so old worlds can keep theirs."""
+LAVA = (170.0, 5.0, 60.0)
+"""Row, swing in rows and wavelength in columns of the level below which
+the caves hold lava."""
 CRYSTAL_CHANCE = 0.012
 """Chance that a cave tile touching stone holds a glowing crystal."""
 BASE = 16
@@ -131,6 +134,7 @@ _FEATURES = {
         "flower",
         "aquifer",
         "crystal",
+        "lava",
     ))
 }
 
@@ -463,6 +467,7 @@ class Terrain:
         self._ore_into(blocks, x0, y0)
         self._flood(blocks, rows, heights)
         self._aquifer(blocks, columns, rows)
+        self._lava(blocks, columns, rows)
         self._crystals(blocks, columns, rows)
         self._freeze(blocks, rows, names)
         if self.decorate:
@@ -486,6 +491,17 @@ class Terrain:
         open_above[1:] = chunk.blocks[:-1] == AIR
         open_above[0] = rows[0] <= WATER_LEVEL
         chunk.variants[water] = open_above[water].astype(np.uint8)
+
+    def _lava(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Fill the deepest caves with lava, over any water."""
+        base, swing, wave = LAVA
+        level = base + swing * noise1(self._salts["lava"], columns, wave)
+        hot = (rows[:, None] >= np.round(level)[None, :]) & np.isin(
+            blocks, (AIR, self._ids["water"])
+        )
+        blocks[hot] = self._ids["lava"]
 
     def _crystals(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray

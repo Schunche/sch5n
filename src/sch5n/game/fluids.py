@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Schunche
-"""Water that runs downhill into holes dug next to it.
+"""Water and lava that run downhill into holes dug next to them.
 
-Water is conserved: a tile of water moves, it never multiplies. Only tiles
+Liquid is conserved: a tile of it moves, it never multiplies. Where lava
+meets water, the lava cools into cobblestone. Only tiles
 near a change are looked at (`wake`), so a quiet lake costs nothing.
 """
 
@@ -23,47 +24,72 @@ SIDES = (-1, 1)
 
 
 class Fluids:
-    """Moves the water that has been disturbed."""
+    """Moves the water and lava that have been disturbed."""
 
     def __init__(self, tilemap: TileMap, rng: np.random.Generator) -> None:
-        """Remember the world; its blocks may have no water at all."""
+        """Remember the world; its blocks may have no liquid at all."""
         self.tilemap = tilemap
         self.rng = rng
-        try:
-            self.water: int | None = tilemap.blocks.id_of("water")
-        except KeyError:
-            self.water = None
+        ids = {}
+        for name in ("water", "lava", "cobblestone"):
+            try:
+                ids[name] = tilemap.blocks.id_of(name)
+            except KeyError:
+                ids[name] = None
+        self.water = ids["water"]
+        self.lava = ids["lava"]
+        self.rock = ids["cobblestone"]
+        self.liquids = {i for i in (self.water, self.lava) if i is not None}
         self.active: set[IntTuple2] = set()
-        """Water tiles that may be able to move."""
+        """Liquid tiles that may be able to move."""
 
     def wake(self, x: int, y: int) -> None:
-        """Look at the water around a tile that changed."""
-        if self.water is None:
+        """Look at the liquid around a tile that changed."""
+        if not self.liquids:
             return
         for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-            if self.tilemap.get(x + dx, y + dy) == self.water:
+            if self.tilemap.get(x + dx, y + dy) in self.liquids:
                 self.active.add((x + dx, y + dy))
 
     def step(self) -> None:
-        """Move each disturbed water tile once, if it can go anywhere."""
-        if self.water is None or not self.active:
+        """Move each disturbed liquid tile once, if it can go anywhere."""
+        if not self.liquids or not self.active:
             return
         batch = sorted(self.active, key=lambda tile: -tile[1])[:MAX_PER_STEP]
         self.active.difference_update(batch)
         for x, y in batch:
-            if self.tilemap.get(x, y) != self.water:
+            block = self.tilemap.get(x, y)
+            if block not in self.liquids:
                 continue
-            target = self._target(x, y)
+            target = self._target(x, y, block)
             if target is None:
+                self._cool(x, y)
                 continue
             self.tilemap.set(x, y, AIR)
-            self.tilemap.set(*target, self.water, 0)
+            self.tilemap.set(*target, block, 0)
+            self._cool(*target)
             for tile in ((x, y), target):
                 self.wake(*tile)
             self.wake(x, y - 1)
 
-    def _target(self, x: int, y: int) -> IntTuple2 | None:
-        """Find where the water of a tile runs to.
+    def _cool(self, x: int, y: int) -> None:
+        """Turn lava that touches water, and the water's lava, to rock."""
+        if self.lava is None or self.water is None or self.rock is None:
+            return
+        tiles = self.tilemap
+        here = tiles.get(x, y)
+        if here not in {self.water, self.lava}:
+            return
+        other = self.water if here == self.lava else self.lava
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            if tiles.get(x + dx, y + dy) == other:
+                lava_at = (x, y) if here == self.lava else (x + dx, y + dy)
+                tiles.set(*lava_at, self.rock, 0)
+                self.wake(*lava_at)
+                return
+
+    def _target(self, x: int, y: int, block: int) -> IntTuple2 | None:
+        """Find where the liquid of a tile runs to.
 
         Returns:
             IntTuple2 | None: Straight down, else sideways into a hole or
@@ -73,7 +99,7 @@ class Fluids:
         tiles = self.tilemap
         if tiles.get(x, y + 1) == AIR:
             return (x, y + 1)
-        pressed = tiles.get(x, y - 1) == self.water
+        pressed = tiles.get(x, y - 1) == block
         order = list(SIDES)
         if self.rng.integers(2):
             order.reverse()
