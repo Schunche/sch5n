@@ -20,6 +20,10 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+HEAD_OFFSET = 8
+"""Pixels below the top of the body where the eyes are."""
+BREATH_REFILL = 6
+"""Ticks of air a player takes back each tick with the head in the open."""
 GROUND_REACH = 0.5
 """Pixels below the feet that still count as standing on something."""
 
@@ -106,6 +110,8 @@ class Player:
         """Whether the body is inside something climbable."""
         self.in_water = False
         """Whether the middle of the body is under water."""
+        self.breath = self.tuning.breath_ticks
+        """Ticks of air left while the head is under water."""
         self.fall_peak = pos[1]
         """The highest y (smallest) since the feet last left the ground."""
         self.landed_from = 0.0
@@ -246,9 +252,20 @@ class Player:
             math.floor(cx / size) + 1,
             math.floor(cy / size) + 1,
         )
+        head = math.floor((body.y + HEAD_OFFSET) / size)
+        under = tilemap.any_liquid(
+            math.floor(cx / size),
+            head,
+            math.floor(cx / size) + 1,
+            head + 1,
+        )
+        tuning = self.tuning
+        if under:
+            self.breath = max(0, self.breath - 1)
+        else:
+            self.breath = min(tuning.breath_ticks, self.breath + BREATH_REFILL)
         if not self.in_water or self.on_ladder:
             return
-        tuning = self.tuning
         body.vx = max(-tuning.swim_speed, min(tuning.swim_speed, body.vx))
         body.vy = (
             -tuning.swim_up if jump_held else min(body.vy, tuning.swim_sink)

@@ -2303,3 +2303,16 @@ def test_the_screen_turns_blue_under_water(app: App) -> None:
     assert wet[..., 2].mean() > dry[..., 2].mean() * 0.9
     assert not np.array_equal(dry, wet)
     play.leave()
+
+
+def test_bubbles_show_while_the_air_runs_out(app: App) -> None:
+    """A row of bubbles appears once the breath is below full."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(3):
+        play.tick()
+    assert play.player is not None
+    full = draw(app, play)
+    play.player.breath = play.player.tuning.breath_ticks // 2
+    bubbles = draw(app, play)
+    assert not np.array_equal(full, bubbles)
+    play.leave()

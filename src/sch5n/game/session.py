@@ -215,6 +215,8 @@ MORNING = 0.3
 """Moment of the day (see `daylight.phase`) a night's sleep ends at."""
 RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
+DROWN_DAMAGE = 2
+"""Health lost each second a player has no air left."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
 LOOSE_EVERY = 4
@@ -627,6 +629,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _respawn(self, player: Player) -> None:
         """Put a player back at spawn, at rest. The inventory is kept."""
+        player.breath = player.tuning.breath_ticks
         body = player.body
         body.x, body.y = self._home_point(player) or self._spawn_point(
             self.setup.spawn
@@ -1057,6 +1060,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Let players get hungry; one who starves is back at spawn."""
         immune = self.setup.mode is GameMode.ADMIN
         for player in self.players.values():
+            if player.breath <= 0 and not self.ticks % self.config.tick_rate:
+                self.hurt_player(player, DROWN_DAMAGE, "drowned")
             if player.vitals.tick(self.config.tick_rate, immune=immune):
                 player.vitals.restore()
                 player.deaths += 1

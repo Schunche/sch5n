@@ -67,6 +67,7 @@ from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
+from sch5n.game.player import HEAD_OFFSET
 from sch5n.game.session import GameSetup, TickInput, can_see
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
@@ -128,8 +129,12 @@ NIGHT_BELOW = 0.35
 SOUND_RANGE = 24
 """Tiles from the player within which block changes make sound."""
 HURT_FLASH_ALPHA = 0.3
-HEAD_OFFSET = 8
-"""Pixels below the top of the body where the eyes are."""
+BUBBLES = 10
+"""Bubbles shown for a full breath."""
+BUBBLE_SIZE = 12
+BUBBLE_GAP = 4
+BUBBLE_LIFT = 70
+"""Pixels above the bottom edge padding, over the health bar."""
 UNDERWATER_TINT = 0.35
 """Opacity of the blue veil over the screen under water."""
 BOSS_BAR_WIDTH = 360
@@ -1399,6 +1404,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.notice_ticks:
             self._draw_notice()
         self._draw_vitals()
+        self._draw_breath()
         self._draw_boss()
         if not self.sleep_fade:
             self._draw_hints()
@@ -1438,6 +1444,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             (vitals.health, MAX_HEALTH),
             (vitals.hunger, MAX_HUNGER),
         )
+
+    def _draw_breath(self) -> None:
+        """Show a row of bubbles while the air runs out under water."""
+        player = self.player
+        if player is None:
+            return
+        full = player.tuning.breath_ticks
+        if player.breath >= full:
+            return
+        app = self.app
+        bubbles = math.ceil(BUBBLES * player.breath / full)
+        step = BUBBLE_SIZE + BUBBLE_GAP
+        left = app.screen[0] / 2 - BUBBLES * step / 2
+        top = app.screen[1] - app.ui.outer_padding - BUBBLE_LIFT
+        for index in range(BUBBLES):
+            lit = index < bubbles
+            app.batch.shape(
+                (left + index * step, top, BUBBLE_SIZE, BUBBLE_SIZE),
+                rgba((170, 215, 250), 0.9 if lit else 0.15),
+                radius=BUBBLE_SIZE / 2,
+                pixel=0,
+            )
 
     def _draw_armor(self, mouse: tuple[float, float]) -> None:
         """Draw the worn armor, and what is defended."""

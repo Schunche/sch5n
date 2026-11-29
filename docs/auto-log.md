@@ -803,3 +803,4 @@ Todo: nothing left from this list.
 - Fixed a test that released a texture still queued in the batch, which broke later render tests.
 - With the head under water the screen gets a blue veil (`PlayScene._draw_underwater`).
 - Water runs (`game/fluids.py`): tiles of water next to a change fall into air below them, and under pressure (water above) or into a hole also go sideways. Water is moved, never made, so digging a pit next to a lake drains the lake a little. Only disturbed tiles are looked at, 48 a step, every 6 ticks.
+- Breath: with the head under water `Player.breath` runs down (`breath_ticks`, 15 s) and refills six times as fast in the open; at zero the server hurts the player 2 health a second ("drowned"). A row of bubbles over the health bar shows it. Respawning refills the air.

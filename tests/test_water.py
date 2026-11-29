@@ -141,3 +141,32 @@ def test_water_runs_into_a_hole_and_is_conserved(content: Content) -> None:
         game.tick(TickInput())
     assert tiles.get(column, bed + 3) == water
     assert count() == before
+
+
+def test_staying_under_water_drowns(content: Content) -> None:
+    """Air runs out under water, then health goes; air returns in the open."""
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    size = content.game.tile_size
+    body = game.player.body
+    body.x = column * size
+    body.y = (WATER_LEVEL + 1) * size
+    full = game.player.tuning.breath_ticks
+    health = game.player.vitals.health
+    for _ in range(60):
+        game.tick(TickInput())
+    assert 0 < game.player.breath < full
+    assert game.player.vitals.health == health
+    for _ in range(full + 130):
+        game.tick(TickInput())
+        body.y = max(body.y, (WATER_LEVEL + 1) * size)
+        if game.player.breath == 0 and game.player.vitals.health < health:
+            break
+    assert game.player.vitals.health < health
+    for _ in range(full // 6 + 20):
+        body.y, body.vy = (WATER_LEVEL - 8) * size, 0.0
+        game.tick(TickInput())
+    assert game.player.breath == full
