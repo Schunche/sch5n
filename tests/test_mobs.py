@@ -663,3 +663,12 @@ def test_a_stray_also_leaves_a_snowball(content: Content) -> None:
     """Strays of the tundra drop snowballs alongside their arrows."""
     assert KINDS["stray"].extra_drop == "snowball"
     assert KINDS["stray"].extra_drop in content.items
+
+
+def test_plank_floors_breed_skeletons(content: Content) -> None:
+    """Creatures born on planks, like in mineshafts, are mostly skeletons."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    kinds = [game._pick_kind(100, None, "oak_planks").name for _ in range(80)]  # ruff: ignore[private-member-access]
+    assert kinds.count("skeleton") > len(kinds) // 3
+    plain = [game._pick_kind(100, None, "grass").name for _ in range(80)]  # ruff: ignore[private-member-access]
+    assert plain.count("skeleton") < kinds.count("skeleton")

@@ -962,3 +962,7 @@ Todo: nothing left from this list.
 
 - Torch light wavers: each torch is one tile smaller on about a third of the beats (`lightmap.flicker`, `flickers` block flag), every torch on its own rhythm. Only the drawn light changes, not the game.
 - Lava flickers as well.
+
+## Haunted mineshafts
+
+- A creature born on a plank floor (mineshafts, huts) is a skeleton 60% of the time (`HAUNTED_SHARE`, `Game._pick_kind(floor=)`), so mines are guarded.

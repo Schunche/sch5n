@@ -230,6 +230,8 @@ SPRINT_HUNGER = 2
 """Extra ticks of hunger each tick of sprinting costs."""
 HAZARD_EVERY = 15
 """Ticks between hurts while a player touches a harmful block."""
+HAUNTED_SHARE = 0.6
+"""Share of creatures born on a plank floor that are skeletons."""
 LAVA_MOB_DAMAGE = 3
 """Health a creature loses each time lava burns it."""
 FLOW_EVERY = 6
@@ -1351,7 +1353,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return None
         return terrain.biome_names(np.array([column]))[0]
 
-    def _pick_kind(self, row: int = 0, biome: str | None = None) -> MobKind:
+    def _floor_name(self, x: int, y: int) -> str | None:
+        """Name the block at a tile, `None` for air.
+
+        Returns:
+            str | None: The block's name.
+
+        """
+        block = self.tilemap.blocks.get(self.tilemap.get(x, y))
+        return None if block is None else block.name
+
+    def _pick_kind(
+        self, row: int = 0, biome: str | None = None, floor: str | None = None
+    ) -> MobKind:
+        if floor == "oak_planks" and self.rng.random() < HAUNTED_SHARE:
+            return KINDS["skeleton"]  # mineshafts are haunted
         kinds = list(KINDS.values())
         weights = np.array(
             [
@@ -1458,7 +1474,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
             return False  # nothing is born under water
-        kind = kind or self._pick_kind(surface, self._biome_at(column))
+        kind = kind or self._pick_kind(
+            surface, self._biome_at(column), self._floor_name(column, surface)
+        )
         lift = (
             int(rng.integers(BAT_LIFT[0], BAT_LIFT[1])) if kind.flying else 0
         )
