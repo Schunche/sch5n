@@ -717,3 +717,19 @@ def test_dirt_and_grass_break_by_hand_slowly(
     assert game.tilemap.get(1, 10) == AIR
     run(game, 300)
     assert any(s and s.item.name == "dirt_block" for s in game.inventory)
+
+
+def test_sand_falls_when_what_holds_it_is_dug_away(
+    game: Game, content: Content
+) -> None:
+    """Loose sand drops down into a hole below it, a tile at a time."""
+    sand = content.blocks.id_of("sand")
+    game.tilemap.set(3, 9, sand)
+    run(game, 40)
+    assert game.tilemap.get(3, 9) == sand  # held up by the ground
+    game.tilemap.set(3, 10, AIR)
+    game.tilemap.set(3, 11, AIR)
+    game._loose.add((3, 9))  # ruff: ignore[private-member-access]
+    run(game, 60)
+    assert game.tilemap.get(3, 9) == AIR
+    assert game.tilemap.get(3, 11) == sand

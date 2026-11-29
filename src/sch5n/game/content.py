@@ -116,6 +116,8 @@ class BlockSpec(_Model):
         default=None, ge=CRAFTING_SIDE, le=MAX_CRAFTING_SIDE
     )
     """For stations: the crafting grid side of players within reach."""
+    falls: bool = False
+    """Loose, like sand: it drops down when nothing holds it up."""
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
     bed: bool = False

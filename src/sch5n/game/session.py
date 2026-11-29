@@ -212,6 +212,8 @@ MORNING = 0.3
 """Moment of the day (see `daylight.phase`) a night's sleep ends at."""
 RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
+LOOSE_EVERY = 4
+"""Ticks a falling block takes to drop one tile."""
 HAND_USE_TICKS = 24
 """Ticks between punches of an empty hand."""
 SAFE_FALL = 7
@@ -229,7 +231,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     player unless `GameSetup.host_player` is off, as on a server.
     """
 
-    def __init__(
+    def __init__(  # ruff: ignore[too-many-statements]
         self,
         content: Content,
         tilemap: TileMap,
@@ -262,6 +264,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.floating_items: list[FloatingItem] = []
         self.ambience = Ambience(self.config, self.rng)
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
+        self._loose: set[tuple[int, int]] = set()
+        """Tiles of loose blocks that may have lost what held them up."""
         self.sky = Sky()
         self.weather = ""
         """Kind of weather the host set, empty when it is natural."""
@@ -862,6 +866,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         variant = int(self.rng.integers(variants)) if variants > 1 else 0
         self.tilemap.set(x, y, block.id, variant)
         self.garden.plant(x, y)
+        self._loose.add((x, y))
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
@@ -951,6 +956,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         Every felled log drops where it was, so the whole tree comes down.
         Felled leaves and leafy logs roll their chance drops there too.
         """
+        self._loose.add((tile[0], tile[1] - 1))
         if block.spec.drop is not None:
             self.drop(ItemStack(self.content.items[block.spec.drop]), tile)
         if block.spec.container is not None:
@@ -1344,6 +1350,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Advance everything but the players by one tick."""
         self._stream_terrain()
         self.garden.tick(self._broken)
+        self._tick_loose()
         self._tick_furnaces()
         for player in self.players.values():
             self._fit_crafting_grid(player)
@@ -1358,6 +1365,28 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_floating_items()
         self.ticks += 1
         self._run_clock()
+
+    def _tick_loose(self) -> None:
+        """Let loose blocks with nothing below them fall a tile at a time."""
+        if not self._loose or self.ticks % LOOSE_EVERY:
+            return
+        blocks = self.content.blocks
+        size = self.config.tile_size
+        for x, y in sorted(self._loose, key=lambda tile: -tile[1]):
+            self._loose.discard((x, y))
+            block = blocks.get(self.tilemap.get(x, y))
+            if block is None or not block.spec.falls:
+                continue
+            if self.tilemap.get(x, y + 1) != AIR:
+                continue
+            below = Rect(x * size, (y + 1) * size, size, size)
+            if any(p.body.rect.collides(below) for p in self.players.values()):
+                self._loose.add((x, y))
+                continue
+            self.tilemap.set(x, y, AIR)
+            self.tilemap.set(x, y + 1, block.id)
+            self._loose.add((x, y + 1))
+            self._loose.add((x, y - 1))
 
     def _tick_weather(self) -> None:
         """End a weather the host set once it runs out; storms blow harder."""
