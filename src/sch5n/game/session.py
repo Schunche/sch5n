@@ -1992,15 +1992,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if mob.tamed and not mob.sitting and nearest is not None:
                 self._call_pet(mob, nearest)
             gone = mob.body.y > self.void_y or (
-                nearest is None
-                or math.dist(nearest.body.center, mob.body.center)
-                > DESPAWN_TILES * size
-                or (
-                    light > DAY_LIGHT
-                    and not mob.kind.peaceful
-                    and not mob.tamed
-                    and not self._in_caves(mob.body.y)
-                    and self.rng.random() < FADE_CHANCE
+                not mob.tamed
+                and (
+                    nearest is None
+                    or math.dist(nearest.body.center, mob.body.center)
+                    > DESPAWN_TILES * size
+                    or (
+                        light > DAY_LIGHT
+                        and not mob.kind.peaceful
+                        and not self._in_caves(mob.body.y)
+                        and self.rng.random() < FADE_CHANCE
+                    )
                 )
             )
             if gone:

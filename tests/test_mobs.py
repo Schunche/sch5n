@@ -950,3 +950,15 @@ def test_lamps_keep_hostile_creatures_from_spawning(content: Content) -> None:
     game.tilemap.set(31, 8, content.blocks.id_of("torch"))
     assert game._lit_up(30, 9)  # ruff: ignore[private-member-access]
     assert not game._lit_up(60, 9)  # ruff: ignore[private-member-access]
+
+
+def test_a_tamed_wolf_stays_when_nobody_is_near(content: Content) -> None:
+    """Pets are not swept away when their player is gone or far."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    game.mobs[1] = wolf
+    game.players.clear()
+    game.tick_world()
+    assert 1 in game.mobs
