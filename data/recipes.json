@@ -30,6 +30,7 @@
         {"ingredients": ["mushroom", "cooked_meat", "wheat"], "result": {"item": "stew"}},
         {"ingredients": ["mushroom", "cooked_meat", "carrot"], "result": {"item": "stew"}},
         {"pattern": ["LLL"], "key": {"L": "leaf"}, "result": {"item": "compost", "amount": 2}},
+        {"pattern": ["B"], "key": {"B": "bone"}, "result": {"item": "bone_meal", "amount": 3}},
         {"pattern": ["WWW"], "key": {"W": "wheat"}, "result": {"item": "bread"}},
         {"pattern": ["CCC", "PPP"], "key": {"C": "cloth", "P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "bed"}},
         {"pattern": ["MMM", "M M"], "key": {"M": "tin_ingot"}, "result": {"item": "tin_helmet"}},

@@ -34,6 +34,8 @@
         "torch": {"name": "Torch", "description": "Lights up the night around it.", "icon": "tile/torch/0", "places": "torch", "drop_size": 16},
         "charcoal": {"name": "Charcoal", "description": "Burns a long time in a furnace. Makes torches.", "icon": "item/charcoal", "drop_size": 16, "fuel": 80},
         "stick": {"name": "Stick", "description": "A twig from a tree.", "icon": "item/stick", "drop_size": 16, "fuel": 8, "aliases": ["branch"]},
+        "bone": {"name": "Bone", "description": "Left by skeletons. Grind it into bone meal.", "icon": "item/bone", "drop_size": 16},
+        "bone_meal": {"name": "Bone Meal", "description": "Right click a sapling or crop to make it grow at once.", "icon": "item/bone_meal", "max_stack": 64, "drop_size": 16, "fertilizes": true},
         "compost": {"name": "Compost", "description": "Right click a sapling or crop (three leaves make two) to make it grow at once.", "icon": "item/compost", "max_stack": 64, "drop_size": 16, "fertilizes": true},
         "leaf": {"name": "Leaf", "description": "A leaf from a tree.", "icon": "item/leaf", "drop_size": 16},
         "bird_nest": {"name": "Bird's Nest", "description": "Found in the leaves, rarely.", "icon": "item/bird_nest", "drop_size": 16},

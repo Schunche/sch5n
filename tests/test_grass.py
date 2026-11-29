@@ -229,3 +229,27 @@ def test_carrots_grow_in_stages_and_feed_you(content: Content) -> None:
     assert len(stages) == 4  # ruff: ignore[magic-value-comparison]
     assert content.blocks.by_name("carrot_ripe").spec.drop == "carrot"
     assert content.items["carrot"].spec.food > 0
+
+
+def test_bone_meal_comes_from_bones_and_brings_a_crop_on(
+    content: Content,
+) -> None:
+    """A skeleton's bone grinds into bone meal, which acts like compost."""
+    from sch5n.game.mobs import KINDS  # ruff: ignore[import-outside-top-level]
+
+    assert KINDS["skeleton"].extra_drop == "bone"
+    assert any(
+        r.result.item == "bone_meal" and r.result.amount == 3
+        for r in content.recipes
+    )
+    assert content.items["bone_meal"].spec.fertilizes
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("dirt"))
+    tiles.set(3, 9, content.blocks.id_of("wheat_seedling"))
+    game.garden.plant(3, 9)
+    game.inventory.slots[4] = ItemStack(content.items["bone_meal"], 2)
+    game.inventory.select(4)
+    for _ in range(80):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert tiles.get(3, 9) != content.blocks.id_of("wheat_seedling")

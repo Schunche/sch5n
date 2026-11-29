@@ -277,6 +277,7 @@ KINDS = {
         drop="arrow",
         drop_chance=0.7,
         drop_amount=3,
+        extra_drop="bone",
         ranged=True,
         keep=9.0,
     ),
