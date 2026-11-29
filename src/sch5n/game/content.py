@@ -175,6 +175,8 @@ class ItemSpec(_Model):
     """Block this item picks up when used on it, like a bucket on water."""
     fishes: bool = False
     """Whether holding it over water can catch fish."""
+    fertilizes: bool = False
+    """Whether using it on a growing plant makes the plant grow at once."""
     scoops_into: dict[str, str] = Field(default_factory=dict)
     """More blocks it picks up, each with the item that results."""
     becomes: str | None = None

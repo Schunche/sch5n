@@ -159,6 +159,18 @@ class Garden:
         seconds = float(self.rng.uniform(low, high))
         self.waiting[x, y] = round(seconds * self.tick_rate)
 
+    def fertilize(self, x: int, y: int) -> bool:
+        """Make the plant at a tile grow on the next tick.
+
+        Returns:
+            bool: Whether a plant there was still growing.
+
+        """
+        if (x, y) not in self.waiting:
+            return False
+        self.waiting[x, y] = 1
+        return True
+
     def tick(self, uproot: Callable[[BlockDef, IntTuple2], None]) -> None:
         """Grow plants whose time has come.
 

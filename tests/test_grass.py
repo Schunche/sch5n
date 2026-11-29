@@ -121,3 +121,26 @@ def test_wheat_grows_in_stages_and_is_harvested(content: Content) -> None:
     block = content.blocks.by_name("wheat_ripe")
     assert block.spec.drop == "wheat"
     assert content.items["bread"].spec.food > content.items["apple"].spec.food
+
+
+def test_compost_brings_a_crop_on_at_once(content: Content) -> None:
+    """Using compost on a growing crop skips its wait, and costs one."""
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("dirt"))
+    game.inventory.slots[4] = ItemStack(content.items["wheat_seeds"], 1)
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    seedling = content.blocks.id_of("wheat_seedling")
+    assert tiles.get(3, 9) == seedling
+    game.inventory.slots[5] = ItemStack(content.items["compost"], 2)
+    game.inventory.select(5)
+    for _ in range(31):
+        game.tick(TickInput())
+    game.tick(TickInput(place=True, target=(3, 9)))
+    game.tick(TickInput())
+    assert tiles.get(3, 9) != seedling
+    held = game.inventory.slots[5]
+    assert held is not None
+    assert held.amount < 2  # ruff: ignore[magic-value-comparison]

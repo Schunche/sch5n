@@ -880,7 +880,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if not self._can_use(player, inp.target):
             return
-        if item.spec.scoops is not None or item.spec.scoops_into:
+        if item.spec.fertilizes:
+            self._fertilize(player, item, inp.target)
+        elif item.spec.scoops is not None or item.spec.scoops_into:
             self._scoop(player, item, inp.target)
         elif item.spec.places is not None:
             self._place_held(player, item, inp.target)
@@ -947,6 +949,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.fishing = 0
         player.use_cooldown = 0
         self._hand_over(player, "raw_fish")
+
+    def _fertilize(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Spend one held fertilizer to bring on the plant at a tile."""
+        if player.use_cooldown < item.spec.use_time:
+            return
+        if not self.garden.fertilize(*target):
+            return
+        player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
 
     def _scoop(
         self, player: Player, item: ItemDef, target: tuple[int, int]

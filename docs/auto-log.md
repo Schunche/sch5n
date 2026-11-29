@@ -911,3 +911,7 @@ Todo: nothing left from this list.
 ## Lava bucket fuel
 
 - A lava bucket burns 100 seconds in a furnace and leaves an empty bucket in the fuel slot (`becomes` is honoured by `tick_furnace` when the stack runs out; a stack of several loses the empties).
+
+## Compost
+
+- Three leaves craft two compost (`fertilizes` item flag). Using it on a growing sapling or crop makes it grow on the next tick (`Garden.fertilize`, `Game._fertilize`). Placeholder art `assets/textures/item/compost.png` from `dev/make_compost.py`.
