@@ -1078,3 +1078,7 @@ Todo: nothing left from this list.
 ## Rain bites
 
 - Fish bite after `RAIN_BITE` (60%) of the usual wait while it rains.
+
+## Hoes and farmland
+
+- New `wooden_hoe`, `stone_hoe` and `iron_hoe` (`tills` item flag, art from `assets/textures/tool`). Right click dirt or grass with open air above to make `farmland` (`Game._till`, `TILLABLE`). Wheat can be planted on farmland and grows `FARMLAND_SPEED` times as fast there (`Garden.plant`). Farmland art is a placeholder over the dirt texture.

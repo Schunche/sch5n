@@ -64,6 +64,8 @@ SKY_ROWS = 256
 """Rows above the world's top searched for the surface."""
 SMOTHER_SECONDS = (20.0, 40.0)
 """Shortest and longest time grass lives under a block placed on it."""
+FARMLAND_SPEED = 2
+"""Times faster crops grow on farmland."""
 RAIN_SHELTER = 8
 """Tiles above a plant that must hold no block for rain to reach it."""
 RAIN_GROWTH = 2
@@ -131,6 +133,7 @@ class Garden:
         self.tilemap = tilemap
         self.rng = rng
         self.tick_rate = tick_rate
+        self.farmland = tilemap.blocks.by_name("farmland")
         self.waiting: dict[IntTuple2, int] = {}
         """Ticks until each plant grows, by tile."""
         self.smothering: dict[IntTuple2, int] = {}
@@ -161,6 +164,8 @@ class Garden:
             return
         low, high = block.spec.grows_after
         seconds = float(self.rng.uniform(low, high))
+        if self.tilemap.blocks.get(self.tilemap.get(x, y + 1)) == self.farmland:
+            seconds /= FARMLAND_SPEED
         self.waiting[x, y] = round(seconds * self.tick_rate)
 
     def fertilize(self, x: int, y: int) -> bool:

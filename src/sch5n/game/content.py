@@ -177,6 +177,8 @@ class ItemSpec(_Model):
     """Block id placed by this item."""
     scoops: str | None = None
     """Block this item picks up when used on it, like a bucket on water."""
+    tills: bool = False
+    """Whether using it on dirt or grass makes farmland."""
     shears: bool = False
     """Whether using it on a sheep takes its wool without harm."""
     feeds: bool = False

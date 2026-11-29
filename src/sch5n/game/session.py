@@ -196,6 +196,8 @@ GRAZE_GROWTH = 2
 """Times faster a shorn sheep regrows its wool while standing on grass."""
 RAIN_BITE = 0.6
 """Share of the usual wait before a fish bites while it rains."""
+TILLABLE = ("dirt", "grass")
+"""Blocks a hoe turns into farmland."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -941,6 +943,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._shear(player, item, inp.target)
         elif item.spec.feeds:
             self._feed(player, item, inp.target)
+        elif item.spec.tills:
+            self._till(player, item, inp.target)
         elif item.spec.fertilizes:
             self._fertilize(player, item, inp.target)
         elif item.spec.scoops is not None or item.spec.scoops_into:
@@ -1085,6 +1089,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         where = (int(sheep.body.center[0] // size), int(sheep.body.y // size))
         self.drop(ItemStack(self.content.items["cloth"], 2), where)
+
+    def _till(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Turn the dirt or grass at a tile into farmland."""
+        if player.use_cooldown < item.spec.use_time:
+            return
+        x, y = target
+        blocks = self.content.blocks
+        block = blocks.get(self.tilemap.get(x, y))
+        if (
+            block is None
+            or block.name not in TILLABLE
+            or self.tilemap.is_solid(x, y - 1)
+        ):
+            return
+        self.tilemap.set(x, y, blocks.id_of("farmland"))
+        player.start_swing(item, (x + 0.5) * self.config.tile_size)
+        player.use_cooldown = 0
 
     def _feed(
         self, player: Player, item: ItemDef, target: tuple[int, int]

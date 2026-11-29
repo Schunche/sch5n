@@ -162,3 +162,28 @@ def test_rain_speeds_up_open_air_plants_only(content: Content) -> None:
         game.garden.tick(lambda *_: None, raining=True)
     assert game.garden.waiting[3, 9] == start - 10 * RAIN_GROWTH
     assert game.garden.waiting[8, 9] == start - 10
+
+
+def test_a_hoe_tills_soil_and_crops_grow_faster_on_it(content: Content) -> None:
+    """A hoe makes farmland of dirt and grass; wheat there ripens sooner."""
+    game = make(content)
+    tiles = game.tilemap
+    farmland = content.blocks.id_of("farmland")
+    tiles.set(3, 10, content.blocks.id_of("dirt"))
+    game.inventory.slots[4] = ItemStack(content.items["wooden_hoe"])
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 10)))
+    assert tiles.get(3, 10) == farmland
+    stone = content.blocks.id_of("stone")
+    tiles.set(5, 10, stone)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(5, 10)))
+    assert tiles.get(5, 10) == stone  # a hoe leaves rock alone
+    seed = content.blocks.id_of("wheat_seedling")
+    tiles.set(3, 9, seed)
+    tiles.set(8, 10, content.blocks.id_of("dirt"))
+    tiles.set(8, 9, seed)
+    game.garden.plant(3, 9)
+    game.garden.plant(8, 9)
+    assert game.garden.waiting[3, 9] < game.garden.waiting[8, 9] * 0.75

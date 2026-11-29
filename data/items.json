@@ -2,6 +2,9 @@
     "items": {
         "wooden_pickaxe": {"name": "Wooden Pickaxe", "description": "Breaks stone and ore, slowly.", "icon": "tool/wooden_pickaxe", "max_stack": 1, "use_time": 30, "tool_power": {"pickaxe": 15}, "damage": 2, "knockback": 1, "drop_size": 32},
         "stone_pickaxe": {"name": "Stone Pickaxe", "description": "Breaks stone and ore.", "icon": "tool/stone_pickaxe", "max_stack": 1, "use_time": 28, "tool_power": {"pickaxe": 20}, "damage": 2, "knockback": 2, "drop_size": 32},
+        "wooden_hoe": {"name": "Wooden Hoe", "description": "Right click dirt or grass to till it. Crops grow twice as fast on tilled soil.", "icon": "tool/wooden_hoe", "max_stack": 1, "use_time": 30, "drop_size": 32, "tills": true},
+        "stone_hoe": {"name": "Stone Hoe", "description": "Right click dirt or grass to till it. Crops grow twice as fast on tilled soil.", "icon": "tool/stone_hoe", "max_stack": 1, "use_time": 24, "drop_size": 32, "tills": true},
+        "iron_hoe": {"name": "Iron Hoe", "description": "Right click dirt or grass to till it. Crops grow twice as fast on tilled soil.", "icon": "tool/iron_hoe", "max_stack": 1, "use_time": 16, "drop_size": 32, "tills": true},
         "wooden_axe": {"name": "Wooden Axe", "description": "Chops down trees, slowly.", "icon": "tool/wooden_axe", "max_stack": 1, "use_time": 44, "tool_power": {"axe": 18}, "damage": 3, "knockback": 3, "drop_size": 32},
         "wooden_shovel": {"name": "Wooden Shovel", "description": "Digs dirt, slowly.", "icon": "tool/wooden_shovel", "max_stack": 1, "use_time": 40, "tool_power": {"shovel": 15}, "damage": 2, "knockback": 2, "drop_size": 32},
         "stone_axe": {"name": "Stone Axe", "description": "Chops down trees.", "icon": "tool/stone_axe", "max_stack": 1, "use_time": 42, "tool_power": {"axe": 24}, "damage": 3, "knockback": 3, "drop_size": 32},
