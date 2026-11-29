@@ -285,6 +285,8 @@ class World:
     """Slimes killed since the King Slime last came."""
     boss_day: int = -1
     """The day whose night the King Slime last came in."""
+    pets: list[tuple[float, float, int]] = field(default_factory=list)
+    """Tamed wolves: position and health of each."""
 
     def hand_over(self, player: str) -> None:
         """Make `player` the owner, taking over the owner's inventory.
@@ -314,6 +316,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     clock: int = 0,
     slime_kills: int = 0,
     boss_day: int = -1,
+    pets: list[tuple[float, float, int]] | None = None,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -326,6 +329,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "clock": clock,
         "slime_kills": slime_kills,
         "boss_day": boss_day,
+        "pets": [list(pet) for pet in pets or []],
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -385,7 +389,27 @@ def load_world(path: Path, content: Content) -> World:
         clock=clock if isinstance(clock := data.get("clock"), int) else 0,
         slime_kills=_whole(data.get("slime_kills"), 0),
         boss_day=_whole(data.get("boss_day"), -1),
+        pets=_pets_from_json(data.get("pets")),
     )
+
+
+def _pets_from_json(data: Json) -> list[tuple[float, float, int]]:
+    """Decode saved tamed wolves. Entries that cannot be read are skipped.
+
+    Returns:
+        list[tuple[float, float, int]]: Position and health of each.
+
+    """
+    pets: list[tuple[float, float, int]] = []
+    if not isinstance(data, list):
+        return pets
+    for entry in data:
+        match entry:
+            case [int() | float() as x, int() | float() as y, int(health)]:
+                pets.append((float(x), float(y), health))
+            case _:
+                LOGGER.warning("Skipping unreadable pet %r", entry)
+    return pets
 
 
 def _whole(value: Json, default: int) -> int:

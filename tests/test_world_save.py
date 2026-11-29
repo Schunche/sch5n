@@ -271,3 +271,29 @@ def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
     )
     world = load_world(path, content)
     assert (world.slime_kills, world.boss_day) == (7, 3)
+
+
+def test_tamed_wolves_survive_a_save(tmp_path: Path, content: Content) -> None:
+    """Pets are written with the world and come back tame."""
+    path = world_path(tmp_path, "Pets")
+    save_world(
+        path, "Pets", flat_world(content), {}, pets=[(10.5, 20.0, 5)]
+    )
+    world = load_world(path, content)
+    assert world.pets == [(10.5, 20.0, 5)]
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.restore_pets(world.pets)
+    (wolf,) = game.mobs.values()
+    assert wolf.tamed
+    assert wolf.health == 5  # ruff: ignore[magic-value-comparison]
+    assert game.pets() == [(10.5, 20.0, 5)]
+
+
+def test_odd_saved_pets_are_skipped(tmp_path: Path, content: Content) -> None:
+    """Broken pet entries do not stop a world from loading."""
+    path = world_path(tmp_path, "Odd")
+    save_world(path, "Odd", flat_world(content), {})
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["pets"] = [[1, 2], "x", [3, 4, 2]]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load_world(path, content).pets == [(3.0, 4.0, 2)]

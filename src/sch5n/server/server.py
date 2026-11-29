@@ -266,6 +266,7 @@ class Server:
         clock: int = 0,
         slime_kills: int = 0,
         boss_day: int = -1,
+        pets: list[tuple[float, float, int]] | None = None,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -291,6 +292,8 @@ class Server:
         self.game.time_offset = clock
         self.game.slime_kills = slime_kills
         self.game.boss_day = boss_day
+        if pets:
+            self.game.restore_pets(pets)
         self.fingerprint = content_fingerprint(content)
         self.clients: list[_Client] = []
         self.host = ""
@@ -1254,6 +1257,7 @@ class Server:
             self.game.clock,
             self.game.slime_kills,
             self.game.boss_day,
+            self.game.pets(),
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

@@ -156,6 +156,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         clock=world.clock,
         slime_kills=world.slime_kills,
         boss_day=world.boss_day,
+        pets=world.pets,
     )
     server.attach_chat_log(chat_log_path(save_path), save_path)
     try:

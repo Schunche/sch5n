@@ -504,6 +504,29 @@ class Game:  # ruff: ignore[too-many-public-methods]
             fire = self.furnaces.setdefault(tile, Furnace())
             tick_furnace(fire, slots, self.content, rate)
 
+    def pets(self) -> list[tuple[float, float, int]]:
+        """Tamed wolves, for saving.
+
+        Returns:
+            list[tuple[float, float, int]]: Each one's position and health.
+
+        """
+        return [
+            (mob.body.x, mob.body.y, mob.health)
+            for mob in self.mobs.values()
+            if mob.tamed
+        ]
+
+    def restore_pets(self, pets: list[tuple[float, float, int]]) -> None:
+        """Bring saved tamed wolves back into the world."""
+        kind = KINDS["wolf"]
+        for x, y, health in pets:
+            wolf = Mob(kind, (x, y))
+            wolf.tamed = True
+            wolf.health = min(max(health, 1), kind.health)
+            self.mobs[self._next_mob] = wolf
+            self._next_mob += 1
+
     def chest_contents(self) -> dict[tuple[int, int], Inventory]:
         """Storage that is in the world, for saving.
 
