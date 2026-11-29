@@ -377,3 +377,15 @@ def test_snapshots_carry_the_mood_and_age_of_creatures() -> None:
     assert mob.love
     plain = ClientWorld._mob(MobState(kind="wolf", x=0.0, y=0.0))  # ruff: ignore[private-member-access]
     assert not (plain.tamed or plain.sitting or plain.baby or plain.love)
+
+
+def test_world_clicks_go_through_an_open_inventory() -> None:
+    """Outside the panel a click places and breaks; over it, it does not."""
+    from sch5n.client.inventory_mouse import acts_on_world  # ruff: ignore[import-outside-top-level]
+
+    tile = (3, 4)
+    assert acts_on_world(inventory_open=False, target=tile, dragging=False)
+    assert acts_on_world(inventory_open=False, target=None, dragging=False)
+    assert acts_on_world(inventory_open=True, target=tile, dragging=False)
+    assert not acts_on_world(inventory_open=True, target=None, dragging=False)
+    assert not acts_on_world(inventory_open=True, target=tile, dragging=True)

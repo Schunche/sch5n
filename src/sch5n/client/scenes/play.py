@@ -27,7 +27,7 @@ from sch5n.client.hud import (
     draw_vitals,
     item_tooltip,
 )
-from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse
+from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse, acts_on_world
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
 from sch5n.client.recipe_book import RecipeBook
@@ -1100,8 +1100,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 if self.smart_tile is not None:
                     target = self.smart_tile
         keys = app.keybinds[Context.GAME]
-        # Clicks in the open inventory move stacks, never use the held item.
-        acting = not self.inventory_open
+        # Clicks on the open inventory move stacks; clicks on the world
+        # outside it still place and break blocks.
+        acting = acts_on_world(
+            inventory_open=self.inventory_open,
+            target=target,
+            dragging=self.mouse.dragging,
+        )
         move_x = int(keys.is_held(Action.MOVE_RIGHT, window)) - int(
             keys.is_held(Action.MOVE_LEFT, window)
         )

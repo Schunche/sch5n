@@ -1223,3 +1223,7 @@ Todo: nothing left from this list.
 ## Dyes and coloured cloth
 
 - A poppy, dandelion, bluebell or daisy makes two red, yellow, blue or white dye (shapeless, one flower); a cloth block plus a dye (shapeless) makes the coloured cloth block (`red_cloth_block`, ...). Purely for building. Placeholder art (tinted cloth block, round dye icons).
+
+## Placing blocks with the inventory open
+
+- Bug: with the inventory open, every click was kept from the world. Now `TickInput.use`/`place` go through when the cursor is on the world outside the panel (`target` is `None` over any panel) and no stack is being dragged (`acts_on_world`, `InventoryMouse.dragging`). Clicks over the panel still only move stacks. The decision is a pure function and is tested; the wiring in `PlayScene._input` needs a window to run.

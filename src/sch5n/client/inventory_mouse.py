@@ -40,6 +40,22 @@ class _Drag:
         return InventoryAction.SPREAD_SINGLE
 
 
+def acts_on_world(
+    *, inventory_open: bool, target: object | None, dragging: bool
+) -> bool:
+    """Whether a held mouse button should use the held item on the world.
+
+    With the inventory shut it always does. With it open, clicks over the
+    panel (no `target`) or while a stack is being dragged move stacks, and
+    clicks on the world outside the panel still place and break blocks.
+
+    Returns:
+        bool: `True` if the world click goes through.
+
+    """
+    return not inventory_open or (target is not None and not dragging)
+
+
 @dataclass(slots=True)
 class InventoryMouse:
     """Turns mouse buttons on inventory slots into inventory actions.
@@ -53,6 +69,11 @@ class InventoryMouse:
     _drag: _Drag | None = field(default=None, init=False)
     _last: tuple[int, float] | None = field(default=None, init=False)
     """Slot and time of the last left click."""
+
+    @property
+    def dragging(self) -> bool:
+        """Whether a stack is being dragged on the cursor."""
+        return self._drag is not None
 
     def press(
         self, event: MouseButtonEvent, slot: int, inventory: Inventory
