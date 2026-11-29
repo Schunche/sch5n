@@ -129,6 +129,8 @@
         "daisy": {"name": "Daisy", "description": "Plant it on dirt or grass. Walk right through it.", "icon": "tile/daisy/0", "places": "daisy", "drop_size": 16},
         "tall_grass": {"name": "Tall Grass", "description": "Plant it on dirt or grass. Walk right through it.", "icon": "tile/tall_grass/0", "places": "tall_grass", "drop_size": 16},
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},
-        "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9}
+        "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
+        "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket"},
+        "water_bucket": {"name": "Water Bucket", "description": "Right click to pour the water out.", "icon": "item/water_bucket", "max_stack": 16, "drop_size": 16, "places": "water", "becomes": "bucket"}
     }
 }

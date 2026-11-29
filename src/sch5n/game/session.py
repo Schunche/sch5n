@@ -804,12 +804,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
     ) -> None:
         """Punch with a held item that is no tool, or build with it."""
         self._punch(player, inp)
-        if (
-            inp.place
-            and inp.target is not None
-            and self._can_use(player, inp.target)
-            and item.spec.places is not None
-        ):
+        if not inp.place or inp.target is None:
+            return
+        if not self._can_use(player, inp.target):
+            return
+        if item.spec.scoops is not None:
+            self._scoop(player, item, inp.target)
+        elif item.spec.places is not None:
             self._place_held(player, item, inp.target)
 
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
@@ -852,6 +853,42 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.inventory.consume_held()
             player.use_cooldown = 0
 
+    def _scoop(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Pick up the block an item scoops, like a bucket taking water."""
+        if (
+            player.use_cooldown < item.spec.use_time
+            or item.spec.scoops is None
+        ):
+            return
+        x, y = target
+        if self.tilemap.get(x, y) != self.content.blocks.id_of(
+            item.spec.scoops
+        ):
+            return
+        self.tilemap.set(x, y, AIR)
+        self.fluids.wake(x, y)
+        player.start_swing(item, (x + 0.5) * self.config.tile_size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        self._hand_over(player, item.spec.becomes)
+
+    def _hand_over(self, player: Player, name: str | None) -> None:
+        """Give a player an item, or drop it if there is no room."""
+        if name is None:
+            return
+        left = player.inventory.add(ItemStack(self.content.items[name]))
+        if left is not None:
+            size = self.config.tile_size
+            self.drop(
+                left,
+                (
+                    int(player.body.center[0] // size),
+                    int(player.body.center[1] // size),
+                ),
+            )
+
     def _place_held(
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> None:
@@ -872,14 +909,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
             other.body.rect.collides(tile) for other in self.players.values()
         ) or not can_place(self.tilemap, x, y, block):
             return
+        if block.spec.liquid and self.tilemap.get(x, y) != AIR:
+            return
         variants = len(block.spec.textures)
         variant = int(self.rng.integers(variants)) if variants > 1 else 0
+        if block.spec.liquid:
+            variant = int(self.tilemap.get(x, y - 1) == AIR)
         self.tilemap.set(x, y, block.id, variant)
         self.garden.plant(x, y)
         self._loose.add((x, y))
+        self.fluids.wake(x, y)
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+        self._hand_over(player, item.spec.becomes)
 
     def _place_bed(
         self,

@@ -159,6 +159,10 @@ class ItemSpec(_Model):
     knockback: int = 0
     places: str | None = None
     """Block id placed by this item."""
+    scoops: str | None = None
+    """Block this item picks up when used on it, like a bucket on water."""
+    becomes: str | None = None
+    """Item that takes the place of one of these once it scooped or placed."""
     drop_size: int = 16
     """Size in pixels of the item when lying in the world."""
     aliases: tuple[str, ...] = ()
@@ -419,7 +423,9 @@ class BlockRegistry:
 class ItemRegistry:
     """All known items by name."""
 
-    def __init__(self, data: ItemsFile, blocks: BlockRegistry) -> None:
+    def __init__(  # ruff: ignore[complex-structure]
+        self, data: ItemsFile, blocks: BlockRegistry
+    ) -> None:
         """Register items and validate references to blocks.
 
         Raises:
@@ -439,6 +445,13 @@ class ItemRegistry:
         for item in self._items.values():
             if item.spec.places is not None:
                 blocks.by_name(item.spec.places)
+            if item.spec.scoops is not None:
+                blocks.by_name(item.spec.scoops)
+            if item.spec.becomes is not None and item.spec.becomes not in (
+                self._items
+            ):
+                msg = f"{item.name}: unknown item {item.spec.becomes!r}"
+                raise ValueError(msg)
             if item.spec.max_stack < 1:
                 msg = f"{item.name}: max_stack must be positive"
                 raise ValueError(msg)

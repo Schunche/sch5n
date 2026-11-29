@@ -247,3 +247,43 @@ def test_deep_caves_are_flooded_in_pools(content: Content) -> None:
         *np.nonzero(wet[1:] & (ids[:-1] == 0)), strict=False
     ):
         assert tiles.get_variant(column - 200, row + 21) == 1
+
+
+def test_a_bucket_carries_water_away_and_pours_it_back(
+    content: Content,
+) -> None:
+    """Right click water with a bucket to fill it, and again to empty it."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    size = content.game.tile_size
+    water = content.blocks.id_of("water")
+    body = game.player.body
+    body.x, body.y = column * size, (WATER_LEVEL - 3) * size
+    for _ in range(30):
+        body.y, body.vy = (WATER_LEVEL - 3) * size - 0.0, 0.0
+        game.tick(TickInput())
+    game.inventory.slots[3] = ItemStack(content.items["bucket"])
+    game.inventory.select(3)
+    scoop = (column, WATER_LEVEL)
+    assert tiles.get(*scoop) == water
+    game.tick(TickInput(place=True, target=scoop))
+    assert any(s and s.item.name == "water_bucket" for s in game.inventory)
+    assert not any(s and s.item.name == "bucket" for s in game.inventory)
+    assert tiles.get(*scoop) == 0
+    game.inventory.select(
+        next(
+            i
+            for i, s in enumerate(game.inventory.slots)
+            if s and s.item.name == "water_bucket"
+        )
+    )
+    for _ in range(40):
+        game.tick(TickInput())
+    game.tick(TickInput(place=True, target=scoop))
+    assert tiles.get(*scoop) == water
+    assert any(s and s.item.name == "bucket" for s in game.inventory)

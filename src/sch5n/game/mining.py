@@ -225,6 +225,8 @@ def can_place(
     here = tilemap.get(x, y)
     if here != AIR and not tilemap.blocks.liquid[here]:
         return False
+    if block is not None and block.spec.liquid:
+        return here == AIR  # water needs nothing to rest on
     if block is not None and block.spec.plant_on:
         return can_stand(tilemap, x, y, block)
     return any(

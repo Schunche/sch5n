@@ -807,3 +807,5 @@ Todo: nothing left from this list.
 - Drops sink slowly and creatures float up and bob at the surface in water; both are slowed sideways.
 - Water is quiet when it runs, entering it makes a splash (`splash`, synthesized like the other sounds).
 - Underground pools: caves below a wavy level (`terrain.AQUIFER`, about row 110 +-38) are flooded, so the bottoms of deep caves hold still water; the top tile of every body of water (lake or pool) shows the surface texture.
+- Bucket: 3 iron ingots in a V make a `bucket` (`scoops`/`becomes` in `items.json`). Right-click on water scoops one tile into a `water_bucket`; right-click on air pours it back out and the bucket is empty again (`Game._scoop`, `_hand_over`). Scooping a surface tile leaves a one-tile notch until neighbours flow in.
+- Placeholder art: `assets/textures/item/bucket.png` and `water_bucket.png`, drawn by `dev/make_bucket.py` (replace freely).
