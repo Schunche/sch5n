@@ -1023,3 +1023,7 @@ Todo: nothing left from this list.
 - A tamed wolf more than `PET_LEASH` tiles away jumps to its player (`Game._call_pet`) instead of despawning.
 - Tamed wolves are saved with the world (`World.pets`, `Game.pets` / `Game.restore_pets`); other creatures still are not.
 - Right clicking a hurt tamed wolf with raw meat heals it (`PET_HEAL`).
+
+## Bait
+
+- `MobKind.lure` names the item that makes a timid creature follow a player holding it: wheat for sheep, apples for rabbits, wheat seeds for birds. Replaces the sheep-only check in `Game._tick_mobs`; flying creatures honour it too (`Mob._flutter(lured=)`).

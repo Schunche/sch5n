@@ -71,6 +71,8 @@ class MobKind:
     """It runs from players, is harmless and lives in daylight."""
     swims: bool = False
     """It lives in water: it drifts about there and is harmless."""
+    lure: str | None = None
+    """Item that makes it follow a player holding it."""
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
@@ -119,6 +121,7 @@ KINDS = {
     ),
     "rabbit": MobKind(
         name="rabbit",
+        lure="apple",
         hops=True,
         size=(24, 18),
         health=3,
@@ -133,6 +136,7 @@ KINDS = {
     ),
     "sheep": MobKind(
         name="sheep",
+        lure="wheat",
         size=(40, 28),
         health=6,
         speed=0.4,
@@ -191,6 +195,7 @@ KINDS = {
     ),
     "bird": MobKind(
         name="bird",
+        lure="wheat_seeds",
         size=(32, 24),
         art_scale=2,
         health=2,
@@ -459,6 +464,8 @@ class Mob:
         tilemap: TileMap,
         tile_size: int,
         target: tuple[float, float] | None,
+        *,
+        lured: bool = False,
     ) -> None:
         """Fly towards the target, bobbing up and down, or drift about."""
         body = self.body
@@ -473,9 +480,15 @@ class Mob:
             dy = target[1] - body.center[1]
             if abs(dx) < reach and abs(dy) < reach:
                 dist = math.hypot(dx, dy) or 1.0
-                way = -1.0 if self.kind.timid else 1.0
-                vx = way * dx / dist * self.kind.speed
-                vy = 0.0 if self.kind.timid else dy / dist * self.kind.speed
+                flee = self.kind.timid and not lured
+                way = -1.0 if flee else 1.0
+                near = lured and dist < LURE_STOP * tile_size
+                vx = 0.0 if near else way * dx / dist * self.kind.speed
+                vy = (
+                    0.0
+                    if flee or near
+                    else dy / dist * self.kind.speed
+                )
                 self.facing_left = vx < 0
                 chasing = True
         if not chasing and self.kind.timid:
@@ -559,7 +572,7 @@ class Mob:
             self._swim(tilemap, physics, tile_size)
             return
         if self.kind.flying:
-            self._flutter(tilemap, tile_size, target)
+            self._flutter(tilemap, tile_size, target, lured=lured)
             return
         walk = 0.0
         if target is not None:

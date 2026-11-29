@@ -1851,9 +1851,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 target,
                 lured=mob.tamed
                 or (
-                    mob.kind.name == "sheep"
+                    mob.kind.lure is not None
                     and held is not None
-                    and held.item.name == "wheat"
+                    and held.item.name == mob.kind.lure
                 ),
             )
             if mob.kind.ranged and nearest is not None:

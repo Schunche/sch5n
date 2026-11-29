@@ -834,3 +834,25 @@ def test_meat_heals_a_hurt_tamed_wolf(content: Content) -> None:
     held = game.inventory.held
     assert held is not None
     assert held.amount == 2
+
+
+@pytest.mark.parametrize(
+    ("kind", "bait"), [("rabbit", "apple"), ("bird", "wheat_seeds")]
+)
+def test_small_animals_follow_their_bait(
+    content: Content, kind: str, bait: str
+) -> None:
+    """Rabbits come for an apple and birds for seeds."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    mob = Mob(KINDS[kind], (6 * size, 10 * size - KINDS[kind].size[1] - size))
+    game.mobs[1] = mob
+    game.inventory.slots[3] = ItemStack(content.items[bait])
+    game.inventory.select(3)
+    px = game.player.body.center[0]
+    start = abs(mob.body.center[0] - px)
+    for _ in range(240):
+        game.tick(TickInput())
+    assert abs(mob.body.center[0] - px) < start
