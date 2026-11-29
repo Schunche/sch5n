@@ -1556,10 +1556,11 @@ def test_recipe_book_moves_aside_for_a_chest(app: App) -> None:
     play.leave()
 
 
-def test_open_inventory_never_uses_the_held_item(
+def test_open_inventory_only_uses_the_held_item_on_the_world(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Clicks in the inventory must not eat food or place blocks."""
+    """Clicks on the inventory panel must not eat food or place blocks, but
+    clicks on the world outside it still do."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
@@ -1568,9 +1569,14 @@ def test_open_inventory_never_uses_the_held_item(
     assert play._input().use  # ruff: ignore[private-member-access]
     play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
     assert play.inventory_open
-    taken = play._input()  # ruff: ignore[private-member-access]
-    assert not taken.use
-    assert not taken.place
+    monkeypatch.setattr(play, "_over_gui", lambda _pos: True)
+    on_panel = play._input()  # ruff: ignore[private-member-access]
+    assert not on_panel.use
+    assert not on_panel.place
+    monkeypatch.setattr(play, "_over_gui", lambda _pos: False)
+    on_world = play._input()  # ruff: ignore[private-member-access]
+    assert on_world.use
+    assert on_world.place
     play.leave()
 
 
