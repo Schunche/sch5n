@@ -63,6 +63,18 @@ VAULT_PERCENT = 55
 """Share of cells that hold a vault."""
 VAULT_ROWS = (40, 160)
 """Rows between which vaults are buried."""
+MINE_CELL = (96, 48)
+"""Size of the cells that hold at most one mineshaft each."""
+MINE_PERCENT = 45
+"""Share of cells that hold a mineshaft."""
+MINE_ROWS = (60, 150)
+"""Rows between which mineshaft corridors run."""
+MINE_LENGTH = (30, 30)
+"""Shortest corridor, and how many tiles longer it may be."""
+MINE_BEAM_EVERY = 6
+"""Tiles between the wooden beams under a corridor's ceiling."""
+MINE_TORCH_EVERY = 12
+"""Tiles between the torches along a corridor."""
 CRYSTAL_CHANCE = 0.012
 """Chance that a cave tile touching stone holds a glowing crystal."""
 MUSHROOM_CHANCE = 0.03
@@ -173,6 +185,7 @@ _FEATURES = {
         "ravine_depth",
         "hut",
         "mushroom",
+        "mine",
     ))
 }
 
@@ -511,6 +524,7 @@ class Terrain:
         self._crystals(blocks, columns, rows)
         self._mushrooms(blocks, columns, rows)
         self._vaults(blocks, x0, y0)
+        self._mines(blocks, x0, y0)
         self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
@@ -718,6 +732,85 @@ class Terrain:
             lx, ly = x - x0, y - y0
             if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
                 blocks[ly, lx] = block
+
+    def _mine_at(
+        self, cell_x: int, cell_y: int
+    ) -> tuple[int, int, int] | None:
+        """Find the corridor of the mineshaft of a cell, if it has one.
+
+        Returns:
+            tuple[int, int, int] | None: Left column, floor row and length.
+
+        """
+        bits = int(hash2(self._salts["mine"], cell_x, cell_y))
+        if bits % 100 >= MINE_PERCENT:
+            return None
+        base, extra = MINE_LENGTH
+        length = base + (bits >> 16) % extra
+        left = cell_x * MINE_CELL[0] + (bits >> 8) % (
+            MINE_CELL[0] - length - 2
+        )
+        row = cell_y * MINE_CELL[1] + 4 + (bits >> 24) % (MINE_CELL[1] - 8)
+        if not MINE_ROWS[0] <= row <= MINE_ROWS[1]:
+            return None
+        return left, row, length
+
+    def _mines(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Dig long timbered corridors, a chest at the end of each."""
+        first = (x0 - MINE_CELL[0]) // MINE_CELL[0]
+        last = (x0 + CHUNK_SIZE) // MINE_CELL[0]
+        first_y = y0 // MINE_CELL[1] - 1
+        last_y = (y0 + CHUNK_SIZE) // MINE_CELL[1]
+        ids = self._ids
+        for cell_x in range(first, last + 1):
+            for cell_y in range(first_y, last_y + 1):
+                spot = self._mine_at(cell_x, cell_y)
+                if spot is None:
+                    continue
+                left, row, length = spot
+                plan: dict[tuple[int, int], int] = {}
+                for dx in range(length):
+                    x = left + dx
+                    plan[x, row + 1] = ids["oak_planks"]
+                    for lift in (0, 1, 2):
+                        plan[x, row - lift] = AIR
+                    if dx % MINE_BEAM_EVERY == 0:
+                        plan[x, row - 2] = ids["oak_planks"]
+                    if dx % MINE_TORCH_EVERY == MINE_TORCH_EVERY // 2:
+                        plan[x, row] = ids["torch"]
+                plan[left + length - 1, row] = ids["treasure_chest"]
+                for (x, y), block in plan.items():
+                    lx, ly = x - x0, y - y0
+                    if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                        blocks[ly, lx] = block
+
+    def nearest_mine(self, column: int, row: int) -> tuple[int, int]:
+        """Find the chest at the end of the mineshaft closest to a tile.
+
+        Returns:
+            tuple[int, int]: The tile of its treasure chest.
+
+        Raises:
+            LookupError: No mineshaft is anywhere near.
+
+        """
+        best: tuple[int, int] | None = None
+        best_distance = 0
+        cx, cy = column // MINE_CELL[0], row // MINE_CELL[1]
+        for ring in range(1, 40):
+            for cell_x in range(cx - ring, cx + ring + 1):
+                for cell_y in range(cy - ring, cy + ring + 1):
+                    spot = self._mine_at(cell_x, cell_y)
+                    if spot is None:
+                        continue
+                    chest = (spot[0] + spot[2] - 1, spot[1])
+                    distance = abs(chest[0] - column) + abs(chest[1] - row)
+                    if best is None or distance < best_distance:
+                        best, best_distance = chest, distance
+            if best is not None and best_distance <= ring * MINE_CELL[1]:
+                return best
+        msg = "no mineshaft"
+        raise LookupError(msg)
 
     def _crystals(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray

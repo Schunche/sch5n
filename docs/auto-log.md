@@ -945,3 +945,7 @@ Todo: nothing left from this list.
 - A creature can leave a second item (`MobKind.extra_drop`); sheep now drop raw meat as well as cloth.
 
 - Strays also drop a snowball (`extra_drop`).
+
+## Mineshafts
+
+- Long timbered corridors cut through the rock (`Terrain._mines`, `_mine_at`, appended `mine` salt): 3 tiles high, a plank floor over any gaps, a beam every 6 tiles, a torch every 12 and a treasure chest at the far end. One per 96x48 cell at most, 45% of cells, rows 60 to 150. `/locate mine` (host) finds the nearest chest (`Terrain.nearest_mine`).

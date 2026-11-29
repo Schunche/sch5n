@@ -138,3 +138,23 @@ def test_plains_have_huts_with_treasure(content: Content) -> None:
     assert tiles.get(x, y - 1) == 0
     assert tiles.get(x, y - 3) == planks
     assert terrain.biome_names(np.array([x]))[0] == "plains"
+
+
+def test_mineshafts_are_timbered_corridors_ending_in_a_chest(
+    content: Content,
+) -> None:
+    """A mineshaft is a lit, plank-floored tunnel with a chest at its end."""
+    chest = content.blocks.id_of("treasure_chest")
+    planks = content.blocks.id_of("oak_planks")
+    torch = content.blocks.id_of("torch")
+    tiles = TileMap(content.blocks)
+    terrain = Terrain(content.blocks, 4)
+    tiles.terrain = terrain
+    x, y = terrain.nearest_mine(0, 100)
+    tiles.ensure_area(x - 40, y - 4, x + 4, y + 4)
+    assert tiles.get(x, y) == chest
+    assert tiles.get(x, y + 1) == planks
+    assert tiles.get(x - 1, y - 1) in {0, planks}
+    row = tiles.region(x - 30, y, x, y + 1)[0]
+    assert (row == torch).any()
+    assert tiles.get(x - 1, y) in {0, torch}

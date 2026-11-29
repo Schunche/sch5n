@@ -820,7 +820,7 @@ class Server:
             return
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
-        if what not in {"vault", "hut"} or terrain is None:
+        if what not in {"vault", "hut", "mine"} or terrain is None:
             _tell(client, f"Use {usage("locate")}.")
             return
         size = self.content.game.tile_size
@@ -830,6 +830,8 @@ class Server:
             x, y = (
                 terrain.nearest_hut(column)
                 if what == "hut"
+                else terrain.nearest_mine(column, row)
+                if what == "mine"
                 else terrain.nearest_vault(column, row)
             )
         except LookupError:
