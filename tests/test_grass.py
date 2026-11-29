@@ -97,3 +97,27 @@ def test_tall_grass_comes_in_variants(content: Content) -> None:
         if block == plant
     }
     assert len(seen) > 1
+
+
+def test_wheat_grows_in_stages_and_is_harvested(content: Content) -> None:
+    """Seeds on dirt ripen over several stages; ripe wheat gives grain."""
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("dirt"))
+    game.inventory.slots[4] = ItemStack(content.items["wheat_seeds"], 3)
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert tiles.get(3, 9) == content.blocks.id_of("wheat_seedling")
+    ripe = content.blocks.id_of("wheat_ripe")
+    stages = {tiles.get(3, 9)}
+    for _ in range(12000):
+        game.tick(TickInput())
+        stages.add(tiles.get(3, 9))
+        if tiles.get(3, 9) == ripe:
+            break
+    assert ripe in stages
+    assert len(stages) == 4  # ruff: ignore[magic-value-comparison]
+    block = content.blocks.by_name("wheat_ripe")
+    assert block.spec.drop == "wheat"
+    assert content.items["bread"].spec.food > content.items["apple"].spec.food

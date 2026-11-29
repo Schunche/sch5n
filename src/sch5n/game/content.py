@@ -108,6 +108,8 @@ class BlockSpec(_Model):
     open to the sky next to it."""
     grows_after: tuple[float, float] | None = None
     """For saplings: the shortest and longest seconds until it is a tree."""
+    grows_into: str | None = None
+    """For crops: the block it turns into when it has grown."""
     loot: bool = False
     """A new one holds treasure, found by chance, instead of being empty."""
     container: int | None = Field(default=None, gt=0, le=256)
@@ -315,6 +317,15 @@ class BlockRegistry:
 
         """
         for block in self._by_name.values():
+            if (
+                block.spec.grows_into is not None
+                and block.spec.grows_into not in self._by_name
+            ):
+                msg = (
+                    f"{block.name}: unknown grows_into "
+                    f"{block.spec.grows_into!r}"
+                )
+                raise ValueError(msg)
             for key, names in (
                 ("plant_on", block.spec.plant_on),
                 ("spreads_onto", block.spec.spreads_onto),

@@ -181,6 +181,12 @@ class Garden:
                 uproot(block, (x, y))
             elif left > 1:
                 self.waiting[x, y] = left - 1
+            elif block.spec.grows_into is not None:
+                del self.waiting[x, y]
+                self.tilemap.set(
+                    x, y, self.tilemap.blocks.id_of(block.spec.grows_into)
+                )
+                self.plant(x, y)
             elif grow_tree(self.tilemap, x, y):
                 del self.waiting[x, y]
             else:

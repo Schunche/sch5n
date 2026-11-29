@@ -858,3 +858,8 @@ Todo: nothing left from this list.
 
 - `client/music.py` composes three looping pieces from simple rules (soft chords with a wandering pentatonic melody; `day`, `night` and `cave`). `Audio.music(name, settings)` plays one on a reserved mixer channel and fades from the last over 3 s; `PlayScene._tick_music` picks by depth (more than 24 tiles under the surface) and daylight, twice a second, and stops it on leaving. The music volume setting (with the master) now does something. Pieces are placeholders; they are synthesized at first use (about 0.2 s).
 - Ambient sounds on top of the music (`PlayScene._tick_music`): water drips underground and crickets on night surfaces, now and then (`drip`, `cricket` in `audio.py`).
+
+## Farming
+
+- Wheat: breaking tall grass now sometimes drops `wheat_seeds` (30%). Plant them on dirt or grass; the crop goes through four blocks (`wheat_seedling`, `wheat_sprout`, `wheat_growing`, `wheat_ripe`), 25 to 50 seconds each (`grows_after` plus the new `grows_into` block field, handled by `Garden.tick`). Ripe wheat drops `wheat` and 1 to 2 seeds; younger stages give the seed back. Three wheat in a row craft `bread` (hunger 7). Growth restarts when a world is loaded, like saplings.
+- Placeholder art: `assets/textures/tile/wheat/{0..3}.png` and `assets/textures/item/{wheat_seeds,wheat,bread}.png`, drawn by `dev/make_wheat.py` (replace freely).
