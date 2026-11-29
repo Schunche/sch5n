@@ -53,6 +53,8 @@ class MobKind:
     """It only appears in this biome; `None` means any."""
     deep: int = 0
     """Tile row below which it can appear; zero means anywhere."""
+    fireproof: bool = False
+    """Lava does not hurt it."""
     timid: bool = False
     """It runs from players, is harmless and lives in daylight."""
     swims: bool = False
@@ -101,6 +103,7 @@ KINDS = {
         drop_chance=0.7,
         weight=3,
         deep=150,
+        fireproof=True,
     ),
     "rabbit": MobKind(
         name="rabbit",

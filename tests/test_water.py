@@ -559,3 +559,29 @@ def test_flowing_water_sweeps_torches_away(content: Content) -> None:
         game.tick(TickInput())
     assert tiles.get(-1, 9) == ladder
     assert torch not in {tiles.get(x, 9) for x in range(-5, 6)}
+
+
+def test_lava_kills_creatures_but_not_magma_slimes(content: Content) -> None:
+    """A zombie standing in lava dies; a magma slime shrugs it off."""
+    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    lava = content.blocks.id_of("lava")
+    for x in range(-6, 7):
+        tiles.set(x, 12, stone)
+        for y in (10, 11):
+            tiles.set(x, y, lava)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, -200.0)))
+    game.set_time(0.0)
+    size = content.game.tile_size
+    zombie = Mob(KINDS["zombie"], (-3 * size, 10.5 * size))
+    slime = Mob(KINDS["magma_slime"], (3 * size, 10.5 * size))
+    zombie_id, slime_id = 900, 901
+    game.mobs[zombie_id] = zombie
+    game.mobs[slime_id] = slime
+    for _ in range(120):
+        game.tick(TickInput())
+        zombie.body.y = slime.body.y = 11 * size - 20
+    assert zombie_id not in game.mobs
+    assert slime_id in game.mobs

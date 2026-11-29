@@ -919,3 +919,7 @@ Todo: nothing left from this list.
 ## Lantern
 
 - An iron ingot and a glow crystal craft a lantern (light 12, torch is 7). Placeholder art `assets/textures/tile/lantern/0.png` from `dev/make_lantern.py`, also used as the item icon.
+
+## Lava hurts creatures
+
+- A creature standing in lava loses 3 health every `HAZARD_EVERY` ticks (`Game._scorch`); magma slimes are `fireproof`. Luring zombies into lava now works.

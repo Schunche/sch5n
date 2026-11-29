@@ -228,6 +228,8 @@ SPRINT_HUNGER = 2
 """Extra ticks of hunger each tick of sprinting costs."""
 HAZARD_EVERY = 15
 """Ticks between hurts while a player touches a harmful block."""
+LAVA_MOB_DAMAGE = 3
+"""Health a creature loses each time lava burns it."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
 ANIMAL_EVERY = 200
@@ -1179,6 +1181,28 @@ class Game:  # ruff: ignore[too-many-public-methods]
             remaining.append(floating)
         self.floating_items = remaining
 
+    def _scorch(self, mob_id: int, mob: Mob) -> bool:
+        """Burn a creature that stands in lava, on a beat.
+
+        Returns:
+            bool: True when that killed it.
+
+        """
+        lava = self.fluids.lava
+        if lava is None or mob.kind.fireproof or self.ticks % HAZARD_EVERY:
+            return False
+        size = self.config.tile_size
+        cx, cy = mob.body.center
+        if (
+            self.tilemap.get(math.floor(cx / size), math.floor(cy / size))
+            != lava
+        ):
+            return False
+        if not mob.hit(LAVA_MOB_DAMAGE, cx):
+            return False
+        self._mob_died(mob_id)
+        return True
+
     def _burns(self, floating: FloatingItem) -> bool:
         """Whether an item has fallen into lava, which destroys it.
 
@@ -1605,7 +1629,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
 
-    def _tick_mobs(self) -> None:
+    def _tick_mobs(self) -> None:  # ruff: ignore[complex-structure]
         """Spawn at night, move, touch players and fade with the day."""
         rate = self.config.tick_rate
         light = daylight(phase(self.clock, rate))
@@ -1626,6 +1650,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._mob_shoots(mob, nearest)
             if mob.kind.boss and not mob.summoned:
                 self._boss_summons(mob)
+            if self._scorch(mob_id, mob):
+                continue
             gone = mob.body.y > self.void_y or (
                 nearest is None
                 or math.dist(nearest.body.center, mob.body.center)
