@@ -124,8 +124,8 @@ volume; music is composed from a few rules (day, night and cave pieces that fade
 #### What generated worlds hold
 
 Valleys fill with lakes (frozen over in the snow) that you can swim in; you
-hold your breath under water, and a bucket carries it. Fish live in lakes and
-bite on a fishing rod. Dig down to find caves with glowing crystals, pools of
+hold your breath under water, and a bucket carries it (lava too). Fish live in lakes and
+bite on a fishing rod. Dig down to find caves with glowing crystals and edible mushrooms, pools of
 water and, deepest of all, lava that burns (water turns it to cobblestone) and
 magma slimes. Small cobblestone vaults with treasure chests lie buried (the
 host can use `/locate vault`). Deserts grow cacti that prick; tall grass gives
