@@ -212,6 +212,10 @@ PET_SIGHT = 8
 MILK_REGROW = 120
 """Seconds a milked cow needs before it gives milk again."""
 COW_SHARE = 0.15
+CHICKEN_SHARE = 0.1
+"""Share of the animals that come out that are chickens."""
+EGG_SECONDS = 150
+"""Average seconds a grown chicken takes to lay an egg."""
 """Share of the animals that come out that are cows."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
@@ -2100,6 +2104,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if roll < BIRD_SHARE + SHEEP_SHARE
                 else "cow"
                 if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE
+                else "chicken"
+                if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE + CHICKEN_SHARE
                 else "rabbit"
             ]
             near = sum(
@@ -2161,6 +2167,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if mob.sitting:
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))
+            self._lay_egg(mob)
             held = None if nearest is None else nearest.inventory.held
             foe = self._pet_foe(mob) if mob.tamed else None
             if foe is not None:
@@ -2250,6 +2257,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
         pet.body.x = owner.body.center[0]
         pet.body.y = owner.body.y
         pet.body.vx = pet.body.vy = 0.0
+
+    def _lay_egg(self, mob: Mob) -> None:
+        """Now and then let a grown chicken drop an egg where it stands."""
+        if mob.kind.name != "chicken" or mob.baby:
+            return
+        rate = self.config.tick_rate
+        if self._fish_rng.random() * EGG_SECONDS * rate >= 1:
+            return
+        size = self.config.tile_size
+        tile = (int(mob.body.center[0] // size), int(mob.body.y // size))
+        self.drop(ItemStack(self.content.items["egg"]), tile)
 
     def _graze(self, mob: Mob) -> int:
         """Ticks of wool a shorn sheep grows this tick: more on grass.

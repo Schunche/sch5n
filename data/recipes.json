@@ -124,6 +124,7 @@
         {"input": "iron_ore", "result": {"item": "iron_ingot"}},
         {"input": "raw_meat", "result": {"item": "cooked_meat"}},
         {"input": "raw_fish", "result": {"item": "cooked_fish"}},
+        {"input": "egg", "result": {"item": "fried_egg"}},
         {"input": "apple", "result": {"item": "baked_apple"}},
         {"input": "cobblestone", "result": {"item": "stone_block"}},
         {"input": "sand_block", "result": {"item": "glass_block"}},

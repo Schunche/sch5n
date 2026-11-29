@@ -1118,3 +1118,24 @@ def test_the_death_of_a_pet_is_announced(content: Content) -> None:
     game.mobs[1] = wolf
     game._mob_died(1)  # ruff: ignore[private-member-access]
     assert any("tamed wolf has died" in line for line in game.announcements)
+
+
+def test_chickens_lay_eggs_that_fry_into_a_meal(content: Content) -> None:
+    """A grown chicken drops eggs over time, a chick never does."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["chicken"]
+    assert kind.peaceful
+    hen = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    chick = Mob(kind, (6 * size, 10 * size - kind.size[1]))
+    chick.baby = 5
+    game.mobs[1] = hen
+    game.mobs[2] = chick
+    for _ in range(game.config.tick_rate * 1500):
+        game._lay_egg(chick)  # ruff: ignore[private-member-access]
+    assert not game.floating_items
+    for _ in range(game.config.tick_rate * 1500):
+        game._lay_egg(hen)  # ruff: ignore[private-member-access]
+    assert game.floating_items
+    assert all(i.stack.item.name == "egg" for i in game.floating_items)
+    assert content.items["fried_egg"].spec.food > content.items["egg"].spec.food

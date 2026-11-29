@@ -39,6 +39,13 @@ def _fits(wanted: frozenset[str] | None, offered: str | None) -> bool:
     return offered is None if wanted is None else offered in wanted
 
 
+def _same(wanted: Sequence[Sequence[frozenset[str] | None]], shape: Shape[str]) -> bool:
+    return len(wanted) == len(shape) and all(
+        len(want) == len(have) and all(map(_fits, want, have, strict=True))
+        for want, have in zip(wanted, shape, strict=True)
+    )
+
+
 def _matches(recipe: RecipeSpec, shape: Shape[str], content: Content) -> bool:
     items = content.items
     if recipe.pattern:
@@ -51,9 +58,8 @@ def _matches(recipe: RecipeSpec, shape: Shape[str], content: Content) -> bool:
             ]
             for row in recipe.pattern
         ])
-        return len(wanted) == len(shape) and all(
-            len(want) == len(have) and all(map(_fits, want, have, strict=True))
-            for want, have in zip(wanted, shape, strict=True)
+        return _same(wanted, shape) or _same(
+            [row[::-1] for row in wanted], shape
         )
     offered = Counter(name for row in shape for name in row if name)
     return offered == Counter(items[name].name for name in recipe.ingredients)

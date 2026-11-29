@@ -161,7 +161,9 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         (("PPP", "S  ", "S  "), None),
         (("PPP", " S ", "S  "), None),
         (("PP ", "PS ", " S "), ("wooden_axe", 1)),
-        (("PP ", "SP ", "S  "), None),
+        (("PP ", "SP ", "S  "), ("wooden_axe", 1)),  # mirrored
+        (("PP ", "S  ", "S  "), ("wooden_hoe", 1)),  # mirrored
+        ((" PP", " S ", " S "), ("wooden_hoe", 1)),
         (("P  ", "S  ", "S  "), ("wooden_shovel", 1)),
         (("CC ", "CS ", " S "), ("stone_axe", 1)),
         (("BC ", "CS ", " S "), ("stone_axe", 1)),
@@ -570,3 +572,4 @@ def test_hay_bale_unpacks_into_wheat_and_drops_itself(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("wheat", 9)
+

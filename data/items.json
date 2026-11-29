@@ -157,6 +157,8 @@
         "cooked_meat": {"name": "Cooked Meat", "description": "A hearty meal.", "icon": "item/cooked_meat", "drop_size": 16, "food": 10},
         "stew": {"name": "Mushroom Stew", "description": "A hearty meal of mushroom, meat and wheat or a carrot.", "icon": "item/stew", "max_stack": 16, "drop_size": 16, "food": 9},
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},
+        "egg": {"name": "Egg", "description": "Laid by a chicken. Fry it for a better meal.", "icon": "item/egg", "drop_size": 16, "food": 3},
+        "fried_egg": {"name": "Fried Egg", "description": "An egg fried on a fire.", "icon": "item/fried_egg", "drop_size": 16, "food": 7},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
         "shears": {"name": "Shears", "description": "Right click a sheep to take its wool without hurting it.", "icon": "item/shears", "max_stack": 1, "use_time": 20, "drop_size": 16, "shears": true},
         "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket", "scoops_into": {"lava": "lava_bucket"}, "milks": "milk_bucket"},
