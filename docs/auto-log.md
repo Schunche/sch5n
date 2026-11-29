@@ -898,3 +898,8 @@ Todo: nothing left from this list.
 ## Washed-away blocks
 
 - Running water and lava now flow into tiles holding torches, flowers, saplings, wheat, dead bushes and tall grass, sweeping them away (`washes_away` on the block spec). Ladders, crystals and solid blocks still stop liquid.
+
+## Cave mushrooms
+
+- Deep cave floors sprout glowing mushrooms (`Terrain._mushrooms`, appended `mushroom` salt, 3% of floor tiles). They give a dim light, can be picked by hand, placed, and eaten for 2 food. Liquid washes them away.
+- Placeholder art: `assets/textures/tile/mushroom/0.png` (made by `dev/make_mushroom.py`); it doubles as the item icon.

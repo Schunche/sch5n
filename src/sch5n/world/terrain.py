@@ -65,6 +65,8 @@ VAULT_ROWS = (40, 160)
 """Rows between which vaults are buried."""
 CRYSTAL_CHANCE = 0.012
 """Chance that a cave tile touching stone holds a glowing crystal."""
+MUSHROOM_CHANCE = 0.03
+"""Chance that a cave floor tile holds a mushroom."""
 BASE = 16
 """Tile row of the surface where the land is neither high nor low."""
 AQUIFER = (110.0, 38.0, 150.0)
@@ -170,6 +172,7 @@ _FEATURES = {
         "ravine",
         "ravine_depth",
         "hut",
+        "mushroom",
     ))
 }
 
@@ -506,6 +509,7 @@ class Terrain:
         self._aquifer(blocks, columns, rows)
         self._lava(blocks, columns, rows)
         self._crystals(blocks, columns, rows)
+        self._mushrooms(blocks, columns, rows)
         self._vaults(blocks, x0, y0)
         self._freeze(blocks, rows, names)
         if self.decorate:
@@ -730,6 +734,21 @@ class Terrain:
         )
         blocks[air & held & deep & (luck < CRYSTAL_CHANCE)] = self._ids[
             "glow_crystal"
+        ]
+
+    def _mushrooms(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Sprout mushrooms on the stone floors of caves."""
+        air = blocks == AIR
+        floor = np.zeros_like(air)
+        floor[:-1] = blocks[1:] == self._ids["stone"]
+        deep = rows[:, None] >= BASE + CAVE_FROM + 2
+        luck = unit(
+            hash2(self._salts["mushroom"], columns[None, :], rows[:, None])
+        )
+        blocks[air & floor & deep & (luck < MUSHROOM_CHANCE)] = self._ids[
+            "mushroom"
         ]
 
     def _freeze(

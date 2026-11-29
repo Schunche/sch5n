@@ -34,6 +34,7 @@
         "pine_sapling": {"washes_away": true, "textures": ["item/pine_sapling"], "durability": 25, "tool": "lopper", "drop": "pine_sapling", "plant_on": ["dirt", "grass"], "grows_after": [60, 120], "hand_pickup": true},
         "sand": {"textures": ["tile/sand/0"], "solid": true, "falls": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "sand_block"},
         "ice": {"textures": ["tile/ice/0"], "solid": true, "slippery": true, "durability": 60, "tool": "pickaxe", "hand_power": 5, "drop": "ice"},
+        "mushroom": {"textures": ["tile/mushroom/0"], "durability": 5, "hand_pickup": true, "drop": "mushroom", "light": 3, "washes_away": true},
         "glow_crystal": {"textures": ["tile/glow_crystal/0"], "durability": 25, "tool": "pickaxe", "drop": "glow_crystal", "hand_pickup": true, "light": 9},
         "lava": {"textures": ["tile/lava/0"], "liquid": true, "light": 10, "particle": "ember", "hurts": 3, "hurt_cause": "burned in lava"},
         "treasure_chest": {"textures": ["tile/treasure_chest/0"], "durability": 150, "tool": "axe", "drop": "chest", "container": 27, "loot": true},

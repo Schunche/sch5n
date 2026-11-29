@@ -61,6 +61,7 @@
         "glass_block": {"name": "Glass", "description": "Place it to build.", "icon": "tile/glass/0", "max_stack": 64, "places": "glass", "drop_size": 16},
         "sand_block": {"name": "Sand Block", "description": "Place it to build.", "icon": "tile/sand/0", "max_stack": 64, "places": "sand", "drop_size": 16},
         "ice": {"name": "Ice", "description": "Place it to build.", "icon": "tile/ice/0", "max_stack": 64, "places": "ice", "drop_size": 16},
+        "mushroom": {"name": "Cave Mushroom", "description": "Glows faintly in the dark. Safe to eat, if not filling.", "icon": "tile/mushroom/0", "max_stack": 64, "places": "mushroom", "drop_size": 16, "food": 2},
         "glow_crystal": {"name": "Glow Crystal", "description": "Shines brighter than a torch. Place it to light a cave.", "icon": "tile/glow_crystal/0", "max_stack": 64, "places": "glow_crystal", "drop_size": 16},
         "cactus": {"name": "Cactus", "description": "Prickly. Plant it on sand.", "icon": "item/cactus", "max_stack": 64, "places": "cactus", "drop_size": 16},
         "wheat_seeds": {"name": "Wheat Seeds", "description": "Plant them on dirt or grass and wait.", "icon": "item/wheat_seeds", "places": "wheat_seedling", "drop_size": 16},

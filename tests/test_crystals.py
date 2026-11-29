@@ -39,3 +39,25 @@ def test_caves_hold_crystals_that_light_up(content: Content) -> None:
                     near.append(chunk.blocks[row + 1, column])
                 assert stone in near or len(near) < 2  # ruff: ignore[magic-value-comparison]
     assert found > 5  # ruff: ignore[magic-value-comparison]
+
+
+def test_caves_grow_edible_mushrooms_on_their_floors(content: Content) -> None:
+    """Mushrooms sit on stone, deep down, glow dimly and can be eaten."""
+    mushroom = content.blocks.id_of("mushroom")
+    stone = content.blocks.id_of("stone")
+    assert content.blocks.light[mushroom] > 0
+    assert content.items["mushroom"].spec.food > 0
+    terrain = Terrain(content.blocks, 5)
+    found = 0
+    first = (BASE + CAVE_FROM) // CHUNK_SIZE
+    for cx in range(-6, 6):
+        for cy in range(first - 1, first + 8):
+            chunk = terrain.chunk(cx, cy)
+            if chunk is None:
+                continue
+            for row, column in np.argwhere(chunk.blocks == mushroom).tolist():
+                assert cy * CHUNK_SIZE + row >= BASE + CAVE_FROM + 2
+                if row < CHUNK_SIZE - 1:
+                    assert chunk.blocks[row + 1, column] == stone
+                found += 1
+    assert found > 0
