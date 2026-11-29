@@ -1097,3 +1097,7 @@ Todo: nothing left from this list.
 
 - New `wooden_door` (closed, solid) and `wooden_door_open` blocks (`BlockSpec.door` names the other state); one item places the closed one, two doors come from six planks. Right click toggles the whole vertical stack (`Game.toggle_door`, reached through the same `ChestOpen` message as chests and beds) and refuses to shut on a player or creature. Art: `assets/textures/tile/door/0.png`, `1.png`, placeholders drawn over the planks.
 - Huts now stand an open wooden door (two tiles) in their doorway; shut it with a right click.
+
+## Love sparks
+
+- `MobState.love` tells clients which adults are in the mood; `draw_mobs` shows two pink sparks bobbing over them (the ember particle, tinted `LOVE_TINT`; replace with real hearts when there is art).

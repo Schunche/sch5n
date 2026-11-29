@@ -123,6 +123,8 @@ def parse_address(
 
 
 MOB_MATCH_DISTANCE = 64.0
+LOVE_SHOWN = 1
+"""Ticks of mood a client gives a creature the server says is in love."""
 """Pixels a creature may move in a tick and still be the same one."""
 
 
@@ -375,6 +377,7 @@ class ClientWorld:
         mob.roosting = state.roosting
         mob.tamed = state.tamed
         mob.sitting = state.sitting
+        mob.love = LOVE_SHOWN if state.love else 0
         if state.baby:
             mob.baby = 1
             mob.body.w, mob.body.h = (size // 2 for size in mob.kind.size)

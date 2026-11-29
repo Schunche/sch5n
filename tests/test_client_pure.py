@@ -360,3 +360,20 @@ def test_smart_cursor_aims_at_the_first_block_towards_the_mouse(
     assert smart_target(tiles, origin, (-400.0, 16.0), 32, 6.0) is None
     assert smart_target(tiles, origin, (400.0, 16.0), 32, 2.0) is None
     assert smart_target(tiles, origin, origin, 32, 6.0) is None
+
+
+def test_snapshots_carry_the_mood_and_age_of_creatures() -> None:
+    """A client rebuilds love, taming, sitting and babyhood from a snapshot."""
+    from sch5n.net.client import ClientWorld  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import MobState  # ruff: ignore[import-outside-top-level]
+
+    state = MobState(
+        kind="wolf", x=10.0, y=20.0, tamed=True, sitting=True, baby=True, love=True
+    )
+    mob = ClientWorld._mob(state)  # ruff: ignore[private-member-access]
+    assert mob.tamed
+    assert mob.sitting
+    assert mob.baby
+    assert mob.love
+    plain = ClientWorld._mob(MobState(kind="wolf", x=0.0, y=0.0))  # ruff: ignore[private-member-access]
+    assert not (plain.tamed or plain.sitting or plain.baby or plain.love)

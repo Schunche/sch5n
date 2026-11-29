@@ -1197,6 +1197,7 @@ class Server:
                     tamed=mob.tamed,
                     baby=mob.baby > 0,
                     sitting=mob.sitting,
+                    love=mob.love > 0,
                 )
                 for mob in game.mobs.values()
             ],

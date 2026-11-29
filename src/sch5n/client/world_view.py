@@ -742,6 +742,10 @@ def draw_projectiles(
 
 
 HURT_TINT = (1.0, 0.45, 0.45, 1.0)
+LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
+"""Colour of the sparks over a creature in the mood to breed."""
+LOVE_SPARK = 8
+"""Size in pixels of one spark; two float over each creature in love."""
 """Color multiplied onto a creature that was just hit."""
 
 
@@ -785,6 +789,26 @@ def mob_frame(assets: ClientAssets, mob: Mob) -> Region:
     return clip.frame(mob.age)
 
 
+def _draw_love(batch: SpriteBatch, assets: ClientAssets, mob: Mob) -> None:
+    """Queue two pink sparks that bob over a creature in the mood."""
+    body = mob.body
+    spark = assets.particles["ember"].frame(mob.age // 4)
+    for index in (0, 1):
+        bob = math.sin((mob.age + index * 15) * 0.15) * 3
+        batch.sprite(
+            assets.atlas,
+            (
+                round(body.x + body.w * (0.3 + 0.4 * index) - LOVE_SPARK / 2),
+                round(body.y - LOVE_SPARK * 2 + bob),
+                LOVE_SPARK,
+                LOVE_SPARK,
+            ),
+            spark,
+            LOVE_TINT,
+            Transform(),
+        )
+
+
 def draw_mobs(
     batch: SpriteBatch, assets: ClientAssets, mobs: Mapping[int, Mob]
 ) -> None:
@@ -810,6 +834,8 @@ def draw_mobs(
             HURT_TINT if mob.hurt else WHITE,
             Transform(flip_x=mob.facing_left),
         )
+        if mob.love:
+            _draw_love(batch, assets, mob)
 
 
 def draw_particles(
