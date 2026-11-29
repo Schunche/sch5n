@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 PET_BITE_WAIT = 40
 """Ticks between the bites of a tamed wolf."""
+PET_HEAL = 4
+"""Health a tamed wolf regains from one meal."""
 PET_LEASH = 24
 """Tiles from its player beyond which a tamed wolf joins them."""
 LURE_STOP = 1.5

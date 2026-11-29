@@ -11,7 +11,7 @@ import pytest
 from sch5n.game.config import GameMode
 from sch5n.game.daylight import DAY_SECONDS, START, SUNRISE, phase
 from sch5n.game.inventory import ItemStack
-from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, Mob
+from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, PET_HEAL, Mob
 from sch5n.game.session import SLIMES_FOR_BOSS, Game, GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from tests.test_session import flat_world
@@ -814,3 +814,23 @@ def test_a_far_tamed_wolf_joins_its_player(content: Content) -> None:
     game.tick(TickInput())
     assert 1 in game.mobs
     assert abs(wolf.body.center[0] - game.player.body.center[0]) < 3 * size
+
+
+def test_meat_heals_a_hurt_tamed_wolf(content: Content) -> None:
+    """Feeding a hurt pet restores health, and a healthy one is left be."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    wolf.health = 2
+    game.mobs[1] = wolf
+    game.inventory.slots[3] = ItemStack(content.items["raw_meat"], 3)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert wolf.health == 2 + PET_HEAL
+    held = game.inventory.held
+    assert held is not None
+    assert held.amount == 2

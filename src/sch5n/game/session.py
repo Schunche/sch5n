@@ -35,6 +35,7 @@ from sch5n.game.mobs import (
     CONTACT_COOLDOWN,
     KINDS,
     PET_BITE_WAIT,
+    PET_HEAL,
     PET_LEASH,
     SHOOT_EVERY,
     Mob,
@@ -1081,7 +1082,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _tame(
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> bool:
-        """Win over a wild wolf at a tile with held food.
+        """Win over a wild wolf at a tile with held food, or feed a hurt pet.
 
         Returns:
             bool: Whether a wolf was tamed.
@@ -1096,7 +1097,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 mob
                 for mob in self.mobs.values()
                 if mob.kind.name == "wolf"
-                and not mob.tamed
+                and (not mob.tamed or mob.health < mob.kind.health)
                 and mob.body.rect.collides(spot)
             ),
             None,
@@ -1104,6 +1105,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if wolf is None:
             return False
         wolf.tamed = True
+        wolf.health = min(wolf.kind.health, wolf.health + PET_HEAL)
         player.start_swing(item, (target[0] + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0

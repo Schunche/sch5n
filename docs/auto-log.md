@@ -1022,3 +1022,4 @@ Todo: nothing left from this list.
 - A tamed wolf bites hostile creatures it touches (`Game._pet_bites`, `PET_BITE_WAIT` ticks apart).
 - A tamed wolf more than `PET_LEASH` tiles away jumps to its player (`Game._call_pet`) instead of despawning.
 - Tamed wolves are saved with the world (`World.pets`, `Game.pets` / `Game.restore_pets`); other creatures still are not.
+- Right clicking a hurt tamed wolf with raw meat heals it (`PET_HEAL`).
