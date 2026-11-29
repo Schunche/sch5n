@@ -198,6 +198,10 @@ RAIN_BITE = 0.6
 """Share of the usual wait before a fish bites while it rains."""
 TILLABLE = ("dirt", "grass")
 """Blocks a hoe turns into farmland."""
+BREED_FOODS = frozenset(
+    kind.breed_item for kind in KINDS.values() if kind.breed_item
+)
+"""Foods that put a creature in the mood to breed."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -1014,7 +1018,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._pick_by_hand(player, inp)
             self._punch(player, inp)
         elif (
-            held.item.spec.tames
+            (held.item.spec.tames or held.item.name in BREED_FOODS)
             and inp.place
             and inp.target is not None
             and self._can_use(player, inp.target)

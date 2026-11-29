@@ -1087,3 +1087,4 @@ Todo: nothing left from this list.
 
 - New crop: `carrot_seeds` (found with a small chance in tall grass, `extra_drops`) grow through four stages (`carrot_seedling` .. `carrot_ripe`, 30 to 60 s each) into a `carrot` (food 4) and more seeds. Farmland, rain and water bonuses apply as for wheat. Art is a placeholder: stages reuse the wheat pictures, with orange tops when ripe; icons drawn by hand.
 - Rabbits now follow a held carrot (not an apple), and mushroom stew can be made with a carrot instead of wheat.
+- Rabbits breed too: right click one with a carrot (`MobKind.breed_item`; `BREED_FOODS` lists the foods that count, so eating them is skipped on a click at a creature).

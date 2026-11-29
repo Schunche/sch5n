@@ -149,6 +149,7 @@ KINDS = {
     ),
     "rabbit": MobKind(
         name="rabbit",
+        breed_item="carrot",
         lure="carrot",
         hops=True,
         size=(24, 18),

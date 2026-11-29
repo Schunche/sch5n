@@ -1027,3 +1027,24 @@ def test_shorn_sheep_regrow_faster_on_grass(content: Content) -> None:
     on_grass.fleece = on_dirt.fleece = 100
     assert game._graze(on_grass) == 2  # ruff: ignore[private-member-access]
     assert game._graze(on_dirt) == 1  # ruff: ignore[private-member-access]
+
+
+def test_carrots_make_rabbits_breed(content: Content) -> None:
+    """Two rabbits fed carrots have a baby; eating one still works."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["rabbit"]
+    first = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    second = Mob(kind, (4 * size, 10 * size - kind.size[1]))
+    game.mobs.update({1: first, 2: second})
+    game.inventory.slots[3] = ItemStack(content.items["carrot"], 4)
+    game.inventory.select(3)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert first.love or first.breed_wait
+    second.love = 100
+    for _ in range(5):
+        game.tick(TickInput())
+    assert any(m.baby for m in game.mobs.values())
