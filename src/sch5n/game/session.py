@@ -1109,6 +1109,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
         ):
             return
+        elif self._hand_can_break(player, inp):
+            self._punch(player, inp)  # a full hand still breaks soft blocks
         elif (
             inp.use
             and player.use_cooldown >= held.item.spec.use_time
@@ -1524,6 +1526,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+
+    def _hand_can_break(self, player: Player, inp: TickInput) -> bool:
+        """Whether the cursor is on a block that bare hands can work on.
+
+        Returns:
+            bool: `True` if using now breaks it rather than eating.
+
+        """
+        if not inp.use or inp.target is None:
+            return False
+        if not self._can_use(player, inp.target):
+            return False
+        block = self.tilemap.blocks.get(self.tilemap.get(*inp.target))
+        if block is None:
+            return False
+        trim = block.spec.trim
+        return block.spec.hand_power > 0 or (
+            trim is not None and trim.hand_power > 0
+        )
 
     def _punch(self, player: Player, inp: TickInput) -> None:
         """Break a soft block, like leaves, with an empty hand."""

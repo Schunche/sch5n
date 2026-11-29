@@ -719,6 +719,25 @@ def test_dirt_and_grass_break_by_hand_slowly(
     assert any(s and s.item.name == "dirt_block" for s in game.inventory)
 
 
+@pytest.mark.parametrize("held", ["apple", "dirt_block", "wheat_seeds", "bone"])
+def test_any_held_item_still_digs_by_hand(
+    game: Game, content: Content, held: str
+) -> None:
+    """Food, blocks and seeds in hand break soft blocks like bare hands."""
+    grass = content.blocks.id_of("grass")
+    game.tilemap.set(1, 10, grass)
+    game.inventory.slots[game.inventory.selected] = ItemStack(content.items[held], 3)
+    game.player.vitals.hunger = 5  # an apple would be eaten if nothing else
+    for _ in range(1500):
+        game.tick(TickInput(use=True, target=(1, 10)))
+        if game.tilemap.get(1, 10) == AIR:
+            break
+    assert game.tilemap.get(1, 10) == AIR
+    stack = game.inventory.slots[game.inventory.selected]
+    assert stack is not None  # nothing was eaten while digging
+    assert stack.amount >= 3  # ruff: ignore[magic-value-comparison]
+
+
 def test_sand_falls_when_what_holds_it_is_dug_away(
     game: Game, content: Content
 ) -> None:

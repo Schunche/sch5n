@@ -1204,3 +1204,7 @@ Todo: nothing left from this list.
 ## Getting out of water
 
 - Bug: holding jump against a bank bobbed a swimmer at the surface (swim-up stops once the body's middle leaves the water, and a held key is no new jump). Now a swimmer pressed against a wall with jump held and feet still wet hops out at `swim_exit` (`Player._hop_out`), enough for a bank two tiles above the water. Tests in `test_player.py` (hold and tap, banks 0 to 2 tiles high).
+
+## Breaking with a full hand
+
+- Food in hand now breaks soft blocks at bare-hand speed when the cursor is on a block hands can work on, and only eats when it is not (`Game._hand_can_break`). Other plain items (blocks, seeds, bones) already did. Items that shoot (bows, slings, snowballs, eggs) still shoot instead.
