@@ -992,3 +992,8 @@ Todo: nothing left from this list.
 
 - Dropped items vanish after 10 minutes (`ITEM_LIFETIME`) so a long session does not pile them up.
 - Running liquid puts out (removes) campfires like torches.
+
+## Fixes
+
+- `Game._pick_kind` no longer crashes on mountain tops: creatures without a depth limit are allowed at negative rows, and an all-zero weight set falls back to a slime (this was a NaN crash in `_spawn_mob`).
+- `tests/test_textedit.py` no longer assumes `/clear` is the first command suggestion.

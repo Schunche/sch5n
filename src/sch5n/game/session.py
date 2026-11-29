@@ -1421,15 +1421,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
         weights = np.array(
             [
                 kind.weight
-                if row >= kind.deep and kind.biome in {None, biome}
+                if (not kind.deep or row >= kind.deep)
+                and kind.biome in {None, biome}
                 else 0
                 for kind in kinds
             ],
             dtype=float,
         )
-        return kinds[
-            int(self.rng.choice(len(kinds), p=weights / weights.sum()))
-        ]
+        total = weights.sum()
+        if total <= 0:
+            return KINDS["slime"]  # nothing fits here, so the plainest kind
+        return kinds[int(self.rng.choice(len(kinds), p=weights / total))]
 
     def _seen_by_anyone(self, mob: Mob) -> bool:
         """Tell whether any player could see a creature, margin included.

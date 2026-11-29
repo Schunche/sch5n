@@ -683,3 +683,14 @@ def test_wolves_prowl_the_plains_only(content: Content) -> None:
     desert = {game._pick_kind(0, "desert").name for _ in range(300)}  # ruff: ignore[private-member-access]
     assert "wolf" in plains
     assert "wolf" not in desert
+
+
+def test_picking_a_kind_never_fails_high_above_the_ground(
+    content: Content,
+) -> None:
+    """On a mountain top (negative rows) creatures can still be picked."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    kinds = {game._pick_kind(-40, "plains").name for _ in range(200)}  # ruff: ignore[private-member-access]
+    assert kinds
+    assert "magma_slime" not in kinds
+    assert game._pick_kind(-40, "no_such_biome").name  # ruff: ignore[private-member-access]

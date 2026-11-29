@@ -188,8 +188,9 @@ def test_repeated_tab_cycles_the_options() -> None:
     assert box.text == "/give iron_pickaxe "
     box.start("/")
     assert len(box.suggest.options()) > len("iron_axe")
+    first = box.suggest.options()[0]
     box.handle(tab, lambda: "")
-    assert box.text == "/clear"
+    assert box.text == f"/{first}"
 
 
 def test_give_and_tp_complete_players() -> None:
