@@ -133,6 +133,8 @@ class BlockSpec(_Model):
     """A furnace: its three slots are the input, the fuel and the output."""
     climbable: bool = False
     """Players inside it can climb: jump goes up, otherwise they slide."""
+    liquid: bool = False
+    """Not solid: bodies inside it swim, and blocks can be built over it."""
 
 
 class BlocksFile(_Model):
@@ -348,6 +350,8 @@ class BlockRegistry:
         """`solid[block_id]` lookup table."""
         self.climbable = np.zeros(count, dtype=np.bool_)
         """`climbable[block_id]` lookup table."""
+        self.liquid = np.zeros(count, dtype=np.bool_)
+        """`liquid[block_id]` lookup table."""
         self.light = np.zeros(count, dtype=np.uint8)
         """`light[block_id]` lookup table, the radius it lights."""
         self.particle = np.zeros(count, dtype=np.bool_)
@@ -356,6 +360,7 @@ class BlockRegistry:
             self.solid[block.id] = block.spec.solid
             self.light[block.id] = block.spec.light
             self.climbable[block.id] = block.spec.climbable
+            self.liquid[block.id] = block.spec.liquid
             self.particle[block.id] = block.spec.particle is not None
 
     def __len__(self) -> int:

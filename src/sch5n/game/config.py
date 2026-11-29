@@ -82,6 +82,12 @@ class PlayerConfig(_Model):
     """Upward speed on a ladder while jump is held."""
     ladder_slide_speed: float = 1.5
     """Fastest fall on a ladder."""
+    swim_speed: float = 1.2
+    """Fastest sideways speed in water."""
+    swim_up: float = 2.2
+    """Upward speed in water while jump is held."""
+    swim_sink: float = 1.3
+    """Fastest fall in water."""
     airborne_after_ticks: int = 4
     reach: float = Field(default=5.0, gt=0)
     """How far, in tiles from the body's middle, blocks can be used."""

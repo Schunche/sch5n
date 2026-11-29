@@ -222,7 +222,8 @@ def can_place(
         bool: True if a block may go there.
 
     """
-    if tilemap.get(x, y) != AIR:
+    here = tilemap.get(x, y)
+    if here != AIR and not tilemap.blocks.liquid[here]:
         return False
     if block is not None and block.spec.plant_on:
         return can_stand(tilemap, x, y, block)

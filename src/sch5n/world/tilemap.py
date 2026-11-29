@@ -208,6 +208,15 @@ class TileMap:
         """
         return bool(self.blocks.climbable[self.region(x0, y0, x1, y1)].any())
 
+    def any_liquid(self, x0: int, y0: int, x1: int, y1: int) -> bool:
+        """Whether any tile in `[x0, x1) x [y0, y1)` is water or the like.
+
+        Returns:
+            bool: True if a liquid is present.
+
+        """
+        return bool(self.blocks.liquid[self.region(x0, y0, x1, y1)].any())
+
     def iter_tiles(self) -> Iterator[tuple[int, int, int, int]]:
         """Iterate over non-air tiles as `(x, y, block, variant)`.
 

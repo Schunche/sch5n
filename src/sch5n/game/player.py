@@ -104,6 +104,8 @@ class Player:
         self.jump_speed = self.tuning.jump_velocity
         self.on_ladder = False
         """Whether the body is inside something climbable."""
+        self.in_water = False
+        """Whether the middle of the body is under water."""
         self.fall_peak = pos[1]
         """The highest y (smallest) since the feet last left the ground."""
         self.landed_from = 0.0
@@ -143,6 +145,7 @@ class Player:
         self._walk(move_x, hits)
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
+        self._swim(tilemap, jump_held=jump_held)
         self._choose_action(
             hits, move_x, jump_held=jump_held, grounded=self._grounded(tilemap)
         )
@@ -231,6 +234,29 @@ class Player:
         self.jump_hold = 0
         self.jumps = self.max_jumps
         self.air_time = 0
+
+    def _swim(self, tilemap: TileMap, *, jump_held: bool) -> None:
+        """In water, sink slowly, swim up while jump is held and slow down."""
+        size = self.config.tile_size
+        body = self.body
+        cx, cy = body.center
+        self.in_water = tilemap.any_liquid(
+            math.floor(cx / size),
+            math.floor(cy / size),
+            math.floor(cx / size) + 1,
+            math.floor(cy / size) + 1,
+        )
+        if not self.in_water or self.on_ladder:
+            return
+        tuning = self.tuning
+        body.vx = max(-tuning.swim_speed, min(tuning.swim_speed, body.vx))
+        body.vy = (
+            -tuning.swim_up if jump_held else min(body.vy, tuning.swim_sink)
+        )
+        self.jump_hold = 0
+        self.jumps = self.max_jumps
+        self.air_time = 0
+        self.fall_peak = body.y
 
     def _track_fall(self, hits: Collisions) -> None:
         """Measure falls: from the highest point to the landing."""

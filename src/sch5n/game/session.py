@@ -471,6 +471,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         x, y = preferred
         column = int(x // size)
         if self.tilemap.terrain is not None:
+            column = self.tilemap.terrain.dry_column(column)
             self._stream_around(column, 0)
             ground = self.tilemap.terrain.surface(column)
             return (column * size + (size - width) / 2, ground * size - height)
@@ -1188,6 +1189,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         if surface is None:
             return False
+        if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
+            return False  # nothing is born under water
         kind = kind or self._pick_kind()
         lift = (
             int(rng.integers(BAT_LIFT[0], BAT_LIFT[1])) if kind.flying else 0

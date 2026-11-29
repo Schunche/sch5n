@@ -1,0 +1,110 @@
+# Copyright (c) 2026 Schunche
+"""Tests for lakes: generation, swimming and building in water."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sch5n.game.mining import can_place
+from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.world.terrain import WATER_LEVEL, Terrain
+from sch5n.world.tilemap import TileMap
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+
+SEED = 9
+"""A seed with a wide lake."""
+
+
+def lake_column(terrain: Terrain) -> int:
+    """Find a column in the middle of a lake.
+
+    Returns:
+        int: The column.
+
+    Raises:
+        AssertionError: There is no lake.
+
+    """
+    for x in range(-600, 600):
+        if all(terrain.surface(x + d) > WATER_LEVEL + 5 for d in range(-3, 4)):
+            return x
+    msg = "no lake"
+    raise AssertionError(msg)
+
+
+def streamed(content: Content, seed: int = SEED) -> TileMap:
+    """Make a streamed world.
+
+    Returns:
+        TileMap: The world.
+
+    """
+    tilemap = TileMap(content.blocks)
+    tilemap.terrain = Terrain(content.blocks, seed)
+    return tilemap
+
+
+def test_valleys_hold_a_lake_over_a_sand_bed(content: Content) -> None:
+    """Low land is flooded up to the water level, with sand below."""
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    tiles.ensure_area(
+        column, WATER_LEVEL - 4, column + 1, terrain.surface(column) + 2
+    )
+    water = content.blocks.id_of("water")
+    assert tiles.get(column, WATER_LEVEL) == water
+    assert tiles.get(column, WATER_LEVEL - 1) == 0
+    assert tiles.get(column, terrain.surface(column) - 1) == water
+    assert tiles.get(column, terrain.surface(column)) == content.blocks.id_of(
+        "sand"
+    )
+    # Only the top row shows the surface texture.
+    assert tiles.get_variant(column, WATER_LEVEL) == 1
+    assert tiles.get_variant(column, WATER_LEVEL + 1) == 0
+
+
+def test_players_start_on_dry_land(content: Content) -> None:
+    """Even where the land at column 0 is flooded, the spawn is dry."""
+    for seed in range(12):
+        game = Game(content, streamed(content, seed), GameSetup(seed=seed))
+        terrain = game.tilemap.terrain
+        assert terrain is not None
+        column = int(game.player.body.center[0] // content.game.tile_size)
+        assert terrain.surface(column) < WATER_LEVEL
+
+
+def test_players_swim(content: Content) -> None:
+    """In water a player sinks slowly, rises with jump, and is not hurt."""
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    body = game.player.body
+    size = content.game.tile_size
+    body.x, body.y = column * size, (WATER_LEVEL - 12) * size
+    health = game.player.vitals.health
+    for _ in range(400):
+        game.tick(TickInput())
+    assert game.player.in_water
+    assert game.player.vitals.health == health
+    assert body.y > (WATER_LEVEL + 2) * size
+    for _ in range(60):
+        game.tick(TickInput(jump_held=True))
+    assert body.y < (WATER_LEVEL + 2) * size
+
+
+def test_blocks_can_be_built_over_water(content: Content) -> None:
+    """Water is replaced by a placed block."""
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    tiles.ensure_area(column - 2, WATER_LEVEL - 4, column + 3, WATER_LEVEL + 6)
+    bed = terrain.surface(column)
+    assert can_place(tiles, column, bed - 1)
+    assert not can_place(tiles, column, WATER_LEVEL + 1)  # nothing to hold it

@@ -2247,6 +2247,7 @@ def test_the_night_texture_is_blended_between_tiles(app: App) -> None:
     lightmap.draw(app.batch, pixels, (0.0, 0.0, 16.0, 16.0))
     assert lightmap.texture is not None
     assert lightmap.texture.filter == (moderngl.LINEAR, moderngl.LINEAR)
+    app.batch.flush()
     lightmap.release()
 
 

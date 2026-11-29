@@ -794,3 +794,10 @@ Todo: nothing left from this list.
 - A new-player tip tells about holding Ctrl for the smart cursor, after the controls tip.
 - Caves are alive by day: players more than 24 tiles under the ground (generated worlds) can have creatures spawn near them at any time, and those creatures do not fade with the daylight (`Game._in_caves`).
 - The Singleplayer panel is only as tall as the list of saved worlds (at least one row, at most six).
+
+## Lakes and swimming
+
+- New block `water` (`liquid: true` in `blocks.json`, not solid, no tool breaks it). Generated worlds flood every valley lower than `terrain.WATER_LEVEL` (row 25) up to that row, over three rows of sand; trees do not grow in lakes, creatures are not born under water, and spawn moves to the nearest dry column (`Terrain.dry_column`). Only the top row of a lake has the surface texture (variant 1).
+- Players in water (`Player.in_water`, middle of the body) sink slowly (`swim_sink`), swim up while jump is held (`swim_up`), move slower sideways (`swim_speed`), are never hurt by falling into it and get their jumps back. Blocks can be built over water (`can_place` accepts liquid tiles). The client predicts swimming with the same code.
+- Placeholder art: `assets/textures/tile/water/{0,1}.png`, drawn by `dev/make_water.py` (translucent blue with ripples; replace freely).
+- Fixed a test that released a texture still queued in the batch, which broke later render tests.
