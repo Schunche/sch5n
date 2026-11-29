@@ -1070,3 +1070,7 @@ Todo: nothing left from this list.
 ## Campfire warmth
 
 - A player within `FIRE_REACH` tiles of a campfire regains a point of health every `FIRE_HEAL_SECONDS` while not starving, even without being well fed (`Game._warm_by_fire`).
+
+## Grazing
+
+- A shorn sheep standing on grass regrows its wool `GRAZE_GROWTH` times as fast (`Game._graze`).

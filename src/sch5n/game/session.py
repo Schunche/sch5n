@@ -192,6 +192,8 @@ FIRE_HEAL_SECONDS = 6
 """Seconds between the points of health a campfire mends."""
 FIRE_REACH = 3
 """Tiles from a campfire within which it mends."""
+GRAZE_GROWTH = 2
+"""Times faster a shorn sheep regrows its wool while standing on grass."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -1995,7 +1997,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             target = None if nearest is None else nearest.body.center
             if mob.sitting:
                 target = None
-            mob.fleece = max(0, mob.fleece - 1)
+            mob.fleece = max(0, mob.fleece - self._graze(mob))
             held = None if nearest is None else nearest.inventory.held
             mob.tick(
                 self.tilemap,
@@ -2062,6 +2064,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
         pet.body.x = owner.body.center[0]
         pet.body.y = owner.body.y
         pet.body.vx = pet.body.vy = 0.0
+
+    def _graze(self, mob: Mob) -> int:
+        """Ticks of wool a shorn sheep grows this tick: more on grass.
+
+        Returns:
+            int: One, or `GRAZE_GROWTH` for a sheep standing on grass.
+
+        """
+        if not mob.fleece:
+            return 1
+        size = self.config.tile_size
+        column = int(mob.body.center[0] // size)
+        row = int((mob.body.y + mob.body.h) // size)
+        grass = self.content.blocks.id_of("grass")
+        return GRAZE_GROWTH if self.tilemap.get(column, row) == grass else 1
 
     def _pet_bites(self, pet_id: int, pet: Mob) -> None:
         """Let a tamed wolf bite a hostile creature it touches."""

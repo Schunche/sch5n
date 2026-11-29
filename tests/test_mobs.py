@@ -1012,3 +1012,18 @@ def test_a_campfire_mends_those_who_sit_by_it(content: Content) -> None:
     for _ in range(800):
         game.tick(TickInput())
     assert player.vitals.health > 5  # ruff: ignore[magic-value-comparison]
+
+
+def test_shorn_sheep_regrow_faster_on_grass(content: Content) -> None:
+    """A shorn sheep on grass loses its fleece timer twice as fast."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["sheep"]
+    on_grass = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    game.tilemap.set(3, 10, content.blocks.id_of("grass"))
+    on_dirt = Mob(kind, (8 * size, 10 * size - kind.size[1]))
+    game.tilemap.set(8, 10, content.blocks.id_of("dirt"))
+    assert game._graze(on_grass) == 1  # ruff: ignore[private-member-access]
+    on_grass.fleece = on_dirt.fleece = 100
+    assert game._graze(on_grass) == 2  # ruff: ignore[private-member-access]
+    assert game._graze(on_dirt) == 1  # ruff: ignore[private-member-access]
