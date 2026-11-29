@@ -26,7 +26,7 @@
         {"pattern": ["MMM", "M M"], "key": {"M": "iron_ingot"}, "result": {"item": "iron_helmet"}},
         {"pattern": ["M M", "MMM", "MMM"], "key": {"M": "iron_ingot"}, "result": {"item": "iron_chestplate"}},
         {"pattern": ["MMM", "M M", "M M"], "key": {"M": "iron_ingot"}, "result": {"item": "iron_leggings"}},
-        {"pattern": ["  S", " SC", "S C"], "key": {"S": "stick", "C": "cloth"}, "result": {"item": "fishing_rod"}},
+        {"pattern": ["  S", " ST", "S T"], "key": {"S": "stick", "T": "string"}, "result": {"item": "fishing_rod"}},
         {"ingredients": ["mushroom", "cooked_meat", "wheat"], "result": {"item": "stew"}},
         {"ingredients": ["mushroom", "cooked_meat", "carrot"], "result": {"item": "stew"}},
         {"ingredients": ["wheat", "wheat", "egg", "carrot"], "result": {"item": "carrot_cake"}},

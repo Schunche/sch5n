@@ -1149,3 +1149,5 @@ Todo: nothing left from this list.
 ## Spiders and string
 
 - New hostile `spider` (wide and low, 8 health, melee, any biome, weight 2) drops `string` 80% of the time. A `bow` is now three sticks and three string in a bow shape (either way round); cloth no longer strings it. Placeholder art (`mob/spider.png`, `item/string.png`).
+
+- A `fishing_rod` is sticks and string now, not cloth.

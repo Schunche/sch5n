@@ -626,3 +626,14 @@ def test_snowballs_pack_back_into_a_snow_block(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("snow_block", 1)
+
+
+def test_a_fishing_rod_is_sticks_and_string(
+    content: Content, inventory: Inventory
+) -> None:
+    """The line is string, and the rod can lean either way."""
+    for rows in (("  S", " ST", "S T"), ("S  ", "TS ", "T S")):
+        fill(inventory, content, *rows)
+        result = crafted(inventory, content)
+        assert result is not None
+        assert result.item.name == "fishing_rod"
