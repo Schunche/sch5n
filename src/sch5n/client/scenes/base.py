@@ -24,6 +24,10 @@ class Scene:
     has_backdrop: ClassVar[bool] = False
     """Whether `draw_backdrop` draws something."""
 
+    reloads_packs: ClassVar[bool] = False
+    """Whether the scene reloads resource packs on F5 itself; otherwise the
+    app does."""
+
     def __init__(self, app: App) -> None:
         """Create the scene."""
         self.app = app

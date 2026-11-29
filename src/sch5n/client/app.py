@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
+import glfw
 import moderngl
 
 from sch5n.client.assets import ClientAssets
@@ -21,7 +22,7 @@ from sch5n.client.render.text import TextRenderer, system_font
 from sch5n.client.resourcepacks import ResourceStack, open_stack
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
-from sch5n.client.window import ResizeEvent, Window
+from sch5n.client.window import KeyEvent, ResizeEvent, Window
 from sch5n.game.config import (
     BackgroundKind,
     CursorStyle,
@@ -457,6 +458,15 @@ class App:
                 for event in self.window.poll():
                     if isinstance(event, ResizeEvent):
                         self._update_viewport()
+                    if (
+                        isinstance(event, KeyEvent)
+                        and event.pressed
+                        and event.key == glfw.KEY_F5
+                        and not scene.reloads_packs
+                    ):
+                        self.reload_resources()
+                        scene.layout()
+                        continue
                     scene.update_layout()
                     scene.on_event(event)
 

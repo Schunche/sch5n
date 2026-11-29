@@ -241,9 +241,13 @@ Packs can be stacked. The one on top of the list wins; whatever it does not
 have comes from the next one down, and finally from the game itself. A pack
 that cannot be loaded is turned off with a note in the log.
 
+Edited a pack while the game runs? Press **F5** (anywhere, or **Reload** on
+the settings page) to load the packs again.
+
 A pack mirrors the game's `assets` folder:
 
     my_pack/
+        pack.png             optional: shown in the list
         pack.json            optional: {"name": "...", "description": "...", "format": 1}
         textures/tile/stone.png
         textures/item/...

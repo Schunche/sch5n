@@ -8,11 +8,19 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import glfw
+import pygame
 
 from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.resourcepacks import PackInfo, discover, open_folder
+from sch5n.client.render.atlas import create_texture
+from sch5n.client.render.image import load_rgba
+from sch5n.client.resourcepacks import (
+    PackInfo,
+    discover,
+    open_folder,
+    pack_icon,
+)
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     TABLE_WIDTH,
@@ -46,6 +54,8 @@ lazy from sch5n.client.scenes.play import PlayScene
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import moderngl
 
     from sch5n.client.app import App
     from sch5n.client.window import Event
@@ -438,6 +448,8 @@ class SettingsScene(Scene):
     clears. Everything is applied and saved immediately.
     """
 
+    reloads_packs = True
+
     def __init__(
         self,
         app: App,
@@ -465,6 +477,8 @@ class SettingsScene(Scene):
         self.editing: Option | None = None
         """Option being typed into `field`."""
         self.field = TextField("setting", "", Rect(0, 0, 0, 0))
+        self.icons: dict[str, moderngl.Texture] = {}
+        """Pictures of the resource packs on the page, by pack."""
         self.ticks = 0
         self.panel = Rect(0, 0, 0, 0)
         self.table = TableLayout.placed(0, 0, 0, 0)
@@ -487,7 +501,43 @@ class SettingsScene(Scene):
         )
         if page is Page.RESOURCES and not self.rows:
             self.message = NO_PACKS_NOTE
+        self._load_icons()
         self.layout()
+
+    def _load_icons(self) -> None:
+        """Make textures of the pictures (`pack.png`) of the listed packs."""
+        self.release_icons()
+        for row in self.rows:
+            if not isinstance(row, PackRow) or not row.pack.usable:
+                continue
+            data = pack_icon(row.pack)
+            if data is None:
+                continue
+            try:
+                pixels = load_rgba(data)
+            except pygame.error:
+                continue
+            self.icons[row.pack.id] = create_texture(self.app.ctx, pixels)
+
+    def release_icons(self) -> None:
+        """Free the pack pictures."""
+        for texture in self.icons.values():
+            texture.release()
+        self.icons.clear()
+
+    def on_exit(self) -> None:
+        """Free what the page holds on the GPU."""
+        self.release_icons()
+
+    def reload_packs(self) -> None:
+        """Load the packs again, to see changes made to their files."""
+        failed = self.app.reload_resources()
+        self.show_page(self.page)
+        self.message = (
+            self.app.resource_notice
+            if failed
+            else "Reloaded the resource packs"
+        )
 
     def layout(self) -> None:
         """Place the panel, sidebar, table and footer for the window size."""
@@ -527,7 +577,10 @@ class SettingsScene(Scene):
             *self._game_entries(),
         ]
         if self.page is Page.RESOURCES:
-            entries.insert(1, ("folder", "Open Folder"))
+            entries[1:1] = [
+                ("folder", "Open Folder"),
+                ("reload", "Reload (F5)"),
+            ]
         font = self.app.ui.button.font_size
         widths = [
             max(
@@ -786,6 +839,8 @@ class SettingsScene(Scene):
                 self.layout()
             case "back":
                 self._leave()
+            case "reload":
+                self.reload_packs()
             case "folder":
                 if not open_folder(self.app.packs_dir):
                     self.message = f"Packs go in {self.app.packs_dir}"
@@ -845,6 +900,8 @@ class SettingsScene(Scene):
                 self._type(char)
             case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
                 self._leave()
+            case KeyEvent(key=glfw.KEY_F5) if event.pressed:
+                self.reload_packs()
             case MouseButtonEvent() if event.pressed:
                 self._on_click(event)
             case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT):
@@ -976,9 +1033,17 @@ class SettingsScene(Scene):
         dim = rgba(app.ui.color("text_dim"))
         text = rgba(app.ui.color("text" if info.usable else "text_dim"))
         anchor = table.label_anchor(index, self.scroll)
+        icon = self.icons.get(info.id)
+        shift = table.row_height if icon is not None else 0
+        if icon is not None:
+            side = table.row_height - 6
+            app.batch.sprite(
+                icon, (anchor[0], anchor[1] - side / 2, side, side)
+            )
+        anchor = (anchor[0] + shift, anchor[1])
         name = info.name
         while len(name) > 1 and app.text.measure(name, 16)[0] > (
-            table.label_width - 8
+            table.label_width - 8 - shift
         ):
             name = name[:-2]
         if name != info.name:

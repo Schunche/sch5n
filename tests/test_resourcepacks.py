@@ -393,3 +393,31 @@ def test_packs_replace_sounds_music_and_variants(
     assert not audio.replaced
     assert len(audio.sounds["hit"]) == 1
     assert audio.track is None
+
+
+def test_reloading_sees_edited_files_and_icons_show(app: App) -> None:
+    """Editing a pack and reloading changes the textures; icons load."""
+    from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.settings import Page, SettingsScene  # ruff: ignore[import-outside-top-level]
+
+    key = next(
+        p.relative_to(path.TEXTURES_DIR).with_suffix("").as_posix()
+        for p in sorted((path.TEXTURES_DIR / "tile").rglob("*.png"))
+    )
+    pack = app.packs_dir / "red"
+    (pack / "pack.png").write_bytes(png((4, 4), RED))
+    file = pack / "textures" / f"{key}.png"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(png((16, 16), RED))
+    toggle_pack(app, "red")
+    assert tuple(app.assets.textures.load(key)[0, 0]) == RED
+    file.write_bytes(png((16, 16), BLUE))
+    app.reload_resources()
+    assert tuple(app.assets.textures.load(key)[0, 0]) == BLUE
+    scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
+    assert "red" in scene.icons
+    scene.reload_packs()
+    assert "red" in scene.icons
+    scene.on_exit()
+    assert not scene.icons
+    toggle_pack(app, "red")
