@@ -800,3 +800,13 @@ def test_two_chests_side_by_side_make_a_large_chest(
     small = content.blocks.by_name("chest").spec.container or 0
     large = content.blocks.by_name("large_chest").spec.container or 0
     assert large == 2 * small
+
+
+def test_sticks_around_planks_make_a_fence_gate(
+    content: Content, inventory: Inventory
+) -> None:
+    """The fence's pattern with the planks in the middle is a gate."""
+    fill(inventory, content, "SPS", "SPS", "   ")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == "fence_gate"

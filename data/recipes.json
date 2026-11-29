@@ -139,6 +139,7 @@
         {"pattern": ["PP", "PP", "PP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"]}, "result": {"item": "wooden_door", "amount": 2}},
         {"pattern": ["PPP", "PPP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"]}, "result": {"item": "trapdoor", "amount": 2}},
         {"pattern": ["PSP", "PSP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"], "S": "stick"}, "result": {"item": "fence", "amount": 3}},
+        {"pattern": ["SPS", "SPS"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"], "S": "stick"}, "result": {"item": "fence_gate", "amount": 1}},
         {"pattern": ["PPP", "PPP", " S "], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks"], "S": "stick"}, "result": {"item": "sign", "amount": 3}},
         {"pattern": ["CCC", "CCC"], "key": {"C": ["cobblestone", "stone_block", "stone_bricks"]}, "result": {"item": "stone_wall", "amount": 6}},
         {"pattern": ["MM", "MM"], "key": {"M": "mud_block"}, "result": {"item": "mud_bricks", "amount": 4}},

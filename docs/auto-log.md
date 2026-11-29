@@ -1260,3 +1260,7 @@ Todo: nothing left from this list.
 - Putting a sign up opens a small text box (`client/signbox.py`) for the placer; Enter saves, Esc leaves it blank. Right clicking a sign opens the same box with its text, so it can be read and rewritten. `/sign <text>` still works.
 - The text is drawn above the sign in the world for anyone within nine tiles. It travels in the network: `Welcome.signs` carries every sign, `Snapshot.signs` only the ones written on or broken since the last tick, and the client keeps them in `ClientWorld.signs`. New messages: `SignEdit` (server asks the placer for text) and `SignWrite` (client sends it; the server checks reach and limits it to 60 characters on one line).
 - Design call: anyone in reach may rewrite a sign, there is no ownership.
+
+## Fence gate
+
+- Two sticks either side of planks in two rows (`SPS`/`SPS`) make a `fence_gate`; right click swaps it between a solid gate and an open, walk-through one (the existing `door` toggle, like the trapdoor). Placeholder art, data only.

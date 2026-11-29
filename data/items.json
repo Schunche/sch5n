@@ -26,6 +26,7 @@
         "cloth_block": {"name": "Cloth Block", "description": "Place it to build.", "icon": "tile/cloth_block/0", "max_stack": 64, "places": "cloth_block", "drop_size": 16},
         "bone_block": {"name": "Bone Block", "description": "Place it to build.", "icon": "tile/bone_block/0", "max_stack": 64, "places": "bone_block", "drop_size": 16},
         "cobweb": {"name": "Cobweb", "description": "Place it to snare anyone who walks into it; it slows them and breaks a fall.", "icon": "tile/cobweb/0", "max_stack": 64, "places": "cobweb", "drop_size": 16},
+        "fence_gate": {"name": "Fence Gate", "description": "Right click to open or close. A way through a fence.", "icon": "tile/fence_gate/0", "places": "fence_gate", "drop_size": 16},
         "fence": {"name": "Fence", "description": "Place it to pen in animals or mark a border.", "icon": "tile/fence/0", "max_stack": 64, "places": "fence", "drop_size": 16},
         "stone_wall": {"name": "Stone Wall", "description": "Place it for a sturdy border or battlement.", "icon": "tile/stone_wall/0", "max_stack": 64, "places": "stone_wall", "drop_size": 16},
         "mud_bricks": {"name": "Mud Bricks", "description": "Baked-hard mud for building.", "icon": "tile/mud_bricks/0", "max_stack": 64, "places": "mud_bricks", "drop_size": 16},
