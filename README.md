@@ -126,8 +126,8 @@ volume; music is composed from a few rules (day, night and cave pieces that fade
 Valleys fill with lakes (frozen over in the snow) that you can swim in; you
 hold your breath under water, and a bucket carries it (lava too). Fish live in lakes and
 bite on a fishing rod. Dig down to find caves with glowing crystals and edible mushrooms, pools of
-water and, deepest of all, lava that burns (water turns it to cobblestone) and
-magma slimes. Small cobblestone vaults with treasure chests lie buried (the
+water and, deepest of all, lava that burns players, items and creatures (water turns it to cobblestone) and
+magma slimes. A lantern (iron ingot and glow crystal) lights further than a torch. Small cobblestone vaults with treasure chests lie buried (the
 host can use `/locate vault`). Deserts grow cacti that prick; tall grass gives
 seeds for wheat, and three wheat bake into bread; compost (three leaves make two) makes a sapling or crop grow at once. Rabbits, birds and sheep roam the grass by day (sheep drop cloth, rabbits meat). Water and lava run downhill,
 and sand falls. All of this is made when the land is first generated, so a
