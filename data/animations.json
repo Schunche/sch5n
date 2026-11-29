@@ -122,6 +122,7 @@
     "particles": {
         "leaf": {"path": "particle/leaf", "frame_ticks": 30, "loop": false},
         "pine_leaf": {"path": "particle/pine_leaf", "frame_ticks": 22, "loop": false},
+        "jungle_leaf": {"path": "particle/jungle_leaf", "frame_ticks": 24, "loop": false},
         "birch_leaf": {"path": "particle/birch_leaf", "frame_ticks": 26, "loop": false},
         "ember": {"path": "particle/ember", "frame_ticks": 30, "loop": false}
     },

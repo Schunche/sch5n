@@ -198,3 +198,52 @@ def test_plains_have_several_kinds_of_flowers(content: Content) -> None:
         assert not block.spec.solid
         assert block.spec.hand_pickup
         assert name in content.items
+
+
+def test_new_worlds_have_every_biome_and_old_ones_keep_theirs(
+    content: Content,
+) -> None:
+    """Terrain version 2 adds biomes; saves without a version stay as was."""
+    from sch5n.world.io import terrain_from_json, terrain_to_json  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    columns = np.arange(-4000, 4000, 10)
+    new = set(Terrain(content.blocks, 9).biome_names(columns))
+    assert new == set(BIOMES)
+    old = set(Terrain(content.blocks, 9, version=1).biome_names(columns))
+    assert old == {"plains", "desert", "tundra"}
+
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 9, version=1)
+    data = terrain_to_json(tiles)
+    assert data is not None
+    assert data["terrain_version"] == 1
+    del data["terrain_version"]  # a save made before versions existed
+    loaded = terrain_from_json(data, content.blocks)
+    assert loaded.terrain is not None
+    assert loaded.terrain.version == 1
+    fresh = terrain_to_json(TileMap(content.blocks))
+    assert fresh is None
+
+
+def test_each_new_biome_has_its_own_ground(content: Content) -> None:
+    """Jungle, swamp, mountains and badlands show their blocks and trees."""
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+
+    terrain = Terrain(content.blocks, 3)
+    ids = {b.id: b.name for b in content.blocks}
+    seen: dict[str, Counter[str]] = {}
+    for x in range(-6000, 6000, 7):
+        name = terrain.biome_names(np.array([x]))[0]
+        ground = terrain.surface(x)
+        chunk = terrain.chunk(x >> 5, ground >> 5)
+        if chunk is None:
+            continue
+        block = int(chunk.blocks[ground & 31, x & 31])
+        if block:
+            seen.setdefault(name, Counter())[ids[block]] += 1
+    assert seen["jungle"]["jungle_grass"] > 0
+    assert seen["swamp"]["mud"] > 0
+    assert seen["badlands"]["red_sand"] > 0
+    assert seen["mountains"]["stone"] + seen["mountains"]["snow"] > 0

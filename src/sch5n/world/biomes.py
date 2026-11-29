@@ -34,8 +34,31 @@ BIOMES = {
     "plains": Biome("plains", "grass", "dirt", 0, ("oak", "birch"), 0.35),
     "desert": Biome("desert", "sand", "sand", 6, (), 0.0, "sandstone"),
     "tundra": Biome("tundra", "snow", "dirt", 0, ("pine",), 0.3),
+    "forest": Biome("forest", "grass", "dirt", 0, ("oak", "birch"), 0.95),
+    "jungle": Biome("jungle", "jungle_grass", "dirt", 0, ("jungle",), 0.7),
+    "swamp": Biome("swamp", "mud", "mud", 4, ("oak",), 0.3),
+    "mountains": Biome("mountains", "stone", "stone", 8, ("pine",), 0.08),
+    "badlands": Biome(
+        "badlands", "red_sand", "red_sand", 3, (), 0.0, "terracotta"
+    ),
 }
 """Every biome by name."""
+LEGACY_BIOMES = ("plains", "desert", "tundra")
+"""The biomes worlds had before terrain version 2, in their old order."""
+CLIMATE = {
+    "tundra": 0,
+    "mountains": 1,
+    "forest": 2,
+    "plains": 3,
+    "swamp": 4,
+    "jungle": 5,
+    "badlands": 6,
+    "desert": 7,
+}
+"""Cold to hot. Neighbors are never more than `CLIMATE_STEP` apart."""
+CLIMATE_STEP = 4
+SNOW_LINE = 22
+"""Rows above the base level where mountains turn to snow."""
 BASE_ROWS = 5
 """Rows of a biome's `base` block under its `body`."""
 MIN_WIDTH, MAX_WIDTH = 50, 110
@@ -61,7 +84,7 @@ def biome_bands(
         the biome of each, left to right, without gaps.
 
     """
-    names = list(BIOMES)
+    names = list(LEGACY_BIOMES)
     home = left if home is None else min(max(home, left), right - 1)
     bands: list[tuple[int, int, Biome]] = []
     start, previous = left, None

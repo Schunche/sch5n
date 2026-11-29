@@ -122,7 +122,8 @@ def test_the_surface_is_covered_and_trees_cross_chunk_seams(
         chunk = terrain.chunk(cx, cy)
         assert chunk is not None
         ly = int(row[0]) - cy * CHUNK_SIZE
-        assert chunk.blocks[ly, 0] != 0
+        if not terrain.ravine_at(cx * CHUNK_SIZE):  # ravines open the ground
+            assert chunk.blocks[ly, 0] != 0
         left = terrain.chunk(cx - 1, cy - 1)
         right = terrain.chunk(cx, cy - 1)
         if left is not None and right is not None:

@@ -58,7 +58,25 @@ PINE = (
     "  L  ",
 )
 """A pine with a pointed crown. The trunk runs unbroken to the tip."""
-TREES = {"oak": OAK, "birch": BIRCH, "pine": PINE}
+JUNGLE = (
+    "  ooooo  ",
+    " ooooooo ",
+    "ooooBoooo",
+    " ooooBooo",
+    "  ooBoo  ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+)
+"""A tall jungle tree with a broad crown high above a bare trunk."""
+TREES = {"oak": OAK, "birch": BIRCH, "pine": PINE, "jungle": JUNGLE}
 """Tree shapes by the wood; a sapling `<wood>_sapling` grows one."""
 SKY_ROWS = 256
 """Rows above the world's top searched for the surface."""

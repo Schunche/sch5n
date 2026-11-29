@@ -21,15 +21,24 @@ import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.game.plants import TREES, grow_tree
-from sch5n.world.biomes import BASE_ROWS, BIOMES, TREE_GAP
+from sch5n.world.biomes import (
+    BASE_ROWS,
+    BIOMES,
+    CLIMATE,
+    CLIMATE_STEP,
+    LEGACY_BIOMES,
+    SNOW_LINE,
+    TREE_GAP,
+)
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
 
 if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 1
-"""Bumped when the generator changes, so old worlds can keep theirs."""
+TERRAIN_VERSION = 2
+"""Bumped when the generator changes, so old worlds can keep theirs: a saved
+world remembers the version it was made with (1 when it says nothing)."""
 LAVA = (170.0, 5.0, 60.0)
 """Row, swing in rows and wavelength in columns of the level below which
 the caves hold lava."""
@@ -58,9 +67,15 @@ HUT_MARGIN = 20
 HUT_PERCENT = 70
 """Share of cells that try to hold a hut."""
 HUT_WIDTH = 7
+HUT_BIOMES = ("plains", "forest", "swamp")
+"""Biomes where huts stand."""
 HUT_SLOPE = 2
 """Most rows of difference between the ground under a hut."""
-VAULT_WALLS = {"desert": "sandstone", "tundra": "ice"}
+VAULT_WALLS = {
+    "desert": "sandstone",
+    "tundra": "ice",
+    "badlands": "terracotta",
+}
 """What a vault is built of in a biome; stone bricks elsewhere."""
 VAULT_SIZE = (7, 4)
 """Width and height of the inside of a vault."""
@@ -117,9 +132,42 @@ MOUNTAIN_WAVE = 190.0
 MOUNTAIN_HEIGHT = 46.0
 MOUNTAIN_FROM = -0.1
 """Mountain noise below this is flat land."""
-ROUGHNESS = {"plains": 1.0, "desert": 0.55, "tundra": 1.15}
-MOUNTAINS = {"plains": 0.3, "desert": 0.0, "tundra": 1.0}
+ROUGHNESS = {
+    "plains": 1.0,
+    "desert": 0.55,
+    "tundra": 1.15,
+    "forest": 1.0,
+    "jungle": 1.1,
+    "swamp": 0.45,
+    "mountains": 1.5,
+    "badlands": 1.3,
+}
+MOUNTAINS = {
+    "plains": 0.3,
+    "desert": 0.0,
+    "tundra": 1.0,
+    "forest": 0.3,
+    "jungle": 0.3,
+    "swamp": 0.0,
+    "mountains": 0.7,
+    "badlands": 0.5,
+}
 """How much of the mountain noise a biome shows."""
+UPLIFT = {"mountains": 20.0, "badlands": 6.0, "swamp": -7.0, "forest": 1.0}
+"""Rows the land of a biome is lifted (or sunk, so swamps hold pools); only
+in terrain version 2."""
+TERRACE = {"badlands": 5.0}
+"""Rows between the flat steps of a stepped biome."""
+SMOOTH_V2 = 16
+"""Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
+FLAT_TOPS = ("sand", "red_sand")
+"""Surfaces where dry land holds bushes and cacti."""
+SOIL_TOPS = ("grass", "jungle_grass", "mud")
+"""Surfaces that grow grass and flowers."""
+TUNNELS_V2 = ((46.0, 0.075), (28.0, 0.05))
+"""Tunnel layers of terrain version 2: a second, narrower web."""
+CAVERN_V2 = (56.0, 0.66, 30)
+"""Big caves of terrain version 2: roomier than `CAVERN`."""
 
 DIRT_ROWS = 5
 """Rows of dirt under the surface, give or take noise."""
@@ -281,21 +329,49 @@ def noise2(
     return top + (bottom - top) * ty
 
 
+def _shape_land(
+    lift: np.ndarray, names: list[str], window: np.ndarray
+) -> np.ndarray:
+    """Raise, sink and terrace the land by biome (terrain version 2).
+
+    Returns:
+        np.ndarray: The lift, in rows, of the chunk's columns.
+
+    """
+    smooth = len(window) // 2
+    raised = np.array([UPLIFT.get(n, 0.0) for n in names])
+    lift += np.convolve(raised, window, mode="valid")
+    steps = np.array([TERRACE.get(n, 0.0) for n in names])[smooth:-smooth]
+    stepped = steps > 0
+    lift = np.where(
+        stepped,
+        np.round(lift / np.where(stepped, steps, 1.0)) * steps,
+        lift,
+    )
+    return np.minimum(lift, BASE - SKY_TOP - 4)
+
+
 class Terrain:
     """The land of one world, as a function of its seed."""
 
     def __init__(
-        self, blocks: BlockRegistry, seed: int, *, decorate: bool = True
+        self,
+        blocks: BlockRegistry,
+        seed: int,
+        *,
+        decorate: bool = True,
+        version: int = TERRAIN_VERSION,
     ) -> None:
-        """Prepare to make chunks for `seed`."""
+        """Prepare to make chunks for `seed`, the way `version` did."""
         self.blocks = blocks
         self.seed = seed
+        self.version = version
         self.decorate = decorate
         self._salts = {
             name: (seed * 0x2545F491 + index * 0x632BE5AB) & 0xFFFFFFFF
             for name, index in _FEATURES.items()
         }
-        self._names = list(BIOMES)
+        self._names = list(BIOMES if version >= 2 else LEGACY_BIOMES)  # ruff: ignore[magic-value-comparison]
         self._biome_of_region: dict[int, str] = {0: self._names[0]}
         self._huts_made: dict[int, tuple[int, int] | None] = {}
         self._wells_made: dict[int, tuple[int, int] | None] = {}
@@ -334,6 +410,13 @@ class Terrain:
         step = 1 if region > 0 else -1
         previous = self._region_biome(region - step)
         options = [name for name in self._names if name != previous]
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            near = [
+                name
+                for name in options
+                if abs(CLIMATE[name] - CLIMATE[previous]) <= CLIMATE_STEP
+            ]
+            options = near or options
         pick = int(hash2(self._salts["biome"], region, 0)) % len(options)
         self._biome_of_region[region] = options[pick]
         return options[pick]
@@ -366,14 +449,15 @@ class Terrain:
         if cached is not None:
             return cached
         left = cx * CHUNK_SIZE
-        span = np.arange(left - SMOOTH, left + CHUNK_SIZE + SMOOTH)
+        smooth = SMOOTH if self.version < 2 else SMOOTH_V2  # ruff: ignore[magic-value-comparison]
+        span = np.arange(left - smooth, left + CHUNK_SIZE + smooth)
         names = self.biome_names(span)
         rough = np.array([ROUGHNESS[n] for n in names])
         peaks = np.array([MOUNTAINS[n] for n in names])
-        window = np.ones(2 * SMOOTH + 1) / (2 * SMOOTH + 1)
+        window = np.ones(2 * smooth + 1) / (2 * smooth + 1)
         rough = np.convolve(rough, window, mode="valid")
         peaks = np.convolve(peaks, window, mode="valid")
-        columns = span[SMOOTH:-SMOOTH]
+        columns = span[smooth:-smooth]
         hills = sum(
             amount * noise1(self._salts[f"hill{i}"], columns, wavelength)
             for i, (wavelength, amount) in enumerate(HILLS)
@@ -384,6 +468,8 @@ class Terrain:
             - MOUNTAIN_FROM,
         ) / (1.0 - MOUNTAIN_FROM)
         lift = hills * rough + high * peaks * MOUNTAIN_HEIGHT
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            lift = _shape_land(lift, names, window)
         result = (BASE - np.round(lift)).astype(np.int64)
         if len(self._heights) > 256:  # ruff: ignore[magic-value-comparison]
             self._heights.clear()
@@ -596,7 +682,7 @@ class Terrain:
         if any(self.ravine_at(x) for x in range(left - 1, right + 1)):
             return None
         names = self.biome_names(np.arange(left, right))
-        if any(name != "plains" for name in names):
+        if any(name not in HUT_BIOMES for name in names):
             return None
         if self._trees_near(left - 4, right + 4):
             return None
@@ -971,7 +1057,9 @@ class Terrain:
         ids = self._ids
         depth = rows[:, None] - heights[None, :]
         bed = wet[None, :] & (depth >= 0) & (depth < BED_ROWS)
-        soil = np.isin(blocks, (ids["dirt"], ids["grass"]))
+        soil = np.isin(
+            blocks, (ids["dirt"], ids["grass"], ids["jungle_grass"])
+        )
         blocks[bed & soil] = ids["sand"]
         lake = (
             (heights > WATER_LEVEL)[None, :]
@@ -1056,7 +1144,14 @@ class Terrain:
                     & (column < low + BASE_ROWS),
                     index,
                 ] = ids[biome.base]
-            out[column == 0, index] = ids[biome.top]
+            top = biome.top
+            if (
+                name == "mountains"
+                and self.version >= 2  # ruff: ignore[magic-value-comparison]
+                and int(heights[index]) <= BASE - SNOW_LINE
+            ):
+                top = "snow"
+            out[column == 0, index] = ids[top]
         self._carve(out, grid_x, grid_y, depth)
         return out
 
@@ -1069,12 +1164,13 @@ class Terrain:
     ) -> None:
         """Open tunnels and caverns in the ground."""
         cave = np.zeros(out.shape, dtype=bool)
-        for index, (wavelength, width) in enumerate(TUNNELS):
+        tunnels = TUNNELS if self.version < 2 else TUNNELS_V2  # ruff: ignore[magic-value-comparison]
+        for index, (wavelength, width) in enumerate(tunnels):
             line = noise2(
                 self._salts[f"tunnel{index}"], grid_x, grid_y, wavelength
             )
             cave |= np.abs(line) < width
-        wave, level, below = CAVERN
+        wave, level, below = CAVERN if self.version < 2 else CAVERN_V2  # ruff: ignore[magic-value-comparison]
         cave |= (
             noise2(self._salts["cavern"], grid_x, grid_y, wave) > level
         ) & (depth > below)
@@ -1172,12 +1268,13 @@ class Terrain:
         cactus = self._ids["cactus"]
         for index, name in enumerate(names):
             ground = int(heights[index])
-            if BIOMES[name].top != "sand" or ground > WATER_LEVEL - 1:
+            top = BIOMES[name].top
+            if top not in FLAT_TOPS or ground > WATER_LEVEL - 1:
                 continue
             if self.ravine_at(int(columns[index])):
                 continue
             bits = int(hash2(self._salts["cactus"], int(columns[index]), 0))
-            if (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
+            if top != "sand" or (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
                 bush = (bits >> 16) & 0xFFFF
                 ly = ground - 1 - y0
                 if (
@@ -1202,15 +1299,17 @@ class Terrain:
         y0: int,
     ) -> None:
         ids = self._ids
-        grass = ids["grass"]
         for index, name in enumerate(names):
-            if BIOMES[name].top != "grass":
+            if BIOMES[name].top not in SOIL_TOPS:
                 continue
             ly = int(heights[index]) - 1 - y0
             if not 0 <= ly < CHUNK_SIZE or blocks[ly, index] != AIR:
                 continue
             below = int(heights[index]) - y0
-            if below < CHUNK_SIZE and blocks[below, index] != grass:
+            if (
+                below < CHUNK_SIZE
+                and blocks[below, index] != ids[BIOMES[name].top]
+            ):
                 continue
             x = int(columns[index])
             cell, offset = divmod(x, FLOWER_CELL)

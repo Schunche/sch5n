@@ -192,6 +192,7 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
         for (cx, cy), chunk in sorted(tilemap.chunks.items())
     }
     result: dict[str, Json] = {"seed": terrain.seed}
+    result["terrain_version"] = terrain.version
     result["palette"] = list(names)
     result["generated"] = [
         f"{cx};{cy}" for cx, cy in sorted(tilemap.generated)
@@ -231,7 +232,10 @@ def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
         dtype=np.uint16,
     )
     tilemap = TileMap(blocks)
-    tilemap.terrain = Terrain(blocks, seed)
+    version = data.get("terrain_version", 1)  # Saves before biomes say none.
+    tilemap.terrain = Terrain(
+        blocks, seed, version=version if isinstance(version, int) else 1
+    )
     tilemap.generated = {_parse_key(str(key)) for key in generated}
     for key, packed in chunks.items():
         if not isinstance(packed, dict):

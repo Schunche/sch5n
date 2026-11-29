@@ -41,7 +41,7 @@ def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
     x, y = find_chest(content, tiles)
-    walls = {content.blocks.id_of(name) for name in ("stone_bricks", "sandstone", "ice")}
+    walls = {content.blocks.id_of(name) for name in ("stone_bricks", "sandstone", "ice", "terracotta")}
     assert tiles.get(x, y + 1) in walls
     assert tiles.get(x, y - 1) == 0
     torch = content.blocks.id_of("torch")
@@ -105,6 +105,7 @@ def test_deserts_have_dead_bushes_on_sand(content: Content) -> None:
     """Dead bushes dot the dry sand."""
     bush = content.blocks.id_of("dead_bush")
     sand = content.blocks.id_of("sand")
+    red_sand = content.blocks.id_of("red_sand")
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
     found = 0
@@ -113,7 +114,7 @@ def test_deserts_have_dead_bushes_on_sand(content: Content) -> None:
         region = tiles.region(x, -10, x + 16, 40)
         for row, column in np.argwhere(region == bush).tolist():
             found += 1
-            assert region[row + 1, column] == sand
+            assert region[row + 1, column] in {sand, red_sand}
     assert found > 3  # ruff: ignore[magic-value-comparison]
 
 
