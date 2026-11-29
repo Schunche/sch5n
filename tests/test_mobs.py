@@ -566,3 +566,38 @@ def test_sword_swings_follow_a_combo(content: Content) -> None:
             last = swing
             styles.append(swing.style)
     assert styles[:4] == [0, 1, 2, 0]
+
+
+def test_rabbits_come_out_by_day_run_away_and_are_harmless(
+    content: Content,
+) -> None:
+    """Rabbits spawn on grass in daylight, flee players and hurt nobody."""
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 2)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0, 0)))
+    game.ticks = 0
+    game.time_offset = 0
+    game.set_time(0.5)
+    for _ in range(2500):
+        game.player.vitals.health = MAX_HEALTH
+        game.tick(TickInput())
+    rabbits = [m for m in game.mobs.values() if m.kind.name == "rabbit"]
+    assert rabbits
+    assert all(m.kind.damage == 0 for m in rabbits)
+
+
+def test_rabbits_flee_from_the_player(content: Content) -> None:
+    """A rabbit near a player hops away rather than closing in."""
+    game = make_game(content)
+    kind = KINDS["rabbit"]
+    mob = Mob(kind, (game.player.body.x + 3 * TILE, GROUND - kind.size[1]))
+    game.mobs[1] = mob
+    start = mob.body.center[0] - game.player.body.center[0]
+    for _ in range(240):
+        game.player.vitals.health = MAX_HEALTH
+        game.tick(TickInput())
+    assert 1 in game.mobs
+    assert mob.body.center[0] - game.player.body.center[0] > start

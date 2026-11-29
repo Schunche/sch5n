@@ -51,11 +51,18 @@ class MobKind:
     """Whole-number factor between the drawn pixels and world pixels."""
     deep: int = 0
     """Tile row below which it can appear; zero means anywhere."""
+    timid: bool = False
+    """It runs from players, is harmless and lives in daylight."""
     swims: bool = False
     """It lives in water: it drifts about there and is harmless."""
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
+
+    @property
+    def peaceful(self) -> bool:
+        """Whether it keeps to its own business: fish and timid animals."""
+        return self.swims or self.timid
 
     @property
     def display_name(self) -> str:
@@ -92,6 +99,20 @@ KINDS = {
         drop_chance=0.7,
         weight=3,
         deep=150,
+    ),
+    "rabbit": MobKind(
+        name="rabbit",
+        hops=True,
+        size=(24, 18),
+        health=3,
+        speed=0.7,
+        jump=3.2,
+        damage=0,
+        sight=9.0,
+        drop="raw_meat",
+        drop_chance=0.9,
+        weight=0,
+        timid=True,
     ),
     "zombie": MobKind(
         name="zombie",
@@ -436,7 +457,9 @@ class Mob:
             reach = self.kind.sight * tile_size
             if abs(target[0] - cx) < reach and abs(target[1] - body.y) < reach:
                 walk = self._walk_towards(target[0] - cx, tile_size)
-                self.facing_left = target[0] < cx
+                if self.kind.timid:
+                    walk = -walk
+                self.facing_left = walk < 0 if walk else target[0] < cx
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
         if self._in_water(tilemap, tile_size):
             # Creatures bob up to the surface instead of sinking.

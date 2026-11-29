@@ -230,6 +230,11 @@ HAZARD_EVERY = 15
 """Ticks between hurts while a player touches a harmful block."""
 FLOW_EVERY = 6
 """Ticks between steps of running water."""
+ANIMAL_EVERY = 200
+"""Ticks between tries to bring a rabbit out."""
+ANIMAL_RANGE = 40
+"""Tiles either side of a player in which rabbits live."""
+ANIMALS_PER_PLAYER = 3
 FISH_EVERY = 90
 """Ticks between tries to add a fish to a lake."""
 FISH_RANGE = 24
@@ -1509,12 +1514,48 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.mobs[self._next_mob] = Mob(kind, pos)
             self._next_mob += 1
 
+    def _spawn_animal(self) -> None:
+        """Let a rabbit come out on the grass near a player, in daylight."""
+        rng = self._fish_rng
+        size = self.config.tile_size
+        kind = KINDS["rabbit"]
+        grass = self.content.blocks.id_of("grass")
+        for player in self.players.values():
+            near = sum(
+                mob.kind.timid
+                and abs(mob.body.center[0] - player.body.center[0])
+                < ANIMAL_RANGE * size
+                for mob in self.mobs.values()
+            )
+            if near >= ANIMALS_PER_PLAYER:
+                continue
+            side = int(rng.choice((-1, 1)))
+            column = int(player.body.center[0] // size) + side * int(
+                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
+            )
+            row = int(player.body.center[1] // size)
+            ground = self.tilemap.surface_y(
+                column, row - SPAWN_SPAN, row + SPAWN_SPAN
+            )
+            if ground is None or self.tilemap.get(column, ground) != grass:
+                continue
+            if self.tilemap.get(column, ground - 1) != AIR:
+                continue
+            pos = (
+                column * size + (size - kind.size[0]) / 2,
+                ground * size - kind.size[1],
+            )
+            self.mobs[self._next_mob] = Mob(kind, pos)
+            self._next_mob += 1
+
     def _spawn_wave(self, light: float) -> None:
         """Bring creatures out now and then, in the caves by day."""
         if not self.ticks % FISH_EVERY:
             self._spawn_fish()
+        if not self.ticks % ANIMAL_EVERY and light >= NIGHT_LIGHT:
+            self._spawn_animal()
         wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
-        crowd = sum(not mob.kind.swims for mob in self.mobs.values())
+        crowd = sum(not mob.kind.peaceful for mob in self.mobs.values())
         if crowd >= wanted or self.ticks % SPAWN_EVERY:
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
@@ -1546,7 +1587,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 > DESPAWN_TILES * size
                 or (
                     light > DAY_LIGHT
-                    and not mob.kind.swims
+                    and not mob.kind.peaceful
                     and not self._in_caves(mob.body.y)
                     and self.rng.random() < FADE_CHANCE
                 )

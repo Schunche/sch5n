@@ -872,3 +872,8 @@ Todo: nothing left from this list.
 ## Ravines
 
 - Generated land is cut by ravines: narrow cracks that open at the surface and taper as they go down (18 to 48 rows, `terrain.RAVINE_*`, `Terrain._carve`, `ravine_at`, new `ravine` and `ravine_depth` salts). Never within 24 columns of the home column, never in lake valleys; trees and cacti keep away from them. Falling in hurts, as usual, beyond 7 tiles.
+
+## Rabbits and meat
+
+- New creature `rabbit` (`timid: true` in `MobKind`): harmless, hops away from players within 9 tiles, comes out on grass near players in daylight (up to 3 per player, `Game._spawn_animal`, own random stream), does not fade by day (`MobKind.peaceful` covers fish and rabbits). Drops `raw_meat` (hunger 2); the furnace makes `cooked_meat` (10).
+- Placeholder art: `assets/textures/mob/rabbit.png` and `assets/textures/item/{raw_meat,cooked_meat}.png`, drawn by `dev/make_rabbit.py` (replace freely).

@@ -106,6 +106,7 @@
         {"input": "platinum_ore", "result": {"item": "platinum_ingot"}},
         {"input": "copper_ore", "result": {"item": "copper_ingot"}},
         {"input": "iron_ore", "result": {"item": "iron_ingot"}},
+        {"input": "raw_meat", "result": {"item": "cooked_meat"}},
         {"input": "raw_fish", "result": {"item": "cooked_fish"}},
         {"input": "apple", "result": {"item": "baked_apple"}},
         {"input": "sand_block", "result": {"item": "glass_block"}},

@@ -137,6 +137,8 @@
         "fishing_rod": {"name": "Fishing Rod", "description": "Hold it on water and wait for a bite.", "icon": "item/fishing_rod", "max_stack": 1, "use_time": 10, "fishes": true, "drop_size": 16},
         "raw_fish": {"name": "Raw Fish", "description": "Caught in a lake. Eat it, or cook it in a furnace.", "icon": "item/raw_fish", "drop_size": 16, "food": 3},
         "cooked_fish": {"name": "Cooked Fish", "description": "A fish cooked in a furnace. A proper meal.", "icon": "item/cooked_fish", "drop_size": 16, "food": 8},
+        "raw_meat": {"name": "Raw Meat", "description": "From a rabbit. Cook it in a furnace.", "icon": "item/raw_meat", "drop_size": 16, "food": 2},
+        "cooked_meat": {"name": "Cooked Meat", "description": "A hearty meal.", "icon": "item/cooked_meat", "drop_size": 16, "food": 10},
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
         "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket"},
