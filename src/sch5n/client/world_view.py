@@ -15,15 +15,11 @@ from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
     WHITE,
     Transform,
-    rgba,
     sprite_instances,
 )
 from sch5n.client.render.biome_sky import (
-    RIDGE_PARALLAX,
     BiomeSky,
     biome_weights,
-    mixed_ridge,
-    ridge_color,
     tint_sky,
 )
 from sch5n.client.render.daynight import (
@@ -50,7 +46,7 @@ from sch5n.client.render.rain import (
 )
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.game.daylight import daylight, phase
+from sch5n.game.daylight import phase
 from sch5n.game.mining import durability_fraction
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
@@ -1026,7 +1022,9 @@ class WorldView(Protocol):
 RIDGE_STEP = 6
 LAND_DEPTH = 24
 """Rows under the surface that must be solid for a column to be land."""
-MIN_LAND_COLUMNS = 5
+MIN_LAND_COLUMNS = 3
+SKY_SAMPLES = (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4)
+"""Where across the view, as shares of its width, the ground is read."""
 """Sampled columns, of six, that must be land for the biome backdrop."""
 RIDGE_NEAR_SHRINK = 0.35
 """How much lower the near ridge is than the far one."""
@@ -1061,10 +1059,8 @@ class WorldRenderer:
         self.biome_sky = BiomeSky()
         """The eased mix of biomes the sky is tinted with."""
         self._sky_time = time.monotonic()
-        self._on_land = False
-        """Whether the camera looks at solid land, not floating islands."""
-        self._view_surface: float | None = None
-        """Screen-independent world y of the ground the camera looks at."""
+        self._land_columns = 0
+        """Sampled columns of the last look that were land, with no water."""
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
@@ -1089,19 +1085,17 @@ class WorldRenderer:
         row = math.floor(camera.center_y / size)
         top = math.floor(world.horizon / size) - ROOF_SEARCH
         found: list[str] = []
-        heights: list[int] = []
-        for share in (-1 / 3, -1 / 6, 0.0, 0.0, 1 / 6, 1 / 3):
+        water = app.content.blocks.id_of("water")
+        for share in SKY_SAMPLES:
             x = column + round(width * share)
             surface = world.tilemap.surface_y(x, top, row + SNOW_DEPTH)
             if surface is not None and self._is_land(world, x, surface):
-                heights.append(surface)
+                if world.tilemap.get(x, surface - 1) == water:
+                    continue  # a lake or river bed says nothing of the biome
                 block = app.content.blocks.get(world.tilemap.get(x, surface))
                 if block is not None:
                     found.append(block.name)
-        self._view_surface = (
-            sum(heights) / len(heights) * size if heights else None
-        )
-        self._on_land = len(found) >= MIN_LAND_COLUMNS
+        self._land_columns = len(found)
         return found
 
     def _is_land(self, world: WorldView, x: int, surface: int) -> bool:
@@ -1126,52 +1120,9 @@ class WorldRenderer:
         seconds, self._sky_time = now - self._sky_time, now
         target = biome_weights(self._ground_in_view(world, camera))
         self.biome_sky.update(
-            target if self._on_land else {"plains": 1.0}, seconds
+            target, seconds, land=self._land_columns >= MIN_LAND_COLUMNS
         )
-        return tint_sky(self.app.content.game.sky, self.biome_sky.weights)
-
-    def _draw_ridges(
-        self,
-        world: WorldView,
-        camera: Camera,
-        sky: SkyConfig,
-        day_phase: float,
-    ) -> None:
-        """Queue the far hills of the biome behind the land, in screen space.
-
-        Two ridges move at different speeds, so the biome seems to stretch
-        away; they take on the colors of the biomes the sky is tinted for.
-        """
-        app = self.app
-        width, height = app.screen
-        ground = (
-            self._view_surface
-            if self._view_surface is not None
-            else world.surface
-        )
-        if not self._on_land:
-            return
-        foot = (ground - camera.center_y) * camera.zoom + height / 2
-        if foot <= 0:
-            return
-        light = daylight(day_phase)
-        weights = self.biome_sky.weights
-        for layer, parallax in enumerate(RIDGE_PARALLAX):
-            color = rgba(ridge_color(weights, sky.horizon, light, layer))
-            for left in range(0, int(width) + RIDGE_STEP, RIDGE_STEP):
-                x = left / camera.zoom + camera.center_x * parallax
-                top = mixed_ridge(weights, x, layer * 0.31) * camera.zoom
-                top *= 1.0 - RIDGE_NEAR_SHRINK * layer
-                app.batch.shape(
-                    (
-                        left,
-                        foot - top,
-                        RIDGE_STEP,
-                        min(top + 160 * camera.zoom, height),
-                    ),
-                    color,
-                    pixel=0.0,
-                )
+        return tint_sky(self.app.content.game.sky, self.biome_sky.tint())
 
     def _snowing_here(self, world: WorldView, camera: Camera) -> bool:
         """Tell whether the ground under the camera is snow, so it snows.
@@ -1392,7 +1343,6 @@ class WorldRenderer:
             day_phase,
             moon_phase_of(world.clock, game.tick_rate),
         )
-        self._draw_ridges(world, camera, sky, day_phase)
         view = camera.view(app.screen)
         draw_clouds(batch, app.assets, world, view.center, app.screen)
 

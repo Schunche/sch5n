@@ -66,7 +66,7 @@ MIN_BACKGROUND_STD = 10
 """A drawn background image is far from a flat color."""
 MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
-MAX_GAME_DRAW_CALLS = 10
+MAX_GAME_DRAW_CALLS = 9
 MIN_GRADIENT = 20
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
@@ -2318,10 +2318,50 @@ def test_bubbles_show_while_the_air_runs_out(app: App) -> None:
     play.leave()
 
 
-def test_menu_backdrop_has_no_biome_hills(app: App) -> None:
-    """Floating islands are not land: no ridges hang in the menu's sky."""
+def test_menu_backdrop_is_not_tinted_by_biomes(app: App) -> None:
+    """Floating islands are not land: the menu's sky keeps its own colors."""
     menu = MainMenu(app)
     draw(app, menu)
     renderer = menu.world.renderer
-    assert not renderer._on_land  # ruff: ignore[private-member-access]
-    assert set(renderer.biome_sky.weights) <= {"plains"}
+    assert renderer._land_columns < 3  # ruff: ignore[private-member-access, magic-value-comparison]
+    assert sum(renderer.biome_sky.tint().values()) < 0.2  # ruff: ignore[magic-value-comparison]
+
+
+def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
+    """Sweeping across biomes changes the sky colors a little each frame."""
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.world.save import World  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(app.content.blocks)
+    terrain = Terrain(app.content.blocks, 6)
+    tiles.terrain = terrain
+    play = PlayScene.singleplayer(app, World("t", tiles, {}))
+    assert play.server is not None
+    size = app.content.game.tile_size
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    body = next(iter(play.server.game.players.values())).body
+    seen: list[tuple[int, ...]] = []
+    original = app.sky.draw
+
+    def spy(config, camera, screen, horizon, surface=None):  # ruff: ignore[missing-type-function-argument, missing-return-type-private-function]
+        seen.append((*config.horizon, *config.middle, *config.zenith))
+        return original(config, camera, screen, horizon, surface)
+
+    app.sky.draw = spy  # type: ignore[method-assign]
+    try:
+        for frame in range(240):
+            column = frame * 6 - 300
+            body.x = column * size
+            body.y = (terrain.surface(column) - 3) * size
+            body.vy = 0
+            play.tick()
+            play.renderer._sky_time -= 1 / 60  # ruff: ignore[private-member-access]
+            draw(app, play)
+    finally:
+        app.sky.draw = original  # type: ignore[method-assign]
+    steps = np.abs(np.diff(np.array(seen, dtype=float), axis=0))
+    assert steps.max() <= 6  # ruff: ignore[magic-value-comparison]

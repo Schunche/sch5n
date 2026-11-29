@@ -153,10 +153,10 @@ MOUNTAINS = {
     "badlands": 0.5,
 }
 """How much of the mountain noise a biome shows."""
-UPLIFT = {"mountains": 34.0, "badlands": 6.0, "swamp": -7.0, "forest": 1.0}
+UPLIFT = {"mountains": 34.0, "badlands": 6.0, "swamp": -4.0, "forest": 1.0}
 """Rows the land of a biome is lifted (or sunk, so swamps hold pools); only
 in terrain version 2."""
-TERRACE = {"badlands": 5.0}
+TERRACE = {"badlands": 3.0}
 """Rows between the flat steps of a stepped biome."""
 ORE_RICH = {"mountains": 2.2, "badlands": 1.5}
 """How many more veins a biome holds than usual (terrain version 2)."""
@@ -182,10 +182,13 @@ GRAND = (110.0, 0.6, 55, 2.4)
 """Terrain version 2's grand halls: wavelength, noise level, depth under
 the surface and how much taller than wide the noise is stretched, which
 squashes the halls into wide, low rooms."""
-RIVER_WAVE = 170.0
-RIVER_WIDTH = 0.05
-"""Wavelength of the river noise, and how near zero it must be for a
-column to lie in a river (terrain version 2)."""
+RIVER_WAVE = 260.0
+"""Wavelength of the river noise."""
+RIVER_BANK = 0.12
+"""How near zero the noise must be for the land to slope towards a river
+(terrain version 2); the banks are about eight columns wide."""
+RIVER_DEPTH = 2
+"""Rows below the water level at the middle of a river."""
 RIVER_SPAWN = 40
 """No rivers this close to the home column."""
 RIVER_SKIP = ("mountains", "desert")
@@ -536,29 +539,37 @@ class Terrain:
             lift = _shape_land(lift, names, window)
         result = (BASE - np.round(lift)).astype(np.int64)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-            result = self._rivers(result, columns, names[smooth:-smooth])
+            dry = np.array([n in RIVER_SKIP for n in names], dtype=np.float64)
+            result = self._rivers(
+                result, columns, np.convolve(dry, window, mode="valid")
+            )
         if len(self._heights) > 256:  # ruff: ignore[magic-value-comparison]
             self._heights.clear()
         self._heights[cx, 0] = result
         return result
 
     def _rivers(
-        self, heights: np.ndarray, columns: np.ndarray, names: list[str]
+        self, heights: np.ndarray, columns: np.ndarray, dry: np.ndarray
     ) -> np.ndarray:
         """Sink winding stretches of land below the water level.
+
+        The land slopes down into the channel over `RIVER_BANK` of noise on
+        each side, so banks are beaches rather than cliffs. Rivers fade out
+        towards the biomes in `RIVER_SKIP` (`dry` is their share around each
+        column) and towards the home column.
 
         Returns:
             np.ndarray: The heights with river beds cut in.
 
         """
         line = np.abs(noise1(self._salts["river"], columns, RIVER_WAVE))
-        inside = 1.0 - line / RIVER_WIDTH
-        dry = np.array([n in RIVER_SKIP for n in names])
-        inside = np.where(dry | (np.abs(columns) < RIVER_SPAWN), 0.0, inside)
-        bed = WATER_LEVEL + 1 + np.round(3.0 * np.clip(inside, 0.0, 1.0))
-        return np.where(
-            inside > 0.0, np.maximum(heights, bed), heights
-        ).astype(np.int64)
+        near = np.clip(1.0 - line / RIVER_BANK, 0.0, 1.0)
+        near = near * near * (3.0 - 2.0 * near)  # smoothstep
+        home = np.clip((np.abs(columns) - RIVER_SPAWN) / RIVER_SPAWN, 0.0, 1.0)
+        near *= (1.0 - dry) * home
+        bed = WATER_LEVEL + RIVER_DEPTH
+        sunk = np.maximum(heights, np.round(heights + near * (bed - heights)))
+        return sunk.astype(np.int64)
 
     def surface(self, x: int) -> int:
         """Surface row of one column.

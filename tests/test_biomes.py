@@ -323,7 +323,8 @@ def test_rivers_beaches_and_shrines(content: Content) -> None:
             if name in {"plains", "forest", "jungle"}:
                 tiles.ensure_area(x, ground, x + 1, ground + 1)
                 beach += int(tiles.get(x, ground) == sand)
-        spot = new._shrine_at(x // 170)  # ruff: ignore[private-member-access]
+    for cell in range(-60, 60):
+        spot = new._shrine_at(cell)  # ruff: ignore[private-member-access]
         if spot is not None:
             shrines.add(spot[2])
     assert beach > 0

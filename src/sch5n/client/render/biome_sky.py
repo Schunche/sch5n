@@ -43,13 +43,17 @@ class SkyTint:
 PLAINS = "plains"
 TINTS: dict[str, SkyTint] = {
     "jungle": SkyTint((176, 236, 200), (70, 176, 168), (26, 104, 120)),
-    "swamp": SkyTint((196, 214, 168), (128, 166, 132), (70, 102, 100)),
-    "desert": SkyTint((252, 228, 176), (240, 190, 120), (150, 150, 190)),
-    "badlands": SkyTint((255, 206, 160), (236, 140, 100), (140, 84, 120)),
+    "swamp": SkyTint((190, 224, 200), (110, 176, 176), (60, 112, 140)),
+    "desert": SkyTint((250, 232, 190), (150, 190, 226), (50, 100, 186)),
+    "badlands": SkyTint((250, 214, 178), (150, 170, 214), (60, 90, 170)),
     "tundra": SkyTint((226, 238, 250), (170, 200, 232), (110, 140, 196)),
     "mountains": SkyTint((206, 220, 236), (132, 160, 200), (70, 98, 156)),
 }
 """Daytime skies. Plains (and anything unknown) keep the world's own sky."""
+TINT_STRENGTH = 0.4
+"""Most a biome pulls the sky towards its own colors."""
+MIN_SHARE = 0.3
+"""Smallest share of the view a biome needs to tint the sky."""
 FADE_SECONDS = 1.5
 """Time a sky takes to mostly settle on a new biome."""
 
@@ -68,7 +72,14 @@ def biome_weights(ground: list[str]) -> dict[str, float]:
         if biome is not None:
             counts[biome] = counts.get(biome, 0.0) + 1.0
     total = sum(counts.values())
-    return {name: count / total for name, count in counts.items()}
+    if not total:
+        return {}
+    # A stray patch (a beach, a rock) does not make a biome.
+    kept = {n: c for n, c in counts.items() if c / total >= MIN_SHARE}
+    if not kept:
+        kept = counts
+    whole = sum(kept.values())
+    return {name: count / whole for name, count in kept.items()}
 
 
 def _mix(a: Color, b: Color, t: float) -> Color:
@@ -91,9 +102,10 @@ def tint_sky(sky: SkyConfig, weights: Mapping[str, float]) -> SkyConfig:
         tint = TINTS.get(name)
         if tint is None or weight <= 0.0:
             continue
-        horizon = _mix(horizon, tint.horizon, weight)
-        middle = _mix(middle, tint.middle, weight)
-        zenith = _mix(zenith, tint.zenith, weight)
+        pull = weight * TINT_STRENGTH
+        horizon = _mix(horizon, tint.horizon, pull)
+        middle = _mix(middle, tint.middle, pull)
+        zenith = _mix(zenith, tint.zenith, pull)
     if (horizon, middle, zenith) == (sky.horizon, sky.middle, sky.zenith):
         return sky
     return sky.model_copy(
@@ -102,24 +114,35 @@ def tint_sky(sky: SkyConfig, weights: Mapping[str, float]) -> SkyConfig:
 
 
 class BiomeSky:
-    """The eased mix of biomes the sky is tinted with."""
+    """The eased mix of biomes the sky is tinted with.
+
+    Both the mix and whether there is land to read it from (not floating
+    islands, as behind the menus) change gradually, so moving the camera
+    never makes the sky jump.
+    """
 
     def __init__(self) -> None:
-        """Start on plains."""
+        """Start on plains, with no tint."""
         self.weights: dict[str, float] = {}
+        self.land = 0.0
+        """How much the sky is tinted at all, 0 to 1."""
 
-    def update(self, target: Mapping[str, float], seconds: float) -> None:
+    def update(
+        self, target: Mapping[str, float], seconds: float, *, land: bool = True
+    ) -> None:
         """Ease the mix towards `target`.
 
         Args:
             target: Share per biome the camera looks at now; empty keeps
                 the current mix.
             seconds: Time since the last update.
+            land: Whether the camera looks at land; if not, the tint fades.
 
         """
+        speed = min(1.0, seconds / FADE_SECONDS)
+        self.land += ((1.0 if land else 0.0) - self.land) * speed
         if not target:
             return
-        speed = min(1.0, seconds / FADE_SECONDS * 2.0)
         merged = {}
         for name in self.weights.keys() | target.keys():
             now = self.weights.get(name, 0.0)
@@ -128,6 +151,17 @@ class BiomeSky:
             if value > 0.001:  # ruff: ignore[magic-value-comparison]
                 merged[name] = value
         self.weights = merged
+
+    def tint(self) -> dict[str, float]:
+        """Return the mix to tint the sky with: the weights, faded by the land.
+
+        Returns:
+            dict[str, float]: Share per biome, smaller where land is thin.
+
+        """
+        return {
+            name: share * self.land for name, share in self.weights.items()
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,9 +204,11 @@ SKYLINES: dict[str, Skyline] = {
     ),
 }
 """A ridge for each biome, seen far behind the land."""
-HAZE = 0.45
+HAZE = 0.7
 """How far the far ridge is pulled towards the sky's own color."""
 RIDGE_PARALLAX = (0.12, 0.26)
+RIDGE_SCALE = 0.5
+"""Share of a ridge's height drawn: the hills stay low and distant."""
 """How much the far and near ridges move with the camera."""
 NIGHT_RIDGE: Color = (16, 22, 44)
 
@@ -241,5 +277,5 @@ def ridge_color(
             b + cb * share / total,
         )
     day: Color = (round(r), round(g), round(b))
-    day = _mix(day, sky_horizon, HAZE if layer == 0 else HAZE * 0.35)
+    day = _mix(day, sky_horizon, HAZE if layer == 0 else HAZE * 0.6)
     return _mix(NIGHT_RIDGE, day, max(0.0, min(1.0, light)))

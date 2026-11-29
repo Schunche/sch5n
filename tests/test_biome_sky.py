@@ -31,7 +31,8 @@ def test_plains_keep_the_worlds_sky_and_others_change_it() -> None:
     assert tint_sky(sky, {"plains": 1.0}) is sky
     desert = tint_sky(sky, {"desert": 1.0})
     half = tint_sky(sky, {"desert": 0.5})
-    assert desert.horizon == TINTS["desert"].horizon
+    assert desert.horizon != sky.horizon
+    assert half.horizon != desert.horizon
     assert half.zenith != sky.zenith
     assert half.zenith != desert.zenith
 
@@ -61,7 +62,9 @@ def test_every_biome_has_a_ridge_that_changes_with_the_biome() -> None:
 
     assert set(SKYLINES) == set(BIOMES)
     xs = range(0, 4000, 25)
-    peak = {n: max(ridge_height(s, x) for x in xs) for n, s in SKYLINES.items()}
+    peak = {
+        n: max(ridge_height(s, x) for x in xs) for n, s in SKYLINES.items()
+    }
     assert peak["mountains"] > 2 * peak["swamp"]
     assert all(ridge_height(s, x) >= 0 for s in SKYLINES.values() for x in xs)
     half = mixed_ridge({"mountains": 0.5, "swamp": 0.5}, 300.0)
@@ -69,3 +72,9 @@ def test_every_biome_has_a_ridge_that_changes_with_the_biome() -> None:
     day = ridge_color({"desert": 1.0}, (184, 226, 246), 1.0, 1)
     night = ridge_color({"desert": 1.0}, (30, 36, 78), 0.0, 1)
     assert sum(night) < sum(day)
+
+
+def test_a_stray_patch_does_not_tint_the_sky() -> None:
+    """One sandy tile among grass is a beach, not a desert."""
+    weights = biome_weights(["grass"] * 5 + ["sand"])
+    assert weights == {"plains": 1.0}
