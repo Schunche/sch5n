@@ -982,3 +982,7 @@ Todo: nothing left from this list.
 ## Fishing treasure
 
 - One bite in twelve or so (8%) brings up treasure instead of a fish: a bucket, lantern, glow crystal, gold ingot or compost (`Game._catch`, drawn from the fish random stream so other spawns are unaffected).
+
+## Campfire
+
+- A campfire (charcoal over three sticks, light 9, flickers) cooks raw food on the spot: right click it holding raw meat, fish or an apple (`cooks` block flag, `Game._cook`). Placeholder art `assets/textures/tile/campfire/0.png` from `dev/make_campfire.py`.

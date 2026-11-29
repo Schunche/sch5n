@@ -125,6 +125,8 @@ class BlockSpec(_Model):
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
     flickers: bool = False
+    cooks: bool = False
+    """Raw food used on it is cooked on the spot."""
     """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""

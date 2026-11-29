@@ -802,3 +802,19 @@ def test_tidy_merges_and_orders_the_backpack(content: Content) -> None:
     first = inventory.slots[0]
     assert first is not None
     assert first.item.name == "torch"
+
+
+def test_raw_food_cooks_on_a_campfire(content: Content) -> None:
+    """Right clicking a campfire with raw meat cooks one on the spot."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    tiles = flat_world(content)
+    tiles.set(3, 9, content.blocks.id_of("campfire"))
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0, 0)))
+    game.inventory.slots[3] = ItemStack(content.items["raw_meat"], 2)
+    game.inventory.select(3)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    names = {s.item.name: s.amount for s in game.inventory if s}
+    assert names.get("cooked_meat", 0) >= 1
+    assert names.get("raw_meat", 0) < 2  # ruff: ignore[magic-value-comparison]

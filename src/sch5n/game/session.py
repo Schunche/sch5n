@@ -258,6 +258,8 @@ FISH_TREASURE = ("bucket", "lantern", "glow_crystal", "gold_ingot", "compost")
 """What a lucky cast can bring up."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
+COOK_TICKS = 30
+"""Ticks between two things cooked on a campfire."""
 HAND_USE_TICKS = 24
 """Ticks between punches of an empty hand."""
 SAFE_FALL = 7
@@ -875,7 +877,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         held = player.inventory.held
         if held is not None and held.item.spec.ammo is not None:
             self._shoot(player, held.item, inp)
-        else:
+        elif not self._cook(player, inp):
             self._use_tool_or_food(player, inp)
 
     def _use_plain_item(
@@ -896,6 +898,34 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._scoop(player, item, inp.target)
         elif item.spec.places is not None:
             self._place_held(player, item, inp.target)
+
+    def _cook(self, player: Player, inp: TickInput) -> bool:
+        """Cook the held raw food on the campfire under the cursor.
+
+        Returns:
+            bool: Whether the held item was cooked.
+
+        """
+        held = player.inventory.held
+        if held is None or not inp.place or inp.target is None:
+            return False
+        block = self.content.blocks.get(self.tilemap.get(*inp.target))
+        smelt = self.content.smelting.get(held.item.name)
+        if block is None or not block.spec.cooks or smelt is None:
+            return False
+        if not self.content.items[smelt.result.item].spec.food:
+            return False
+        if player.use_cooldown < COOK_TICKS or not self._can_use(
+            player, inp.target
+        ):
+            return False
+        player.start_swing(
+            held.item, (inp.target[0] + 0.5) * self.config.tile_size
+        )
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        self._hand_over(player, smelt.result.item)
+        return True
 
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
