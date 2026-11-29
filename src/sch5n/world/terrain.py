@@ -240,7 +240,7 @@ TUNNELS = ((46.0, 0.075),)
 """Wavelength and width (as noise distance from zero) of tunnel layers."""
 CAVE_LINING = {"tundra": "ice", "jungle": "jungle_grass", "swamp": "mud"}
 """Block that lines the walls of big caves below each biome."""
-LINING_WIDTH = 0.045
+LINING_WIDTH = 0.065
 """How far past a cavern's edge, in noise level, its wall is lined."""
 
 CAVERN = (56.0, 0.74, 30)
