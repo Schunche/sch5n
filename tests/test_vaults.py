@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.session import Game, GameSetup, TickInput
-from sch5n.world.terrain import Terrain
+from sch5n.world.terrain import HUT_WIDTH, Terrain
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -138,6 +138,9 @@ def test_plains_have_huts_with_treasure(content: Content) -> None:
     assert tiles.get(x, y + 1) == planks
     assert tiles.get(x, y - 1) == 0
     assert tiles.get(x, y - 3) == planks
+    doorway = x - HUT_WIDTH // 2
+    assert tiles.get(doorway, y) == content.blocks.id_of("wooden_door_open")
+    assert tiles.get(doorway, y - 1) == content.blocks.id_of("wooden_door_open")
     assert terrain.biome_names(np.array([x]))[0] == "plains"
 
 

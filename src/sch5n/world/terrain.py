@@ -639,6 +639,8 @@ class Terrain:
                         if wall and not (dx == 0 and lift < 3)  # ruff: ignore[magic-value-comparison]
                         else AIR
                     )
+            plan[left, floor - 1] = ids["wooden_door_open"]
+            plan[left, floor - 2] = ids["wooden_door_open"]
             plan[left + HUT_WIDTH // 2, floor - 1] = ids["treasure_chest"]
             plan[left + 1, floor - 2] = ids["torch"]
             plan[left + HUT_WIDTH - 2, floor - 1] = ids["campfire"]
