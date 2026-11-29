@@ -248,6 +248,8 @@ class App:
             )
         )
         self.audio.use_resources(self.resources)
+        self.text.release()
+        self.text = self._text_renderer()
         return failed
 
     def update_settings(self, **changes: object) -> None:
@@ -343,8 +345,15 @@ class App:
 
         """
         font = self.ui.config.fonts[self.ui.font_name(self.settings.font)]
+        file: str | bytes | None
         if font.file is not None:
-            file = str(path.FONTS_DIR / font.file)
+            name = f"fonts/{font.file}"
+            packed = self.resources.origin(name)
+            file = (
+                self.resources.read(name)
+                if packed
+                else str(path.FONTS_DIR / font.file)
+            )
         else:
             file = system_font(font.system)
         return TextRenderer(

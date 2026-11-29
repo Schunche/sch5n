@@ -32,7 +32,7 @@ META_FILE = "pack.json"
 ICON_FILE = "pack.png"
 FORMAT = 1
 """Version of the pack layout described in the documentation."""
-ROOT_FOLDERS = ("textures", "sounds", "music")
+ROOT_FOLDERS = ("textures", "sounds", "music", "fonts")
 """What a pack may hold; a folder with any of these is a pack."""
 MAX_FILE_BYTES = 64 * 1024 * 1024
 """Larger files in a pack are ignored, so a broken or hostile archive
@@ -260,7 +260,7 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
             path,
             kind,
             path.stem,
-            problem="No textures, sounds or music inside",
+            problem="Nothing to replace inside",
         )
         return source, info
     return source, _read_info(path, kind, source)

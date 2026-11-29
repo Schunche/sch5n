@@ -257,12 +257,15 @@ A pack mirrors the game's `assets` folder:
 - **Animations** (numbered frames like `textures/tool/.../0.png`) are taken
   whole from one pack, the first one with exactly as many frames as the
   game's. Packs with another count of frames are ignored for that animation.
+- **Fonts**: a file in `fonts/` named like one of the game's fonts
+  (`VT323.ttf`, `Jersey10.ttf`, `PixelifySans.ttf`) replaces it.
 - **Rigs** (`textures/mob/player/rig.json`) can be replaced too, which a
   differently shaped player needs.
 - **Sounds** replace the effects `break`, `place`, `hit`, `hurt`, `splash`,
   `drip`, `bubble`, `growl`, `cricket`, `chat`, `pickup` and `craft`.
   **Music** replaces the tracks `day`, `night` and `cave`, which loop.
-  Use `.ogg`, `.wav`, `.flac` or `.mp3`. Anything a pack leaves out is
+  Use `.ogg`, `.wav`, `.flac` or `.mp3`. Add variants as `hit2.ogg`,
+  `hit3.ogg` and so on: one of them is played at random. Anything a pack leaves out is
   still made by the game.
 - A zip may hold everything in one folder (as downloads of code hosting
   sites do); it is found all the same. Files larger than 64 MB are ignored.

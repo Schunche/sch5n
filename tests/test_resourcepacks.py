@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import wave
 import zipfile
 from typing import TYPE_CHECKING
 
@@ -15,7 +16,7 @@ import pygame
 import pytest
 
 from sch5n.client.app import App, Options
-from sch5n.client.audio import find_audio
+from sch5n.client.audio import Audio, find_audio
 from sch5n.client.resourcepacks import (
     ResourceStack,
     clean,
@@ -30,6 +31,7 @@ from sch5n.client.scenes.settings import (
 )
 from sch5n.client.textures import TextureSource
 from sch5n.client.window import WindowError
+from sch5n.game.config import Settings
 from sch5n.utility import path
 
 if TYPE_CHECKING:
@@ -329,3 +331,65 @@ def test_packs_can_be_switched_while_running(app: App) -> None:
     toggle_pack(app, "blue")
     assert app.settings.resource_packs == []
     assert np.all(app.assets.atlas.size)
+
+
+def test_a_pack_can_replace_the_font(app: App, tmp_path: Path) -> None:
+    """Fonts come from the packs, by the file name the game uses."""
+    font = app.ui.config.fonts[app.ui.font_name(app.settings.font)]
+    assert font.file is not None
+    data = (path.FONTS_DIR / font.file).read_bytes()
+    make_folder(app.packs_dir / "font", {f"fonts/{font.file}": data})
+    before = app.text
+    toggle_pack(app, "font")
+    assert app.text is not before
+    assert isinstance(app.text.font_path, bytes)
+    assert app.text.measure("Hi", 16) == before.measure("Hi", 16)
+    toggle_pack(app, "font")
+    assert isinstance(app.text.font_path, str)
+
+
+def wav(seconds: float = 0.05) -> bytes:
+    """Make a short silent sound file.
+
+    Returns:
+        bytes: WAV data, 22050 Hz mono.
+
+    """
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(22050)
+        file.writeframes(bytes(int(22050 * seconds) * 2))
+    return out.getvalue()
+
+
+def test_packs_replace_sounds_music_and_variants(
+    tmp_path: Path, base: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sound files of a pack are played in place of the made ones."""
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    pack = make_folder(
+        tmp_path / "p",
+        {
+            "sounds/hit.wav": wav(),
+            "sounds/hit2.wav": wav(0.1),
+            "sounds/break.wav": b"not audio",
+            "music/day.wav": wav(1),
+        },
+    )
+    stack = ResourceStack(base, [open_stack_entry(pack)])
+    audio = Audio(resources=stack)
+    if not audio.sounds:
+        pytest.skip("No audio device, not even a dummy one")
+    assert len(audio.sounds["hit"]) == 2  # noqa: PLR2004
+    assert len(audio.sounds["break"]) == 1  # the made one, the file is junk
+    assert "sounds/hit" in audio.replaced
+    assert "sounds/break" not in audio.replaced
+    settings = Settings()
+    audio.music("day", settings)
+    assert "music/day" in audio.replaced
+    audio.use_resources(None)
+    assert not audio.replaced
+    assert len(audio.sounds["hit"]) == 1
+    assert audio.track is None

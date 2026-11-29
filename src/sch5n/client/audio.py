@@ -9,6 +9,7 @@ does nothing where there is no sound device.
 from __future__ import annotations
 
 import logging
+import random
 from collections import deque
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
@@ -126,6 +127,31 @@ def find_audio(
     return None
 
 
+MAX_VARIANTS = 16
+
+
+def find_variants(
+    resources: ResourceStack | None, folder: str, name: str
+) -> list[bytes]:
+    """Look for a sound and its variants: `hit`, `hit2`, `hit3`...
+
+    Returns:
+        list[bytes]: The audio files, empty if no pack has any. Numbers
+        count on until one is missing.
+
+    """
+    found: list[bytes] = []
+    first = find_audio(resources, folder, name)
+    if first is not None:
+        found.append(first)
+    for number in range(2, MAX_VARIANTS + 1):
+        data = find_audio(resources, folder, f"{name}{number}")
+        if data is None:
+            break
+        found.append(data)
+    return found
+
+
 FADE_MS = 3000
 """Milliseconds over which one track gives way to the next."""
 MUSIC_GAIN = 0.5
@@ -171,7 +197,7 @@ class Audio:
         self.resources = resources
         self.replaced: set[str] = set()
         """Names of the sounds and tracks taken from a pack, for tests."""
-        self.sounds: dict[str, object] = {}
+        self.sounds: dict[str, list[object]] = {}
         self.played: deque[str] = deque(maxlen=64)
         """Names of the sounds played, for tests."""
         self.track: str | None = None
@@ -202,13 +228,18 @@ class Audio:
 
         self.sounds.clear()
         for name in NAMES:
-            data = find_audio(self.resources, SOUNDS_FOLDER, name)
-            sound = self._decode(mixer, data, f"sound {name}")
-            if sound is not None:
+            files = find_variants(self.resources, SOUNDS_FOLDER, name)
+            decoded: list[object] = [
+                sound
+                for data in files
+                if (sound := self._decode(mixer, data, f"sound {name}"))
+                is not None
+            ]
+            if decoded:
                 self.replaced.add(f"sounds/{name}")
             else:
-                sound = mixer.Sound(buffer=synthesize(name).tobytes())
-            self.sounds[name] = sound
+                decoded = [mixer.Sound(buffer=synthesize(name).tobytes())]
+            self.sounds[name] = decoded
 
     @staticmethod
     def _decode(
@@ -268,8 +299,9 @@ class Audio:
         if volume <= 0:
             return
         self.played.append(name)
-        sound = self.sounds.get(name)
-        if sound is not None:
+        variants = self.sounds.get(name)
+        if variants:
+            sound = random.choice(variants)  # noqa: S311  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             sound.set_volume(min(1.0, volume))  # type: ignore[attr-defined]
             sound.play()  # type: ignore[attr-defined]
 

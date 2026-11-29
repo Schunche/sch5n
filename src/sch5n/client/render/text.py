@@ -7,6 +7,7 @@ import math
 from collections import OrderedDict
 from dataclasses import dataclass
 from enum import StrEnum
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -118,13 +119,15 @@ class TextRenderer:
     def __init__(
         self,
         ctx: moderngl.Context,
-        font_path: str | None = None,
+        font_path: str | bytes | None = None,
         max_cached: int = 512,
         *,
         pixel_grid: float = 0,
         scale_step: float | None = None,
     ) -> None:
         """Create a renderer. `font_path=None` uses pygame's default font.
+
+        A font is a file name, or the bytes of a font file.
 
         `pixel_grid` is for pixel fonts: the size at which one pixel of the
         font is one screen pixel. Text is then rendered at exactly that size
@@ -145,7 +148,7 @@ class TextRenderer:
         if self.pixel_grid > 0:
             if not pygame.freetype.get_init():
                 pygame.freetype.init()
-            font = pygame.freetype.Font(font_path, self.pixel_grid)
+            font = pygame.freetype.Font(self._source(), self.pixel_grid)
             font.antialiased = False
             font.origin = True
             font.pad = False
@@ -153,6 +156,17 @@ class TextRenderer:
         self._cache: OrderedDict[
             tuple[str, int], tuple[moderngl.Texture, tuple[int, int]]
         ] = OrderedDict()
+
+    def _source(self) -> str | BytesIO | None:
+        """What to open the font from; a new reader each time.
+
+        Returns:
+            str | BytesIO | None: A file name, or the font's data to read.
+
+        """
+        if isinstance(self.font_path, bytes):
+            return BytesIO(self.font_path)
+        return self.font_path
 
     @property
     def pixelated(self) -> bool:
@@ -179,7 +193,7 @@ class TextRenderer:
         if font is None:
             # pygame's default font renders small, scale it up a bit.
             scaled = round(size * 4 / 3) if self.font_path is None else size
-            font = self._fonts[size] = pygame.font.Font(self.font_path, scaled)
+            font = self._fonts[size] = pygame.font.Font(self._source(), scaled)
         return font
 
     @property
