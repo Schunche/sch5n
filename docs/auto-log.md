@@ -1113,3 +1113,4 @@ Todo: nothing left from this list.
 ## Cows and milk
 
 - New peaceful `cow` (one of the animals `_spawn_animal` brings out, `COW_SHARE`): follows and breeds on wheat like sheep, drops two raw meat. Right click one with a `bucket` (item flag `milks`) to get a `milk_bucket` (food 4, gives the bucket back when drunk); a cow gives milk again after `MILK_REGROW` seconds (it reuses `Mob.fleece` as the timer). Art is a placeholder: `mob/cow.png` is a recolor of the sheep, `item/milk_bucket.png` of the water bucket.
+- A tamed wolf's death is announced in chat.

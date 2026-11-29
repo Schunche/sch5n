@@ -2003,6 +2003,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.slime_kills += 1
         if mob.kind.boss:
             self.announcements.append(f"The {mob.kind.display_name} fell!")
+        if mob.tamed:
+            self.announcements.append("A tamed wolf has died")
         if not mob.baby and self.rng.random() < mob.kind.drop_chance:
             size = self.config.tile_size
             tile = (int(mob.body.center[0] // size), int(mob.body.y // size))
