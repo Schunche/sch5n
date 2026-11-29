@@ -214,6 +214,8 @@ MILK_REGROW = 120
 COW_SHARE = 0.15
 CHICKEN_SHARE = 0.1
 """Share of the animals that come out that are chickens."""
+HATCH_CHANCE = 0.125
+"""Chance a thrown egg that lands hatches a chick."""
 EGG_SECONDS = 150
 """Average seconds a grown chicken takes to lay an egg."""
 """Share of the animals that come out that are cows."""
@@ -2326,7 +2328,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._mob_died(mob_id)
 
     def _arrow_hit_block(self, arrow: Projectile) -> None:
-        """Let an arrow that stuck in a block sometimes be picked up again."""
+        """Let an arrow that stuck in a block sometimes be picked up again.
+
+        A thrown egg is lost, but may hatch a chick where it landed.
+        """
+        if arrow.item == "egg":
+            self._hatch(arrow)
+            return
         if self.rng.random() >= ARROW_RECOVERY:
             return
         size = self.config.tile_size
@@ -2338,6 +2346,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
             *tile
         ):
             self.drop(ItemStack(self.content.items[arrow.item]), tile)
+
+    def _hatch(self, egg: Projectile) -> None:
+        """Maybe let a chick out of an egg that broke on a block."""
+        herd = sum(m.kind.name == "chicken" for m in self.mobs.values())
+        if self.rng.random() >= HATCH_CHANCE or herd >= HERD_LIMIT:
+            return
+        size = self.config.tile_size
+        tile = (
+            math.floor((egg.x - egg.vx) / size),
+            math.floor((egg.y - egg.vy) / size),
+        )
+        if self.tilemap.is_solid(*tile):
+            return
+        kind = KINDS["chicken"]
+        chick = Mob(
+            kind, (tile[0] * size, (tile[1] + 1) * size - kind.size[1])
+        )
+        chick.make_baby()
+        self.mobs[self._next_mob] = chick
+        self._next_mob += 1
 
     def _arrow_hit_player(self, player: Player, arrow: Projectile) -> None:
         if player.hurt_cooldown > 0:

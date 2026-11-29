@@ -162,7 +162,7 @@
         "flint": {"name": "Flint", "description": "A sharp stone chip. Makes an arrow head.", "icon": "item/flint", "drop_size": 16},
         "feather": {"name": "Feather", "description": "Light and straight. Fletches an arrow.", "icon": "item/feather", "drop_size": 16},
         "carrot_cake": {"name": "Carrot Cake", "description": "Wheat, egg and carrot baked sweet. Fills you up.", "icon": "item/carrot_cake", "drop_size": 16, "food": 12},
-        "egg": {"name": "Egg", "description": "Laid by a chicken. Fry it for a better meal.", "icon": "item/egg", "drop_size": 16, "food": 3},
+        "egg": {"name": "Egg", "description": "Laid by a chicken. Fry it for a better meal, or hold the left mouse button to throw it: it may hatch a chick.", "icon": "item/egg", "max_stack": 16, "use_time": 14, "ammo": "egg", "shot_damage": 1, "shot_speed": 7.0, "drop_size": 16},
         "fried_egg": {"name": "Fried Egg", "description": "An egg fried on a fire.", "icon": "item/fried_egg", "drop_size": 16, "food": 7},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
         "shears": {"name": "Shears", "description": "Right click a sheep to take its wool without hurting it.", "icon": "item/shears", "max_stack": 1, "use_time": 20, "drop_size": 16, "shears": true},

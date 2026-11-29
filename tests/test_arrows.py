@@ -198,3 +198,18 @@ def test_arrows_in_walls_can_be_picked_up_again(content: Content) -> None:
     for _ in range(10):
         skeleton.tick(TickInput())
     assert not skeleton.floating_items
+
+
+def test_a_thrown_egg_is_lost_but_sometimes_hatches(content: Content) -> None:
+    """Eggs that hit the ground never come back as items; some hatch chicks."""
+    game = make_game(content)
+    for index in range(80):
+        game.projectiles[index] = Projectile(
+            "egg", 100, GROUND - 2, 0, 5, 1, hostile=False
+        )
+    for _ in range(10):
+        game.tick(TickInput())
+    assert not any(f.stack.item.name == "egg" for f in game.floating_items)
+    chicks = [m for m in game.mobs.values() if m.kind.name == "chicken"]
+    assert chicks
+    assert all(m.baby for m in chicks)
