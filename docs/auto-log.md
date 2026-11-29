@@ -853,3 +853,7 @@ Todo: nothing left from this list.
 - New block `cactus` (not solid, axe or slow bare hands, drops the placeable `cactus` item that only grows on sand or cactus). Dry desert columns have one in twenty a cactus one to three tiles tall (`Terrain._cacti`, new `cactus` salt).
 - Touching it hurts, and so does lava: blocks now have `hurts` (health lost every quarter second) and `hurt_cause` (`BlockSpec`, `BlockRegistry.hurts`); `Game._touching` picks the worst block a player's body touches, replacing the lava-only check.
 - Placeholder art: `assets/textures/tile/cactus/0.png` and `assets/textures/item/cactus.png`, drawn by `dev/make_cactus.py` (replace freely).
+
+## Music
+
+- `client/music.py` composes three looping pieces from simple rules (soft chords with a wandering pentatonic melody; `day`, `night` and `cave`). `Audio.music(name, settings)` plays one on a reserved mixer channel and fades from the last over 3 s; `PlayScene._tick_music` picks by depth (more than 24 tiles under the surface) and daylight, twice a second, and stops it on leaving. The music volume setting (with the master) now does something. Pieces are placeholders; they are synthesized at first use (about 0.2 s).

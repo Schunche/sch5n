@@ -47,3 +47,28 @@ def test_volume_follows_the_sliders() -> None:
     assert not audio.played
     audio.play("hit", half)
     assert list(audio.played) == ["hit"]
+
+
+def test_music_is_composed_and_follows_the_settings() -> None:
+    """Every track loops and is audible; the player picks by place and time."""
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.audio import Audio, music_volume  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.music import TRACKS, compose, pick_track  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.config import Settings  # ruff: ignore[import-outside-top-level]
+
+    for name in TRACKS:
+        wave = compose(name)
+        assert wave.dtype == np.int16
+        assert np.abs(wave).max() > 8000  # ruff: ignore[magic-value-comparison]
+        assert abs(int(wave[0]) - int(wave[-1])) < 4000  # ruff: ignore[magic-value-comparison]
+    assert pick_track(underground=True, daylight=1.0) == "cave"
+    assert pick_track(underground=False, daylight=1.0) == "day"
+    assert pick_track(underground=False, daylight=0.0) == "night"
+    assert music_volume(Settings(music_volume=0)) == 0
+    assert music_volume(Settings(master_volume=0)) == 0
+    audio = Audio(enabled=False)
+    audio.music("day", Settings())
+    assert audio.track == "day"
+    audio.music(None, Settings())
+    assert audio.track is None

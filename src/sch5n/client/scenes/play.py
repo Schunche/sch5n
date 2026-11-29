@@ -28,6 +28,7 @@ from sch5n.client.hud import (
 )
 from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse
 from sch5n.client.keybinds import Action, Context
+from sch5n.client.music import pick_track
 from sch5n.client.recipe_book import RecipeBook
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.minimap import (
@@ -125,6 +126,10 @@ FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 """World zoom steps: whole numbers or halves, so pixels stay sharp."""
 NIGHT_BELOW = 0.35
+MUSIC_CHECK = 30
+"""Ticks between looks at which music should play."""
+MUSIC_DEPTH = 24
+"""Tiles under the surface from which the cave music plays."""
 """Daylight under which the night tip is given."""
 SOUND_RANGE = 24
 """Tiles from the player within which block changes make sound."""
@@ -348,6 +353,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self._left:
             return
         self._left = True
+        self.app.audio.music(None, self.app.settings)
         if self.minimap is not None:
             self.minimap.release()
             self.minimap = None
@@ -1267,6 +1273,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if player.in_water and not self._was_wet:
             audio.play("splash", settings)
         self._was_wet = player.in_water
+        self._tick_music(player)
         held = sum(s.amount for s in self.world.inventory.slots if s)
         if held > self._items_seen > 0 and not self.inventory_open:
             audio.play("pickup", settings, gain=0.5)
@@ -1274,6 +1281,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.session.chat_count > self._chat_sounded:
             audio.play("chat", settings, gain=0.6)
         self._chat_sounded = self.session.chat_count
+
+    def _tick_music(self, player: Player) -> None:
+        """Let the music follow the depth and the time of day."""
+        if self.ticks % MUSIC_CHECK:
+            return
+        depth = (player.body.y - self.world.surface) / self.tile_size
+        light = daylight(phase(self.world.clock, self.app.tick_rate))
+        track = pick_track(underground=depth > MUSIC_DEPTH, daylight=light)
+        self.app.audio.music(track, self.app.settings)
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen

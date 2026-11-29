@@ -119,7 +119,7 @@ changes by itself (showers, thunderstorms with lightning, fog, cloud, snow in
 cold places; rain stops under a roof) and a day lasts 24 minutes. Short tips appear for
 new players (turn them off in Settings, Interface). Sound
 effects are generated placeholders that follow the master and effects
-volume; music is not implemented.
+volume; music is composed from a few rules (day, night and cave pieces that fade into each other) and follows the master and music volume.
 
 ### Controls
 

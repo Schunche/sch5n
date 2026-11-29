@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+from sch5n.client.music import compose
 
 if TYPE_CHECKING:
     from sch5n.game.config import Settings
@@ -80,6 +82,24 @@ def synthesize(name: str) -> np.ndarray:
     return (wave / peak * PEAK * 32767).astype(np.int16)
 
 
+FADE_MS = 3000
+"""Milliseconds over which one track gives way to the next."""
+MUSIC_GAIN = 0.5
+"""Music is kept quieter than effects at equal settings."""
+
+
+def music_volume(settings: Settings) -> float:
+    """Give the loudness of the music under the volume settings.
+
+    Returns:
+        float: From 0 to 1.
+
+    """
+    return (
+        settings.master_volume / 100 * settings.music_volume / 100 * MUSIC_GAIN
+    )
+
+
 def effect_volume(settings: Settings) -> float:
     """Give the loudness of effects under the volume settings.
 
@@ -98,12 +118,19 @@ class Audio:
         self.sounds: dict[str, object] = {}
         self.played: deque[str] = deque(maxlen=64)
         """Names of the sounds played, for tests."""
+        self.track: str | None = None
+        """The music that is meant to be playing."""
+        self._pieces: dict[str, object] = {}
+        self._channels: list[object] = []
+        self._turn = 0
+        self._ready = False
         if not enabled:
             return
         try:
             from pygame import mixer  # ruff: ignore[import-outside-top-level]
 
             mixer.init(SAMPLE_RATE, -16, 1, 512)
+            self._channels = self._reserve(mixer)
             for name in NAMES:
                 self.sounds[name] = mixer.Sound(
                     buffer=synthesize(name).tobytes()
@@ -114,6 +141,19 @@ class Audio:
         except Exception as error:  # ruff: ignore[blind-except]
             LOGGER.info("No sound: %s", error)
             self.sounds.clear()
+        else:
+            self._ready = bool(self._channels)
+
+    @staticmethod
+    def _reserve(mixer: Any) -> list[object]:  # ruff: ignore[any-type]
+        """Keep two channels for music, so effects never cut it off.
+
+        Returns:
+            list[object]: The two channels.
+
+        """
+        mixer.set_reserved(2)
+        return [mixer.Channel(0), mixer.Channel(1)]
 
     def play(
         self, name: str, settings: Settings, *, gain: float = 1.0
@@ -127,3 +167,35 @@ class Audio:
         if sound is not None:
             sound.set_volume(min(1.0, volume))  # type: ignore[attr-defined]
             sound.play()  # type: ignore[attr-defined]
+
+    def music(self, name: str | None, settings: Settings) -> None:
+        """Play a track on a loop, fading from the one before; `None` stops.
+
+        Does nothing when the track already plays, apart from following
+        the volume settings.
+        """
+        volume = music_volume(settings)
+        if name == self.track:
+            self._set_music_volume(volume)
+            return
+        self.track = name
+        if not self._ready:
+            return
+        old = self._channels[self._turn]
+        old.fadeout(FADE_MS)  # type: ignore[attr-defined]
+        if name is None:
+            return
+        piece = self._pieces.get(name)
+        if piece is None:
+            from pygame import mixer  # ruff: ignore[import-outside-top-level]
+
+            piece = mixer.Sound(buffer=compose(name).tobytes())
+            self._pieces[name] = piece
+        self._turn = 1 - self._turn
+        channel = self._channels[self._turn]
+        channel.set_volume(volume)  # type: ignore[attr-defined]
+        channel.play(piece, loops=-1, fade_ms=FADE_MS)  # type: ignore[attr-defined]
+
+    def _set_music_volume(self, volume: float) -> None:
+        if self._ready and self.track is not None:
+            self._channels[self._turn].set_volume(volume)  # type: ignore[attr-defined]
