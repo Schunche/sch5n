@@ -215,7 +215,8 @@ def night_pixels(
     mix = (light * GLOW_TINT)[..., None]
     base = tint
     if sky is not None:
-        sky = soften(sky)
+        # Light bleeds into the dark, but open sky never dims.
+        sky = np.maximum(soften(sky), sky)
         base = tint * sky[..., None]
         tile_shade = shade * sky + CAVE_SHADE * (1.0 - sky)
     else:

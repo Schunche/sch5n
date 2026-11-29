@@ -103,7 +103,7 @@ def test_the_edge_of_the_sun_fades_over_several_tiles() -> None:
     sky[0, :20] = 1.0
     alpha = night_pixels(light, 0.0, sky)[0, :, 3].astype(int)
     assert (np.diff(alpha) >= 0).all()
-    assert len(set(alpha[12:28])) > 6  # ruff: ignore[magic-value-comparison]
+    assert len(set(alpha[12:28])) > 4  # ruff: ignore[magic-value-comparison]
 
 
 def test_torch_light_stops_at_walls() -> None:
