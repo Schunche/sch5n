@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+PET_BITE_WAIT = 40
+"""Ticks between the bites of a tamed wolf."""
 LURE_STOP = 1.5
 """Tiles from a player at which a lured creature stops."""
 
@@ -326,6 +328,8 @@ class Mob:
         self.hop_wait = HOP_WAIT[0]
         self.fleece = 0
         """Ticks until a shorn creature has grown its wool back."""
+        self.bite_wait = 0
+        """Ticks until a tamed wolf may bite again."""
         self.tamed = False
         """Whether a wolf follows players and leaves them alone."""
         self.roosting = False

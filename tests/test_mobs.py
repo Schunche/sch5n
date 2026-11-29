@@ -787,3 +787,18 @@ def test_raw_meat_tames_a_wolf_that_then_follows(content: Content) -> None:
         game.tick(TickInput())
     assert game.inventory.vitals.health >= health
     assert abs(wolf.body.center[0] - game.player.body.center[0]) < 6 * size
+
+
+def test_a_tamed_wolf_bites_a_hostile_creature(content: Content) -> None:
+    """A tamed wolf hurts a zombie it touches, but not a sheep."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    y = 10 * size
+    wolf = Mob(KINDS["wolf"], (3 * size, y - KINDS["wolf"].size[1]))
+    wolf.tamed = True
+    zombie = Mob(KINDS["zombie"], (3 * size, y - KINDS["zombie"].size[1]))
+    sheep = Mob(KINDS["sheep"], (3 * size, y - KINDS["sheep"].size[1]))
+    game.mobs.update({1: wolf, 2: zombie, 3: sheep})
+    game._pet_bites(1, wolf)  # ruff: ignore[private-member-access]
+    assert zombie.health < KINDS["zombie"].health
+    assert sheep.health == KINDS["sheep"].health

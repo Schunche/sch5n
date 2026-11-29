@@ -1019,3 +1019,4 @@ Todo: nothing left from this list.
 ## Taming wolves
 
 - Right click a wild wolf holding raw meat (`tames` item flag, `Game._tame`) to use one meat and tame it (`Mob.tamed`). A tamed wolf follows the nearest player like a lured sheep, never hurts anyone and does not fade at dawn. Not saved with worlds yet.
+- A tamed wolf bites hostile creatures it touches (`Game._pet_bites`, `PET_BITE_WAIT` ticks apart).

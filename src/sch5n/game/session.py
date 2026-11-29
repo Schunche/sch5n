@@ -34,6 +34,7 @@ from sch5n.game.mining import (
 from sch5n.game.mobs import (
     CONTACT_COOLDOWN,
     KINDS,
+    PET_BITE_WAIT,
     SHOOT_EVERY,
     Mob,
 )
@@ -1850,6 +1851,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if gone:
                 del self.mobs[mob_id]
                 continue
+            if mob.tamed:
+                self._pet_bites(mob_id, mob)
             if mob.kind.damage <= 0 or mob.tamed:
                 continue
             for player in self.players.values():
@@ -1867,6 +1870,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     self.hurt_player(player, mob.kind.damage, "was slain")
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+
+    def _pet_bites(self, pet_id: int, pet: Mob) -> None:
+        """Let a tamed wolf bite a hostile creature it touches."""
+        pet.bite_wait = max(0, pet.bite_wait - 1)
+        if pet.bite_wait:
+            return
+        for mob_id, mob in list(self.mobs.items()):
+            if (
+                mob_id == pet_id
+                or mob.kind.peaceful
+                or mob.tamed
+                or not mob.body.rect.collides(pet.body.rect)
+            ):
+                continue
+            pet.bite_wait = PET_BITE_WAIT
+            if mob.hit(pet.kind.damage, pet.body.center[0]):
+                self._mob_died(mob_id)
+            return
 
     def _arrow_hit_mob(self, mob_id: int, mob: Mob, arrow: Projectile) -> None:
         if mob.hit(arrow.damage, arrow.x - arrow.vx):
