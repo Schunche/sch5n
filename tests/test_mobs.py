@@ -672,3 +672,14 @@ def test_plank_floors_breed_skeletons(content: Content) -> None:
     assert kinds.count("skeleton") > len(kinds) // 3
     plain = [game._pick_kind(100, None, "grass").name for _ in range(80)]  # ruff: ignore[private-member-access]
     assert plain.count("skeleton") < kinds.count("skeleton")
+
+
+def test_wolves_prowl_the_plains_only(content: Content) -> None:
+    """Wolves are fast hostile meat-droppers that only come from plains."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    assert KINDS["wolf"].speed > KINDS["zombie"].speed
+    assert not KINDS["wolf"].peaceful
+    plains = {game._pick_kind(0, "plains").name for _ in range(300)}  # ruff: ignore[private-member-access]
+    desert = {game._pick_kind(0, "desert").name for _ in range(300)}  # ruff: ignore[private-member-access]
+    assert "wolf" in plains
+    assert "wolf" not in desert

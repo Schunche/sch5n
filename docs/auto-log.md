@@ -966,3 +966,7 @@ Todo: nothing left from this list.
 ## Haunted mineshafts
 
 - A creature born on a plank floor (mineshafts, huts) is a skeleton 60% of the time (`HAUNTED_SHARE`, `Game._pick_kind(floor=)`), so mines are guarded.
+
+## Wolves
+
+- Wolves prowl the plains at night: fast (0.8), 8 health, 2 damage, drop raw meat. Spawn only where the biome is plains (`MobKind.biome`). Placeholder art `assets/textures/mob/wolf.png` from `dev/make_wolf.py`.
