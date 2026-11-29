@@ -197,6 +197,10 @@ per topic:
   pygame's built in font. Add one by putting it, with its license, in
   `assets/fonts` and listing it there.
   The cursor is the game's or the system's normal pointer.
+- **Resource Packs**: pictures and sounds to use in place of the game's,
+  see [Resource packs](#resource-packs). Click a pack to turn it on or off,
+  **Up / Down** (left or right click) to change its priority, **Open
+  Folder** to show where packs go.
 - **Multiplayer**: your display name; the port (47315 by default) that
   **Open to LAN** listens on and that addresses without a port join;
   whether your hosted game is listed on the network; and the most players,
@@ -224,6 +228,46 @@ The game cursor is the operating system cursor showing
 `settings.json` (e.g. `[255, 120, 120]`) hides it and has the game draw the
 image tinted with that color instead. The System cursor is always the
 operating system's normal pointer.
+
+### Resource packs
+
+A resource pack is a folder or a `.zip` file that replaces some of the
+game's pictures and sounds. Put packs in the `resourcepacks` folder of the
+game's user data (the settings page has **Open Folder**; `dev/user/data/
+resourcepacks` while developing), then turn them on under **Settings,
+Resource Packs**. Changes apply at once, no restart needed.
+
+Packs can be stacked. The one on top of the list wins; whatever it does not
+have comes from the next one down, and finally from the game itself. A pack
+that cannot be loaded is turned off with a note in the log.
+
+A pack mirrors the game's `assets` folder:
+
+    my_pack/
+        pack.json            optional: {"name": "...", "description": "...", "format": 1}
+        textures/tile/stone.png
+        textures/item/...
+        textures/mob/...
+        sounds/break.ogg
+        music/day.ogg
+
+- **Textures** use the same paths and names as `assets/textures`, without
+  anything else needed. They can be any size (16x16 is typical): tiles are
+  enlarged by whole factors and cropped to fit, never blurred.
+- **Animations** (numbered frames like `textures/tool/.../0.png`) are taken
+  whole from one pack, the first one with exactly as many frames as the
+  game's. Packs with another count of frames are ignored for that animation.
+- **Rigs** (`textures/mob/player/rig.json`) can be replaced too, which a
+  differently shaped player needs.
+- **Sounds** replace the effects `break`, `place`, `hit`, `hurt`, `splash`,
+  `drip`, `bubble`, `growl`, `cricket`, `chat`, `pickup` and `craft`.
+  **Music** replaces the tracks `day`, `night` and `cave`, which loop.
+  Use `.ogg`, `.wav`, `.flac` or `.mp3`. Anything a pack leaves out is
+  still made by the game.
+- A zip may hold everything in one folder (as downloads of code hosting
+  sites do); it is found all the same. Files larger than 64 MB are ignored.
+
+Look at `assets/textures` for the names of every texture.
 
 ### Themes
 

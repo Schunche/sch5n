@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -17,6 +18,7 @@ import numpy as np
 from sch5n.client.music import compose
 
 if TYPE_CHECKING:
+    from sch5n.client.resourcepacks import ResourceStack
     from sch5n.game.config import Settings
 
 LOGGER = logging.getLogger(__name__)
@@ -99,6 +101,31 @@ def synthesize(name: str) -> np.ndarray:
     return (wave / peak * PEAK * 32767).astype(np.int16)
 
 
+AUDIO_SUFFIXES = (".ogg", ".wav", ".flac", ".mp3")
+"""Formats a resource pack may use, the first found wins."""
+SOUNDS_FOLDER = "sounds"
+MUSIC_FOLDER = "music"
+
+
+def find_audio(
+    resources: ResourceStack | None, folder: str, name: str
+) -> bytes | None:
+    """Look for a replacement of a sound or track in the resource packs.
+
+    Returns:
+        bytes | None: The audio file, if a pack has one. The game's own
+        sounds are made, not stored, so only packs can have it.
+
+    """
+    if resources is None:
+        return None
+    for suffix in AUDIO_SUFFIXES:
+        data = resources.read(f"{folder}/{name}{suffix}")
+        if data is not None:
+            return data
+    return None
+
+
 FADE_MS = 3000
 """Milliseconds over which one track gives way to the next."""
 MUSIC_GAIN = 0.5
@@ -130,8 +157,20 @@ def effect_volume(settings: Settings) -> float:
 class Audio:
     """Plays the effects. Without a sound device every call is a no-op."""
 
-    def __init__(self, *, enabled: bool = True) -> None:
-        """Open the mixer unless `enabled` is false."""
+    def __init__(
+        self,
+        *,
+        enabled: bool = True,
+        resources: ResourceStack | None = None,
+    ) -> None:
+        """Open the mixer unless `enabled` is false.
+
+        Sounds and music that the packs of `resources` have replace the
+        made ones.
+        """
+        self.resources = resources
+        self.replaced: set[str] = set()
+        """Names of the sounds and tracks taken from a pack, for tests."""
         self.sounds: dict[str, object] = {}
         self.played: deque[str] = deque(maxlen=64)
         """Names of the sounds played, for tests."""
@@ -148,10 +187,7 @@ class Audio:
 
             mixer.init(SAMPLE_RATE, -16, 1, 512)
             self._channels = self._reserve(mixer)
-            for name in NAMES:
-                self.sounds[name] = mixer.Sound(
-                    buffer=synthesize(name).tobytes()
-                )
+            self._load_sounds()
         except (ImportError, OSError, RuntimeError) as error:
             LOGGER.info("No sound: %s", error)
             self.sounds.clear()
@@ -160,6 +196,58 @@ class Audio:
             self.sounds.clear()
         else:
             self._ready = bool(self._channels)
+
+    def _load_sounds(self) -> None:
+        from pygame import mixer  # ruff: ignore[import-outside-top-level]
+
+        self.sounds.clear()
+        for name in NAMES:
+            data = find_audio(self.resources, SOUNDS_FOLDER, name)
+            sound = self._decode(mixer, data, f"sound {name}")
+            if sound is not None:
+                self.replaced.add(f"sounds/{name}")
+            else:
+                sound = mixer.Sound(buffer=synthesize(name).tobytes())
+            self.sounds[name] = sound
+
+    @staticmethod
+    def _decode(
+        mixer: Any,  # ruff: ignore[any-type]
+        data: bytes | None,
+        what: str,
+    ) -> object | None:
+        """Make a sound of a file's bytes.
+
+        Returns:
+            object | None: The sound, or `None` when there is no file or it
+            cannot be played, so the made one is used.
+
+        """
+        if data is None:
+            return None
+        try:
+            return mixer.Sound(file=BytesIO(data))
+        except Exception as error:  # ruff: ignore[blind-except]
+            LOGGER.warning(
+                "Cannot play %s of a resource pack: %s", what, error
+            )
+            return None
+
+    def use_resources(self, resources: ResourceStack | None) -> None:
+        """Switch to the sounds and music of other resource packs.
+
+        Music that plays stops; the scene asks for it again.
+        """
+        self.resources = resources
+        self.replaced.clear()
+        self._pieces.clear()
+        if not self._ready:
+            self.track = None
+            return
+        for channel in self._channels:
+            channel.stop()  # type: ignore[attr-defined]
+        self.track = None
+        self._load_sounds()
 
     @staticmethod
     def _reserve(mixer: Any) -> list[object]:  # ruff: ignore[any-type]
@@ -206,7 +294,12 @@ class Audio:
         if piece is None:
             from pygame import mixer  # ruff: ignore[import-outside-top-level]
 
-            piece = mixer.Sound(buffer=compose(name).tobytes())
+            data = find_audio(self.resources, MUSIC_FOLDER, name)
+            piece = self._decode(mixer, data, f"track {name}")
+            if piece is not None:
+                self.replaced.add(f"music/{name}")
+            else:
+                piece = mixer.Sound(buffer=compose(name).tobytes())
             self._pieces[name] = piece
         self._turn = 1 - self._turn
         channel = self._channels[self._turn]

@@ -9,8 +9,8 @@ import numpy as np
 
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
-from sch5n.client.render.image import load_rgba
 from sch5n.client.render.lightmap import sky_light
+from sch5n.client.textures import TextureSource
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,9 @@ SKY_REACH = 16
 
 
 def average_color(
-    textures_dir: Path, name: str, colorkey: tuple[int, int, int]
+    textures_dir: Path | TextureSource,
+    name: str,
+    colorkey: tuple[int, int, int],
 ) -> tuple[int, int, int, int]:
     """Find the mean color of a texture, without its see-through pixels.
 
@@ -47,10 +49,10 @@ def average_color(
         texture to look at.
 
     """
-    path = textures_dir / f"{name}.png"
-    if not path.exists():
+    textures = TextureSource.of(textures_dir)
+    if not textures.exists(name):
         return (255, 0, 255, 255)
-    pixels = load_rgba(path, colorkey)
+    pixels = textures.load(name, colorkey)
     solid = pixels[pixels[..., 3] > 0]
     if len(solid) == 0:
         return (255, 0, 255, 255)
@@ -59,7 +61,9 @@ def average_color(
 
 
 def block_colors(
-    blocks: BlockRegistry, textures_dir: Path, colorkey: tuple[int, int, int]
+    blocks: BlockRegistry,
+    textures_dir: Path | TextureSource,
+    colorkey: tuple[int, int, int],
 ) -> np.ndarray:
     """Make a color for every block id.
 

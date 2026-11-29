@@ -18,7 +18,9 @@ from sch5n.client.render.background import BackgroundRenderer
 from sch5n.client.render.batch import SpriteBatch, rgba
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
+from sch5n.client.resourcepacks import ResourceStack, open_stack
 from sch5n.client.style import Style
+from sch5n.client.textures import TextureSource
 from sch5n.client.window import ResizeEvent, Window
 from sch5n.game.config import (
     BackgroundKind,
@@ -70,6 +72,9 @@ class Options:
     config directory."""
     worlds_dir: Path | None = None
     """Where worlds are saved. Defaults to the per-user data directory."""
+    resource_packs_dir: Path | None = None
+    """Where resource packs are kept. Defaults to the per-user data
+    directory."""
 
 
 class App:
@@ -87,7 +92,17 @@ class App:
         self.keybinds = Keybinds(self.settings.keybinds)
         self.ui = Style(load_ui(path.DATA_DIR), self.settings.theme)
         self.animations = load_animations(path.DATA_DIR)
-        self.audio = Audio(enabled=not self.options.hidden)
+        self.packs_dir = (
+            self.options.resource_packs_dir or path.resource_packs_dir()
+        )
+        self.resources = open_stack(
+            path.ASSETS_DIR, self.packs_dir, self.settings.resource_packs
+        )
+        self.resource_notice = ""
+        """What went wrong with the packs the last time they were loaded."""
+        self.audio = Audio(
+            enabled=not self.options.hidden, resources=self.resources
+        )
 
         self.window = Window(
             self.content.game.title,
@@ -104,9 +119,7 @@ class App:
         self.background = BackgroundRenderer(self.ctx, path.SHADER_DIR)
         self.sky = SkyRenderer(self.ctx, path.SHADER_DIR)
         self.text = self._text_renderer()
-        self.assets = ClientAssets(
-            self.ctx, path.TEXTURES_DIR, self.content, self.animations
-        )
+        self.assets = self._first_assets()
         self.window.set_icon(
             self.assets.load_image(
                 self.animations.window_icon,
@@ -149,6 +162,94 @@ class App:
             )
         return texture
 
+    def _new_assets(self, stack: ResourceStack) -> ClientAssets:
+        return ClientAssets(
+            self.ctx, TextureSource(stack), self.content, self.animations
+        )
+
+    def _first_assets(self) -> ClientAssets:
+        """Load the textures of the resource packs in the settings.
+
+        Returns:
+            ClientAssets: The textures. Packs that cannot be used are left
+            out, and the game's own are used if none can.
+
+        """
+        try:
+            return self._new_assets(self.resources)
+        except Exception as error:  # ruff: ignore[blind-except]
+            LOGGER.warning("Resource packs failed: %s", error)
+        self._drop_broken(self.settings.resource_packs)
+        return self._new_assets(self.resources)
+
+    def _loads(self, pack_ids: list[str]) -> bool:
+        stack = open_stack(path.ASSETS_DIR, self.packs_dir, pack_ids)
+        try:
+            self._new_assets(stack).release()
+        except Exception as error:  # ruff: ignore[blind-except]
+            LOGGER.warning("Resource packs %s failed: %s", pack_ids, error)
+            return False
+        finally:
+            stack.close()
+        return True
+
+    def _drop_broken(self, pack_ids: list[str]) -> list[str]:
+        """Keep only the packs that load, in the order given.
+
+        The settings and the stack in use are changed to match.
+
+        Returns:
+            list[str]: The packs that were left out.
+
+        """
+        good = [i for i in pack_ids if self._loads([i])]
+        if good and not self._loads(good):
+            good = []
+        failed = [i for i in pack_ids if i not in good]
+        self.resources.close()
+        self.resources = open_stack(path.ASSETS_DIR, self.packs_dir, good)
+        self.settings = self.settings.model_copy(
+            update={"resource_packs": good}
+        )
+        self.resource_notice = "Could not use: " + ", ".join(failed)
+        return failed
+
+    def reload_resources(self) -> list[str]:
+        """Use the packs the settings list, for pictures and sounds.
+
+        Returns:
+            list[str]: Packs that could not be loaded and were turned off.
+
+        """
+        ids = self.settings.resource_packs
+        self.resource_notice = ""
+        previous = self.resources
+        self.resources = open_stack(path.ASSETS_DIR, self.packs_dir, ids)
+        failed: list[str] = []
+        try:
+            self.assets.reload(TextureSource(self.resources))
+        except Exception as error:  # ruff: ignore[blind-except]
+            LOGGER.warning("Resource packs failed: %s", error)
+            self.resources.close()
+            self.resources = previous
+            previous = None
+            failed = self._drop_broken(ids)
+            self.assets.reload(TextureSource(self.resources))
+        if previous is not None:
+            previous.close()
+        for texture in self._textures.values():
+            texture.release()
+        self._textures.clear()
+        self._apply_cursor(None)
+        self.window.set_icon(
+            self.assets.load_image(
+                self.animations.window_icon,
+                (WINDOW_ICON_SIZE, WINDOW_ICON_SIZE),
+            )
+        )
+        self.audio.use_resources(self.resources)
+        return failed
+
     def update_settings(self, **changes: object) -> None:
         """Change settings, apply them to the window and save them.
 
@@ -163,6 +264,8 @@ class App:
         self._apply_video(previous)
         self.ui.set_theme(self.settings.theme)
         self._apply_cursor(previous)
+        if previous.resource_packs != self.settings.resource_packs:
+            self.reload_resources()
         if previous.font != self.settings.font:
             self.text.release()
             self.text = self._text_renderer()
@@ -400,6 +503,7 @@ class App:
             texture.release()
         self.text.release()
         self.assets.release()
+        self.resources.close()
         self.batch.release()
         self.background.release()
         self.sky.release()

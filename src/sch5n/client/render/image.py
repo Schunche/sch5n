@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -52,17 +53,22 @@ def apply_colorkey(
 
 
 def load_rgba(
-    path: Path,
+    path: Path | bytes,
     colorkey: tuple[int, int, int] | None = None,
     size: tuple[int, int] | None = None,
 ) -> np.ndarray:
-    """Load an image file, optionally resized (nearest neighbour).
+    """Load an image file or its bytes, optionally resized.
+
+    Resizing repeats pixels (nearest neighbour), never blends them.
 
     Returns:
         np.ndarray: uint8 array with shape `(height, width, 4)`.
 
     """
-    surface = pygame.image.load(str(path))
+    if isinstance(path, bytes):
+        surface = pygame.image.load(BytesIO(path), "image.png")
+    else:
+        surface = pygame.image.load(str(path))
     if size is not None and surface.get_size() != size:
         surface = pygame.transform.scale(surface, size)
     pixels = surface_to_rgba(surface)

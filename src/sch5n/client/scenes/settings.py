@@ -12,6 +12,7 @@ import glfw
 from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.resourcepacks import PackInfo, discover, open_folder
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     TABLE_WIDTH,
@@ -88,6 +89,8 @@ class Page(StrEnum):
     VIDEO = "Video"
     AUDIO = "Audio"
     INTERFACE = "Interface"
+    RESOURCES = "Resource Packs"
+    """Pictures and sounds to use in place of the game's."""
     MULTIPLAYER = "Multiplayer"
     CONTROLS = "Controls"
     """Bindings of the program the settings were opened from."""
@@ -180,7 +183,12 @@ PAGE_NOTES: dict[Page, str] = {
     Page.AUDIO: "There is no sound yet; volumes are saved for later.",
     Page.INTERFACE: "Click for the next value, right click for the previous.",
     Page.MULTIPLAYER: "Used the next time you host or join a game.",
+    Page.RESOURCES: (
+        "Click a pack to turn it on. Higher packs win; use Up and Down "
+        "(or right click) to reorder."
+    ),
 }
+NO_PACKS_NOTE = "No packs yet. Click Open Folder and put packs there."
 CONTROLS_NOTE = "Click a slot and press a key. Right click clears a slot."
 
 
@@ -199,7 +207,54 @@ class BindRow:
     action: Action
 
 
-type Row = OptionRow | BindRow
+@dataclass(frozen=True, slots=True)
+class PackRow:
+    """A resource pack; click to turn it on or off."""
+
+    pack: PackInfo
+    position: int | None
+    """Place in the list of packs in use, from 0 on top; `None` if off."""
+
+
+type Row = OptionRow | BindRow | PackRow
+
+
+def pack_rows(app: App) -> list[PackRow]:
+    """Rows of the packs found: those in use first, in their order.
+
+    Returns:
+        list[PackRow]: One row per pack in the packs folder.
+
+    """
+    found = {info.id: info for info in discover(app.packs_dir)}
+    active = [i for i in app.settings.resource_packs if i in found]
+    rows = [PackRow(found[i], n) for n, i in enumerate(active)]
+    rows += [
+        PackRow(info, None) for i, info in found.items() if i not in active
+    ]
+    return rows
+
+
+def toggle_pack(app: App, pack_id: str) -> None:
+    """Turn a pack on, above the others, or off, and apply it."""
+    ids = list(app.settings.resource_packs)
+    if pack_id in ids:
+        ids.remove(pack_id)
+    else:
+        ids.insert(0, pack_id)
+    app.update_settings(resource_packs=ids)
+
+
+def move_pack(app: App, pack_id: str, step: int) -> None:
+    """Move a pack in use up (`-1`) or down (`1`) the list and apply it."""
+    ids = list(app.settings.resource_packs)
+    if pack_id not in ids:
+        return
+    old = ids.index(pack_id)
+    new = min(max(old + step, 0), len(ids) - 1)
+    ids.insert(new, ids.pop(old))
+    if new != old:
+        app.update_settings(resource_packs=ids)
 
 
 def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
@@ -215,6 +270,8 @@ def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
         return [
             BindRow(controls, action) for action, _ in app.keybinds[controls]
         ]
+    if page is Page.RESOURCES:
+        return list(pack_rows(app))
     return [OptionRow(option) for option in PAGE_OPTIONS[page]]
 
 
@@ -360,6 +417,9 @@ def reset_page(app: App, page: Page, controls: Context) -> None:
         app.update_settings()
         return
     defaults = Settings()
+    if page is Page.RESOURCES:
+        app.update_settings(resource_packs=[])
+        return
     app.update_settings(**{
         field: getattr(defaults, field)
         for option in PAGE_OPTIONS[page]
@@ -425,6 +485,8 @@ class SettingsScene(Scene):
         self.message = PAGE_NOTES.get(
             page, CONTROLS_NOTE if page is Page.CONTROLS else ""
         )
+        if page is Page.RESOURCES and not self.rows:
+            self.message = NO_PACKS_NOTE
         self.layout()
 
     def layout(self) -> None:
@@ -464,6 +526,8 @@ class SettingsScene(Scene):
             ("back", "Back"),
             *self._game_entries(),
         ]
+        if self.page is Page.RESOURCES:
+            entries.insert(1, ("folder", "Open Folder"))
         font = self.app.ui.button.font_size
         widths = [
             max(
@@ -693,6 +757,24 @@ class SettingsScene(Scene):
                 "Esc cancels, Backspace clears"
             )
 
+    def _click_pack(self, row: PackRow, event: MouseButtonEvent) -> None:
+        cell = self.table.cell_at(event.pos, self.scroll)
+        info = row.pack
+        if cell is None or not info.usable:
+            if not info.usable:
+                self.message = f"{info.name}: {info.problem}"
+            return
+        right = event.button == glfw.MOUSE_BUTTON_RIGHT
+        if cell[1] == 0:
+            toggle_pack(self.app, info.id)
+            self.message = self.app.resource_notice or info.description
+        elif row.position is not None:
+            move_pack(self.app, info.id, 1 if right else -1)
+            self.message = self.app.resource_notice
+        scroll, message = self.scroll, self.message
+        self.show_page(self.page)
+        self.scroll, self.message = self.table.clamp_scroll(scroll), message
+
     def _click_button(self, pos: tuple[float, float]) -> None:
         button_id = hit_button(self.sidebar + self.buttons, pos)
         match button_id:
@@ -704,6 +786,9 @@ class SettingsScene(Scene):
                 self.layout()
             case "back":
                 self._leave()
+            case "folder":
+                if not open_folder(self.app.packs_dir):
+                    self.message = f"Packs go in {self.app.packs_dir}"
             case "lan":
                 self._open_to_lan()
             case "menu":
@@ -742,6 +827,8 @@ class SettingsScene(Scene):
                     self._click_option(index, option, event)
                 case BindRow() as row:
                     self._click_binding(row, event)
+                case PackRow() as row:
+                    self._click_pack(row, event)
             return
         if event.button == glfw.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
@@ -859,6 +946,8 @@ class SettingsScene(Scene):
                     Button(option, option_value(app, option), rect).draw(
                         app.batch, app.text, app.ui, mouse
                     )
+            case PackRow(info, position):
+                self._draw_pack(index, info, position, mouse)
             case BindRow(context, action):
                 self._text(action.label, anchor, label_style)
                 slots = app.keybinds[context].slots(action)
@@ -874,6 +963,43 @@ class SettingsScene(Scene):
                     Button(f"{action}:{slot}", label, rect).draw(
                         app.batch, app.text, app.ui, mouse, selected=capturing
                     )
+
+    def _draw_pack(
+        self,
+        index: int,
+        info: PackInfo,
+        position: int | None,
+        mouse: tuple[float, float],
+    ) -> None:
+        app = self.app
+        table = self.table
+        dim = rgba(app.ui.color("text_dim"))
+        text = rgba(app.ui.color("text" if info.usable else "text_dim"))
+        anchor = table.label_anchor(index, self.scroll)
+        name = info.name
+        while len(name) > 1 and app.text.measure(name, 16)[0] > (
+            table.label_width - 8
+        ):
+            name = name[:-2]
+        if name != info.name:
+            name = f"{name}..."
+        self._text(name, anchor, TextStyle(16, text, Anchor.MIDDLE_LEFT))
+        if not info.usable:
+            rect = table.cell_rect(index, 0, self.scroll)
+            self._text(
+                "Broken", rect.center, TextStyle(14, dim, Anchor.CENTER)
+            )
+            return
+        label = "Off" if position is None else f"On  #{position + 1}"
+        rect = table.cell_rect(index, 0, self.scroll)
+        Button(f"pack:{info.id}", label, rect).draw(
+            app.batch, app.text, app.ui, mouse, selected=position is not None
+        )
+        if position is not None:
+            rect = table.cell_rect(index, 1, self.scroll)
+            Button(f"move:{info.id}", "Up / Down", rect).draw(
+                app.batch, app.text, app.ui, mouse
+            )
 
     def _draw_scrollbar(self) -> None:
         table = self.table

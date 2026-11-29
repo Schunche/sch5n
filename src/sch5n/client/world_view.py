@@ -116,12 +116,17 @@ class TileRenderer:
         self.assets = assets
         self.tile_size = tile_size
         self._cache: dict[IntTuple2, tuple[int, np.ndarray, np.ndarray]] = {}
+        self._generation = assets.generation
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
     def _chunk_instances(
         self, key: IntTuple2, chunk: Chunk
     ) -> tuple[np.ndarray, np.ndarray]:
+        if self._generation != self.assets.generation:
+            # Other textures were loaded: the atlas coordinates changed.
+            self._cache.clear()
+            self._generation = self.assets.generation
         cached = self._cache.get(key)
         if cached is not None and cached[0] == chunk.revision:
             return cached[1], cached[2]

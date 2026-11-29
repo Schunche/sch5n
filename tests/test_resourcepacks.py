@@ -1,0 +1,331 @@
+# Copyright (c) 2026 Schunche
+"""Resource packs: finding them, layering them, and reading textures."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
+import numpy as np
+import pygame
+import pytest
+
+from sch5n.client.app import App, Options
+from sch5n.client.audio import find_audio
+from sch5n.client.resourcepacks import (
+    ResourceStack,
+    clean,
+    discover,
+    open_pack,
+    open_stack,
+)
+from sch5n.client.scenes.settings import (
+    move_pack,
+    pack_rows,
+    toggle_pack,
+)
+from sch5n.client.textures import TextureSource
+from sch5n.client.window import WindowError
+from sch5n.utility import path
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+RED = (255, 0, 0, 255)
+BLUE = (0, 0, 255, 255)
+
+
+def png(size: tuple[int, int], color: tuple[int, int, int, int]) -> bytes:
+    """Make a picture of one color.
+
+    Returns:
+        bytes: PNG data.
+
+    """
+    surface = pygame.Surface(size, pygame.SRCALPHA)
+    surface.fill(color)
+    out = io.BytesIO()
+    pygame.image.save(surface, out, "x.png")
+    return out.getvalue()
+
+
+def make_folder(root: Path, files: dict[str, bytes]) -> Path:
+    """Write files below a folder.
+
+    Returns:
+        Path: The folder.
+
+    """
+    for name, data in files.items():
+        file = root / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
+    return root
+
+
+def make_zip(file: Path, files: dict[str, bytes]) -> Path:
+    """Write a zip archive.
+
+    Returns:
+        Path: The archive.
+
+    """
+    with zipfile.ZipFile(file, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return file
+
+
+@pytest.fixture
+def base(tmp_path: Path) -> Path:
+    """Make a game assets folder with a few textures.
+
+    Returns:
+        Path: The folder.
+
+    """
+    return make_folder(
+        tmp_path / "assets",
+        {
+            "textures/tile/stone.png": png((2, 2), RED),
+            "textures/tile/sand.png": png((2, 2), RED),
+            "textures/clip/0.png": png((2, 2), RED),
+            "textures/clip/1.png": png((2, 2), RED),
+        },
+    )
+
+
+def test_clean_refuses_paths_leaving_the_pack() -> None:
+    """Only relative paths inside the pack are understood."""
+    assert clean("textures\\tile/./stone.png") == "textures/tile/stone.png"
+    for bad in ("../x.png", "textures/../../x", "/etc/passwd", "C:/x.png"):
+        assert clean(bad) is None
+
+
+def test_first_pack_wins_and_the_game_fills_the_gaps(
+    tmp_path: Path, base: Path
+) -> None:
+    """Priority is the order given; missing files fall back down."""
+    packs = tmp_path / "packs"
+    make_folder(packs / "a", {"textures/tile/stone.png": b"A"})
+    make_folder(
+        packs / "b",
+        {"textures/tile/stone.png": b"B", "textures/tile/sand.png": b"B"},
+    )
+    stack = open_stack(base, packs, ["a", "b"])
+    assert stack.read("textures/tile/stone.png") == b"A"
+    assert stack.read("textures/tile/sand.png") == b"B"
+    assert stack.origin("textures/tile/stone.png") == "a"
+    assert stack.read("textures/clip/0.png") == (
+        base / "textures/clip/0.png"
+    ).read_bytes()
+    assert stack.origin("textures/clip/0.png") == ""
+    assert stack.read("textures/nothing.png") is None
+    reordered = open_stack(base, packs, ["b", "a"])
+    assert reordered.read("textures/tile/stone.png") == b"B"
+
+
+def test_zip_packs_and_wrapping_folders(tmp_path: Path) -> None:
+    """A zip works, also with one folder around everything."""
+    plain = make_zip(
+        tmp_path / "plain.zip",
+        {"pack.json": b'{"name": "Plain"}', "textures/a.png": b"1"},
+    )
+    wrapped = make_zip(
+        tmp_path / "wrapped.zip",
+        {"Pack-main/textures/a.png": b"2", "Pack-main/pack.json": b"{}"},
+    )
+    unpacked = make_folder(
+        tmp_path / "unpacked", {"Pack-main/textures/a.png": b"3"}
+    )
+    for file, data in ((plain, b"1"), (wrapped, b"2"), (unpacked, b"3")):
+        source, info = open_pack(file)
+        assert info.usable
+        assert source.read("textures/a.png") == data
+        assert source.listdir("textures") == ["a.png"]
+    assert open_pack(plain)[1].name == "Plain"
+
+
+def test_broken_packs_are_reported_not_raised(tmp_path: Path) -> None:
+    """Garbage and empty packs cannot be turned on."""
+    junk = tmp_path / "junk.zip"
+    junk.write_bytes(b"not a zip")
+    empty = make_folder(tmp_path / "empty", {"readme.txt": b"hi"})
+    assert not open_pack(junk)[1].usable
+    assert not open_pack(empty)[1].usable
+    stack = open_stack(tmp_path, tmp_path, ["junk.zip", "empty", "gone"])
+    assert stack.pack_ids == ()
+
+
+def test_pack_ids_cannot_escape_the_packs_folder(tmp_path: Path) -> None:
+    """A setting naming a path is ignored."""
+    make_folder(tmp_path / "outside", {"textures/a.png": b"x"})
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    assert open_stack(tmp_path, packs, ["../outside"]).pack_ids == ()
+
+
+def test_zip_entries_cannot_escape(tmp_path: Path) -> None:
+    """Names with `..` are never found."""
+    file = make_zip(
+        tmp_path / "evil.zip",
+        {"textures/ok.png": b"1", "../textures/bad.png": b"2"},
+    )
+    source, _ = open_pack(file)
+    assert source.read("textures/ok.png") == b"1"
+    assert source.read("../textures/bad.png") is None
+
+
+def test_discover_lists_folders_and_zips(tmp_path: Path) -> None:
+    """Packs show with the name from `pack.json`."""
+    make_folder(
+        tmp_path / "Folder",
+        {
+            "pack.json": json.dumps(
+                {"name": "Nice", "description": "d"}
+            ).encode()
+        },
+    )
+    make_zip(tmp_path / "z.zip", {"textures/a.png": b"1"})
+    (tmp_path / "notes.txt").write_text("x")
+    found = discover(tmp_path)
+    assert [(i.id, i.name) for i in found] == [
+        ("Folder", "Nice"),
+        ("z.zip", "z"),
+    ]
+    assert discover(tmp_path / "missing") == []
+
+
+def test_textures_of_any_size_load_unblurred(
+    tmp_path: Path, base: Path
+) -> None:
+    """A pack's picture keeps its size and its hard pixels."""
+    pack = make_folder(
+        tmp_path / "p", {"textures/tile/stone.png": png((3, 5), BLUE)}
+    )
+    stack = ResourceStack(base, [open_stack_entry(pack)])
+    textures = TextureSource(stack)
+    pixels = textures.load("tile/stone")
+    assert pixels.shape == (5, 3, 4)
+    assert tuple(pixels[0, 0]) == BLUE
+    scaled = textures.load("tile/stone", size=(6, 10))
+    assert {tuple(p) for p in scaled.reshape(-1, 4)} == {BLUE}
+    assert textures.load("tile/sand").shape == (2, 2, 4)
+
+
+def open_stack_entry(folder: Path):  # noqa: ANN201  # ruff: ignore[missing-return-type-undocumented-public-function]
+    """Open one pack the way the settings do.
+
+    Returns:
+        tuple: Info and source.
+
+    """
+    source, info = open_pack(folder)
+    return info, source
+
+
+def test_a_broken_picture_in_a_pack_uses_the_games(
+    tmp_path: Path, base: Path
+) -> None:
+    """Undecodable pictures fall back to the default."""
+    pack = make_folder(tmp_path / "p", {"textures/tile/stone.png": b"junk"})
+    textures = TextureSource(ResourceStack(base, [open_stack_entry(pack)]))
+    assert tuple(textures.load("tile/stone")[0, 0]) == RED
+
+
+def test_animations_come_whole_from_one_pack(
+    tmp_path: Path, base: Path
+) -> None:
+    """A pack with another frame count is ignored; frames never mix."""
+    short = make_folder(tmp_path / "short", {"textures/clip/0.png": png((2, 2), BLUE)})
+    full = make_folder(
+        tmp_path / "full",
+        {
+            "textures/clip/0.png": png((2, 2), BLUE),
+            "textures/clip/1.png": png((2, 2), BLUE),
+        },
+    )
+    stack = ResourceStack(
+        base, [open_stack_entry(short), open_stack_entry(full)]
+    )
+    textures = TextureSource(stack)
+    keys = textures.frames("clip")
+    assert keys == ["clip/0", "clip/1"]
+    assert all(tuple(textures.load(k)[0, 0]) == BLUE for k in keys)
+    only_short = TextureSource(ResourceStack(base, [open_stack_entry(short)]))
+    assert all(
+        tuple(only_short.load(k)[0, 0]) == RED
+        for k in only_short.frames("clip")
+    )
+
+
+def test_audio_is_found_in_any_supported_format(
+    tmp_path: Path, base: Path
+) -> None:
+    """Packs replace sounds and music; the game has no files to find."""
+    pack = make_folder(
+        tmp_path / "p",
+        {"sounds/hit.wav": b"w", "music/day.ogg": b"o"},
+    )
+    stack = ResourceStack(base, [open_stack_entry(pack)])
+    assert find_audio(stack, "sounds", "hit") == b"w"
+    assert find_audio(stack, "music", "day") == b"o"
+    assert find_audio(stack, "sounds", "break") is None
+    assert find_audio(None, "sounds", "hit") is None
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Iterator[App]:
+    """Open a hidden window that reads packs from a temporary folder.
+
+    Yields:
+        App: The application.
+
+    """
+    packs = tmp_path / "packs"
+    tiles = path.TEXTURES_DIR / "tile"
+    first = sorted(p.name for p in tiles.rglob("*.png"))[0]
+    make_folder(
+        packs / "red", {f"textures/tile/{first}": png((16, 16), RED)}
+    )
+    make_folder(packs / "blue", {f"textures/tile/{first}": png((7, 9), BLUE)})
+    make_folder(packs / "bad", {"textures/mob/player/rig.json": b"{}"})
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                settings_file=tmp_path / "settings.json",
+                worlds_dir=tmp_path / "worlds",
+                resource_packs_dir=packs,
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+def test_packs_can_be_switched_while_running(app: App) -> None:
+    """Turning packs on reloads the atlas; a broken pack is dropped."""
+    assert [r.pack.id for r in pack_rows(app)] == ["bad", "blue", "red"]
+    generation = app.assets.generation
+    toggle_pack(app, "red")
+    toggle_pack(app, "blue")
+    assert app.settings.resource_packs == ["blue", "red"]
+    assert app.assets.generation > generation
+    move_pack(app, "blue", 1)
+    assert app.settings.resource_packs == ["red", "blue"]
+    assert [r.position for r in pack_rows(app)][:2] == [0, 1]
+    toggle_pack(app, "bad")
+    assert "bad" not in app.settings.resource_packs
+    assert "bad" in app.resource_notice
+    assert app.settings.resource_packs == ["red", "blue"]
+    toggle_pack(app, "red")
+    toggle_pack(app, "blue")
+    assert app.settings.resource_packs == []
+    assert np.all(app.assets.atlas.size)

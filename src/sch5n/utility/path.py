@@ -146,3 +146,16 @@ def user_settings_file() -> Path:
 
     """
     return user_dirs().config / "settings.json"
+
+
+RESOURCE_PACKS_FOLDER = "resourcepacks"
+
+
+def resource_packs_dir() -> Path:
+    """Where the player puts resource packs: folders and zip files.
+
+    Returns:
+        Path: A folder in the per-user data directory.
+
+    """
+    return user_dirs().data / RESOURCE_PACKS_FOLDER

@@ -230,6 +230,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the chat was opened by going to bed."""
         self._in_bed = False
         self.minimap: MiniMap | None = None
+        self._minimap_generation = 0
         self.hurt_ticks = 0
         """Ticks left of the red flash after taking damage."""
         self._health_seen: int | None = None
@@ -1689,12 +1690,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if player is None:
             return
         app = self.app
+        if (
+            self.minimap is not None
+            and self._minimap_generation != app.assets.generation
+        ):
+            self.minimap.release()
+            self.minimap = None
         if self.minimap is None:
+            self._minimap_generation = app.assets.generation
             self.minimap = MiniMap(
                 app.ctx,
                 block_colors(
                     app.content.blocks,
-                    app.assets.textures_dir,
+                    app.assets.textures,
                     app.assets.colorkey,
                 ),
             )

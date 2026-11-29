@@ -257,6 +257,8 @@ class Settings(_Model):
     color hides it and draws the cursor image tinted with this color."""
     show_hints: bool = True
     """Whether new players are given short tips."""
+    resource_packs: list[str] = Field(default_factory=list)
+    """Names of the resource packs in use, the most important first."""
     master_volume: int = Field(default=100, ge=0, le=100)
     music_volume: int = Field(default=70, ge=0, le=100)
     effects_volume: int = Field(default=80, ge=0, le=100)

@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
-from sch5n.client.render.image import load_rgba
-from sch5n.game.config import Rig, load_model
+from sch5n.client.textures import TextureSource
+from sch5n.game.config import Rig
 from sch5n.game.mobs import KINDS
 from sch5n.log.logger import LOGGER
 
@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
     from sch5n.game.config import AnimationClip, AnimationsConfig
     from sch5n.game.content import Content, ItemDef
+
+    type TextureFolder = Path | TextureSource
 
 type Key = str
 """Texture path relative to the textures directory, without extension."""
@@ -117,7 +119,7 @@ def tile_name(texture: str | tuple[str, ...]) -> Key:
 
 def add_block_textures(
     builder: AtlasBuilder[Key],
-    textures_dir: Path,
+    textures_dir: TextureFolder,
     content: Content,
     colorkey: tuple[int, int, int],
 ) -> dict[Key, Key]:
@@ -131,15 +133,13 @@ def add_block_textures(
         texture gets its own key, apart from items using the original.
 
     """
+    textures = TextureSource.of(textures_dir)
     keys: dict[Key, Key] = {}
     for block in content.blocks:
         for texture in block.spec.textures:
             name = tile_name(texture)
             layers = (texture,) if isinstance(texture, str) else texture
-            sources = [
-                load_rgba(textures_dir / f"{layer}.png", colorkey)
-                for layer in layers
-            ]
+            sources = [textures.load(layer, colorkey) for layer in layers]
             tiles = [fit_to_tile(s, content.game.tile_size) for s in sources]
             tile = layer_tiles(tiles) if len(tiles) > 1 else tiles[0]
             changed = len(tiles) == 1 and tile.shape != sources[0].shape
@@ -317,38 +317,41 @@ class ClientAssets:
     def __init__(  # ruff: ignore[too-many-locals, too-many-statements]
         self,
         ctx: moderngl.Context,
-        textures_dir: Path,
+        textures: TextureFolder,
         content: Content,
         animations: AnimationsConfig,
     ) -> None:
         """Load and pack all textures."""
-        self.textures_dir = textures_dir
+        textures = TextureSource.of(textures)
+        self.textures = textures
+        self.generation = 0
+        """Counts reloads, so what was made from the atlas can be redone."""
+        self._content = content
         self.animations = animations
         self.colorkey = animations.transparent_color
         builder: AtlasBuilder[Key] = AtlasBuilder(width=1024)
 
         def add(key: Key) -> Key:
             if key not in builder.images:
-                file = textures_dir / f"{key}.png"
-                builder.add(key, load_rgba(file, self.colorkey))
+                builder.add(key, textures.load(key, self.colorkey))
             return key
 
         def add_clip(clip: AnimationClip) -> list[Key]:
-            files = frame_files(textures_dir / clip.path)
-            if not files:
-                msg = f"No frames in {textures_dir / clip.path}"
+            keys = textures.frames(clip.path)
+            if not keys:
+                msg = f"No frames in {clip.path}"
                 raise FileNotFoundError(msg)
-            return [add(f"{clip.path}/{f.stem}") for f in files]
+            return [add(key) for key in keys]
 
         tile_keys = add_block_textures(
-            builder, textures_dir, content, self.colorkey
+            builder, textures, content, self.colorkey
         )
         item_keys = {item.name: add(item.spec.icon) for item in content.items}
         sprite_keys = {name: add(f"mob/{name}") for name in KINDS}
         shot_keys = {
             item.name: add(f"projectile/{item.name}")
             for item in content.items
-            if (textures_dir / "projectile" / f"{item.name}.png").exists()
+            if textures.exists(f"projectile/{item.name}")
         }
         mob_keys = {
             (mob, action): (clip, add_clip(clip))
@@ -360,10 +363,7 @@ class ClientAssets:
             for key, clip in body_copies(animations).items()
         }
         arm_keys = {
-            mob: [
-                add(f"{tool_use.arm}/{f.stem}")
-                for f in frame_files(textures_dir / tool_use.arm)
-            ]
+            mob: [add(key) for key in textures.frames(tool_use.arm)]
             for mob, tool_use in animations.tool_use.items()
         }
         scissor_keys = {
@@ -380,14 +380,10 @@ class ClientAssets:
             add_clip(animations.tile_breakage),
             content.game.tile_size,
         )
-        cloud_keys = [
-            add(f"{animations.clouds}/{f.stem}")
-            for f in frame_files(textures_dir / animations.clouds)
-        ]
+        cloud_keys = [add(k) for k in textures.frames(animations.clouds)]
         gui_keys = (add(animations.cursor), add(ARROW))
 
         pixels, regions = builder.build()
-        self.atlas = create_texture(ctx, pixels)
         LOGGER.debug(
             "Packed %s images into a %sx%s atlas",
             len(regions),
@@ -431,10 +427,13 @@ class ClientAssets:
         """Front and back halves of items drawn as two halves in use, by
         item name, see `ScissorTool`."""
         self.rigs = {
-            mob: load_model(Rig, textures_dir / tool_use.rig)
+            mob: Rig.model_validate_json(textures.read_file(tool_use.rig))
             for mob, tool_use in animations.tool_use.items()
         }
         self._check_rigs()
+        self.atlas = create_texture(ctx, pixels)
+        """Created last: nothing is left to free if loading fails."""
+        self._ctx = ctx
         self.particles = {
             name: Animation(clip, tuple(regions[k] for k in keys))
             for name, (clip, keys) in particle_keys.items()
@@ -535,9 +534,21 @@ class ClientAssets:
             np.ndarray: RGBA pixels.
 
         """
-        return load_rgba(
-            self.textures_dir / f"{path}.png", self.colorkey, size
+        return self.textures.load(path, self.colorkey, size)
+
+    def reload(self, textures: TextureFolder) -> None:
+        """Load every texture again, from other packs.
+
+        Everything holding these assets sees the new images. When the new
+        textures cannot be loaded, nothing changes.
+        """
+        fresh = ClientAssets(
+            self._ctx, textures, self._content, self.animations
         )
+        generation = self.generation + 1
+        self.release()
+        self.__dict__.update(fresh.__dict__)
+        self.generation = generation
 
     def release(self) -> None:
         """Free the atlas textures."""
