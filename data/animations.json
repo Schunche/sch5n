@@ -28,6 +28,11 @@
             "jump": {"path": "mob/slime/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/slime/fall", "frame_ticks": 8, "loop": true}
         },
+        "magma_slime": {
+            "idle": {"path": "mob/magma_slime/idle", "frame_ticks": 24, "loop": true},
+            "jump": {"path": "mob/magma_slime/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/magma_slime/fall", "frame_ticks": 8, "loop": true}
+        },
         "king_slime": {
             "idle": {"path": "mob/king_slime/idle", "frame_ticks": 30, "loop": true},
             "jump": {"path": "mob/king_slime/jump", "frame_ticks": 8, "loop": true},

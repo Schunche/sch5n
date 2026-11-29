@@ -1257,9 +1257,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._respawn(player)
             self.announcements.append(f"{player.name or "A player"} {cause}")
 
-    def _pick_kind(self) -> MobKind:
+    def _pick_kind(self, row: int = 0) -> MobKind:
         kinds = list(KINDS.values())
-        weights = np.array([kind.weight for kind in kinds], dtype=float)
+        weights = np.array(
+            [kind.weight if row >= kind.deep else 0 for kind in kinds],
+            dtype=float,
+        )
         return kinds[
             int(self.rng.choice(len(kinds), p=weights / weights.sum()))
         ]
@@ -1356,7 +1359,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
             return False  # nothing is born under water
-        kind = kind or self._pick_kind()
+        kind = kind or self._pick_kind(surface)
         lift = (
             int(rng.integers(BAT_LIFT[0], BAT_LIFT[1])) if kind.flying else 0
         )

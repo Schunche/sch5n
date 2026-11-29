@@ -838,3 +838,7 @@ Todo: nothing left from this list.
 
 - New control `drop_item` (default Q): throws one item of the selected hotbar stack, Ctrl + Q the whole stack (`InventoryAction.DROP`, `Game.throw_held`). The item flies out in front of the player and waits for the usual pickup delay. Protocol version 22.
 - Items that fall into lava burn up (`Game._burns`).
+
+## Magma slimes
+
+- New creature `magma_slime`: a faster, tougher slime (12 health, 3 damage) that only appears below tile row 150 (`MobKind.deep`; `Game._pick_kind(row)` weighs kinds by the depth of the player's spot). It drops charcoal. Its pictures are a recolor of the slime's, made by `dev/make_magma_slime.py` (`mob/magma_slime.png` and `mob/magma_slime/*/*.png`; replace freely).

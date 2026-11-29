@@ -49,6 +49,8 @@ class MobKind:
     """It hangs from the underside of a block when nothing is near."""
     art_scale: int = 1
     """Whole-number factor between the drawn pixels and world pixels."""
+    deep: int = 0
+    """Tile row below which it can appear; zero means anywhere."""
     swims: bool = False
     """It lives in water: it drifts about there and is harmless."""
     hops: bool = False
@@ -75,6 +77,21 @@ KINDS = {
         drop="slime_ball",
         drop_chance=0.7,
         weight=2,
+    ),
+    "magma_slime": MobKind(
+        name="magma_slime",
+        hops=True,
+        art_scale=2,
+        size=(32, 24),
+        health=12,
+        speed=0.6,
+        jump=4.6,
+        damage=3,
+        sight=16.0,
+        drop="charcoal",
+        drop_chance=0.7,
+        weight=3,
+        deep=150,
     ),
     "zombie": MobKind(
         name="zombie",

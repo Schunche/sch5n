@@ -264,7 +264,10 @@ def test_both_kinds_spawn_at_night(content: Content) -> None:
     """Over many tries the dark brings slimes and zombies."""
     game = make_game(content)
     seen = {game._pick_kind().name for _ in range(200)}  # ruff: ignore[private-member-access]
-    assert seen == {k.name for k in KINDS.values() if k.weight}
+    assert seen == {k.name for k in KINDS.values() if k.weight and not k.deep}
+    deep = {game._pick_kind(190).name for _ in range(300)}  # ruff: ignore[private-member-access]
+    assert "magma_slime" in deep
+    assert deep == {k.name for k in KINDS.values() if k.weight}
 
 
 def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
