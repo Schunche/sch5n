@@ -129,6 +129,10 @@ ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 NIGHT_BELOW = 0.35
 AMBIENT_CHANCE = 0.2
 """Chance, at each look, that a drip or a cricket is heard."""
+LAVA_HEARING = 8
+"""Tiles from the player within which lava bubbles can be heard."""
+LAVA_BUBBLE_CHANCE = 0.5
+"""Chance, at each look, that lava nearby bubbles."""
 MUSIC_CHECK = 30
 """Ticks between looks at which music should play."""
 MUSIC_DEPTH = 24
@@ -1286,6 +1290,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             audio.play("chat", settings, gain=0.6)
         self._chat_sounded = self.session.chat_count
 
+    def _lava_near(self, player: Player) -> bool:
+        """Whether lava lies within hearing distance of the player.
+
+        Returns:
+            bool: True if any tile near the player is lava.
+
+        """
+        tiles = self.world.tilemap
+        try:
+            lava = tiles.blocks.id_of("lava")
+        except KeyError:
+            return False
+        cx = int(player.body.center[0] // self.tile_size)
+        cy = int(player.body.center[1] // self.tile_size)
+        span = LAVA_HEARING
+        return bool(
+            (
+                tiles.region(cx - span, cy - span, cx + span, cy + span)
+                == lava
+            ).any()
+        )
+
     def _tick_music(self, player: Player) -> None:
         """Let the music follow the depth and the time of day."""
         if self.ticks % MUSIC_CHECK:
@@ -1294,6 +1320,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         light = daylight(phase(self.world.clock, self.app.tick_rate))
         track = pick_track(underground=depth > MUSIC_DEPTH, daylight=light)
         self.app.audio.music(track, self.app.settings)
+        if self._lava_near(player) and random.random() < LAVA_BUBBLE_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            self.app.audio.play("bubble", self.app.settings, gain=0.5)
         ambience = {"cave": ("drip", 0.5), "night": ("cricket", 0.25)}.get(
             track
         )

@@ -927,3 +927,7 @@ Todo: nothing left from this list.
 ## Mushroom stew
 
 - A cave mushroom, cooked meat and wheat craft mushroom stew (9 food, stacks of 16). Placeholder art `assets/textures/item/stew.png` from `dev/make_stew.py`.
+
+## Bubbling lava
+
+- Within 8 tiles of lava the client now and then plays a synthesized `bubble` sound (checked with the music, `LAVA_BUBBLE_CHANCE`), a warning before you see the glow.
