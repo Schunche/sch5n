@@ -35,16 +35,16 @@ from sch5n.game.mobs import (
     BREED_REACH,
     BREED_WAIT,
     CONTACT_COOLDOWN,
-    KINDS,
     HERD_LIMIT,
+    KINDS,
     LOVE_TICKS,
     PET_BITE_WAIT,
     PET_HEAL,
-    PET_SIT_WAIT,
-    PetState,
     PET_LEASH,
+    PET_SIT_WAIT,
     SHOOT_EVERY,
     Mob,
+    PetState,
 )
 from sch5n.game.plants import Garden
 from sch5n.game.player import Player
@@ -2118,23 +2118,50 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._next_mob += 1
 
     def _spawn_animal(self) -> None:
-        """Let a rabbit come out on the grass near a player, in daylight."""
+        """Let a rabbit come out on the grass near a player, in daylight.
+
+        Frogs come out on mud and goats on stone, besides the usual kinds
+        on grass.
+        """
         rng = self._fish_rng
         size = self.config.tile_size
-        grass = self.content.blocks.id_of("grass")
+        blocks = self.content.blocks
+        grassy = {blocks.id_of("grass"), blocks.id_of("jungle_grass")}
+        homes = {
+            blocks.id_of(kind.home): kind
+            for kind in KINDS.values()
+            if kind.home is not None
+        }
         for player in self.players.values():
             roll = rng.random()
-            kind = KINDS[
-                "bird"
-                if roll < BIRD_SHARE
-                else "sheep"
-                if roll < BIRD_SHARE + SHEEP_SHARE
-                else "cow"
-                if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE
-                else "chicken"
-                if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE + CHICKEN_SHARE
-                else "rabbit"
-            ]
+            side = int(rng.choice((-1, 1)))
+            column = int(player.body.center[0] // size) + side * int(
+                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
+            )
+            row = int(player.body.center[1] // size)
+            ground = self.tilemap.surface_y(
+                column, row - SPAWN_SPAN, row + SPAWN_SPAN
+            )
+            if ground is None or self.tilemap.get(column, ground - 1) != AIR:
+                continue
+            floor = self.tilemap.get(column, ground)
+            if floor in homes:
+                kind = homes[floor]
+            elif floor in grassy:
+                kind = KINDS[
+                    "bird"
+                    if roll < BIRD_SHARE
+                    else "sheep"
+                    if roll < BIRD_SHARE + SHEEP_SHARE
+                    else "cow"
+                    if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE
+                    else "chicken"
+                    if roll
+                    < BIRD_SHARE + SHEEP_SHARE + COW_SHARE + CHICKEN_SHARE
+                    else "rabbit"
+                ]
+            else:
+                continue
             near = sum(
                 mob.kind is kind
                 and abs(mob.body.center[0] - player.body.center[0])
@@ -2144,18 +2171,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if near >= ANIMALS_PER_PLAYER:
                 continue
             lift = int(rng.integers(3, 8)) * size if kind.flying else 0
-            side = int(rng.choice((-1, 1)))
-            column = int(player.body.center[0] // size) + side * int(
-                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
-            )
-            row = int(player.body.center[1] // size)
-            ground = self.tilemap.surface_y(
-                column, row - SPAWN_SPAN, row + SPAWN_SPAN
-            )
-            if ground is None or self.tilemap.get(column, ground) != grass:
-                continue
-            if self.tilemap.get(column, ground - 1) != AIR:
-                continue
             pos = (
                 column * size + (size - kind.size[0]) / 2,
                 ground * size - kind.size[1] - lift,

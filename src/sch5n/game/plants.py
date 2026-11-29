@@ -62,7 +62,7 @@ JUNGLE = (
     "  ooooo  ",
     " ooooooo ",
     "ooooBoooo",
-    " ooooBooo",
+    " oooBooo ",
     "  ooBoo  ",
     "    L    ",
     "    L    ",

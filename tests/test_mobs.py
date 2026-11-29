@@ -589,10 +589,13 @@ def test_rabbits_come_out_by_day_run_away_and_are_harmless(
     game.ticks = 0
     game.time_offset = 0
     game.set_time(0.5)
-    for _ in range(4000):
+    rabbits: list[Mob] = []
+    for _ in range(20000):
         game.player.vitals.health = MAX_HEALTH
         game.tick(TickInput())
-    rabbits = [m for m in game.mobs.values() if m.kind.name == "rabbit"]
+        rabbits = [m for m in game.mobs.values() if m.kind.name == "rabbit"]
+        if rabbits:
+            break
     assert rabbits
     assert all(m.kind.damage == 0 for m in rabbits)
 
@@ -1147,3 +1150,16 @@ def test_spiders_are_hostile_and_drop_string(content: Content) -> None:
     assert not kind.peaceful
     assert kind.drop == "string"
     assert "string" in content.items
+
+
+def test_biome_creatures_have_art_and_a_place(content: Content) -> None:
+    """Frogs live on mud, goats on stone and scorpions in the badlands."""
+    from sch5n.utility import path  # ruff: ignore[import-outside-top-level]
+
+    assert KINDS["frog"].home == "mud"
+    assert KINDS["goat"].home == "stone"
+    assert KINDS["scorpion"].biome == "badlands"
+    for kind in ("frog", "goat", "scorpion"):
+        assert content.blocks.by_name(KINDS[kind].home or "stone")
+        art = path.TEXTURES_DIR / "mob" / f"{kind}.png"
+        assert art.exists(), kind

@@ -88,6 +88,9 @@ class MobKind:
     """Whole-number factor between the drawn pixels and world pixels."""
     biome: str | None = None
     """It only appears in this biome; `None` means any."""
+    home: str | None = None
+    """A timid animal found only on this surface block, besides the usual
+    grass ones; `None` for the usual kinds."""
     deep: int = 0
     """Tile row below which it can appear; zero means anywhere."""
     fireproof: bool = False
@@ -224,6 +227,50 @@ KINDS = {
         drop="string",
         drop_chance=0.8,
         weight=2,
+    ),
+    "scorpion": MobKind(
+        name="scorpion",
+        biome="badlands",
+        size=(36, 18),
+        health=10,
+        speed=0.6,
+        jump=3.0,
+        damage=3,
+        sight=14.0,
+        drop="string",
+        drop_chance=0.5,
+        weight=3,
+    ),
+    "frog": MobKind(
+        name="frog",
+        hops=True,
+        size=(24, 18),
+        health=3,
+        speed=0.6,
+        jump=3.4,
+        damage=0,
+        sight=7.0,
+        drop="slime_ball",
+        drop_chance=0.5,
+        weight=0,
+        timid=True,
+        home="mud",
+    ),
+    "goat": MobKind(
+        name="goat",
+        breed_item="wheat",
+        lure="wheat",
+        size=(40, 28),
+        health=7,
+        speed=0.5,
+        jump=4.4,
+        damage=0,
+        sight=8.0,
+        drop="raw_meat",
+        drop_chance=1.0,
+        weight=0,
+        timid=True,
+        home="stone",
     ),
     "husk": MobKind(
         name="husk",
