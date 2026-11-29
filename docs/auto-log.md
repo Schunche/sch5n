@@ -868,3 +868,7 @@ Todo: nothing left from this list.
 ## Sprinting
 
 - Holding Left Shift while walking on the ground sprints: top speed is 1.5 times higher (`player.SPRINT_SPEED`) and every sprinting tick counts two extra ticks of hunger (`Vitals.exert`, `session.SPRINT_HUNGER`). The input carries a `sprint` flag (`TickInput`, `InputMessage`), predicted by the client like the rest of the movement. Protocol version 23. Not rebindable yet.
+
+## Ravines
+
+- Generated land is cut by ravines: narrow cracks that open at the surface and taper as they go down (18 to 48 rows, `terrain.RAVINE_*`, `Terrain._carve`, `ravine_at`, new `ravine` and `ravine_depth` salts). Never within 24 columns of the home column, never in lake valleys; trees and cacti keep away from them. Falling in hurts, as usual, beyond 7 tiles.

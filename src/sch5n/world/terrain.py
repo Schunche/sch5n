@@ -33,6 +33,16 @@ TERRAIN_VERSION = 1
 LAVA = (170.0, 5.0, 60.0)
 """Row, swing in rows and wavelength in columns of the level below which
 the caves hold lava."""
+RAVINE_WAVE = 70.0
+"""Columns between ravines, about."""
+RAVINE_LEVEL = 0.86
+"""Noise above which a column is cut open; higher means rarer, narrower."""
+RAVINE_DEPTH = (18.0, 48.0)
+"""Fewest and most rows a ravine cuts down."""
+RAVINE_TAPER = 0.8
+"""How much narrower a ravine gets towards its bottom."""
+RAVINE_SPAWN = 24
+"""No ravines this close to the home column."""
 CACTUS_CHANCE = 0.05
 """Chance per column of dry desert that a cactus stands there."""
 VAULT_SIZE = (7, 4)
@@ -147,6 +157,8 @@ _FEATURES = {
         "lava",
         "vault",
         "cactus",
+        "ravine",
+        "ravine_depth",
     ))
 }
 
@@ -450,7 +462,8 @@ class Terrain:
                 continue
             wood = biome.trees[(bits >> 4) % len(biome.trees)]
             ground = self.surface(x)
-            if wood in TREES and ground < WATER_LEVEL:
+            near_ravine = any(self.ravine_at(x + d) for d in range(-2, 3))
+            if wood in TREES and ground < WATER_LEVEL and not near_ravine:
                 trees.append((x, ground, wood))
         return trees
 
@@ -753,6 +766,51 @@ class Terrain:
         ) & (depth > below)
         allowed = (depth >= CAVE_FROM) & (grid_y < BOTTOM - CAVE_FLOOR)
         out[cave & allowed] = AIR
+        columns = grid_x[0]
+        reach = self._ravine_depth(columns)
+        narrow = RAVINE_LEVEL + (1.0 - RAVINE_LEVEL) * RAVINE_TAPER * (
+            depth / reach[None, :]
+        )
+        crack = self._ravine_noise(columns)[None, :] > narrow
+        surface = grid_y - depth
+        crack &= (depth >= 0) & (depth < reach[None, :])
+        crack &= surface <= WATER_LEVEL - 3
+        crack &= (np.abs(grid_x) > RAVINE_SPAWN) & (grid_y < BOTTOM - 4)
+        out[crack] = AIR
+
+    def _ravine_noise(self, columns: np.ndarray) -> np.ndarray:
+        """Find how far each column is into a ravine, 1 being the middle.
+
+        Returns:
+            np.ndarray: Float values; high ones are inside a ravine.
+
+        """
+        return noise1(self._salts["ravine"], columns, RAVINE_WAVE)
+
+    def _ravine_depth(self, columns: np.ndarray) -> np.ndarray:
+        """Find how deep the ravines cut into the ground at each column.
+
+        Returns:
+            np.ndarray: Rows, at least `RAVINE_DEPTH[0]`.
+
+        """
+        low, high = RAVINE_DEPTH
+        swing = 0.5 + 0.5 * noise1(self._salts["ravine_depth"], columns, 25.0)
+        return low + (high - low) * np.clip(swing, 0.0, 1.0)
+
+    def ravine_at(self, column: int) -> bool:
+        """Whether the ground is cut open by a ravine at a column.
+
+        Returns:
+            bool: True at the top of a ravine.
+
+        """
+        if abs(column) <= RAVINE_SPAWN:
+            return False
+        value = self._ravine_noise(np.array([column]))[0]
+        return bool(
+            value > RAVINE_LEVEL and self.surface(column) <= WATER_LEVEL - 3
+        )
 
     def _ore_into(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         stone = self._ids["stone"]
@@ -801,6 +859,8 @@ class Terrain:
         for index, name in enumerate(names):
             ground = int(heights[index])
             if BIOMES[name].top != "sand" or ground > WATER_LEVEL - 1:
+                continue
+            if self.ravine_at(int(columns[index])):
                 continue
             bits = int(hash2(self._salts["cactus"], int(columns[index]), 0))
             if (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
