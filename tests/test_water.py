@@ -465,3 +465,42 @@ def test_items_burn_up_in_lava(content: Content) -> None:
     for _ in range(120):
         game.tick(TickInput())
     assert not game.floating_items
+
+
+def test_wandering_deep_among_lava_and_slimes_never_crashes(
+    content: Content,
+) -> None:
+    """Digging about in the deepest caves, hurt or not, is fine."""
+    tiles = streamed(content)
+    lava = content.blocks.id_of("lava")
+    spot = None
+    for x in range(-300, 300, 3):
+        tiles.ensure_area(x, 160, x + 1, 192)
+        column = tiles.region(x, 160, x + 1, 192)[:, 0]
+        if (column == lava).any():
+            spot = (x, 160 + int(np.argmax(column == lava)))
+            break
+    assert spot is not None
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, 0.0)))
+    size = content.game.tile_size
+    game.player.body.x, game.player.body.y = (
+        spot[0] * size,
+        (spot[1] - 3) * size,
+    )
+    rng = np.random.default_rng(8)
+    for tick in range(1800):
+        cx, cy = game.player.body.center
+        game.player.vitals.health = max(game.player.vitals.health, 5)
+        game.tick(
+            TickInput(
+                move_x=int(rng.integers(-1, 2)) if tick % 20 == 0 else -1,
+                jump_held=bool(rng.integers(2)),
+                use=True,
+                place=bool(rng.integers(2)),
+                target=(
+                    int(cx // size) + int(rng.integers(-4, 5)),
+                    int(cy // size) + int(rng.integers(-3, 4)),
+                ),
+            )
+        )
+    assert game.player.vitals.health > 0
