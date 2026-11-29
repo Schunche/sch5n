@@ -165,6 +165,19 @@ MOUNTAIN_ORE_REACH = 60
 """Rows above the usual top of the stone that mountain veins reach."""
 GOLD_SHALLOW = {"badlands": 0.25}
 """Where gold begins, as a share of the stone, instead of `ORE_BANDS`."""
+GRASS_BY_BIOME = {"forest": 0.4, "jungle": 0.5, "swamp": 0.3}
+FLOWERS_BY_BIOME = {"forest": 0.1, "jungle": 0.04, "swamp": 0.03}
+"""Chance of tall grass, and of a flower patch, in biomes that differ from
+the plains (terrain version 2)."""
+FERN_CHANCE = 0.25
+"""Chance per bare jungle column that a fern stands there."""
+LILY_CHANCE = 0.3
+"""Chance per swamp water column that a lily pad floats there."""
+CATTAIL_CHANCE = 0.35
+"""Chance per swamp column beside water that a cattail stands there."""
+BOULDER_CELL = 23
+BOULDER_CHANCE = 0.4
+"""Columns per cell, and chance that a mountain cell holds a boulder."""
 SMOOTH_V2 = 18
 """Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
 FLAT_TOPS = ("sand", "red_sand")
@@ -252,6 +265,8 @@ _FEATURES = {
         "mine",
         "well",
         "pocket_gravel",
+        "decor",
+        "boulder",
     ))
 }
 
@@ -1278,6 +1293,8 @@ class Terrain:
                     blocks[ly, lx] = block
         self._plants(blocks, columns, heights, names, x0, y0)
         self._cacti(blocks, columns, heights, names, y0)
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            self._extras(blocks, columns, heights, names, y0)
 
     def _cacti(
         self,
@@ -1339,15 +1356,100 @@ class Terrain:
             bits = int(hash2(self._salts["flower"], cell, 0))
             if (
                 unit(np.asarray(bits & 0xFFFF))[()] * 65536
-                < (FLOWER_CHANCE * 65536)
+                < (self._flower_chance(name) * 65536)
                 and offset <= (bits >> 16) % 3
             ):
                 kind = FLOWERS[(bits >> 20) % len(FLOWERS)]
                 blocks[ly, index] = ids[kind]
             elif (
                 int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
-            ) < GRASS_CHANCE * 65536:
+            ) < self._grass_chance(name) * 65536:
                 blocks[ly, index] = ids["tall_grass"]
+
+    def _grass_chance(self, biome: str) -> float:
+        """Chance that a bare soil column of a biome has tall grass.
+
+        Returns:
+            float: The chance, 0 to 1.
+
+        """
+        if self.version < 2:  # ruff: ignore[magic-value-comparison]
+            return GRASS_CHANCE
+        return GRASS_BY_BIOME.get(biome, GRASS_CHANCE)
+
+    def _flower_chance(self, biome: str) -> float:
+        """Chance that a cell of columns in a biome starts a flower patch.
+
+        Returns:
+            float: The chance, 0 to 1.
+
+        """
+        if self.version < 2:  # ruff: ignore[magic-value-comparison]
+            return FLOWER_CHANCE
+        return FLOWERS_BY_BIOME.get(biome, FLOWER_CHANCE)
+
+    def _extras(
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+        y0: int,
+    ) -> None:
+        """Add ferns, lily pads, cattails and boulders to their biomes."""
+        ids = self._ids
+        salt = self._salts["decor"]
+        for index, name in enumerate(names):
+            x = int(columns[index])
+            ground = int(heights[index])
+            bits = int(hash2(salt, x, 0))
+            luck = (bits & 0xFFFF) / 65536
+            if name == "mountains":
+                self._boulder(blocks, index, x, ground, y0)
+                continue
+            if name not in {"jungle", "swamp"} or self.ravine_at(x):
+                continue
+            ly = ground - 1 - y0
+            if name == "jungle":
+                if (
+                    luck < FERN_CHANCE
+                    and 0 <= ly < CHUNK_SIZE
+                    and blocks[ly, index] == AIR
+                    and ground < WATER_LEVEL
+                ):
+                    blocks[ly, index] = ids["fern"]
+                continue
+            if ground > WATER_LEVEL:  # a pool: lilies float on top
+                wy = WATER_LEVEL - 1 - y0
+                if (
+                    luck < LILY_CHANCE
+                    and 0 <= wy < CHUNK_SIZE - 1
+                    and blocks[wy, index] == AIR
+                    and blocks[wy + 1, index] == ids["water"]
+                ):
+                    blocks[wy, index] = ids["lily_pad"]
+            elif (
+                luck < CATTAIL_CHANCE
+                and ground >= WATER_LEVEL - 2
+                and 0 <= ly < CHUNK_SIZE
+                and blocks[ly, index] == AIR
+            ):
+                blocks[ly, index] = ids["cattail"]
+
+    def _boulder(
+        self, blocks: np.ndarray, index: int, x: int, ground: int, y0: int
+    ) -> None:
+        """Heap stone on a mountain column if it is part of a boulder."""
+        cell = x // BOULDER_CELL
+        bits = int(hash2(self._salts["boulder"], cell, 0))
+        if (bits & 0xFFFF) / 65536 >= BOULDER_CHANCE:
+            return
+        centre = cell * BOULDER_CELL + 1 + (bits >> 16) % (BOULDER_CELL - 2)
+        lift = 3 - 2 * abs(x - centre)  # 3 high in the middle, 1 at the sides
+        for up in range(1, max(0, lift) + 1):
+            ly = ground - up - y0
+            if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
+                blocks[ly, index] = self._ids["stone"]
 
     def spawn_column(self) -> int:  # ruff: ignore[no-self-use]
         """Column where players start: the middle of the home plains.

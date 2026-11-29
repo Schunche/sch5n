@@ -265,3 +265,27 @@ def test_mountains_hold_ore_high_up_and_peaks_are_tall(
         high += sum(y < BASE for _, y, _ in veins)
     assert high > 0
     assert lowest < -40  # ruff: ignore[magic-value-comparison]
+
+
+def test_biomes_have_their_own_plants(content: Content) -> None:
+    """Jungles grow ferns, swamps lily pads and cattails."""
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    terrain = Terrain(content.blocks, 3)
+    tiles = TileMap(content.blocks)
+    tiles.terrain = terrain
+    ids = {n: content.blocks.id_of(n) for n in ("fern", "lily_pad", "cattail")}
+    seen: Counter[str] = Counter()
+    for x in range(-6000, 6000, 32):
+        name = terrain.biome_names(np.array([x]))[0]
+        if name not in {"jungle", "swamp", "mountains"}:
+            continue
+        top = terrain.surface(x) - 8
+        tiles.ensure_area(x, top, x + 32, top + 24)
+        region = tiles.region(x, top, x + 32, top + 24)
+        for label, block in ids.items():
+            seen[label] += int((region == block).sum())
+    assert seen["fern"] > 0
+    assert seen["lily_pad"] > 0
+    assert seen["cattail"] > 0
