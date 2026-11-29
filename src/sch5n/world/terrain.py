@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.content import AIR
-from sch5n.game.plants import TREES, grow_tree
+from sch5n.game.plants import TREES, VARIANTS, grow_tree, tree_tiles
 from sch5n.world.biomes import (
     BASE_ROWS,
     BIOMES,
@@ -176,6 +176,12 @@ MEADOW_WAVE, MEADOW_LEVEL = 110.0, 0.15
 """Wavelength and noise level of flower meadows on the plains."""
 MEADOW_FLOWERS, MEADOW_TREES = 0.45, 0.15
 """A meadow's chance of a flower patch, and the share of trees it keeps."""
+EXTRA_TREES = {
+    "tundra": (("pine", "spruce", "spruce"), 0.3),
+    "badlands": (("acacia",), 0.12),
+    "mountains": (("pine", "spruce"), 0.08),
+}
+"""Woods and tree chance that replace a biome's own in terrain version 2."""
 LOG_CELL = 37
 LOG_CHANCE = {"forest": 0.8, "plains": 0.35}
 """Columns per cell, and chance per biome that a cell has a fallen log."""
@@ -675,6 +681,12 @@ class Terrain:
 
     def _shape(self, wood: str) -> list[tuple[int, int, int]]:
         """Offsets and block ids of a tree, from the base of its trunk."""  # ruff: ignore[docstring-missing-returns]
+        if wood in VARIANTS and wood not in self._shapes:
+            base, shape = VARIANTS[wood]
+            self._shapes[wood] = [
+                (x, y, self._ids[name])
+                for x, y, name in tree_tiles(base, shape, 0, 0)
+            ]
         if wood not in self._shapes:
             scratch = TileMap(self.blocks)
             scratch.set(0, 0, self._ids[f"{wood}_sapling"])
@@ -699,7 +711,10 @@ class Terrain:
             if not left <= x < right:
                 continue
             biome = self._biome_at(x)
-            if not biome.trees or not self.decorate:
+            woods, tree_chance = biome.trees, biome.tree_chance
+            if self.version >= 2 and biome.name in EXTRA_TREES:  # ruff: ignore[magic-value-comparison]
+                woods, tree_chance = EXTRA_TREES[biome.name]
+            if not woods or not self.decorate:
                 continue
             # Woods and clearings: a slow wave scales the chance.
             density = float(
@@ -711,10 +726,10 @@ class Terrain:
                     1.0,
                 )
             )
-            chance = min(1.0, biome.tree_chance * (0.1 + 2.4 * density))
+            chance = min(1.0, tree_chance * (0.1 + 2.4 * density))
             if (bits >> 8 & 0xFFFF) / 65536 >= chance:
                 continue
-            wood = biome.trees[(bits >> 4) % len(biome.trees)]
+            wood = woods[(bits >> 4) % len(woods)]
             if self.version >= 2:  # ruff: ignore[magic-value-comparison]
                 if (
                     "birch" in biome.trees
@@ -732,7 +747,7 @@ class Terrain:
             near_ravine = any(self.ravine_at(x + d) for d in range(-2, 3))
             beach = self.version >= 2 and ground >= WATER_LEVEL - BEACH_ROWS  # ruff: ignore[magic-value-comparison]
             if (
-                wood in TREES
+                (wood in TREES or wood in VARIANTS)
                 and ground < WATER_LEVEL
                 and not near_ravine
                 and not beach

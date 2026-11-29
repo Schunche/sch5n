@@ -76,6 +76,32 @@ JUNGLE = (
     "    L    ",
 )
 """A tall jungle tree with a broad crown high above a bare trunk."""
+SPRUCE = (
+    "   o   ",
+    "   B   ",
+    "  oBo  ",
+    "  oBo  ",
+    " ooBoo ",
+    " ooBoo ",
+    "oooBooo",
+    "   L   ",
+    "   L   ",
+    "   L   ",
+)
+"""A tall, tiered conifer of the cold north, made of pine wood."""
+ACACIA = (
+    " ooooooo ",
+    "ooooBoooo",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+    "    L    ",
+)
+"""A tree with a flat, wide crown for dry lands, made of oak wood."""
+VARIANTS = {"spruce": ("pine", SPRUCE), "acacia": ("oak", ACACIA)}
+"""Shapes that world generation grows from another tree's wood: the wood and
+the shape. Saplings only grow the plain shapes of `TREES`."""
 TREES = {"oak": OAK, "birch": BIRCH, "pine": PINE, "jungle": JUNGLE}
 """Tree shapes by the wood; a sapling `<wood>_sapling` grows one."""
 SKY_ROWS = 256
@@ -112,6 +138,26 @@ def can_stand(tilemap: TileMap, x: int, y: int, plant: BlockDef) -> bool:
     return ground is not None and ground.name in plant.spec.plant_on
 
 
+def tree_tiles(
+    wood: str, shape: tuple[str, ...], x: int, y: int
+) -> list[tuple[int, int, str]]:
+    """Lay a tree shape out over tiles.
+
+    Returns:
+        list[tuple[int, int, str]]: Tile x, y and block name, with the
+        bottom of the trunk at `(x, y)`.
+
+    """
+    names = {"o": f"{wood}_leaf", "B": f"{wood}_log_leaf", "L": f"{wood}_log"}
+    middle, bottom = len(shape[0]) // 2, len(shape) - 1
+    return [
+        (x + column - middle, y + row - bottom, names[part])
+        for row, line in enumerate(shape)
+        for column, part in enumerate(line)
+        if part != " "
+    ]
+
+
 def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
     """Turn the sapling at a tile into a grown tree, if there is room.
 
@@ -123,15 +169,7 @@ def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
     """
     sapling = tilemap.blocks.get(tilemap.get(x, y))
     wood = sapling.name.removesuffix("_sapling") if sapling else "oak"
-    shape = TREES.get(wood, OAK)
-    names = {"o": f"{wood}_leaf", "B": f"{wood}_log_leaf", "L": f"{wood}_log"}
-    middle, bottom = len(shape[0]) // 2, len(shape) - 1
-    tree = [
-        (x + column - middle, y + row - bottom, names[part])
-        for row, line in enumerate(shape)
-        for column, part in enumerate(line)
-        if part != " "
-    ]
+    tree = tree_tiles(wood, TREES.get(wood, OAK), x, y)
     if any(
         (tx, ty) != (x, y) and tilemap.get(tx, ty) != AIR for tx, ty, _ in tree
     ):
@@ -186,7 +224,10 @@ class Garden:
             return
         low, high = block.spec.grows_after
         seconds = float(self.rng.uniform(low, high))
-        if self.tilemap.blocks.get(self.tilemap.get(x, y + 1)) == self.farmland:
+        if (
+            self.tilemap.blocks.get(self.tilemap.get(x, y + 1))
+            == self.farmland
+        ):
             wet = self._irrigated(x, y + 1)
             seconds /= FARMLAND_WET_SPEED if wet else FARMLAND_SPEED
         self.waiting[x, y] = round(seconds * self.tick_rate)

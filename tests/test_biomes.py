@@ -404,3 +404,27 @@ def test_forests_have_fallen_logs_and_rocks(content: Content) -> None:
     new, old = count(2), count(1)
     assert new[0] > old[0]
     assert new[1] > old[1]
+
+
+def test_tree_variants_have_trunks_and_grow_in_their_biomes(
+    content: Content,
+) -> None:
+    """Spruces and acacias have unbroken trunks, and new worlds grow them."""
+    from sch5n.game.plants import VARIANTS  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+
+    for name, (wood, shape) in VARIANTS.items():
+        middle = len(shape[0]) // 2
+        column = [line[middle] for line in shape]
+        height = max(i for i, part in enumerate(column) if part in "BL")
+        assert all(part in "BL" for part in column[height:]), name
+        assert column.count("L") >= 3, name  # ruff: ignore[magic-value-comparison]
+        assert f"{wood}_log" in {b.name for b in content.blocks}
+    new = Counter(
+        kind
+        for _, _, kind in Terrain(content.blocks, 6)._trees_near(-3000, 3000)  # ruff: ignore[private-member-access]
+    )
+    assert new["spruce"] > 0
+    assert new["acacia"] > 0
+    old = Terrain(content.blocks, 6, version=1)._trees_near(-3000, 3000)  # ruff: ignore[private-member-access]
+    assert not {kind for _, _, kind in old} & set(VARIANTS)
