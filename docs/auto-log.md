@@ -1143,3 +1143,5 @@ Todo: nothing left from this list.
 ## Thrown eggs
 
 - `egg` is now thrown like a snowball (hold the left mouse button; it is its own ammo, 1 damage). One that lands on a block is lost, but hatches a baby chick `HATCH_CHANCE` of the time (`Game._hatch`, up to `HERD_LIMIT`). Raw eggs can no longer be eaten; fry them or bake them instead.
+
+- Four snowballs pack into a `snow_block`, so snow blocks and snowballs convert both ways.

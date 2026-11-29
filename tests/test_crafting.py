@@ -614,3 +614,14 @@ def test_wheat_egg_and_carrot_bake_a_cake(
     assert result is not None
     assert result.item.name == "carrot_cake"
     assert result.item.spec.food > content.items["fried_egg"].spec.food
+
+
+def test_snowballs_pack_back_into_a_snow_block(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four snowballs make a snow block, the reverse of breaking one up."""
+    for slot in range(CRAFTING_SIZE):
+        inventory.crafting[slot] = ItemStack(content.items["snowball"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("snow_block", 1)
