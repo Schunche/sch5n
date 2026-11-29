@@ -878,7 +878,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if not self._can_use(player, inp.target):
             return
-        if item.spec.scoops is not None:
+        if item.spec.scoops is not None or item.spec.scoops_into:
             self._scoop(player, item, inp.target)
         elif item.spec.places is not None:
             self._place_held(player, item, inp.target)
@@ -950,22 +950,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> None:
         """Pick up the block an item scoops, like a bucket taking water."""
-        if (
-            player.use_cooldown < item.spec.use_time
-            or item.spec.scoops is None
-        ):
+        spec = item.spec
+        if player.use_cooldown < spec.use_time:
             return
         x, y = target
-        if self.tilemap.get(x, y) != self.content.blocks.id_of(
-            item.spec.scoops
-        ):
+        blocks = self.content.blocks
+        results = dict(spec.scoops_into)
+        if spec.scoops is not None and spec.becomes is not None:
+            results[spec.scoops] = spec.becomes
+        block = blocks.get(self.tilemap.get(x, y))
+        result = None if block is None else results.get(block.name)
+        if result is None:
             return
         self.tilemap.set(x, y, AIR)
         self.fluids.wake(x, y)
         player.start_swing(item, (x + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0
-        self._hand_over(player, item.spec.becomes)
+        self._hand_over(player, result)
 
     def _hand_over(self, player: Player, name: str | None) -> None:
         """Give a player an item, or drop it if there is no room."""

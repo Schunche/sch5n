@@ -504,3 +504,36 @@ def test_wandering_deep_among_lava_and_slimes_never_crashes(
             )
         )
     assert game.player.vitals.health > 0
+
+
+def test_a_bucket_can_carry_lava_too(content: Content) -> None:
+    """The bucket scoops lava into a lava bucket, which pours it back."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    lava = content.blocks.id_of("lava")
+    for x in range(-5, 6):
+        tiles.set(x, 10, stone)
+    tiles.set(2, 9, lava)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, 0.0)))
+    game.inventory.slots[3] = ItemStack(content.items["bucket"])
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput())
+    game.tick(TickInput(place=True, target=(2, 9)))
+    assert tiles.get(2, 9) == 0
+    names = [s.item.name for s in game.inventory if s]
+    assert "lava_bucket" in names
+    assert "bucket" not in names
+    game.inventory.select(
+        next(
+            i
+            for i, s in enumerate(game.inventory.slots)
+            if s and s.item.name == "lava_bucket"
+        )
+    )
+    for _ in range(40):
+        game.tick(TickInput())
+    game.tick(TickInput(place=True, target=(2, 9)))
+    assert tiles.get(2, 9) == lava

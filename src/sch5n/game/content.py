@@ -173,6 +173,8 @@ class ItemSpec(_Model):
     """Block this item picks up when used on it, like a bucket on water."""
     fishes: bool = False
     """Whether holding it over water can catch fish."""
+    scoops_into: dict[str, str] = Field(default_factory=dict)
+    """More blocks it picks up, each with the item that results."""
     becomes: str | None = None
     """Item that takes the place of one of these once it scooped or placed."""
     drop_size: int = 16
@@ -474,6 +476,11 @@ class ItemRegistry:
                 blocks.by_name(item.spec.places)
             if item.spec.scoops is not None:
                 blocks.by_name(item.spec.scoops)
+            for block_name, result in item.spec.scoops_into.items():
+                blocks.by_name(block_name)
+                if result not in self._items:
+                    msg = f"{item.name}: unknown item {result!r}"
+                    raise ValueError(msg)
             if item.spec.becomes is not None and item.spec.becomes not in (
                 self._items
             ):
