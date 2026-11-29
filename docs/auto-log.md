@@ -793,3 +793,4 @@ Todo: nothing left from this list.
 - `/biome` tells the biome of the column you stand in (generated worlds).
 - A new-player tip tells about holding Ctrl for the smart cursor, after the controls tip.
 - Caves are alive by day: players more than 24 tiles under the ground (generated worlds) can have creatures spawn near them at any time, and those creatures do not fade with the daylight (`Game._in_caves`).
+- The Singleplayer panel is only as tall as the list of saved worlds (at least one row, at most six).

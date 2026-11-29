@@ -136,7 +136,8 @@ class WorldsScene(Scene):
     def layout(self) -> None:
         """Place everything for the window size."""
         w, h = self.app.screen
-        list_height = MAX_LISTED_WORLDS * (ROW_HEIGHT + ROW_GAP)
+        rows = max(1, min(len(self.worlds), MAX_LISTED_WORLDS))
+        list_height = rows * (ROW_HEIGHT + ROW_GAP)
         height = 2 * PADDING + 2 * FIELD_GAP + FIELD_HEIGHT + list_height
         height += 2 * TEXT_SIZE
         self.panel = Rect(
