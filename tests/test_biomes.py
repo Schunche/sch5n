@@ -39,6 +39,8 @@ def test_every_biome_names_real_blocks(content: Content) -> None:
     for biome in BIOMES.values():
         assert content.blocks.by_name(biome.top)
         assert content.blocks.by_name(biome.body)
+        if biome.base is not None:
+            assert content.blocks.by_name(biome.base)
         for wood in biome.trees:
             assert content.blocks.by_name(f"{wood}_sapling")
 
@@ -50,6 +52,7 @@ def test_worlds_have_deserts_snow_and_trees(content: Content) -> None:
     )
     names = Counter(block_name(content, b) for *_, b, _ in world.iter_tiles())
     assert names["sand"] > 0
+    assert names["sandstone"] > 0  # under the desert sand
     assert names["snow"] > 0
     assert names["grass"] > 0
     woods = {n for n in names if n.endswith("_log")}

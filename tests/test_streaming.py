@@ -359,3 +359,16 @@ def test_sort_command_tidies_the_backpack(content: Content) -> None:
     assert stack is not None
     assert stack.amount == 5  # ruff: ignore[magic-value-comparison]
     assert player.inventory.slots[HOTBAR_SIZE + 3] is None
+
+
+def test_streamed_deserts_have_a_sandstone_layer(content: Content) -> None:
+    """Desert ground reaches a firm sandstone layer under the sand."""
+    tilemap = streamed(content, seed=3)
+    sandstone = content.blocks.id_of("sandstone")
+    found = 0
+    for cx in range(-40, 40):
+        for cy in range(-1, 3):
+            tilemap.ensure(cx, cy)
+    for _x, _y, block, _ in tilemap.iter_tiles():
+        found += block == sandstone
+    assert found > 0

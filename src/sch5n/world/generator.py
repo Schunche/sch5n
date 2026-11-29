@@ -16,7 +16,7 @@ import numpy as np
 
 from sch5n.game.plants import grow_tree
 from sch5n.log.logger import LOGGER
-from sch5n.world.biomes import TREE_GAP, Biome, biome_bands
+from sch5n.world.biomes import BASE_ROWS, TREE_GAP, Biome, biome_bands
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -221,6 +221,12 @@ class _Generator:
             for deeper in range(1, biome.depth):
                 if self.tilemap.get(x, y + deeper) == self.dirt:
                     self.tilemap.set(x, y + deeper, body)
+            if biome.base is None:
+                continue
+            base = blocks.id_of(biome.base)
+            for deeper in range(biome.depth, biome.depth + BASE_ROWS):
+                if self.tilemap.get(x, y + deeper) in {self.dirt, self.stone}:
+                    self.tilemap.set(x, y + deeper, base)
 
     def plant_trees(self, band: tuple[int, int, Biome]) -> int:
         """Grow trees along a biome, spaced out.

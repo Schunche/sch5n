@@ -1064,3 +1064,4 @@ Todo: nothing left from this list.
 ## Sandstone
 
 - New `sandstone` block and item: four sand blocks in a 2x2 square make four, and it does not fall like sand. Art: `assets/textures/tile/sandstone/0.png`, a placeholder drawn over the sand texture.
+- Deserts have `BASE_ROWS` rows of sandstone under their sand (`Biome.base`) instead of dirt and stone, so digging down reaches a firm layer.

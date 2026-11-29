@@ -21,7 +21,7 @@ import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.game.plants import TREES, grow_tree
-from sch5n.world.biomes import BIOMES, TREE_GAP
+from sch5n.world.biomes import BASE_ROWS, BIOMES, TREE_GAP
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
 
 if TYPE_CHECKING:
@@ -952,6 +952,14 @@ class Terrain:
                 out[(column >= 0) & (column < biome.depth), index] = ids[
                     biome.body
                 ]
+            if biome.base is not None:
+                low = biome.depth
+                out[
+                    solid[:, index]
+                    & (column >= low)
+                    & (column < low + BASE_ROWS),
+                    index,
+                ] = ids[biome.base]
             out[column == 0, index] = ids[biome.top]
         self._carve(out, grid_x, grid_y, depth)
         return out

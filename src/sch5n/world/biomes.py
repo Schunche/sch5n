@@ -25,14 +25,19 @@ class Biome:
     """Woods that grow here, as in `plants.TREES`; none means bare."""
     tree_chance: float
     """Chance per column, spaced out by `TREE_GAP`, that a tree stands."""
+    base: str | None = None
+    """Block in the `BASE_ROWS` rows under the `body`, instead of dirt or
+    stone."""
 
 
 BIOMES = {
     "plains": Biome("plains", "grass", "dirt", 0, ("oak", "birch"), 0.35),
-    "desert": Biome("desert", "sand", "sand", 6, (), 0.0),
+    "desert": Biome("desert", "sand", "sand", 6, (), 0.0, "sandstone"),
     "tundra": Biome("tundra", "snow", "dirt", 0, ("pine",), 0.3),
 }
 """Every biome by name."""
+BASE_ROWS = 5
+"""Rows of a biome's `base` block under its `body`."""
 MIN_WIDTH, MAX_WIDTH = 50, 110
 """Narrowest and widest stretch of one biome, in tiles."""
 TREE_GAP = 7
