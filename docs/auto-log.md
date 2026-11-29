@@ -1212,3 +1212,10 @@ Todo: nothing left from this list.
 - Land creatures (zombies, wolves, husks...) pressed against a bank while their feet are in water now hop out at `WATER_HOP` instead of bobbing at the surface for ever (`Mob._feet_wet`). Hopping creatures (slimes) are left as they were.
 
 - Fertilizer (compost or bone meal) used on a baby animal grows it up at once (`Game._grow_up`) and is spent, before it tries plants.
+
+## Stability pass
+
+- Distant ridges are no longer drawn; they made a dark wall and flickered.
+- The biome sky tint is gentler (`TINT_STRENGTH` 0.4) and a land factor eases it, so scrolling never jumps the sky by more than a couple of levels per frame.
+- Rivers are rarer and narrower with smoothed banks and masks, swamps sink less, and badlands terraces are gentler, so new worlds have no craters or sheer cliffs.
+- Side-view renders of plains, forest, swamp, jungle, desert, badlands, tundra and mountains were checked for cliffs and odd stone layers.
