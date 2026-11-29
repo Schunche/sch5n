@@ -657,3 +657,9 @@ def test_a_sheep_leaves_cloth_and_meat(content: Content) -> None:
     game._mob_died(7)  # ruff: ignore[private-member-access]
     names = {f.stack.item.name for f in game.floating_items}
     assert names == {"cloth", "raw_meat"}
+
+
+def test_a_stray_also_leaves_a_snowball(content: Content) -> None:
+    """Strays of the tundra drop snowballs alongside their arrows."""
+    assert KINDS["stray"].extra_drop == "snowball"
+    assert KINDS["stray"].extra_drop in content.items

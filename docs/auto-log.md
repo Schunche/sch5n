@@ -943,3 +943,5 @@ Todo: nothing left from this list.
 ## Two drops
 
 - A creature can leave a second item (`MobKind.extra_drop`); sheep now drop raw meat as well as cloth.
+
+- Strays also drop a snowball (`extra_drop`).

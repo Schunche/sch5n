@@ -161,6 +161,7 @@ KINDS = {
         drop="arrow",
         drop_chance=0.8,
         drop_amount=4,
+        extra_drop="snowball",
         ranged=True,
         keep=9.0,
         weight=3,
