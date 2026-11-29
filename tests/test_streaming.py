@@ -405,3 +405,51 @@ def test_pets_command_lists_and_calls_wolves(content: Content) -> None:
     ask("/pets call")
     assert any("Called 1 wolves" in m.text for m in session.chat)
     assert abs(wolf.body.x - 5000.0) > 100  # ruff: ignore[magic-value-comparison]
+
+
+def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
+    """`/locate shrine` names a chest and `/locate jungle` a jungle column."""
+    import re  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    server = Server(content, tiles, GameSetup(), name="t")
+    server.host = "alice"
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    for text in ("/locate shrine", "/locate jungle"):
+        session.connection.send(ChatSend(text=text))
+    for _ in range(4):
+        server.step()
+        session.poll()
+    shrine = [
+        re.search(r"x (-?\d+), y (-?\d+)", m.text)
+        for m in session.chat
+        if "Nearest shrine" in m.text
+    ]
+    assert shrine
+    match = shrine[0]
+    assert match is not None
+    x, y = int(match.group(1)), int(match.group(2))
+    tiles.ensure_area(x, y, x + 1, y + 1)
+    assert tiles.get(x, y) == content.blocks.id_of("treasure_chest")
+    jungle = [
+        re.search(r"x (-?\d+)", m.text)
+        for m in session.chat
+        if "Nearest jungle" in m.text
+    ]
+    assert jungle
+    found = jungle[0]
+    assert found is not None
+    assert tiles.terrain is not None
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    column = int(found.group(1))
+    assert tiles.terrain.biome_names(np.array([column]))[0] == "jungle"

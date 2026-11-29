@@ -932,6 +932,56 @@ class Terrain:
         msg = "no well"
         raise LookupError(msg)
 
+    def nearest_shrine(self, column: int) -> tuple[int, int]:
+        """Find the chest of the shrine closest to a column.
+
+        Returns:
+            tuple[int, int]: The tile of its treasure chest.
+
+        Raises:
+            LookupError: No shrine is anywhere near.
+
+        """
+        home = column // SHRINE_CELL
+        for ring in range(40):
+            found = []
+            for cell in {home - ring, home + ring}:
+                spot = self._shrine_at(cell)
+                if spot is None:
+                    continue
+                left, floor, kind = spot
+                rows = SHRINES[kind][0]
+                top = next(i for i, row in enumerate(rows) if "C" in row)
+                found.append((
+                    left + rows[top].index("C"),
+                    floor - (len(rows) - 1 - top),
+                ))
+            if found:
+                return min(found, key=lambda tile: abs(tile[0] - column))
+        msg = "no shrine"
+        raise LookupError(msg)
+
+    def nearest_biome(self, column: int, name: str, reach: int = 8000) -> int:
+        """Find the closest column in a biome.
+
+        Returns:
+            int: `column` if it is there, else the nearest column that is.
+
+        Raises:
+            LookupError: The biome is not within `reach` columns.
+
+        """
+        step = 16
+        for offset in range(0, reach, step):
+            span = np.arange(column + offset, column + offset + step)
+            other = np.arange(column - offset - step + 1, column - offset + 1)
+            for part in (span, other[::-1]):
+                names = self.biome_names(part)
+                if name in names:
+                    return int(part[names.index(name)])
+        msg = f"no {name}"
+        raise LookupError(msg)
+
     def nearest_hut(self, column: int) -> tuple[int, int]:
         """Find the chest of the hut closest to a column.
 

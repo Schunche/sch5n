@@ -72,6 +72,7 @@ from sch5n.net.protocol import (
     decode_client_message,
     encode_chunks,
 )
+from sch5n.world.biomes import BIOMES
 from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
 
@@ -848,28 +849,35 @@ class Server:
             mood = "sitting" if pet.sitting else "following"
             _tell(
                 client,
-                f"{'Pup' if pet.baby else 'Wolf'} at x {x}, y {y}: "
+                f"{"Pup" if pet.baby else "Wolf"} at x {x}, y {y}: "
                 f"{pet.health}/{pet.kind.health} health, {mood}.",
             )
 
     def _locate(self, client: _Client, argument: str) -> None:
-        """Point to the nearest buried vault: `/locate vault` (host)."""
+        """Point to the nearest vault, hut, mine, well, shrine or biome (host)."""
         if not self._host_only(client) or client.player_id is None:
             return
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
-        if what not in {"vault", "hut", "mine", "well"} or terrain is None:
+        places = {"vault", "hut", "mine", "well", "shrine"}
+        if terrain is None or not (what in places or what in BIOMES):
             _tell(client, f"Use {usage("locate")}.")
             return
         size = self.content.game.tile_size
         cx, cy = self.game.players[client.player_id].body.center
         column, row = int(cx // size), int(cy // size)
         try:
+            if what in BIOMES:
+                found = terrain.nearest_biome(column, what)
+                _tell(client, f"Nearest {what}: x {found}.")
+                return
             x, y = (
                 terrain.nearest_hut(column)
                 if what == "hut"
                 else terrain.nearest_well(column)
                 if what == "well"
+                else terrain.nearest_shrine(column)
+                if what == "shrine"
                 else terrain.nearest_mine(column, row)
                 if what == "mine"
                 else terrain.nearest_vault(column, row)
@@ -877,7 +885,11 @@ class Server:
         except LookupError:
             _tell(client, f"No {what} nearby.")
             return
-        _tell(client, f"Nearest {what} {'water' if what == 'well' else 'chest'}: x {x}, y {y}.")
+        _tell(
+            client,
+            f"Nearest {what} {"water" if what == "well" else "chest"}: "
+            f"x {x}, y {y}.",
+        )
 
     def _biome(self, client: _Client) -> None:
         """Tell which biome a player stands in."""
