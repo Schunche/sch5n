@@ -64,6 +64,10 @@ SKY_ROWS = 256
 """Rows above the world's top searched for the surface."""
 SMOTHER_SECONDS = (20.0, 40.0)
 """Shortest and longest time grass lives under a block placed on it."""
+FARMLAND_WET_SPEED = 3
+"""Times faster crops grow on farmland with water close by."""
+WATER_REACH = 4
+"""Columns either side of farmland that water still waters it from."""
 FARMLAND_SPEED = 2
 """Times faster crops grow on farmland."""
 RAIN_SHELTER = 8
@@ -165,8 +169,24 @@ class Garden:
         low, high = block.spec.grows_after
         seconds = float(self.rng.uniform(low, high))
         if self.tilemap.blocks.get(self.tilemap.get(x, y + 1)) == self.farmland:
-            seconds /= FARMLAND_SPEED
+            wet = self._irrigated(x, y + 1)
+            seconds /= FARMLAND_WET_SPEED if wet else FARMLAND_SPEED
         self.waiting[x, y] = round(seconds * self.tick_rate)
+
+    def _irrigated(self, x: int, y: int) -> bool:
+        """Whether water lies close to the farmland at a tile.
+
+        Returns:
+            bool: `True` if water is within `WATER_REACH` columns, level
+            with the soil or just above it.
+
+        """
+        water = self.tilemap.blocks.id_of("water")
+        return any(
+            self.tilemap.get(wx, wy) == water
+            for wx in range(x - WATER_REACH, x + WATER_REACH + 1)
+            for wy in (y, y - 1)
+        )
 
     def fertilize(self, x: int, y: int) -> bool:
         """Make the plant at a tile grow on the next tick.

@@ -187,3 +187,23 @@ def test_a_hoe_tills_soil_and_crops_grow_faster_on_it(content: Content) -> None:
     game.garden.plant(3, 9)
     game.garden.plant(8, 9)
     assert game.garden.waiting[3, 9] < game.garden.waiting[8, 9] * 0.75
+
+
+def test_water_nearby_makes_farmland_better(content: Content) -> None:
+    """Crops on farmland next to water grow faster than on dry farmland."""
+    game = make(content)
+    tiles = game.tilemap
+    farmland = content.blocks.id_of("farmland")
+    seed = content.blocks.id_of("wheat_seedling")
+    for x in (3, 20):
+        tiles.set(x, 10, farmland)
+        tiles.set(x, 9, seed)
+    tiles.set(5, 10, content.blocks.id_of("water"))
+    start = [0.0, 0.0]
+    for index, x in enumerate((3, 20)):
+        total = 0.0
+        for _ in range(60):
+            game.garden.plant(x, 9)
+            total += game.garden.waiting[x, 9]
+        start[index] = total / 60
+    assert start[0] < start[1] * 0.8

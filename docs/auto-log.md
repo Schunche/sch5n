@@ -1081,4 +1081,4 @@ Todo: nothing left from this list.
 
 ## Hoes and farmland
 
-- New `wooden_hoe`, `stone_hoe` and `iron_hoe` (`tills` item flag, art from `assets/textures/tool`). Right click dirt or grass with open air above to make `farmland` (`Game._till`, `TILLABLE`). Wheat can be planted on farmland and grows `FARMLAND_SPEED` times as fast there (`Garden.plant`). Farmland art is a placeholder over the dirt texture.
+- New `wooden_hoe`, `stone_hoe` and `iron_hoe` (`tills` item flag, art from `assets/textures/tool`). Right click dirt or grass with open air above to make `farmland` (`Game._till`, `TILLABLE`). Wheat can be planted on farmland and grows `FARMLAND_SPEED` times as fast there (`Garden.plant`), and `FARMLAND_WET_SPEED` times as fast when water lies within `WATER_REACH` columns (level with the soil or one row above). Farmland art is a placeholder over the dirt texture.
