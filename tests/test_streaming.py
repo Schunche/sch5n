@@ -329,3 +329,33 @@ def test_locate_command_finds_a_real_mine_chest(content: Content) -> None:
     x, y = int(match.group(1)), int(match.group(2))
     tiles.ensure_area(x, y, x + 1, y + 1)
     assert tiles.get(x, y) == content.blocks.id_of("treasure_chest")
+
+
+def test_sort_command_tidies_the_backpack(content: Content) -> None:
+    """`/sort` merges stacks outside the hotbar on the server."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.inventory import HOTBAR_SIZE, ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    server = Server(content, tiles, GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    player = next(iter(server.game.players.values()))
+    player.inventory.slots[HOTBAR_SIZE] = ItemStack(content.items["stick"], 2)
+    player.inventory.slots[HOTBAR_SIZE + 3] = ItemStack(
+        content.items["stick"], 3
+    )
+    session.connection.send(ChatSend(text="/sort"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    stack = player.inventory.slots[HOTBAR_SIZE]
+    assert stack is not None
+    assert stack.amount == 5  # ruff: ignore[magic-value-comparison]
+    assert player.inventory.slots[HOTBAR_SIZE + 3] is None
