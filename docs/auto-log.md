@@ -864,3 +864,7 @@ Todo: nothing left from this list.
 - Wheat: breaking tall grass now sometimes drops `wheat_seeds` (30%). Plant them on dirt or grass; the crop goes through four blocks (`wheat_seedling`, `wheat_sprout`, `wheat_growing`, `wheat_ripe`), 25 to 50 seconds each (`grows_after` plus the new `grows_into` block field, handled by `Garden.tick`). Ripe wheat drops `wheat` and 1 to 2 seeds; younger stages give the seed back. Three wheat in a row craft `bread` (hunger 7). Growth restarts when a world is loaded, like saplings.
 - Placeholder art: `assets/textures/tile/wheat/{0..3}.png` and `assets/textures/item/{wheat_seeds,wheat,bread}.png`, drawn by `dev/make_wheat.py` (replace freely).
 - `/locate vault` (host only) tells the tile of the nearest buried treasure chest (`Terrain.nearest_vault`).
+
+## Sprinting
+
+- Holding Left Shift while walking on the ground sprints: top speed is 1.5 times higher (`player.SPRINT_SPEED`) and every sprinting tick counts two extra ticks of hunger (`Vitals.exert`, `session.SPRINT_HUNGER`). The input carries a `sprint` flag (`TickInput`, `InputMessage`), predicted by the client like the rest of the movement. Protocol version 23. Not rebindable yet.

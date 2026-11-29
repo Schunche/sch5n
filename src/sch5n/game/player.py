@@ -24,6 +24,8 @@ HEAD_OFFSET = 8
 """Pixels below the top of the body where the eyes are."""
 BREATH_REFILL = 6
 """Ticks of air a player takes back each tick with the head in the open."""
+SPRINT_SPEED = 1.5
+"""How much faster a sprinting player runs."""
 SLICK_GRIP = 0.15
 """Share of its grip a player keeps on slippery ground."""
 GROUND_REACH = 0.5
@@ -95,6 +97,8 @@ class Player:
         """Ticks since `action` last changed."""
         self.use_cooldown = 0
         """Ticks since the held item was last used."""
+        self.sprinting = False
+        """Whether the player ran faster this tick."""
         self.fishing = 0
         """Ticks a line has hung in water without being reeled in."""
         self.bite = 0
@@ -140,13 +144,20 @@ class Player:
         return self.air_time > self.tuning.airborne_after_ticks
 
     def tick(
-        self, tilemap: TileMap, move_x: int, *, jump_held: bool = False
+        self,
+        tilemap: TileMap,
+        move_x: int,
+        *,
+        jump_held: bool = False,
+        sprint: bool = False,
     ) -> None:
         """Advance one tick. `move_x` is -1, 0 or 1.
 
         Holding jump keeps a jump rising for up to `jump_hold_ticks`.
+        Sprinting runs faster on the ground.
         """
         body = self.body
+        self.sprinting = sprint and move_x != 0 and self._grounded(tilemap)
         hits = move_and_collide(
             body,
             move_x * self.tuning.walk_speed + body.vx,
@@ -225,6 +236,7 @@ class Player:
     ) -> None:
         """Speed up towards `move_x`, or slow down without input."""
         tuning = self.tuning
+        top = tuning.max_speed * (SPRINT_SPEED if self.sprinting else 1.0)
         acceleration = tuning.acceleration * (SLICK_GRIP if slick else 1.0)
         friction = tuning.friction * (SLICK_GRIP if slick else 1.0)
         body = self.body
@@ -233,10 +245,10 @@ class Player:
             self.facing_left = move_x < 0
         if move_x > 0:
             if not hits.right:
-                body.vx = min(tuning.max_speed, body.vx + acceleration)
+                body.vx = min(top, body.vx + acceleration)
         elif move_x < 0:
             if not hits.left:
-                body.vx = max(-tuning.max_speed, body.vx - acceleration)
+                body.vx = max(-top, body.vx - acceleration)
         elif abs(body.vx) > friction:
             body.vx = approach(body.vx, 0.0, friction)
         else:

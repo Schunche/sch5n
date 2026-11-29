@@ -78,6 +78,8 @@ class TickInput:
     """Use the held item (break blocks)."""
     place: bool = False
     """Place the held block."""
+    sprint: bool = False
+    """Run faster while walking; it makes hunger come sooner."""
     target: tuple[int, int] | None = None
     """Tile under the cursor, `None` when the cursor is over the GUI."""
     view: Rect | None = None
@@ -222,6 +224,8 @@ THROW_SPEED = 4.0
 """Sideways speed of a thrown item."""
 THROW_LIFT = 1.5
 """Upward speed of a thrown item."""
+SPRINT_HUNGER = 2
+"""Extra ticks of hunger each tick of sprinting costs."""
 HAZARD_EVERY = 15
 """Ticks between hurts while a player touches a harmful block."""
 FLOW_EVERY = 6
@@ -1199,7 +1203,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if inp.jump:
             player.jump()
         self._use_held_item(player, inp)
-        player.tick(self.tilemap, inp.move_x, jump_held=inp.jump_held)
+        player.tick(
+            self.tilemap,
+            inp.move_x,
+            jump_held=inp.jump_held,
+            sprint=inp.sprint,
+        )
+        if player.sprinting:
+            player.vitals.exert(SPRINT_HUNGER)
         if player.body.y > self.void_y:
             self._respawn(player)
         elif player.landed_from > SAFE_FALL:

@@ -140,6 +140,7 @@ Default game controls:
 | Input | Action |
 | --- | --- |
 | A / D | Move |
+| Shift (held) | Sprint: run half as fast again on the ground, at the price of getting hungry sooner |
 | Space | Jump (wall jump while sliding on a wall) |
 | Left mouse | Use the held item: shovel for dirt, pickaxe for stone (it digs dirt too, slower), axe for trees (a broken log fells the tree above it), lopper for leaves (the axe cuts them too, slower). Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. Bare hands dig dirt, grass and sand slowly. Sand falls when what holds it up is gone. Valleys hold lakes: you swim (jump rises, you sink slowly) and can build over water; a bucket (3 iron ingots in a V) scoops and pours it; a fishing rod (sticks and cloth) catches fish while held on water; seeds from tall grass grow into wheat for bread |
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |

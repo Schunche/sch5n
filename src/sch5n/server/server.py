@@ -1132,6 +1132,7 @@ class Server:
                         move_x=message.move_x,
                         jump=message.jump,
                         jump_held=message.jump_held,
+                        sprint=message.sprint,
                         use=message.use,
                         place=message.place,
                         target=message.target,

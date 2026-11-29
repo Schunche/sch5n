@@ -752,3 +752,19 @@ def test_thrown_items_fly_out_and_wait_before_pickup(content: Content) -> None:
     assert game.floating_items[-1].stack.amount == 4  # ruff: ignore[magic-value-comparison]
     game.throw_held(game.player)
     assert len(game.floating_items) == 2  # ruff: ignore[magic-value-comparison]
+
+
+def test_sprinting_runs_faster_and_costs_hunger(content: Content) -> None:
+    """Holding sprint raises the top speed; it wears down hunger sooner."""
+    speeds = {}
+    hunger_ticks = {}
+    for sprint in (False, True):
+        game = Game(
+            content, flat_world(content), GameSetup(seed=1, spawn=(0, 0))
+        )
+        for _ in range(60):
+            game.tick(TickInput(move_x=1, sprint=sprint))
+        speeds[sprint] = game.player.body.vx
+        hunger_ticks[sprint] = game.player.vitals._hunger_ticks  # ruff: ignore[private-member-access]
+    assert speeds[True] > speeds[False] * 1.2
+    assert hunger_ticks[True] > hunger_ticks[False]

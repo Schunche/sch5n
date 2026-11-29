@@ -38,6 +38,10 @@ class Vitals:
         self.hunger = min(MAX_HUNGER, self.hunger + food)
         return True
 
+    def exert(self, ticks: int) -> None:
+        """Get hungrier sooner, as by running: count extra ticks."""
+        self._hunger_ticks += ticks
+
     def restore(self) -> None:
         """Bring health and hunger back to the top, like after dying."""
         self.health = MAX_HEALTH

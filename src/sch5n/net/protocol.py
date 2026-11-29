@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 22
+PROTOCOL_VERSION = 23
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -72,6 +72,7 @@ class InputMessage(_Message):
     move_x: int = Field(default=0, ge=-1, le=1)
     jump: bool = False
     jump_held: bool = False
+    sprint: bool = False
     use: bool = False
     place: bool = False
     target: tuple[int, int] | None = None

@@ -408,7 +408,12 @@ class ClientWorld:
         if inp.jump:
             player.jump()
         swing_tool(player, inp, self.config.tile_size)
-        player.tick(self.tilemap, inp.move_x, jump_held=inp.jump_held)
+        player.tick(
+            self.tilemap,
+            inp.move_x,
+            jump_held=inp.jump_held,
+            sprint=inp.sprint,
+        )
 
     def predict(self, seq: int, inp: TickInput) -> None:
         """Apply an input to the own player now, before the server does."""
@@ -580,6 +585,7 @@ class ClientSession:
                 move_x=inp.move_x,
                 jump=inp.jump,
                 jump_held=inp.jump_held,
+                sprint=inp.sprint,
                 use=inp.use,
                 place=inp.place,
                 target=inp.target,

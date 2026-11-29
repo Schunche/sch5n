@@ -1095,6 +1095,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             move_x=move_x,
             jump=self._jump_requested,
             jump_held=keys.is_held(Action.JUMP, window),
+            sprint=acting and window.is_key_down(glfw.KEY_LEFT_SHIFT),
             use=acting and keys.is_held(Action.USE_ITEM, window),
             place=acting and keys.is_held(Action.PLACE_BLOCK, window),
             target=target,
