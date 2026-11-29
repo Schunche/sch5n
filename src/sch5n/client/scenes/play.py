@@ -8,6 +8,7 @@ it to the local network makes that server listen for other players too.
 from __future__ import annotations
 
 import math
+import random
 import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -126,6 +127,8 @@ FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 """World zoom steps: whole numbers or halves, so pixels stay sharp."""
 NIGHT_BELOW = 0.35
+AMBIENT_CHANCE = 0.2
+"""Chance, at each look, that a drip or a cricket is heard."""
 MUSIC_CHECK = 30
 """Ticks between looks at which music should play."""
 MUSIC_DEPTH = 24
@@ -1290,6 +1293,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         light = daylight(phase(self.world.clock, self.app.tick_rate))
         track = pick_track(underground=depth > MUSIC_DEPTH, daylight=light)
         self.app.audio.music(track, self.app.settings)
+        ambience = {"cave": ("drip", 0.5), "night": ("cricket", 0.25)}.get(
+            track
+        )
+        if ambience is not None and random.random() < AMBIENT_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            self.app.audio.play(
+                ambience[0], self.app.settings, gain=ambience[1]
+            )
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen

@@ -53,6 +53,18 @@ def _tone(
     return np.sin(phase) * _envelope(count, decay)
 
 
+CHIRP_CUT = 0.3
+"""Share of a cricket pulse that is silent."""
+
+
+def _chirp() -> np.ndarray:
+    # Three quick pulses of a high tone, like a cricket.
+    count = int(SAMPLE_RATE * 0.3)
+    t = np.arange(count) / SAMPLE_RATE
+    pulses = (np.sin(2 * np.pi * 30 * t) > CHIRP_CUT).astype(float)
+    return np.sin(2 * np.pi * 4200 * t) * pulses * _envelope(count, 2.0)
+
+
 def _recipes() -> dict[str, np.ndarray]:
     return {
         "break": _noise(0.14, 6.0, low=0.5),
@@ -60,6 +72,8 @@ def _recipes() -> dict[str, np.ndarray]:
         "hit": _noise(0.1, 7.0, low=0.2) * 0.6 + _tone(0.1, 300, 100, 6.0),
         "hurt": _tone(0.22, 260, 90, 4.0),
         "splash": _noise(0.3, 3.5, low=0.45) * 0.8,
+        "drip": _tone(0.16, 1500, 700, 9.0),
+        "cricket": _chirp(),
         "chat": _tone(0.1, 880, 1320, 5.0),
         "pickup": _tone(0.06, 600, 900, 8.0),
         "craft": _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0),

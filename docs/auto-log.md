@@ -857,3 +857,4 @@ Todo: nothing left from this list.
 ## Music
 
 - `client/music.py` composes three looping pieces from simple rules (soft chords with a wandering pentatonic melody; `day`, `night` and `cave`). `Audio.music(name, settings)` plays one on a reserved mixer channel and fades from the last over 3 s; `PlayScene._tick_music` picks by depth (more than 24 tiles under the surface) and daylight, twice a second, and stops it on leaving. The music volume setting (with the master) now does something. Pieces are placeholders; they are synthesized at first use (about 0.2 s).
+- Ambient sounds on top of the music (`PlayScene._tick_music`): water drips underground and crickets on night surfaces, now and then (`drip`, `cricket` in `audio.py`).
