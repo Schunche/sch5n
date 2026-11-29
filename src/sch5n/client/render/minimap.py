@@ -31,6 +31,8 @@ BACKDROP = (10, 14, 24, 150)
 """Dark behind the whole map."""
 UNSEEN = (6, 8, 14, 255)
 """Color of tiles the sun does not reach: the underground stays hidden."""
+FADE_RATE = 3.0
+"""How fast the map fades to dark: sunlight levels above 1/3 show fully."""
 SKY_REACH = 16
 """Tiles beside the map whose blocks still shade it."""
 
@@ -104,8 +106,10 @@ def minimap_pixels(
                 x0 - SKY_REACH, top, x0 + width + SKY_REACH, y0 + height
             )
         ]
-        lit = sky_light(solid)[y0 - top :, SKY_REACH : SKY_REACH + width] > 0
-        pixels[~lit] = UNSEEN
+        level = sky_light(solid)[y0 - top :, SKY_REACH : SKY_REACH + width]
+        share = np.clip(level * FADE_RATE, 0.0, 1.0)[..., None]
+        mixed = pixels * share + np.array(UNSEEN) * (1.0 - share)
+        pixels = mixed.round().astype(np.uint8)
     return pixels
 
 

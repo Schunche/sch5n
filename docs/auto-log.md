@@ -786,3 +786,4 @@ Todo: nothing left from this list.
 - Line of sight: breaking and building need a clear line from the player to some face of the target tile (`session.can_see`), so blocks behind other blocks cannot be reached. Enforced on the server for every player.
 - Dirt, grass and sand can be dug by hand (`hand_power` 5, about 8 seconds a block); a shovel is much faster.
 - Smart cursor: while Ctrl is held, the target becomes the first solid block on a ray from the player towards the mouse (`client/aim.py`, within reach); it is outlined in white and used for breaking and placing.
+- The minimap fades into the dark with the sunlight level instead of cutting off at once.
