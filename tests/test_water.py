@@ -379,3 +379,25 @@ def test_fish_live_in_lakes_and_stay_wet(content: Content) -> None:
             int(cy // size) + 1,
         )
     assert game.player.vitals.health == MAX_HEALTH
+
+
+def test_ice_is_slippery(content: Content) -> None:
+    """A player stops sooner on stone than on ice."""
+    ice = content.blocks.id_of("ice")
+    stone = content.blocks.id_of("stone")
+    slid = {}
+    for name, block in (("ice", ice), ("stone", stone)):
+        tiles = TileMap(content.blocks)
+        for x in range(-40, 40):
+            tiles.set(x, 10, block)
+        game = Game(content, tiles, GameSetup(seed=1, spawn=(0.0, 0.0)))
+        size = content.game.tile_size
+        body = game.player.body
+        body.x, body.y = 0.0, 10 * size - body.h
+        for _ in range(200):
+            game.tick(TickInput(move_x=1))
+        start = body.x
+        for _ in range(60):
+            game.tick(TickInput())
+        slid[name] = body.x - start
+    assert slid["ice"] > slid["stone"] * 2

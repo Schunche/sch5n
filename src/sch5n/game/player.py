@@ -24,6 +24,8 @@ HEAD_OFFSET = 8
 """Pixels below the top of the body where the eyes are."""
 BREATH_REFILL = 6
 """Ticks of air a player takes back each tick with the head in the open."""
+SLICK_GRIP = 0.15
+"""Share of its grip a player keeps on slippery ground."""
 GROUND_REACH = 0.5
 """Pixels below the feet that still count as standing on something."""
 
@@ -152,7 +154,7 @@ class Player:
             tilemap,
             self.config.tile_size,
         )
-        self._walk(move_x, hits)
+        self._walk(move_x, hits, slick=self._on_slippery(tilemap))
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
         self._swim(tilemap, jump_held=jump_held)
@@ -205,21 +207,38 @@ class Player:
         self.swing = Swing(item, item.spec.use_time, style=style)
         self.facing_left = toward_x < self.body.center[0]
 
-    def _walk(self, move_x: int, hits: Collisions) -> None:
+    def _on_slippery(self, tilemap: TileMap) -> bool:
+        """Whether the block under the feet is slippery, like ice.
+
+        Returns:
+            bool: True on ice.
+
+        """
+        size = self.config.tile_size
+        body = self.body
+        row = math.floor((body.y + body.h + GROUND_REACH) / size)
+        column = math.floor(body.center[0] / size)
+        return bool(tilemap.blocks.slippery[tilemap.get(column, row)])
+
+    def _walk(
+        self, move_x: int, hits: Collisions, *, slick: bool = False
+    ) -> None:
         """Speed up towards `move_x`, or slow down without input."""
         tuning = self.tuning
+        acceleration = tuning.acceleration * (SLICK_GRIP if slick else 1.0)
+        friction = tuning.friction * (SLICK_GRIP if slick else 1.0)
         body = self.body
         if move_x and self.swing is None:
             # While swinging, the player keeps facing what it swings at.
             self.facing_left = move_x < 0
         if move_x > 0:
             if not hits.right:
-                body.vx = min(tuning.max_speed, body.vx + tuning.acceleration)
+                body.vx = min(tuning.max_speed, body.vx + acceleration)
         elif move_x < 0:
             if not hits.left:
-                body.vx = max(-tuning.max_speed, body.vx - tuning.acceleration)
-        elif abs(body.vx) > tuning.friction:
-            body.vx = approach(body.vx, 0.0, tuning.friction)
+                body.vx = max(-tuning.max_speed, body.vx - acceleration)
+        elif abs(body.vx) > friction:
+            body.vx = approach(body.vx, 0.0, friction)
         else:
             body.vx = 0.0
 

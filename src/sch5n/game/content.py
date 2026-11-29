@@ -135,6 +135,8 @@ class BlockSpec(_Model):
     """Players inside it can climb: jump goes up, otherwise they slide."""
     liquid: bool = False
     """Not solid: bodies inside it swim, and blocks can be built over it."""
+    slippery: bool = False
+    """Bodies standing on it speed up and slow down slowly, like on ice."""
 
 
 class BlocksFile(_Model):
@@ -358,6 +360,8 @@ class BlockRegistry:
         """`climbable[block_id]` lookup table."""
         self.liquid = np.zeros(count, dtype=np.bool_)
         """`liquid[block_id]` lookup table."""
+        self.slippery = np.zeros(count, dtype=np.bool_)
+        """`slippery[block_id]` lookup table."""
         self.light = np.zeros(count, dtype=np.uint8)
         """`light[block_id]` lookup table, the radius it lights."""
         self.particle = np.zeros(count, dtype=np.bool_)
@@ -367,6 +371,7 @@ class BlockRegistry:
             self.light[block.id] = block.spec.light
             self.climbable[block.id] = block.spec.climbable
             self.liquid[block.id] = block.spec.liquid
+            self.slippery[block.id] = block.spec.slippery
             self.particle[block.id] = block.spec.particle is not None
 
     def __len__(self) -> int:
