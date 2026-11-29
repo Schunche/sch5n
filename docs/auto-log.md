@@ -997,3 +997,7 @@ Todo: nothing left from this list.
 
 - `Game._pick_kind` no longer crashes on mountain tops: creatures without a depth limit are allowed at negative rows, and an all-zero weight set falls back to a slime (this was a NaN crash in `_spawn_mob`).
 - `tests/test_textedit.py` no longer assumes `/clear` is the first command suggestion.
+
+## Autosave
+
+- A hosted world is saved every 3 minutes (`AUTOSAVE_SECONDS`, `PlayScene._autosave`) besides on leaving. Saves already write a temp file and then replace the old one, so a crash mid-save leaves the previous save whole; a Python crash still saves on the way out (exit callback), and a hard kill loses only the last few minutes.

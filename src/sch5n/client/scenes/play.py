@@ -137,6 +137,8 @@ LAVA_HEARING = 8
 """Tiles from the player within which lava bubbles can be heard."""
 LAVA_BUBBLE_CHANCE = 0.5
 """Chance, at each look, that lava nearby bubbles."""
+AUTOSAVE_SECONDS = 180
+"""Seconds between the saves of a hosted world while it is played."""
 MUSIC_CHECK = 30
 """Ticks between looks at which music should play."""
 MUSIC_DEPTH = 24
@@ -1435,6 +1437,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._skip_char = False
         self._advance(self._input())
         self._jump_requested = False
+        if self.ticks % (AUTOSAVE_SECONDS * self.app.tick_rate) == 0:
+            self._autosave()
+
+    def _autosave(self) -> None:
+        """Save a hosted world now and then, so a crash loses little."""
+        if self._left or self.server is None:
+            return
+        try:
+            self.save()
+        except OSError:
+            LOGGER.exception("Autosave failed")
 
     def tick_backdrop(self) -> None:
         """Keep the game going behind the settings.
