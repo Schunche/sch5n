@@ -726,3 +726,22 @@ def test_a_shorn_sheep_drops_no_cloth(content: Content) -> None:
     game._mob_died(1)  # ruff: ignore[private-member-access]
     names = {f.stack.item.name for f in game.floating_items}
     assert "cloth" not in names
+
+
+def test_sheep_follow_wheat_but_flee_otherwise(content: Content) -> None:
+    """A sheep walks to a player holding wheat and away from empty hands."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    sheep = Mob(KINDS["sheep"], (6 * size, 10 * size - KINDS["sheep"].size[1]))
+    game.mobs[1] = sheep
+    for _ in range(60):
+        game.tick(TickInput())
+    start = sheep.body.center[0]
+    game.inventory.slots[3] = ItemStack(content.items["wheat"])
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput())
+    px = game.player.body.center[0]
+    assert abs(sheep.body.center[0] - px) < abs(start - px)

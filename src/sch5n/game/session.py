@@ -1754,7 +1754,16 @@ class Game:  # ruff: ignore[too-many-public-methods]
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
             mob.fleece = max(0, mob.fleece - 1)
-            mob.tick(self.tilemap, self.config.physics, size, target)
+            held = None if nearest is None else nearest.inventory.held
+            mob.tick(
+                self.tilemap,
+                self.config.physics,
+                size,
+                target,
+                lured=mob.kind.name == "sheep"
+                and held is not None
+                and held.item.name == "wheat",
+            )
             if mob.kind.ranged and nearest is not None:
                 self._mob_shoots(mob, nearest)
             if mob.kind.boss and not mob.summoned:

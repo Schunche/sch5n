@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+LURE_STOP = 1.5
+"""Tiles from a player at which a lured creature stops."""
+
+
 @dataclass(frozen=True, slots=True)
 class MobKind:
     """What a kind of creature is like. Units are pixels and ticks."""
@@ -533,8 +537,13 @@ class Mob:
         physics: PhysicsConfig,
         tile_size: int,
         target: tuple[float, float] | None,
+        *,
+        lured: bool = False,
     ) -> None:
-        """Advance one tick, walking towards `target` if there is one."""
+        """Advance one tick, walking towards `target` if there is one.
+
+        A `lured` timid creature follows the target instead of fleeing.
+        """
         body = self.body
         if self.kind.swims:
             self._swim(tilemap, physics, tile_size)
@@ -548,8 +557,10 @@ class Mob:
             reach = self.kind.sight * tile_size
             if abs(target[0] - cx) < reach and abs(target[1] - body.y) < reach:
                 walk = self._walk_towards(target[0] - cx, tile_size)
-                if self.kind.timid:
+                if self.kind.timid and not lured:
                     walk = -walk
+                elif lured and abs(target[0] - cx) < LURE_STOP * tile_size:
+                    walk = 0.0
                 self.facing_left = walk < 0 if walk else target[0] < cx
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
         if self._in_water(tilemap, tile_size):
