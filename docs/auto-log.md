@@ -1175,3 +1175,11 @@ Todo: nothing left from this list.
 - Cows leave one `leather` (their `extra_drop`); it sews into leather cap, tunic, pants and boots with the same patterns as cloth, a point tougher in the tunic (defense 2). Placeholder art (browned cloth icons).
 
 - `stone_wall` (two rows of three cobblestone, stone or stone bricks on the 3x3 bench make six): a solid pickaxe-breakable border block. Placeholder art.
+
+## Biomes and world generation
+
+- Terrain version 2 (new worlds) adds `forest`, `jungle`, `swamp`, `mountains` and `badlands` next to plains, desert and tundra. Neighbouring biomes are never more than `CLIMATE_STEP` apart on a cold-to-hot scale (`biomes.CLIMATE`), so snow does not meet jungle.
+- Land is shaped per biome (`UPLIFT`, `TERRACE`): mountains rise with snow above `SNOW_LINE`, swamps sink so pools form, badlands step in terraces. Caves are roomier (`TUNNELS_V2`, `CAVERN_V2`).
+- New blocks: `jungle_*` wood (tall tree), `jungle_grass`, `mud`, `red_sand`, `terracotta`. Placeholder art, recoloured from existing tiles.
+- Saves store `terrain_version`; a save without it loads as version 1 (plains, desert, tundra only, old caves) so unexplored parts of old worlds keep matching. New world-gen salts go at the end of `_FEATURES`.
+- The sky is tinted by biome (`client/render/biome_sky.py`): the surface blocks across the view name the biome, and the mix eases over `FADE_SECONDS`, so borders blend.

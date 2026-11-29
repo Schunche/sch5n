@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,6 +17,7 @@ from sch5n.client.render.batch import (
     Transform,
     sprite_instances,
 )
+from sch5n.client.render.biome_sky import BiomeSky, biome_weights, tint_sky
 from sch5n.client.render.daynight import (
     darkness,
     draw_stars_and_moon,
@@ -70,7 +72,13 @@ if TYPE_CHECKING:
     from sch5n.client.render.atlas import Region
     from sch5n.client.render.batch import RGBA, SpriteBatch
     from sch5n.game.ambient import Ambience, Cloud
-    from sch5n.game.config import Rig, ScissorTool, SwingKey, ToolUseConfig
+    from sch5n.game.config import (
+        Rig,
+        ScissorTool,
+        SkyConfig,
+        SwingKey,
+        ToolUseConfig,
+    )
     from sch5n.game.content import ItemDef
     from sch5n.game.floating_item import FloatingItem
     from sch5n.game.mobs import Mob
@@ -1034,6 +1042,9 @@ class WorldRenderer:
         self.lightmap = LightMap(app.ctx)
         self.rain_cover = 1.0
         """How much rain reaches the camera: 0 under a roof, 1 in the open."""
+        self.biome_sky = BiomeSky()
+        """The eased mix of biomes the sky is tinted with."""
+        self._sky_time = time.monotonic()
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
@@ -1043,6 +1054,44 @@ class WorldRenderer:
         self._name_shadow = TextStyle(
             NAME_TAG_SIZE, NAME_TAG_SHADOW, Anchor.BOTTOM_CENTER
         )
+
+    def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
+        """Name the surface block of a few columns across the view.
+
+        Returns:
+            list[str]: Block names, the middle ones twice.
+
+        """
+        app = self.app
+        size = app.content.game.tile_size
+        width = app.screen[0] / camera.zoom / size
+        column = math.floor(camera.center_x / size)
+        row = math.floor(camera.center_y / size)
+        top = math.floor(world.horizon / size) - ROOF_SEARCH
+        found: list[str] = []
+        for share in (-1 / 3, -1 / 6, 0.0, 0.0, 1 / 6, 1 / 3):
+            x = column + round(width * share)
+            surface = world.tilemap.surface_y(x, top, row + SNOW_DEPTH)
+            if surface is not None:
+                block = app.content.blocks.get(world.tilemap.get(x, surface))
+                if block is not None:
+                    found.append(block.name)
+        return found
+
+    def _biome_sky(self, world: WorldView, camera: Camera) -> SkyConfig:
+        """Tint the daytime sky with the biomes the camera looks at.
+
+        Returns:
+            SkyConfig: The world's sky, coloured for the biome and eased
+            from the last one at borders.
+
+        """
+        now = time.monotonic()
+        seconds, self._sky_time = now - self._sky_time, now
+        self.biome_sky.update(
+            biome_weights(self._ground_in_view(world, camera)), seconds
+        )
+        return tint_sky(self.app.content.game.sky, self.biome_sky.weights)
 
     def _snowing_here(self, world: WorldView, camera: Camera) -> bool:
         """Tell whether the ground under the camera is snow, so it snows.
@@ -1251,7 +1300,7 @@ class WorldRenderer:
 
         game = app.content.game
         day_phase = phase(world.clock, game.tick_rate)
-        sky = sky_at(game.sky, day_phase)
+        sky = sky_at(self._biome_sky(world, camera), day_phase)
         app.sky.draw(sky, camera, app.screen, world.horizon, world.surface)
         batch.begin(app.screen)
         draw_stars_and_moon(
