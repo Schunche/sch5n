@@ -237,17 +237,17 @@ def test_deep_caves_are_flooded_in_pools(content: Content) -> None:
 
     tiles = streamed(content)
     water = content.blocks.id_of("water")
-    tiles.ensure_area(-200, 20, 200, 190)
-    ids = tiles.region(-200, 20, 200, 190)
+    tiles.ensure_area(-200, 34, 200, 190)  # below any river bed
+    ids = tiles.region(-200, 34, 200, 190)
     wet = ids == water
     assert wet.any()
     # Pools only form deep, never in the topmost rows.
-    assert not wet[: int(AQUIFER[0] - AQUIFER[1]) - 30 - 20].any()
+    assert not wet[: int(AQUIFER[0] - AQUIFER[1]) - 30 - 34].any()
     # Wherever water has air straight above, that tile shows the surface.
     for row, column in zip(
         *np.nonzero(wet[1:] & (ids[:-1] == 0)), strict=False
     ):
-        assert tiles.get_variant(column - 200, row + 21) == 1
+        assert tiles.get_variant(column - 200, row + 35) == 1
 
 
 def test_a_bucket_carries_water_away_and_pours_it_back(
@@ -623,7 +623,9 @@ def test_fish_bite_sooner_in_the_rain(content: Content) -> None:
     assert 0 < game.player.bite <= longest
 
 
-def test_fishing_can_bring_up_string_leather_and_bones(content: Content) -> None:
+def test_fishing_can_bring_up_string_leather_and_bones(
+    content: Content,
+) -> None:
     """The odd cast hauls up junk that is useful on land."""
     from sch5n.game.session import FISH_TREASURE  # ruff: ignore[import-outside-top-level]
 

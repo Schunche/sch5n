@@ -11,6 +11,7 @@ import numpy as np
 
 from sch5n.world.biomes import BIOMES, MAX_WIDTH, MIN_WIDTH, biome_bands
 from sch5n.world.generator import ORE_PAIRS, WorldSpec, generate
+from sch5n.world.tilemap import TileMap
 from tests.test_world_io import block_name
 
 if TYPE_CHECKING:
@@ -289,3 +290,41 @@ def test_biomes_have_their_own_plants(content: Content) -> None:
     assert seen["fern"] > 0
     assert seen["lily_pad"] > 0
     assert seen["cattail"] > 0
+
+
+def test_rivers_beaches_and_shrines(content: Content) -> None:
+    """New worlds have rivers and sandy beaches, and old ones have none."""
+    from sch5n.world.terrain import (  # ruff: ignore[import-outside-top-level]
+        BEACH_ROWS,
+        SHRINES,
+        WATER_LEVEL,
+        Terrain,
+    )
+
+    new = Terrain(content.blocks, 6)
+    old = Terrain(content.blocks, 6, version=1)
+    columns = np.arange(-3000, 3000)
+
+    def flooded(terrain: Terrain) -> int:
+        return sum(
+            int(terrain.surface(int(x)) > WATER_LEVEL) for x in columns[::3]
+        )
+
+    assert flooded(new) > flooded(old)
+    tiles = TileMap(content.blocks)
+    tiles.terrain = new
+    sand = content.blocks.id_of("sand")
+    beach = 0
+    shrines = set()
+    for x in range(-3000, 3000, 2):
+        ground = new.surface(x)
+        if WATER_LEVEL - BEACH_ROWS <= ground < WATER_LEVEL:
+            name = new.biome_names(np.array([x]))[0]
+            if name in {"plains", "forest", "jungle"}:
+                tiles.ensure_area(x, ground, x + 1, ground + 1)
+                beach += int(tiles.get(x, ground) == sand)
+        spot = new._shrine_at(x // 170)  # ruff: ignore[private-member-access]
+        if spot is not None:
+            shrines.add(spot[2])
+    assert beach > 0
+    assert shrines == set(SHRINES)

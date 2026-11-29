@@ -182,6 +182,40 @@ GRAND = (110.0, 0.6, 55, 2.4)
 """Terrain version 2's grand halls: wavelength, noise level, depth under
 the surface and how much taller than wide the noise is stretched, which
 squashes the halls into wide, low rooms."""
+RIVER_WAVE = 170.0
+RIVER_WIDTH = 0.05
+"""Wavelength of the river noise, and how near zero it must be for a
+column to lie in a river (terrain version 2)."""
+RIVER_SPAWN = 40
+"""No rivers this close to the home column."""
+RIVER_SKIP = ("mountains", "desert")
+"""Biomes rivers do not cut through."""
+BEACH_ROWS = 3
+"""Rows above the water level where grassy land turns to sand."""
+SHRINE_CELL = 170
+SHRINE_PERCENT = 60
+"""Columns per cell, and share of cells that try to hold a shrine."""
+SHRINES: dict[str, tuple[tuple[str, ...], str]] = {
+    "tundra": (("  sss  ", " sooos ", "sTooCos", "sssssss"), "snow"),
+    "jungle": (
+        (
+            "     s     ",
+            "    sss    ",
+            "   sssss   ",
+            "  sssssss  ",
+            "sssoTCoosss",
+            "sssssssssss",
+        ),
+        "stone_bricks",
+    ),
+    "badlands": (
+        ("  s  ", "  s  ", " sss ", " sCs ", " sss ", "sssss"),
+        "terracotta",
+    ),
+}
+"""Small buried-chest buildings of a biome, top row first: `s` is wall,
+`o` clears the space, `T` is a torch and `C` a treasure chest. The bottom
+row is the floor, level with the highest ground under it."""
 SMOOTH_V2 = 18
 """Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
 FLAT_TOPS = ("sand", "red_sand")
@@ -272,6 +306,8 @@ _FEATURES = {
         "decor",
         "boulder",
         "grand",
+        "river",
+        "shrine",
     ))
 }
 
@@ -402,6 +438,7 @@ class Terrain:
         self._biome_of_region: dict[int, str] = {0: self._names[0]}
         self._huts_made: dict[int, tuple[int, int] | None] = {}
         self._wells_made: dict[int, tuple[int, int] | None] = {}
+        self._shrines_made: dict[int, tuple[int, int, str] | None] = {}
         self._bounds: dict[int, int] = {}
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -498,10 +535,30 @@ class Terrain:
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             lift = _shape_land(lift, names, window)
         result = (BASE - np.round(lift)).astype(np.int64)
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            result = self._rivers(result, columns, names[smooth:-smooth])
         if len(self._heights) > 256:  # ruff: ignore[magic-value-comparison]
             self._heights.clear()
         self._heights[cx, 0] = result
         return result
+
+    def _rivers(
+        self, heights: np.ndarray, columns: np.ndarray, names: list[str]
+    ) -> np.ndarray:
+        """Sink winding stretches of land below the water level.
+
+        Returns:
+            np.ndarray: The heights with river beds cut in.
+
+        """
+        line = np.abs(noise1(self._salts["river"], columns, RIVER_WAVE))
+        inside = 1.0 - line / RIVER_WIDTH
+        dry = np.array([n in RIVER_SKIP for n in names])
+        inside = np.where(dry | (np.abs(columns) < RIVER_SPAWN), 0.0, inside)
+        bed = WATER_LEVEL + 1 + np.round(3.0 * np.clip(inside, 0.0, 1.0))
+        return np.where(
+            inside > 0.0, np.maximum(heights, bed), heights
+        ).astype(np.int64)
 
     def surface(self, x: int) -> int:
         """Surface row of one column.
@@ -628,7 +685,13 @@ class Terrain:
             wood = biome.trees[(bits >> 4) % len(biome.trees)]
             ground = self.surface(x)
             near_ravine = any(self.ravine_at(x + d) for d in range(-2, 3))
-            if wood in TREES and ground < WATER_LEVEL and not near_ravine:
+            beach = self.version >= 2 and ground >= WATER_LEVEL - BEACH_ROWS  # ruff: ignore[magic-value-comparison]
+            if (
+                wood in TREES
+                and ground < WATER_LEVEL
+                and not near_ravine
+                and not beach
+            ):
                 trees.append((x, ground, wood))
         return trees
 
@@ -666,6 +729,8 @@ class Terrain:
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
             self._huts(blocks, x0, y0)
+            if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+                self._shrines(blocks, x0, y0)
             self._wells(blocks, x0, y0)
         if not blocks.any():
             return None
@@ -775,6 +840,71 @@ class Terrain:
                 plan[column, rim] = ids["water"]
                 plan[column, rim + 1] = ids["water"]
                 plan[column, rim + 2] = ids["sandstone"]
+            for (x, y), block in plan.items():
+                lx, ly = x - x0, y - y0
+                if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                    blocks[ly, lx] = block
+
+    def _shrine_at(self, cell: int) -> tuple[int, int, str] | None:
+        """Find the left column, floor row and biome of a cell's shrine.
+
+        Returns:
+            tuple[int, int, str] | None: `None` if the cell has none, or the
+            ground there is wet, steep, split by a ravine or mixed biomes.
+
+        """
+        if cell in self._shrines_made:
+            return self._shrines_made[cell]
+        found = None
+        bits = int(hash2(self._salts["shrine"], cell, 0))
+        if bits % 100 < SHRINE_PERCENT:
+            left = (
+                cell * SHRINE_CELL
+                + HUT_MARGIN
+                + (bits >> 8) % (SHRINE_CELL - 2 * HUT_MARGIN)
+            )
+            kind = self._biome_at(left).name
+            if kind in SHRINES:
+                right = left + len(SHRINES[kind][0][0])
+                tops = [self.surface(x) for x in range(left, right)]
+                names = self.biome_names(np.arange(left, right))
+                if (
+                    max(tops) <= WATER_LEVEL - BEACH_ROWS - 1
+                    and max(tops) - min(tops) <= HUT_SLOPE
+                    and all(n == kind for n in names)
+                    and not any(
+                        self.ravine_at(x) for x in range(left - 1, right + 1)
+                    )
+                ):
+                    found = (left, min(tops), kind)
+        self._shrines_made[cell] = found
+        return found
+
+    def _shrines(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Build the small structures of the cold, wet and hot biomes."""
+        first = (x0 - SHRINE_CELL // 4) // SHRINE_CELL - 1
+        last = (x0 + CHUNK_SIZE) // SHRINE_CELL
+        ids = self._ids
+        for cell in range(first, last + 1):
+            spot = self._shrine_at(cell)
+            if spot is None:
+                continue
+            left, floor, kind = spot
+            rows, wall = SHRINES[kind]
+            legend = {
+                "s": ids[wall],
+                "o": AIR,
+                "T": ids["torch"],
+                "C": ids["treasure_chest"],
+            }
+            plan: dict[tuple[int, int], int] = {}
+            for dx in range(len(rows[0])):
+                column = left + dx
+                for y in range(floor + 1, self.surface(column)):
+                    plan[column, y] = ids[wall]
+                for dy, row in enumerate(reversed(rows)):
+                    if row[dx] != " ":
+                        plan[column, floor - dy] = legend[row[dx]]
             for (x, y), block in plan.items():
                 lx, ly = x - x0, y - y0
                 if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
@@ -1188,6 +1318,16 @@ class Terrain:
                     index,
                 ] = ids[biome.base]
             top = biome.top
+            if (
+                self.version >= 2  # ruff: ignore[magic-value-comparison]
+                and top in SOIL_TOPS
+                and top != "mud"
+                and WATER_LEVEL - BEACH_ROWS
+                <= int(heights[index])
+                < WATER_LEVEL
+            ):
+                top = "sand"
+                out[(column >= 0) & (column < 2), index] = ids["sand"]  # ruff: ignore[magic-value-comparison]
             if (
                 name == "mountains"
                 and self.version >= 2  # ruff: ignore[magic-value-comparison]

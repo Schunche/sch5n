@@ -41,7 +41,10 @@ def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
     x, y = find_chest(content, tiles)
-    walls = {content.blocks.id_of(name) for name in ("stone_bricks", "sandstone", "ice", "terracotta")}
+    walls = {
+        content.blocks.id_of(name)
+        for name in ("stone_bricks", "sandstone", "ice", "terracotta")
+    }
     assert tiles.get(x, y + 1) in walls
     assert tiles.get(x, y - 1) == 0
     torch = content.blocks.id_of("torch")
@@ -130,7 +133,8 @@ def test_plains_have_huts_with_treasure(content: Content) -> None:
         tiles.ensure_area(x, -10, x + 16, 40)
         found = np.argwhere(tiles.region(x, -10, x + 16, 40) == chest)
         for row, column in found.tolist():
-            if -10 + row < 20:  # ruff: ignore[magic-value-comparison]
+            biome = terrain.biome_names(np.array([x + column]))[0]
+            if -10 + row < 20 and biome == "plains":  # ruff: ignore[magic-value-comparison]
                 spot = (x + column, -10 + row)
         if spot is not None:
             break
@@ -141,7 +145,9 @@ def test_plains_have_huts_with_treasure(content: Content) -> None:
     assert tiles.get(x, y - 3) == planks
     doorway = x - HUT_WIDTH // 2
     assert tiles.get(doorway, y) == content.blocks.id_of("wooden_door_open")
-    assert tiles.get(doorway, y - 1) == content.blocks.id_of("wooden_door_open")
+    assert tiles.get(doorway, y - 1) == content.blocks.id_of(
+        "wooden_door_open"
+    )
     assert terrain.biome_names(np.array([x]))[0] == "plains"
 
 
