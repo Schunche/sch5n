@@ -149,16 +149,23 @@ MOUNTAINS = {
     "forest": 0.3,
     "jungle": 0.3,
     "swamp": 0.0,
-    "mountains": 0.7,
+    "mountains": 1.0,
     "badlands": 0.5,
 }
 """How much of the mountain noise a biome shows."""
-UPLIFT = {"mountains": 20.0, "badlands": 6.0, "swamp": -7.0, "forest": 1.0}
+UPLIFT = {"mountains": 34.0, "badlands": 6.0, "swamp": -7.0, "forest": 1.0}
 """Rows the land of a biome is lifted (or sunk, so swamps hold pools); only
 in terrain version 2."""
 TERRACE = {"badlands": 5.0}
 """Rows between the flat steps of a stepped biome."""
-SMOOTH_V2 = 16
+ORE_RICH = {"mountains": 2.2, "badlands": 1.5}
+"""How many more veins a biome holds than usual (terrain version 2)."""
+GOLD_PAIR = 3
+MOUNTAIN_ORE_REACH = 60
+"""Rows above the usual top of the stone that mountain veins reach."""
+GOLD_SHALLOW = {"badlands": 0.25}
+"""Where gold begins, as a share of the stone, instead of `ORE_BANDS`."""
+SMOOTH_V2 = 18
 """Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
 FLAT_TOPS = ("sand", "red_sand")
 """Surfaces where dry land holds bushes and cacti."""
@@ -516,21 +523,33 @@ class Terrain:
         gx, gy = np.meshgrid(
             np.arange(first_x, last_x + 1), np.arange(first_y, last_y + 1)
         )
+        rich = 1.0
+        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+            wide = self.biome_names(gx[0] * ORE_CELL + ORE_CELL // 2)
+            rich = np.array([ORE_RICH.get(n, 1.0) for n in wide])[None, :]
         for index, name in enumerate(self._ores):
             near, far = ORE_BANDS[index]
             low = stone_top + near * rows
             high = stone_top + far * rows
             salt = self._salts["ore"] + 104729 * (index + 1)
             chance = unit(hash2(salt, gx, gy))
+            limit = ORE_CHANCE * rich
             for cell_x, cell_y in zip(
-                gx[chance < ORE_CHANCE].tolist(),
-                gy[chance < ORE_CHANCE].tolist(),
+                gx[chance < limit].tolist(),
+                gy[chance < limit].tolist(),
                 strict=True,
             ):
                 bits = int(hash2(salt + 1, cell_x, cell_y))
                 x = cell_x * ORE_CELL + bits % ORE_CELL
                 y = cell_y * ORE_CELL + (bits >> 8) % ORE_CELL
-                if not low <= y < high:
+                top = low
+                if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+                    where = self._biome_at(x).name
+                    if where == "mountains":
+                        top = stone_top - MOUNTAIN_ORE_REACH
+                    elif index == GOLD_PAIR and where in GOLD_SHALLOW:
+                        top = stone_top + GOLD_SHALLOW[where] * rows
+                if not top <= y < high:
                     continue
                 steps = VEIN_STEPS[0] + (bits >> 16) % (
                     VEIN_STEPS[1] - VEIN_STEPS[0] + 1
@@ -699,8 +718,10 @@ class Terrain:
         bits = int(hash2(self._salts["well"], cell, 0))
         if bits % 100 >= WELL_PERCENT:
             return None
-        left = cell * WELL_CELL + HUT_MARGIN + (bits >> 8) % (
-            WELL_CELL - 2 * HUT_MARGIN
+        left = (
+            cell * WELL_CELL
+            + HUT_MARGIN
+            + (bits >> 8) % (WELL_CELL - 2 * HUT_MARGIN)
         )
         right = left + WELL_WIDTH
         tops = [self.surface(x) for x in range(left, right)]
@@ -896,7 +917,9 @@ class Terrain:
         wide, high = VAULT_SIZE
         plan: dict[tuple[int, int], int] = {}
         wall = ids[
-            VAULT_WALLS.get(self._biome_at(left + wide // 2).name, "stone_bricks")
+            VAULT_WALLS.get(
+                self._biome_at(left + wide // 2).name, "stone_bricks"
+            )
         ]
         for dx in range(wide + 2):
             for dy in range(high + 2):

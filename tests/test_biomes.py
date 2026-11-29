@@ -247,3 +247,21 @@ def test_each_new_biome_has_its_own_ground(content: Content) -> None:
     assert seen["swamp"]["mud"] > 0
     assert seen["badlands"]["red_sand"] > 0
     assert seen["mountains"]["stone"] + seen["mountains"]["snow"] > 0
+
+
+def test_mountains_hold_ore_high_up_and_peaks_are_tall(
+    content: Content,
+) -> None:
+    """Mountain veins reach above the usual stone, and mountains tower."""
+    from sch5n.world.terrain import BASE, Terrain  # ruff: ignore[import-outside-top-level]
+
+    terrain = Terrain(content.blocks, 3)
+    columns = np.arange(-6000, 6000, 32)
+    high = lowest = 0
+    for x in columns[np.array(terrain.biome_names(columns)) == "mountains"]:
+        cx = int(x) >> 5
+        lowest = min(lowest, int(terrain.heights(cx).min()))
+        veins = terrain._ore_veins(int(x), -64)  # ruff: ignore[private-member-access]
+        high += sum(y < BASE for _, y, _ in veins)
+    assert high > 0
+    assert lowest < -40  # ruff: ignore[magic-value-comparison]
