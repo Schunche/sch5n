@@ -1028,3 +1028,7 @@ Todo: nothing left from this list.
 
 - `MobKind.lure` names the item that makes a timid creature follow a player holding it: wheat for sheep, apples for rabbits, wheat seeds for birds. Replaces the sheep-only check in `Game._tick_mobs`; flying creatures honour it too (`Mob._flutter(lured=)`).
 - Taming a wolf announces it in chat (`Game.announcements`).
+
+## Breeding
+
+- Feed wheat to an unshorn sheep, or raw meat to a healthy tamed wolf, and it is in the mood (`Mob.love`). Two in the mood close together have a baby (`Game._tick_breeding`): half size (`Mob.baby`, `make_baby`), grows up after `GROW_TICKS`, drops nothing. Parents rest `BREED_WAIT` ticks. `MobState` now carries `tamed` and `baby`; tamed wolves no longer growl. Babies are not saved.

@@ -1191,6 +1191,8 @@ class Server:
                     hurt=mob.hurt > 0,
                     roosting=mob.roosting,
                     health=mob.health,
+                    tamed=mob.tamed,
+                    baby=mob.baby > 0,
                 )
                 for mob in game.mobs.values()
             ],

@@ -32,8 +32,11 @@ from sch5n.game.mining import (
     log_of,
 )
 from sch5n.game.mobs import (
+    BREED_REACH,
+    BREED_WAIT,
     CONTACT_COOLDOWN,
     KINDS,
+    LOVE_TICKS,
     PET_BITE_WAIT,
     PET_HEAL,
     PET_LEASH,
@@ -998,7 +1001,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             and inp.place
             and inp.target is not None
             and self._can_use(player, inp.target)
-            and self._tame(player, held.item, inp.target)
+            and (
+                self._tame(player, held.item, inp.target)
+                or self._breed(player, held.item, inp.target)
+            )
         ):
             return
         elif (
@@ -1073,6 +1079,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         sheep = self._sheep_at(target, shorn=True)
         if sheep is None:
+            self._breed(player, item, target)
             return
         sheep.fleece = 0
         player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
@@ -1114,6 +1121,63 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.inventory.consume_held()
         player.use_cooldown = 0
         return True
+
+    def _breed(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> bool:
+        """Put the adult at a tile in the mood to breed with held food.
+
+        Returns:
+            bool: Whether it was fed.
+
+        """
+        if player.use_cooldown < item.spec.use_time:
+            return False
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        parent = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.kind.breed_item == item.name
+                and not mob.baby
+                and not mob.love
+                and not mob.breed_wait
+                and (mob.tamed or mob.kind.timid)
+                and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if parent is None:
+            return False
+        parent.love = LOVE_TICKS
+        player.start_swing(item, (target[0] + 0.5) * size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        return True
+
+    def _tick_breeding(self) -> None:
+        """Let two adults in the mood close together have a baby."""
+        size = self.config.tile_size
+        lovers = [m for m in self.mobs.values() if m.love and not m.baby]
+        for first in lovers:
+            for second in lovers:
+                if (
+                    first is second
+                    or not first.love
+                    or not second.love
+                    or first.kind is not second.kind
+                    or math.dist(first.body.center, second.body.center)
+                    > BREED_REACH * size
+                ):
+                    continue
+                first.love = second.love = 0
+                first.breed_wait = second.breed_wait = BREED_WAIT
+                baby = Mob(first.kind, (first.body.x, first.body.y))
+                baby.make_baby()
+                baby.tamed = first.tamed
+                self.mobs[self._next_mob] = baby
+                self._next_mob += 1
 
     def _fertilize(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -1713,7 +1777,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.slime_kills += 1
         if mob.kind.boss:
             self.announcements.append(f"The {mob.kind.display_name} fell!")
-        if self.rng.random() < mob.kind.drop_chance:
+        if not mob.baby and self.rng.random() < mob.kind.drop_chance:
             size = self.config.tile_size
             tile = (int(mob.body.center[0] // size), int(mob.body.y // size))
             if not mob.fleece:
@@ -1885,7 +1949,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             if mob.tamed:
                 self._pet_bites(mob_id, mob)
-            if mob.kind.damage <= 0 or mob.tamed:
+            if mob.kind.damage <= 0 or mob.tamed or mob.baby:
                 continue
             for player in self.players.values():
                 if player.hurt_cooldown <= 0 and mob.body.rect.collides(
@@ -1985,6 +2049,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_sleep()
         self._announce_days()
         self._tick_mobs()
+        self._tick_breeding()
         self._tick_projectiles()
         self._tick_weather()
         self.ambience.tick(self.tilemap, view, self.config.tile_size)

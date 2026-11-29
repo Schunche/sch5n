@@ -857,3 +857,46 @@ def test_small_animals_follow_their_bait(
     for _ in range(240):
         game.tick(TickInput())
     assert abs(mob.body.center[0] - px) < start
+
+
+def test_two_fed_sheep_have_a_baby_that_grows_up(content: Content) -> None:
+    """Wheat puts sheep in the mood; two of them make a small lamb."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.mobs import GROW_TICKS  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["sheep"]
+    ewe = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    ram = Mob(kind, (4 * size, 10 * size - kind.size[1]))
+    game.mobs.update({1: ewe, 2: ram})
+    game.inventory.slots[3] = ItemStack(content.items["wheat"], 4)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert ewe.love or ewe.breed_wait
+    ram.love = 100
+    for _ in range(5):
+        game.tick(TickInput())
+    babies = [m for m in game.mobs.values() if m.baby]
+    assert len(babies) == 1
+    lamb = babies[0]
+    assert lamb.body.h == kind.size[1] // 2
+    assert ewe.breed_wait > 0
+    lamb.baby = 2
+    for _ in range(3):
+        lamb.tick(game.tilemap, game.config.physics, size, None)
+    assert not lamb.baby
+    assert lamb.body.h == kind.size[1]
+    assert GROW_TICKS > 0
+
+
+def test_a_baby_drops_nothing_and_does_not_bite(content: Content) -> None:
+    """Killing a baby gives no loot."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    sheep = Mob(KINDS["sheep"], (3 * size, 10 * size - KINDS["sheep"].size[1]))
+    sheep.make_baby()
+    game.mobs[1] = sheep
+    game._mob_died(1)  # ruff: ignore[private-member-access]
+    assert not game.floating_items

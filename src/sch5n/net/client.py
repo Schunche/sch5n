@@ -373,6 +373,10 @@ class ClientWorld:
         mob.facing_left = state.facing_left
         mob.hurt = 1 if state.hurt else 0
         mob.roosting = state.roosting
+        mob.tamed = state.tamed
+        if state.baby:
+            mob.baby = 1
+            mob.body.w, mob.body.h = (size // 2 for size in mob.kind.size)
         if state.health > 0:
             mob.health = state.health
         return mob

@@ -278,6 +278,10 @@ class MobState(_Message):
     """A bat hanging from a block."""
     health: int = 0
     """Health left. Zero means it is not told."""
+    tamed: bool = False
+    """A wolf that follows players."""
+    baby: bool = False
+    """A young creature, drawn small."""
 
 
 class ProjectileState(_Message):

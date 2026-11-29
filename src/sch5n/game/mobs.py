@@ -17,6 +17,14 @@ if TYPE_CHECKING:
 
 PET_BITE_WAIT = 40
 """Ticks between the bites of a tamed wolf."""
+GROW_TICKS = 2400
+"""Ticks a baby takes to grow up."""
+LOVE_TICKS = 600
+"""Ticks a fed adult stays in the mood to breed."""
+BREED_WAIT = 1800
+"""Ticks an adult rests after having a baby."""
+BREED_REACH = 2.0
+"""Tiles within which two adults in the mood have a baby."""
 PET_HEAL = 4
 """Health a tamed wolf regains from one meal."""
 PET_LEASH = 24
@@ -71,6 +79,9 @@ class MobKind:
     """It runs from players, is harmless and lives in daylight."""
     swims: bool = False
     """It lives in water: it drifts about there and is harmless."""
+    breed_item: str | None = None
+    """Item that puts an adult in the mood to breed; two such adults close
+    together have a baby."""
     lure: str | None = None
     """Item that makes it follow a player holding it."""
     hops: bool = False
@@ -136,6 +147,7 @@ KINDS = {
     ),
     "sheep": MobKind(
         name="sheep",
+        breed_item="wheat",
         lure="wheat",
         size=(40, 28),
         health=6,
@@ -182,6 +194,7 @@ KINDS = {
     ),
     "wolf": MobKind(
         name="wolf",
+        breed_item="raw_meat",
         biome="plains",
         size=(40, 24),
         health=8,
@@ -337,6 +350,12 @@ class Mob:
         self.hop_wait = HOP_WAIT[0]
         self.fleece = 0
         """Ticks until a shorn creature has grown its wool back."""
+        self.baby = 0
+        """Ticks until a baby has grown up; zero for an adult."""
+        self.love = 0
+        """Ticks an adult is still in the mood to breed."""
+        self.breed_wait = 0
+        """Ticks until an adult may breed again."""
         self.bite_wait = 0
         """Ticks until a tamed wolf may bite again."""
         self.tamed = False
@@ -348,6 +367,27 @@ class Mob:
         """Ticks a hopping creature still rests."""
         """Whether a boss has already called its helpers."""
         """Ticks until a ranged creature may shoot again."""
+
+    def make_baby(self) -> None:
+        """Turn into a baby: half the size, until it has grown up."""
+        self.baby = GROW_TICKS
+        self._resize(self.kind.size[0] // 2, self.kind.size[1] // 2)
+
+    def _resize(self, width: float, height: float) -> None:
+        """Change the hitbox, keeping the feet where they are."""
+        body = self.body
+        body.x += (body.w - width) / 2
+        body.y += body.h - height
+        body.w, body.h = width, height
+
+    def _age_up(self) -> None:
+        """Count down to adulthood, and the moods of an adult."""
+        if self.baby:
+            self.baby -= 1
+            if not self.baby:
+                self._resize(*self.kind.size)
+        self.love = max(0, self.love - 1)
+        self.breed_wait = max(0, self.breed_wait - 1)
 
     def hit(self, damage: int, from_x: float) -> bool:
         """Take damage and get pushed away from `from_x`.
@@ -568,6 +608,7 @@ class Mob:
         A `lured` timid creature follows the target instead of fleeing.
         """
         body = self.body
+        self._age_up()
         if self.kind.swims:
             self._swim(tilemap, physics, tile_size)
             return

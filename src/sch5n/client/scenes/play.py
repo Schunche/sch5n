@@ -1306,6 +1306,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         px, py = player.body.center
         return any(
             mob.kind.name == "wolf"
+            and not mob.tamed
             and math.hypot(mob.body.center[0] - px, mob.body.center[1] - py)
             < reach
             for mob in self.world.mobs.values()
