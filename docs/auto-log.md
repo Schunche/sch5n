@@ -935,3 +935,7 @@ Todo: nothing left from this list.
 ## No sprinting when starving
 
 - Sprinting needs more than 6 hunger points left (`MIN_SPRINT_HUNGER`), so a starving player has to eat first.
+
+## Snowballs
+
+- A snow block crafts four snowballs. A snowball is its own ammunition (`ammo: "snowball"`): hold the left mouse button to throw one at the cursor for 2 damage. Placeholder art `assets/textures/item/snowball.png` from `dev/make_snowball.py`.

@@ -158,3 +158,19 @@ def test_bow_and_arrow_are_craftable(content: Content) -> None:
     """Recipes give both."""
     results = {r.result.item for r in content.recipes}
     assert {"bow", "arrow"} <= results
+
+
+THREE = 3
+
+
+def test_snowballs_are_thrown_one_at_a_time(content: Content) -> None:
+    """A snowball is its own ammunition and is used up as it flies."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.inventory.slots[2] = ItemStack(content.items["snowball"], 3)
+    game.inventory.select(2)
+    for _ in range(20):
+        game.tick(TickInput(use=True, target=(6, 0)))
+    assert game.projectiles
+    left = game.inventory.slots[2]
+    assert left is not None
+    assert left.amount < THREE
