@@ -801,3 +801,4 @@ Todo: nothing left from this list.
 - Players in water (`Player.in_water`, middle of the body) sink slowly (`swim_sink`), swim up while jump is held (`swim_up`), move slower sideways (`swim_speed`), are never hurt by falling into it and get their jumps back. Blocks can be built over water (`can_place` accepts liquid tiles). The client predicts swimming with the same code.
 - Placeholder art: `assets/textures/tile/water/{0,1}.png`, drawn by `dev/make_water.py` (translucent blue with ripples; replace freely).
 - Fixed a test that released a texture still queued in the batch, which broke later render tests.
+- With the head under water the screen gets a blue veil (`PlayScene._draw_underwater`).

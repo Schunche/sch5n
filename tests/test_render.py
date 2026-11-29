@@ -2279,3 +2279,27 @@ def test_smart_cursor_outline_is_drawn(app: App) -> None:
     after = draw(app, play)
     assert not np.array_equal(before, after)
     play.leave()
+
+
+def test_the_screen_turns_blue_under_water(app: App) -> None:
+    """With the head in water the whole view is tinted."""
+    from sch5n.world.save import World  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(app.content.blocks)
+    tiles.terrain = Terrain(app.content.blocks, 9)
+    play = PlayScene.singleplayer(app, World("w", tiles, {}), None)
+    for _ in range(3):
+        play.tick()
+    dry = draw(app, play)
+    assert play.player is not None
+    water = app.content.blocks.id_of("water")
+    size = play.tile_size
+    body = play.player.body
+    column, row = int(body.center[0] // size), int((body.y + 8) // size)
+    play.world.tilemap.set(column, row, water)
+    wet = draw(app, play)
+    assert wet[..., 2].mean() > dry[..., 2].mean() * 0.9
+    assert not np.array_equal(dry, wet)
+    play.leave()

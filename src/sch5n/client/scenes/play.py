@@ -128,6 +128,10 @@ NIGHT_BELOW = 0.35
 SOUND_RANGE = 24
 """Tiles from the player within which block changes make sound."""
 HURT_FLASH_ALPHA = 0.3
+HEAD_OFFSET = 8
+"""Pixels below the top of the body where the eyes are."""
+UNDERWATER_TINT = 0.35
+"""Opacity of the blue veil over the screen under water."""
 BOSS_BAR_WIDTH = 360
 BOSS_NAME = TextStyle(size=16, anchor=Anchor.BOTTOM_CENTER)
 MIN_BOOK_WIDTH = 220
@@ -969,6 +973,27 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             glfw.KEY_RIGHT_CONTROL
         )
 
+    def _draw_underwater(self) -> None:
+        """Tint the screen blue while the player's head is under water."""
+        player = self.player
+        if player is None:
+            return
+        size = self.tile_size
+        body = player.body
+        head = (
+            math.floor((body.x + body.w / 2) / size),
+            math.floor((body.y + HEAD_OFFSET) / size),
+        )
+        tiles = self.world.tilemap
+        if not tiles.any_liquid(head[0], head[1], head[0] + 1, head[1] + 1):
+            return
+        screen = self.app.screen
+        self.app.batch.shape(
+            (0, 0, screen[0], screen[1]),
+            rgba((20, 70, 160), UNDERWATER_TINT),
+            pixel=0,
+        )
+
     def _reachable_under_mouse(self) -> tuple[int, int] | None:
         """Find the tile under the mouse, if the player can use it from here.
 
@@ -1339,6 +1364,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         inventory = self.mouse.preview(self.world.inventory)
         self.draw_backdrop()
         batch.begin(app.screen)
+        self._draw_underwater()
         self._draw_smart_cursor()
         mouse = app.window.mouse_pos
         self.hud.draw_inventory(
