@@ -1345,11 +1345,37 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Spend one held fertilizer to bring on the plant at a tile."""
         if player.use_cooldown < item.spec.use_time:
             return
-        if not self.garden.fertilize(*target) and not self._bloom(target):
+        if (
+            not self._grow_up(target)
+            and not self.garden.fertilize(*target)
+            and not self._bloom(target)
+        ):
             return
         player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+
+    def _grow_up(self, target: tuple[int, int]) -> bool:
+        """Bring a baby animal at a tile to adulthood at once.
+
+        Returns:
+            bool: Whether there was a baby to grow.
+
+        """
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        baby = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.baby and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if baby is None:
+            return False
+        baby.baby = 1  # the next tick grows it
+        return True
 
     def _bloom(self, target: tuple[int, int]) -> bool:
         """Scatter flowers and tall grass over grass around a tile.

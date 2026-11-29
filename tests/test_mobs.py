@@ -1200,3 +1200,23 @@ def test_creatures_climb_out_of_water_onto_a_bank(
     for _ in range(900):
         mob.tick(tiles, physics, TILE, (8 * TILE, 8 * TILE))
     assert mob.body.x > 2 * TILE
+
+
+def test_fertilizer_grows_a_baby_animal_up(content: Content) -> None:
+    """Bone meal on a chick brings it to full size and is used up."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["chicken"]
+    chick = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    chick.make_baby()
+    game.mobs[1] = chick
+    game.inventory.slots[3] = ItemStack(content.items["bone_meal"], 2)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert not chick.baby
+    stack = game.inventory.slots[3]
+    assert stack is not None
+    assert stack.amount == 1
