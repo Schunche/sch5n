@@ -49,6 +49,8 @@ class MobKind:
     """It hangs from the underside of a block when nothing is near."""
     art_scale: int = 1
     """Whole-number factor between the drawn pixels and world pixels."""
+    biome: str | None = None
+    """It only appears in this biome; `None` means any."""
     deep: int = 0
     """Tile row below which it can appear; zero means anywhere."""
     timid: bool = False
@@ -113,6 +115,35 @@ KINDS = {
         drop_chance=0.9,
         weight=0,
         timid=True,
+    ),
+    "husk": MobKind(
+        name="husk",
+        biome="desert",
+        size=(20, 46),
+        health=18,
+        speed=0.45,
+        jump=3.6,
+        damage=3,
+        sight=18.0,
+        drop="cloth",
+        drop_chance=0.6,
+        weight=3,
+    ),
+    "stray": MobKind(
+        name="stray",
+        biome="tundra",
+        size=(20, 46),
+        health=12,
+        speed=0.45,
+        jump=3.6,
+        damage=3,
+        sight=20.0,
+        drop="arrow",
+        drop_chance=0.8,
+        drop_amount=4,
+        ranged=True,
+        keep=9.0,
+        weight=3,
     ),
     "zombie": MobKind(
         name="zombie",

@@ -23,6 +23,14 @@
             "idle": {"path": "mob/skeleton/idle", "frame_ticks": 30, "loop": true},
             "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true}
         },
+        "husk": {
+            "idle": {"path": "mob/husk/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/husk/walk", "frame_ticks": 8, "loop": true}
+        },
+        "stray": {
+            "idle": {"path": "mob/stray/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/stray/walk", "frame_ticks": 8, "loop": true}
+        },
         "slime": {
             "idle": {"path": "mob/slime/idle", "frame_ticks": 24, "loop": true},
             "jump": {"path": "mob/slime/jump", "frame_ticks": 8, "loop": true},

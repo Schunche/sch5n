@@ -1293,10 +1293,27 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._respawn(player)
             self.announcements.append(f"{player.name or "A player"} {cause}")
 
-    def _pick_kind(self, row: int = 0) -> MobKind:
+    def _biome_at(self, column: int) -> str | None:
+        """Name the biome of a column, if the world has biomes.
+
+        Returns:
+            str | None: A biome name, else `None`.
+
+        """
+        terrain = self.tilemap.terrain
+        if terrain is None:
+            return None
+        return terrain.biome_names(np.array([column]))[0]
+
+    def _pick_kind(self, row: int = 0, biome: str | None = None) -> MobKind:
         kinds = list(KINDS.values())
         weights = np.array(
-            [kind.weight if row >= kind.deep else 0 for kind in kinds],
+            [
+                kind.weight
+                if row >= kind.deep and kind.biome in {None, biome}
+                else 0
+                for kind in kinds
+            ],
             dtype=float,
         )
         return kinds[
@@ -1395,7 +1412,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
             return False  # nothing is born under water
-        kind = kind or self._pick_kind(surface)
+        kind = kind or self._pick_kind(surface, self._biome_at(column))
         lift = (
             int(rng.integers(BAT_LIFT[0], BAT_LIFT[1])) if kind.flying else 0
         )

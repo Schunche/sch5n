@@ -877,3 +877,7 @@ Todo: nothing left from this list.
 
 - New creature `rabbit` (`timid: true` in `MobKind`): harmless, hops away from players within 9 tiles, comes out on grass near players in daylight (up to 3 per player, `Game._spawn_animal`, own random stream), does not fade by day (`MobKind.peaceful` covers fish and rabbits). Drops `raw_meat` (hunger 2); the furnace makes `cooked_meat` (10).
 - Placeholder art: `assets/textures/mob/rabbit.png` and `assets/textures/item/{raw_meat,cooked_meat}.png`, drawn by `dev/make_rabbit.py` (replace freely).
+
+## Husks and strays
+
+- Two biome creatures (`MobKind.biome`; `Game._pick_kind(row, biome)` weighs kinds by the depth and biome of the spawn column): the `husk` (desert, tougher zombie) and the `stray` (tundra, skeleton with 4 arrow drops). They come out at night like the others, along with the usual ones. Pictures are tints of the zombie's and skeleton's, made by `dev/make_biome_mobs.py` (`mob/husk*`, `mob/stray*`; replace freely).
