@@ -372,3 +372,36 @@ def test_streamed_deserts_have_a_sandstone_layer(content: Content) -> None:
     for _x, _y, block, _ in tilemap.iter_tiles():
         found += block == sandstone
     assert found > 0
+
+
+def test_pets_command_lists_and_calls_wolves(content: Content) -> None:
+    """`/pets` lists tamed wolves; `/pets call` brings them over."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+
+    def ask(text: str) -> None:
+        session.connection.send(ChatSend(text=text))
+        for _ in range(3):
+            server.step()
+            session.poll()
+
+    ask("/pets")
+    assert any("no tamed wolves" in m.text for m in session.chat)
+    wolf = Mob(KINDS["wolf"], (5000.0, 0.0))
+    wolf.tamed = True
+    server.game.mobs[900] = wolf
+    ask("/pets")
+    assert any("Wolf at x" in m.text for m in session.chat)
+    ask("/pets call")
+    assert any("Called 1 wolves" in m.text for m in session.chat)
+    assert abs(wolf.body.x - 5000.0) > 100  # ruff: ignore[magic-value-comparison]

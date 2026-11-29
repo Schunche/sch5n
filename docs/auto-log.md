@@ -1101,3 +1101,7 @@ Todo: nothing left from this list.
 ## Love sparks
 
 - `MobState.love` tells clients which adults are in the mood; `draw_mobs` shows two pink sparks bobbing over them (the ember particle, tinted `LOVE_TINT`; replace with real hearts when there is art).
+
+## /pets
+
+- `/pets` lists the tamed wolves with place, health and mood; `/pets call` brings them all to the player (`Server._pets`).

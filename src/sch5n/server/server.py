@@ -801,6 +801,7 @@ class Server:
             "seed": lambda: self._seed(client),
             "pos": lambda: self._position(client),
             "biome": lambda: self._biome(client),
+            "pets": lambda: self._pets(client, argument),
             "locate": lambda: self._locate(client, argument),
         }
         handler = handlers.get(command)
@@ -825,6 +826,31 @@ class Server:
         size = self.content.game.tile_size
         x, y = (int(v // size) for v in center)
         _tell(client, f"You are at x {x}, y {y}.")
+
+    def _pets(self, client: _Client, argument: str) -> None:
+        """List the tamed wolves, or `/pets call` them to the player."""
+        if client.player_id is None:
+            return
+        player = self.game.players[client.player_id]
+        pets = [m for m in self.game.mobs.values() if m.tamed]
+        if not pets:
+            _tell(client, "You have no tamed wolves.")
+            return
+        size = self.content.game.tile_size
+        if argument.strip().lower() == "call":
+            for pet in pets:
+                pet.body.x, pet.body.y = player.body.x, player.body.y
+                pet.body.vx = pet.body.vy = 0.0
+            _tell(client, f"Called {len(pets)} wolves to your side.")
+            return
+        for pet in pets:
+            x, y = (int(v // size) for v in pet.body.center)
+            mood = "sitting" if pet.sitting else "following"
+            _tell(
+                client,
+                f"{'Pup' if pet.baby else 'Wolf'} at x {x}, y {y}: "
+                f"{pet.health}/{pet.kind.health} health, {mood}.",
+            )
 
     def _locate(self, client: _Client, argument: str) -> None:
         """Point to the nearest buried vault: `/locate vault` (host)."""
