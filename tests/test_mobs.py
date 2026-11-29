@@ -802,3 +802,15 @@ def test_a_tamed_wolf_bites_a_hostile_creature(content: Content) -> None:
     game._pet_bites(1, wolf)  # ruff: ignore[private-member-access]
     assert zombie.health < KINDS["zombie"].health
     assert sheep.health == KINDS["sheep"].health
+
+
+def test_a_far_tamed_wolf_joins_its_player(content: Content) -> None:
+    """A tamed wolf left far behind is brought to the player's side."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (40 * size, 9 * size))
+    wolf.tamed = True
+    game.mobs[1] = wolf
+    game.tick(TickInput())
+    assert 1 in game.mobs
+    assert abs(wolf.body.center[0] - game.player.body.center[0]) < 3 * size

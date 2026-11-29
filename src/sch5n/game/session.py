@@ -35,6 +35,7 @@ from sch5n.game.mobs import (
     CONTACT_COOLDOWN,
     KINDS,
     PET_BITE_WAIT,
+    PET_LEASH,
     SHOOT_EVERY,
     Mob,
 )
@@ -1836,6 +1837,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._boss_summons(mob)
             if self._scorch(mob_id, mob):
                 continue
+            if mob.tamed and nearest is not None:
+                self._call_pet(mob, nearest)
             gone = mob.body.y > self.void_y or (
                 nearest is None
                 or math.dist(nearest.body.center, mob.body.center)
@@ -1870,6 +1873,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     self.hurt_player(player, mob.kind.damage, "was slain")
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+
+    def _call_pet(self, pet: Mob, owner: Player) -> None:
+        """Bring a tamed wolf that fell far behind to its player's side."""
+        size = self.config.tile_size
+        if math.dist(owner.body.center, pet.body.center) <= PET_LEASH * size:
+            return
+        pet.body.x = owner.body.center[0]
+        pet.body.y = owner.body.y
+        pet.body.vx = pet.body.vy = 0.0
 
     def _pet_bites(self, pet_id: int, pet: Mob) -> None:
         """Let a tamed wolf bite a hostile creature it touches."""
