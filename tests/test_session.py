@@ -912,3 +912,31 @@ def test_dropped_stacks_of_one_item_fold_together(
     assert ("dirt_block", 5) in kinds
     assert ("dirt_block", 1) in kinds
     assert ("stick", 1) in kinds
+
+
+def test_tools_wear_out_and_break(game: Game, content: Content) -> None:
+    """Each block a pickaxe breaks wears it; at its last use it breaks."""
+    stone = content.blocks.id_of("stone")
+    pick = content.items["wooden_pickaxe"]
+    assert pick.spec.uses is not None
+    game.inventory.slots[game.inventory.selected] = ItemStack(pick)
+    game.tilemap.set(1, 9, stone)
+    run(game, 400, use=True, target=(1, 9))
+    assert game.tilemap.get(1, 9) == AIR
+    held = game.inventory.slots[game.inventory.selected]
+    assert held is not None
+    assert held.wear == 1
+    held.wear = pick.spec.uses - 1  # one use left
+    game.tilemap.set(1, 9, stone)
+    run(game, 400, use=True, target=(1, 9))
+    assert game.inventory.slots[game.inventory.selected] is None
+    assert any("broke" in line for line in game.announcements)
+
+
+def test_better_materials_last_longer(content: Content) -> None:
+    """Wood wears out before stone, and stone before iron."""
+    uses = [
+        content.items[f"{m}_pickaxe"].spec.uses or 0
+        for m in ("wooden", "stone", "iron")
+    ]
+    assert 0 < uses[0] < uses[1] < uses[2]  # ruff: ignore[magic-value-comparison]

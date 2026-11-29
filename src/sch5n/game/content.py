@@ -211,6 +211,9 @@ class ItemSpec(_Model):
     """Seconds one of it burns in a furnace. Zero means it is no fuel."""
     food: int = Field(default=0, ge=0)
     """Hunger points eating it restores. Zero means it is not food."""
+    uses: int | None = Field(default=None, gt=0)
+    """How many blocks or blows a tool lasts before it breaks. `None` means
+    it never wears out."""
     ammo: str | None = None
     """Name of the item a bow-like item shoots. Using it uses one up."""
     shot_damage: int = Field(default=0, ge=0)

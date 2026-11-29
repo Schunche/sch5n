@@ -329,6 +329,7 @@ class StackState(_Message):
 
     item: str
     amount: int
+    wear: int = 0
 
 
 class InventoryState(_Message):

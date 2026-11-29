@@ -299,3 +299,17 @@ def test_odd_saved_pets_are_skipped(tmp_path: Path, content: Content) -> None:
     data["pets"] = [[1, 2], "x", {"x": 3, "y": 4, "health": 2}]
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load_world(path, content).pets == [PetState(3.0, 4.0, 2)]
+
+
+def test_tool_wear_survives_saving(content: Content) -> None:
+    """A worn tool keeps its wear in the saved inventory."""
+    inventory = Inventory(10)
+    inventory.slots[0] = ItemStack(content.items["iron_axe"], 1, 17)
+    inventory.slots[1] = ItemStack(content.items["iron_axe"])
+    loaded = inventory_from_json(
+        inventory_to_json(inventory), content.items, 10
+    )
+    first, second = loaded.slots[0], loaded.slots[1]
+    assert first is not None
+    assert second is not None
+    assert (first.wear, second.wear) == (17, 0)

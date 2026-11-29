@@ -191,7 +191,7 @@ class Dialer:
 def _stack(content: Content, state: StackState | None) -> Slot:
     if state is None:
         return None
-    return ItemStack(content.items[state.item], state.amount)
+    return ItemStack(content.items[state.item], state.amount, state.wear)
 
 
 class ClientWorld:

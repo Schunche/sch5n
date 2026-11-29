@@ -983,6 +983,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
         )
         player.use_cooldown = 0
+        if spec.uses is not None:
+            self._wear_tool(player)
 
     def _can_use(self, player: Player, tile: tuple[int, int]) -> bool:
         """Whether a player may break or build at a tile.
@@ -1089,8 +1091,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             hit = hit_tile(self.tilemap, x, y, held.item)
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
+                self._wear_tool(player)
             elif hit.result is HitResult.TRIMMED and hit.block is not None:
                 self._drop_extras(hit.block, (x, y))
+                self._wear_tool(player)
 
         elif inp.place and held.item.spec.places is not None:
             self._place_held(player, held.item, inp.target)
@@ -1181,6 +1185,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         where = (int(sheep.body.center[0] // size), int(sheep.body.y // size))
         self.drop(ItemStack(self.content.items["cloth"], 2), where)
+        self._wear_tool(player)
 
     def _till(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -1200,6 +1205,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.tilemap.set(x, y, blocks.id_of("farmland"))
         player.start_swing(item, (x + 0.5) * self.config.tile_size)
         player.use_cooldown = 0
+        self._wear_tool(player)
 
     def _feed(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -1556,6 +1562,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+
+    def _wear_tool(self, player: Player) -> None:
+        """Use up one use of the held tool; it breaks when they run out."""
+        inventory = player.inventory
+        stack = inventory.held
+        if stack is None or stack.item.spec.uses is None:
+            return
+        stack.wear += 1
+        if stack.wear >= stack.item.spec.uses:
+            if inventory.cursor is stack:
+                inventory.cursor = None
+            else:
+                inventory.slots[inventory.selected] = None
+            who = player.name or "A player"
+            self.announcements.append(
+                f"{who}'s {stack.item.spec.name} broke"
+            )
 
     def _hand_can_break(self, player: Player, inp: TickInput) -> bool:
         """Whether the cursor is on a block that bare hands can work on.
@@ -2122,9 +2145,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ):
                     continue
                 swing.hit.add(mob_id)
-                if mob.hit(
+                died = mob.hit(
                     damage_for(swing.style, damage), player.body.center[0]
-                ):
+                )
+                self._wear_tool(player)
+                if died:
                     self._mob_died(mob_id)
 
     def _boss_summons(self, boss: Mob) -> None:

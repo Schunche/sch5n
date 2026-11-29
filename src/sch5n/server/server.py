@@ -155,7 +155,9 @@ def _kick(client: _Client, reason: str) -> None:
 def _stack_state(slot: Slot) -> StackState | None:
     if slot is None:
         return None
-    return StackState(item=slot.item.name, amount=slot.amount)
+    return StackState(
+        item=slot.item.name, amount=slot.amount, wear=slot.wear
+    )
 
 
 def _click_grid(inventory: Inventory, message: InventoryMessage) -> None:

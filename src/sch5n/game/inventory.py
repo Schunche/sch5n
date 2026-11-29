@@ -32,6 +32,8 @@ class ItemStack:
 
     item: ItemDef
     amount: int = 1
+    wear: int = 0
+    """Uses a tool has been through; it breaks at its item's `uses`."""
 
     @property
     def max_amount(self) -> int:
@@ -194,7 +196,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
 
         def stack_copy(stack: Slot) -> Slot:
             return (
-                None if stack is None else ItemStack(stack.item, stack.amount)
+                None
+                if stack is None
+                else ItemStack(stack.item, stack.amount, stack.wear)
             )
 
         copied = Inventory(len(self))
@@ -374,7 +378,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
 
         for index, slot in enumerate(self.slots):
             if slot is None:
-                self.slots[index] = ItemStack(stack.item, stack.amount)
+                self.slots[index] = ItemStack(
+                    stack.item, stack.amount, stack.wear
+                )
                 stack.amount = 0
                 return None
 
@@ -394,7 +400,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
                     (m for m in merged if m.can_merge(stack) and m.room), None
                 )
             if stack.amount:
-                merged.append(ItemStack(stack.item, stack.amount))
+                merged.append(
+                    ItemStack(stack.item, stack.amount, stack.wear)
+                )
         for index in range(HOTBAR_SIZE, len(self.slots)):
             position = index - HOTBAR_SIZE
             self.slots[index] = (
@@ -412,7 +420,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
                 stack.amount -= moved
         for index in places:
             if stack.amount and self.slots[index] is None:
-                self.slots[index] = ItemStack(stack.item, stack.amount)
+                self.slots[index] = ItemStack(
+                    stack.item, stack.amount, stack.wear
+                )
                 stack.amount = 0
 
     def quick_move(

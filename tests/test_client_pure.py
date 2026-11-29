@@ -341,6 +341,11 @@ def test_tooltips_show_damage_defense_and_ammo(content: Content) -> None:
 
     assert "Damage 8" in stats("iron_sword")
     assert "Defense 3" in stats("iron_chestplate")
+    pick = content.items["iron_pickaxe"]
+    worn = item_tooltip(ItemStack(pick, 1, 10), 60)
+    assert f"Durability {(pick.spec.uses or 0) - 10}/{pick.spec.uses}" in [
+        line.text for line in worn
+    ]
     assert any(text.startswith("Shoots arrows") for text in stats("bow"))
     assert any(text.startswith("Shoots gravel for") for text in stats("sling"))
 
@@ -390,3 +395,16 @@ def test_world_clicks_go_through_an_open_inventory() -> None:
     assert acts_on_world(inventory_open=True, target=tile, dragging=False)
     assert not acts_on_world(inventory_open=True, target=None, dragging=False)
     assert not acts_on_world(inventory_open=True, target=tile, dragging=True)
+
+
+def test_a_worn_tool_shows_a_shrinking_coloured_bar() -> None:
+    """New tools show no bar; worn ones go from green to red."""
+    from sch5n.client.hud import wear_bar  # ruff: ignore[import-outside-top-level]
+
+    assert wear_bar(100, 0) is None
+    assert wear_bar(None, 5) is None
+    fresh, green = wear_bar(100, 10) or (0, (0, 0, 0))
+    worn, red = wear_bar(100, 95) or (1, (0, 0, 0))
+    assert fresh > worn
+    assert green != red
+    assert wear_bar(100, 150) == (0.0, red)

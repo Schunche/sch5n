@@ -91,6 +91,11 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
                 LineKind.STAT,
             )
         )
+    if spec.uses is not None:
+        left = max(0, spec.uses - stack.wear)
+        lines.append(
+            TooltipLine(f"Durability {left}/{spec.uses}", LineKind.STAT)
+        )
     if spec.armor:
         lines.append(TooltipLine(f"Defense {spec.defense}", LineKind.STAT))
     if spec.food:
@@ -202,6 +207,32 @@ class SlotLook:
 PLAIN_SLOT = SlotLook()
 
 
+WEAR_COLORS = (
+    (0.5, (96, 192, 84)),
+    (0.25, (222, 196, 64)),
+    (0.0, (214, 64, 64)),
+)
+"""Remaining share of a tool's life at or above which its bar is that colour."""
+WEAR_BACK = (20, 20, 24)
+
+
+def wear_bar(
+    uses: int | None, wear: int
+) -> tuple[float, tuple[int, int, int]] | None:
+    """Work out the durability bar of a worn tool.
+
+    Returns:
+        tuple[float, tuple[int, int, int]] | None: Share of life left and
+        the bar colour, or `None` for a tool that is new or never wears.
+
+    """
+    if uses is None or wear <= 0:
+        return None
+    left = max(0.0, 1.0 - wear / uses)
+    color = next(c for floor, c in WEAR_COLORS if left >= floor)
+    return left, color
+
+
 class Hud:
     """Draws the inventory GUI."""
 
@@ -233,6 +264,14 @@ class Hud:
         )
         if stack.amount > 1:
             self._draw_amount(batch, str(stack.amount), (x + size, y + size))
+        bar = wear_bar(stack.item.spec.uses, stack.wear)
+        if bar is not None:
+            left, color = bar
+            height = max(2.0, batch.ui_pixel)
+            width = size * 0.8
+            bx, by = x + size * 0.1, y + size - height
+            batch.shape((bx, by, width, height), rgba(WEAR_BACK))
+            batch.shape((bx, by, width * left, height), rgba(color))
 
     def _draw_amount(
         self, batch: SpriteBatch, amount: str, corner: tuple[float, float]

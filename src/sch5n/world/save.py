@@ -197,13 +197,22 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
 
 
 def _slot_to_json(slot: Slot) -> Json:
-    return None if slot is None else [slot.item.name, slot.amount]
+    if slot is None:
+        return None
+    if slot.wear:
+        return [slot.item.name, slot.amount, slot.wear]
+    return [slot.item.name, slot.amount]
 
 
 def _slot_from_json(data: Json, items: ItemRegistry) -> Slot:
     match data:
         case None:
             return None
+        case [str(name), int(amount), int(wear)] if amount > 0 and wear >= 0:
+            if name not in items:
+                LOGGER.warning("Dropping unknown item %r", name)
+                return None
+            return ItemStack(items[name], amount, wear)
         case [str(name), int(amount)] if amount > 0:
             if name not in items:
                 LOGGER.warning("Dropping unknown item %r", name)
