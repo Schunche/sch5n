@@ -1122,3 +1122,5 @@ Todo: nothing left from this list.
 ## Hay bales
 
 - `hay_bale` is a solid, axe-friendly block crafted from nine wheat (3x3) and unpacked with one bale into nine wheat; breaking it drops itself. Placeholder art.
+
+- Blocks with the `cushion` flag (hay bales) cut fall damage to a quarter for a player landing on them (`Game._cushioned`, `CUSHION_DIVISOR`).

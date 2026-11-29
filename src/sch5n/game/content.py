@@ -130,6 +130,8 @@ class BlockSpec(_Model):
     """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
+    cushion: bool = False
+    """Whether landing on it softens a fall (hay)."""
     door: str | None = None
     """For a door: the block it turns into when used, open or shut."""
     bed: bool = False

@@ -308,6 +308,8 @@ HAND_USE_TICKS = 24
 SAFE_FALL = 7
 """Tiles a player may fall without harm."""
 FALL_DAMAGE = 1
+CUSHION_DIVISOR = 4
+"""Hay takes this fraction of the fall damage."""
 """Health lost for each tile fallen beyond that."""
 LIT_SAFE = 8
 """Creatures do not appear this many tiles from a light."""
@@ -1690,6 +1692,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._respawn(player)
         elif player.landed_from > SAFE_FALL:
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
+            if self._cushioned(player):
+                hurt //= CUSHION_DIVISOR
             self.hurt_player(player, hurt, "fell from a high place")
 
     def _tick_vitals(self) -> None:
@@ -1729,6 +1733,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if block is not None and block.spec.cooks:
                     vitals.health += 1
                     return
+
+    def _cushioned(self, player: Player) -> bool:
+        """Tell whether a player has landed on a cushioning block like hay."""
+        size = self.config.tile_size
+        body = player.body
+        row = math.floor((body.y + body.h) / size)
+        left = math.floor(body.x / size)
+        right = math.floor((body.x + body.w - 1) / size)
+        blocks = self.tilemap.blocks
+        found = (
+            blocks.get(self.tilemap.get(col, row))
+            for col in range(left, right + 1)
+        )
+        return any(b is not None and b.spec.cushion for b in found)
 
     def _touching(self, player: Player) -> BlockDef | None:
         """Find the most harmful block a player's body touches.

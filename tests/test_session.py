@@ -835,3 +835,16 @@ def test_dropped_items_vanish_after_ten_minutes(content: Content) -> None:
     game.tick(TickInput())
     game.tick(TickInput())
     assert not game.floating_items
+
+
+def test_hay_softens_a_fall(game: Game, content: Content) -> None:
+    """Landing on a hay bale hurts a quarter as much as landing on stone."""
+    hay = content.blocks.id_of("hay_bale")
+    game.tilemap.set(3, 10, hay)
+    body = game.player.body
+    body.x = 3 * TILE
+    body.y = 10 * TILE - body.h
+    game.player.landed_from = 15.0
+    assert game._cushioned(game.player)  # ruff: ignore[private-member-access]
+    game.tilemap.set(3, 10, content.blocks.id_of("stone"))
+    assert not game._cushioned(game.player)  # ruff: ignore[private-member-access]
