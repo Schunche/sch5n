@@ -702,3 +702,18 @@ def test_blocks_behind_other_blocks_cannot_be_used(
     game.inventory.select(0)
     run(game, 200, use=True, target=behind)
     assert game.tilemap.get(*behind) == AIR
+
+
+def test_dirt_and_grass_break_by_hand_slowly(
+    game: Game, content: Content
+) -> None:
+    """An empty hand digs dirt and grass, much slower than a shovel."""
+    grass = content.blocks.id_of("grass")
+    game.tilemap.set(1, 10, grass)
+    game.inventory.slots[game.inventory.selected] = None
+    run(game, 100, use=True, target=(1, 10))
+    assert game.tilemap.get(1, 10) == grass  # still being dug
+    run(game, 600, use=True, target=(1, 10))
+    assert game.tilemap.get(1, 10) == AIR
+    run(game, 300)
+    assert any(s and s.item.name == "dirt_block" for s in game.inventory)
