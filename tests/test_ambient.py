@@ -200,3 +200,17 @@ def test_parallax_separates_layers(content: Content) -> None:
         assert after is not None
         shifts.append(before[0][0] - after[0][0])
     assert shifts == [pytest.approx(10, abs=1), pytest.approx(80, abs=1)]
+
+
+def test_lava_throws_up_embers(content: Content) -> None:
+    """Lava gives off embers that rise."""
+    tilemap = TileMap(content.blocks)
+    lava = content.blocks.id_of("lava")
+    for x in range(30):
+        for y in range(10):
+            tilemap.set(x, y, lava)
+    ambience = Ambience(content.game, np.random.default_rng(2))
+    run(ambience, tilemap, 300)
+    embers = [p for p in ambience.particles if p.kind == "ember"]
+    assert embers
+    assert all(p.vy <= 0 for p in embers)

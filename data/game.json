@@ -68,6 +68,14 @@
             "sway_frequency": 0.05,
             "follows_wind": true
         },
+        "ember": {
+            "lifetime": 90,
+            "spawn_chance": 0.0015,
+            "drift": [0.0, -0.5],
+            "sway_amplitude": 0.15,
+            "sway_frequency": 0.08,
+            "follows_wind": false
+        },
         "birch_leaf": {
             "lifetime": 480,
             "spawn_chance": 0.0064,
