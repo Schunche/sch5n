@@ -1873,7 +1873,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             [
                 kind.weight
                 if (not kind.deep or row >= kind.deep)
-                and kind.biome in {None, biome}
+                and kind.lives_in(biome)
                 else 0
                 for kind in kinds
             ],

@@ -1158,7 +1158,10 @@ def test_biome_creatures_have_art_and_a_place(content: Content) -> None:
 
     assert KINDS["frog"].home == "mud"
     assert KINDS["goat"].home == "stone"
-    assert KINDS["scorpion"].biome == "badlands"
+    assert KINDS["scorpion"].lives_in("badlands")
+    assert not KINDS["scorpion"].lives_in("plains")
+    assert KINDS["wolf"].lives_in("forest")
+    assert KINDS["zombie"].lives_in("jungle")
     for kind in ("frog", "goat", "scorpion"):
         assert content.blocks.by_name(KINDS[kind].home or "stone")
         art = path.TEXTURES_DIR / "mob" / f"{kind}.png"

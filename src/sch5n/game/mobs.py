@@ -86,8 +86,8 @@ class MobKind:
     """It hangs from the underside of a block when nothing is near."""
     art_scale: int = 1
     """Whole-number factor between the drawn pixels and world pixels."""
-    biome: str | None = None
-    """It only appears in this biome; `None` means any."""
+    biome: str | tuple[str, ...] | None = None
+    """It only appears in this biome (or one of these); `None` means any."""
     home: str | None = None
     """A timid animal found only on this surface block, besides the usual
     grass ones; `None` for the usual kinds."""
@@ -107,6 +107,19 @@ class MobKind:
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
+
+    def lives_in(self, biome: str | None) -> bool:
+        """Whether it appears in a biome.
+
+        Returns:
+            bool: True if it is not tied to a biome, or to this one.
+
+        """
+        if self.biome is None:
+            return True
+        if isinstance(self.biome, str):
+            return self.biome == biome
+        return biome in self.biome
 
     @property
     def peaceful(self) -> bool:
@@ -275,7 +288,7 @@ KINDS = {
     ),
     "husk": MobKind(
         name="husk",
-        biome="desert",
+        biome=("desert", "badlands"),
         size=(20, 46),
         health=18,
         speed=0.45,
@@ -288,7 +301,7 @@ KINDS = {
     ),
     "stray": MobKind(
         name="stray",
-        biome="tundra",
+        biome=("tundra", "mountains"),
         size=(20, 46),
         health=12,
         speed=0.45,
@@ -306,7 +319,7 @@ KINDS = {
     "wolf": MobKind(
         name="wolf",
         breed_item="raw_meat",
-        biome="plains",
+        biome=("plains", "forest"),
         size=(40, 24),
         health=8,
         speed=0.8,
@@ -658,11 +671,7 @@ class Mob:
                 way = -1.0 if flee else 1.0
                 near = lured and dist < LURE_STOP * tile_size
                 vx = 0.0 if near else way * dx / dist * self.kind.speed
-                vy = (
-                    0.0
-                    if flee or near
-                    else dy / dist * self.kind.speed
-                )
+                vy = 0.0 if flee or near else dy / dist * self.kind.speed
                 self.facing_left = vx < 0
                 chasing = True
         if not chasing and self.kind.timid:
