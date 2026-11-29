@@ -342,6 +342,7 @@ def test_tooltips_show_damage_defense_and_ammo(content: Content) -> None:
     assert "Damage 8" in stats("iron_sword")
     assert "Defense 3" in stats("iron_chestplate")
     assert any(text.startswith("Shoots arrows") for text in stats("bow"))
+    assert any(text.startswith("Shoots gravel for") for text in stats("sling"))
 
 
 def test_smart_cursor_aims_at_the_first_block_towards_the_mouse(

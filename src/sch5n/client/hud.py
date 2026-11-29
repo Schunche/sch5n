@@ -87,7 +87,7 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
     if spec.ammo:
         lines.append(
             TooltipLine(
-                f"Shoots {spec.ammo}s for {spec.shot_damage} damage",
+                f"Shoots {_plural(spec.ammo)} for {spec.shot_damage} damage",
                 LineKind.STAT,
             )
         )
@@ -102,6 +102,14 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
             TooltipLine(f"Stacks up to {spec.max_stack}", LineKind.STAT)
         )
     return lines
+
+
+UNCOUNTABLE = ("gravel",)
+"""Ammunition names that take no plural s."""
+
+
+def _plural(name: str) -> str:
+    return name if name in UNCOUNTABLE else f"{name}s"
 
 
 def tooltip_rect(
