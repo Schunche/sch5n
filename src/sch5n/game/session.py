@@ -188,6 +188,8 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
 
 
 SPAWN_MARGIN = 3
+ARROW_RECOVERY = 0.5
+"""Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
 """Tiles around a spawn spot searched for lamps, as far as any lights."""
 """Tiles beyond the edge of every player's view where creatures may appear."""
@@ -2061,6 +2063,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if mob.hit(arrow.damage, arrow.x - arrow.vx):
             self._mob_died(mob_id)
 
+    def _arrow_hit_block(self, arrow: Projectile) -> None:
+        """Let an arrow that stuck in a block sometimes be picked up again."""
+        if self.rng.random() >= ARROW_RECOVERY:
+            return
+        size = self.config.tile_size
+        tile = (
+            math.floor((arrow.x - arrow.vx) / size),
+            math.floor((arrow.y - arrow.vy) / size),
+        )
+        if arrow.item in self.content.items and not self.tilemap.is_solid(
+            *tile
+        ):
+            self.drop(ItemStack(self.content.items[arrow.item]), tile)
+
     def _arrow_hit_player(self, player: Player, arrow: Projectile) -> None:
         if player.hurt_cooldown > 0:
             return
@@ -2077,6 +2093,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.players,
                 self._arrow_hit_mob,
                 self._arrow_hit_player,
+                self._arrow_hit_block,
             ),
         )
 

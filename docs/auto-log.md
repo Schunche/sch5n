@@ -1050,3 +1050,7 @@ Todo: nothing left from this list.
 ## Rest heals
 
 - Sleeping until morning restores a sleeper's health (not hunger).
+
+## Recovering arrows
+
+- A player's arrow that sticks in a block drops as an item half the time (`ARROW_RECOVERY`, `ArrowWorld.on_block`). Skeleton arrows and arrows that hit creatures do not.

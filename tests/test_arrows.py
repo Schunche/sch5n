@@ -174,3 +174,27 @@ def test_snowballs_are_thrown_one_at_a_time(content: Content) -> None:
     left = game.inventory.slots[2]
     assert left is not None
     assert left.amount < THREE
+
+
+def test_arrows_in_walls_can_be_picked_up_again(content: Content) -> None:
+    """Some of the arrows a player shoots into the ground drop as items."""
+    game = make_game(content)
+    for index in range(40):
+        game.projectiles[index] = Projectile(
+            "arrow", 100, GROUND - 2, 0, 5, 3, hostile=False
+        )
+    for _ in range(10):
+        game.tick(TickInput())
+    dropped = sum(
+        f.stack.amount
+        for f in game.floating_items
+        if f.stack.item.name == "arrow"
+    )
+    assert 0 < dropped < 40  # ruff: ignore[magic-value-comparison]
+    skeleton = make_game(content)
+    skeleton.projectiles[1] = Projectile(
+        "arrow", 100, GROUND - 2, 0, 5, 3, hostile=True
+    )
+    for _ in range(10):
+        skeleton.tick(TickInput())
+    assert not skeleton.floating_items
