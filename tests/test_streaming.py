@@ -217,3 +217,13 @@ def test_biome_command_names_the_biome(content: Content) -> None:
         server.step()
         session.poll()
     assert any("You are in the " in message.text for message in session.chat)
+
+
+def test_caves_are_dark_all_day_and_creatures_stay(content: Content) -> None:
+    """Deep below the ground creatures are not chased off by daylight."""
+    game = Game(content, streamed(content), GameSetup(seed=3))
+    size = content.game.tile_size
+    assert not game._in_caves(game.surface)  # ruff: ignore[private-member-access]
+    assert game._in_caves(game.surface + 40 * size)  # ruff: ignore[private-member-access]
+    flat = Game(content, TileMap(content.blocks), GameSetup(seed=3))
+    assert not flat._in_caves(1e9)  # ruff: ignore[private-member-access]

@@ -181,6 +181,8 @@ DEFAULT_VIEW = (1280, 720)
 """View size in pixels assumed for a player who has not said."""
 SPAWN_SPAN = 40
 """Rows above and below a player searched for ground to appear on."""
+CAVE_DEPTH = 24
+"""Tiles under the ground where it is dark all day, and creatures live."""
 SPAWN_EVERY = 130
 """Ticks between tries to spawn a creature."""
 MOBS_PER_PLAYER = 2
@@ -1139,22 +1141,40 @@ class Game:  # ruff: ignore[too-many-public-methods]
             column, surface - lift - high, column + wide, surface - lift
         )
 
-    def _spawn_mob(self, kind: MobKind | None = None) -> bool:
+    def _in_caves(self, y: float) -> bool:
+        """Tell whether a world y is deep enough to be dark by day.
+
+        Returns:
+            bool: `True` in the caves of a generated world.
+
+        """
+        return (
+            self.tilemap.terrain is not None
+            and y > self.surface + CAVE_DEPTH * self.config.tile_size
+        )
+
+    def _spawn_mob(
+        self, kind: MobKind | None = None, *, caves_only: bool = False
+    ) -> bool:
         """Try to bring a creature out of the dark near a random player.
 
         Args:
             kind: What comes; picked by weight if not given.
+            caves_only: Pick among the players deep underground.
 
         Returns:
             bool: Whether one came.
 
         """
-        if not self.players:
+        candidates = [
+            entry
+            for entry in self.players.items()
+            if not caves_only or self._in_caves(entry[1].body.center[1])
+        ]
+        if not candidates:
             return False
         rng = self.rng
-        player_id, player = list(self.players.items())[
-            int(rng.integers(len(self.players)))
-        ]
+        player_id, player = candidates[int(rng.integers(len(candidates)))]
         size = self.config.tile_size
         side = int(rng.choice((-1, 1)))
         half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
@@ -1254,17 +1274,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
             Projectile("arrow", *start, vx, vy, mob.kind.damage, hostile=True)
         )
 
+    def _spawn_wave(self, light: float) -> None:
+        """Bring creatures out now and then: anywhere at night, deep in the
+        caves by day.
+        """
+        wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
+        if len(self.mobs) >= wanted or self.ticks % SPAWN_EVERY:
+            return
+        self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
+
     def _tick_mobs(self) -> None:
         """Spawn at night, move, touch players and fade with the day."""
         rate = self.config.tick_rate
         light = daylight(phase(self.clock, rate))
-        wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
-        if (
-            light < NIGHT_LIGHT
-            and len(self.mobs) < wanted
-            and self.ticks % SPAWN_EVERY == 0
-        ):
-            self._spawn_mob()
+        self._spawn_wave(light)
         if (
             light < NIGHT_LIGHT
             and self._boss_due()
@@ -1285,7 +1308,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 nearest is None
                 or math.dist(nearest.body.center, mob.body.center)
                 > DESPAWN_TILES * size
-                or (light > DAY_LIGHT and self.rng.random() < FADE_CHANCE)
+                or (
+                    light > DAY_LIGHT
+                    and not self._in_caves(mob.body.y)
+                    and self.rng.random() < FADE_CHANCE
+                )
             )
             if gone:
                 del self.mobs[mob_id]
