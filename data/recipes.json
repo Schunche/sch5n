@@ -127,6 +127,7 @@
         {"pattern": ["PP", "PP", "PP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "wooden_door", "amount": 2}},
         {"pattern": ["PPP", "PPP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "trapdoor", "amount": 2}},
         {"pattern": ["PSP", "PSP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks"], "S": "stick"}, "result": {"item": "fence", "amount": 3}},
+        {"pattern": ["CCC", "CCC"], "key": {"C": ["cobblestone", "stone_block", "stone_bricks"]}, "result": {"item": "stone_wall", "amount": 6}},
         {"pattern": ["T T", " T ", "T T"], "key": {"T": "string"}, "result": {"item": "cobweb", "amount": 2}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},
         {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}}

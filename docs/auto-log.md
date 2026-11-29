@@ -1173,3 +1173,5 @@ Todo: nothing left from this list.
 ## Leather
 
 - Cows leave one `leather` (their `extra_drop`); it sews into leather cap, tunic, pants and boots with the same patterns as cloth, a point tougher in the tunic (defense 2). Placeholder art (browned cloth icons).
+
+- `stone_wall` (two rows of three cobblestone, stone or stone bricks on the 3x3 bench make six): a solid pickaxe-breakable border block. Placeholder art.

@@ -701,3 +701,11 @@ def test_stew_can_use_a_potato(content: Content, inventory: Inventory) -> None:
     result = crafted(inventory, content)
     assert result is not None
     assert result.item.name == "stew"
+
+
+def test_stone_makes_walls(content: Content, inventory: Inventory) -> None:
+    """Two rows of three stone blocks make six wall pieces."""
+    fill(inventory, content, "CCC", "CCC", "   ")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("stone_wall", 6)

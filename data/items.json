@@ -26,6 +26,7 @@
         "bone_block": {"name": "Bone Block", "description": "Place it to build.", "icon": "tile/bone_block/0", "max_stack": 64, "places": "bone_block", "drop_size": 16},
         "cobweb": {"name": "Cobweb", "description": "Place it to snare anyone who walks into it; it slows them and breaks a fall.", "icon": "tile/cobweb/0", "max_stack": 64, "places": "cobweb", "drop_size": 16},
         "fence": {"name": "Fence", "description": "Place it to pen in animals or mark a border.", "icon": "tile/fence/0", "max_stack": 64, "places": "fence", "drop_size": 16},
+        "stone_wall": {"name": "Stone Wall", "description": "Place it for a sturdy border or battlement.", "icon": "tile/stone_wall/0", "max_stack": 64, "places": "stone_wall", "drop_size": 16},
         "hay_bale": {"name": "Hay Bale", "description": "Nine wheat tied together. Place it to build, or craft it back into wheat.", "icon": "tile/hay_bale/0", "max_stack": 64, "places": "hay_bale", "drop_size": 16},
         "cobblestone": {"name": "Cobblestone", "description": "Place it to build.", "icon": "tile/cobblestone/0", "max_stack": 64, "places": "cobblestone", "drop_size": 16},
         "oak_planks": {"name": "Oak Planks", "description": "Place it to build.", "icon": "tile/oakPlanks/0", "max_stack": 64, "fuel": 12, "places": "oak_planks", "drop_size": 16},
