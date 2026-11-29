@@ -75,6 +75,7 @@ def _recipes() -> dict[str, np.ndarray]:
         "drip": _tone(0.16, 1500, 700, 9.0),
         "bubble": _tone(0.14, 180, 420, 8.0)
         + _noise(0.14, 9.0, low=0.5) * 0.3,
+        "growl": _tone(0.45, 220, 120, 2.5) * 0.7 + _noise(0.45, 3.0, low=0.8),
         "cricket": _chirp(),
         "chat": _tone(0.1, 880, 1320, 5.0),
         "pickup": _tone(0.06, 600, 900, 8.0),

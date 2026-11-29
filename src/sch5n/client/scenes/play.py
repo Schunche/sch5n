@@ -129,6 +129,10 @@ ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 NIGHT_BELOW = 0.35
 AMBIENT_CHANCE = 0.2
 """Chance, at each look, that a drip or a cricket is heard."""
+GROWL_RANGE = 22
+"""Tiles from the player within which a wolf can be heard."""
+GROWL_CHANCE = 0.3
+"""Chance, at each look, that a wolf nearby growls."""
 LAVA_HEARING = 8
 """Tiles from the player within which lava bubbles can be heard."""
 LAVA_BUBBLE_CHANCE = 0.5
@@ -1291,6 +1295,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             audio.play("chat", settings, gain=0.6)
         self._chat_sounded = self.session.chat_count
 
+    def _wolf_near(self, player: Player) -> bool:
+        """Whether a wolf is within earshot of the player.
+
+        Returns:
+            bool: True if one is.
+
+        """
+        reach = GROWL_RANGE * self.tile_size
+        px, py = player.body.center
+        return any(
+            mob.kind.name == "wolf"
+            and math.hypot(mob.body.center[0] - px, mob.body.center[1] - py)
+            < reach
+            for mob in self.world.mobs.values()
+        )
+
     def _lava_near(self, player: Player) -> bool:
         """Whether lava lies within hearing distance of the player.
 
@@ -1323,6 +1343,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.app.audio.music(track, self.app.settings)
         if self._lava_near(player) and random.random() < LAVA_BUBBLE_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             self.app.audio.play("bubble", self.app.settings, gain=0.5)
+        if self._wolf_near(player) and random.random() < GROWL_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            self.app.audio.play("growl", self.app.settings, gain=0.6)
         ambience = {"cave": ("drip", 0.5), "night": ("cricket", 0.25)}.get(
             track
         )

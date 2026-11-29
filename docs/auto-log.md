@@ -970,3 +970,7 @@ Todo: nothing left from this list.
 ## Wolves
 
 - Wolves prowl the plains at night: fast (0.8), 8 health, 2 damage, drop raw meat. Spawn only where the biome is plains (`MobKind.biome`). Placeholder art `assets/textures/mob/wolf.png` from `dev/make_wolf.py`.
+
+## Wolf growls
+
+- A wolf within 22 tiles now and then growls (synthesized `growl` sound, checked with the music), a warning of what the dark holds.
