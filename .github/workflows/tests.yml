@@ -62,10 +62,6 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a ./play.sh --frames 60 --hidden
 
-      - name: Start the game with the launcher (macOS)
-        if: runner.os == 'macOS'
-        run: ./play.sh --frames 60 --hidden
-
       - name: Start the game with the launcher (Windows)
         if: runner.os == 'Windows'
         shell: cmd
@@ -75,6 +71,9 @@ jobs:
         if: runner.os == 'Linux'
         run: ./play.sh server --port 0 --no-lan --ticks 120
 
+      # The game and the map viewer need a window with OpenGL 3.3, which
+      # macOS runners cannot give (no accelerated pixel format without a
+      # GPU), so only the windowless server is started there.
       - name: Run a dedicated server with the launcher (macOS)
         if: runner.os == 'macOS'
         run: ./play.sh server --port 0 --no-lan --ticks 120
@@ -87,10 +86,6 @@ jobs:
       - name: Open the map viewer for editing with the launcher (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a ./play.sh view --edit-default --frames 30 --hidden
-
-      - name: Open the map viewer for editing with the launcher (macOS)
-        if: runner.os == 'macOS'
-        run: ./play.sh view --edit-default --frames 30 --hidden
 
       - name: Open the map viewer for editing with the launcher (Windows)
         if: runner.os == 'Windows'
