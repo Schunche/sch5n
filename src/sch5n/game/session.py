@@ -1275,9 +1275,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
 
     def _spawn_wave(self, light: float) -> None:
-        """Bring creatures out now and then: anywhere at night, deep in the
-        caves by day.
-        """
+        """Bring creatures out now and then, in the caves by day."""
         wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
         if len(self.mobs) >= wanted or self.ticks % SPAWN_EVERY:
             return
