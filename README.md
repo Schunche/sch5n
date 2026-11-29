@@ -92,7 +92,7 @@ get theirs back by name), in your user data directory:
 `~/.local/share/sch5n/worlds` on Linux,
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds` on Windows. The
 host's in-game settings have **Save & Quit** and **Quit Without Saving**;
-closing the window saves too. Guests get **Save World Copy**, which saves
+closing the window saves too, and a hosted or dedicated world is also saved every 3 minutes. Guests get **Save World Copy**, which saves
 the world as they see it (their copy is complete and up to date) as a new
 world of their own, with their inventory.
 
