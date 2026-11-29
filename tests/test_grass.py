@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mining import can_place
-from sch5n.game.plants import SMOTHER_SECONDS
+from sch5n.game.plants import RAIN_GROWTH, SMOTHER_SECONDS
 from sch5n.game.session import Game, GameSetup, TickInput
 from tests.test_session import flat_world
 
@@ -144,3 +144,21 @@ def test_compost_brings_a_crop_on_at_once(content: Content) -> None:
     held = game.inventory.slots[5]
     assert held is not None
     assert held.amount < 2  # ruff: ignore[magic-value-comparison]
+
+
+def test_rain_speeds_up_open_air_plants_only(content: Content) -> None:
+    """Rain brings on a plant under open sky, not one under a roof."""
+    game = make(content)
+    tiles = game.tilemap
+    seed = content.blocks.id_of("wheat_seedling")
+    for x in (3, 8):
+        tiles.set(x, 10, content.blocks.id_of("dirt"))
+        tiles.set(x, 9, seed)
+        game.garden.plant(x, 9)
+    tiles.set(8, 7, content.blocks.id_of("stone"))
+    start = 1000
+    game.garden.waiting[3, 9] = game.garden.waiting[8, 9] = start
+    for _ in range(10):
+        game.garden.tick(lambda *_: None, raining=True)
+    assert game.garden.waiting[3, 9] == start - 10 * RAIN_GROWTH
+    assert game.garden.waiting[8, 9] == start - 10

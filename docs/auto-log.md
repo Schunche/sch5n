@@ -1037,3 +1037,7 @@ Todo: nothing left from this list.
 ## Sitting pets
 
 - Right click a tamed wolf with an empty hand to make it sit (`Mob.sitting`, `Game._sit_pet`) or follow again. A sitting wolf stays put and is not called back.
+
+## Rain grows crops
+
+- Plants with no block within `RAIN_SHELTER` tiles above them grow `RAIN_GROWTH` times as fast while it rains (`Garden.tick(raining=)`).

@@ -2072,7 +2072,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def tick_world(self, view: Rect | None = None) -> None:
         """Advance everything but the players by one tick."""
         self._stream_terrain()
-        self.garden.tick(self._broken)
+        self.garden.tick(
+            self._broken,
+            raining=self.sky.now(self.clock, self.config.tick_rate).rain > 0,
+        )
         self._tick_loose()
         if not self.ticks % FLOW_EVERY:
             self.fluids.step()

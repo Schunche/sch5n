@@ -64,6 +64,10 @@ SKY_ROWS = 256
 """Rows above the world's top searched for the surface."""
 SMOTHER_SECONDS = (20.0, 40.0)
 """Shortest and longest time grass lives under a block placed on it."""
+RAIN_SHELTER = 8
+"""Tiles above a plant that must hold no block for rain to reach it."""
+RAIN_GROWTH = 2
+"""Ticks of growth a rained on plant makes in one tick."""
 SPREAD_EVERY = 6
 """Ticks between tries of the grass to spread to a random column."""
 SPREAD_CHANCE = 0.25
@@ -171,12 +175,18 @@ class Garden:
         self.waiting[x, y] = 1
         return True
 
-    def tick(self, uproot: Callable[[BlockDef, IntTuple2], None]) -> None:
+    def tick(
+        self,
+        uproot: Callable[[BlockDef, IntTuple2], None],
+        *,
+        raining: bool = False,
+    ) -> None:
         """Grow plants whose time has come.
 
         Args:
             uproot: Called with every plant that lost its ground, after it
                 is removed.
+            raining: Plants with open sky above grow twice as fast.
 
         """
         self.ticks += 1
@@ -192,7 +202,10 @@ class Garden:
                 self.tilemap.set(x, y, AIR)
                 uproot(block, (x, y))
             elif left > 1:
-                self.waiting[x, y] = left - 1
+                wet = raining and not self.tilemap.any_solid(
+                    x, y - RAIN_SHELTER, x + 1, y
+                )
+                self.waiting[x, y] = max(1, left - (RAIN_GROWTH if wet else 1))
             elif block.spec.grows_into is not None:
                 del self.waiting[x, y]
                 self.tilemap.set(
