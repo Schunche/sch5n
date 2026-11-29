@@ -986,3 +986,4 @@ Todo: nothing left from this list.
 ## Campfire
 
 - A campfire (charcoal over three sticks, light 9, flickers) cooks raw food on the spot: right click it holding raw meat, fish or an apple (`cooks` block flag, `Game._cook`). Placeholder art `assets/textures/tile/campfire/0.png` from `dev/make_campfire.py`.
+- Huts now also hold a campfire next to the chest.

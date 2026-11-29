@@ -639,6 +639,7 @@ class Terrain:
                     )
             plan[left + HUT_WIDTH // 2, floor - 1] = ids["treasure_chest"]
             plan[left + 1, floor - 2] = ids["torch"]
+            plan[left + HUT_WIDTH - 2, floor - 1] = ids["campfire"]
             for (x, y), block in plan.items():
                 lx, ly = x - x0, y - y0
                 if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
