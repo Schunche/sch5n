@@ -648,3 +648,12 @@ def test_sheep_graze_by_day_harmlessly_and_drop_cloth(
     sheep = [m for m in game.mobs.values() if m.kind.name == "sheep"]
     assert sheep
     assert all(m.kind.damage == 0 and m.kind.peaceful for m in sheep)
+
+
+def test_a_sheep_leaves_cloth_and_meat(content: Content) -> None:
+    """Killing a sheep drops its cloth and also raw meat."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.mobs[7] = Mob(KINDS["sheep"], (200.0, 100.0))
+    game._mob_died(7)  # ruff: ignore[private-member-access]
+    names = {f.stack.item.name for f in game.floating_items}
+    assert names == {"cloth", "raw_meat"}

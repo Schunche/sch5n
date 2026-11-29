@@ -939,3 +939,7 @@ Todo: nothing left from this list.
 ## Snowballs
 
 - A snow block crafts four snowballs. A snowball is its own ammunition (`ammo: "snowball"`): hold the left mouse button to throw one at the cursor for 2 damage. Placeholder art `assets/textures/item/snowball.png` from `dev/make_snowball.py`.
+
+## Two drops
+
+- A creature can leave a second item (`MobKind.extra_drop`); sheep now drop raw meat as well as cloth.

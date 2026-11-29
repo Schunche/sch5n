@@ -37,6 +37,8 @@ class MobKind:
     """How often it is picked to spawn, next to the other kinds. Zero
     means it never spawns as one of the crowd."""
     drop_amount: int = 1
+    extra_drop: str | None = None
+    """A second item that drops along with the first."""
     boss: bool = False
     """Bosses show a health bar."""
     flying: bool = False
@@ -130,6 +132,7 @@ KINDS = {
         drop="cloth",
         drop_chance=1.0,
         drop_amount=2,
+        extra_drop="raw_meat",
         weight=0,
         timid=True,
     ),
