@@ -217,6 +217,10 @@ RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
 DROWN_DAMAGE = 2
 """Health lost each second a player has no air left."""
+THROW_SPEED = 4.0
+"""Sideways speed of a thrown item."""
+THROW_LIFT = 1.5
+"""Upward speed of a thrown item."""
 LAVA_EVERY = 15
 """Ticks between burns while a player is in lava."""
 LAVA_DAMAGE = 3
@@ -693,6 +697,32 @@ class Game:  # ruff: ignore[too-many-public-methods]
         floating.body.vy = -0.3 - float(self.rng.random()) * 0.2
         self.floating_items.append(floating)
         return floating
+
+    def throw_held(self, player: Player, *, whole: bool = False) -> None:
+        """Throw one item, or the whole stack, of the selected slot.
+
+        The item flies in front of the player and cannot be picked up
+        again at once.
+        """
+        inventory = player.inventory
+        slot = inventory.slots[inventory.selected]
+        if slot is None:
+            return
+        amount = slot.amount if whole else 1
+        stack = ItemStack(slot.item, amount)
+        slot.amount -= amount
+        if slot.amount <= 0:
+            inventory.slots[inventory.selected] = None
+        body = player.body
+        direction = -1.0 if player.facing_left else 1.0
+        size = stack.item.spec.drop_size
+        floating = FloatingItem(
+            stack,
+            (body.center[0] - size / 2, body.y + body.h / 4),
+        )
+        floating.body.vx = direction * THROW_SPEED
+        floating.body.vy = -THROW_LIFT
+        self.floating_items.append(floating)
 
     def return_cursor_stack(self, player: Player) -> None:
         """Put the cursor's and the crafting grid's stacks back.

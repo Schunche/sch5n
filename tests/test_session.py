@@ -733,3 +733,22 @@ def test_sand_falls_when_what_holds_it_is_dug_away(
     run(game, 60)
     assert game.tilemap.get(3, 9) == AIR
     assert game.tilemap.get(3, 11) == sand
+
+
+def test_thrown_items_fly_out_and_wait_before_pickup(content: Content) -> None:
+    """Dropping takes one item, or the whole stack, from the held slot."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.inventory.slots[2] = ItemStack(content.items["torch"], 5)
+    game.inventory.select(2)
+    game.throw_held(game.player)
+    assert game.inventory.slots[2] is not None
+    assert game.inventory.slots[2].amount == 4  # ruff: ignore[magic-value-comparison]
+    assert len(game.floating_items) == 1
+    assert game.floating_items[0].body.vx > 0
+    game.tick(TickInput())
+    assert game.inventory.slots[2].amount == 4  # ruff: ignore[magic-value-comparison]
+    game.throw_held(game.player, whole=True)
+    assert game.inventory.slots[2] is None
+    assert game.floating_items[-1].stack.amount == 4  # ruff: ignore[magic-value-comparison]
+    game.throw_held(game.player)
+    assert len(game.floating_items) == 2  # ruff: ignore[magic-value-comparison]

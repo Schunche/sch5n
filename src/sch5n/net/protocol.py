@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 21
+PROTOCOL_VERSION = 22
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -114,6 +114,8 @@ class InventoryAction(StrEnum):
     """Lay out recipe number `index` in the crafting grid."""
     FILL_RECIPE_ALL = "fill_recipe_all"
     """Like `FILL_RECIPE`, with as many sets as the inventory holds."""
+    DROP = "drop"
+    """Throw the selected hotbar stack: `index` 1 throws one item, 0 all."""
     GATHER = "gather"
     """Collect matching items into slot `index`, numbered like `slots`."""
 

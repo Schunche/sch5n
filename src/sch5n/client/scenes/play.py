@@ -589,7 +589,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.session.close_chest()
             self.session.inventory(InventoryAction.CLOSE)
 
-    def _on_action(self, action: Action) -> None:
+    def _on_action(self, action: Action) -> None:  # ruff: ignore[complex-structure]
         inventory = self.session.inventory
         match action:
             case Action.INVENTORY:
@@ -605,6 +605,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.CHAT:
                 self.chat.start()
                 self._skip_char = True
+            case Action.DROP_ITEM if not self.inventory_open:
+                inventory(InventoryAction.DROP, 0 if self._ctrl_held() else 1)
             case Action.HOTBAR_NEXT if not self.inventory_open:
                 inventory(InventoryAction.SCROLL, 1)
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:

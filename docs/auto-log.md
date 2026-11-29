@@ -833,3 +833,7 @@ Todo: nothing left from this list.
 - `Fluids` now moves water and lava alike. Lava that touches water cools into cobblestone (`Fluids._cool`), so water can be used to tame it. Fish only spawn in water.
 - Placeholder art: `assets/textures/tile/lava/0.png`, drawn by `dev/make_lava.py` (replace freely).
 - With the head in lava the screen gets an orange veil instead of the blue one.
+
+## Throwing items
+
+- New control `drop_item` (default Q): throws one item of the selected hotbar stack, Ctrl + Q the whole stack (`InventoryAction.DROP`, `Game.throw_held`). The item flies out in front of the player and waits for the usual pickup delay. Protocol version 22.

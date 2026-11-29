@@ -836,7 +836,9 @@ class Server:
             else "This world was not generated from a seed.",
         )
 
-    def _inventory(self, client: _Client, message: InventoryMessage) -> None:
+    def _inventory(  # ruff: ignore[complex-structure]
+        self, client: _Client, message: InventoryMessage
+    ) -> None:
         if client.player_id is None:
             return
         player = self.game.players[client.player_id]
@@ -851,6 +853,8 @@ class Server:
                 inventory.left_click(index)
             case InventoryAction.RIGHT_CLICK if 0 <= index < len(inventory):
                 inventory.right_click(index)
+            case InventoryAction.DROP:
+                self.game.throw_held(player, whole=index == 0)
             case InventoryAction.QUICK_MOVE | InventoryAction.ARMOR_CLICK:
                 self._move_or_wear(client, inventory, message)
             case (

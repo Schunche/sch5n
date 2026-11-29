@@ -71,6 +71,7 @@ class Action(StrEnum):
     DEBUG = "debug"
     CHAT = "chat"
     MINIMAP = "minimap"
+    DROP_ITEM = "drop_item"
     HOTBAR_NEXT = "hotbar_next"
     HOTBAR_PREVIOUS = "hotbar_previous"
     HOTBAR_1 = "hotbar_1"
@@ -348,6 +349,7 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.DEBUG: ("key:F3",),
         Action.CHAT: ("key:T", "key:ENTER"),
         Action.MINIMAP: ("key:M",),
+        Action.DROP_ITEM: ("key:Q",),
         Action.ZOOM_IN: ("key:EQUAL", "key:KP_ADD", "ctrl+wheel:UP"),
         Action.ZOOM_OUT: ("key:MINUS", "key:KP_SUBTRACT", "ctrl+wheel:DOWN"),
         Action.HOTBAR_NEXT: ("wheel:DOWN",),
