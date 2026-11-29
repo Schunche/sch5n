@@ -96,3 +96,15 @@ def test_deserts_and_badlands_are_dry() -> None:
         "plains": 0.2,
     }) == pytest.approx(1.0)
     assert 0.0 < dryness({"desert": 0.4, "plains": 0.6}) < 1.0
+
+
+def test_plants_take_the_colour_of_the_biome() -> None:
+    """Grass and leaves stay plain in plains and shift in other biomes."""
+    from sch5n.client.render.biome_sky import (  # ruff: ignore[import-outside-top-level]
+        plant_tint,
+    )
+
+    assert plant_tint({"plains": 1.0}) == (1.0, 1.0, 1.0)
+    jungle = plant_tint({"jungle": 1.0})
+    half = plant_tint({"jungle": 0.5})
+    assert jungle[0] < half[0] < 1.0

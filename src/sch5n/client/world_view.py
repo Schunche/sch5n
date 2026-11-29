@@ -21,6 +21,7 @@ from sch5n.client.render.biome_sky import (
     BiomeSky,
     biome_weights,
     dryness,
+    plant_tint,
     tint_sky,
 )
 from sch5n.client.render.daynight import (
@@ -114,14 +115,16 @@ class TileRenderer:
         """Create a renderer for one atlas and tile size."""
         self.assets = assets
         self.tile_size = tile_size
-        self._cache: dict[IntTuple2, tuple[int, np.ndarray]] = {}
+        self._cache: dict[IntTuple2, tuple[int, np.ndarray, np.ndarray]] = {}
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
-    def _chunk_instances(self, key: IntTuple2, chunk: Chunk) -> np.ndarray:
+    def _chunk_instances(
+        self, key: IntTuple2, chunk: Chunk
+    ) -> tuple[np.ndarray, np.ndarray]:
         cached = self._cache.get(key)
         if cached is not None and cached[0] == chunk.revision:
-            return cached[1]
+            return cached[1], cached[2]
 
         mask = chunk.blocks != 0
         size = self.tile_size
@@ -135,10 +138,11 @@ class TileRenderer:
         )
         uvs = self.assets.block_uvs[chunk.blocks[mask], variants]
         instances = sprite_instances(rects, uvs)
-        self._cache[key] = (chunk.revision, instances)
-        return instances
+        plants = self.assets.plants[chunk.blocks[mask]]
+        self._cache[key] = (chunk.revision, instances, plants)
+        return instances, plants
 
-    def draw(
+    def draw(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
         tilemap: TileMap,
@@ -146,8 +150,9 @@ class TileRenderer:
         *,
         breakage: bool = True,
         color: RGBA = WHITE,
+        plant_tint: tuple[float, float, float] = (1.0, 1.0, 1.0),
     ) -> None:
-        """Queue every tile overlapping `view`."""
+        """Queue every tile overlapping `view`, tinting grass and leaves."""
         span = self.tile_size * CHUNK_SIZE
         cx0, cy0 = math.floor(view.left / span), math.floor(view.top / span)
         cx1, cy1 = (
@@ -162,10 +167,22 @@ class TileRenderer:
             if (chunk := tilemap.chunks.get((cx, cy))) is not None
         ]
         if parts:
-            instances = np.concatenate(parts) if len(parts) > 1 else parts[0]
+            instances = (
+                np.concatenate([p[0] for p in parts])
+                if len(parts) > 1
+                else parts[0][0]
+            )
             if color != WHITE:
                 instances = instances.copy()
                 instances[:, 8:12] = color
+            elif plant_tint != (1.0, 1.0, 1.0):
+                plants = (
+                    np.concatenate([p[1] for p in parts])
+                    if len(parts) > 1
+                    else parts[0][1]
+                )
+                instances = instances.copy()
+                instances[plants, 8:11] = plant_tint
             batch.extend(self.assets.atlas, instances)
 
         # Drop cache entries of chunks that no longer exist.
@@ -1349,7 +1366,12 @@ class WorldRenderer:
         draw_clouds(batch, app.assets, world, view.center, app.screen)
 
         batch.begin(app.screen, offset, camera.zoom)
-        self.tiles.draw(batch, world.tilemap, camera.view(app.screen))
+        self.tiles.draw(
+            batch,
+            world.tilemap,
+            camera.view(app.screen),
+            plant_tint=plant_tint(self.biome_sky.tint()),
+        )
         if show_players:
             for player_id, player in world.players.items():
                 self.player_renderer.draw(

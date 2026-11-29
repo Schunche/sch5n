@@ -44,12 +44,21 @@ PLAINS = "plains"
 TINTS: dict[str, SkyTint] = {
     "jungle": SkyTint((176, 236, 200), (70, 176, 168), (26, 104, 120)),
     "swamp": SkyTint((190, 224, 200), (110, 176, 176), (60, 112, 140)),
-    "desert": SkyTint((250, 232, 190), (150, 190, 226), (50, 100, 186)),
-    "badlands": SkyTint((250, 214, 178), (150, 170, 214), (60, 90, 170)),
+    "desert": SkyTint((255, 192, 110), (140, 190, 238), (40, 100, 204)),
+    "badlands": SkyTint((255, 168, 120), (150, 182, 232), (60, 100, 192)),
     "tundra": SkyTint((226, 238, 250), (170, 200, 232), (110, 140, 196)),
     "mountains": SkyTint((206, 220, 236), (132, 160, 200), (70, 98, 156)),
 }
 """Daytime skies. Plains (and anything unknown) keep the world's own sky."""
+PLANT_TINTS: dict[str, tuple[float, float, float]] = {
+    "jungle": (0.78, 1.0, 0.72),
+    "swamp": (0.72, 0.82, 0.6),
+    "desert": (1.0, 0.92, 0.6),
+    "badlands": (1.0, 0.86, 0.62),
+    "tundra": (0.78, 0.92, 0.98),
+    "mountains": (0.86, 0.96, 0.88),
+}
+"""What grass and leaves are multiplied by in each biome."""
 TINT_STRENGTH = 0.4
 """Most a biome pulls the sky towards its own colors."""
 MIN_SHARE = 0.3
@@ -94,6 +103,25 @@ def dryness(weights: Mapping[str, float]) -> float:
 
     """
     return min(1.0, sum(weights.get(name, 0.0) for name in DRY_BIOMES))
+
+
+def plant_tint(weights: Mapping[str, float]) -> tuple[float, float, float]:
+    """Blend the grass and leaf colours of the biomes in view.
+
+    Returns:
+        tuple[float, float, float]: A red, green and blue multiplier;
+        white in plains.
+
+    """
+    red = green = blue = 1.0
+    for name, weight in weights.items():
+        tint = PLANT_TINTS.get(name)
+        if tint is None or weight <= 0.0:
+            continue
+        red += weight * (tint[0] - 1.0)
+        green += weight * (tint[1] - 1.0)
+        blue += weight * (tint[2] - 1.0)
+    return (red, green, blue)
 
 
 def _mix(a: Color, b: Color, t: float) -> Color:

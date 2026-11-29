@@ -458,6 +458,14 @@ class ClientAssets:
             for variant in range(variants):
                 region = block_regions[min(variant, len(block_regions) - 1)]
                 self.block_uvs[block, variant] = region.uv
+        self.plants = np.zeros(len(content.blocks), dtype=bool)
+        """`plants[block]`: grass and leaves, which biomes tint."""
+        for block in content.blocks:
+            self.plants[block.id] = block.name.endswith((
+                "grass",
+                "_leaf",
+                "fern",
+            ))
 
     def _check_rigs(self) -> None:
         """Make sure every rig matches the frames it describes.
