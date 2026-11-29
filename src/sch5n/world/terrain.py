@@ -55,6 +55,8 @@ HUT_PERCENT = 70
 HUT_WIDTH = 7
 HUT_SLOPE = 2
 """Most rows of difference between the ground under a hut."""
+VAULT_WALLS = {"desert": "sandstone", "tundra": "ice"}
+"""What a vault is built of in a biome; stone bricks elsewhere."""
 VAULT_SIZE = (7, 4)
 """Width and height of the inside of a vault."""
 VAULT_CELL = (64, 40)
@@ -722,9 +724,7 @@ class Terrain:
         wide, high = VAULT_SIZE
         plan: dict[tuple[int, int], int] = {}
         wall = ids[
-            "sandstone"
-            if self._biome_at(left + wide // 2).name == "desert"
-            else "stone_bricks"
+            VAULT_WALLS.get(self._biome_at(left + wide // 2).name, "stone_bricks")
         ]
         for dx in range(wide + 2):
             for dy in range(high + 2):
