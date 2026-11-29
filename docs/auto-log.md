@@ -1131,3 +1131,7 @@ Todo: nothing left from this list.
 - Shaped recipes match mirrored left to right too (`crafting._same`), so axes, hoes and bows work either way round.
 - Arrows are flint, stick, feather in a line (any direction, straight or diagonal), three arrows per craft; the old cloth arrow is gone. Needs the 3x3 bench.
 - `gravel` falls like sand, generates in stone pockets (`pocket_gravel` salt, below `GRAVEL_DEPTH`, new chunks only), and breaking it drops itself or, 12% of the time, `flint` instead (`ChanceDrop.instead`, `Game._replacement`).
+
+## Cloth blocks
+
+- Four cloth craft two `cloth_block`s (a solid, hand-breakable building block); one block crafts back into two cloth. Placeholder art.

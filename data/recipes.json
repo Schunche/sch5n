@@ -112,6 +112,8 @@
         {"pattern": ["SS", "SS"], "key": {"S": "sand_block"}, "result": {"item": "sandstone", "amount": 4}},
         {"pattern": ["SS", "SS"], "key": {"S": "stone_block"}, "result": {"item": "stone_bricks", "amount": 4}},
         {"pattern": ["WWW", "WWW", "WWW"], "key": {"W": "wheat"}, "result": {"item": "hay_bale"}},
+        {"pattern": ["MM", "MM"], "key": {"M": "cloth"}, "result": {"item": "cloth_block", "amount": 2}},
+        {"ingredients": ["cloth_block"], "result": {"item": "cloth", "amount": 2}},
         {"ingredients": ["hay_bale"], "result": {"item": "wheat", "amount": 9}},
         {"pattern": ["PP", "PP", "PP"], "key": {"P": ["oak_planks", "birch_planks", "pine_planks"]}, "result": {"item": "wooden_door", "amount": 2}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},

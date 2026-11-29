@@ -17,6 +17,7 @@
         "oak_log_leaf": {"textures": [["tile/oakLog/0", "tile/oakLeaf/0"]], "durability": 300, "tool": "axe", "tree": "trunk", "drop": "oak_log", "trim": {"tool": "lopper", "hand_power": 10, "into": "oak_log", "durability": 50}, "extra_drops": [{"item": "stick", "chance": 0.75, "min_amount": 1, "max_amount": 3}, {"item": "leaf", "chance": 0.7, "min_amount": 1, "max_amount": 2}, {"item": "bird_nest", "chance": 0.03}, {"item": "oak_sapling", "chance": 0.08}, {"item": "apple", "chance": 0.05}], "particle": "leaf", "aliases": ["oakLogLeaf"]},
         "stone_bricks": {"textures": ["tile/stone_bricks/0"], "solid": true, "tool": "pickaxe", "drop": "stone_bricks"},
         "sandstone": {"textures": ["tile/sandstone/0"], "solid": true, "tool": "pickaxe", "drop": "sandstone"},
+        "cloth_block": {"textures": ["tile/cloth_block/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "cloth_block"},
         "hay_bale": {"cushion": true, "textures": ["tile/hay_bale/0"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 8, "drop": "hay_bale"},
         "cobblestone": {"textures": ["tile/cobblestone/0"], "solid": true, "tool": "pickaxe", "drop": "cobblestone"},
         "oak_planks": {"textures": ["tile/oakPlanks/0"], "solid": true, "durability": 200, "tool": "axe", "drop": "oak_planks"},

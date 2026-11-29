@@ -587,3 +587,18 @@ def test_hay_bale_unpacks_into_wheat_and_drops_itself(
     assert result is not None
     assert (result.item.name, result.amount) == ("wheat", 9)
 
+
+
+def test_cloth_packs_into_blocks_and_back(
+    content: Content, inventory: Inventory
+) -> None:
+    """Four cloth make two cloth blocks; one block gives two cloth back."""
+    fill(inventory, content, "MM", "MM")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("cloth_block", 2)
+    inventory.crafting[:] = [None] * len(inventory.crafting)
+    inventory.crafting[0] = ItemStack(content.items["cloth_block"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("cloth", 2)
