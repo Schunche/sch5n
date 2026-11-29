@@ -692,3 +692,12 @@ def test_planks_and_sticks_make_fences(
     assert result is not None
     assert (result.item.name, result.amount) == ("fence", 3)
     assert content.blocks.by_name("fence").spec.solid
+
+
+def test_stew_can_use_a_potato(content: Content, inventory: Inventory) -> None:
+    """Mushroom, cooked meat and a potato make stew."""
+    for slot, name in enumerate(("mushroom", "cooked_meat", "potato")):
+        inventory.crafting[slot] = ItemStack(content.items[name])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == "stew"
