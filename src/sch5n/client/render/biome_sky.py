@@ -82,6 +82,20 @@ def biome_weights(ground: list[str]) -> dict[str, float]:
     return {name: count / whole for name, count in kept.items()}
 
 
+DRY_BIOMES = frozenset({"desert", "badlands"})
+"""Biomes where rain does not fall."""
+
+
+def dryness(weights: Mapping[str, float]) -> float:
+    """Tell how dry the land in view is.
+
+    Returns:
+        float: 0 in wet land, 1 when only desert or badlands are in view.
+
+    """
+    return min(1.0, sum(weights.get(name, 0.0) for name in DRY_BIOMES))
+
+
 def _mix(a: Color, b: Color, t: float) -> Color:
     r, g, b_ = (
         round(x + (y - x) * t) for x, y in zip(a[:3], b[:3], strict=True)

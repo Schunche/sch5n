@@ -20,6 +20,7 @@ from sch5n.client.render.batch import (
 from sch5n.client.render.biome_sky import (
     BiomeSky,
     biome_weights,
+    dryness,
     tint_sky,
 )
 from sch5n.client.render.daynight import (
@@ -1167,6 +1168,7 @@ class WorldRenderer:
         wind = world.ambience.wind.strength
         draw_cloud_gloom(app.batch, app.screen, weather.cloud)
         fall = weather.rain * self.rain_cover
+        fall *= 1.0 - dryness(self.biome_sky.weights)
         if self._snowing_here(world, camera):
             draw_snow(app.batch, app.screen, fall, world.clock, wind)
         else:

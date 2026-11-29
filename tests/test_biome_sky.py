@@ -78,3 +78,15 @@ def test_a_stray_patch_does_not_tint_the_sky() -> None:
     """One sandy tile among grass is a beach, not a desert."""
     weights = biome_weights(["grass"] * 5 + ["sand"])
     assert weights == {"plains": 1.0}
+
+
+def test_deserts_and_badlands_are_dry() -> None:
+    """Rain fades out over dry land and stays over wet land."""
+    from sch5n.client.render.biome_sky import (  # ruff: ignore[import-outside-top-level]
+        dryness,
+    )
+
+    assert dryness({"plains": 1.0}) < 0.01
+    assert dryness({"desert": 1.0}) > 0.99
+    assert dryness({"desert": 0.5, "badlands": 0.5, "plains": 0.2}) > 0.99
+    assert 0.0 < dryness({"desert": 0.4, "plains": 0.6}) < 1.0
