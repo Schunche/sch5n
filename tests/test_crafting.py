@@ -653,3 +653,13 @@ def test_bones_pack_into_a_block_and_back(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("bone", PLANKS)
+
+
+def test_six_planks_make_two_trapdoors(
+    content: Content, inventory: Inventory
+) -> None:
+    """A row of three above a row of three is a pair of trapdoors."""
+    fill(inventory, content, "PPP", "PPP", "   ")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("trapdoor", 2)

@@ -1505,3 +1505,18 @@ def test_a_door_does_not_shut_on_a_player(
     game.tilemap.set(column, row, open_door)
     assert game.toggle_door(player, (column, row))
     assert game.tilemap.get(column, row) == open_door
+
+
+def test_a_trapdoor_opens_into_a_hatch(content: Content, server: Server) -> None:
+    """Right clicking a trapdoor swaps it between solid and open."""
+    alice = join(server, content)
+    game = server.game
+    player = game.players[alice.world.local_id if alice.world else 0]
+    column = int(player.body.center[0] // 32) + 2
+    shut = content.blocks.id_of("trapdoor")
+    opened = content.blocks.id_of("trapdoor_open")
+    game.tilemap.set(column, SURFACE - 1, shut)
+    alice.open_chest(column, SURFACE - 1)
+    step(server, [alice], 2)
+    assert game.tilemap.get(column, SURFACE - 1) == opened
+    assert not game.tilemap.is_solid(column, SURFACE - 1)

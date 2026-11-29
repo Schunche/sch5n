@@ -1153,3 +1153,7 @@ Todo: nothing left from this list.
 - A `fishing_rod` is sticks and string now, not cloth.
 
 - `bone_block`: four bones craft one (pickaxe-breakable building block), one block gives four bones back. Placeholder art.
+
+## Trapdoors
+
+- Six planks (two rows of three, 3x3 bench) make two `trapdoor`s. They reuse the door mechanic (`BlockSpec.door`): right click swaps solid and open, so one set in a floor is a hatch. Placeholder art.

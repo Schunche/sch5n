@@ -59,6 +59,8 @@
         "bed": {"textures": ["tile/bed/0", "tile/bed/1"], "durability": 60, "tool": "axe", "drop": "bed", "bed": true, "bed_partner": "bed_right", "bed_side": 1},
         "bed_right": {"textures": ["tile/bed_right/0", "tile/bed_right/1"], "durability": 60, "tool": "axe", "drop": "bed", "bed": true, "bed_partner": "bed", "bed_side": -1},
         "wooden_door": {"textures": ["tile/door/0"], "solid": true, "durability": 60, "tool": "axe", "drop": "wooden_door", "door": "wooden_door_open"},
+        "trapdoor": {"textures": ["tile/trapdoor/0"], "solid": true, "durability": 60, "tool": "axe", "drop": "trapdoor", "door": "trapdoor_open"},
+        "trapdoor_open": {"textures": ["tile/trapdoor/1"], "durability": 60, "tool": "axe", "drop": "trapdoor", "door": "trapdoor"},
         "wooden_door_open": {"textures": ["tile/door/1"], "durability": 60, "tool": "axe", "drop": "wooden_door", "door": "wooden_door"},
         "ladder": {"textures": ["tile/ladder/0"], "durability": 20, "tool": "axe", "drop": "ladder", "climbable": true, "hand_pickup": true},
         "poppy": {"washes_away": true, "textures": ["tile/poppy/0"], "durability": 5, "tool": "lopper", "drop": "poppy", "plant_on": ["dirt", "grass"], "hand_pickup": true},
