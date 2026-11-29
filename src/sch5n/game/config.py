@@ -86,6 +86,8 @@ class PlayerConfig(_Model):
     """Fastest sideways speed in water."""
     swim_up: float = 2.2
     """Upward speed in water while jump is held."""
+    swim_exit: float = 8.0
+    """Upward speed of the hop that gets a swimmer onto a bank."""
     swim_sink: float = 1.3
     """Fastest fall in water."""
     breath_ticks: int = 900

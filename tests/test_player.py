@@ -160,3 +160,39 @@ def test_a_cobweb_holds_a_falling_player(content: Content) -> None:
         fastest = max(fastest, player.body.vy)
     assert fastest <= WEB_SPEED + 1e-6
     assert player.landed_from == 0
+
+
+def pool(content: Content, rise: int) -> TileMap:
+    """A pool 4 tiles wide and 5 deep with a bank `rise` tiles above water."""
+    tiles = TileMap(content.blocks)
+    water = content.blocks.id_of("water")
+    stone = content.blocks.id_of("stone")
+    for x in range(-12, 80):
+        for y in range(10, 16):
+            tiles.set(x, y, stone)  # ground; the water surface is row 10
+    for x in range(-2, 2):
+        for y in range(10, 15):
+            tiles.set(x, y, water)
+    for x in range(2, 80):
+        for y in range(10 - rise, 10):
+            tiles.set(x, y, stone)
+    return tiles
+
+
+@pytest.mark.parametrize("rise", [0, 1, 2])
+@pytest.mark.parametrize("tap", [False, True])
+def test_a_swimmer_can_climb_out_onto_the_bank(
+    content: Content, rise: int, *, tap: bool
+) -> None:
+    """Holding jump towards a bank, even two tiles high, gets out of water."""
+    tiles = pool(content, rise)
+    player = make_player(pos=(-1 * 32, 12 * 32))
+    for _ in range(60):
+        player.tick(tiles, 0)
+    for step in range(400):
+        if not tap and step == 0 or tap and step % 20 == 0:
+            player.jump()  # the press; holding comes after
+        player.tick(tiles, 1, jump_held=not tap or step % 20 < 10)
+    bank = (10 - rise) * 32
+    assert player.body.x > 2 * 32
+    assert player.body.y + player.body.h <= bank + 1

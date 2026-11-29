@@ -295,6 +295,20 @@ class Player:
         body.vy = min(body.vy, WEB_SPEED)
         self.fall_peak = body.y
 
+    def _hop_out(self, tilemap: TileMap, *, jump_held: bool) -> None:
+        """Hop onto a bank from the surface: feet still wet, held against it."""
+        body = self.body
+        walled = body.collisions.left or body.collisions.right
+        if not jump_held or not walled or body.vy < -self.tuning.swim_exit:
+            return
+        size = self.config.tile_size
+        feet = math.floor((body.y + body.h - 1) / size)
+        left = math.floor(body.x / size)
+        right = math.floor((body.x + body.w - 1) / size)
+        if tilemap.any_liquid(left, feet, right + 1, feet + 1):
+            body.vy = -self.tuning.swim_exit
+            self.fall_peak = body.y
+
     def _swim(self, tilemap: TileMap, *, jump_held: bool) -> None:
         """In water, sink slowly, swim up while jump is held and slow down."""
         size = self.config.tile_size
@@ -318,7 +332,10 @@ class Player:
             self.breath = max(0, self.breath - 1)
         else:
             self.breath = min(tuning.breath_ticks, self.breath + BREATH_REFILL)
-        if not self.in_water or self.on_ladder:
+        if self.on_ladder:
+            return
+        if not self.in_water:
+            self._hop_out(tilemap, jump_held=jump_held)
             return
         body.vx = max(-tuning.swim_speed, min(tuning.swim_speed, body.vx))
         body.vy = (

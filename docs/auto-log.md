@@ -1200,3 +1200,7 @@ Todo: nothing left from this list.
 - Terrain version 2 also cuts rivers (`RIVER_*`, skipping mountains and desert), turns low shores of grassy biomes to sand beaches (`BEACH_ROWS`) and builds small buried-chest shrines (`SHRINES`): igloo in tundra, stepped temple in jungle, terracotta tower in badlands.
 
 - Four red sand blocks press into four `red_sandstone` (stays put), the badlands twin of sandstone. Placeholder art (recolored sandstone).
+
+## Getting out of water
+
+- Bug: holding jump against a bank bobbed a swimmer at the surface (swim-up stops once the body's middle leaves the water, and a held key is no new jump). Now a swimmer pressed against a wall with jump held and feet still wet hops out at `swim_exit` (`Player._hop_out`), enough for a bank two tiles above the water. Tests in `test_player.py` (hold and tap, banks 0 to 2 tiles high).
