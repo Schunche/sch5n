@@ -882,3 +882,5 @@ Todo: nothing left from this list.
 
 - Two biome creatures (`MobKind.biome`; `Game._pick_kind(row, biome)` weighs kinds by the depth and biome of the spawn column): the `husk` (desert, tougher zombie) and the `stray` (tundra, skeleton with 4 arrow drops). They come out at night like the others, along with the usual ones. Pictures are tints of the zombie's and skeleton's, made by `dev/make_biome_mobs.py` (`mob/husk*`, `mob/stray*`; replace freely).
 - Lava gives off rising ember particles (`particle: ember` in `blocks.json`, `game.json` and `animations.json`; art `assets/textures/particle/ember/*.png` from `dev/make_ember.py`).
+
+- Dead bushes (`dead_bush`, drops a stick, sits on sand) dot bare dry desert columns (`terrain.BUSH_CHANCE`). Art: `assets/textures/tile/dead_bush/0.png` from `dev/make_dead_bush.py`.

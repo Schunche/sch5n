@@ -98,3 +98,19 @@ def test_deserts_grow_cacti_that_prick(content: Content) -> None:
         body.vy = 0.0
         game.tick(TickInput())
     assert game.player.vitals.health < health
+
+
+def test_deserts_have_dead_bushes_on_sand(content: Content) -> None:
+    """Dead bushes dot the dry sand."""
+    bush = content.blocks.id_of("dead_bush")
+    sand = content.blocks.id_of("sand")
+    tiles = TileMap(content.blocks)
+    tiles.terrain = Terrain(content.blocks, 4)
+    found = 0
+    for x in range(-600, 600, 16):
+        tiles.ensure_area(x, -10, x + 16, 40)
+        region = tiles.region(x, -10, x + 16, 40)
+        for row, column in np.argwhere(region == bush).tolist():
+            found += 1
+            assert region[row + 1, column] == sand
+    assert found > 3  # ruff: ignore[magic-value-comparison]

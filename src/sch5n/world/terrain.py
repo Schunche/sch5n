@@ -43,6 +43,8 @@ RAVINE_TAPER = 0.8
 """How much narrower a ravine gets towards its bottom."""
 RAVINE_SPAWN = 24
 """No ravines this close to the home column."""
+BUSH_CHANCE = 0.06
+"""Chance per bare column of dry desert that a dead bush stands there."""
 CACTUS_CHANCE = 0.05
 """Chance per column of dry desert that a cactus stands there."""
 VAULT_SIZE = (7, 4)
@@ -864,6 +866,14 @@ class Terrain:
                 continue
             bits = int(hash2(self._salts["cactus"], int(columns[index]), 0))
             if (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
+                bush = (bits >> 16) & 0xFFFF
+                ly = ground - 1 - y0
+                if (
+                    bush < BUSH_CHANCE * 65536
+                    and 0 <= ly < CHUNK_SIZE
+                    and blocks[ly, index] == AIR
+                ):
+                    blocks[ly, index] = self._ids["dead_bush"]
                 continue
             for lift in range(1, 2 + (bits >> 16) % 3):
                 ly = ground - lift - y0
