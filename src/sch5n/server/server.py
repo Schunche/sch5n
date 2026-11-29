@@ -14,6 +14,8 @@ from dataclasses import dataclass, field, replace
 from itertools import starmap
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from sch5n.game.chat import (
     CHAT_HISTORY,
     ChatKind,
@@ -786,6 +788,7 @@ class Server:
             "msg": lambda: self._whisper(client, argument),
             "seed": lambda: self._seed(client),
             "pos": lambda: self._position(client),
+            "biome": lambda: self._biome(client),
         }
         handler = handlers.get(command)
         if handler is not None:
@@ -809,6 +812,19 @@ class Server:
         size = self.content.game.tile_size
         x, y = (int(v // size) for v in center)
         _tell(client, f"You are at x {x}, y {y}.")
+
+    def _biome(self, client: _Client) -> None:
+        """Tell which biome a player stands in."""
+        terrain = self.game.tilemap.terrain
+        if client.player_id is None:
+            return
+        if terrain is None:
+            _tell(client, "This world has no biomes.")
+            return
+        center = self.game.players[client.player_id].body.center
+        column = int(center[0] // self.content.game.tile_size)
+        name = terrain.biome_names(np.array([column]))[0]
+        _tell(client, f"You are in the {name}.")
 
     def _seed(self, client: _Client) -> None:
         """Tell the seed a generated world was made from."""

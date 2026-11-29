@@ -197,3 +197,23 @@ def test_sky_darkens_below_the_ground_not_the_horizon(
     game = Game(content, streamed(content), GameSetup(seed=3))
     assert game.surface > game.horizon
     assert game.surface == BASE * content.game.tile_size
+
+
+def test_biome_command_names_the_biome(content: Content) -> None:
+    """`/biome` answers with the biome under the player."""
+    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
+    from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
+    from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
+
+    server = Server(content, streamed(content), GameSetup(), name="t")
+    session = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="/biome"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    assert any("You are in the " in message.text for message in session.chat)

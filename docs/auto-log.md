@@ -790,3 +790,4 @@ Todo: nothing left from this list.
 - The softened sunlight never dims open sky (max of blurred and sharp), so no haze hangs over the ground; the fade only reaches into the dark.
 - A faint outline follows the mouse over any tile the player can reach and see, so it is clear what a click will hit; the smart cursor outline is bright.
 - Sand is loose (`falls` in `blocks.json`): when the block under it is dug away it drops a tile every 4 ticks until it lands; placed sand with air below falls too. Players in the way hold it up.
+- `/biome` tells the biome of the column you stand in (generated worlds).
