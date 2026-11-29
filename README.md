@@ -135,6 +135,7 @@ Default game controls:
 | Wheel, 1-0 | Select hotbar slot |
 | + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x |
 | M | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
+| Ctrl (held) | Smart cursor: aims at the closest block towards the mouse, within reach, and outlines it |
 | Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |

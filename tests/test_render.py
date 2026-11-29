@@ -2265,3 +2265,16 @@ def test_new_worlds_have_their_own_screen(app: App) -> None:
     screen.on_event(click(back.rect.center))
     assert app.pending_scene is worlds
     app.update_settings(player_name=Settings().player_name)
+
+
+def test_smart_cursor_outline_is_drawn(app: App) -> None:
+    """The block the smart cursor aims at gets an outline."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(3):
+        play.tick()
+    before = draw(app, play)
+    play.smart_tile = (0, 5)
+    play.camera.center_on(((0 + 0.5) * play.tile_size, 5.5 * play.tile_size))
+    after = draw(app, play)
+    assert not np.array_equal(before, after)
+    play.leave()

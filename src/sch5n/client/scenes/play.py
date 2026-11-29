@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import glfw
 
+from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
@@ -184,6 +185,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._deaths_seen = 0
         self.death_ticks = 0
         self.minimap_open = False
+        self.smart_tile: tuple[int, int] | None = None
+        """The block Ctrl aims at, `None` while Ctrl is not held."""
         self.sleep_fade = 0.0
         """0 awake, 1 fully dark: grows while the own player lies in bed."""
         self._sleep_chat = False
@@ -960,6 +963,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if action is not None:
             self._on_action(action)
 
+    def _ctrl_held(self) -> bool:
+        window = self.app.window
+        return window.is_key_down(glfw.KEY_LEFT_CONTROL) or window.is_key_down(
+            glfw.KEY_RIGHT_CONTROL
+        )
+
+    def _draw_smart_cursor(self) -> None:
+        """Outline the block the smart cursor aims at."""
+        tile = self.smart_tile
+        if tile is None or self.inventory_open or self.chat.open:
+            return
+        app = self.app
+        size, zoom = self.tile_size, self.camera.zoom
+        left, top = self.camera.top_left(app.screen)
+        rect = (
+            (tile[0] * size - left) * zoom,
+            (tile[1] * size - top) * zoom,
+            size * zoom,
+            size * zoom,
+        )
+        app.batch.shape(rect, rgba((255, 255, 255), 0.9), border=2, pixel=0)
+
     def _input(self) -> TickInput:
         if self.chat.open:
             return TickInput()
@@ -975,6 +1000,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 math.floor(world_y / self.tile_size),
             )
         )
+        self.smart_tile = None
+        if target is not None and self._ctrl_held():
+            player = self.player
+            if player is not None:
+                self.smart_tile = smart_target(
+                    self.world.tilemap,
+                    player.body.center,
+                    (world_x, world_y),
+                    self.tile_size,
+                    player.tuning.reach,
+                )
+                if self.smart_tile is not None:
+                    target = self.smart_tile
         keys = app.keybinds[Context.GAME]
         # Clicks in the open inventory move stacks, never use the held item.
         acting = not self.inventory_open
@@ -1274,6 +1312,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         inventory = self.mouse.preview(self.world.inventory)
         self.draw_backdrop()
         batch.begin(app.screen)
+        self._draw_smart_cursor()
         mouse = app.window.mouse_pos
         self.hud.draw_inventory(
             batch,

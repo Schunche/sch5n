@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Schunche
 """Client code that does not need a window: layout, camera, atlas packing."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 
@@ -340,3 +342,21 @@ def test_tooltips_show_damage_defense_and_ammo(content: Content) -> None:
     assert "Damage 8" in stats("iron_sword")
     assert "Defense 3" in stats("iron_chestplate")
     assert any(text.startswith("Shoots arrows") for text in stats("bow"))
+
+
+def test_smart_cursor_aims_at_the_first_block_towards_the_mouse(
+    content: Content,
+) -> None:
+    """The ray from the player picks the closest solid tile on its way."""
+    from sch5n.client.aim import smart_target  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    dirt = content.blocks.id_of("dirt")
+    for x in (3, 4, 5):
+        tiles.set(x, 0, dirt)
+    origin = (16.0, 16.0)
+    assert smart_target(tiles, origin, (400.0, 16.0), 32, 6.0) == (3, 0)
+    assert smart_target(tiles, origin, (-400.0, 16.0), 32, 6.0) is None
+    assert smart_target(tiles, origin, (400.0, 16.0), 32, 2.0) is None
+    assert smart_target(tiles, origin, origin, 32, 6.0) is None
