@@ -680,3 +680,25 @@ def test_breaking_one_half_removes_both_and_drops_one_bed(
     assert game.tilemap.get(3, 9) == AIR
     assert game.tilemap.get(4, 9) == AIR
     assert [f.stack.item.name for f in game.floating_items] == ["bed"]
+
+
+def test_blocks_behind_other_blocks_cannot_be_used(
+    game: Game, content: Content
+) -> None:
+    """A wall between the player and the target stops breaking and building."""
+    dirt = content.blocks.id_of("dirt")
+    for y in range(6, 10):
+        game.tilemap.set(2, y, dirt)
+    behind = (3, 9)
+    game.tilemap.set(*behind, dirt)
+    run(game, 200, use=True, target=behind)
+    assert game.tilemap.get(*behind) == dirt
+    game.inventory.slots[2] = ItemStack(content.items["dirt_block"], 3)
+    game.inventory.select(2)
+    run(game, 40, place=True, target=(3, 8))
+    assert game.tilemap.get(3, 8) == AIR
+    for y in range(6, 10):
+        game.tilemap.set(2, y, AIR)
+    game.inventory.select(0)
+    run(game, 200, use=True, target=behind)
+    assert game.tilemap.get(*behind) == AIR

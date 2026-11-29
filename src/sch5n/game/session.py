@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 
     from sch5n.game.content import BlockDef, Content, ItemDef
     from sch5n.game.mobs import MobKind
+    from sch5n.game.physics import Body
     from sch5n.world.tilemap import TileMap
 
 SPAWN_SEARCH_DEPTH = 512
@@ -106,6 +107,47 @@ def teleport(player: Player, to: Player) -> None:
     body.vx = body.vy = 0.0
     player.reset_fall()
     player.hurt_cooldown = RESPAWN_SAFE_TICKS
+
+
+LINE_STEPS = 4
+"""Samples along a line of sight for every tile it is long."""
+AIM_POINTS = ((0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4))
+"""Where in a tile a line of sight may end, from its middle."""
+EYE_LEVEL = 0.25
+"""How far down the body, from the top, the second line of sight starts."""
+
+
+def can_see(
+    tilemap: TileMap, body: Body, tile: tuple[int, int], tile_size: int
+) -> bool:
+    """Tell whether no solid block lies between a body and a tile.
+
+    Lines run from the middle of the body and from near its top to the
+    middle of the tile and to the middle of each of its sides; one clear
+    line is enough, so any face that can be seen counts. The tile itself
+    does not count as being in the way.
+
+    Returns:
+        bool: `True` if the tile can be seen.
+
+    """
+    cx, cy = body.center
+    starts = (cy, body.y + body.h * EYE_LEVEL)
+    for dx, dy in AIM_POINTS:
+        tx = (tile[0] + 0.5 + dx) * tile_size
+        ty = (tile[1] + 0.5 + dy) * tile_size
+        for start_y in starts:
+            length = math.hypot(tx - cx, ty - start_y) / tile_size
+            steps = max(1, math.ceil(length * LINE_STEPS))
+            for step in range(steps):
+                share = step / steps
+                x = math.floor((cx + (tx - cx) * share) / tile_size)
+                y = math.floor((start_y + (ty - start_y) * share) / tile_size)
+                if (x, y) != tile and tilemap.is_solid(x, y):
+                    break
+            else:
+                return True
+    return False
 
 
 def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
@@ -723,6 +765,19 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         player.use_cooldown = 0
 
+    def _can_use(self, player: Player, tile: tuple[int, int]) -> bool:
+        """Whether a player may break or build at a tile.
+
+        The tile must be in reach and not hidden behind other blocks.
+
+        Returns:
+            bool: `True` if so.
+
+        """
+        return player.can_reach(tile) and can_see(
+            self.tilemap, player.body, tile, self.config.tile_size
+        )
+
     def _use_held_item(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
         if held is not None and held.item.spec.ammo is not None:
@@ -738,7 +793,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if (
             inp.place
             and inp.target is not None
-            and player.can_reach(inp.target)
+            and self._can_use(player, inp.target)
             and item.spec.places is not None
         ):
             self._place_held(player, item, inp.target)
@@ -756,7 +811,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.use_cooldown < held.item.spec.use_time:
             return
         x, y = inp.target
-        if not player.can_reach(inp.target):
+        if not self._can_use(player, inp.target):
             return
 
         if swing_tool(player, inp, self.config.tile_size):
@@ -853,7 +908,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if player.use_cooldown < HAND_USE_TICKS:
             return
-        if not player.can_reach(inp.target):
+        if not self._can_use(player, inp.target):
             return
         x, y = inp.target
         hit = hand_hit(self.tilemap, x, y)
@@ -874,7 +929,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             block is None
             or not block.spec.hand_pickup
             or block.spec.drop is None
-            or not player.can_reach(inp.target)
+            or not self._can_use(player, inp.target)
         ):
             return
         self.tilemap.set(*inp.target, AIR)

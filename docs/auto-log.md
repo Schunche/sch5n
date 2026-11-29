@@ -783,3 +783,4 @@ Todo: nothing left from this list.
 - Light fades smoothly: the night overlay texture is now filtered linearly, so sunlight, torch glow and cave darkness blend between tiles instead of changing in one-tile steps.
 - Shade gradient is wider: the sunlight field is blurred over 4 tiles (`lightmap.soften`) before it is drawn, so the edge between sun and cave darkness fades over several tiles.
 - Sky fix: the sky shader darkens with depth below the *surface*, but in generated worlds that was measured from the top of the world (64 tiles above the ground), so the sky was nearly black already at ground level. `Game.surface` (ground height, sent in `Welcome.surface`, protocol 21) is now used instead.
+- Line of sight: breaking and building need a clear line from the player to some face of the target tile (`session.can_see`), so blocks behind other blocks cannot be reached. Enforced on the server for every player.
