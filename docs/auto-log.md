@@ -991,3 +991,4 @@ Todo: nothing left from this list.
 ## Items despawn
 
 - Dropped items vanish after 10 minutes (`ITEM_LIFETIME`) so a long session does not pile them up.
+- Running liquid puts out (removes) campfires like torches.
