@@ -188,6 +188,10 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
 
 
 SPAWN_MARGIN = 3
+FIRE_HEAL_SECONDS = 6
+"""Seconds between the points of health a campfire mends."""
+FIRE_REACH = 3
+"""Tiles from a campfire within which it mends."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -1557,6 +1561,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     self.hurt_player(
                         player, harmful.spec.hurts, harmful.spec.hurt_cause
                     )
+            if not self.ticks % (FIRE_HEAL_SECONDS * self.config.tick_rate):
+                self._warm_by_fire(player)
             if player.vitals.tick(self.config.tick_rate, immune=immune):
                 player.vitals.restore()
                 player.deaths += 1
@@ -1564,6 +1570,22 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.announcements.append(
                     f"{player.name or "A player"} starved"
                 )
+
+    def _warm_by_fire(self, player: Player) -> None:
+        """Mend a fed player a little who sits close to a campfire."""
+        vitals = player.vitals
+        if vitals.hunger <= 0 or vitals.health >= MAX_HEALTH:
+            return
+        size = self.config.tile_size
+        column = int(player.body.center[0] // size)
+        row = int(player.body.center[1] // size)
+        blocks = self.tilemap.blocks
+        for y in range(row - FIRE_REACH, row + FIRE_REACH + 1):
+            for x in range(column - FIRE_REACH, column + FIRE_REACH + 1):
+                block = blocks.get(self.tilemap.get(x, y))
+                if block is not None and block.spec.cooks:
+                    vitals.health += 1
+                    return
 
     def _touching(self, player: Player) -> BlockDef | None:
         """Find the most harmful block a player's body touches.

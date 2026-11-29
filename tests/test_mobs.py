@@ -996,3 +996,19 @@ def test_players_cannot_hurt_tamed_wolves(content: Content) -> None:
     game._arrow_hit_mob(1, wolf, arrow)  # ruff: ignore[private-member-access]
     assert wolf.health == KINDS["wolf"].health
     assert 1 in game.mobs
+
+
+def test_a_campfire_mends_those_who_sit_by_it(content: Content) -> None:
+    """Near a campfire health returns even when too hungry to regenerate."""
+    game = make_game(content)
+    player = game.player
+    player.vitals.health = 5
+    player.vitals.hunger = 5
+    for _ in range(800):
+        game.tick(TickInput())
+    assert player.vitals.health == 5  # nothing mends it away from a fire
+    x = int(player.body.center[0] // TILE) + 1
+    game.tilemap.set(x, 9, content.blocks.id_of("campfire"))
+    for _ in range(800):
+        game.tick(TickInput())
+    assert player.vitals.health > 5  # ruff: ignore[magic-value-comparison]
