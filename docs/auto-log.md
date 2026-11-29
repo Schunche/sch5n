@@ -1145,3 +1145,7 @@ Todo: nothing left from this list.
 - `egg` is now thrown like a snowball (hold the left mouse button; it is its own ammo, 1 damage). One that lands on a block is lost, but hatches a baby chick `HATCH_CHANCE` of the time (`Game._hatch`, up to `HERD_LIMIT`). Raw eggs can no longer be eaten; fry them or bake them instead.
 
 - Four snowballs pack into a `snow_block`, so snow blocks and snowballs convert both ways.
+
+## Spiders and string
+
+- New hostile `spider` (wide and low, 8 health, melee, any biome, weight 2) drops `string` 80% of the time. A `bow` is now three sticks and three string in a bow shape (either way round); cloth no longer strings it. Placeholder art (`mob/spider.png`, `item/string.png`).

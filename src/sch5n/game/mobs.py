@@ -212,6 +212,18 @@ KINDS = {
         weight=0,
         timid=True,
     ),
+    "spider": MobKind(
+        name="spider",
+        size=(36, 18),
+        health=8,
+        speed=0.55,
+        jump=3.0,
+        damage=2,
+        sight=14.0,
+        drop="string",
+        drop_chance=0.8,
+        weight=2,
+    ),
     "husk": MobKind(
         name="husk",
         biome="desert",

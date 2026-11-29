@@ -1139,3 +1139,11 @@ def test_chickens_lay_eggs_that_fry_into_a_meal(content: Content) -> None:
     assert game.floating_items
     assert all(i.stack.item.name == "egg" for i in game.floating_items)
     assert content.items["fried_egg"].spec.food > content.items["egg"].spec.food
+
+
+def test_spiders_are_hostile_and_drop_string(content: Content) -> None:
+    """A spider hunts players and leaves string, which strings bows."""
+    kind = KINDS["spider"]
+    assert not kind.peaceful
+    assert kind.drop == "string"
+    assert "string" in content.items

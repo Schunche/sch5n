@@ -122,7 +122,7 @@ def test_the_grid_is_saved(content: Content, inventory: Inventory) -> None:
 def fill(inventory: Inventory, content: Content, *rows: str) -> None:
     """Lay out a grid, one row per string.
 
-    L leaf, P planks, S stick, C cobblestone, B stone block, M cloth, F flint, A feather.
+    L leaf, P planks, S stick, C cobblestone, B stone block, M cloth, F flint, A feather, T string.
     """
     names = {
         "L": "leaf",
@@ -131,6 +131,7 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         "C": "cobblestone",
         "B": "stone_block",
         "M": "cloth",
+        "T": "string",
         "F": "flint",
         "A": "feather",
     }
@@ -174,8 +175,8 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         (("A  ", " S ", "  F"), ("arrow", 3)),
         (("  A", " S ", "F  "), ("arrow", 3)),
         (("SFA", "   ", "   "), None),
-        ((" SM", "S M", " SM"), ("bow", 1)),
-        (("MS ", "M S", "MS "), ("bow", 1)),  # mirrored
+        ((" ST", "S T", " ST"), ("bow", 1)),
+        (("TS ", "T S", "TS "), ("bow", 1)),  # mirrored
         (("PP ", "S  ", "S  "), ("wooden_hoe", 1)),  # mirrored
         ((" PP", " S ", " S "), ("wooden_hoe", 1)),
         (("P  ", "S  ", "S  "), ("wooden_shovel", 1)),
