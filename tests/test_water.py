@@ -198,3 +198,31 @@ def test_items_sink_slowly_and_creatures_float(content: Content) -> None:
     for _ in range(40):
         mob.tick(tiles, content.game.physics, size, None)
     assert mob.body.y < start
+
+
+def test_wandering_around_lakes_never_crashes(content: Content) -> None:
+    """Walking, jumping and digging in and around water for a while is fine."""
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    tiles = streamed(content)
+    terrain = tiles.terrain
+    assert terrain is not None
+    column = lake_column(terrain)
+    game = Game(content, tiles, GameSetup(seed=1, spawn=(column * 32.0, 0.0)))
+    rng = np.random.default_rng(4)
+    size = content.game.tile_size
+    for tick in range(2400):
+        cx, cy = game.player.body.center
+        target = (
+            int(cx // size) + int(rng.integers(-4, 5)),
+            int(cy // size) + int(rng.integers(-3, 4)),
+        )
+        game.tick(
+            TickInput(
+                move_x=int(rng.integers(-1, 2)) if tick % 20 == 0 else 1,
+                jump_held=bool(rng.integers(2)),
+                use=bool(rng.integers(2)),
+                target=target,
+            )
+        )
+    assert game.player.vitals.health > 0
