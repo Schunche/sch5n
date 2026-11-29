@@ -23,6 +23,9 @@ LOVE_TICKS = 600
 """Ticks a fed adult stays in the mood to breed."""
 BREED_WAIT = 1800
 """Ticks an adult rests after having a baby."""
+HERD_LIMIT = 12
+"""Most creatures of one kind that may live in a world before breeding
+stops."""
 BREED_REACH = 2.0
 """Tiles within which two adults in the mood have a baby."""
 PET_HEAL = 4

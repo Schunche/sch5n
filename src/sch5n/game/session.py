@@ -36,6 +36,7 @@ from sch5n.game.mobs import (
     BREED_WAIT,
     CONTACT_COOLDOWN,
     KINDS,
+    HERD_LIMIT,
     LOVE_TICKS,
     PET_BITE_WAIT,
     PET_HEAL,
@@ -1172,6 +1173,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ):
                     continue
                 first.love = second.love = 0
+                herd = sum(m.kind is first.kind for m in self.mobs.values())
+                if herd >= HERD_LIMIT:
+                    continue
                 first.breed_wait = second.breed_wait = BREED_WAIT
                 baby = Mob(first.kind, (first.body.x, first.body.y))
                 baby.make_baby()

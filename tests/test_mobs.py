@@ -900,3 +900,19 @@ def test_a_baby_drops_nothing_and_does_not_bite(content: Content) -> None:
     game.mobs[1] = sheep
     game._mob_died(1)  # ruff: ignore[private-member-access]
     assert not game.floating_items
+
+
+def test_a_full_herd_does_not_breed(content: Content) -> None:
+    """Breeding stops once a kind has too many creatures."""
+    from sch5n.game.mobs import HERD_LIMIT  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["sheep"]
+    for index in range(HERD_LIMIT):
+        sheep = Mob(kind, ((3 + index % 2) * size, 10 * size - kind.size[1]))
+        sheep.love = 100 if index < 2 else 0
+        game.mobs[index] = sheep
+    game._next_mob = HERD_LIMIT  # ruff: ignore[private-member-access]
+    game._tick_breeding()  # ruff: ignore[private-member-access]
+    assert len(game.mobs) == HERD_LIMIT
