@@ -176,6 +176,13 @@ MEADOW_WAVE, MEADOW_LEVEL = 110.0, 0.15
 """Wavelength and noise level of flower meadows on the plains."""
 MEADOW_FLOWERS, MEADOW_TREES = 0.45, 0.15
 """A meadow's chance of a flower patch, and the share of trees it keeps."""
+LOG_CELL = 37
+LOG_CHANCE = {"forest": 0.8, "plains": 0.35}
+"""Columns per cell, and chance per biome that a cell has a fallen log."""
+LOG_LENGTH = (3, 5)
+"""Shortest and longest fallen log, in tiles."""
+STONE_HEAP_CHANCE = {"forest": 0.35, "plains": 0.2}
+"""Chance that a cell of a biome has a small mossy rock."""
 FERN_CHANCE = 0.25
 """Chance per bare jungle column that a fern stands there."""
 LILY_CHANCE = 0.3
@@ -1685,6 +1692,19 @@ class Terrain:
             if name == "mountains":
                 self._boulder(blocks, index, x, ground, y0)
                 continue
+            if name in LOG_CHANCE:
+                self._fallen_log(blocks, index, x, ground, y0, name)
+                self._boulder(
+                    blocks,
+                    index,
+                    x,
+                    ground,
+                    y0,
+                    chance=STONE_HEAP_CHANCE[name],
+                    block="cobblestone",
+                    height=2,
+                )
+                continue
             if name not in {"jungle", "swamp"} or self.ravine_at(x):
                 continue
             ly = ground - 1 - y0
@@ -1714,20 +1734,77 @@ class Terrain:
             ):
                 blocks[ly, index] = ids["cattail"]
 
-    def _boulder(
-        self, blocks: np.ndarray, index: int, x: int, ground: int, y0: int
+    def _boulder(  # ruff: ignore[too-many-arguments]
+        self,
+        blocks: np.ndarray,
+        index: int,
+        x: int,
+        ground: int,
+        y0: int,
+        *,
+        chance: float = BOULDER_CHANCE,
+        block: str = "stone",
+        height: int = 3,
     ) -> None:
-        """Heap stone on a mountain column if it is part of a boulder."""
+        """Heap a block on a column if it is part of a boulder."""
         cell = x // BOULDER_CELL
         bits = int(hash2(self._salts["boulder"], cell, 0))
-        if (bits & 0xFFFF) / 65536 >= BOULDER_CHANCE:
+        if (bits & 0xFFFF) / 65536 >= chance:
             return
         centre = cell * BOULDER_CELL + 1 + (bits >> 16) % (BOULDER_CELL - 2)
-        lift = 3 - 2 * abs(x - centre)  # 3 high in the middle, 1 at the sides
+        lift = height - 2 * abs(
+            x - centre
+        )  # tall in the middle, 1 at the sides
+        if block != "stone" and ground >= WATER_LEVEL - BEACH_ROWS:
+            return
         for up in range(1, max(0, lift) + 1):
             ly = ground - up - y0
             if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
-                blocks[ly, index] = self._ids["stone"]
+                blocks[ly, index] = self._ids[block]
+
+    def _is_plant(self, block: int) -> bool:
+        """Tell whether a tile is open air or small plants a log may crush.
+
+        Returns:
+            bool: True for air, tall grass and flowers.
+
+        """
+        ids = self._ids
+        return block == AIR or block in {
+            ids["tall_grass"],
+            *(ids[name] for name in FLOWERS),
+        }
+
+    def _fallen_log(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        self,
+        blocks: np.ndarray,
+        index: int,
+        x: int,
+        ground: int,
+        y0: int,
+        biome: str,
+    ) -> None:
+        """Lay a log on level ground if this column is part of one."""
+        cell = x // LOG_CELL
+        bits = int(hash2(self._salts["decor"], cell, 7))
+        if (bits & 0xFFFF) / 65536 >= LOG_CHANCE[biome]:
+            return
+        shortest, longest = LOG_LENGTH
+        length = shortest + (bits >> 20) % (longest - shortest + 1)
+        start = cell * LOG_CELL + 1 + (bits >> 16) % (LOG_CELL - length - 2)
+        if (
+            not start <= x < start + length
+            or ground >= WATER_LEVEL - BEACH_ROWS
+        ):
+            return
+        heights = [self.surface(c) for c in range(start, start + length)]
+        if max(heights) - min(heights) > 1:
+            return
+        ly = ground - 1 - y0
+        if 0 <= ly < CHUNK_SIZE and self._is_plant(blocks[ly, index]):
+            blocks[ly, index] = self._ids[
+                "birch_log" if bits >> 28 & 1 else "oak_log"
+            ]
 
     def spawn_column(self) -> int:  # ruff: ignore[no-self-use]
         """Column where players start: the middle of the home plains.

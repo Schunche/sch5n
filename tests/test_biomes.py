@@ -381,3 +381,26 @@ def test_groves_and_meadows(content: Content) -> None:
         for t in (new, old)
     ]
     assert spans[0] < spans[1]
+
+
+def test_forests_have_fallen_logs_and_rocks(content: Content) -> None:
+    """New worlds scatter logs and small rocks over woods and plains."""
+    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
+
+    cobble = content.blocks.id_of("cobblestone")
+    logs = {content.blocks.id_of("oak_log"), content.blocks.id_of("birch_log")}
+
+    def count(version: int) -> tuple[int, int]:
+        tiles = TileMap(content.blocks)
+        tiles.terrain = Terrain(content.blocks, 6, version=version)
+        rocks = wood = 0
+        for x in range(-1500, 1500, 32):
+            tiles.ensure_area(x, -20, x + 32, 40)
+            region = tiles.region(x, -20, x + 32, 40)
+            rocks += int((region == cobble).sum())
+            wood += int(np.isin(region, list(logs)).sum())
+        return rocks, wood
+
+    new, old = count(2), count(1)
+    assert new[0] > old[0]
+    assert new[1] > old[1]
