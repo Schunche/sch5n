@@ -56,6 +56,7 @@ class SkyRenderer:
         camera: Camera,
         screen: tuple[int, int],
         horizon: float,
+        surface: float | None = None,
     ) -> None:
         """Draw the sky for a camera looking at a world.
 
@@ -63,7 +64,9 @@ class SkyRenderer:
             config: Sky colors and sizes.
             camera: The world camera.
             screen: Screen size in screen pixels.
-            horizon: World y of the surface, where the sky begins.
+            horizon: World y where the sky begins.
+            surface: World y of the ground, where the sky starts to darken
+                below; the horizon if not given.
 
         """
         width, height = self.ctx.viewport[2:]
@@ -76,7 +79,9 @@ class SkyRenderer:
         uniform(program, "u_height").value = float(config.height)
         uniform(program, "u_view_top").value = camera.top_left(screen)[1]
         uniform(program, "u_world_per_px").value = 1 / camera.zoom
-        uniform(program, "u_surface").value = horizon
+        uniform(program, "u_surface").value = (
+            horizon if surface is None else surface
+        )
         uniform(program, "u_underground").value = config.underground
         uniform(program, "u_horizon").value = _rgb(config.horizon)
         uniform(program, "u_middle").value = _rgb(config.middle)

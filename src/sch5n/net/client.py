@@ -217,6 +217,10 @@ class ClientWorld:
             else (bounds[1] if bounds else 0) * self.config.tile_size
         )
         """World y of the top of the world, where the sky begins."""
+        self.surface = (
+            welcome.surface if welcome.surface is not None else self.horizon
+        )
+        """World y of the ground, below which the sky darkens."""
         self.ambience = Ambience(self.config, np.random.default_rng())
         self.players: dict[int, Player] = {}
         self.floating_items: list[FloatingItem] = []

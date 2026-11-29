@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 20
+PROTOCOL_VERSION = 21
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -208,6 +208,9 @@ class Welcome(_Message):
     chunks: list[ChunkData]
     horizon: float | None = None
     """World y where the sky begins, `None` to work it out from `chunks`."""
+    surface: float | None = None
+    """World y of the typical ground, where the underground starts; `None`
+    to use the horizon."""
 
 
 class Reject(_Message):

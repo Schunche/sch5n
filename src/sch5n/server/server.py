@@ -395,6 +395,7 @@ class Server:
                 server_name=self.name,
                 chunks=encode_chunks(self.game.tilemap),
                 horizon=self.game.horizon,
+                surface=self.game.surface,
             )
         )
         LOGGER.info(

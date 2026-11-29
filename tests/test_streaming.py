@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from sch5n.game.session import Game, GameSetup
 from sch5n.net.protocol import decode_chunks, encode_chunks
 from sch5n.world.save import World, load_world, save_world
-from sch5n.world.terrain import Terrain
+from sch5n.world.terrain import BASE, Terrain
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -188,3 +188,12 @@ def test_pos_command_tells_the_tile(content: Content) -> None:
         server.step()
         session.poll()
     assert any("You are at x " in message.text for message in session.chat)
+
+
+def test_sky_darkens_below_the_ground_not_the_horizon(
+    content: Content,
+) -> None:
+    """The underground starts at the ground, far below the sky's top."""
+    game = Game(content, streamed(content), GameSetup(seed=3))
+    assert game.surface > game.horizon
+    assert game.surface == BASE * content.game.tile_size

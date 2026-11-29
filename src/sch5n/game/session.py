@@ -42,7 +42,7 @@ from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
-from sch5n.world.terrain import BOTTOM, SKY_TOP
+from sch5n.world.terrain import BASE, BOTTOM, SKY_TOP
 from sch5n.world.tilemap import CHUNK_SHIFT
 
 if TYPE_CHECKING:
@@ -248,6 +248,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.horizon, self.void_y = self._limits(tilemap)
         """World y of the top of the world, where the sky begins, and the y
         below which things have fallen out of the world."""
+        self.surface = (
+            BASE * self.config.tile_size
+            if tilemap.terrain is not None
+            else self.horizon
+        )
+        """World y of the ground, below which the sky darkens."""
         if setup.host_player:
             self.add_player()
 

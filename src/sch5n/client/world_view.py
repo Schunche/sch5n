@@ -949,6 +949,11 @@ class WorldView(Protocol):
         ...
 
     @property
+    def surface(self) -> float:
+        """World y of the ground, below which the sky darkens."""
+        ...
+
+    @property
     def floating_items(self) -> Sequence[FloatingItem]:
         """Dropped items."""
         ...
@@ -1209,7 +1214,7 @@ class WorldRenderer:
         game = app.content.game
         day_phase = phase(world.clock, game.tick_rate)
         sky = sky_at(game.sky, day_phase)
-        app.sky.draw(sky, camera, app.screen, world.horizon)
+        app.sky.draw(sky, camera, app.screen, world.horizon, world.surface)
         batch.begin(app.screen)
         draw_stars_and_moon(
             batch,
