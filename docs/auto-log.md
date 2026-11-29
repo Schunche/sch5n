@@ -1264,3 +1264,7 @@ Todo: nothing left from this list.
 ## Fence gate
 
 - Two sticks either side of planks in two rows (`SPS`/`SPS`) make a `fence_gate`; right click swaps it between a solid gate and an open, walk-through one (the existing `door` toggle, like the trapdoor). Placeholder art, data only.
+
+## Fuel values
+
+- Birch and pine logs now burn like oak and jungle logs; saplings, leaves, wooden tools, the bow, fences, gates, signs, doors, ladders, trapdoors, chests and crafting benches can fuel a furnace too (values in `data/items.json`, scaled to logs 30, planks 12, sticks 8). Smelt progress and fuel bars were already in the furnace screen. Bed and spawn point and the recipe book also already exist, so I left them as they are.

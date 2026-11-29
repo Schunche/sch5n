@@ -84,3 +84,15 @@ def test_charcoal_comes_from_logs_and_burns_long(content: Content) -> None:
         and r.result.item == "torch"
         for r in content.recipes
     )
+
+
+def test_every_wood_log_and_plank_burns_and_a_log_outlasts_a_plank(
+    content: Content,
+) -> None:
+    """Logs of every tree fuel a furnace, longer than planks or sticks."""
+    items = content.items
+    for tree in ("oak", "birch", "pine", "jungle"):
+        assert items[f"{tree}_log"].spec.fuel > items[f"{tree}_planks"].spec.fuel
+    assert items["stick"].spec.fuel < items["oak_planks"].spec.fuel
+    assert items["chest"].spec.fuel > 0
+    assert items["charcoal"].spec.fuel > items["oak_log"].spec.fuel
