@@ -258,6 +258,8 @@ FISH_TREASURE = ("bucket", "lantern", "glow_crystal", "gold_ingot", "compost")
 """What a lucky cast can bring up."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
+ITEM_LIFETIME = 600
+"""Seconds a dropped item lies about before it is gone."""
 COOK_TICKS = 30
 """Ticks between two things cooked on a campfire."""
 HAND_USE_TICKS = 24
@@ -1224,6 +1226,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             floating.age += 1
             if (
                 floating.body.y > self.void_y
+                or floating.age > ITEM_LIFETIME * self.config.tick_rate
                 or self._burns(floating)
                 or self._pick_up(floating)
             ):

@@ -818,3 +818,20 @@ def test_raw_food_cooks_on_a_campfire(content: Content) -> None:
     names = {s.item.name: s.amount for s in game.inventory if s}
     assert names.get("cooked_meat", 0) >= 1
     assert names.get("raw_meat", 0) < 2  # ruff: ignore[magic-value-comparison]
+
+
+def test_dropped_items_vanish_after_ten_minutes(content: Content) -> None:
+    """An item nobody picks up is removed once it is old enough."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.game.session import ITEM_LIFETIME  # ruff: ignore[import-outside-top-level]
+
+    game = Game(
+        content, flat_world(content), GameSetup(seed=1, spawn=(0, -4000))
+    )
+    game.drop(ItemStack(content.items["torch"]), (60, 9))
+    assert game.floating_items
+    for floating in game.floating_items:
+        floating.age = ITEM_LIFETIME * game.config.tick_rate
+    game.tick(TickInput())
+    game.tick(TickInput())
+    assert not game.floating_items
