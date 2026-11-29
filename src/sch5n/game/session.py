@@ -209,6 +209,10 @@ BLOOM_REACH = 2
 BLOOM_CHANCE = 0.5
 PET_SIGHT = 8
 """Tiles within which a tamed wolf goes for hostile creatures."""
+MILK_REGROW = 120
+"""Seconds a milked cow needs before it gives milk again."""
+COW_SHARE = 0.15
+"""Share of the animals that come out that are cows."""
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -997,6 +1001,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._till(player, item, inp.target)
         elif item.spec.fertilizes:
             self._fertilize(player, item, inp.target)
+        elif item.spec.milks is not None and self._milk(
+            player, item, inp.target
+        ):
+            return
         elif item.spec.scoops is not None or item.spec.scoops_into:
             self._scoop(player, item, inp.target)
         elif item.spec.places is not None:
@@ -1081,6 +1089,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ):
             player.inventory.consume_held()
             player.use_cooldown = 0
+            self._hand_over(player, held.item.spec.becomes)
 
     def _fish(self, player: Player, item: ItemDef, inp: TickInput) -> None:
         """Hang a line in the water; a fish bites after a while."""
@@ -1333,6 +1342,39 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if bare and (x == x0 or self.rng.random() < BLOOM_CHANCE):
                 name = BLOOMS[int(self.rng.integers(len(BLOOMS)))]
                 self.tilemap.set(x, y0 - 1, blocks.id_of(name))
+        return True
+
+    def _milk(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> bool:
+        """Fill a held bucket with milk from a grown cow at a tile.
+
+        Returns:
+            bool: Whether a cow gave milk.
+
+        """
+        if player.use_cooldown < item.spec.use_time or item.spec.milks is None:
+            return False
+        size = self.config.tile_size
+        spot = Rect(target[0] * size, target[1] * size, size, size)
+        cow = next(
+            (
+                mob
+                for mob in self.mobs.values()
+                if mob.kind.name == "cow"
+                and not mob.baby
+                and not mob.fleece
+                and mob.body.rect.collides(spot)
+            ),
+            None,
+        )
+        if cow is None:
+            return False
+        cow.fleece = MILK_REGROW * self.config.tick_rate
+        player.start_swing(item, (target[0] + 0.5) * size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        self._hand_over(player, item.spec.milks)
         return True
 
     def _scoop(
@@ -2036,6 +2078,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if roll < BIRD_SHARE
                 else "sheep"
                 if roll < BIRD_SHARE + SHEEP_SHARE
+                else "cow"
+                if roll < BIRD_SHARE + SHEEP_SHARE + COW_SHARE
                 else "rabbit"
             ]
             near = sum(

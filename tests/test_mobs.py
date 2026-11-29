@@ -1065,3 +1065,45 @@ def test_a_tamed_wolf_hunts_nearby_hostiles(content: Content) -> None:
     wolf.sitting = False
     del game.mobs[2]
     assert game._pet_foe(wolf) is None  # ruff: ignore[private-member-access]
+
+
+def test_a_bucket_takes_milk_from_a_cow(content: Content) -> None:
+    """Milking fills the bucket, tires the cow, and drinking returns it."""
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    kind = KINDS["cow"]
+    cow = Mob(kind, (3 * size, 10 * size - kind.size[1]))
+    game.mobs[1] = cow
+    game.inventory.slots[3] = ItemStack(content.items["bucket"], 2)
+    game.inventory.select(3)
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    assert cow.fleece > 0
+    names = {s.item.name: s.amount for s in game.inventory if s}
+    assert names["milk_bucket"] == 1
+    assert names["bucket"] == 1
+    cow.fleece = 0
+    cow.baby = 5
+    for _ in range(60):
+        game.tick(TickInput(place=True, target=(3, 9)))
+    names = {s.item.name: s.amount for s in game.inventory if s}
+    assert names["milk_bucket"] == 1  # a calf gives no milk
+    game.inventory.slots[:] = [None] * len(game.inventory.slots)
+    game.inventory.slots[3] = ItemStack(content.items["milk_bucket"])
+    game.inventory.select(3)
+    game.player.vitals.hunger = 5
+    for _ in range(60):
+        game.tick(TickInput(use=True))
+    assert game.player.vitals.hunger > 5  # ruff: ignore[magic-value-comparison]
+    assert any(s and s.item.name == "bucket" for s in game.inventory)
+    assert not any(s and s.item.name == "milk_bucket" for s in game.inventory)
+
+
+def test_cows_follow_and_breed_on_wheat(content: Content) -> None:
+    """Cows are lured by wheat and drop meat."""
+    kind = KINDS["cow"]
+    assert kind.lure == "wheat" == kind.breed_item
+    assert kind.peaceful
+    assert kind.drop == "raw_meat"

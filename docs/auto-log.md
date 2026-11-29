@@ -1109,3 +1109,7 @@ Todo: nothing left from this list.
 - Fertilizer (compost or bone meal) used on bare grass with open air above scatters tall grass and flowers on it and up to `BLOOM_REACH` columns either side (`Game._bloom`), spending one.
 - Tamed wolves show as blue dots on the minimap (`PET_DOT`), not red like wild creatures.
 - A tamed wolf goes for the nearest hostile creature within `PET_SIGHT` tiles instead of following its player (`Game._pet_foe`); sitting wolves and pups stay out of fights.
+
+## Cows and milk
+
+- New peaceful `cow` (one of the animals `_spawn_animal` brings out, `COW_SHARE`): follows and breeds on wheat like sheep, drops two raw meat. Right click one with a `bucket` (item flag `milks`) to get a `milk_bucket` (food 4, gives the bucket back when drunk); a cow gives milk again after `MILK_REGROW` seconds (it reuses `Mob.fleece` as the timer). Art is a placeholder: `mob/cow.png` is a recolor of the sheep, `item/milk_bucket.png` of the water bucket.
