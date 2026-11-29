@@ -353,3 +353,31 @@ def test_big_caves_are_lined_by_biome(
     lined = deep_ice()
     monkeypatch.setattr(terrain_module, "CAVE_LINING", {})
     assert lined > deep_ice()
+
+
+def test_groves_and_meadows(content: Content) -> None:
+    """Groves favour birches, and meadows are more open than other plains."""
+    from sch5n.world.terrain import (  # ruff: ignore[import-outside-top-level]
+        MEADOW_LEVEL,
+        MEADOW_WAVE,
+        Terrain,
+    )
+
+    new = Terrain(content.blocks, 6)
+    old = Terrain(content.blocks, 6, version=1)
+    kinds = Counter(k for _, _, k in new._trees_near(-3000, 3000))  # ruff: ignore[private-member-access]
+    assert kinds["birch"] > kinds["oak"]
+    columns = range(-1500, 1500)
+    names = new.biome_names(np.array(list(columns)))
+    meadow = [
+        x
+        for x, name in zip(columns, names, strict=True)
+        if name == "plains"
+        and new._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL  # ruff: ignore[private-member-access]
+    ]
+    assert meadow
+    spans = [
+        len(t._trees_near(min(meadow), max(meadow) + 1))  # ruff: ignore[private-member-access]
+        for t in (new, old)
+    ]
+    assert spans[0] < spans[1]

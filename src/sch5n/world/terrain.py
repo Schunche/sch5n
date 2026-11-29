@@ -169,6 +169,13 @@ GRASS_BY_BIOME = {"forest": 0.4, "jungle": 0.5, "swamp": 0.3}
 FLOWERS_BY_BIOME = {"forest": 0.1, "jungle": 0.04, "swamp": 0.03}
 """Chance of tall grass, and of a flower patch, in biomes that differ from
 the plains (terrain version 2)."""
+GROVE_WAVE, GROVE_LEVEL, GROVE_BIRCH = 140.0, 0.1, 0.85
+"""Wavelength and noise level of birch groves in woods, and the share of
+their trees that are birches (terrain version 2)."""
+MEADOW_WAVE, MEADOW_LEVEL = 110.0, 0.15
+"""Wavelength and noise level of flower meadows on the plains."""
+MEADOW_FLOWERS, MEADOW_TREES = 0.45, 0.15
+"""A meadow's chance of a flower patch, and the share of trees it keeps."""
 FERN_CHANCE = 0.25
 """Chance per bare jungle column that a fern stands there."""
 LILY_CHANCE = 0.3
@@ -316,6 +323,8 @@ _FEATURES = {
         "grand",
         "river",
         "shrine",
+        "grove",
+        "meadow",
     ))
 }
 
@@ -699,6 +708,19 @@ class Terrain:
             if (bits >> 8 & 0xFFFF) / 65536 >= chance:
                 continue
             wood = biome.trees[(bits >> 4) % len(biome.trees)]
+            if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+                if (
+                    "birch" in biome.trees
+                    and self._patch("grove", x, GROVE_WAVE) > GROVE_LEVEL
+                    and (bits >> 24 & 0xFF) / 256 < GROVE_BIRCH
+                ):
+                    wood = "birch"
+                if (
+                    biome.name == "plains"
+                    and self._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL
+                    and (bits >> 24 & 0xFF) / 256 >= MEADOW_TREES
+                ):
+                    continue
             ground = self.surface(x)
             near_ravine = any(self.ravine_at(x + d) for d in range(-2, 3))
             beach = self.version >= 2 and ground >= WATER_LEVEL - BEACH_ROWS  # ruff: ignore[magic-value-comparison]
@@ -710,6 +732,15 @@ class Terrain:
             ):
                 trees.append((x, ground, wood))
         return trees
+
+    def _patch(self, name: str, x: int, wave: float) -> float:
+        """Read a slow noise that marks groves and meadows.
+
+        Returns:
+            float: Noise from -1 to 1 at a column.
+
+        """
+        return float(noise1(self._salts[name], np.array([x]), wave)[0])
 
     def _biome_at(self, x: int) -> Biome:
         return BIOMES[self.biome_names(np.array([x]))[0]]
@@ -1595,9 +1626,15 @@ class Terrain:
             x = int(columns[index])
             cell, offset = divmod(x, FLOWER_CELL)
             bits = int(hash2(self._salts["flower"], cell, 0))
+            chance = self._flower_chance(name)
             if (
-                unit(np.asarray(bits & 0xFFFF))[()] * 65536
-                < (self._flower_chance(name) * 65536)
+                self.version >= 2  # ruff: ignore[magic-value-comparison]
+                and name == "plains"
+                and self._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL
+            ):
+                chance = MEADOW_FLOWERS
+            if (
+                unit(np.asarray(bits & 0xFFFF))[()] * 65536 < (chance * 65536)
                 and offset <= (bits >> 16) % 3
             ):
                 kind = FLOWERS[(bits >> 20) % len(FLOWERS)]
