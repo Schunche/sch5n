@@ -681,3 +681,14 @@ def test_five_strings_in_an_x_make_two_cobwebs(
     result = crafted(inventory, content)
     assert result is not None
     assert (result.item.name, result.amount) == ("cobweb", 2)
+
+
+def test_planks_and_sticks_make_fences(
+    content: Content, inventory: Inventory
+) -> None:
+    """Two rows of plank, stick, plank make three fence pieces."""
+    fill(inventory, content, "PSP", "PSP", "   ")
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == ("fence", 3)
+    assert content.blocks.by_name("fence").spec.solid

@@ -1163,3 +1163,5 @@ Todo: nothing left from this list.
 ## Cobwebs
 
 - `cobweb` is a non-solid block with the new `sticky` flag (lookup table `Blocks.sticky`, `TileMap.any_sticky`): a player inside one is held to `WEB_SPEED` sideways and down and its fall is broken (`Player._snare`). Five string in an X (3x3 bench) make two; breaking one drops itself. Creatures are not slowed by webs (a design call, spiders would otherwise be stuck). Placeholder art.
+
+- `fence` (two rows of plank, stick, plank on the 3x3 bench make three): a solid axe-breakable block drawn as posts and rails, for pens and borders. Placeholder art.
