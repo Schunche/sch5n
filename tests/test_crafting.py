@@ -733,3 +733,28 @@ def test_red_sand_presses_into_red_sandstone(
     assert result is not None
     assert (result.item.name, result.amount) == ("red_sandstone", PLANKS)
     assert not content.blocks.by_name("red_sandstone").spec.falls
+
+
+@pytest.mark.parametrize(
+    ("flower", "dye"),
+    [
+        ("poppy", "red"),
+        ("dandelion", "yellow"),
+        ("bluebell", "blue"),
+        ("daisy", "white"),
+    ],
+)
+def test_flowers_dye_cloth_blocks(
+    content: Content, inventory: Inventory, flower: str, dye: str
+) -> None:
+    """A flower makes dye, and dye colours a cloth block."""
+    inventory.crafting[0] = ItemStack(content.items[flower])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert (result.item.name, result.amount) == (f"{dye}_dye", 2)
+    inventory.crafting[:] = [None] * len(inventory.crafting)
+    inventory.crafting[0] = ItemStack(content.items["cloth_block"])
+    inventory.crafting[1] = ItemStack(content.items[f"{dye}_dye"])
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item.name == f"{dye}_cloth_block"

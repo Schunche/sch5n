@@ -1219,3 +1219,7 @@ Todo: nothing left from this list.
 - The biome sky tint is gentler (`TINT_STRENGTH` 0.4) and a land factor eases it, so scrolling never jumps the sky by more than a couple of levels per frame.
 - Rivers are rarer and narrower with smoothed banks and masks, swamps sink less, and badlands terraces are gentler, so new worlds have no craters or sheer cliffs.
 - Side-view renders of plains, forest, swamp, jungle, desert, badlands, tundra and mountains were checked for cliffs and odd stone layers.
+
+## Dyes and coloured cloth
+
+- A poppy, dandelion, bluebell or daisy makes two red, yellow, blue or white dye (shapeless, one flower); a cloth block plus a dye (shapeless) makes the coloured cloth block (`red_cloth_block`, ...). Purely for building. Placeholder art (tinted cloth block, round dye icons).
