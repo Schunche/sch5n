@@ -253,3 +253,27 @@ def test_bone_meal_comes_from_bones_and_brings_a_crop_on(
     for _ in range(80):
         game.tick(TickInput(place=True, target=(3, 9)))
     assert tiles.get(3, 9) != content.blocks.id_of("wheat_seedling")
+
+
+def test_fertilizer_makes_bare_grass_bloom(content: Content) -> None:
+    """Bone meal on grass scatters plants, and is spent only if it did."""
+    game = make(content)
+    tiles = game.tilemap
+    grass = content.blocks.id_of("grass")
+    for x in range(1, 8):
+        tiles.set(x, 10, grass)
+    game.inventory.slots[4] = ItemStack(content.items["bone_meal"], 3)
+    game.inventory.select(4)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(4, 10)))
+    assert tiles.get(4, 9) != 0
+    held = game.inventory.held
+    assert held is not None
+    assert held.amount == 2  # ruff: ignore[magic-value-comparison]
+    stone = content.blocks.id_of("stone")
+    tiles.set(6, 10, stone)
+    for _ in range(40):
+        game.tick(TickInput(place=True, target=(6, 10)))
+    held = game.inventory.held
+    assert held is not None
+    assert held.amount == 2  # ruff: ignore[magic-value-comparison]

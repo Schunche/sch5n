@@ -202,6 +202,11 @@ BREED_FOODS = frozenset(
     kind.breed_item for kind in KINDS.values() if kind.breed_item
 )
 """Foods that put a creature in the mood to breed."""
+BLOOMS = ("tall_grass", "tall_grass", "poppy", "dandelion", "bluebell", "daisy")
+"""What fertilizer scatters on bare grass; tall grass is twice as likely."""
+BLOOM_REACH = 2
+"""Columns either side of the clicked grass that may bloom too."""
+BLOOM_CHANCE = 0.5
 ARROW_RECOVERY = 0.5
 """Chance an arrow that hit a block can be picked up again."""
 LAMP_SCAN = 10
@@ -1300,11 +1305,33 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Spend one held fertilizer to bring on the plant at a tile."""
         if player.use_cooldown < item.spec.use_time:
             return
-        if not self.garden.fertilize(*target):
+        if not self.garden.fertilize(*target) and not self._bloom(target):
             return
         player.start_swing(item, (target[0] + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+
+    def _bloom(self, target: tuple[int, int]) -> bool:
+        """Scatter flowers and tall grass over grass around a tile.
+
+        Returns:
+            bool: Whether the tile was bare grass, so something grew.
+
+        """
+        blocks = self.content.blocks
+        grass = blocks.id_of("grass")
+        x0, y0 = target
+        if self.tilemap.get(x0, y0) != grass or self.tilemap.get(x0, y0 - 1):
+            return False
+        for x in range(x0 - BLOOM_REACH, x0 + BLOOM_REACH + 1):
+            bare = (
+                self.tilemap.get(x, y0) == grass
+                and self.tilemap.get(x, y0 - 1) == AIR
+            )
+            if bare and (x == x0 or self.rng.random() < BLOOM_CHANCE):
+                name = BLOOMS[int(self.rng.integers(len(BLOOMS)))]
+                self.tilemap.set(x, y0 - 1, blocks.id_of(name))
+        return True
 
     def _scoop(
         self, player: Player, item: ItemDef, target: tuple[int, int]

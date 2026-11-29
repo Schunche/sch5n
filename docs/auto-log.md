@@ -1105,3 +1105,5 @@ Todo: nothing left from this list.
 ## /pets
 
 - `/pets` lists the tamed wolves with place, health and mood; `/pets call` brings them all to the player (`Server._pets`).
+
+- Fertilizer (compost or bone meal) used on bare grass with open air above scatters tall grass and flowers on it and up to `BLOOM_REACH` columns either side (`Game._bloom`), spending one.
