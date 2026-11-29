@@ -30,7 +30,7 @@ class _Server:
 
 def _scene(server: _Server | None) -> PlayScene:
     scene = object.__new__(PlayScene)
-    scene._left = False  # ruff: ignore[private-member-access]
+    scene._left = False
     scene.server = server  # type: ignore[assignment]
     scene.save_path = Path("world.json")
     scene.player_name = "alice"
