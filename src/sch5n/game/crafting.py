@@ -95,11 +95,49 @@ def crafted(inventory: Inventory, content: Content) -> ItemStack | None:
         ItemStack | None: The result, `None` if nothing matches.
 
     """
+    mended = _repair(inventory)
+    if mended is not None:
+        return mended
     recipe = find_recipe(inventory, content)
     if recipe is None:
         return None
     result = recipe.result
     return ItemStack(content.items[result.item], result.amount)
+
+
+REPAIR_BONUS = 0.1
+"""Share of a tool's full life that joining two worn ones adds."""
+
+
+def _repair(inventory: Inventory) -> ItemStack | None:
+    """Join two tools of one kind, at least one worn, into one mended tool.
+
+    The new tool has what is left in both plus `REPAIR_BONUS`, at most new.
+
+    Returns:
+        ItemStack | None: The mended tool, or `None` if the grid is not
+        exactly two such tools.
+
+    """
+    stacks = [s for s in inventory.crafting if s is not None]
+    if len(stacks) != 2:  # ruff: ignore[magic-value-comparison]
+        return None
+    first, second = stacks
+    uses = first.item.spec.uses
+    if (
+        uses is None
+        or first.item is not second.item
+        or first.amount != 1
+        or second.amount != 1
+        or not (first.wear or second.wear)
+    ):
+        return None
+    left = (
+        (uses - first.wear)
+        + (uses - second.wear)
+        + round(uses * REPAIR_BONUS)
+    )
+    return ItemStack(first.item, 1, max(0, uses - min(uses, left)))
 
 
 def _use_ingredients(inventory: Inventory) -> None:

@@ -758,3 +758,31 @@ def test_flowers_dye_cloth_blocks(
     result = crafted(inventory, content)
     assert result is not None
     assert result.item.name == f"{dye}_cloth_block"
+
+
+def test_two_worn_tools_join_into_a_mended_one(
+    content: Content, inventory: Inventory
+) -> None:
+    """Two tools of one kind make one with their life plus a little more."""
+    pick = content.items["iron_pickaxe"]
+    uses = pick.spec.uses or 0
+    inventory.crafting[0] = ItemStack(pick, 1, uses // 2)
+    inventory.crafting[1] = ItemStack(pick, 1, uses // 2)
+    result = crafted(inventory, content)
+    assert result is not None
+    assert result.item is pick
+    left = uses - result.wear
+    assert uses - uses // 2 < left <= uses  # more than either had, at most new
+    # Two new tools make no new one; different tools do not join.
+    inventory.crafting[0] = ItemStack(pick)
+    inventory.crafting[1] = ItemStack(pick)
+    assert crafted(inventory, content) is None
+    inventory.crafting[1] = ItemStack(content.items["iron_axe"], 1, 5)
+    assert crafted(inventory, content) is None
+    # Crafting it uses both up and hands over the mended tool.
+    inventory.crafting[0] = ItemStack(pick, 1, uses - 1)
+    inventory.crafting[1] = ItemStack(pick, 1, uses - 1)
+    assert craft(inventory, content)
+    assert inventory.cursor is not None
+    assert inventory.cursor.wear < uses - 1
+    assert not any(inventory.crafting)

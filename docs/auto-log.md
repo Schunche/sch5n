@@ -1235,3 +1235,7 @@ Todo: nothing left from this list.
 ## Tool durability
 
 - Tools wear out. `ItemSpec.uses` is how many blocks (or blows, tills, shears, shots) a tool lasts: wooden 60, stone 130, tin 150, lead 160, copper 180, iron 250, silver 280, tungsten 330, gold 380, platinum 500; hoes only wood, stone and iron; shears 240, bow 300, sling 200. `ItemStack.wear` counts the uses spent (`Game._wear_tool`); at the last use the tool breaks and chat says so. Wear is kept in saves (`[name, amount, wear]`), sent in `StackState.wear`, shown as a green-to-red bar under the icon (`hud.wear_bar`) and as a "Durability n/N" tooltip line. Bare hands and armor never wear. The numbers are my guess at a sane balance; they live in `data/items.json`.
+
+## Repairing tools
+
+- Put two tools of one kind, at least one worn, in the crafting grid (any size, no bench): the result is one tool with what is left in both plus a tenth of its full life (`crafting._repair`, `REPAIR_BONUS`), never more than new. Two new tools, mixed kinds, and stacked tools do not join. Done in `crafted()`, so the preview, the click and shift-click all work.
