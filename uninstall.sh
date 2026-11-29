@@ -6,9 +6,15 @@
 set -u
 
 GAME=$(cd "$(dirname "$0")" && pwd)
-CONFIG="${XDG_CONFIG_HOME:-${HOME:?}/.config}/sch5n"
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}/sch5n"
-LOGS="${XDG_STATE_HOME:-$HOME/.local/state}/sch5n"
+if [ "$(uname)" = Darwin ]; then
+    CONFIG="${HOME:?}/Library/Application Support/sch5n"
+    DATA="$CONFIG"
+    LOGS="$HOME/Library/Logs/sch5n"
+else
+    CONFIG="${XDG_CONFIG_HOME:-${HOME:?}/.config}/sch5n"
+    DATA="${XDG_DATA_HOME:-$HOME/.local/share}/sch5n"
+    LOGS="${XDG_STATE_HOME:-$HOME/.local/state}/sch5n"
+fi
 SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
 ENTRY="$SHARE/applications/sch5n.desktop"
 ICON="$SHARE/icons/hicolor/512x512/apps/sch5n.png"
@@ -45,7 +51,15 @@ if ! ask "Uninstall the game?"; then
     exit 0
 fi
 
-rm -rf "$CONFIG" "$LOGS"
+if [ "$CONFIG" = "$DATA" ]; then
+    # On macOS settings and worlds share a folder; the worlds wait for the
+    # question below.
+    rm -f "$CONFIG/settings.json" "$CONFIG/logging.json" \
+        "$CONFIG/shortcuts-asked"
+    rm -rf "$LOGS"
+else
+    rm -rf "$CONFIG" "$LOGS"
+fi
 rm -f "$ENTRY" "$ICON"
 echo "Removed your settings and logs."
 

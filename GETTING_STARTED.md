@@ -6,7 +6,7 @@ launcher sets up everything it needs on its own.
 
 ## What you need
 
-- **Windows 10 or 11**, or **Linux**. macOS is not supported yet.
+- **Windows 10 or 11**, **macOS** or **Linux**.
 - **A graphics card or chip that supports OpenGL 3.3.** Almost every computer
   from the last ten years does. Keep its drivers up to date.
 - **An internet connection the first time** you start the game. It downloads
@@ -41,6 +41,22 @@ for example to your Documents.
    takes a few minutes; later starts take a few seconds.
 4. The game window opens. Leave the black window open while you play: it
    closes by itself when the game does.
+
+### macOS
+
+1. Open **Terminal** (in Applications > Utilities), type `cd ` (with a
+   space), drag the game folder into the window and press Enter.
+2. Type this and press Enter:
+
+   ```sh
+   ./play.sh
+   ```
+
+3. The first start downloads what the game needs and takes a few minutes;
+   later starts take a few seconds. If macOS refuses to run the file because
+   it came from the internet, run `xattr -dr com.apple.quarantine .` in the
+   game folder first. On a Mac **Cmd** works wherever the game says **Ctrl**.
+   Its window has no Dock icon of its own: it shows Python's.
 
 ### Linux
 
@@ -83,6 +99,7 @@ the last save. Closing the game window saves too.
 Worlds are kept in your user folder, so they stay when you update the game:
 
 - **Windows:** `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds`
+- **macOS:** `~/Library/Application Support/sch5n/worlds`
 - **Linux:** `~/.local/share/sch5n/worlds`
 
 ### Settings
@@ -102,6 +119,7 @@ Settings are saved as soon as you change them, in your user folder, so they
 stay when you update the game:
 
 - **Windows:** `C:\Users\<you>\AppData\Local\Schunche\sch5n\settings.json`
+- **macOS:** `~/Library/Application Support/sch5n/settings.json`
 - **Linux:** `~/.config/sch5n/settings.json`
 
 Delete that file to go back to the default settings.
@@ -168,7 +186,7 @@ play.bat view --edit --map mymap
 play.bat view --map procedural
 ```
 
-On **Linux**, in the terminal:
+On **macOS** and **Linux**, in the terminal:
 
 ```sh
 ./play.sh view --map map1
@@ -196,7 +214,7 @@ first.
 Close the game, then:
 
 - **Windows:** double click **`uninstall.bat`** in the game folder.
-- **Linux:** run `./uninstall.sh` in the game folder.
+- **macOS** and **Linux:** run `./uninstall.sh` in the game folder.
 
 It shows what it will remove and asks before each step:
 
@@ -231,7 +249,7 @@ Check your internet connection and start the game again. Whatever finished
 downloading is kept, so the second try is shorter. Some antivirus programs
 or company networks block the download; try another network.
 
-**Linux: "Permission denied" when running `./play.sh`.**
+**macOS and Linux: "Permission denied" when running `./play.sh`.**
 Make it runnable with `chmod +x play.sh`, then try again.
 
 **Others can't find or join my game.**
@@ -247,7 +265,7 @@ Install your distribution's Mesa OpenGL packages, for example
 **Something else.**
 The game writes a log to
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\Logs` on Windows or
-`~/.local/state/sch5n/log` on Linux. `latest.log.jsonl` is the log of the
+`~/Library/Logs/sch5n` on macOS or `~/.local/state/sch5n/log` on Linux. `latest.log.jsonl` is the log of the
 last start; the ones before it are named after when they were written, like
 `2026-11-27_16-26-17.log.jsonl`. When you report a problem, include the log
 of the start that went wrong and what you were doing.

@@ -996,10 +996,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._on_action(action)
 
     def _ctrl_held(self) -> bool:
-        window = self.app.window
-        return window.is_key_down(glfw.KEY_LEFT_CONTROL) or window.is_key_down(
-            glfw.KEY_RIGHT_CONTROL
-        )
+        return bool(self.app.window.held_mods() & glfw.MOD_CONTROL)
 
     def _draw_underwater(self) -> None:
         """Tint the screen blue while the player's head is under water."""

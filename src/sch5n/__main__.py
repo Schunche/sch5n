@@ -27,7 +27,7 @@ class Program(StrEnum):
 
 def main(argv: list[str] | None = None) -> None:
     """Entry point of program."""
-    if platform.system() not in {"Linux", "Windows"}:
+    if platform.system() not in {"Linux", "Windows", "Darwin"}:
         logging.basicConfig(level=logging.ERROR)
         logging.getLogger(NAME).error(
             "Your operating system is not supported."

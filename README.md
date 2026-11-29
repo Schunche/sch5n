@@ -3,7 +3,7 @@
 Experimental software
 
 **New to Python? Read [GETTING_STARTED.md](GETTING_STARTED.md)**: download,
-double click `play.bat` (Windows) or run `./play.sh` (Linux), and play.
+double click `play.bat` (Windows) or run `./play.sh` (macOS, Linux), and play.
 
 ## Run
 
@@ -89,6 +89,7 @@ their way and how often a prediction was corrected.
 
 Worlds are saved with their blocks and every player's inventory (players
 get theirs back by name), in your user data directory:
+`~/Library/Application Support/sch5n/worlds` on macOS,
 `~/.local/share/sch5n/worlds` on Linux,
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds` on Windows. The
 host's in-game settings have **Save & Quit** and **Quit Without Saving**;
@@ -214,6 +215,7 @@ Click a value for the next option, right click for the previous one.
 
 Every program uses the same settings. They are saved immediately to
 `settings.json` in your user config directory (e.g.
+`~/Library/Application Support/sch5n/settings.json` on macOS,
 `~/.config/sch5n/settings.json` on Linux), which overrides
 `data/settings.json`.
 

@@ -21,7 +21,12 @@ from sch5n.client.keybinds import (
 )
 from sch5n.client.ui import TableLayout
 from sch5n.client.video import FPS_LIMITS, WINDOW_SIZES, cycle, fps_label
-from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
+from sch5n.client.window import (
+    KeyEvent,
+    MouseButtonEvent,
+    ScrollEvent,
+    fold_mods,
+)
 from sch5n.game.config import Settings
 from sch5n.game.content import load_settings, save_settings
 from sch5n.game.inventory import HOTBAR_SIZE
@@ -410,3 +415,11 @@ def test_table_layout_scrolling() -> None:
     # Row 0 scrolled out of view cannot be clicked.
     assert not table.is_visible(0, scroll)
     assert table.cell_at(table.cell_rect(0, 0, scroll).center, scroll) is None
+
+
+def test_cmd_acts_as_ctrl_on_macos_only() -> None:
+    """Cmd is macOS's shortcut key, so it folds into Ctrl there."""
+    cmd = glfw.MOD_SUPER | glfw.MOD_SHIFT
+    assert fold_mods(cmd, macos=True) == glfw.MOD_CONTROL | glfw.MOD_SHIFT
+    assert fold_mods(cmd, macos=False) == cmd
+    assert fold_mods(glfw.MOD_ALT, macos=True) == glfw.MOD_ALT

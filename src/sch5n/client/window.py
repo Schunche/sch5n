@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -83,6 +84,21 @@ _MODIFIERS = (
     (glfw.KEY_LEFT_ALT, glfw.KEY_RIGHT_ALT, glfw.MOD_ALT),
     (glfw.KEY_LEFT_SUPER, glfw.KEY_RIGHT_SUPER, glfw.MOD_SUPER),
 )
+
+IS_MACOS = sys.platform == "darwin"
+
+
+def fold_mods(mods: int, *, macos: bool = IS_MACOS) -> int:
+    """Make Cmd act as Ctrl on macOS, where Cmd is the shortcut key.
+
+    Returns:
+        int: glfw `MOD_*` flags; on macOS Cmd (super) becomes Ctrl.
+
+    """
+    if macos and mods & glfw.MOD_SUPER:
+        return (mods & ~glfw.MOD_SUPER) | glfw.MOD_CONTROL
+    return mods
+
 
 type Event = (
     KeyEvent
@@ -209,13 +225,13 @@ class Window:
     def _on_key(
         self, _w: object, key: int, _sc: int, action: int, mods: int
     ) -> None:
-        self._events.append(KeyEvent(key, action, mods))
+        self._events.append(KeyEvent(key, action, fold_mods(mods)))
 
     def _on_mouse_button(
         self, _w: object, button: int, action: int, mods: int
     ) -> None:
         self._events.append(
-            MouseButtonEvent(button, action, mods, self.mouse_pos)
+            MouseButtonEvent(button, action, fold_mods(mods), self.mouse_pos)
         )
 
     def _on_mouse_move(self, _w: object, x: float, y: float) -> None:
@@ -293,7 +309,7 @@ class Window:
         for left, right, flag in _MODIFIERS:
             if self.is_key_down(left) or self.is_key_down(right):
                 mods |= flag
-        return mods
+        return fold_mods(mods)
 
     def is_mouse_down(self, button: int) -> bool:
         """Whether a mouse button is held.
@@ -311,9 +327,12 @@ class Window:
     def set_icon(self, pixels: np.ndarray) -> None:
         """Set the window icon from an RGBA array `(height, width, 4)`.
 
-        Does nothing on Wayland, where windows cannot set their icon; it
-        comes from the desktop entry instead (`install-desktop.sh`).
+        Does nothing on macOS, where the Dock icon belongs to the app, and
+        on Wayland, where windows cannot set their icon; it comes from the
+        desktop entry instead (`install-desktop.sh`).
         """
+        if IS_MACOS:
+            return
         if (
             glfw.get_version() >= (3, 4)
             and glfw.get_platform() == glfw.PLATFORM_WAYLAND
