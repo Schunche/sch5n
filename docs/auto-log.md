@@ -923,3 +923,7 @@ Todo: nothing left from this list.
 ## Lava hurts creatures
 
 - A creature standing in lava loses 3 health every `HAZARD_EVERY` ticks (`Game._scorch`); magma slimes are `fireproof`. Luring zombies into lava now works.
+
+## Mushroom stew
+
+- A cave mushroom, cooked meat and wheat craft mushroom stew (9 food, stacks of 16). Placeholder art `assets/textures/item/stew.png` from `dev/make_stew.py`.

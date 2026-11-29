@@ -142,6 +142,7 @@
         "cooked_fish": {"name": "Cooked Fish", "description": "A fish cooked in a furnace. A proper meal.", "icon": "item/cooked_fish", "drop_size": 16, "food": 8},
         "raw_meat": {"name": "Raw Meat", "description": "From a rabbit. Cook it in a furnace.", "icon": "item/raw_meat", "drop_size": 16, "food": 2},
         "cooked_meat": {"name": "Cooked Meat", "description": "A hearty meal.", "icon": "item/cooked_meat", "drop_size": 16, "food": 10},
+        "stew": {"name": "Mushroom Stew", "description": "A hearty meal of mushroom, meat and wheat.", "icon": "item/stew", "max_stack": 16, "drop_size": 16, "food": 9},
         "apple": {"name": "Apple", "description": "Fruit from an oak. Eat it to feel less hungry.", "icon": "item/apple", "drop_size": 16, "food": 5},
         "baked_apple": {"name": "Baked Apple", "description": "An apple cooked in a furnace. Fills you up more.", "icon": "item/baked_apple", "drop_size": 16, "food": 9},
         "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket", "scoops_into": {"lava": "lava_bucket"}},

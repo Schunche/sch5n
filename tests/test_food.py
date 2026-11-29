@@ -127,3 +127,14 @@ def test_a_lava_bucket_fuels_a_furnace_and_leaves_a_bucket(
     fuel = slots.slots[FUEL]
     assert fuel is not None
     assert fuel.item.name == "bucket"
+
+
+def test_mushroom_stew_is_the_heartiest_meal(content: Content) -> None:
+    """Stew is crafted from mushroom, meat and wheat and beats bread."""
+    stew = content.items["stew"].spec.food
+    assert stew > content.items["bread"].spec.food
+    assert any(
+        set(r.ingredients) == {"mushroom", "cooked_meat", "wheat"}
+        and r.result.item == "stew"
+        for r in content.recipes
+    )
