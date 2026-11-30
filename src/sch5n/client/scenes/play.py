@@ -137,6 +137,9 @@ HURT_SHAKE = 3.0
 """World pixels the picture shakes at first when the player is hurt."""
 HINT_OFFSET = 48
 """Distance of the tips below the hotbar, clear of the item name."""
+HINT_PLATE = 6
+"""Pixels the dim plate behind a tip reaches past its text."""
+HINT_PLATE_ALPHA = 0.4
 FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
 """Ore above fuel, with the flame between, and the result at the far end."""
 FURNACE_LABELS_BESIDE = 2
@@ -186,6 +189,7 @@ BOSS_NAME = TextStyle(size=16, anchor=Anchor.BOTTOM_CENTER)
 MIN_BOOK_WIDTH = 220
 """Narrowest recipe book worth showing."""
 CHEST_COLUMNS = 9
+SCROLLBAR_WIDTH = 4
 """Slots per row in an open chest."""
 CARET_TICKS = 30
 """Ticks the chat caret is on or off."""
@@ -200,6 +204,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     has_backdrop = True
     _book_taken: tuple[tuple[float, ...], ...] = ()
+    chest_scroll: int = 0
+    """Rows of a long chest scrolled past."""
     """What the recipe book was last placed around."""
 
     presence: ClassVar[str] = "Playing"
@@ -562,7 +568,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Find where the framed grid of an open chest or furnace goes.
 
         It sits right of the inventory, or in the free space under it if
-        the window is too narrow for that.
+        the window is too narrow for that. A big chest that does not fit in
+        the height left shows only the rows that fit; the wheel scrolls
+        the others.
 
         Returns:
             InventoryLayout: The layout of the container's slots.
@@ -587,13 +595,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
         frame_w = slots.w + 2 * PANEL_PAD
-        left, top = bounds.right + 2 * gap, bounds.y
-        if left + frame_w > self.app.screen[0] - gap:
-            crafting = self.crafting_layout.bounds()
-            armor = self.armor_layout.bounds(hotbar_only=False)
-            left, top = crafting.right + gap, armor.bottom + gap
-            if left + frame_w > self.app.screen[0] - gap:
-                left, top = bounds.x, crafting.bottom + gap
+        crafting = self.crafting_layout.bounds()
+        armor = self.armor_layout.bounds(hotbar_only=False)
+        spots = [
+            (bounds.right + 2 * gap, bounds.y),
+            (crafting.right + gap, armor.bottom + gap),
+            (bounds.x, crafting.bottom + gap),
+        ]
+        wide = [
+            spot
+            for spot in spots
+            if spot[0] + frame_w <= self.app.screen[0] - gap
+        ]
+        left, top = (wide or spots[-1:])[0]
+        if not shape.cells:
+            left, top = self._roomiest_spot(shape, wide or spots[-1:])
+            shape = self._scrolled(shape, top)
         return replace(
             shape,
             origin=(
@@ -601,6 +618,66 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 top + PANEL_TITLE + PANEL_PAD + layout.border,
             ),
         )
+
+    def _rows_fit(self, shape: InventoryLayout, top: float) -> int:
+        """Count the rows of a chest that fit under `top` above the bars.
+
+        Returns:
+            int: Rows of slots, at least one.
+
+        """
+        bottom = self.app.screen[1] - self.app.ui.outer_padding
+        if not self._vitals_hidden:
+            bottom -= VITALS_HEIGHT
+        step = shape.slot_size + shape.padding
+        room = bottom - top - PANEL_TITLE - 2 * (PANEL_PAD + shape.border)
+        return max(1, int((room + shape.padding) // step))
+
+    def _roomiest_spot(
+        self, shape: InventoryLayout, spots: list[tuple[float, float]]
+    ) -> tuple[float, float]:
+        """Pick the first spot with room for every row, else the best one.
+
+        Returns:
+            tuple[float, float]: Top left of the chest's frame.
+
+        """
+        for spot in spots:
+            if self._rows_fit(shape, spot[1]) >= shape.rows:
+                return spot
+        return max(spots, key=lambda spot: self._rows_fit(shape, spot[1]))
+
+    def _scrolled(self, shape: InventoryLayout, top: float) -> InventoryLayout:
+        """Show only the rows of a chest that fit, at the scroll offset.
+
+        Returns:
+            InventoryLayout: `shape`, scrolling if it does not fit.
+
+        """
+        fit = self._rows_fit(shape, top)
+        if fit >= shape.rows:
+            return shape
+        scroll = min(self.chest_scroll, shape.rows - fit)
+        return replace(shape, rows_shown=fit, scroll=scroll)
+
+    def _scroll_chest(self, dy: float) -> bool:
+        """Scroll the open chest's rows, if the mouse is over a long one.
+
+        Returns:
+            bool: Whether the chest took the wheel.
+
+        """
+        layout = self.chest_layout
+        if self.world.chest is None or layout.max_scroll <= 0:
+            return False
+        if not self._chest_area().contains_point(*self.app.window.mouse_pos):
+            return False
+        step = -1 if dy > 0 else 1
+        self.chest_scroll = min(
+            max(layout.scroll + step, 0), layout.max_scroll
+        )
+        self._lay_out_chest()
+        return True
 
     def _chest_title(self) -> str:
         """Name of the open container for its frame.
@@ -1164,8 +1241,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return
             case MouseButtonEvent() if not event.pressed:
                 self.mouse.release(event.button, self.world.inventory)
-            case ScrollEvent(dy=dy) if (
-                self.inventory_open and self._scroll_books(dy)
+            case ScrollEvent(dy=dy) if self.inventory_open and (
+                self._scroll_books(dy) or self._scroll_chest(dy)
             ):
                 pass
             case MouseMoveEvent() if self.inventory_open:
@@ -1307,10 +1384,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._play_sounds()
         self._tick_pickups()
         self._lay_out_crafting()
-        if (
-            self.world.chest is not None
-            and self._chest_layout_now() != self.chest_layout
-        ):
+        if self.world.chest is None:
+            self.chest_scroll = 0
+        elif self._chest_layout_now() != self.chest_layout:
             self._lay_out_chest()
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
@@ -1362,10 +1438,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if not self.hints.text or self.inventory_open:
             return
         hotbar = self.inventory_layout.bounds(hotbar_only=True)
+        center = (app.screen[0] / 2, hotbar.bottom + HINT_OFFSET)
+        # A dim plate keeps the orange text readable over bright sky.
+        width, height = app.text.measure(self.hints.text, NOTICE_SIZE)
+        app.batch.shape(
+            (
+                center[0] - width / 2 - HINT_PLATE,
+                center[1] - height / 2 - HINT_PLATE,
+                width + 2 * HINT_PLATE,
+                height + 2 * HINT_PLATE,
+            ),
+            (0.0, 0.0, 0.0, HINT_PLATE_ALPHA),
+            radius=HINT_PLATE,
+        )
         app.text.draw_shadowed(
             app.batch,
             self.hints.text,
-            (app.screen[0] / 2, hotbar.bottom + HINT_OFFSET),
+            center,
             TextStyle(
                 size=NOTICE_SIZE,
                 color=rgba(app.ui.color("accent")),
@@ -2125,7 +2214,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.hud.draw_panel(
                 self.app.batch, self._chest_area(), self._chest_title()
             )
-        for index in range(len(chest)):
+        for index in layout.shown(hotbar_only=False):
             self.hud.draw_slot(
                 self.app.batch,
                 layout.slot_rect(index),
@@ -2133,6 +2222,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 layout.border,
                 SlotLook(hovered=index == hovered, selected=False, alpha=1.0),
             )
+        if layout.max_scroll > 0:
+            self._draw_chest_scrollbar(layout)
+
+    def _draw_chest_scrollbar(self, layout: InventoryLayout) -> None:
+        """Show which rows of a long chest are in view, in the frame."""
+        area = self._chest_area()
+        slots = layout.bounds(hotbar_only=False)
+        height = slots.h * layout.rows_shown / layout.rows
+        top = slots.y + (slots.h - height) * layout.scroll / layout.max_scroll
+        x = area.right - (PANEL_PAD + SCROLLBAR_WIDTH) / 2
+        self.app.batch.shape(
+            (x, top, SCROLLBAR_WIDTH, height),
+            rgba(self.app.ui.color("text_dim"), 0.6),
+            radius=SCROLLBAR_WIDTH / 2,
+        )
 
     def _draw_furnace(self, layout: InventoryLayout) -> None:
         """Frame the furnace and show its fuel and progress."""

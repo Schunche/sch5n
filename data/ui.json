@@ -118,6 +118,6 @@
         "amount_font_size": 12
     },
     "main_menu": {
-        "button_spacing": 56
+        "button_spacing": 48
     }
 }

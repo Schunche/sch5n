@@ -16,6 +16,8 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.ui import (
+    GAP,
+    PANEL_PADDING,
     Align,
     Button,
     GridLayout,
@@ -55,8 +57,6 @@ PROMPT_ENTRIES = (
     ("discard", "Quit Without Saving"),
     ("cancel", "Keep Editing"),
 )
-PROMPT_PADDING = 24
-PROMPT_GAP = 12
 PROMPT_TITLE_SIZE = 20
 
 PALETTE_COLUMNS = 4
@@ -306,21 +306,21 @@ class MapScene(Scene):
         width = max(
             style.width,
             *(
-                app.text.measure(label, style.font_size)[0] + PROMPT_PADDING
+                app.text.measure(label, style.font_size)[0] + PANEL_PADDING
                 for _, label in PROMPT_ENTRIES
             ),
         )
-        step = style.height + PROMPT_GAP
-        title = PROMPT_TITLE_SIZE + PROMPT_PADDING
+        step = style.height + GAP
+        title = PROMPT_TITLE_SIZE + PANEL_PADDING
         w, h = app.screen
-        height = title + len(PROMPT_ENTRIES) * step - PROMPT_GAP
+        height = title + len(PROMPT_ENTRIES) * step - GAP
         self.panel = Rect(
-            (w - width) / 2 - PROMPT_PADDING,
-            (h - height) / 2 - PROMPT_PADDING,
-            width + 2 * PROMPT_PADDING,
-            height + 2 * PROMPT_PADDING,
+            (w - width) / 2 - PANEL_PADDING,
+            (h - height) / 2 - PANEL_PADDING,
+            width + 2 * PANEL_PADDING,
+            height + 2 * PANEL_PADDING,
         )
-        top = self.panel.y + PROMPT_PADDING + title
+        top = self.panel.y + PANEL_PADDING + title
         self.buttons = [
             Button(
                 button_id,
@@ -366,6 +366,12 @@ class MapScene(Scene):
             return
         if self.prompting:
             if (
+                isinstance(event, KeyEvent)
+                and event.pressed
+                and event.key in {glfw.KEY_ENTER, glfw.KEY_KP_ENTER}
+            ):
+                self._answer("save")
+            elif (
                 isinstance(event, MouseButtonEvent)
                 and event.pressed
                 and event.button == glfw.MOUSE_BUTTON_LEFT
@@ -635,7 +641,7 @@ class MapScene(Scene):
             PROMPT_TITLE,
             (
                 app.screen[0] / 2,
-                self.panel.y + PROMPT_PADDING + PROMPT_TITLE_SIZE / 2,
+                self.panel.y + PANEL_PADDING + PROMPT_TITLE_SIZE / 2,
             ),
             TextStyle(
                 PROMPT_TITLE_SIZE, rgba(app.ui.color("text")), Anchor.CENTER

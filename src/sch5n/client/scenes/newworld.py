@@ -13,6 +13,12 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
+    FIELD_HEIGHT,
+    FIELD_LABEL_GAP,
+    FOOTER_WIDTH,
+    GAP,
+    PANEL_PADDING,
+    PANEL_WIDTH,
     Button,
     TextField,
     aligned_rect,
@@ -39,15 +45,11 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.window import Event
 
-PANEL_WIDTH = 520
-PADDING = 24
 TITLE_Y = 60
-FIELD_HEIGHT = 36
-FIELD_GAP = 30
-"""Space above a field, for its label."""
-BUTTON_WIDTH = 160
 DIM = 0.55
 TEXT_SIZE = 14
+MESSAGE_ROOM = GAP + TEXT_SIZE
+"""Room for the message line at the bottom of the panel."""
 CARET_BLINK_TICKS = 30
 MAX_SEED_LENGTH = 24
 SEED_RANGE = 2**32
@@ -108,37 +110,39 @@ class NewWorldScene(Scene):
         """Place everything for the window size."""
         w, h = self.app.screen
         button_height = self.app.ui.button.height
-        height = 2 * PADDING + 2 * (FIELD_GAP + FIELD_HEIGHT)
-        height += FIELD_GAP + button_height
+        height = 2 * PANEL_PADDING + 2 * (FIELD_LABEL_GAP + FIELD_HEIGHT)
+        height += GAP + button_height + MESSAGE_ROOM
         self.panel = Rect(
             (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
         )
-        left = self.panel.x + PADDING
-        inner = PANEL_WIDTH - 2 * PADDING
-        y = self.panel.y + PADDING + FIELD_GAP
+        left = self.panel.x + PANEL_PADDING
+        inner = PANEL_WIDTH - 2 * PANEL_PADDING
+        y = self.panel.y + PANEL_PADDING + FIELD_LABEL_GAP
         self.world_name.rect = Rect(left, y, inner, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + FIELD_GAP
+        y += FIELD_HEIGHT + FIELD_LABEL_GAP
         self.seed_field.rect = Rect(left, y, inner, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + FIELD_GAP
+        y += FIELD_HEIGHT + GAP
         terrain = Button(
             "terrain",
             f"Terrain: {"Generated" if self.generated else "Start map"}",
             Rect(left, y, inner, button_height),
         )
-        footer_y = min(self.panel.bottom + PADDING, h - button_height - 8)
+        footer_y = min(
+            self.panel.bottom + PANEL_PADDING, h - button_height - GAP
+        )
         create = Button(
             "create",
             "Create",
             aligned_rect(
-                (w / 2 - BUTTON_WIDTH - PADDING / 2, footer_y),
-                (BUTTON_WIDTH, button_height),
+                (w / 2 - FOOTER_WIDTH - GAP / 2, footer_y),
+                (FOOTER_WIDTH, button_height),
             ),
         )
         back = Button(
             "back",
             "Back",
             aligned_rect(
-                (w / 2 + PADDING / 2, footer_y), (BUTTON_WIDTH, button_height)
+                (w / 2 + GAP / 2, footer_y), (FOOTER_WIDTH, button_height)
             ),
         )
         self.buttons = [terrain, create, back]
@@ -243,6 +247,7 @@ class NewWorldScene(Scene):
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
         for field in (self.world_name, self.seed_field):
+            field.track_mouse(mouse)
             field.draw(
                 app.batch,
                 app.text,
@@ -254,7 +259,10 @@ class NewWorldScene(Scene):
             app.text.draw(
                 app.batch,
                 self.message,
-                (self.panel.x + PADDING, self.panel.bottom - PADDING / 2),
+                (
+                    self.panel.x + PANEL_PADDING,
+                    self.panel.bottom - PANEL_PADDING - TEXT_SIZE / 2,
+                ),
                 TextStyle(
                     TEXT_SIZE, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
                 ),

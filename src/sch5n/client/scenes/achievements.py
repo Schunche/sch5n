@@ -13,6 +13,10 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.menu import draw_menu_background
 from sch5n.client.ui import (
+    FOOTER_MARGIN,
+    FOOTER_WIDTH,
+    GAP,
+    PANEL_PADDING,
     Button,
     aligned_rect,
     draw_panel,
@@ -27,16 +31,12 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
 
 LIST_WIDTH = 560
-PADDING = 24
 TITLE_Y = 44
 PANEL_TOP = 84
-PANEL_BOTTOM_MARGIN = 76
 ROW_HEIGHT = 64
-ROW_GAP = 6
 ROW_PADDING = 8
 BACKDROP_DIM = 0.55
 """Opacity of the theme color over the backdrop."""
-BACK_WIDTH = 160
 COUNT_HEIGHT = 28
 """Room for the "n/N unlocked" line at the top of the panel."""
 
@@ -89,31 +89,36 @@ class AchievementsScene(Scene):
     # Layout
 
     def layout(self) -> None:
-        """Place the panel, the list and the back button."""
+        """Place the panel, the list and the back button.
+
+        Only whole rows are shown: the panel ends right under the last.
+        """
         w, h = self.app.screen
-        width = min(LIST_WIDTH + 2 * PADDING, w - 2 * PADDING)
+        height = self.app.ui.button.height
+        room = h - PANEL_TOP - height - 2 * FOOTER_MARGIN
+        width = min(LIST_WIDTH + 2 * PANEL_PADDING, w - 2 * PANEL_PADDING)
+        chrome = 2 * PANEL_PADDING + COUNT_HEIGHT
+        total = len(self.app.content.achievements)
+        shown = max(1, min(total, int((room - chrome + GAP) // ROW_HEIGHT)))
+        list_height = shown * ROW_HEIGHT - GAP
         self.panel = Rect(
-            (w - width) / 2,
-            PANEL_TOP,
-            width,
-            max(h - PANEL_TOP - PANEL_BOTTOM_MARGIN, 0),
+            (w - width) / 2, PANEL_TOP, width, chrome + list_height
         )
         self.area = Rect(
-            self.panel.x + PADDING,
-            self.panel.y + PADDING + COUNT_HEIGHT,
-            self.panel.w - 2 * PADDING,
-            max(self.panel.h - 2 * PADDING - COUNT_HEIGHT, 0),
+            self.panel.x + PANEL_PADDING,
+            self.panel.y + PANEL_PADDING + COUNT_HEIGHT,
+            self.panel.w - 2 * PANEL_PADDING,
+            list_height,
         )
-        height = self.app.ui.button.height
         self.back_button = Button(
             "back",
             "Back",
             aligned_rect(
                 (
-                    (w - BACK_WIDTH) / 2,
-                    self.panel.bottom + (PANEL_BOTTOM_MARGIN - height) / 2,
+                    (w - FOOTER_WIDTH) / 2,
+                    self.panel.bottom + FOOTER_MARGIN,
                 ),
-                (BACK_WIDTH, height),
+                (FOOTER_WIDTH, height),
             ),
         )
         self.scroll = self.clamp_scroll(self.scroll)
@@ -122,7 +127,7 @@ class AchievementsScene(Scene):
     def max_scroll(self) -> float:
         """Largest useful scroll offset."""
         rows = len(self.app.content.achievements)
-        return max(0.0, rows * ROW_HEIGHT - self.area.h)
+        return max(0.0, rows * ROW_HEIGHT - GAP - self.area.h)
 
     def clamp_scroll(self, scroll: float) -> float:
         """Limit a scroll offset to the list.
@@ -144,7 +149,7 @@ class AchievementsScene(Scene):
             self.area.x,
             self.area.y + index * ROW_HEIGHT - self.scroll,
             self.area.w,
-            ROW_HEIGHT - ROW_GAP,
+            ROW_HEIGHT - GAP,
         )
 
     def is_visible(self, index: int) -> bool:
@@ -233,7 +238,7 @@ class AchievementsScene(Scene):
 
     def _draw_scrollbar(self) -> None:
         area = self.area
-        content = len(self.app.content.achievements) * ROW_HEIGHT
+        content = len(self.app.content.achievements) * ROW_HEIGHT - GAP
         height = area.h * area.h / content
         top = area.y + (area.h - height) * (self.scroll / self.max_scroll)
         self.app.batch.shape(
@@ -261,7 +266,7 @@ class AchievementsScene(Scene):
         app.text.draw(
             app.batch,
             f"{unlocked}/{total} unlocked",
-            (self.area.x, self.panel.y + PADDING + COUNT_HEIGHT / 2 - 4),
+            (self.area.x, self.panel.y + PANEL_PADDING + COUNT_HEIGHT / 2 - 4),
             TextStyle(16, rgba(style.color("text_dim")), Anchor.MIDDLE_LEFT),
         )
         for index in range(len(app.content.achievements)):

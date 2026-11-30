@@ -13,6 +13,14 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     BUTTON_PADDING,
+    FIELD_HEIGHT,
+    FIELD_LABEL_GAP,
+    FOOTER_WIDTH,
+    GAP,
+    LIST_ROW_HEIGHT,
+    PANEL_PADDING,
+    PANEL_WIDTH,
+    SIDE_BUTTON_WIDTH,
     Button,
     TextField,
     aligned_rect,
@@ -38,22 +46,15 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
     from sch5n.world.save import WorldInfo
 
-PANEL_WIDTH = 560
-PADDING = 24
 TITLE_Y = 60
-FIELD_HEIGHT = 36
-FIELD_GAP = 30
-"""Space above a field, for its label."""
-ROW_HEIGHT = 36
-ROW_GAP = 8
 MAX_LISTED_WORLDS = 6
-FOOTER_WIDTH = 160
 DIM = 0.55
 TEXT_SIZE = 14
+EMPTY_SIZE = 16
+"""Size of the text shown instead of an empty list."""
+MESSAGE_ROOM = GAP + TEXT_SIZE
+"""Room for the message line at the bottom of the panel."""
 CARET_BLINK_TICKS = 30
-FAVORITE_WIDTH = 64
-DELETE_WIDTH = 72
-SMALL_GAP = 6
 HEART_ROWS = (
     ".##.##.",
     "#oo####",
@@ -137,47 +138,50 @@ class WorldsScene(Scene):
     def layout(self) -> None:
         """Place everything for the window size."""
         w, h = self.app.screen
-        rows = max(1, min(len(self.worlds), MAX_LISTED_WORLDS))
-        list_height = rows * (ROW_HEIGHT + ROW_GAP)
-        height = 2 * PADDING + 2 * FIELD_GAP + FIELD_HEIGHT + list_height
-        height += 2 * TEXT_SIZE
+        listed = min(len(self.worlds), MAX_LISTED_WORLDS)
+        # An empty list is a line of text.
+        list_height = (
+            listed * (LIST_ROW_HEIGHT + GAP) - GAP if listed else EMPTY_SIZE
+        )
+        height = 2 * PANEL_PADDING + 2 * FIELD_LABEL_GAP + FIELD_HEIGHT
+        height += list_height + MESSAGE_ROOM
         self.panel = Rect(
             (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
         )
-        left = self.panel.x + PADDING
-        inner = PANEL_WIDTH - 2 * PADDING
-        y = self.panel.y + PADDING + FIELD_GAP
-        self.player_name.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
+        left = self.panel.x + PANEL_PADDING
+        inner = PANEL_WIDTH - 2 * PANEL_PADDING
+        y = self.panel.y + PANEL_PADDING + FIELD_LABEL_GAP
+        self.player_name.rect = Rect(left, y, (inner - GAP) / 2, FIELD_HEIGHT)
         new = Button(
             "new",
             "New world",
             Rect(
-                left + inner / 2 + PADDING / 2,
+                left + (inner + GAP) / 2,
                 y,
-                inner / 2 - PADDING / 2,
+                (inner - GAP) / 2,
                 FIELD_HEIGHT,
             ),
         )
-        self.list_top = y + FIELD_HEIGHT + FIELD_GAP
+        self.list_top = y + FIELD_HEIGHT + FIELD_LABEL_GAP
         now = time.time()
-        row_width = inner - FAVORITE_WIDTH - DELETE_WIDTH - 2 * SMALL_GAP
+        row_width = inner - 2 * SIDE_BUTTON_WIDTH - 2 * GAP
         self.world_buttons = []
         self.side_buttons = []
         for index, world in enumerate(self.worlds[:MAX_LISTED_WORLDS]):
-            row_y = self.list_top + index * (ROW_HEIGHT + ROW_GAP)
+            row_y = self.list_top + index * (LIST_ROW_HEIGHT + GAP)
             self.world_buttons.append(
                 Button(
                     f"world:{index}",
                     self._world_label(world, now, row_width),
-                    Rect(left, row_y, row_width, ROW_HEIGHT),
+                    Rect(left, row_y, row_width, LIST_ROW_HEIGHT),
                 )
             )
-            fav_x = left + row_width + SMALL_GAP
+            fav_x = left + row_width + GAP
             self.side_buttons.append(
                 Button(
                     f"fav:{index}",
                     "Unfav" if world.favorite else "Fav",
-                    Rect(fav_x, row_y, FAVORITE_WIDTH, ROW_HEIGHT),
+                    Rect(fav_x, row_y, SIDE_BUTTON_WIDTH, LIST_ROW_HEIGHT),
                 )
             )
             self.side_buttons.append(
@@ -185,10 +189,10 @@ class WorldsScene(Scene):
                     f"del:{index}",
                     "Sure?" if self.confirming == index else "Delete",
                     Rect(
-                        fav_x + FAVORITE_WIDTH + SMALL_GAP,
+                        fav_x + SIDE_BUTTON_WIDTH + GAP,
                         row_y,
-                        DELETE_WIDTH,
-                        ROW_HEIGHT,
+                        SIDE_BUTTON_WIDTH,
+                        LIST_ROW_HEIGHT,
                     ),
                 )
             )
@@ -199,7 +203,10 @@ class WorldsScene(Scene):
             aligned_rect(
                 (
                     (w - FOOTER_WIDTH) / 2,
-                    min(self.panel.bottom + PADDING, h - button_height - 8),
+                    min(
+                        self.panel.bottom + PANEL_PADDING,
+                        h - button_height - GAP,
+                    ),
                 ),
                 (FOOTER_WIDTH, button_height),
             ),
@@ -279,6 +286,9 @@ class WorldsScene(Scene):
         if event.action not in {glfw.PRESS, glfw.REPEAT}:
             return
         match event.key:
+            case glfw.KEY_ESCAPE if self.confirming is not None:
+                self.confirming = None
+                self.layout()
             case glfw.KEY_ESCAPE:
                 self.app.switch(self.back)
             case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
@@ -386,19 +396,20 @@ class WorldsScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
+        self.player_name.track_mouse(mouse)
         self.player_name.draw(
             app.batch, app.text, style, focused=True, caret=caret
         )
         self._text(
             "Your worlds",
-            (self.panel.x + PADDING, self.list_top - 4),
+            (self.panel.x + PANEL_PADDING, self.list_top - 4),
             TextStyle(TEXT_SIZE, dim_color, Anchor.BOTTOM_LEFT),
         )
         if not self.world_buttons:
             self._text(
                 "No saved worlds yet. Press New world.",
-                (self.panel.x + PADDING, self.list_top + ROW_HEIGHT / 2),
-                TextStyle(TEXT_SIZE + 2, dim_color, Anchor.MIDDLE_LEFT),
+                (self.panel.x + PANEL_PADDING, self.list_top + EMPTY_SIZE / 2),
+                TextStyle(EMPTY_SIZE, dim_color, Anchor.MIDDLE_LEFT),
             )
         for button in self.world_buttons + self.side_buttons:
             button.draw(app.batch, app.text, style, mouse)
@@ -410,7 +421,10 @@ class WorldsScene(Scene):
         if self.message:
             self._text(
                 self.message,
-                (self.panel.x + PADDING, self.panel.bottom - PADDING),
+                (
+                    self.panel.x + PANEL_PADDING,
+                    self.panel.bottom - PANEL_PADDING - TEXT_SIZE / 2,
+                ),
                 TextStyle(
                     TEXT_SIZE, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
                 ),
