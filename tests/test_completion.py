@@ -23,7 +23,7 @@ def offered(text: str) -> list[str]:
 
 def test_time_follows_its_grammar() -> None:
     """A moment is complete on its own; set takes one; others take none."""
-    assert {"set", "add", "speed", "query", "day"} <= set(offered("/time "))
+    assert set(offered("/time ")) == {"set", "add", "speed", "query"}
     assert offered("/time day ") == []
     assert offered("/time set ") == sorted(TIMES)
     assert offered("/time set day ") == []

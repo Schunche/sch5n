@@ -552,15 +552,14 @@ class Server:
     def _set_time(self, client: _Client, argument: str) -> None:
         """Change the time, if the sender is the host.
 
-        `/time set|add|speed|query`, and `/time <moment>` for short.
+        `/time set|add|speed|query`; a bare moment such as `/time day` is not
+        accepted, it needs `set`.
         """
         if not self.host or client.name != self.host:
             _tell(client, "Only the host can do that.")
             return
         word, _, rest = argument.strip().lower().partition(" ")
         rest = rest.strip()
-        if word in TIMES:
-            word, rest = "set", word
         if not word:
             word = "query"
         action = {

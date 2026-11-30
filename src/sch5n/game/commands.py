@@ -217,7 +217,7 @@ def completions(
 
 def _time_arguments(typed: list[str]) -> Iterable[str]:
     if not typed:
-        return (*TIME_WORDS, *TIMES)
+        return tuple(TIME_WORDS)
     if typed == ["set"]:
         return TIMES
     return ()
