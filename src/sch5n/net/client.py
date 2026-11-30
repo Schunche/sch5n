@@ -42,6 +42,7 @@ from sch5n.game.player import Action, Player, Swing
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import swing_tool
 from sch5n.net.connection import SocketConnection
+from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
@@ -571,6 +572,9 @@ class ClientSession:
         """Why the session closed, for the player."""
         self.world: ClientWorld | None = None
         self._seq = 0
+        self.snapshots = SnapshotBuffer()
+        """Snapshots that came in, applied one per tick."""
+        self.ping_meter = PingMeter()
         self.chat: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Chat lines received, oldest first."""
         self.chat_count = 0
@@ -602,7 +606,8 @@ class ClientSession:
                 self.state = SessionState.PLAYING
                 self.connection.compress()
             case Snapshot() if self.world is not None:
-                self.world.apply_snapshot(message)
+                self.ping_meter.acked(message.ack)
+                self.snapshots.push(message)
             case InventoryState() if self.world is not None:
                 self.world.apply_inventory(message)
             case ChestState() if self.world is not None:
@@ -635,6 +640,9 @@ class ClientSession:
                 self._handle(message)
                 if self._closed():
                     return
+            if self.world is not None:
+                for snapshot in self.snapshots.take():
+                    self.world.apply_snapshot(snapshot)
         except ProtocolError as error:
             self._end(f"The server sent something invalid: {error}")
             return
@@ -648,6 +656,7 @@ class ClientSession:
         self._seq += 1
         if self.world is not None:
             self.world.predict(self._seq, inp)
+        self.ping_meter.sent(self._seq)
         self.connection.send(
             InputMessage(
                 seq=self._seq,
