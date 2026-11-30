@@ -15,7 +15,7 @@ and ores.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
@@ -498,6 +498,43 @@ def _mix(value: np.ndarray) -> np.ndarray:
     return shaped
 
 
+def _mix32(value: np.ndarray) -> np.ndarray:
+    """Do `_mix` on values below 2**32 in 32 bits, so nothing is masked.
+
+    Returns:
+        np.ndarray: The mixed values, as 32 bit numbers.
+
+    """
+    first = value ^ (value >> _SHIFT_16)
+    third = first * _MIX_A
+    third ^= third >> _SHIFT_15
+    fourth = third * _MIX_B
+    fourth ^= fourth >> _SHIFT_16
+    return fourth
+
+
+def _mix_int(value: int) -> int:
+    """Do `_mix` on one whole number below 2**32, in plain Python.
+
+    Returns:
+        int: The mixed number.
+
+    """
+    value ^= value >> 16
+    value = (value * 0x7FEB352D) & 0xFFFFFFFF
+    value ^= value >> 15
+    value = (value * 0x846CA68B) & 0xFFFFFFFF
+    return value ^ (value >> 16)
+
+
+_SHIFT_15 = np.uint32(15)
+_SHIFT_16 = np.uint32(16)
+_MIX_A = np.uint32(0x7FEB352D)
+_MIX_B = np.uint32(0x846CA68B)
+_HASH_A = np.uint32(0x9E3779B1)
+_HASH_B = np.uint32(0x85EBCA6B)
+
+
 def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
     """Mix two whole numbers and a salt into 32 random bits.
 
@@ -505,8 +542,33 @@ def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
         np.ndarray: uint64 values below 2**32, shaped like the inputs.
 
     """
-    first = np.asarray(a).astype(np.uint64)
-    second = np.asarray(b).astype(np.uint64)
+    first = np.asarray(a)
+    second = np.asarray(b)
+    if first.dtype.kind in "iu" and second.dtype.kind in "iu":
+        # Only the low 32 bits of the inputs matter, and 32 bit numbers
+        # wrap around by themselves, which is what the masks are for.
+        if not first.ndim:
+            mixed = np.uint32(
+                _mix_int((int(first) * 0x9E3779B1 + salt) & 0xFFFFFFFF)
+            )
+            if not second.ndim:
+                other = (int(second) * 0x85EBCA6B) & 0xFFFFFFFF
+                # Like any numpy sum of scalars, one number, not an array.
+                return cast(
+                    "np.ndarray", np.uint64(_mix_int(int(mixed) ^ other))
+                )
+        else:
+            mixed = _mix32(
+                first.astype(np.uint32) * _HASH_A
+                + np.uint32(salt & 0xFFFFFFFF)
+            )
+        if second.ndim:
+            other = second.astype(np.uint32) * _HASH_B
+        else:
+            other = np.uint32((int(second) * 0x85EBCA6B) & 0xFFFFFFFF)
+        return _mix32(np.asarray(mixed ^ other)).astype(np.uint64)
+    first = first.astype(np.uint64)
+    second = second.astype(np.uint64)
     with np.errstate(over="ignore"):
         mixed = _mix(
             (first * np.uint64(0x9E3779B1) + np.uint64(salt & 0xFFFFFFFF))
@@ -656,6 +718,10 @@ class Terrain:
         self._shrines_made: dict[int, tuple[int, int, str] | None] = {}
         self._designs: dict[tuple[int, int], VaultDesign] = {}
         self._bounds: dict[int, int] = {}
+        self._land: dict[tuple[int, int, int], bool] = {}
+        """Answers of `is_land`, which asks the same thing every tick."""
+        self._dry: dict[tuple[int, int], int] = {}
+        """Answers of `dry_column`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
         self._textures = np.ones(max(self._ids.values()) + 1, dtype=np.int64)
@@ -2034,10 +2100,14 @@ class Terrain:
             bool: True for dry land.
 
         """
-        return all(
-            self.surface(column + d) <= WATER_LEVEL - shore
-            for d in range(-room, room + 1)
-        )
+        key = (column, room, shore)
+        known = self._land.get(key)
+        if known is None:
+            known = self._land[key] = all(
+                self.surface(column + d) <= WATER_LEVEL - shore
+                for d in range(-room, room + 1)
+            )
+        return known
 
     def dry_column(self, near: int, *, reach: int = 4000) -> int:
         """Find the closest column that is dry land to start on.
@@ -2050,6 +2120,12 @@ class Terrain:
             int: `near` if it is good land, else the nearest good column.
 
         """
+        known = self._dry.get((near, reach))
+        if known is None:
+            known = self._dry[near, reach] = self._find_dry(near, reach)
+        return known
+
+    def _find_dry(self, near: int, reach: int) -> int:
         for room, shore, limit in (
             (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH),
             (2, 1, reach),

@@ -37,13 +37,14 @@ from sch5n.client.render.daynight import (
     sky_at,
 )
 from sch5n.client.render.lightmap import (
+    FLICKER_STEP,
     MAX_LIGHT,
     LightMap,
-    flicker,
-    light_field,
-    light_reach,
+    Memo,
+    Surroundings,
     night_pixels,
     sky_light,
+    torch_light,
 )
 from sch5n.client.render.rain import (
     draw_cloud_gloom,
@@ -1250,19 +1251,24 @@ def draw_particles(
     draw_chips(batch, assets, ambience)
     if not ambience.particles:
         return
-    rows = np.zeros(
-        (len(ambience.particles), INSTANCE_FLOATS), dtype=np.float32
-    )
-    for row, particle in zip(rows, ambience.particles, strict=True):
-        region = assets.particles[particle.kind].frame(particle.age)
-        row[0:4] = (
-            particle.x - region.width / 2,
-            particle.y - region.height / 2,
-            region.width,
-            region.height,
-        )
-        row[4:8] = region.uv
-        row[8:12] = WHITE
+    frames = assets.particles
+    drawn = []
+    for particle in ambience.particles:
+        region = frames[particle.kind].frame(particle.age)
+        width, height = region.width, region.height
+        drawn.append((
+            particle.x - width / 2,
+            particle.y - height / 2,
+            width,
+            height,
+            region.u0,
+            region.v0,
+            region.u1,
+            region.v1,
+        ))
+    rows = np.zeros((len(drawn), INSTANCE_FLOATS), dtype=np.float32)
+    rows[:, 0:8] = drawn
+    rows[:, 8:12] = WHITE
     batch.extend(assets.atlas, rows)
 
 
@@ -1272,21 +1278,29 @@ def draw_chips(
     """Queue block crumbs, each a small piece of the block's picture."""
     if not ambience.chips:
         return
-    rows = np.zeros((len(ambience.chips), INSTANCE_FLOATS), dtype=np.float32)
-    for row, chip in zip(rows, ambience.chips, strict=True):
-        variant = min(chip.variant, assets.block_uvs.shape[1] - 1)
-        u0, v0, u1, v1 = assets.block_uvs[chip.block, variant]
+    uvs = assets.block_uvs
+    last = uvs.shape[1] - 1
+    drawn = []
+    for chip in ambience.chips:
+        u0, v0, u1, v1 = uvs[chip.block, min(chip.variant, last)]
         du, dv = (u1 - u0) * CHIP_SHARE, (v1 - v0) * CHIP_SHARE
         left, top = u0 + (u1 - u0) * chip.u, v0 + (v1 - v0) * chip.v
-        row[0:4] = (
+        drawn.append((
             round(chip.x - CHIP_SIZE / 2),
             round(chip.y - CHIP_SIZE / 2),
             CHIP_SIZE,
             CHIP_SIZE,
-        )
-        row[4:8] = (left, top, left + du, top + dv)
-        row[8:11] = 1.0
-        row[11] = chip.fade
+            left,
+            top,
+            left + du,
+            top + dv,
+            1.0,
+            1.0,
+            1.0,
+            chip.fade,
+        ))
+    rows = np.zeros((len(drawn), INSTANCE_FLOATS), dtype=np.float32)
+    rows[:, 0:12] = drawn
     batch.extend(assets.atlas, rows)
 
 
@@ -1459,6 +1473,18 @@ RAIN_COVER_SPEED = 0.08
 """Share of the way rain fades in or out each frame, under or from a roof."""
 
 
+@dataclass(frozen=True, slots=True)
+class Ground:
+    """What the ground across the view is made of."""
+
+    names: list[str]
+    """Block names of the surface of the sampled columns that are land."""
+    rows: list[int]
+    """The surface rows of those columns."""
+    woods: float
+    """How much of the grass in view is forest, by its tree trunks."""
+
+
 class WorldRenderer:
     """Draws a world as a player sees it: sky, clouds, tiles, players.
 
@@ -1472,6 +1498,10 @@ class WorldRenderer:
         self.animators: dict[int, Animator] = {}
         """Animation of each player, by id."""
         self.lightmap = LightMap(app.ctx)
+        self._sky_memo: Memo[np.ndarray] = Memo()
+        self._torch_memo: Memo[np.ndarray] = Memo()
+        self._night_memo: Memo[np.ndarray] = Memo()
+        self._ground_memo: Memo[Ground] = Memo()
         self.rain_cover = 1.0
         """How much rain reaches the camera: 0 under a roof, 1 in the open."""
         self.biome_sky = BiomeSky()
@@ -1497,6 +1527,9 @@ class WorldRenderer:
     def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
         """Name the surface block of a few columns across the view.
 
+        Looks at the same tiles as the frame before, so it only works
+        things out again when they or the view changed.
+
         Returns:
             list[str]: Block names, the middle ones twice.
 
@@ -1504,30 +1537,69 @@ class WorldRenderer:
         app = self.app
         size = app.content.game.tile_size
         width = app.screen[0] / camera.zoom / size
+        half = math.ceil(width / 2) + 1
         column = math.floor(camera.center_x / size)
         row = math.floor(camera.center_y / size)
         top = math.floor(world.horizon / size) - ROOF_SEARCH
-        found: list[str] = []
-        rows: list[int] = []
-        water = app.content.blocks.id_of("water")
-        for share in SKY_SAMPLES:
-            x = column + round(width * share)
-            surface = world.tilemap.surface_y(x, top, row + SNOW_DEPTH)
-            if surface is not None and self._is_land(world, x, surface):
-                if world.tilemap.get(x, surface - 1) == water:
-                    continue  # a lake or river bed says nothing of the biome
-                block = app.content.blocks.get(world.tilemap.get(x, surface))
-                if block is not None:
-                    found.append(block.name)
-                    rows.append(surface)
-        self._land_columns = len(found)
-        self._ground_rows = rows
-        self._woods = wood_share(self._trunks_in_view(world, camera, top))
-        return found
+        # From a row above the top, to see what lies over the ground, to
+        # the deepest row the ground is looked at.
+        region = world.tilemap.region(
+            column - half,
+            top - 1,
+            column + half,
+            row + SNOW_DEPTH + max(LAND_DEPTHS) + 1,
+        )
+        key = (column, row, top, width)
+        ground = self._ground_memo.recall(key, (region,))
+        if ground is None:
+            ground = self._read_ground(region, key)
+            self._ground_memo.keep(key, (region,), ground)
+        self._land_columns = len(ground.names)
+        self._ground_rows = ground.rows
+        self._woods = ground.woods
+        return ground.names
 
-    def _trunks_in_view(
-        self, world: WorldView, camera: Camera, top: int
-    ) -> int:
+    def _read_ground(
+        self, ids: np.ndarray, key: tuple[int, int, int, float]
+    ) -> Ground:
+        """Read the surface of the sampled columns from the tiles of a view.
+
+        Args:
+            ids: Block ids from the column `half` left of the camera and the
+                row above `top`, down past the deepest row looked at.
+            key: Camera column and row, `top`, and the width of the view.
+
+        Returns:
+            Ground: What the columns stand on, and the trees among them.
+
+        """
+        _, row, top, width = key
+        blocks = self.app.content.blocks
+        solid = blocks.solid[ids]
+        half = ids.shape[1] // 2
+        names: list[str] = []
+        rows: list[int] = []
+        water = blocks.id_of("water")
+        sight = max(row + SNOW_DEPTH - top, 0)
+        for share in SKY_SAMPLES:
+            at = half + round(width * share)
+            hits = np.flatnonzero(solid[1 : 1 + sight, at])
+            if not hits.size:
+                continue
+            surface = int(hits[0]) + 1  # in `ids`, the row above `top` is 0
+            if not any(solid[surface + depth, at] for depth in LAND_DEPTHS):
+                continue
+            if ids[surface - 1, at] == water:
+                continue  # a lake or river bed says nothing of the biome
+            block = blocks.get(int(ids[surface, at]))
+            if block is not None:
+                names.append(block.name)
+                rows.append(top - 1 + surface)
+        return Ground(
+            names, rows, wood_share(self._trunks(ids[1 : 1 + sight]))
+        )
+
+    def _trunks(self, ids: np.ndarray) -> int:
         """Count the tree trunks standing on the ground across the view.
 
         A trunk is at least two tall, which leaves out fallen logs.
@@ -1536,41 +1608,18 @@ class WorldRenderer:
             int: Columns whose topmost solid tile carries a trunk.
 
         """
-        app = self.app
-        size = app.content.game.tile_size
-        blocks = app.content.blocks
+        blocks = self.app.content.blocks
         if self._trunk_ids is None:
             self._trunk_ids = np.zeros(len(blocks.solid), dtype=np.bool_)
             for block in blocks:
                 self._trunk_ids[block.id] = block.spec.tree == TreePart.TRUNK
-        half = math.ceil(app.screen[0] / camera.zoom / size / 2) + 1
-        column = math.floor(camera.center_x / size)
-        row = math.floor(camera.center_y / size)
-        ids = world.tilemap.region(
-            column - half, top, column + half, row + SNOW_DEPTH
-        )
         solid = blocks.solid[ids]
         first = solid.argmax(axis=0)
         grounded = solid.any(axis=0) & (first >= TRUNK_HEIGHT)
         trunk = self._trunk_ids[ids]
-        count = 0
-        for x in np.flatnonzero(grounded):
-            above = trunk[first[x] - TRUNK_HEIGHT : first[x], x]
-            count += int(above.all())
-        return count
-
-    def _is_land(self, world: WorldView, x: int, surface: int) -> bool:
-        """Whether a column is solid ground deep down, not a floating island.
-
-        Returns:
-            bool: True when there is a solid tile `LAND_DEPTHS` rows below.
-
-        """
-        solid = self.app.content.blocks.solid
-        return any(
-            solid[world.tilemap.get(x, surface + depth)]
-            for depth in LAND_DEPTHS
-        )
+        columns = np.flatnonzero(grounded)
+        rows = first[columns, None] - np.arange(TRUNK_HEIGHT, 0, -1)
+        return int(trunk[rows, columns[:, None]].all(axis=1).sum())
 
     def _biome_sky(self, world: WorldView, camera: Camera) -> SkyConfig:
         """Tint the daytime sky with the biomes the camera looks at.
@@ -1709,11 +1758,16 @@ class WorldRenderer:
         """
         app = self.app
         game = app.content.game
-        shade = darkness(phase(world.clock, game.tick_rate))
         bounds = self._night_tiles(camera)
+        pixels = self._night_pixels(
+            self._torch_light(world, bounds, local_id),
+            self._sky_light(world, bounds),
+            (
+                darkness(phase(world.clock, game.tick_rate)),
+                self._night_dim(world, local_id),
+            ),
+        )
         x0, y0, x1, y1 = bounds
-        field = self._torch_light(world, bounds, local_id)
-        sky = self._sky_light(world, bounds)
         size, zoom = game.tile_size, camera.zoom
         left, top = camera.top_left(app.screen)
         rect = (
@@ -1723,11 +1777,25 @@ class WorldRenderer:
             (y1 - y0) * size * zoom,
         )
         app.batch.begin(app.screen)
-        self.lightmap.draw(
-            app.batch,
-            night_pixels(field, shade, sky, self._night_dim(world, local_id)),
-            rect,
-        )
+        self.lightmap.draw(app.batch, pixels, rect)
+
+    def _night_pixels(
+        self,
+        field: np.ndarray,
+        sky: np.ndarray,
+        darkness_dim: tuple[float, float],
+    ) -> np.ndarray:
+        """Color the night, as it was last time if nothing changed.
+
+        Returns:
+            np.ndarray: `(h, w, 4)` uint8 RGBA, a pixel per tile.
+
+        """
+        pixels = self._night_memo.recall(darkness_dim, (field, sky))
+        if pixels is None:
+            pixels = night_pixels(field, darkness_dim[0], sky, darkness_dim[1])
+            self._night_memo.keep(darkness_dim, (field, sky), pixels)
+        return pixels
 
     @staticmethod
     def _night_dim(world: WorldView, local_id: int | None) -> float:
@@ -1759,9 +1827,20 @@ class WorldRenderer:
             y0, math.floor(world.horizon / self.app.content.game.tile_size) - 1
         )
         area = (x0 - SKY_REACH, sky_top, x1 + SKY_REACH, y1 + SKY_REACH)
-        solid = tilemap.blocks.solid[tilemap.region(*area)]
-        sky = sky_light(solid, tilemap.wall_region(*area) != 0)
-        return sky[y0 - sky_top : y1 - sky_top, SKY_REACH:-SKY_REACH]
+        blocks = tilemap.region(*area)
+        walls = tilemap.wall_region(*area)
+        key = (bounds, sky_top)
+        kept = self._sky_memo.recall(key, (blocks, walls))
+        if kept is not None:
+            return kept
+        sky = sky_light(
+            tilemap.blocks.solid[blocks],
+            walls != 0,
+            rows=(y0 - sky_top, y1 - sky_top),
+        )
+        shaped = sky[:, SKY_REACH:-SKY_REACH]
+        self._sky_memo.keep(key, (blocks, walls), shaped)
+        return shaped
 
     def _torch_light(
         self,
@@ -1777,27 +1856,55 @@ class WorldRenderer:
         """
         x0, y0, x1, y1 = bounds
         tilemap = world.tilemap
-        region = tilemap.region(
-            x0 - MAX_LIGHT, y0 - MAX_LIGHT, x1 + MAX_LIGHT, y1 + MAX_LIGHT
+        origin = (x0 - MAX_LIGHT, y0 - MAX_LIGHT)
+        region = tilemap.region(*origin, x1 + MAX_LIGHT, y1 + MAX_LIGHT)
+        spot = self._player_spot(world, local_id, origin, region.shape)
+        beat = world.clock // FLICKER_STEP
+        key = (bounds, spot)
+        kept = self._torch_memo.recall(key, (region,), beat)
+        if kept is not None:
+            return kept
+        blocks = tilemap.blocks
+        flames = blocks.flickers[region]
+        field = torch_light(
+            Surroundings(
+                blocks.light[region],
+                flames,
+                blocks.solid[region],
+                origin,
+                world.clock,
+                spot,
+            ),
+            PLAYER_LIGHT,
         )
-        radii = flicker(
-            tilemap.blocks.light[region],
-            tilemap.blocks.flickers[region],
-            (x0 - MAX_LIGHT, y0 - MAX_LIGHT),
-            world.clock,
+        self._torch_memo.keep(
+            key, (region,), field, beat if flames.any() else None
         )
+        return field
+
+    def _player_spot(
+        self,
+        world: WorldView,
+        local_id: int | None,
+        origin: tuple[int, int],
+        shape: tuple[int, ...],
+    ) -> tuple[int, int] | None:
+        """Find the own player's tile among the tiles lit from a region.
+
+        Returns:
+            tuple[int, int] | None: Row and column from the region's corner,
+            `None` if there is no player or it stands outside the region.
+
+        """
         player = world.players.get(local_id) if local_id is not None else None
-        if player is not None:
-            size = self.app.content.game.tile_size
-            col = math.floor(player.body.center[0] / size) - x0 + MAX_LIGHT
-            row = math.floor(player.body.center[1] / size) - y0 + MAX_LIGHT
-            if 0 <= row < radii.shape[0] and 0 <= col < radii.shape[1]:
-                radii[row, col] = max(radii[row, col], PLAYER_LIGHT)
-        field = light_field(radii) * light_reach(
-            radii, tilemap.blocks.solid[region]
-        )
-        shaped: np.ndarray = field[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
-        return shaped
+        if player is None:
+            return None
+        size = self.app.content.game.tile_size
+        column = math.floor(player.body.center[0] / size) - origin[0]
+        row = math.floor(player.body.center[1] / size) - origin[1]
+        if 0 <= row < shape[0] and 0 <= column < shape[1]:
+            return (row, column)
+        return None
 
     def _animator(self, player_id: int, player: Player) -> Animator:
         animator = self.animators.get(player_id)

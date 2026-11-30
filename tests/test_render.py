@@ -22,6 +22,7 @@ from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
 from sch5n.client.pickups import Popup
+from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
@@ -94,6 +95,7 @@ from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
 from sch5n.game.player import Swing
+from sch5n.game.weather import noise
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ChatMessage
@@ -4274,3 +4276,84 @@ def test_a_joined_game_has_no_difficulty_button(app: App) -> None:
     assert not any(b.id == "difficulty" for b in settings.buttons)
     play.server = server
     play.leave(save=False)
+
+
+STREAK_SHOWER = (0.0, 1.0)
+"""Wind that bends no streak, at the density of a shower."""
+PLAIN_RAIN_AMOUNT = 0.8
+PLAIN_RAIN_TIME = 12345
+SOME_SHAPES = 300
+
+
+def plain_rain(
+    batch: SpriteBatch,
+    screen: tuple[int, int],
+    amount: float,
+    time: int,
+    wind: tuple[float, float],
+) -> None:
+    """Queue rain a streak at a time, as it was first written."""
+    bend, density = wind
+    w, h = screen
+    batch.shape((0, 0, w, h), rain.rgba(rain.VEIL_COLOR, 0.22 * amount))
+    color = rain.rgba(rain.STREAK_COLOR, rain.STREAK_ALPHA * amount)
+    slant = rain.SLANT + bend * 0.1
+    fall_range = rain.FALL_SPEED[1] - rain.FALL_SPEED[0]
+    length_range = rain.STREAK_LENGTH[1] - rain.STREAK_LENGTH[0]
+    for index in range(int(rain.MAX_STREAKS * density * amount)):
+        speed = (
+            rain.FALL_SPEED[0] + noise(index + rain.SEED_SPEED) * fall_range
+        )
+        length = (
+            rain.STREAK_LENGTH[0]
+            + noise(index + rain.SEED_LENGTH) * length_range
+        )
+        fall = (noise(index + rain.SEED_Y) * h + time * speed) % (h + length)
+        x = (noise(index) * (w + h * slant) + fall * slant) % (w + 20) - 10
+        batch.shape((x, fall - length, 2, length), color)
+
+
+def test_rain_is_drawn_as_it_always_was(app: App) -> None:
+    """Making the streaks all at once gives the very same picture."""
+    screen = app.screen
+    app.clear(RED)
+    app.batch.begin(screen)
+    plain_rain(
+        app.batch, screen, PLAIN_RAIN_AMOUNT, PLAIN_RAIN_TIME, STREAK_SHOWER
+    )
+    app.batch.flush()
+    plain = read_pixels(app).copy()
+    app.clear(RED)
+    app.batch.begin(screen)
+    rain.draw_rain(
+        app.batch, screen, PLAIN_RAIN_AMOUNT, PLAIN_RAIN_TIME, STREAK_SHOWER
+    )
+    app.batch.flush()
+    assert (read_pixels(app) == plain).all()
+
+
+def test_many_shapes_at_once_look_like_one_at_a_time(app: App) -> None:
+    """`shapes` draws what a `shape` call for each of them would."""
+    rng = np.random.default_rng(4)
+    width, height = app.screen
+    rects = np.stack(
+        (
+            rng.random(SOME_SHAPES) * width,
+            rng.random(SOME_SHAPES) * height,
+            rng.random(SOME_SHAPES) * 40,
+            rng.random(SOME_SHAPES) * 40,
+        ),
+        axis=1,
+    )
+    for pixel in (None, 0):
+        app.clear(RED)
+        app.batch.begin(app.screen)
+        for rect in rects.tolist():
+            app.batch.shape(tuple(rect), (0.2, 0.4, 0.9, 0.7), pixel=pixel)
+        app.batch.flush()
+        singly = read_pixels(app).copy()
+        app.clear(RED)
+        app.batch.begin(app.screen)
+        app.batch.shapes(rects, (0.2, 0.4, 0.9, 0.7), pixel=pixel)
+        app.batch.flush()
+        assert (read_pixels(app) == singly).all()

@@ -6,6 +6,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from sch5n.client.render.batch import rgba
 from sch5n.game.weather import noise
 
@@ -23,6 +25,34 @@ STREAK_LENGTH = (9.0, 20.0)
 SLANT = 0.18
 """Pixels a streak drifts sideways for each pixel it falls."""
 SEED_Y, SEED_SPEED, SEED_LENGTH = 7919, 104729, 1299709
+
+
+class _Table:
+    """The fixed random values of the first streaks or flakes, made once."""
+
+    def __init__(self, seeds: tuple[int, ...]) -> None:
+        """Remember which seeds each streak takes a value from."""
+        self.seeds = seeds
+        self.lists: list[list[float]] = [[] for _ in seeds]
+        self.arrays: list[np.ndarray] = [np.empty(0) for _ in seeds]
+
+    def upto(self, count: int) -> list[list[float]]:
+        """Make sure the first `count` streaks have their values.
+
+        Returns:
+            list[list[float]]: At least `count` values for each seed.
+
+        """
+        have = len(self.lists[0])
+        if count > have:
+            made = max(count, 2 * have)
+            for values, seed in zip(self.lists, self.seeds, strict=True):
+                values.extend(noise(i + seed) for i in range(have, made))
+            self.arrays = [np.array(values) for values in self.lists]
+        return self.lists
+
+
+_STREAKS = _Table((0, SEED_Y, SEED_SPEED, SEED_LENGTH))
 
 
 def draw_rain(
@@ -50,16 +80,19 @@ def draw_rain(
     batch.shape((0, 0, w, h), rgba(VEIL_COLOR, VEIL_ALPHA * amount))
     color = rgba(STREAK_COLOR, STREAK_ALPHA * amount)
     slant = SLANT + bend * 0.1
-    for index in range(int(MAX_STREAKS * density * amount)):
-        speed = FALL_SPEED[0] + noise(index + SEED_SPEED) * (
-            FALL_SPEED[1] - FALL_SPEED[0]
-        )
-        length = STREAK_LENGTH[0] + noise(index + SEED_LENGTH) * (
-            STREAK_LENGTH[1] - STREAK_LENGTH[0]
-        )
-        fall = (noise(index + SEED_Y) * h + time * speed) % (h + length)
-        x = (noise(index) * (w + h * slant) + fall * slant) % (w + 20) - 10
-        batch.shape((x, fall - length, 2, length), color)
+    count = int(MAX_STREAKS * density * amount)
+    if count <= 0:
+        return
+    _STREAKS.upto(count)
+    across, down, pace, size = (values[:count] for values in _STREAKS.arrays)
+    speed = FALL_SPEED[0] + pace * (FALL_SPEED[1] - FALL_SPEED[0])
+    length = STREAK_LENGTH[0] + size * (STREAK_LENGTH[1] - STREAK_LENGTH[0])
+    fall = (down * h + time * speed) % (h + length)
+    x = (across * (w + h * slant) + fall * slant) % (w + 20) - 10
+    batch.shapes(
+        np.stack((x, fall - length, np.full(count, 2.0), length), axis=1),
+        color,
+    )
 
 
 FOG_COLOR = (200, 205, 212)
@@ -78,6 +111,7 @@ FLAKE_FALL = (1.5, 3.5)
 FLAKE_SWAY = 0.12
 SEED_FLAKE_SIZE, SEED_FLAKE_PHASE = 15485863, 32452843
 FOG_DRIFT = 0.15
+_FLAKES = _Table((0, SEED_Y, SEED_SPEED, SEED_FLAKE_SIZE, SEED_FLAKE_PHASE))
 
 
 def draw_snow(
@@ -93,17 +127,17 @@ def draw_snow(
     w, h = screen
     batch.shape((0, 0, w, h), rgba(VEIL_COLOR, VEIL_ALPHA * amount * 0.5))
     color = rgba(FLAKE_COLOR, 0.9 * amount)
-    for index in range(int(MAX_FLAKES * amount)):
-        size = FLAKE_SIZE[0] + noise(index + SEED_FLAKE_SIZE) * (
-            FLAKE_SIZE[1] - FLAKE_SIZE[0]
-        )
-        speed = FLAKE_FALL[0] + noise(index + SEED_SPEED) * (
-            FLAKE_FALL[1] - FLAKE_FALL[0]
-        )
-        phase = noise(index + SEED_FLAKE_PHASE) * math.tau
-        fall = (noise(index + SEED_Y) * h + time * speed) % (h + size)
+    count = int(MAX_FLAKES * amount)
+    across, down, pace, big, phases = (
+        values[:count] for values in _FLAKES.upto(count)
+    )
+    for index in range(count):
+        size = FLAKE_SIZE[0] + big[index] * (FLAKE_SIZE[1] - FLAKE_SIZE[0])
+        speed = FLAKE_FALL[0] + pace[index] * (FLAKE_FALL[1] - FLAKE_FALL[0])
+        phase = phases[index] * math.tau
+        fall = (down[index] * h + time * speed) % (h + size)
         sway = math.sin(time * 0.03 + phase) * w * FLAKE_SWAY * 0.1
-        x = (noise(index) * w + sway + time * wind * 0.8) % (w + 20) - 10
+        x = (across[index] * w + sway + time * wind * 0.8) % (w + 20) - 10
         batch.shape((x, fall - size, size, size), color, pixel=0)
 
 

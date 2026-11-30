@@ -265,6 +265,44 @@ class SpriteBatch:
         )
         self._count += 1
 
+    def shapes(
+        self,
+        rects: np.ndarray,
+        color: RGBA,
+        *,
+        pixel: float | None = None,
+    ) -> None:
+        """Queue many plain rectangles of one color at once.
+
+        Gives what a `shape` call for each row of `rects` (`(n, 4)` floats
+        of `x, y, w, h`) would, without a Python call for every one.
+        """
+        count = len(rects)
+        if count == 0:
+            return
+        if self._count == 0:
+            self._texture = self._white
+        self._reserve(count)
+        step = self._pixel if pixel is None else pixel
+        rows = self._instances[self._count : self._count + count]
+        rows[:] = 0
+        rows[:, 8:12] = color
+        rows[:, 12] = Kind.SHAPE
+        rows[:, 19] = step
+        if step > 0:
+            left = np.rint(rects[:, 0] / step)
+            top = np.rint(rects[:, 1] / step)
+            right = np.rint((rects[:, 0] + rects[:, 2]) / step)
+            bottom = np.rint((rects[:, 1] + rects[:, 3]) / step)
+            rows[:, 0] = left * step
+            rows[:, 1] = top * step
+            rows[:, 2] = np.maximum(1, right - left) * step
+            rows[:, 3] = np.maximum(1, bottom - top) * step
+            rows[:, 15] = (left * 7 + top * 13) % 97
+        else:
+            rows[:, 0:4] = rects
+        self._count += count
+
     def clean_shape(
         self,
         rect: tuple[float, float, float, float],

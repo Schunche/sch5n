@@ -2563,7 +2563,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         batch = app.batch
         inventory = self.mouse.preview(self.world.inventory)
-        self.draw_backdrop()
+        if not self.world_map.open:
+            # The world map covers the whole screen, so the world behind
+            # it is not worth drawing.
+            self.draw_backdrop()
         batch.begin(app.screen)
         self._draw_underwater()
         self._draw_smart_cursor()

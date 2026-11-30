@@ -449,6 +449,8 @@ class Window:
         glfw.swap_interval(1 if vsync else 0)
 
         self._events: list[Event] = []
+        self._mouse: tuple[float, float] = glfw.get_cursor_pos(self.handle)
+        """Where the cursor was when the events were last polled."""
         self.cursor = Cursor(self)
         self.display = Display(self)
         glfw.set_key_callback(self.handle, self._on_key)
@@ -467,10 +469,16 @@ class Window:
         self, _w: object, button: int, action: int, mods: int
     ) -> None:
         self._events.append(
-            MouseButtonEvent(button, action, fold_mods(mods), self.mouse_pos)
+            MouseButtonEvent(
+                button,
+                action,
+                fold_mods(mods),
+                glfw.get_cursor_pos(self.handle),
+            )
         )
 
     def _on_mouse_move(self, _w: object, x: float, y: float) -> None:
+        self._mouse = (x, y)
         self._events.append(MouseMoveEvent((x, y)))
 
     def _on_scroll(self, _w: object, dx: float, dy: float) -> None:
@@ -503,6 +511,9 @@ class Window:
 
         """
         glfw.poll_events()
+        # One question to the window system a frame, not one for every
+        # place that wants to know where the cursor is.
+        self._mouse = glfw.get_cursor_pos(self.handle)
         events, self._events = self._events, []
         return events
 
@@ -518,8 +529,8 @@ class Window:
 
     @property
     def mouse_pos(self) -> tuple[float, float]:
-        """Cursor position in window coordinates."""
-        return glfw.get_cursor_pos(self.handle)
+        """Cursor position in window coordinates, as of the last `poll`."""
+        return self._mouse
 
     @property
     def should_close(self) -> bool:

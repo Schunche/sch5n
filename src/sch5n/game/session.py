@@ -81,7 +81,7 @@ from sch5n.world.terrain import (
     SPAWN_ROOM,
     SPAWN_SHORE,
 )
-from sch5n.world.tilemap import CHUNK_SHIFT
+from sch5n.world.tilemap import CHUNK_SHIFT, CHUNK_SIZE
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -99,6 +99,17 @@ SPAWN_SEARCH_DEPTH = 512
 
 STREAM_RADIUS = (3, 2)
 """Chunks kept made around every player, sideways and up/down."""
+STREAM_ORDER = sorted(
+    (
+        (dx, dy)
+        for dx in range(-STREAM_RADIUS[0], STREAM_RADIUS[0] + 1)
+        for dy in range(-STREAM_RADIUS[1], STREAM_RADIUS[1] + 1)
+    ),
+    key=lambda step: (step[0] ** 2 + step[1] ** 2, step),
+)
+"""Offsets of the chunks around a player, the nearest first."""
+STREAM_PER_TICK = 1
+"""Chunks made each tick for a player beyond those in sight."""
 VOID_DEPTH = 32
 """How many tiles below the world's bottom players respawn and items vanish."""
 
@@ -573,6 +584,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._fish_rng = np.random.default_rng(
             None if setup.seed is None else setup.seed + 1
         )
+        self._stations = [
+            (block.id, block.spec.crafting_side, block.spec.station)
+            for block in content.blocks
+            if block.spec.crafting_side is not None
+            or block.spec.station is not None
+        ]
+        """Blocks that are a crafting station: id, grid side and name."""
+        self._station_ids = np.zeros(len(content.blocks.solid), dtype=np.bool_)
+        for block_id, _, _ in self._stations:
+            self._station_ids[block_id] = True
+        self._streamed: set[tuple[int, int]] = set()
+        """Chunks whose surroundings are all made, so they are not looked at
+        again every tick."""
+        self._streamed_in: tuple[object, object] | None = None
         self.ticks = 0
         self.time_offset = 0
         self.time_scale = 1.0
@@ -1337,11 +1362,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         side = CRAFTING_SIDE
         names: set[str] = set()
-        for block in self.content.blocks:
-            grid, station = block.spec.crafting_side, block.spec.station
-            if grid is None and station is None:
-                continue
-            ys, xs = np.nonzero(near == block.id)
+        # Ids past the table are no stations; a clipped one only costs the
+        # exact search below.
+        last = len(self._station_ids) - 1
+        if not self._station_ids[np.minimum(near, last)].any():
+            return side, frozenset()
+        for block_id, grid, station in self._stations:
+            ys, xs = np.nonzero(near == block_id)
             if any(
                 player.can_reach(
                     (cx - around + x, cy - around + y), self.tilemap
@@ -3576,22 +3603,80 @@ class Game:  # ruff: ignore[too-many-public-methods]
             ),
         )
 
+    def _streamed_chunks(self) -> set[tuple[int, int]]:
+        """Give the chunks whose surroundings are all made.
+
+        They are forgotten if the world's land was swapped for another.
+
+        Returns:
+            set[tuple[int, int]]: Chunk coordinates, to add to.
+
+        """
+        tilemap = self.tilemap
+        made = (tilemap.generated, tilemap.terrain)
+        if self._streamed_in is None or not all(
+            a is b for a, b in zip(self._streamed_in, made, strict=True)
+        ):
+            self._streamed.clear()
+            self._streamed_in = made
+        return self._streamed
+
     def _stream_around(self, column: int, row: int) -> None:
         """Make the chunks around a tile, if the world is generated."""
         reach_x, reach_y = STREAM_RADIUS
         cx, cy = column >> CHUNK_SHIFT, row >> CHUNK_SHIFT
+        done = self._streamed_chunks()
+        if (cx, cy) in done:
+            return
+        tilemap = self.tilemap
         for y in range(cy - reach_y, cy + reach_y + 1):
             for x in range(cx - reach_x, cx + reach_x + 1):
-                self.tilemap.ensure(x, y)
+                tilemap.ensure(x, y)
+        if tilemap.terrain is not None:
+            done.add((cx, cy))
+
+    def _stream_ahead(
+        self, chunk: tuple[int, int], view: tuple[int, int]
+    ) -> None:
+        """Make the chunks around one player, the far ones a few at a time.
+
+        What the player can see, and a chunk more, is made at once. The
+        rest of the ring is only kept ahead of them: a step into new land
+        makes a whole row of chunks, which taken together stall the game
+        for a moment, so only `STREAM_PER_TICK` of them are made each tick.
+        """
+        done = self._streamed_chunks()
+        if chunk in done:
+            return
+        tilemap = self.tilemap
+        cx, cy = chunk
+        span = CHUNK_SIZE * self.config.tile_size
+        near_x = min(STREAM_RADIUS[0], math.ceil(view[0] / 2 / span) + 1)
+        near_y = min(STREAM_RADIUS[1], math.ceil(view[1] / 2 / span) + 1)
+        for dx, dy in STREAM_ORDER:
+            if abs(dx) <= near_x and abs(dy) <= near_y:
+                tilemap.ensure(cx + dx, cy + dy)
+        left = STREAM_PER_TICK
+        for dx, dy in STREAM_ORDER:
+            if (cx + dx, cy + dy) in tilemap.generated:
+                continue
+            if not left:
+                return
+            left -= 1
+            tilemap.ensure(cx + dx, cy + dy)
+        done.add(chunk)
 
     def _stream_terrain(self) -> None:
         """Generate the land as players walk into it."""
         if self.tilemap.terrain is None:
             return
         size = self.config.tile_size
-        for player in self.players.values():
+        for player_id, player in self.players.items():
             x, y = player.body.center
-            self._stream_around(int(x // size), int(y // size))
+            self._stream_ahead(
+                (int(x // size) >> CHUNK_SHIFT, int(y // size) >> CHUNK_SHIFT),
+                self.views.get(player_id, DEFAULT_VIEW),
+            )
 
     def tick_world(self, view: Rect | None = None) -> None:
         """Advance everything but the players by one tick."""

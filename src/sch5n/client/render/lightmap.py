@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import functools
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -126,23 +127,23 @@ def light_field(radii: np.ndarray) -> np.ndarray:
     return field
 
 
-def _spread(level: np.ndarray) -> np.ndarray:
-    """Find the highest value among the eight neighbours of every tile.
+def _box_max(level: np.ndarray) -> np.ndarray:
+    """Find the highest value in the 3 by 3 block around every tile.
+
+    Two passes of three, one along each axis, instead of eight shifted
+    copies; the tile itself counts too, which callers allow for.
 
     Returns:
         np.ndarray: An array like `level`.
 
     """
-    padded = np.pad(level, 1)
-    rows, columns = level.shape
-    near = np.zeros_like(level)
-    for dy in range(3):
-        for dx in range(3):
-            if (dy, dx) != (1, 1):
-                near = np.maximum(
-                    near, padded[dy : dy + rows, dx : dx + columns]
-                )
-    return near
+    tall = level.copy()
+    np.maximum(tall[1:], level[:-1], out=tall[1:])
+    np.maximum(tall[:-1], level[1:], out=tall[:-1])
+    wide = tall.copy()
+    np.maximum(wide[:, 1:], tall[:, :-1], out=wide[:, 1:])
+    np.maximum(wide[:, :-1], tall[:, 1:], out=wide[:, :-1])
+    return wide
 
 
 def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
@@ -161,16 +162,105 @@ def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
     """
     level = radii.astype(np.int16)
     for _ in range(int(radii.max(initial=0))):
-        new = np.where(solid, 0, np.maximum(level, _spread(level) - 1))
+        # The tile's own value is in the block, but it is never below
+        # itself minus one, so counting it changes nothing.
+        new = np.where(solid, 0, np.maximum(level, _box_max(level) - 1))
         if np.array_equal(new, level):
             break
         level = new
     open_lit = level > 0
-    return open_lit | (solid & (_spread(open_lit.astype(np.int16)) > 0))
+    # A solid tile is never lit itself, so its own value adds nothing.
+    return open_lit | (solid & (_box_max(open_lit.astype(np.int16)) > 0))
+
+
+def _near_max(level: np.ndarray) -> np.ndarray:
+    """Find the highest value among the four neighbours of every tile.
+
+    Returns:
+        np.ndarray: An array like `level`, with zero past its edges.
+
+    """
+    near = np.zeros_like(level)
+    np.maximum(near[1:], level[:-1], out=near[1:])
+    np.maximum(near[:-1], level[1:], out=near[:-1])
+    np.maximum(near[:, 1:], level[:, :-1], out=near[:, 1:])
+    np.maximum(near[:, :-1], level[:, 1:], out=near[:, :-1])
+    return near
+
+
+SKY_PASSES = SKY_STEPS // SKY_FADE + 1
+"""Times the sunlight spreads sideways and down."""
+SKY_REACH_ROWS = SKY_PASSES + 2
+"""Rows from which a tile's sunlight can still be changed."""
+
+
+@dataclass(frozen=True, slots=True)
+class Surroundings:
+    """What lights a view: its tiles and `MAX_LIGHT` tiles around them."""
+
+    lights: np.ndarray
+    """Light radius of every tile of the region."""
+    flames: np.ndarray
+    """Which tiles of the region flicker."""
+    solid: np.ndarray
+    """Which tiles of the region block light."""
+    origin: tuple[int, int]
+    """Tile column and row of the region's top left corner."""
+    clock: int
+    """Ticks of the world, which make the flames flicker."""
+    spot: tuple[int, int] | None
+    """Row and column, in the region, of the player who glows a little."""
+
+
+def torch_light(around: Surroundings, player_light: int) -> np.ndarray:
+    """Spread the light of torches, and a little around the player.
+
+    A light shines no further than its radius, so only that much around the
+    view matters, unless a crowd of lights is thinned out (`MAX_SOURCES`),
+    which picks among all of them.
+
+    Args:
+        around: The tiles of the view and the margin around it.
+        player_light: Light radius of the player.
+
+    Returns:
+        np.ndarray: Light from 0 to 1, a value per tile of the view, which
+        is what is left of the region without its `MAX_LIGHT` margin.
+
+    """
+    lights, spot = around.lights, around.spot
+    rows, columns = lights.shape
+    count = np.count_nonzero(lights)
+    peak = int(lights.max(initial=0))
+    if spot is not None:
+        count += int(lights[spot] == 0)
+        peak = max(peak, player_light)
+    reach = min(MAX_LIGHT, peak) if count <= MAX_SOURCES else MAX_LIGHT
+    if reach == 0:
+        return np.zeros(
+            (rows - 2 * MAX_LIGHT, columns - 2 * MAX_LIGHT), dtype=np.float32
+        )
+    edge = MAX_LIGHT - reach
+    near = (slice(edge, rows - edge), slice(edge, columns - edge))
+    radii = flicker(
+        lights[near],
+        around.flames[near],
+        (around.origin[0] + edge, around.origin[1] + edge),
+        around.clock,
+    )
+    if spot is not None:
+        row, column = spot[0] - edge, spot[1] - edge
+        if 0 <= row < radii.shape[0] and 0 <= column < radii.shape[1]:
+            radii[row, column] = max(radii[row, column], player_light)
+    field = light_field(radii) * light_reach(radii, around.solid[near])
+    shaped: np.ndarray = field[reach:-reach, reach:-reach]
+    return shaped
 
 
 def sky_light(
-    solid: np.ndarray, walled: np.ndarray | None = None
+    solid: np.ndarray,
+    walled: np.ndarray | None = None,
+    rows: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """Spread the sun's light down from the sky into open space.
 
@@ -186,28 +276,31 @@ def sky_light(
     Args:
         solid: Whether each tile blocks light, `(rows, columns)`.
         walled: Whether each tile has a background wall, if any.
+        rows: First and last (exclusive) row wanted. Light travels only a
+            few rows, so the rest is left out of the work, which saves a lot
+            when the sky is far above. `None` for every row.
 
     Returns:
-        np.ndarray: Float array of the same shape, 0 (dark) to 1 (lit).
+        np.ndarray: Float array of the same shape, 0 (dark) to 1 (lit); with
+        `rows`, only those rows.
 
     """
     shaded = solid if walled is None else solid | walled
     covered = np.cumsum(shaded, axis=0) - shaded
-    level = np.where(~shaded & (covered == 0), SKY_STEPS, 0).astype(np.int16)
-    for _ in range(SKY_STEPS // SKY_FADE + 1):
-        padded = np.pad(level, 1)
-        near = np.maximum(
-            np.maximum(padded[:-2, 1:-1], padded[2:, 1:-1]),
-            np.maximum(padded[1:-1, :-2], padded[1:-1, 2:]),
+    first, last = (0, len(solid)) if rows is None else rows
+    # Rows further off than the light travels cannot matter, but their
+    # shade above still counts, and that is in `covered` already.
+    top = max(first - SKY_REACH_ROWS, 0)
+    bottom = min(last + SKY_REACH_ROWS, len(solid))
+    solid = solid[top:bottom]
+    open_air = ~shaded[top:bottom] & (covered[top:bottom] == 0)
+    level = np.where(open_air, SKY_STEPS, 0).astype(np.int16)
+    for _ in range(SKY_PASSES):
+        level = np.where(
+            solid, 0, np.maximum(level, _near_max(level) - SKY_FADE)
         )
-        level = np.where(solid, 0, np.maximum(level, near - SKY_FADE))
-    padded = np.pad(level, 1)
-    near = np.maximum(
-        np.maximum(padded[:-2, 1:-1], padded[2:, 1:-1]),
-        np.maximum(padded[1:-1, :-2], padded[1:-1, 2:]),
-    )
-    level = np.where(solid, np.maximum(near - SKY_FADE, 0), level)
-    return (level / SKY_STEPS).astype(np.float32)
+    level = np.where(solid, np.maximum(_near_max(level) - SKY_FADE, 0), level)
+    return (level[first - top : last - top] / SKY_STEPS).astype(np.float32)
 
 
 def soften(level: np.ndarray, reach: int = SKY_BLUR) -> np.ndarray:
@@ -228,8 +321,13 @@ def soften(level: np.ndarray, reach: int = SKY_BLUR) -> np.ndarray:
         np.arange(reach, 0, -1),
     )).astype(np.float32)
     weights /= weights.sum()
-    out = np.pad(level.astype(np.float32), reach, mode="edge")
     rows, columns = level.shape
+    out = np.empty((rows + 2 * reach, columns + 2 * reach), dtype=np.float32)
+    out[reach:-reach, reach:-reach] = level
+    out[:reach, reach:-reach] = level[:1]
+    out[-reach:, reach:-reach] = level[-1:]
+    out[:, :reach] = out[:, reach : reach + 1]
+    out[:, -reach:] = out[:, -reach - 1 : -reach]
     across = np.zeros((rows + 2 * reach, columns), dtype=np.float32)
     for i, weight in enumerate(weights.tolist()):
         across += weight * out[:, i : i + columns]
@@ -277,6 +375,65 @@ def night_pixels(
     return pixels
 
 
+class Memo[T]:
+    """Holds the last light that was worked out, for as long as it is right.
+
+    The scene hardly changes from one frame to the next, so the light of
+    the last frame is mostly still good. A result is kept with what it was
+    made from (a key, and the tiles it looked at) and given back only when
+    all of that is the same again.
+    """
+
+    def __init__(self) -> None:
+        """Start with nothing remembered."""
+        self._key: object = None
+        self._tiles: tuple[np.ndarray, ...] = ()
+        self._step: int | None = None
+        self._value: T | None = None
+
+    def recall(
+        self, key: object, tiles: tuple[np.ndarray, ...], step: int = 0
+    ) -> T | None:
+        """Give back the last result if it was made from the same things.
+
+        Args:
+            key: What the result depends on besides the tiles.
+            tiles: Arrays the result depends on.
+            step: A counter, such as the flicker beat, that matters only if
+                the remembered result said so in `keep`.
+
+        Returns:
+            T | None: The very same result as before, or `None`.
+
+        """
+        value = self._value
+        if (
+            value is None
+            or key != self._key
+            or (self._step is not None and step != self._step)
+            or len(tiles) != len(self._tiles)
+        ):
+            return None
+        for now, before in zip(tiles, self._tiles, strict=True):
+            if now is not before and not np.array_equal(now, before):
+                return None
+        return value
+
+    def keep(
+        self,
+        key: object,
+        tiles: tuple[np.ndarray, ...],
+        value: T,
+        step: int | None = None,
+    ) -> None:
+        """Remember a result, and what it was made from.
+
+        `step` is the counter it depends on, or `None` if it does not.
+        """
+        self._key, self._tiles, self._value = key, tiles, value
+        self._step = step
+
+
 class LightMap:
     """Draws the night as one texture, a pixel per tile, blended smoothly."""
 
@@ -284,6 +441,8 @@ class LightMap:
         """Remember the context; the texture is made on first use."""
         self.ctx = ctx
         self.texture: moderngl.Texture | None = None
+        self._shown: np.ndarray | None = None
+        """The pixels the texture holds, so they are not sent twice."""
 
     def draw(
         self,
@@ -291,15 +450,20 @@ class LightMap:
         pixels: np.ndarray,
         rect: tuple[float, float, float, float],
     ) -> None:
-        """Draw night pixels stretched over a rectangle of the screen."""
+        """Draw night pixels stretched over a rectangle of the screen.
+
+        Pixels given again as the very same array are not sent to the
+        graphics card again, so do not change an array after drawing it.
+        """
         height, width = pixels.shape[:2]
         texture = self.texture
         if texture is None or texture.size != (width, height):
             self.release()
             texture = create_texture(self.ctx, pixels)
             self.texture = texture
-        else:
+        elif pixels is not self._shown:
             texture.write(np.ascontiguousarray(pixels).tobytes())
+        self._shown = pixels
         # Linear filtering blends neighbouring tiles, so light fades smoothly
         # instead of changing in one-tile steps.
         texture.filter = (self.ctx.LINEAR, self.ctx.LINEAR)
@@ -310,3 +474,4 @@ class LightMap:
         if self.texture is not None:
             self.texture.release()
             self.texture = None
+        self._shown = None
