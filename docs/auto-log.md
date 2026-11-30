@@ -1347,3 +1347,8 @@ Todo: nothing left from this list.
 - Spawning: `Game.walled_in` stops creatures from spawning where a non-natural wall is behind the two tiles above the ground, like lamps do. Design call: "built by the player" means the kind is not `natural`, so crafted dirt or stone walls placed by a player still count as natural and do not repel.
 - Tests: `tests/test_walls.py` (layer, save/load round trips and old saves, placing, breaking, crafting, network, generation, spawning, light) and two render tests in `tests/test_render.py`.
 - Placeholder art: wall textures are the dirt, stone, oak planks, stone brick and glass textures darkened by `dev/make_walls.py`, which also draws the three hammer icons (a plain head on a stick). `dev/` is git-ignored, so the script is added with `git add -f`.
+
+## Fake lag for testing
+
+- `SCH5N_LAG=150` (milliseconds, or `150,50` for up to 50 ms of random extra) makes every TCP connection of that process hold its frames back that long before sending, in order (`connection.FakeLag`, `SocketConnection._hold`). Set it on the client for laggy input, on the server for laggy snapshots, or both for a full round trip. Unset or unreadable values change nothing.
+- Tests: `tests/test_connection.py`.

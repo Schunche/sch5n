@@ -9,12 +9,16 @@ when the peer left or misbehaved.
 from __future__ import annotations
 
 import errno
+import os
 import socket
 import threading
 import time
 import zlib
 from collections import deque
+from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from sch5n.log.logger import LOGGER
 from sch5n.net.protocol import ProtocolError, encode
@@ -33,6 +37,44 @@ CLOSE_FLUSH_TIMEOUT = 1.0
 """Seconds to finish sending when closing, for the goodbye message."""
 LINGER_TIMEOUT = 2.0
 """Seconds a closed connection waits for its peer to hang up too."""
+
+
+LAG_VARIABLE = "SCH5N_LAG"
+"""Environment variable that delays what this process sends over the
+network, for testing: milliseconds, optionally with a random extra of up
+to a second number, like `150` or `150,50`."""
+
+
+@dataclass(frozen=True, slots=True)
+class FakeLag:
+    """A pretend slow network: every frame waits before it goes out."""
+
+    delay: float
+    """Seconds every frame waits."""
+    jitter: float = 0.0
+    """Most seconds of random extra wait. Frames stay in order."""
+
+    @classmethod
+    def from_environment(cls) -> FakeLag | None:
+        """Read `SCH5N_LAG`.
+
+        Returns:
+            FakeLag | None: The lag, `None` when the variable is unset or
+            not understood.
+
+        """
+        text = os.environ.get(LAG_VARIABLE, "").strip()
+        if not text:
+            return None
+        try:
+            parts = [float(part) / 1000 for part in text.split(",")]
+        except ValueError:
+            parts = []
+        if not parts or len(parts) > len(fields(cls)) or min(parts) < 0:
+            LOGGER.warning("Ignoring %s=%r", LAG_VARIABLE, text)
+            return None
+        LOGGER.info("Pretending the network is slow: %s ms", text)
+        return cls(*parts)
 
 
 COMPRESSED = 1 << 31
@@ -285,6 +327,10 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         self._sock = sock
         self._framer: Framer[Out, In] = Framer(decode, max_frame)
         self._output = bytearray()
+        self._lag = FakeLag.from_environment()
+        self._rng = np.random.default_rng()
+        self._delayed: deque[tuple[float, bytes]] = deque()
+        """Frames held back by the fake lag, with when they may go."""
         try:
             peer = sock.getpeername()
             self._address = f"{peer[0]}:{peer[1]}"
@@ -305,18 +351,37 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """Queue a message and try to send it."""
         if self.closed:
             return
-        self._output += self._framer.pack(message)
+        data = self._framer.pack(message)
+        if self._lag is None:
+            self._output += data
+        else:
+            self._hold(data, self._lag)
         if len(self._output) > MAX_PENDING_OUTPUT:
             self._fail("Too slow to keep up")
             return
         self.flush()
 
+    def _hold(self, data: bytes, lag: FakeLag) -> None:
+        """Keep a frame back for a while, behind those held already."""
+        due = time.monotonic() + lag.delay + self._rng.uniform(0, lag.jitter)
+        if self._delayed:
+            due = max(due, self._delayed[-1][0])
+        self._delayed.append((due, data))
+
     def compress(self) -> None:
         """Compress every message sent from now on."""
         self._framer.compress()
 
+    def _release(self, *, everything: bool = False) -> None:
+        """Move held back frames that are due to the output."""
+        delayed = self._delayed
+        now = time.monotonic()
+        while delayed and (everything or delayed[0][0] <= now):
+            self._output += delayed.popleft()[1]
+
     def flush(self) -> None:
         """Send as much queued data as the socket takes right now."""
+        self._release()
         while self._output and not self.closed:
             try:
                 sent = self._sock.send(self._output)
@@ -357,6 +422,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """
         if self.closed:
             return []
+        self.flush()
         ended = self._read()
         messages, error = self._framer.take()
         if error is not None:
@@ -382,6 +448,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         if self._sock.fileno() == -1:
             super().close(reason)
             return
+        self._release(everything=True)
         if self._output:
             try:
                 self._sock.settimeout(CLOSE_FLUSH_TIMEOUT)
