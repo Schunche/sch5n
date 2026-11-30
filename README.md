@@ -105,34 +105,10 @@ or too large is disconnected, the server goes on.
 
 ### Survival
 
-Health and hunger are shown at the bottom (the saved world keeps them). Eat
-food (apples) by holding the left mouse button with it in hand. At night
-slimes, zombies, bats, wolves (on the plains) and arrow-shooting skeletons come out (skeletons also haunt mineshafts), and rarely the King Slime (swords hit hardest; a bow shoots arrows at the cursor while you hold the left mouse button); torches keep
-them away and light the dark. Defeated creatures drop slime balls (torches),
-cloth (armor, beds) and more. Smelt ore in a furnace (right click it: ore, fuel such as sticks, planks or logs, and the ingots come out) and craft
-tools and armor of copper, iron and the other metals; wear armor in the three
-slots next to the crafting grid. A bed is two tiles wide (foot where you click, head the way you face; breaking either half drops one bed). Right click it to set where you respawn; at night, with no creature within 16 tiles, you lie down, the screen fades, and once everyone is in bed the night runs by fast. Getting hurt, moving, the Leave bed button or Esc gets you up; the chat opens while you sleep. Below ground it is dark: sunlight only reaches open air, so caves and ores stay black until you light them with torches (you carry a faint light of your own).
-Worlds made by `python -m sch5n.world` have plains, desert and snow biomes,
-trees, and one ore of every pair; use one with `--map <name>`, or pick
-"Terrain: Generated" on the Worlds screen to start a fresh one: that world is endless, with hills, mountains, caves, biomes and ores made chunk by chunk as you walk (the same land for the same seed, whichever way you go) and saved with your edits. Falls of more
-than 7 tiles hurt (one health per extra tile; admins are immune). Weather
-changes by itself (showers, thunderstorms with lightning, fog, cloud, snow in
-cold places; rain stops under a roof) and a day lasts 24 minutes. Short tips appear for
-new players (turn them off in Settings, Interface). Sound
-effects are generated placeholders that follow the master and effects
-volume; music is composed from a few rules (day, night and cave pieces that fade into each other) and follows the master and music volume.
-
-#### What generated worlds hold
-
-Valleys fill with lakes (frozen over in the snow) that you can swim in; you
-hold your breath under water, and a bucket carries it (lava too). Fish live in lakes and
-bite on a fishing rod. Dig down to find caves with glowing crystals and edible mushrooms, pools of
-water and, deepest of all, lava that burns players, items and creatures (water turns it to cobblestone) and
-magma slimes. A lantern (iron ingot and glow crystal) lights further than a torch. Small cobblestone vaults with treasure chests lie buried (the
-host can use `/locate vault`, `/locate hut`, `/locate mine` or `/locate well`). Deserts grow cacti that prick and hold small sandstone wells with water; tall grass gives
-seeds for wheat, and three wheat bake into bread; carrot seeds (found in tall grass) grow into carrots, and a hoe (wooden, stone or iron) tills dirt and grass into farmland where crops grow twice as fast, or three times with water nearby; compost (three leaves make two) or bone meal (grind a skeleton's bone) makes a sapling or crop grow at once (on bare grass it scatters flowers), and rain makes crops under open sky grow twice as fast. Six planks make two wooden doors: right click to open or close them (a stack of two makes a doorway that creatures cannot pass while shut). Spiders (night and caves) drop string, and three string with three sticks make a bow. Potatoes (found in tall grass) plant and grow like carrots and bake well. Cows and goats leave leather for leather armor and can be milked, chickens lay eggs (throw one to maybe hatch a chick, or fry it), and a sling (stick, two string, leather) slings gravel. Building extras: fences, stone walls, trapdoors (right click to open), hay bales (softening a fall), cloth blocks, bone blocks, mud bricks and red sandstone; a cobweb (five string in an X) holds anyone who walks into it. Swimmers pressed against a bank hop out of the water. Arrows are flint, stick and feather in a line (any direction, three per craft; flint comes from breaking gravel, feathers from birds and chickens), and recipes also work mirrored. Chickens lay eggs that fry into a meal. Four stone blocks make four stone bricks, and four sand blocks four sandstone (which does not fall), cobblestone smelts into stone, and nine wheat pack into a hay bale (one bale unpacks again, and landing on one softens a fall). A campfire (charcoal over three sticks) slowly mends anyone sitting close to it, and cooks raw meat, fish and apples when you right click it holding them. Mushroom stew (mushroom, cooked meat, wheat) fills you best, and snowballs (from snow blocks) can be thrown. About half of the arrows you shoot into blocks can be picked up again. Rabbits, birds, sheep and cows roam the grass by day (right click a cow with a bucket for milk) (sheep drop cloth, or give it to shears, and follow you while you hold wheat; rabbits follow a carrot and breed on one and birds seeds; rabbits meat; hold raw meat and right click a wolf to tame it; feed two sheep wheat, or two tamed wolves meat, and they have a baby). Water and lava run downhill,
-and sand falls. All of this is made when the land is first generated, so a
-world saved before it was added only shows it in places you have not been to.
+Keep an eye on your health and hunger, and on what comes out at night. The
+rest is yours to find: dig, build, craft, explore. The recipe book in the
+inventory and the short tips for new players (Settings, Interface) help you
+get started.
 
 ### Controls
 
