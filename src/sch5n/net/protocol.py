@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 23
+PROTOCOL_VERSION = 24
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -251,6 +251,17 @@ class SwingState(_Message):
     style: int = 0
 
 
+class HookInfo(_Message):
+    """A grappling hook a player has out."""
+
+    x: float
+    y: float
+    state: str
+    """A `grapple.HookState` value."""
+    angle: float = 0.0
+    """Direction the tip points in, in radians."""
+
+
 class PlayerState(_Message):
     """Where a player is and what it is doing."""
 
@@ -274,6 +285,8 @@ class PlayerState(_Message):
     health: int = 20
     hunger: int = 20
     deaths: int = 0
+    hook: HookInfo | None = None
+    """The grappling hook the player has out, if any."""
 
 
 class ItemState(_Message):

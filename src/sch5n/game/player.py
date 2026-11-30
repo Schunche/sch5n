@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from sch5n.game import grapple
+from sch5n.game.grapple import Hook, HookState
 from sch5n.game.physics import Body, approach, move_and_collide
 from sch5n.game.swordplay import COMBO_SLACK, next_style
 
@@ -69,6 +71,11 @@ class Swing:
 
 class Player:
     """The player controlled character."""
+
+    hook: Hook | None = None
+    """The grappling hook this player shot, if one is out."""
+    was_using = False
+    """Whether the use button was down on the previous tick."""
 
     def __init__(
         self,
@@ -171,6 +178,7 @@ class Player:
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
         self._swim(tilemap, jump_held=jump_held)
+        self._grapple()
         self._snare(tilemap)
         self._choose_action(
             hits, move_x, jump_held=jump_held, grounded=self._grounded(tilemap)
@@ -279,6 +287,21 @@ class Player:
         self.jumps = self.max_jumps
         self.air_time = 0
 
+    def _grapple(self) -> None:
+        """Hang from a latched hook: get pulled towards it, without falling."""
+        hook = self.hook
+        if hook is None or hook.state is not HookState.LATCHED:
+            return
+        if not grapple.pull(self.body, hook, self.config.tile_size):
+            self.hook = None
+            return
+        self.jump_hold = 0
+        self.fall_peak = self.body.y
+
+    def release_hook(self) -> None:
+        """Drop the hook at once, whatever it is doing."""
+        self.hook = None
+
     def _snare(self, tilemap: TileMap) -> None:
         """Slow a body that is caught in a cobweb, and break its fall."""
         size = self.config.tile_size
@@ -368,7 +391,11 @@ class Player:
         """Apply gravity, a held jump, and landing."""
         body = self.body
         physics = self.config.physics
-        body.vy = min(physics.max_fall_speed, body.vy + physics.gravity)
+        hanging = (
+            self.hook is not None and self.hook.state is HookState.LATCHED
+        )
+        gravity = physics.gravity * (grapple.GRAVITY_SHARE if hanging else 1.0)
+        body.vy = min(physics.max_fall_speed, body.vy + gravity)
         if hits.vertical:
             body.vy = 0.0
             self.jump_hold = 0
@@ -429,13 +456,20 @@ class Player:
             self._set_action(Action.IDLE)
 
     def jump(self) -> bool:
-        """Jump, or wall jump while sliding on a wall.
+        """Jump, wall jump while sliding on a wall, or let go of a hook.
+
+        Letting go keeps most of the speed, so the player flies on.
 
         Returns:
             bool: Whether a jump happened.
 
         """
         tuning = self.tuning
+        if self.hook is not None and self.hook.state is HookState.LATCHED:
+            self.release_hook()
+            self.body.vx *= grapple.RELEASE_KEEP
+            self.body.vy *= grapple.RELEASE_KEEP
+            return True
         if self.wall_slide:
             push, lift = tuning.wall_jump_velocity
             self.body.vx = push if self.facing_left else -push

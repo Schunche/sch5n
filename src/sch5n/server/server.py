@@ -52,6 +52,7 @@ from sch5n.net.protocol import (
     ChestState,
     Goodbye,
     Hello,
+    HookInfo,
     InputMessage,
     InventoryAction,
     InventoryMessage,
@@ -236,6 +237,7 @@ def player_state(player_id: int, player: Player) -> PlayerState:
     """
     body = player.body
     swing = player.swing
+    hook = player.hook
     return PlayerState(
         id=player_id,
         name=player.name,
@@ -264,6 +266,11 @@ def player_state(player_id: int, player: Player) -> PlayerState:
         health=player.vitals.health,
         hunger=player.vitals.hunger,
         deaths=player.deaths,
+        hook=None
+        if hook is None
+        else HookInfo(
+            x=hook.x, y=hook.y, state=hook.state.value, angle=hook.angle
+        ),
     )
 
 
