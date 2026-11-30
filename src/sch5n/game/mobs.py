@@ -95,6 +95,9 @@ class MobKind:
     """Tile row below which it can appear; zero means anywhere."""
     fireproof: bool = False
     """Lava does not hurt it."""
+    flee_speed: float = 0.0
+    """Speed of a timid creature running away, if faster than its usual
+    pace; a hopper on the run does not rest between hops."""
     timid: bool = False
     """It runs from players, is harmless and lives in daylight."""
     swims: bool = False
@@ -171,6 +174,7 @@ KINDS = {
         size=(24, 18),
         health=3,
         speed=0.7,
+        flee_speed=3.2,
         jump=3.2,
         damage=0,
         sight=9.0,
@@ -443,6 +447,8 @@ KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
 HOP_WAIT = (25, 55)
 """Fewest and most ticks a hopping creature rests between jumps."""
+FLEE_HOP_WAIT = 2
+"""Ticks a hopping creature on the run rests between jumps."""
 ROOST_SEARCH = 8
 """Tiles above a bat in which it looks for a ceiling to hang from."""
 ROOST_CLIMB = 0.5
@@ -571,7 +577,9 @@ class Mob:
                 return 0.0
         return math.copysign(speed, dx)
 
-    def _hop(self, walk: float, *, grounded: bool) -> float:
+    def _hop(
+        self, walk: float, *, grounded: bool, fleeing: bool = False
+    ) -> float:
         """Rest on the ground, jump when rested, and travel only in the air.
 
         Returns:
@@ -588,7 +596,11 @@ class Mob:
         if not walk and random.random() > IDLE_HOP:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             return 0.0
         direction = walk or random.choice((-1.0, 1.0))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-        self.hop_speed = math.copysign(self.kind.speed * HOP_REACH, direction)
+        speed = self.kind.speed * HOP_REACH
+        if fleeing and self.kind.flee_speed > speed:
+            speed = self.kind.flee_speed
+            self.hop_wait = FLEE_HOP_WAIT
+        self.hop_speed = math.copysign(speed, direction)
         self.facing_left = direction < 0
         self.body.vy = -self.kind.jump * HOP_BOOST
         return self.hop_speed
@@ -774,13 +786,17 @@ class Mob:
             self._flutter(tilemap, tile_size, target, lured=lured)
             return
         walk = 0.0
+        fleeing = False
         if target is not None:
             cx = body.center[0]
             reach = self.kind.sight * tile_size
             if abs(target[0] - cx) < reach and abs(target[1] - body.y) < reach:
                 walk = self._walk_towards(target[0] - cx, tile_size)
                 if self.kind.timid and not lured:
-                    walk = -walk
+                    walk = -math.copysign(
+                        max(abs(walk), self.kind.flee_speed), walk
+                    )
+                    fleeing = True
                 elif lured and abs(target[0] - cx) < LURE_STOP * tile_size:
                     walk = 0.0
                 self.facing_left = walk < 0 if walk else target[0] < cx
@@ -792,7 +808,7 @@ class Mob:
         wet = self._feet_wet(tilemap, tile_size)
         grounded = body.collisions.down
         if self.kind.hops:
-            walk = self._hop(walk, grounded=grounded)
+            walk = self._hop(walk, grounded=grounded, fleeing=fleeing)
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size
         )

@@ -1429,3 +1429,7 @@ Todo: nothing left from this list.
 - Dropped connections: `PlayScene` already left to the main menu on a closed session; it now words the reason with `describe_end`, and the same happens from behind the settings screen. The game is left (`leave`) before the switch, so nothing half-open stays. Bug fixed on the way: `/players` in the console treated player id 0 as nobody.
 - Tests: `tests/test_moderation.py` (bans, kicks with reasons, persistence, console, whitelist, MOTD, options file and command line, name taken, version wording) and `tests/test_joining.py` (wording, list rows, recent servers, LAN announcement fields and live counts, connecting, cancel, refused, unknown host, both timeouts, refusals shown, one-click rejoin, kick, drop, server stop and drop behind the settings).
 - Placeholder art: none. Name bans are not security: a banned player can join under another name.
+
+## Rabbits get away
+
+- New `MobKind.flee_speed`: how fast a timid creature runs from a player when that beats its usual pace; a hopper on the run rests only `FLEE_HOP_WAIT` ticks between hops. Rabbits flee at 3.2 px a tick, faster than a sprinting player (2.4). Test: `tests/test_rabbits.py`.
