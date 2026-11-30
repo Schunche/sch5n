@@ -26,10 +26,13 @@ from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
 from sch5n.game.loot import treasure
 from sch5n.game.mining import (
+    CLING_STANDING,
     HAMMER,
     HitResult,
     can_place,
     can_place_wall,
+    cling_held,
+    cling_variant,
     fell_tree,
     hammer_hit,
     hand_hit,
@@ -1771,6 +1774,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ),
             )
 
+    def _placed_variant(self, block: BlockDef, x: int, y: int) -> int:
+        """Pick the texture of a block being put at a tile.
+
+        Returns:
+            int: The variant: by what holds it for torches and crystals,
+            the surface for water, otherwise random.
+
+        """
+        if block.spec.mounts:
+            return mount_variant(self.tilemap, x, y)
+        if block.spec.clings:
+            return cling_variant(self.tilemap, x, y) or CLING_STANDING
+        if block.spec.liquid:
+            return int(self.tilemap.get(x, y - 1) == AIR)
+        variants = len(block.spec.textures)
+        return int(self.rng.integers(variants)) if variants > 1 else 0
+
     def _place_held(
         self, player: Player, item: ItemDef, target: tuple[int, int]
     ) -> None:
@@ -1793,13 +1813,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if block.spec.liquid and self.tilemap.get(x, y) != AIR:
             return
-        variants = len(block.spec.textures)
-        variant = int(self.rng.integers(variants)) if variants > 1 else 0
-        if block.spec.mounts:
-            variant = mount_variant(self.tilemap, x, y)
-        if block.spec.liquid:
-            variant = int(self.tilemap.get(x, y - 1) == AIR)
-        self.tilemap.set(x, y, block.id, variant)
+        self.tilemap.set(x, y, block.id, self._placed_variant(block, x, y))
         if block.spec.sign:
             for pid, who in self.players.items():
                 if who is player:
@@ -1976,13 +1990,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.drop(ItemStack(self.content.items[extra.item], amount), tile)
 
     def _unmount(self, tile: tuple[int, int]) -> None:
-        """Knock off mounted blocks (torches) left with nothing to hang on."""
+        """Knock off torches and crystals left with nothing to hold them."""
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             x, y = tile[0] + dx, tile[1] + dy
             block = self.content.blocks.get(self.tilemap.get(x, y))
-            if block is None or not block.spec.mounts:
+            if block is None:
                 continue
-            if mount_held(self.tilemap, x, y):
+            if block.spec.clings:
+                variant = self.tilemap.get_variant(x, y)
+                if cling_held(self.tilemap, x, y, variant):
+                    continue
+            elif not block.spec.mounts or mount_held(self.tilemap, x, y):
                 continue
             self.tilemap.set(x, y, AIR)
             if block.spec.drop is not None:

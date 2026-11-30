@@ -522,6 +522,9 @@ class Terrain:
         for block in blocks:
             self._textures[block.id] = max(1, len(block.spec.textures))
         self._walls = {wall.name: wall.id for wall in blocks.walls}
+        self._clings = np.zeros(len(self._textures), dtype=np.bool_)
+        for block in blocks:
+            self._clings[block.id] = block.spec.clings
         self._shapes: dict[str, list[tuple[int, int, int]]] = {}
         self._heights: dict[tuple[int, int], np.ndarray] = {}
 
@@ -862,6 +865,7 @@ class Terrain:
             chunk.count_walls()
         chunk.variants = np.zeros_like(chunk.variants)
         self._variants(chunk, x0, y0)
+        self._cling_variants(chunk)
         self._water_surface(chunk, rows)
         return chunk
 
@@ -1480,6 +1484,15 @@ class Terrain:
                 if max(heights) <= WATER_LEVEL - 1:
                     return column
         return near
+
+    def _cling_variants(self, chunk: Chunk) -> None:
+        """Turn clinging blocks (crystals) without a floor upside down."""
+        clinging = self._clings[chunk.blocks]
+        if not clinging.any():
+            return
+        floor = np.ones_like(clinging)
+        floor[:-1] = self.blocks.solid[chunk.blocks[1:]]
+        chunk.variants[clinging] = (~floor[clinging]).astype(np.uint8)
 
     def _variants(self, chunk: Chunk, x0: int, y0: int) -> None:
         """Give tiles with several textures a random one."""

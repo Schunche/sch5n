@@ -136,6 +136,9 @@ class BlockSpec(_Model):
     """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
+    clings: bool = False
+    """Stands on the block below (texture 0) or hangs from the one above
+    (texture 1, upside down), and drops when neither holds it (crystals)."""
     mounts: bool = False
     """Hangs on what is beside it: wall-side textures 1 (left) and 2 (right),
     and it drops when nothing holds it any more (torches)."""

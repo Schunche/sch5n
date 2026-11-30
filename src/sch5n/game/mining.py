@@ -229,6 +229,8 @@ def can_place(
         return here == AIR  # water needs nothing to rest on
     if block is not None and block.spec.plant_on:
         return can_stand(tilemap, x, y, block)
+    if block is not None and block.spec.clings:
+        return cling_variant(tilemap, x, y) is not None
     return any(
         _supports(tilemap, x + dx, y + dy)
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
@@ -301,6 +303,38 @@ def mount_variant(tilemap: TileMap, x: int, y: int) -> int:
     if _supports(tilemap, x - 1, y):
         return MOUNT_LEFT
     return MOUNT_RIGHT if _supports(tilemap, x + 1, y) else MOUNT_FLOOR
+
+
+CLING_STANDING = 0
+"""Texture variant of a clinging block on a floor."""
+CLING_HANGING = 1
+"""Texture variant of a clinging block under a ceiling."""
+
+
+def cling_variant(tilemap: TileMap, x: int, y: int) -> int | None:
+    """Pick how a clinging block, like a crystal, holds on.
+
+    Returns:
+        int | None: Standing if there is a floor, else hanging if there is
+        a ceiling, `None` if neither.
+
+    """
+    if _supports(tilemap, x, y + 1):
+        return CLING_STANDING
+    if _supports(tilemap, x, y - 1):
+        return CLING_HANGING
+    return None
+
+
+def cling_held(tilemap: TileMap, x: int, y: int, variant: int) -> bool:
+    """Whether a clinging block still has its floor, or its ceiling.
+
+    Returns:
+        bool: True while what it clings to is there.
+
+    """
+    below = variant == CLING_STANDING
+    return _supports(tilemap, x, y + 1 if below else y - 1)
 
 
 def mount_held(tilemap: TileMap, x: int, y: int) -> bool:
