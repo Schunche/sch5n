@@ -1,129 +1,42 @@
 # Copyright (c) 2026 Schunche
-"""Sound effects, synthesized at start so no audio files are needed.
+"""Sounds and music, played through pygame's mixer.
 
-The sounds are placeholders: short noise bursts and tones. `Audio` plays
-them through pygame's mixer at the master and effects volumes, and quietly
-does nothing where there is no sound device.
+The sounds are synthesized at start (`synth`, `music`) so no audio files are
+needed. `Audio` plays them at the volumes the settings give, places them
+between the speakers, keeps the ambience beds (wind, rain, rumble) going on
+channels of their own, and quietly does nothing where there is no sound
+device.
 """
 
 from __future__ import annotations
 
 import logging
-import random
 from collections import deque
+from dataclasses import dataclass
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
+import pygame
+from pygame import mixer
 
 from sch5n.client.music import compose
+from sch5n.client.synth import (
+    BEDS,
+    NAMES,
+    SAMPLE_RATE,
+    SOUNDS,
+    Bus,
+    synthesize,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from sch5n.client.resourcepacks import ResourceStack
     from sch5n.game.config import Settings
 
 LOGGER = logging.getLogger(__name__)
-
-SAMPLE_RATE = 22050
-PEAK = 0.6
-"""Loudest sample of a sound, as a share of the full range."""
-_SEED = 7
-
-
-def _envelope(count: int, decay: float) -> np.ndarray:
-    return np.exp(-np.linspace(0.0, decay, count))
-
-
-def _noise(seconds: float, decay: float, *, low: float) -> np.ndarray:
-    # Noise fading out; `low` near 1 keeps only the low rumble.
-    count = int(SAMPLE_RATE * seconds)
-    raw = np.random.default_rng(_SEED).uniform(-1.0, 1.0, count)
-    out = np.empty(count)
-    last = 0.0
-    for index, value in enumerate(raw):
-        last = low * last + (1.0 - low) * value
-        out[index] = last
-    shaped: np.ndarray = out * _envelope(count, decay)
-    return shaped
-
-
-def _softened(wave: np.ndarray, attack: float) -> np.ndarray:
-    # Fade a sound in over `attack` seconds, so it starts without a click.
-    count = min(int(SAMPLE_RATE * attack), len(wave))
-    ramp = np.ones(len(wave))
-    ramp[:count] = np.linspace(0.0, 1.0, count)
-    shaped: np.ndarray = wave * ramp
-    return shaped
-
-
-def _tone(
-    seconds: float, start: float, end: float, decay: float
-) -> np.ndarray:
-    # A sine gliding from `start` to `end` Hz, fading out.
-    count = int(SAMPLE_RATE * seconds)
-    freq = np.linspace(start, end, count)
-    phase = np.cumsum(freq) * 2 * np.pi / SAMPLE_RATE
-    shaped: np.ndarray = np.sin(phase) * _envelope(count, decay)
-    return shaped
-
-
-CHIRP_CUT = 0.3
-"""Share of a cricket pulse that is silent."""
-
-
-def _chirp() -> np.ndarray:
-    # Three quick pulses of a high tone, like a cricket.
-    count = int(SAMPLE_RATE * 0.3)
-    t = np.arange(count) / SAMPLE_RATE
-    pulses = (np.sin(2 * np.pi * 30 * t) > CHIRP_CUT).astype(float)
-    shaped: np.ndarray = (
-        np.sin(2 * np.pi * 4200 * t) * pulses * _envelope(count, 2.0)
-    )
-    return shaped
-
-
-def _recipes() -> dict[str, np.ndarray]:
-    return {
-        "break": _noise(0.14, 6.0, low=0.5),
-        "place": _noise(0.08, 7.0, low=0.8) + _tone(0.08, 180, 120, 7.0),
-        "hit": _noise(0.1, 7.0, low=0.2) * 0.6 + _tone(0.1, 300, 100, 6.0),
-        "hurt": _tone(0.22, 260, 90, 4.0),
-        "splash": _softened(_noise(0.26, 4.5, low=0.7), 0.025),
-        "splash_out": _softened(
-            _noise(0.16, 7.0, low=0.78) * 0.6
-            + _tone(0.16, 1100, 650, 12.0) * 0.3,
-            0.02,
-        ),
-        "drip": _tone(0.16, 1500, 700, 9.0),
-        "bubble": _tone(0.14, 180, 420, 8.0)
-        + _noise(0.14, 9.0, low=0.5) * 0.3,
-        "growl": _tone(0.45, 220, 120, 2.5) * 0.7 + _noise(0.45, 3.0, low=0.8),
-        "cricket": _chirp(),
-        "chat": _tone(0.1, 880, 1320, 5.0),
-        "pickup": _tone(0.06, 600, 900, 8.0),
-        "ping": np.concatenate((
-            _tone(0.1, 990, 990, 6.0),
-            _tone(0.2, 1480, 1480, 6.0),
-        )),
-        "craft": _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0),
-    }
-
-
-NAMES = tuple(_recipes())
-"""Every sound that can be played."""
-
-
-def synthesize(name: str) -> np.ndarray:
-    """Make a sound.
-
-    Returns:
-        np.ndarray: Signed 16 bit mono samples.
-
-    """
-    wave = _recipes()[name]
-    peak = float(np.max(np.abs(wave))) or 1.0
-    return (wave / peak * PEAK * 32767).astype(np.int16)
-
 
 AUDIO_SUFFIXES = (".ogg", ".wav", ".flac", ".mp3")
 """Formats a resource pack may use, the first found wins."""
@@ -179,6 +92,15 @@ FADE_MS = 3000
 """Milliseconds over which one track gives way to the next."""
 MUSIC_GAIN = 0.5
 """Music is kept quieter than effects at equal settings."""
+AMBIENCE_GAIN = 0.8
+"""Ambience sits a little under effects at equal settings."""
+CHANNELS = 24
+"""Channels the mixer mixes at once; some are kept for music and beds."""
+VOLUME_JITTER = 0.08
+"""How far, as a share, the loudness of a sound with variants wanders from
+play to play, so a run of footsteps is never even."""
+BED_SILENCE = 0.002
+"""Volume under which a bed is stopped instead of played inaudibly."""
 
 
 def music_volume(settings: Settings) -> float:
@@ -203,8 +125,69 @@ def effect_volume(settings: Settings) -> float:
     return settings.master_volume / 100 * settings.effects_volume / 100
 
 
+def ambience_volume(settings: Settings) -> float:
+    """Give the loudness of the ambience under the volume settings.
+
+    Returns:
+        float: From 0 to 1.
+
+    """
+    return (
+        settings.master_volume
+        / 100
+        * settings.ambience_volume
+        / 100
+        * AMBIENCE_GAIN
+    )
+
+
+def bus_volume(settings: Settings, bus: Bus) -> float:
+    """Give the loudness of a kind of sound under the volume settings.
+
+    Returns:
+        float: From 0 to 1.
+
+    """
+    if bus is Bus.AMBIENCE:
+        return ambience_volume(settings)
+    return effect_volume(settings)
+
+
+def stereo_volumes(volume: float, pan: float) -> tuple[float, float]:
+    """Split a volume between the left and right speaker.
+
+    A sound in the middle is at full volume on both sides; panning to one
+    side lets the far side fade out, never louder than `volume` on either.
+
+    Returns:
+        tuple[float, float]: Left and right volume, each 0 to 1.
+
+    """
+    pan = max(-1.0, min(1.0, pan))
+    return (
+        max(0.0, min(1.0, volume * min(1.0, 1.0 - pan))),
+        max(0.0, min(1.0, volume * min(1.0, 1.0 + pan))),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Cue:
+    """A sound to play: its name, how loud and where."""
+
+    name: str
+    gain: float = 1.0
+    """Loudness as a multiple of the volume setting; distance lowers it."""
+    pan: float = 0.0
+    """Where it is heard, -1 far left to 1 far right."""
+
+
+def _stereo(wave: np.ndarray) -> bytes:
+    # The mixer plays two channels; the sounds are mono, so both get a copy.
+    return np.repeat(wave, 2).tobytes()
+
+
 class Audio:
-    """Plays the effects. Without a sound device every call is a no-op."""
+    """Plays the sounds. Without a sound device every call is a no-op."""
 
     def __init__(
         self,
@@ -220,114 +203,158 @@ class Audio:
         self.resources = resources
         self.replaced: set[str] = set()
         """Names of the sounds and tracks taken from a pack, for tests."""
-        self.sounds: dict[str, list[object]] = {}
+        self.sounds: dict[str, list[mixer.Sound]] = {}
         self.played: deque[str] = deque(maxlen=64)
         """Names of the sounds played, for tests."""
+        self.cues: deque[Cue] = deque(maxlen=64)
+        """The same with the loudness and place of each, for tests."""
+        self.beds: dict[str, float] = dict.fromkeys(BEDS, 0.0)
+        """The volume each ambience bed is asked to play at."""
         self.track: str | None = None
         """The music that is meant to be playing."""
-        self._pieces: dict[str, object] = {}
-        self._channels: list[object] = []
+        self._pieces: dict[str, mixer.Sound] = {}
+        self._channels: list[mixer.Channel] = []
+        self._bed_channels: dict[str, mixer.Channel] = {}
         self._turn = 0
         self._ready = False
+        self._rng = np.random.default_rng()
         if not enabled:
             return
         try:
-            from pygame import mixer  # ruff: ignore[import-outside-top-level]
-
-            mixer.init(SAMPLE_RATE, -16, 1, 512)
-            self._channels = self._reserve(mixer)
+            mixer.init(SAMPLE_RATE, -16, 2, 512)
+            mixer.set_num_channels(CHANNELS)
+            self._reserve()
             self._load_sounds()
-        except (ImportError, OSError, RuntimeError) as error:
-            LOGGER.info("No sound: %s", error)
-            self.sounds.clear()
-        except Exception as error:  # ruff: ignore[blind-except]
+        except (ImportError, OSError, RuntimeError, pygame.error) as error:
             LOGGER.info("No sound: %s", error)
             self.sounds.clear()
         else:
             self._ready = bool(self._channels)
 
     def _load_sounds(self) -> None:
-        from pygame import mixer  # ruff: ignore[import-outside-top-level]
-
         self.sounds.clear()
         for name in NAMES:
             files = find_variants(self.resources, SOUNDS_FOLDER, name)
-            decoded: list[object] = [
+            decoded = [
                 sound
                 for data in files
-                if (sound := self._decode(mixer, data, f"sound {name}"))
-                is not None
+                if (sound := self._decode(data, f"sound {name}")) is not None
             ]
             if decoded:
                 self.replaced.add(f"sounds/{name}")
             else:
-                decoded = [mixer.Sound(buffer=synthesize(name).tobytes())]
+                decoded = [
+                    mixer.Sound(buffer=_stereo(synthesize(name, variant)))
+                    for variant in range(SOUNDS[name].variants)
+                ]
             self.sounds[name] = decoded
 
     @staticmethod
-    def _decode(
-        mixer: Any,  # ruff: ignore[any-type]
-        data: bytes | None,
-        what: str,
-    ) -> object | None:
+    def _decode(data: bytes | None, what: str) -> mixer.Sound | None:
         """Make a sound of a file's bytes.
 
         Returns:
-            object | None: The sound, or `None` when there is no file or it
-            cannot be played, so the made one is used.
+            mixer.Sound | None: The sound, or `None` when there is no file
+            or it cannot be played, so the made one is used.
 
         """
         if data is None:
             return None
         try:
-            sound: object = mixer.Sound(file=BytesIO(data))
-        except Exception as error:  # ruff: ignore[blind-except]
+            return mixer.Sound(file=BytesIO(data))
+        except (pygame.error, OSError, ValueError, TypeError) as error:
             LOGGER.warning(
                 "Cannot play %s of a resource pack: %s", what, error
             )
             return None
-        return sound
 
     def use_resources(self, resources: ResourceStack | None) -> None:
         """Switch to the sounds and music of other resource packs.
 
-        Music that plays stops; the scene asks for it again.
+        Music and beds that play stop; the scene asks for them again.
         """
         self.resources = resources
         self.replaced.clear()
         self._pieces.clear()
+        self.beds = dict.fromkeys(BEDS, 0.0)
         if not self._ready:
             self.track = None
             return
-        for channel in self._channels:
-            channel.stop()  # type: ignore[attr-defined]
+        for channel in (*self._channels, *self._bed_channels.values()):
+            channel.stop()
         self.track = None
         self._load_sounds()
 
-    @staticmethod
-    def _reserve(mixer: Any) -> list[object]:  # ruff: ignore[any-type]
-        """Keep two channels for music, so effects never cut it off.
+    def _reserve(self) -> None:
+        """Keep channels for the music and the beds.
 
-        Returns:
-            list[object]: The two channels.
-
+        Effects never cut them off: two channels crossfade the music, and
+        each bed has its own.
         """
-        mixer.set_reserved(2)
-        return [mixer.Channel(0), mixer.Channel(1)]
+        mixer.set_reserved(2 + len(BEDS))
+        self._channels = [mixer.Channel(0), mixer.Channel(1)]
+        self._bed_channels = {
+            name: mixer.Channel(2 + index) for index, name in enumerate(BEDS)
+        }
 
     def play(
-        self, name: str, settings: Settings, *, gain: float = 1.0
+        self,
+        name: str,
+        settings: Settings,
+        *,
+        gain: float = 1.0,
+        pan: float = 0.0,
     ) -> None:
-        """Play a sound at the volume the settings give it."""
-        volume = effect_volume(settings) * gain
+        """Play a sound at the volume the settings give it.
+
+        `gain` scales it (distance makes it smaller); `pan` places it
+        between the speakers, -1 left to 1 right.
+        """
+        sound = SOUNDS.get(name)
+        bus = sound.bus if sound is not None else Bus.EFFECTS
+        volume = bus_volume(settings, bus) * gain
         if volume <= 0:
             return
         self.played.append(name)
+        self.cues.append(Cue(name, gain, pan))
         variants = self.sounds.get(name)
-        if variants:
-            sound = random.choice(variants)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-            sound.set_volume(min(1.0, volume))  # type: ignore[attr-defined]
-            sound.play()  # type: ignore[attr-defined]
+        if not variants:
+            return
+        if len(variants) > 1:
+            volume *= 1.0 + float(
+                self._rng.uniform(-VOLUME_JITTER, VOLUME_JITTER)
+            )
+        chosen = variants[int(self._rng.integers(len(variants)))]
+        channel = chosen.play()
+        if channel is not None:  # every channel may be busy
+            channel.set_volume(*stereo_volumes(volume, pan))
+
+    def cue(self, cue: Cue, settings: Settings) -> None:
+        """Play a sound as the cue says."""
+        self.play(cue.name, settings, gain=cue.gain, pan=cue.pan)
+
+    def ambience(
+        self, levels: Mapping[str, float], settings: Settings
+    ) -> None:
+        """Let the beds play at the given levels, 0 to 1.
+
+        A bed left out is silent. A silent bed is stopped, one that gets
+        louder starts.
+        """
+        volume = ambience_volume(settings)
+        for name in BEDS:
+            level = max(0.0, min(1.0, levels.get(name, 0.0))) * volume
+            self.beds[name] = level
+            channel = self._bed_channels.get(name)
+            if not self._ready or channel is None:
+                continue
+            if level < BED_SILENCE:
+                if channel.get_busy():
+                    channel.stop()
+                continue
+            if not channel.get_busy():
+                channel.play(self.sounds[name][0], loops=-1)
+            channel.set_volume(level)
 
     def music(self, name: str | None, settings: Settings) -> None:
         """Play a track on a loop, fading from the one before; `None` stops.
@@ -343,25 +370,23 @@ class Audio:
         if not self._ready:
             return
         old = self._channels[self._turn]
-        old.fadeout(FADE_MS)  # type: ignore[attr-defined]
+        old.fadeout(FADE_MS)
         if name is None:
             return
         piece = self._pieces.get(name)
         if piece is None:
-            from pygame import mixer  # ruff: ignore[import-outside-top-level]
-
             data = find_audio(self.resources, MUSIC_FOLDER, name)
-            piece = self._decode(mixer, data, f"track {name}")
+            piece = self._decode(data, f"track {name}")
             if piece is not None:
                 self.replaced.add(f"music/{name}")
             else:
-                piece = mixer.Sound(buffer=compose(name).tobytes())
+                piece = mixer.Sound(buffer=_stereo(compose(name)))
             self._pieces[name] = piece
         self._turn = 1 - self._turn
         channel = self._channels[self._turn]
-        channel.set_volume(volume)  # type: ignore[attr-defined]
-        channel.play(piece, loops=-1, fade_ms=FADE_MS)  # type: ignore[attr-defined]
+        channel.set_volume(volume)
+        channel.play(piece, loops=-1, fade_ms=FADE_MS)
 
     def _set_music_volume(self, volume: float) -> None:
         if self._ready and self.track is not None:
-            self._channels[self._turn].set_volume(volume)  # type: ignore[attr-defined]
+            self._channels[self._turn].set_volume(volume)

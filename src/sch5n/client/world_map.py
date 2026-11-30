@@ -422,6 +422,8 @@ class WorldMap:
 
     def show(self) -> None:
         """Open the map, centered on the own player."""
+        if not self.open:
+            self.app.audio.play("map_open", self.app.settings)
         self.open = True
         self._drag = None
         self.box.tile = None
@@ -429,6 +431,8 @@ class WorldMap:
 
     def hide(self) -> None:
         """Close the map."""
+        if self.open:
+            self.app.audio.play("map_close", self.app.settings)
         self.open = False
         self._drag = None
         self.box.tile = None
@@ -500,6 +504,7 @@ class WorldMap:
         if done is not None:
             (x, y), name = done
             self.session.set_waypoint(x, y, name)
+            self.app.audio.play("waypoint", self.app.settings)
 
     def _on_left(self, event: MouseButtonEvent) -> None:
         """Start a drag on press.

@@ -42,6 +42,20 @@ class _Model(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class Surface(StrEnum):
+    """What a block is made of, as far as walking on it and breaking it go."""
+
+    GRASS = "grass"
+    DIRT = "dirt"
+    STONE = "stone"
+    SAND = "sand"
+    SNOW = "snow"
+    WOOD = "wood"
+    METAL = "metal"
+    GLASS = "glass"
+    """Brittle and bright: it shatters instead of crumbling."""
+
+
 class TreePart(StrEnum):
     """What a block is in a tree."""
 
@@ -90,6 +104,9 @@ class BlockSpec(_Model):
     textures: tuple[str | Layers, ...]
     """Tile variants: each a texture, or a list of textures to layer."""
     solid: bool = False
+    surface: Surface | None = None
+    """What it sounds like underfoot and when it breaks. Blocks that say
+    nothing sound like stone; water is always heard as water."""
     durability: int | None = None
     tool: str | None = None
     """Tool type that breaks it best. `None` means unbreakable."""

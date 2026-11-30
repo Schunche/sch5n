@@ -8,7 +8,6 @@ it to the local network makes that server listen for other players too.
 from __future__ import annotations
 
 import math
-import random
 import time
 from dataclasses import replace
 from itertools import starmap
@@ -70,6 +69,7 @@ from sch5n.client.music import pick_track
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.recipe_book import RecipeBook
 from sch5n.client.render.batch import RGBA, rgba
+from sch5n.client.render.biome_sky import dryness
 from sch5n.client.render.minimap import (
     MAP_TILES,
     MiniMap,
@@ -79,6 +79,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
+from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
@@ -108,7 +109,7 @@ from sch5n.client.world_start import (
 )
 from sch5n.client.world_view import WorldRenderer
 from sch5n.game.commands import completions
-from sch5n.game.crafting import crafted
+from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ARMOR_PARTS, ItemStack
 from sch5n.game.mobs import KINDS
@@ -204,17 +205,12 @@ PLAYER_LIST_GAP = 4
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 """World zoom steps: whole numbers or halves, so pixels stay sharp."""
 NIGHT_BELOW = 0.35
-AMBIENT_CHANCE = 0.2
-"""Chance, at each look, that a drip or a cricket is heard."""
 GROWL_RANGE = 22
 """Tiles from the player within which a wolf can be heard."""
 GROWL_CHANCE = 0.3
 """Chance, at each look, that a wolf nearby growls."""
 SPLASH_GAP = 24
 """Ticks that must pass before the player is heard splashing again."""
-HIT_GAP = 8
-"""Ticks after a hit sound in which another is not played: a punch is heard
-when it is thrown and again when it lands, but is one blow."""
 SPLASH_GAIN = 0.7
 """Loudness of diving in, as a share of an effect."""
 SPLASH_OUT_GAIN = 0.35
@@ -230,8 +226,6 @@ MUSIC_CHECK = 30
 MUSIC_DEPTH = 24
 """Tiles under the surface from which the cave music plays."""
 """Daylight under which the night tip is given."""
-SOUND_RANGE = 24
-"""Tiles from the player within which block changes make sound."""
 HURT_FLASH_ALPHA = 0.3
 UNDERWATER_TINT = 0.35
 """Opacity of the blue veil over the screen under water."""
@@ -316,10 +310,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._splashed = -SPLASH_GAP
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
-        self._hit_heard = -HIT_GAP
-        """Tick of the last hit sound."""
-        self._jabs: dict[int, int] = {}
-        """Age of the punch each player was throwing a tick ago, by id."""
+        self.soundscape = Soundscape(app.audio)
+        """Hears the world: steps, blows, blocks, the ambience."""
         self.smart = SmartAim()
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
@@ -553,6 +545,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         self._left = True
         self.app.audio.music(None, self.app.settings)
+        self.soundscape.stop_ambience(self.app.settings)
         if self.minimap is not None:
             self.minimap.release()
             self.minimap = None
@@ -1164,7 +1157,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if event.button in BUTTONS:
                 shift = event.mods & glfw.MOD_SHIFT
                 if crafted(self.world.inventory, self.app.content):
-                    self.app.audio.play("craft", self.app.settings)
+                    self._play_craft()
                 self.session.inventory(
                     InventoryAction.CRAFT_ALL
                     if shift
@@ -1328,6 +1321,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.mouse.cancel()
         if event.button in BUTTONS and self.world.inventory.cursor is not None:
             self.session.inventory(InventoryAction.TRASH)
+            self.app.audio.play("crumple", self.app.settings)
         return True
 
     def _click_armor(self, event: MouseButtonEvent) -> bool:
@@ -1365,8 +1359,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if event.mods & glfw.MOD_SHIFT and not right:
             self.mouse.begin_sweep(Spot(SpotKind.CHEST, slot), event.pos)
         else:
+            if self._chest_voids() and self.world.inventory.cursor is not None:
+                self.app.audio.play("crumple", self.app.settings)
             self.session.click_chest(slot, right=right)
         return True
+
+    def _chest_voids(self) -> bool:
+        """Whether the open chest is a trash can.
+
+        A can destroys what it is given.
+
+        Returns:
+            bool: True for a can.
+
+        """
+        tile = self.world.chest_tile
+        if tile is None:
+            return False
+        block = self.app.content.blocks.get(self.world.tilemap.get(*tile))
+        return block is not None and block.spec.voids
+
+    def _play_craft(self) -> None:
+        """Make the sound of crafting, which depends on the station."""
+        recipe = find_recipe(self.world.inventory, self.app.content)
+        station = None if recipe is None else recipe.station
+        self.app.audio.play(craft_sound(station), self.app.settings)
 
     def _spot_at(self, pos: tuple[float, float]) -> Spot | None:
         """Find the slot or palette item of the open inventory at `pos`.
@@ -1814,7 +1831,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._explore()
         self._take_pings()
         self._watch_sleep()
-        self._play_sounds()
+        self._play_sounds(inp)
         self._tick_pickups()
         self._lay_out_crafting()
         self._lay_out_armor()
@@ -2243,98 +2260,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
             y += self._line_height(size)
 
-    def _tile_sound(self, old: int, new: int) -> str:
-        """Pick the sound of a block changing: break, place or hit.
-
-        Taking the leaves off a leafy log counts as breaking them.
-
-        Returns:
-            str: The sound's name.
-
-        """
-        if new == 0:
-            return "break"
-        if old == 0:
-            return "place"
-        blocks = self.world.tilemap.blocks
-        before, after = blocks.get(old), blocks.get(new)
-        if before is not None and after is not None:
-            spec = before.spec
-            stripped = spec.trim is not None and spec.trim.into == after.name
-            if stripped or spec.transform_to == after.name:
-                return "break"
-        return "hit"
-
-    def _is_water(self, block_id: int) -> bool:
-        return bool(self.world.tilemap.blocks.liquid[block_id])
-
-    def _tile_sounds(self, px: float, py: float) -> set[str]:
-        """Find the sounds of the blocks that changed near a point.
-
-        Returns:
-            set[str]: Sound names, each once.
-
-        """
-        size = self.tile_size
-        reach = SOUND_RANGE * size
-        heard: set[str] = set()
-        for x, y, old, new in self.world.tile_changes:
-            if (
-                math.hypot((x + 0.5) * size - px, (y + 0.5) * size - py)
-                > reach
-            ):
-                continue
-            if self._is_water(new) or (self._is_water(old) and new == 0):
-                continue  # running water is silent
-            heard.add(self._tile_sound(old, new))
-        for x, y in self.world.tile_hits:  # a blow that left the block there
-            if (
-                math.hypot((x + 0.5) * size - px, (y + 0.5) * size - py)
-                <= reach
-            ):
-                heard.add("hit")
-        return heard
-
-    def _punch_thrown(self, px: float, py: float) -> bool:
-        """Find whether a player near a point starts a punch this tick.
-
-        Returns:
-            bool: `True` for a new jab, however it was thrown: a punch at
-            nothing still thuds.
-
-        """
-        reach = SOUND_RANGE * self.tile_size
-        thrown = False
-        jabs: dict[int, int] = {}
-        for player_id, other in self.world.players.items():
-            swing = other.swing
-            if swing is None or not swing.punch:
-                continue
-            jabs[player_id] = swing.age
-            before = self._jabs.get(player_id)
-            if (before is None or swing.age < before) and math.hypot(
-                other.body.center[0] - px, other.body.center[1] - py
-            ) <= reach:
-                thrown = True
-        self._jabs = jabs
-        return thrown
-
-    def _play_sounds(self) -> None:
+    def _play_sounds(self, inp: TickInput) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
         if player is None:
             return
         audio, settings = self.app.audio, self.app.settings
-        px, py = player.body.center
-        heard = self._tile_sounds(px, py)
-        if self._punch_thrown(px, py):
-            heard.add("hit")
-        for name in sorted(heard):
-            if name == "hit":
-                if self.ticks - self._hit_heard < HIT_GAP:
-                    continue
-                self._hit_heard = self.ticks
-            audio.play(name, settings)
+        renderer = self.renderer
+        self.soundscape.tick(
+            self.world,
+            settings,
+            dry=dryness(renderer.biome_sky.weights),
+            snowing=renderer.snowing_here(self.world, self.camera),
+        )
+        if inp.use and inp.target is not None:
+            self.soundscape.blow_on_the_unbreakable(
+                self.world, inp.target, settings
+            )
         if (
             player.in_water != self._was_wet
             and self.ticks - self._splashed >= SPLASH_GAP
@@ -2404,21 +2346,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 ),
             )
 
-    def _wolf_near(self, player: Player) -> bool:
-        """Whether a wolf is within earshot of the player.
+    def _wolf_near(self, player: Player) -> tuple[float, float] | None:
+        """Find the nearest wild wolf within earshot of the player.
 
         Returns:
-            bool: True if one is.
+            tuple[float, float] | None: Where it is, `None` if there is no
+            wolf near.
 
         """
         reach = GROWL_RANGE * self.tile_size
         px, py = player.body.center
-        return any(
-            mob.kind.name == "wolf"
+        wolves = [
+            mob.body.center
+            for mob in self.world.mobs.values()
+            if mob.kind.name == "wolf"
             and not mob.tamed
             and math.hypot(mob.body.center[0] - px, mob.body.center[1] - py)
             < reach
-            for mob in self.world.mobs.values()
+        ]
+        return min(
+            wolves,
+            key=lambda at: math.hypot(at[0] - px, at[1] - py),
+            default=None,
         )
 
     def _lava_near(self, player: Player) -> bool:
@@ -2451,17 +2400,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         light = daylight(phase(self.world.clock, self.app.tick_rate))
         track = pick_track(underground=depth > MUSIC_DEPTH, daylight=light)
         self.app.audio.music(track, self.app.settings)
-        if self._lava_near(player) and random.random() < LAVA_BUBBLE_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        rng = self.soundscape.rng
+        if self._lava_near(player) and rng.random() < LAVA_BUBBLE_CHANCE:
             self.app.audio.play("bubble", self.app.settings, gain=0.5)
-        if self._wolf_near(player) and random.random() < GROWL_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-            self.app.audio.play("growl", self.app.settings, gain=0.6)
-        ambience = {"cave": ("drip", 0.5), "night": ("cricket", 0.25)}.get(
-            track
-        )
-        if ambience is not None and random.random() < AMBIENT_CHANCE:  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-            self.app.audio.play(
-                ambience[0], self.app.settings, gain=ambience[1]
+        wolf = self._wolf_near(player)
+        if wolf is not None and rng.random() < GROWL_CHANCE:
+            cue = heard_from(
+                "growl", player.body.center, wolf, self.tile_size, 0.6
             )
+            if cue is not None:
+                self.app.audio.cue(cue, self.app.settings)
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen
@@ -2554,7 +2502,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         session.new_achievements.clear()
         for name in fresh:
             self.toasts.push(name)
-            self.app.audio.play("craft", self.app.settings)
+            self.app.audio.play("achievement", self.app.settings)
         self.toasts.tick()
 
     def tick(self) -> None:

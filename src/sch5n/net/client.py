@@ -16,6 +16,7 @@ where the server will put it, so lag delays only what others do.
 
 from __future__ import annotations
 
+import math
 import socket
 import threading
 from collections import deque
@@ -268,6 +269,22 @@ class MapPingMark:
     """Server tick it arrived at."""
 
 
+KILL_REACH = 4.0
+"""Tiles within which a creature that vanished while a player was swinging
+counts as struck down."""
+MAX_MOB_HITS = 32
+"""Most blows on creatures kept for the sounds."""
+
+
+@dataclass(frozen=True, slots=True)
+class MobHit:
+    """A blow that landed on a creature, for the sounds. World pixels."""
+
+    x: float
+    y: float
+    killed: bool = False
+
+
 class ClientWorld:
     """What a client knows of the server's world."""
 
@@ -306,20 +323,20 @@ class ClientWorld:
         self.players: dict[int, Player] = {}
         self.floating_items: list[FloatingItem] = []
         self.projectiles: dict[int, Projectile] = {}
+        """Arrows in flight, as of the last snapshot."""
         self.puddles: list[Puddle] = []
         self.tile_changes: list[tuple[int, int, int, int]] = []
         """`(x, y, old, new)` blocks of the last snapshot, for sounds."""
         self.tile_hits: list[tuple[int, int]] = []
         """Tiles that were hurt but held, in the last snapshot."""
-        """Arrows in flight, as of the last snapshot."""
+        self.mob_hits: list[MobHit] = []  # blows not yet heard, see below
         self.mobs: dict[int, Mob] = {}
         self.inventory = Inventory(self.config.inventory.size)
         self.inventory.endless = self.mode.creative
         self.ticks = 0
-        self.clock = 0
+        self.clock = 0  # ticks that tell the time of day
         self.weather = ""
         """Weather the host set, empty when it is natural."""
-        """Ticks that tell the time of day."""
         self.prediction = True
         """Move the own player right away instead of waiting for the
         server."""
@@ -465,6 +482,7 @@ class ClientWorld:
             msg = f"Unknown creature {error}"
             raise ProtocolError(msg) from error
         self._float_damage(self.mobs, mobs)
+        self._note_mob_hits(self.mobs, mobs, players)
         self.mobs = mobs
         self.projectiles = {
             index: Projectile(
@@ -527,6 +545,41 @@ class ClientWorld:
                     str(old.health - mob.health),
                     (mob.body.center[0], mob.body.y),
                 )
+
+    def _note_mob_hits(
+        self,
+        before: dict[int, Mob],
+        after: dict[int, Mob],
+        players: dict[int, Player],
+    ) -> None:
+        """Note the blows that landed on creatures.
+
+        A creature that lost health was hit; so was one that vanished while
+        a player swung nearby.
+        """
+        reach = KILL_REACH * self.config.tile_size
+        for mob_id, old in before.items():
+            mob = after.get(mob_id)
+            if mob is None:
+                if any(
+                    player.swing is not None
+                    and math.dist(player.body.center, old.body.center) <= reach
+                    for player in players.values()
+                ):
+                    self.mob_hits.append(MobHit(*old.body.center, killed=True))
+            elif mob.health < old.health:
+                self.mob_hits.append(MobHit(*mob.body.center))
+        del self.mob_hits[:-MAX_MOB_HITS]
+
+    def take_mob_hits(self) -> list[MobHit]:
+        """Hand over the blows on creatures that nobody has heard yet.
+
+        Returns:
+            list[MobHit]: The blows, oldest first.
+
+        """
+        hits, self.mob_hits = self.mob_hits, []
+        return hits
 
     @staticmethod
     def _mob(state: MobState, before: Mob | None = None) -> Mob:

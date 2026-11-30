@@ -188,8 +188,12 @@ per topic:
   rate picked under Resolution; the desktop mode unless chosen otherwise).
   Going back to windowed restores the window's size and position. Settings
   files from before this have `fullscreen`, which becomes exclusive.
-- **Audio**: master, music and effects volume, on sliders you click or
-  drag. There is no sound yet; the values are stored for later.
+- **Audio**: master, music, effects and ambience volume, on sliders you
+  click or drag. Every sound is generated in code (no audio files ship);
+  effects follow the effects slider, the weather, birds, crickets and cave
+  sounds follow the ambience slider, and everything sits under the master.
+  Sounds from other players and creatures fade with distance and come from
+  their side (stereo).
 - **Interface**: theme, menu background, GUI size, font and cursor. The
   menu background is either the game world (a live world behind the main
   menu, the paused game behind the in-game settings) or the theme's
@@ -268,8 +272,16 @@ A pack mirrors the game's `assets` folder:
   (`VT323.ttf`, `Jersey10.ttf`, `PixelifySans.ttf`) replaces it.
 - **Rigs** (`textures/mob/player/rig.json`) can be replaced too, which a
   differently shaped player needs.
-- **Sounds** replace the effects `break`, `place`, `hit`, `hurt`, `splash`,
-  `drip`, `bubble`, `growl`, `cricket`, `chat`, `pickup` and `craft`.
+- **Sounds** replace the effects `break`, `break_glass`, `place`, `hit`,
+  `thud`, `thump`, `jab`, `hurt`, `splash`, `splash_out`, `bubble`, `growl`,
+  `chat`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
+  `chisel`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
+  `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
+  `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
+  `step_stone`, `step_sand`, `step_snow`, `step_wood`, `step_metal`,
+  `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`
+  and `bird`. The ambience beds that loop under them are `wind`,
+  `rain_open`, `rain_roof` and `rumble` (a bed should loop without a seam).
   **Music** replaces the tracks `day`, `night` and `cave`, which loop.
   Use `.ogg`, `.wav`, `.flac` or `.mp3`. Add variants as `hit2.ogg`,
   `hit3.ogg` and so on: one of them is played at random. Anything a pack leaves out is

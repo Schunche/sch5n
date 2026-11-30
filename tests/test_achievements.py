@@ -1061,20 +1061,20 @@ def test_the_list_scrolls_and_follows_the_window(app: App) -> None:
 
 
 def test_a_toast_appears_and_plays_a_sound(app: App) -> None:
-    """An unlock shows a toast in the corner and chimes once."""
+    """An unlock shows a toast in the corner and plays its own fanfare."""
     play = PlayScene.singleplayer(app)
     try:
         for _ in range(WARMUP_TICKS):
             play.tick()
         quiet = draw(app, play)
         assert play.toasts.current is None
-        heard = app.audio.played.count("craft")
+        heard = app.audio.played.count("achievement")
         assert play.server is not None
         ann = play.server.game.players[play.world.local_id]
         ann.inventory.add(ItemStack(app.content.items["oak_log"]))
         for _ in range(LOOK_TICKS):
             play.tick()
-        assert app.audio.played.count("craft") <= heard + 1
+        assert app.audio.played.count("achievement") == heard + 1
         for _ in range(int(FADE_SECONDS * app.tick_rate) + 1):
             play.tick()
         shown = play.toasts.current

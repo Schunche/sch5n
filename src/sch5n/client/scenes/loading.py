@@ -166,6 +166,8 @@ class LoadingScene[T](Scene):
             self.behind.notify(describe_load_error(error, self.job.failure))
             self.app.switch(self.behind)
             return
+        if self.shown:
+            self.app.audio.play("ready", self.app.settings)
         self.app.switch(self.job.finish(task.result()))
 
     def tick(self) -> None:

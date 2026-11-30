@@ -48,6 +48,7 @@ from sch5n.client.scenes.settings import (
     option_value,
 )
 from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.soundscape import tile_sound
 from sch5n.client.ui import (
     BUTTON_PADDING,
     FOOTER_MARGIN,
@@ -1421,7 +1422,9 @@ def test_the_trash_slot_shows_a_bin_and_destroys_what_is_dropped(
     inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
     play.tick()
     assert play.world.inventory.cursor is not None
+    app.audio.played.clear()
     trash_click(play, rect)
+    assert "crumple" in app.audio.played
     assert play.world.inventory.cursor is None
     assert inventory.cursor is None
     assert not any(
@@ -1472,7 +1475,9 @@ def test_an_open_trash_can_has_one_slot_that_empties_itself(app: App) -> None:
     inventory = server.game.players[play.world.local_id].inventory
     inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
     play.tick()
+    app.audio.played.clear()
     trash_click(play, play.chest_layout.slot_rect(0))
+    assert "crumple" in app.audio.played
     assert play.world.inventory.cursor is None
     assert play.world.chest is not None
     assert play.world.chest[0] is None
@@ -2297,11 +2302,11 @@ def test_stripping_leaves_sounds_like_breaking_them(app: App) -> None:
     """A leafy log losing its leaves makes the break sound, like a leaf."""
     play = PlayScene.singleplayer(app)
     ids = app.content.blocks.id_of
-    sound = play._tile_sound  # ruff: ignore[private-member-access]
-    assert sound(ids("oak_leaf"), 0) == "break"
-    assert sound(ids("oak_log_leaf"), ids("oak_log")) == "break"
-    assert sound(0, ids("oak_log")) == "place"
-    assert sound(ids("oak_log"), ids("oak_planks")) == "hit"
+    blocks = app.content.blocks
+    assert tile_sound(blocks, ids("oak_leaf"), 0) == "break"
+    assert tile_sound(blocks, ids("oak_log_leaf"), ids("oak_log")) == "break"
+    assert tile_sound(blocks, 0, ids("oak_log")) == "place"
+    assert tile_sound(blocks, ids("oak_log"), ids("oak_planks")) == "hit"
     play.leave()
 
 
@@ -2350,8 +2355,10 @@ def open_world_map(app: App) -> PlayScene:
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
+    app.audio.played.clear()
     play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
     assert play.world_map.open
+    assert "map_open" in app.audio.played
     return play
 
 
@@ -2380,8 +2387,10 @@ def test_the_world_map_opens_closes_and_never_pauses(app: App) -> None:
     assert play.world.ticks > ticks
     play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
     assert not play.minimap_open
+    app.audio.played.clear()
     play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
     assert not play.world_map.open
+    assert "map_close" in app.audio.played
     assert app.pending_scene is pending
     play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
     play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
@@ -2523,8 +2532,10 @@ def test_waypoints_are_named_listed_and_removed_on_the_map(
     assert play.world_map.box.open
     for char in "Camp":
         play.on_event(CharEvent(char))
+    app.audio.played.clear()
     play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
     assert not play.world_map.box.open
+    assert "waypoint" in app.audio.played
     for _ in range(3):
         play.tick()
     waypoints = play.world.inventory.waypoints
@@ -2851,8 +2862,8 @@ def test_punches_and_swims_draw(app: App) -> None:
     play.leave()
 
 
-def test_a_punch_is_heard_as_a_hit(app: App) -> None:
-    """A new jab near the player thuds once, not again as it goes on."""
+def test_a_punch_is_heard_as_a_jab(app: App) -> None:
+    """A new jab near the player whooshes once, not again as it goes on."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
@@ -2864,7 +2875,7 @@ def test_a_punch_is_heard_as_a_hit(app: App) -> None:
         for _ in range(8):
             play.tick()
     heard = [call.args[0] for call in sound.call_args_list]
-    assert heard.count("hit") == 1
+    assert heard.count("jab") == 1
     play.leave()
 
 

@@ -104,10 +104,11 @@ def distance_to_hook(player: Player) -> float:
 
 
 def test_recipe_makes_the_hook_from_iron_and_string(content: Content) -> None:
-    """Three iron ingots and two string craft a grappling hook."""
+    """Three iron ingots and two string craft a grappling hook at a smithy."""
     game = Game(content, flat_world(content))
     inventory = game.inventory
     inventory.resize_crafting(3)
+    inventory.stations = frozenset({"smithy"})
     iron, string = content.items["iron_ingot"], content.items["string"]
     for index in (0, 1, 4):
         inventory.crafting[index] = ItemStack(iron)

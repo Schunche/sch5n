@@ -144,6 +144,7 @@ class Option(StrEnum):
     MASTER_VOLUME = "Master volume"
     MUSIC_VOLUME = "Music volume"
     EFFECTS_VOLUME = "Effects volume"
+    AMBIENCE_VOLUME = "Ambience volume"
     THEME = "Theme"
     MENU_BACKGROUND = "Menu background"
     GUI_SCALE = "GUI scale"
@@ -169,6 +170,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.MASTER_VOLUME,
         Option.MUSIC_VOLUME,
         Option.EFFECTS_VOLUME,
+        Option.AMBIENCE_VOLUME,
     ),
     Page.INTERFACE: (
         Option.THEME,
@@ -200,6 +202,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.MASTER_VOLUME: ("master_volume",),
     Option.MUSIC_VOLUME: ("music_volume",),
     Option.EFFECTS_VOLUME: ("effects_volume",),
+    Option.AMBIENCE_VOLUME: ("ambience_volume",),
     Option.THEME: ("theme",),
     Option.MENU_BACKGROUND: ("menu_background",),
     Option.GUI_SCALE: ("gui_scale",),
@@ -218,6 +221,7 @@ VOLUMES = {
     Option.MASTER_VOLUME: "master_volume",
     Option.MUSIC_VOLUME: "music_volume",
     Option.EFFECTS_VOLUME: "effects_volume",
+    Option.AMBIENCE_VOLUME: "ambience_volume",
 }
 
 TEXT_OPTIONS = {
@@ -227,7 +231,7 @@ TEXT_OPTIONS = {
 """Options typed in, with the longest text each takes."""
 
 PAGE_NOTES: dict[Page, str] = {
-    Page.AUDIO: "Music and effects are mixed under the master volume.",
+    Page.AUDIO: "Music, effects and ambience mix under the master volume.",
     Page.INTERFACE: "Left click: next value. Right click: previous.",
     Page.MULTIPLAYER: "Used the next time you host or join a game.",
     Page.RESOURCES: (

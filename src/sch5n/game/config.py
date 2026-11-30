@@ -538,6 +538,7 @@ class Settings(_Model):
     master_volume: int = Field(default=100, ge=0, le=100)
     music_volume: int = Field(default=70, ge=0, le=100)
     effects_volume: int = Field(default=80, ge=0, le=100)
+    ambience_volume: int = Field(default=70, ge=0, le=100)
     player_name: str = Field(
         default="Player", min_length=1, max_length=MAX_NAME_LENGTH
     )
