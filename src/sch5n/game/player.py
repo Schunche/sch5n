@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sch5n.game import grapple
+from sch5n.game.effects import FEATHER_FALL_SPEED, EffectKind
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.physics import Body, approach, move_and_collide
 from sch5n.game.swordplay import COMBO_SLACK, next_style
@@ -169,7 +170,10 @@ class Player:
         self.sprinting = sprint and move_x != 0 and self._grounded(tilemap)
         hits = move_and_collide(
             body,
-            move_x * self.tuning.walk_speed + body.vx,
+            move_x
+            * self.tuning.walk_speed
+            * self.vitals.effects.speed_factor()
+            + body.vx,
             body.vy,
             tilemap,
             self.config.tile_size,
@@ -247,7 +251,11 @@ class Player:
     ) -> None:
         """Speed up towards `move_x`, or slow down without input."""
         tuning = self.tuning
-        top = tuning.max_speed * (SPRINT_SPEED if self.sprinting else 1.0)
+        top = (
+            tuning.max_speed
+            * (SPRINT_SPEED if self.sprinting else 1.0)
+            * self.vitals.effects.speed_factor()
+        )
         acceleration = tuning.acceleration * (SLICK_GRIP if slick else 1.0)
         friction = tuning.friction * (SLICK_GRIP if slick else 1.0)
         body = self.body
@@ -373,7 +381,9 @@ class Player:
         """Measure falls: from the highest point to the landing."""
         body = self.body
         self.landed_from = 0.0
-        if hits.down or self.wall_slide or self.on_ladder:
+        if self.vitals.effects.has(EffectKind.FEATHERFALL):
+            self.fall_peak = body.y  # nothing is fallen while it lasts
+        elif hits.down or self.wall_slide or self.on_ladder:
             if hits.down:
                 self.landed_from = (
                     body.y - self.fall_peak
@@ -395,7 +405,10 @@ class Player:
             self.hook is not None and self.hook.state is HookState.LATCHED
         )
         gravity = physics.gravity * (grapple.GRAVITY_SHARE if hanging else 1.0)
-        body.vy = min(physics.max_fall_speed, body.vy + gravity)
+        fastest = physics.max_fall_speed
+        if self.vitals.effects.has(EffectKind.FEATHERFALL):
+            fastest = min(fastest, FEATHER_FALL_SPEED)
+        body.vy = min(fastest, body.vy + gravity)
         if hits.vertical:
             body.vy = 0.0
             self.jump_hold = 0
@@ -470,13 +483,14 @@ class Player:
             self.body.vx *= grapple.RELEASE_KEEP
             self.body.vy *= grapple.RELEASE_KEEP
             return True
+        jump_factor = self.vitals.effects.jump_factor()
         if self.wall_slide:
             push, lift = tuning.wall_jump_velocity
             self.body.vx = push if self.facing_left else -push
-            self.jump_speed = lift
+            self.jump_speed = lift * jump_factor
             self.jumps = max(0, self.jumps - 1)
         elif self.jumps:
-            self.jump_speed = tuning.jump_velocity
+            self.jump_speed = tuning.jump_velocity * jump_factor
             self.jumps -= 1
         else:
             return False

@@ -208,6 +208,13 @@
         "bucket": {"name": "Bucket", "description": "Right click water to carry it away.", "icon": "item/bucket", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bucket", "scoops_into": {"lava": "lava_bucket"}, "milks": "milk_bucket"},
         "milk_bucket": {"name": "Milk Bucket", "description": "Fresh milk. Drink it to fill your stomach; you keep the bucket.", "icon": "item/milk_bucket", "max_stack": 1, "drop_size": 16, "food": 4, "becomes": "bucket"},
         "lava_bucket": {"name": "Lava Bucket", "description": "Right click to pour the lava out. Handle with care.", "icon": "item/lava_bucket", "max_stack": 1, "drop_size": 16, "places": "lava", "becomes": "bucket", "fuel": 100},
-        "water_bucket": {"name": "Water Bucket", "description": "Right click to pour the water out.", "icon": "item/water_bucket", "max_stack": 16, "drop_size": 16, "places": "water", "becomes": "bucket"}
+        "water_bucket": {"name": "Water Bucket", "description": "Right click to pour the water out.", "icon": "item/water_bucket", "max_stack": 16, "drop_size": 16, "places": "water", "becomes": "bucket"},
+        "glass_bottle": {"name": "Glass Bottle", "description": "Right click water to fill it. Water and one more thing brew a potion.", "icon": "item/glass_bottle", "max_stack": 16, "drop_size": 16, "scoops": "water", "becomes": "water_bottle", "sips": true},
+        "water_bottle": {"name": "Water Bottle", "description": "Plain water. Brew it with an ingredient in the crafting grid.", "icon": "item/water_bottle", "max_stack": 16, "drop_size": 16},
+        "regeneration_potion": {"name": "Potion of Regeneration", "description": "Mends you bit by bit. Drink it; you keep the bottle.", "icon": "item/regeneration_potion", "max_stack": 16, "drop_size": 16, "effect": "regeneration", "becomes": "glass_bottle"},
+        "swiftness_potion": {"name": "Potion of Swiftness", "description": "Makes you run faster. Drink it; you keep the bottle.", "icon": "item/swiftness_potion", "max_stack": 16, "drop_size": 16, "effect": "swiftness", "becomes": "glass_bottle"},
+        "leaping_potion": {"name": "Potion of Leaping", "description": "Makes you jump higher. Drink it; you keep the bottle.", "icon": "item/leaping_potion", "max_stack": 16, "drop_size": 16, "effect": "leaping", "becomes": "glass_bottle"},
+        "featherfall_potion": {"name": "Potion of Featherfall", "description": "Float down gently, safe from falls. Drink it; you keep the bottle.", "icon": "item/featherfall_potion", "max_stack": 16, "drop_size": 16, "effect": "featherfall", "becomes": "glass_bottle"},
+        "night_vision_potion": {"name": "Potion of Night Vision", "description": "Lights up the dark for you alone. Drink it; you keep the bottle.", "icon": "item/night_vision_potion", "max_stack": 16, "drop_size": 16, "effect": "night_vision", "becomes": "glass_bottle"}
     }
 }

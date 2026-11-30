@@ -146,7 +146,13 @@
         {"pattern": ["MM", "MM"], "key": {"M": "mud_block"}, "result": {"item": "mud_bricks", "amount": 4}},
         {"pattern": ["T T", " T ", "T T"], "key": {"T": "string"}, "result": {"item": "cobweb", "amount": 2}},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}},
-        {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}}
+        {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}},
+        {"pattern": ["G G", " G "], "key": {"G": "glass_block"}, "result": {"item": "glass_bottle", "amount": 3}},
+        {"ingredients": ["water_bottle", "mushroom"], "result": {"item": "regeneration_potion"}},
+        {"ingredients": ["water_bottle", "carrot"], "result": {"item": "swiftness_potion"}},
+        {"ingredients": ["water_bottle", "slime_ball"], "result": {"item": "leaping_potion"}},
+        {"ingredients": ["water_bottle", "feather"], "result": {"item": "featherfall_potion"}},
+        {"ingredients": ["water_bottle", "glow_crystal"], "result": {"item": "night_vision_potion"}}
     ],
     "smelting": [
         {"input": "tin_ore", "result": {"item": "tin_ingot"}},

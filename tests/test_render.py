@@ -48,6 +48,7 @@ from sch5n.game.config import (
     CursorStyle,
     Settings,
 )
+from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.net.client import ClientSession
 from sch5n.server.server import Server
@@ -76,6 +77,9 @@ JOIN_TIMEOUT = 10.0
 """Seconds a join over the network may take."""
 
 SLOT = 36
+
+POTION_TICKS = 9000
+"""Ticks of an effect: long enough to last the test."""
 
 
 @pytest.fixture(scope="module")
@@ -1466,10 +1470,12 @@ def test_chat_opens_over_the_open_inventory(app: App) -> None:
         assert play.chat.open
         assert play.chat.text == text
         assert play.inventory_open
-        play.on_event(KeyEvent(glfw.KEY_E, glfw.PRESS, 0))
-        play.on_event(CharEvent("e"))
+        # A letter no command starts with, so Esc closes the chat at once
+        # instead of first closing a list of suggestions.
+        play.on_event(KeyEvent(glfw.KEY_Z, glfw.PRESS, 0))
+        play.on_event(CharEvent("z"))
         assert play.inventory_open
-        assert play.chat.text == text + "e"
+        assert play.chat.text == text + "z"
         play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
         assert not play.chat.open
         assert play.inventory_open
@@ -2413,4 +2419,18 @@ def test_sign_text_box_opens_and_the_text_shows_in_the_world(app: App) -> None:
         play.tick()
     assert play.world.signs[tile] == "Hi"
     play.render()
+    play.leave()
+
+
+def test_effect_icons_and_night_vision_draw(app: App) -> None:
+    """The HUD shows the effects of the player, and night vision draws."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    before = draw(app, play)
+    player = play.player
+    assert player is not None
+    player.vitals.effects.apply(EffectKind.NIGHT_VISION, POTION_TICKS)
+    player.vitals.effects.apply(EffectKind.SWIFTNESS, POTION_TICKS)
+    assert (draw(app, play) != before).any()
     play.leave()

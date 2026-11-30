@@ -1713,19 +1713,33 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
 
     def _draw_vitals(self) -> None:
-        """Draw health and hunger at the bottom, unless an admin plays."""
+        """Draw health and hunger at the bottom, unless an admin plays.
+
+        The status effects are shown above them either way.
+        """
         player = self.player
-        if player is None or self.app.options.game_mode is GameMode.ADMIN:
+        if player is None:
             return
         app = self.app
         vitals = player.vitals
+        look = VitalsLook(
+            app.screen[0] / 2, app.screen[1] - app.ui.outer_padding
+        )
+        self.hud.draw_effects(
+            app.batch,
+            look,
+            [
+                (effect.kind.value, math.ceil(effect.ticks / app.tick_rate))
+                for effect in vitals.effects
+            ],
+        )
+        if app.options.game_mode is GameMode.ADMIN:
+            return
         draw_vitals(
             app.batch,
             app.text,
             app.ui,
-            VitalsLook(
-                app.screen[0] / 2, app.screen[1] - app.ui.outer_padding
-            ),
+            look,
             (vitals.health, MAX_HEALTH),
             (vitals.hunger, MAX_HUNGER),
         )

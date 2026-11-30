@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
+from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import (
     ARMOR_PARTS,
     CRAFTING_SIDE,
@@ -193,6 +194,10 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
         "home": None if inventory.home is None else list(inventory.home),
         "health": inventory.vitals.health,
         "hunger": inventory.vitals.hunger,
+        "effects": [
+            [effect.kind.value, effect.ticks, effect.strength]
+            for effect in inventory.vitals.effects
+        ],
     }
 
 
@@ -240,6 +245,22 @@ def _restore_worn(
                 inventory.armor[index] = stack
 
 
+def _restore_effects(inventory: Inventory, data: dict[str, Json]) -> None:
+    """Put back the status effects of a saved player; odd ones are skipped."""
+    saved = data.get("effects", [])
+    if not isinstance(saved, list):
+        return
+    kinds = {kind.value: kind for kind in EffectKind}
+    for entry in saved:
+        match entry:
+            case [str(name), int(ticks), int(strength)] if (
+                name in kinds and ticks > 0
+            ):
+                inventory.vitals.effects.apply(kinds[name], ticks, strength)
+            case _:
+                LOGGER.warning("Dropping unreadable effect %r", entry)
+
+
 def inventory_from_json(
     data: Json, items: ItemRegistry, size: int
 ) -> Inventory:
@@ -274,6 +295,7 @@ def inventory_from_json(
     if isinstance(health, int) and isinstance(hunger, int):
         inventory.vitals.health = min(max(health, 1), MAX_HEALTH)
         inventory.vitals.hunger = min(max(hunger, 0), MAX_HUNGER)
+    _restore_effects(inventory, data)
     return inventory
 
 

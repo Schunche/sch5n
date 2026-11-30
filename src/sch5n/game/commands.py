@@ -14,6 +14,7 @@ import difflib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ COMMANDS = {
     "mute": "<player>",
     "unmute": "<player>",
     "give": "[player] <item> [amount]",
+    "effect": "[player] <name|clear> [seconds]",
     "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
 }
 """Commands and how they are used; the last few are for the host."""
@@ -82,6 +84,7 @@ NOTES = {
     "mute": "Silence a player (host)",
     "unmute": "Let a player talk again (host)",
     "give": "Give items, to you by default (host)",
+    "effect": "Give a status effect or clear them (host)",
     "time": "Look at or change the time (host)",
 }
 """One line on what each command does, shown beside its suggestion."""
@@ -233,6 +236,17 @@ def _give_arguments(
     return ()
 
 
+def _effect_arguments(
+    typed: list[str], names: list[str], players: set[str]
+) -> Iterable[str]:
+    kinds = (*(kind.value for kind in EffectKind), "clear")
+    if not typed:
+        return (*kinds, *names)
+    if len(typed) == 1 and typed[0] in players:
+        return kinds
+    return ()
+
+
 def _arguments(
     command: str,
     typed: list[str],
@@ -257,6 +271,8 @@ def _arguments(
             pool = items
         case "give":
             pool = _give_arguments(typed, names, items, _lower(players))
+        case "effect":
+            pool = _effect_arguments(typed, names, _lower(players))
         case "tp" if len(typed) < TP_ARGUMENTS:
             pool = names
         case _ if first and command in PLAYER_COMMANDS:

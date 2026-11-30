@@ -1,9 +1,11 @@
 # Copyright (c) 2026 Schunche
-"""Health and hunger of a player."""
+"""Health, hunger and status effects of a player."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from sch5n.game.effects import REGEN_EFFECT_SECONDS, EffectKind, StatusEffects
 
 MAX_HEALTH = 20
 MAX_HUNGER = 20
@@ -25,6 +27,9 @@ class Vitals:
     hunger: int = MAX_HUNGER
     _hunger_ticks: int = 0
     _health_ticks: int = 0
+    effects: StatusEffects = field(default_factory=StatusEffects)
+    """Potion effects and the like; they run down in `tick`."""
+    _mend_ticks: int = 0
 
     def eat(self, food: int) -> bool:
         """Eat something worth `food` points.
@@ -43,10 +48,29 @@ class Vitals:
         self._hunger_ticks += ticks
 
     def restore(self) -> None:
-        """Bring health and hunger back to the top, like after dying."""
+        """Bring health and hunger back to the top, like after dying.
+
+        Dying takes the effects away too.
+        """
+        self._refill()
+        self.effects.clear()
+
+    def _refill(self) -> None:
         self.health = MAX_HEALTH
         self.hunger = MAX_HUNGER
         self._hunger_ticks = self._health_ticks = 0
+
+    def _regenerate(self, tick_rate: int) -> None:
+        """Heal a point every so often while regeneration lasts."""
+        strength = self.effects.strength(EffectKind.REGENERATION)
+        if not strength:
+            self._mend_ticks = 0
+            return
+        self._mend_ticks += 1
+        every = max(1, round(REGEN_EFFECT_SECONDS * tick_rate / strength))
+        if self._mend_ticks >= every:
+            self._mend_ticks = 0
+            self.health = min(MAX_HEALTH, self.health + 1)
 
     def tick(self, tick_rate: int, *, immune: bool = False) -> bool:
         """Advance one tick.
@@ -55,8 +79,10 @@ class Vitals:
             bool: Whether the player died of hunger.
 
         """
+        self._regenerate(tick_rate)
+        self.effects.tick()
         if immune:
-            self.restore()
+            self._refill()
             return False
         self._hunger_ticks += 1
         if self._hunger_ticks >= HUNGER_SECONDS * tick_rate:

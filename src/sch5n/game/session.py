@@ -1203,8 +1203,29 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._hand_over(player, smelt.result.item)
         return True
 
+    def _drink(self, player: Player, held: ItemStack, inp: TickInput) -> None:
+        """Drink the held potion: it gives its effect and leaves the bottle."""
+        spec = held.item.spec
+        if (
+            spec.effect is None
+            or not inp.use
+            or player.use_cooldown < spec.use_time
+        ):
+            return
+        player.vitals.effects.apply(
+            spec.effect,
+            spec.effect_seconds * self.config.tick_rate,
+            spec.effect_strength,
+        )
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        self._hand_over(player, spec.becomes)
+
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
+        if held is not None and held.item.spec.effect is not None:
+            self._drink(player, held, inp)
+            return
         if (
             held is not None
             and held.item.spec.food
@@ -1619,8 +1640,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         result = None if block is None else results.get(block.name)
         if result is None:
             return
-        self.tilemap.set(x, y, AIR)
-        self.fluids.wake(x, y)
+        if not spec.sips:
+            self.tilemap.set(x, y, AIR)
+            self.fluids.wake(x, y)
         player.start_swing(item, (x + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0

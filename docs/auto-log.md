@@ -1301,7 +1301,21 @@ Todo: nothing left from this list.
 
 ## Compressed network stream
 
-- After the handshake (the server's `Welcome`, the client's receipt of it) both sides compress what they send as one zlib stream, each message sync-flushed into its own frame (`connection.Framer`). Snapshots look much alike from tick to tick, so the stream shrinks them several times over (a 2.4 kB snapshot of three players and nine creatures packs to roughly 0.5 kB alone, less in a stream). Protocol 25.
+- After the handshake (the server's `Welcome`, the client's receipt of it) both sides compress what they send as one zlib stream, each message sync-flushed into its own frame (`connection.Framer`). Snapshots look much alike from tick to tick, so the stream shrinks them several times over (a 2.4 kB snapshot of three players and nine creatures packs to roughly 0.5 kB alone, less in a stream). Protocol 25 (26 with status effects merged in).
 - The top bit of a frame's length header marks a compressed frame, so each side decides only for what it sends, and the hello and a rejection stay readable by any version. Unpacking is capped at the frame limit, so a small frame cannot balloon (`Message too large`).
 - TCP and Steam connections share the framer; in-memory (single player) connections hand over objects and do not compress.
 - Tests: `tests/test_connection.py`.
+
+## Status effects and potions
+
+- Status effects (`game/effects.py`): `EffectKind` (regeneration, swiftness, leaping, featherfall, night vision), a per-player `StatusEffects` kept in `Vitals.effects` (so it lives with the inventory, like health), ticked in `Vitals.tick`. One effect per kind; applying again keeps the stronger one and the longer time. Dying clears them (`Vitals.restore`); an admin's upkeep does not.
+- Effects: regeneration heals 1 point every 2 s per strength level (also while starving). Swiftness (+40% per level) scales walk speed and top speed in `Player.tick`/`_walk`; leaping (+25% per level) scales the jump and wall-jump speed; featherfall caps fall speed at 2 px/tick and counts nothing as fallen while it lasts (so no fall damage even if it ends mid-fall). Night vision multiplies the night overlay's alpha by `NIGHT_VISION_DIM` on that client only (`night_pixels(..., dim)`).
+- Client prediction: the effects ride in `PlayerState.effects` every snapshot and are put on the predicted player (`ClientWorld._player`) before pending inputs are replayed, so prediction uses the same speeds as the server (tested, zero corrections). `PROTOCOL_VERSION` is 24.
+- Saved with the player's inventory (`"effects": [[kind, ticks, strength], ...]`); older saves and unreadable entries load as no effects.
+- Items (`data/items.json`): `glass_bottle` (three from glass in a V, like a bucket) fills from water with a right click and, new `sips` flag, leaves the water where it is, giving `water_bottle`. Five potions, shapeless with a water bottle: mushroom regeneration, carrot swiftness, slime ball leaping, feather featherfall, glow crystal night vision. Drinking uses the use key like food (`Game._drink`), applies `effect_seconds` (default 150 s), and gives the glass bottle back via `becomes`. New `ItemSpec` fields: `effect`, `effect_seconds`, `effect_strength`, `sips`.
+- HUD: `Hud.draw_effects` draws icons with time left (`45s` or `m:ss`) above the health bar, also for admins; potion tooltips say "Night Vision for 2:30".
+- `/effect [player] <name|clear> [seconds]` is host only like `/give` (seconds up to an hour, default 150), with tab completion.
+- Left out: a "well fed" effect for food (the existing hunger rules already regenerate health, so it would only duplicate them).
+- Side effect: `/e` now completes to `/effect`, so `test_chat_opens_over_the_open_inventory` types `z` instead of `e`.
+- Placeholder art: `dev/make_potions.py` draws the bottle and potion icons (`assets/textures/item/`) and 10x10 effect icons (`assets/textures/effect/`). `dev/` is gitignored, so the script is added with `git add -f`.
+- Tests: `tests/test_effects.py` plus a render smoke test in `tests/test_render.py`.

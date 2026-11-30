@@ -28,6 +28,7 @@ import numpy as np
 from sch5n.game.ambient import Ambience
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
 from sch5n.game.config import DEFAULT_PORT, MAX_PORT
+from sch5n.game.effects import Effect, EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.inventory import (
@@ -307,6 +308,10 @@ class ClientWorld:
         player.use_cooldown = state.use_cooldown
         player.vitals.health = state.health
         player.vitals.hunger = state.hunger
+        player.vitals.effects.replace(
+            Effect(EffectKind(e.kind), e.ticks, e.strength)
+            for e in state.effects
+        )
         player.deaths = state.deaths
         player.hook = None if state.hook is None else _hook(state.hook)
         if state.swing is None:

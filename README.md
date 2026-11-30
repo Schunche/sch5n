@@ -370,7 +370,7 @@ Every line, command and reply is also appended with a timestamp to `<world>.chat
 lists them); typing `/` pops up a live list of commands (with usage), then players and
 items; Up/Down/Shift+Tab move the highlight, Tab or Enter takes it, Esc hides
 it, and grey ghost text previews the completion. The host has `/time set <day|night|ticks>`, `/time add <ticks>`,
-`/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
+`/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
 Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
 and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
 an item to put a link to it in the chat (a plain click does it once the chat
