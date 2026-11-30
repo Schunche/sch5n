@@ -1,0 +1,152 @@
+# Copyright (c) 2026 Schunche
+"""What lies ahead of a walking creature: a step, a wall, a cliff, a hazard.
+
+Creatures look one tile ahead of their leading edge before they walk, so
+they hop up single blocks, turn back at walls and edges, and keep out of
+lava and deep water, instead of finding out by bumping into them.
+"""
+
+from __future__ import annotations
+
+import math
+from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sch5n.game.physics import Body
+    from sch5n.world.tilemap import TileMap
+
+
+PROBE = 6.0
+"""Pixels beyond its leading edge at which a walker looks."""
+SCAN_ROWS = 12
+"""Rows below its feet a walker looks down to find the ground."""
+DEEP_WATER = 2
+"""Tiles of water in a column that make it too deep to wade into."""
+HOLE_DEPTH = 2
+"""Tiles a drop must be to land a creature in a hole it cannot hop out of."""
+
+
+class Ahead(Enum):
+    """What a walker finds in its way."""
+
+    OPEN = auto()
+    """Level ground, or a safe way down."""
+    STEP = auto()
+    """A block it can hop on."""
+    WALL = auto()
+    """Too high to climb."""
+    CLIFF = auto()
+    """A drop of more than it will take."""
+    HAZARD = auto()
+    """Lava, cactus or deep water below."""
+
+
+def _hop_clear(
+    tilemap: TileMap, body: Body, column: int, rows: tuple[int, int], size: int
+) -> bool:
+    """Tell whether there is room overhead to hop up a step.
+
+    Returns:
+        bool: True if the rows above the body, here and over the step, are
+        free.
+
+    """
+    left = math.floor(body.x / size)
+    right = math.floor((body.x + body.w - 1) / size)
+    return not (
+        tilemap.any_solid(left, rows[0], right + 1, rows[1])
+        or tilemap.any_solid(column, rows[0], column + 1, rows[1])
+    )
+
+
+def _ground_below(
+    tilemap: TileMap, column: int, feet: int, side_rows: int
+) -> Ahead:
+    """Judge the way down in a column, from the row of the feet.
+
+    Returns:
+        Ahead: `HAZARD` for lava or deep water on the way, `CLIFF` for a
+        drop of more than `side_rows`, else `OPEN`.
+
+    """
+    blocks = tilemap.blocks
+    tiles = tilemap.region(column, feet, column + 1, feet + SCAN_ROWS + 1)[
+        :, 0
+    ]
+    solid = blocks.solid[tiles]
+    ground = int(solid.argmax()) if solid.any() else None
+    way = tiles if ground is None else tiles[: ground + 1]
+    wet = blocks.liquid[way] & (blocks.hurts[way] == 0)
+    if (blocks.hurts[way] > 0).any() or int(wet.sum()) >= DEEP_WATER:
+        return Ahead.HAZARD
+    if ground is None or ground - 1 > side_rows:
+        return Ahead.CLIFF
+    return Ahead.OPEN
+
+
+def scout(
+    tilemap: TileMap,
+    body: Body,
+    direction: float,
+    size: int,
+    *,
+    drop: int,
+) -> Ahead:
+    """Look ahead of a creature standing on the ground.
+
+    Args:
+        tilemap: The world.
+        body: The creature; its feet should be on the ground.
+        direction: Positive to the right, negative to the left.
+        size: Pixels per tile.
+        drop: Tiles it will step down.
+
+    Returns:
+        Ahead: What it would meet. Only the single block it can hop onto
+        counts as a `STEP`; in water nothing but walls count.
+
+    """
+    front = body.x + body.w if direction > 0 else body.x
+    column = math.floor((front + math.copysign(PROBE, direction)) / size)
+    top = math.floor(body.y / size)
+    feet = math.floor((body.y + body.h - 1) / size)
+    solid = [tilemap.is_solid(column, row) for row in range(top, feet + 1)]
+    if any(solid):
+        if solid[-1] and not any(solid[:-1]):
+            clear = _hop_clear(tilemap, body, column, (top - 1, top), size)
+            return Ahead.STEP if clear else Ahead.WALL
+        return Ahead.WALL
+    if tilemap.any_liquid(
+        math.floor(body.x / size),
+        feet,
+        math.floor((body.x + body.w - 1) / size) + 1,
+        feet + 1,
+    ):
+        return Ahead.OPEN
+    verdict = _ground_below(tilemap, column, feet, drop)
+    if verdict is Ahead.OPEN and _in_a_hole(tilemap, column, feet, drop):
+        return Ahead.CLIFF
+    return verdict
+
+
+def _in_a_hole(tilemap: TileMap, column: int, feet: int, drop: int) -> bool:
+    """Tell whether a step down would land in a hole with walls both sides.
+
+    Only a drop of more than one tile counts: a creature can always hop
+    back up one.
+
+    Returns:
+        bool: True if it could not get out again.
+
+    """
+    tiles = tilemap.region(column, feet, column + 1, feet + drop + 2)[:, 0]
+    solid = tilemap.blocks.solid[tiles]
+    if not solid.any():
+        return False
+    landing = feet + int(solid.argmax()) - 1
+    if landing - feet < HOLE_DEPTH:
+        return False
+    return tilemap.is_solid(column - 1, landing) and tilemap.is_solid(
+        column + 1, landing
+    )

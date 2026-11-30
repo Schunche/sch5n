@@ -8,6 +8,7 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.game.mob_ground import Ahead, scout
 from sch5n.game.physics import Body, move_and_collide
 
 if TYPE_CHECKING:
@@ -456,6 +457,12 @@ KINDS = {
     ),
 }
 """Every kind by name; each has a texture `mob/<name>.png`."""
+STEP_HOP = 6.0
+"""Upward speed of the hop a walker makes onto a block in its way."""
+IDLE_DROP = 3
+"""Tiles a walker that is not chasing steps down."""
+CHASE_DROP = 2
+"""Tiles lower a player must stand for a chasing creature to jump down."""
 FISH_BOB = 0.15
 """How far, in pixels a tick, a fish bobs up and down."""
 FISH_TURN = 240
@@ -991,6 +998,41 @@ class Mob:
         self._begin_move(target, tile_size)
         return False
 
+    def _look_ahead(
+        self,
+        walk: float,
+        tilemap: TileMap,
+        tile_size: int,
+        target: tuple[float, float] | None,
+        *,
+        chasing: bool,
+    ) -> tuple[float, bool]:
+        """Check the way ahead before a step: hop up a block, or stop.
+
+        A creature stops at a wall, at lava and deep water, and at a drop
+        it will not take. One that chases a player standing lower jumps
+        down a cliff, but never into a hazard.
+
+        Returns:
+            tuple[float, bool]: The speed to walk at, and whether to hop up
+            a block now.
+
+        """
+        kind = self.kind
+        if not walk or not self.body.collisions.down or kind.hops or kind.boss:
+            return walk, False
+        body = self.body
+        ahead = scout(tilemap, body, walk, tile_size, drop=IDLE_DROP)
+        if ahead is Ahead.STEP:
+            return walk, True
+        if ahead is Ahead.CLIFF and chasing and target is not None:
+            lower = target[1] - (body.y + body.h) > CHASE_DROP * tile_size
+            if lower and kind.hostile:
+                return walk, False
+        if ahead in {Ahead.WALL, Ahead.CLIFF, Ahead.HAZARD}:
+            return 0.0, False
+        return walk, False
+
     def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
@@ -1038,6 +1080,13 @@ class Mob:
             walk *= WATER_WALK
         wet = self._feet_wet(tilemap, tile_size)
         grounded = body.collisions.down
+        walk, hopping = self._look_ahead(
+            walk,
+            tilemap,
+            tile_size,
+            target,
+            chasing=not fleeing,
+        )
         if self.kind.hops:
             walk = self._hop(walk, grounded=grounded, fleeing=fleeing)
         hits = move_and_collide(
@@ -1045,7 +1094,9 @@ class Mob:
         )
         if hits.down or hits.up:
             body.vy = 0.0
-        if hits.horizontal and (grounded or hits.down or wet):
+        if hopping:
+            body.vy = -STEP_HOP
+        elif hits.horizontal and (grounded or hits.down or wet):
             body.vy = (
                 -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
             )
