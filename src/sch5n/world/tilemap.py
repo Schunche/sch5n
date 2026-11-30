@@ -11,7 +11,7 @@ import numpy as np
 from sch5n.game.content import AIR
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Collection, Iterator
 
     from sch5n.game.content import BlockRegistry
     from sch5n.math.vector import IntTuple2
@@ -91,6 +91,9 @@ class TileMap:
         self.fresh: list[IntTuple2] | None = None
         """When a list, `ensure` records every chunk it makes in it.
         Servers use it to send those chunks to clients."""
+        self.on_generate: Callable[[], None] | None = None
+        """Called after `ensure` asked the terrain for a chunk. A loading
+        screen counts them for its progress bar, and may raise to stop."""
 
     def __len__(self) -> int:
         """Count non-air tiles.
@@ -144,11 +147,12 @@ class TileMap:
             return
         self.generated.add(key)
         chunk = self.terrain.chunk(cx, cy)
-        if chunk is None:
-            return
-        self.chunks[key] = chunk
-        if self.fresh is not None:
-            self.fresh.append(key)
+        if chunk is not None:
+            self.chunks[key] = chunk
+            if self.fresh is not None:
+                self.fresh.append(key)
+        if self.on_generate is not None:
+            self.on_generate()
 
     def ensure_area(self, x0: int, y0: int, x1: int, y1: int) -> None:
         """Make every chunk touching the tile rectangle."""
@@ -291,17 +295,28 @@ class TileMap:
         """
         return bool(self.blocks.liquid[self.region(x0, y0, x1, y1)].any())
 
-    def iter_tiles(self) -> Iterator[tuple[int, int, int, int]]:
+    def iter_tiles(
+        self, only: Collection[int] | None = None
+    ) -> Iterator[tuple[int, int, int, int]]:
         """Iterate over non-air tiles as `(x, y, block, variant)`.
+
+        `only` limits it to tiles of those blocks, which is much quicker
+        than going through every tile and skipping most.
 
         Yields:
             tuple[int, int, int, int]: A tile.
 
         """
+        wanted = None if only is None else np.fromiter(only, dtype=np.uint16)
         for (cx, cy), chunk in self.chunks.items():
             if chunk.filled == 0:
                 continue
-            ys, xs = np.nonzero(chunk.blocks)
+            found = (
+                chunk.blocks
+                if wanted is None
+                else np.isin(chunk.blocks, wanted)
+            )
+            ys, xs = np.nonzero(found)
             for ly, lx in zip(ys.tolist(), xs.tolist(), strict=True):
                 yield (
                     (cx << CHUNK_SHIFT) + lx,

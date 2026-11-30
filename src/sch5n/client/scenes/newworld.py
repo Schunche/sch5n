@@ -26,21 +26,22 @@ from sch5n.client.ui import (
     hit_button,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
-from sch5n.client.world_view import load_start_map
+from sch5n.client.world_start import (
+    NewWorld,
+    generated_source,
+    plan_for,
+    start_map_source,
+)
 from sch5n.game.config import GameMode
-from sch5n.game.inventory import Inventory
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     MAX_NAME_LENGTH,
-    World,
     clean_name,
     unique_name,
     world_path,
 )
-from sch5n.world.terrain import Terrain
-from sch5n.world.tilemap import TileMap
+lazy from sch5n.client.scenes.loading import loading_world
 lazy from sch5n.client.scenes.menu import draw_menu_background
-lazy from sch5n.client.scenes.play import PlayScene
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
@@ -163,29 +164,36 @@ class NewWorldScene(Scene):
         if world_path(directory, name).exists():
             self.message = f"A world called {name!r} already exists"
             return
+        app = self.app
         if self.generated:
-            tilemap = TileMap(self.app.content.blocks)
-            tilemap.terrain = Terrain(
-                self.app.content.blocks,
-                seed_from_text(self.seed_field.text)
-                or secrets.randbelow(SEED_RANGE),
+            seed = seed_from_text(self.seed_field.text)
+            source = generated_source(
+                NewWorld(
+                    name,
+                    secrets.randbelow(SEED_RANGE) if seed is None else seed,
+                    self.mode,
+                    app.settings.player_name,
+                ),
+                app.content,
             )
-            # Generated worlds start from nothing; only the start map
-            # keeps the starting items.
-            inventories = {
-                self.app.settings.player_name: Inventory(
-                    self.app.content.game.inventory.size
-                )
-            }
         else:
-            tilemap = load_start_map(self.app)
-            inventories = {}
-        world = World(name, tilemap, inventories, mode=self.mode)
-        self.app.switch(
-            PlayScene.singleplayer(
-                self.app, world, world_path(directory, name)
+            source = start_map_source(
+                name, self.mode, app.options.map_path, app.content
+            )
+        plan = plan_for(app, name, source, world_path(directory, name))
+        app.switch(
+            loading_world(
+                app,
+                plan,
+                behind=self,
+                backdrop=self.backdrop,
+                generating=self.generated,
             )
         )
+
+    def notify(self, text: str) -> None:
+        """Show a message, like why the world could not be started."""
+        self.message = text
 
     def _on_key(self, event: KeyEvent) -> None:
         if event.action not in {glfw.PRESS, glfw.REPEAT}:

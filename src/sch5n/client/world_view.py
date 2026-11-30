@@ -79,6 +79,7 @@ NAME_TAG_SHADOW = (0.0, 0.0, 0.0, 0.6)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
 
     from sch5n.client.app import App
     from sch5n.client.assets import ClientAssets
@@ -93,7 +94,7 @@ if TYPE_CHECKING:
         SwingKey,
         ToolUseConfig,
     )
-    from sch5n.game.content import ItemDef
+    from sch5n.game.content import Content, ItemDef
     from sch5n.game.floating_item import FloatingItem
     from sch5n.game.jelly import Puddle
     from sch5n.game.mobs import Mob
@@ -1724,6 +1725,16 @@ class WorldRenderer:
                     self._draw_name(player)
 
 
+def read_start_map(map_path: Path | None, content: Content) -> TileMap:
+    """Load a map file, or the default map.
+
+    Returns:
+        TileMap: The map.
+
+    """
+    return load_tilemap(map_path or map_file(DEFAULT_MAP), content.blocks)
+
+
 def load_start_map(app: App) -> TileMap:
     """Load the map chosen on the command line, or the default one.
 
@@ -1731,5 +1742,4 @@ def load_start_map(app: App) -> TileMap:
         TileMap: The map.
 
     """
-    map_path = app.options.map_path or map_file(DEFAULT_MAP)
-    return load_tilemap(map_path, app.content.blocks)
+    return read_start_map(app.options.map_path, app.content)

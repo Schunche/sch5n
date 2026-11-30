@@ -72,6 +72,9 @@ class Scene:
         `save` keeps what changed, like a world; off throws it away.
         """
 
+    def notify(self, text: str) -> None:
+        """Show a message from elsewhere, like why loading a world failed."""
+
     def tick_backdrop(self) -> None:
         """Advance while a menu opened from this scene is shown."""
 

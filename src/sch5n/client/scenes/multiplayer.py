@@ -290,6 +290,10 @@ class MultiplayerScene(Scene):
             else:
                 self._place_rows()
 
+    def notify(self, text: str) -> None:
+        """Show a message in the panel."""
+        self.message = text
+
     # Joining
 
     def join(self, address: str | None = None, name: str = "") -> None:

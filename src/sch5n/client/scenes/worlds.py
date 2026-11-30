@@ -28,19 +28,18 @@ from sch5n.client.ui import (
     hit_button,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
-from sch5n.error.exceptions import ParseError
+from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.game.config import GameMode
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     delete_world,
     list_worlds,
-    load_world,
     set_favorite,
 )
+lazy from sch5n.client.scenes.loading import loading_world
 lazy from sch5n.client.scenes.menu import draw_menu_background
 lazy from sch5n.client.scenes.newworld import NewWorldScene
-lazy from sch5n.client.scenes.play import PlayScene
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
@@ -241,12 +240,18 @@ class WorldsScene(Scene):
         """Load a saved world and play it."""
         if not self._take_player_name():
             return
-        try:
-            loaded = load_world(world.path, self.app.content)
-        except ParseError as error:
-            self.message = f"Cannot open {world.name}: {error}"
-            return
-        self.app.switch(PlayScene.singleplayer(self.app, loaded, world.path))
+        app = self.app
+        plan = plan_for(
+            app,
+            world.name,
+            read_source(world.path, app.content),
+            world.path,
+        )
+        app.switch(loading_world(app, plan, behind=self, backdrop=self.back))
+
+    def notify(self, text: str) -> None:
+        """Show a message, like why a world could not be opened."""
+        self.message = text
 
     def new_world(self) -> None:
         """Open the screen that sets up a new world."""

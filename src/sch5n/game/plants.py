@@ -208,9 +208,8 @@ class Garden:
         self._columns: tuple[int, int, int] | None = None
         """Left, right and bottom of the world as of the last refresh."""
         plants = {b.id for b in tilemap.blocks if b.spec.grows_after}
-        for x, y, block, _ in tilemap.iter_tiles():
-            if block in plants:
-                self.plant(x, y)
+        for x, y, _, _ in tilemap.iter_tiles(only=plants):
+            self.plant(x, y)
 
     def plant(self, x: int, y: int) -> None:
         """Start the clock of what was placed at a tile.

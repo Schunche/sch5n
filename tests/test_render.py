@@ -23,6 +23,7 @@ from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.achievements import ROW_HEIGHT, AchievementsScene
+from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
@@ -1175,6 +1176,20 @@ def test_resizing_keeps_the_view_and_the_layout(app: App) -> None:
         play.leave()
 
 
+def started(app: App) -> Scene | None:
+    """Wait for the world a loading screen starts, and take the game.
+
+    Returns:
+        Scene | None: The scene the app will show next.
+
+    """
+    screen = app.pending_scene
+    assert isinstance(screen, LoadingScene)
+    assert screen.job.task.wait(60)
+    screen.tick()
+    return app.pending_scene
+
+
 def footer_button(settings: SettingsScene, button_id: str) -> Button:
     """Find a button in the settings footer.
 
@@ -1194,7 +1209,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     for char in "Test world":
         new_world.on_event(CharEvent(char))
     new_world.on_event(press(glfw.KEY_ENTER))
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
 
@@ -1208,7 +1223,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     worlds = WorldsScene(app, back=MainMenu(app))
     assert [w.name for w in worlds.worlds][:1] == ["Test world"]
     worlds.on_event(click(worlds.world_buttons[0].rect.center))
-    again = app.pending_scene
+    again = started(app)
     assert isinstance(again, PlayScene)
     assert again.server is not None
     assert again.server.game.tilemap.get(0, -40) == stone
@@ -1442,7 +1457,7 @@ def test_hosts_name_themselves(app: App) -> None:
     assert isinstance(new_world, NewWorldScene)
     assert new_world.world_name.text.startswith("Ann's world")
     new_world.on_event(press(glfw.KEY_ENTER))
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     assert app.settings.player_name == "Ann"
     assert play.player is not None
@@ -1459,7 +1474,7 @@ def test_hosts_name_themselves(app: App) -> None:
     )
     again = WorldsScene(app, back=MainMenu(app))
     again.play(saved)
-    renamed = app.pending_scene
+    renamed = started(app)
     assert isinstance(renamed, PlayScene)
     renamed.tick()
     stack = renamed.world.inventory[9]
@@ -2195,7 +2210,7 @@ def test_the_worlds_screen_can_generate_terrain(app: App) -> None:
     assert "Generated" in terrain.label
     assert worlds.generated
     worlds.on_event(press(glfw.KEY_ENTER))
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
     tiles = play.server.game.tilemap
@@ -2216,7 +2231,7 @@ def test_the_start_map_keeps_the_starting_items(app: App) -> None:
         in next(b for b in worlds.buttons if b.id == "terrain").label
     )
     worlds.on_event(press(glfw.KEY_ENTER))
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
     names = {s.item.name for s in play.server.game.player.inventory if s}
@@ -2467,7 +2482,7 @@ def test_typed_seed_makes_the_same_world(app: App) -> None:
     worlds = NewWorldScene(app, WorldsScene(app, back=menu), menu)
     worlds.seed_field.text = str(SEED_TYPED)
     worlds.create()
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
     terrain = play.server.game.tilemap.terrain
@@ -3233,7 +3248,7 @@ def test_a_creative_world_shows_the_item_palette(app: App) -> None:
     assert mode.label == "Mode: Creative"
     scene.world_name.text = "Creative render"
     scene.on_event(press(glfw.KEY_ENTER))
-    play = app.pending_scene
+    play = started(app)
     assert isinstance(play, PlayScene)
     try:
         assert play.world.mode is GameMode.CREATIVE

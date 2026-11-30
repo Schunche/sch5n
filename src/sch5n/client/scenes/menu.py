@@ -179,6 +179,10 @@ class MainMenu(Scene):
             case _:
                 pass
 
+    def notify(self, text: str) -> None:
+        """Show a message under the buttons."""
+        self.notice = text
+
     def on_button(self, button_id: str | None) -> None:
         """Start the game, open settings or quit."""
         match button_id:

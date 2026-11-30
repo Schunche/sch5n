@@ -784,6 +784,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Give returning players these inventories, by name, on joining."""
         self._departed.update(inventories)
 
+    def prepare_spawn(self) -> None:
+        """Make the land around the spawn point ahead of the first player.
+
+        A generated world makes its chunks there, which takes a moment.
+        """
+        self._spawn_point(self.setup.spawn)
+
     def _spawn_point(
         self, preferred: tuple[float, float]
     ) -> tuple[float, float]:

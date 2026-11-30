@@ -67,11 +67,16 @@ from sch5n.client.window import (
     MouseMoveEvent,
     ScrollEvent,
 )
-from sch5n.client.world_view import (
-    WorldRenderer,
-    load_start_map,
+from sch5n.client.world_start import (
+    Launch,
+    given_source,
+    launch,
+    plan_for,
+    start_map_source,
 )
+from sch5n.client.world_view import WorldRenderer
 from sch5n.game.commands import completions
+from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ARMOR_PARTS, ItemStack
@@ -80,7 +85,6 @@ from sch5n.game.player import HEAD_OFFSET
 from sch5n.game.session import (
     BOSS,
     MIN_SPRINT_HUNGER,
-    GameSetup,
     TickInput,
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
@@ -90,9 +94,6 @@ from sch5n.net.discovery import lan_addresses
 from sch5n.net.notices import describe_end
 from sch5n.net.protocol import InventoryAction
 from sch5n.net.steam import SteamListener
-from sch5n.server.server import Server
-from sch5n.world.bans import bans_path
-from sch5n.world.chatlog import chat_log_path
 from sch5n.world.save import World, save_world, unique_name, world_path
 from sch5n.world.tilemap import CHUNK_SHIFT
 lazy from sch5n.client.scenes.menu import MainMenu
@@ -108,6 +109,7 @@ if TYPE_CHECKING:
     from sch5n.game.inventory import Inventory
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
+    from sch5n.server.server import Server
 
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
@@ -357,40 +359,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         settings = app.settings
         if world is None:
-            world = World(
-                f"{settings.player_name}'s world", load_start_map(app), {}
+            name = f"{settings.player_name}'s world"
+            source = start_map_source(
+                name, GameMode.SURVIVAL, app.options.map_path, app.content
             )
-        world.hand_over(settings.player_name)
-        server = Server(
-            app.content,
-            world.tilemap,
-            GameSetup(
-                mode=world.play_mode(app.options.game_mode),
-                seed=app.options.seed,
-            ),
-            name=world.name,
-            inventories=world.inventories,
-            chests=world.chests,
-            clock=world.clock,
-            slime_kills=world.slime_kills,
-            boss_day=world.boss_day,
-            pets=world.pets,
-            signs=world.signs,
-        )
-        server.host = settings.player_name
-        if save_path is not None:
-            server.attach_chat_log(chat_log_path(save_path), save_path)
-            server.attach_bans(bans_path(save_path))
-        session = ClientSession(
-            server.connect_local(), app.content, settings.player_name
-        )
-        server.step()
-        session.poll()
-        server.friends_open = world.friends_open
-        server.saved_mode = world.mode
-        scene = cls(app, session, server)
-        scene.save_path = save_path
-        if server.friends_open:
+        else:
+            name = world.name
+            source = given_source(world)
+        return cls.adopt(app, launch(plan_for(app, name, source, save_path)))
+
+    @classmethod
+    def adopt(cls, app: App, started: Launch) -> PlayScene:
+        """Play a world that `launch` started, possibly on another thread.
+
+        Returns:
+            PlayScene: The scene.
+
+        """
+        scene = cls(app, started.session, started.server)
+        scene.save_path = started.save_path
+        if started.server.friends_open:
             scene.open_to_friends()
         return scene
 
