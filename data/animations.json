@@ -14,7 +14,8 @@
             "run_stop": {"path": "mob/player/run_stop", "frame_ticks": 7, "loop": false},
             "dig_hold": {"path": "mob/player/dig_hold", "frame_ticks": 10, "loop": false},
             "dig_step": {"path": "mob/player/dig_step", "frame_ticks": 10, "loop": false},
-            "dig_press": {"path": "mob/player/dig_press", "frame_ticks": 10, "loop": false}
+            "dig_press": {"path": "mob/player/dig_press", "frame_ticks": 10, "loop": false},
+            "sleep": {"path": "mob/player/sleep", "frame_ticks": 18, "loop": false}
         },
         "zombie": {
             "idle": {"path": "mob/zombie/idle", "frame_ticks": 30, "loop": true},

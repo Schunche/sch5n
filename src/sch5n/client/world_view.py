@@ -614,7 +614,11 @@ class PlayerRenderer:
         frame = animator.frame
         self._tint = hurt_tint(player.hurt_cooldown)
         if player.sleeping:
-            self._draw_lying(batch, player, frame)
+            # A sleeper has its own pose, eyes shut, hands on the belt.
+            sleep = self.assets.mobs.get(("player", "sleep"))
+            self._draw_lying(
+                batch, player, frame if sleep is None else sleep.frame(0)
+            )
             return
         corner = self.frame_corner(player, frame)
         if player.swing is not None and self.tool_use is not None:

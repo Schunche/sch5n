@@ -49,6 +49,10 @@ walls and the crack pictures, each with its own shapes and palette.
 oak sapling; the crack pictures in `assets/textures/tileBreakage`; and every
 natural tile (terrain, ores, logs, leaves, plants, crops, water, lava), each
 with several variants, drawn by scripts written for this project.
+
+the creatures in `assets/textures/mob` (except the slime baron), all drawn
+from scratch as 2x2-pixel art, and the player in `assets/textures/mob/player`,
+which was drawn again from scratch the same way.
 Everything derived from them (jungle grass, snow, farmland, mud, sand,
 terracotta, the sandstones, stone bricks, furnace, door, the other planks
 and logs, the other saplings, the baked apple and the background walls)
