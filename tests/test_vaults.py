@@ -15,35 +15,28 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 
-def find_chest(content: Content, tiles: TileMap) -> tuple[int, int]:
-    """Find a treasure chest in a streamed world.
+def find_chest(tiles: TileMap) -> tuple[int, int]:
+    """Find the chest of the vault nearest to the home column.
 
     Returns:
-        tuple[int, int]: Its tile.
-
-    Raises:
-        AssertionError: There is none.
+        tuple[int, int]: Its tile, made ready in the streamed world.
 
     """
-    chest = content.blocks.id_of("treasure_chest")
-    for x in range(-400, 400, 16):
-        tiles.ensure_area(x, 40, x + 16, 160)
-        found = np.argwhere(tiles.region(x, 40, x + 16, 160) == chest)
-        if len(found):
-            row, column = found[0].tolist()
-            return x + column, 40 + row
-    msg = "no vault"
-    raise AssertionError(msg)
+    terrain = tiles.terrain
+    assert isinstance(terrain, Terrain)
+    x, y = terrain.nearest_vault(0, 100)
+    tiles.ensure_area(x - 16, y - 16, x + 16, y + 16)
+    return x, y
 
 
 def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
-    """A vault is a room with a chest and light inside.
+    """A vault is a closed room with a chest and no torch beside it.
 
     Its walls are stone brick, sandstone in deserts and ice in tundra.
     """
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
-    x, y = find_chest(content, tiles)
+    x, y = find_chest(tiles)
     walls = {
         content.blocks.id_of(name)
         for name in ("stone_bricks", "sandstone", "ice", "terracotta")
@@ -51,14 +44,18 @@ def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
     assert tiles.get(x, y + 1) in walls
     assert tiles.get(x, y - 1) == 0
     torch = content.blocks.id_of("torch")
-    assert any(tiles.get(x + d, y) == torch for d in range(-4, 5))
+    assert not any(
+        tiles.get(x + dx, y + dy) == torch
+        for dx in range(-6, 7)
+        for dy in range(-4, 3)
+    )
 
 
 def test_treasure_chests_hold_loot_that_stays_put(content: Content) -> None:
     """Opening fills the chest the same way every time; breaking spills it."""
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
-    x, y = find_chest(content, tiles)
+    x, y = find_chest(tiles)
     game = Game(content, tiles, GameSetup(seed=4, spawn=(0.0, 0.0)))
     chest = game.chest_at(x, y)
     assert chest is not None

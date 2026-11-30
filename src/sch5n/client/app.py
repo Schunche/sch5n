@@ -550,7 +550,7 @@ class App:
                 for event in self.window.poll():
                     if isinstance(event, ResizeEvent):
                         self._update_viewport()
-                    if self.function_key(event, scene):
+                    if handle_function_key(self, event, scene):
                         continue
                     scene.update_layout()
                     scene.on_event(event)
@@ -591,27 +591,6 @@ class App:
             scene.on_exit()
             self.release()
 
-    def function_key(self, event: Event, scene: Scene) -> bool:
-        """Handle the keys that work on every screen.
-
-        F11 switches between the window and fullscreen, F5 reloads the
-        resource packs, unless the screen does that itself.
-
-        Returns:
-            bool: True if the key was used.
-
-        """
-        if not isinstance(event, KeyEvent) or not event.pressed:
-            return False
-        if event.key == glfw.KEY_F11:
-            self.toggle_fullscreen()
-            return True
-        if event.key == glfw.KEY_F5 and not scene.reloads_packs:
-            self.reload_resources()
-            scene.layout()
-            return True
-        return False
-
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""
         self._exit_callbacks.append(callback)
@@ -639,3 +618,25 @@ class App:
         self.sky.release()
         self.window.destroy()
         LOGGER.info("Closed after %s frames", self.frame)
+
+
+def handle_function_key(app: App, event: Event, scene: Scene) -> bool:
+    """Handle the keys that work on every screen.
+
+    F11 switches between the window and fullscreen, F5 reloads the
+    resource packs, unless the screen does that itself.
+
+    Returns:
+        bool: True if the key was used.
+
+    """
+    if not isinstance(event, KeyEvent) or not event.pressed:
+        return False
+    if event.key == glfw.KEY_F11:
+        app.toggle_fullscreen()
+        return True
+    if event.key == glfw.KEY_F5 and not scene.reloads_packs:
+        app.reload_resources()
+        scene.layout()
+        return True
+    return False

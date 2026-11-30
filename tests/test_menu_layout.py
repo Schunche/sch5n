@@ -10,7 +10,7 @@ import glfw
 import moderngl
 import pytest
 
-from sch5n.client.app import App, Options
+from sch5n.client.app import App, Options, handle_function_key
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
@@ -339,15 +339,15 @@ def test_f11_switches_between_the_window_and_the_last_fullscreen_kind(
     """F11 remembers borderless or exclusive, whichever was chosen last."""
     scene = MainMenu(app)
     assert app.settings.display_mode is DisplayMode.WINDOWED
-    assert app.function_key(press(glfw.KEY_F11), scene)
+    assert handle_function_key(app, press(glfw.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.BORDERLESS
-    assert app.function_key(press(glfw.KEY_F11), scene)
+    assert handle_function_key(app, press(glfw.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.WINDOWED
     app.update_settings(display_mode=DisplayMode.EXCLUSIVE)
-    app.function_key(press(glfw.KEY_F11), scene)
+    handle_function_key(app, press(glfw.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.WINDOWED
     assert app.settings.fullscreen_kind is DisplayMode.EXCLUSIVE
-    app.function_key(press(glfw.KEY_F11), scene)
+    handle_function_key(app, press(glfw.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.EXCLUSIVE
     assert [c[0] for c in display.calls[-3:]] == [
         "exclusive",

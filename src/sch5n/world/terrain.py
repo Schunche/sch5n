@@ -31,6 +31,7 @@ from sch5n.world.biomes import (
     TREE_GAP,
 )
 from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk, TileMap
+from sch5n.world.vaults import Dice, VaultDesign, design_vault, walls_around
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -38,13 +39,18 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 5
+TERRAIN_VERSION = 6
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
 under the snowy grass of the tundra and on mountain peaks, and piles drifts
 of it on top. Version 5 closes the bottom of the world with a layer of
-unbreakable deep basalt."""
+unbreakable deep basalt. Version 6 shapes the badlands into uneven mesas,
+blends the ground of neighbouring biomes into each other and makes buried
+vaults rarer, darker and more varied."""
+POLISH_VERSION = 6
+"""First terrain version with uneven mesas, blended biome borders and the
+new vaults."""
 SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
 FLOOR_VERSION = 5
@@ -116,6 +122,20 @@ VAULT_PERCENT = 55
 """Share of cells that hold a vault."""
 VAULT_ROWS = (40, 160)
 """Rows between which vaults are buried."""
+VAULT_CELL_V5 = (96, 56)
+"""Cell size for vaults from terrain version 5, which are rarer."""
+VAULT_PERCENT_V5 = 35
+"""Share of cells that hold a vault from terrain version 5. With the larger
+cells that is about 7 or 8 vaults per 1000 columns, a third of the 26 or so
+that terrain versions before 5 bury."""
+VAULT_BOX = (17, 10)
+"""Widest and highest outer box any vault shape fits in."""
+VAULT_DRAWS = 32
+"""Dice a vault design may draw, at most; its cell is hashed with them."""
+VAULT_KEEP = 512
+"""Most vault designs to keep at hand before starting over."""
+VAULT_LIGHT_PERCENT = 12
+"""Share of vaults with a dim crystal; it is never beside the chest."""
 MINE_CELL = (96, 48)
 """Size of the cells that hold at most one mineshaft each."""
 MINE_PERCENT = 45
@@ -201,6 +221,41 @@ UPLIFT = {"mountains": 34.0, "badlands": 6.0, "swamp": -4.0, "forest": 1.0}
 in terrain version 2."""
 TERRACE = {"badlands": 3.0}
 """Rows between the flat steps of a stepped biome."""
+MESA_STEPS = (2, 3, 3, 4, 4, 5, 6, 8)
+"""Heights, in rows, a layer of the badland mesas may have (terrain version
+5); each layer's height is picked from these by hash, so they vary."""
+MESA_LAYERS = 48
+"""How many layers of rock are worked out, from the lowest up."""
+MESA_FLOOR = -24.0
+"""Lift, in rows, where the lowest layer starts."""
+MESA_DRIFT = (1.6, 150.0)
+"""Rows and wavelength by which the layers rise and sink along the land."""
+MESA_EDGE = ((2.2, 27.0), (1.0, 8.0), (0.5, 3.0))
+"""Rows and wavelength of the noises that roughen the edge of a step: the
+slow one makes some steps wide and some narrow."""
+GULLY_WAVE, GULLY_LEVEL, GULLY_DEPTH = 19.0, 0.72, 7.0
+"""Wavelength and noise level of erosion gullies, and the most rows a gully
+cuts into a mesa."""
+GULLY_SHARE = 0.6
+"""Share of badlands around a column above which gullies cut into it."""
+GULLY_FROM = 2.0
+"""Lowest lift, in rows, where a gully may cut."""
+MIX = ((6.0, 11.0), (5.0, 2.0))
+"""Columns and wavelength of the two noises that shift where a biome's ground
+is taken from, so that borders are ragged and blended (version 5)."""
+ALCOVE_PERCENT = 45
+"""Share of tall badland cliffs with a hollow under the rim."""
+LEDGE_PERCENT = 40
+"""Share of tall badland cliffs with a ledge sticking out."""
+CLIFF_MIN = 5
+"""Fewest rows of drop that a cliff needs to carry an alcove or ledge."""
+LEDGE_TOP = 2
+"""Rows under a cliff's rim where a ledge may start."""
+LEDGE_CLEAR = 5
+"""Rows of free space a ledge keeps above the ground beneath it, which is
+more than anything that grows there is tall."""
+CLIFF_REACH = 5
+"""Furthest from a chunk the cliffs that reach into it stand."""
 ORE_RICH = {"mountains": 2.2, "badlands": 1.5}
 """How many more veins a biome holds than usual (terrain version 2)."""
 GOLD_PAIR = 3
@@ -420,6 +475,16 @@ _FEATURES = {
         "snow_depth",
         "drift",
         "floor",
+        "mesa",
+        "mesa_shift",
+        "mesa_slope",
+        "mesa_edge",
+        "mesa_grain",
+        "gully",
+        "mix",
+        "mix_fine",
+        "cliff",
+        "vault_shape",
     ))
 }
 
@@ -508,10 +573,43 @@ def noise2(
     return shaped
 
 
+def _share(
+    names: list[str], window: np.ndarray, wanted: tuple[str, ...]
+) -> np.ndarray:
+    """Find how much of the neighbourhood of each column is in some biomes.
+
+    Returns:
+        np.ndarray: From 0 to 1, one per column of the chunk (the names
+        reach a window's half width beyond it on each side).
+
+    """
+    flags = np.array([n in wanted for n in names], dtype=np.float64)
+    shares: np.ndarray = np.convolve(flags, window, mode="valid")
+    return shares
+
+
+def _fade(share: np.ndarray) -> np.ndarray:
+    """Fade the mesas in over the inner half of the border of the badlands.
+
+    Returns:
+        np.ndarray: 0 where the badlands do not reach, 1 well inside them.
+
+    """
+    inside = np.clip((share - 0.5) * 2.0, 0.0, 1.0)
+    shaped: np.ndarray = inside * inside * (3.0 - 2.0 * inside)
+    return shaped
+
+
 def _shape_land(
-    lift: np.ndarray, names: list[str], window: np.ndarray
+    lift: np.ndarray,
+    names: list[str],
+    window: np.ndarray,
+    *,
+    terrace: bool = True,
 ) -> np.ndarray:
     """Raise, sink and terrace the land by biome (terrain version 2).
+
+    From terrain version 5 the terraces are left to `Terrain._mesas`.
 
     Returns:
         np.ndarray: The lift, in rows, of the chunk's columns.
@@ -521,7 +619,7 @@ def _shape_land(
     raised = np.array([UPLIFT.get(n, 0.0) for n in names])
     lift += np.convolve(raised, window, mode="valid")
     steps = np.array([TERRACE.get(n, 0.0) for n in names])[smooth:-smooth]
-    stepped = steps > 0
+    stepped = (steps > 0) & terrace
     lift = np.where(
         stepped,
         np.round(lift / np.where(stepped, steps, 1.0)) * steps,
@@ -556,6 +654,7 @@ class Terrain:
         self._huts_made: dict[int, tuple[int, int] | None] = {}
         self._wells_made: dict[int, tuple[int, int] | None] = {}
         self._shrines_made: dict[int, tuple[int, int, str] | None] = {}
+        self._designs: dict[tuple[int, int], VaultDesign] = {}
         self._bounds: dict[int, int] = {}
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -620,13 +719,34 @@ class Terrain:
             list[str]: Biome names, one per column.
 
         """
-        low, high = int(columns.min()), int(columns.max())
+        probe = columns
+        if self.version >= POLISH_VERSION:
+            probe = columns + self._mixing(columns)
+        low, high = int(probe.min()), int(probe.max())
         first = (low + HOME_HALF) // REGION - 2
         last = (high + HOME_HALF) // REGION + 2
         regions = np.arange(first, last + 1)
         edges = np.array([self._boundary(int(r)) for r in regions])
-        index = np.searchsorted(edges, columns, side="right") - 1
+        index = np.searchsorted(edges, probe, side="right") - 1
         return [self._region_biome(int(regions[i])) for i in index]
+
+    def _mixing(self, columns: np.ndarray) -> np.ndarray:
+        """Shift columns by a ragged few, to blend neighbouring biomes.
+
+        A column takes its ground from the biome of the shifted column, so
+        near a border the two biomes' ground is mixed in patches instead of
+        meeting at a straight seam (terrain version 5).
+
+        Returns:
+            np.ndarray: Whole column offsets, mostly well under ten.
+
+        """
+        (wide, wide_wave), (fine, fine_wave) = MIX
+        shift = wide * noise1(
+            self._salts["mix"], columns, wide_wave
+        ) + fine * noise1(self._salts["mix_fine"], columns, fine_wave)
+        shifted: np.ndarray = np.round(shift).astype(np.int64)
+        return shifted
 
     # Height
 
@@ -661,17 +781,140 @@ class Terrain:
         ) / (1.0 - MOUNTAIN_FROM)
         lift = hills * rough + high * peaks * MOUNTAIN_HEIGHT
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-            lift = _shape_land(lift, names, window)
+            lift = _shape_land(
+                lift, names, window, terrace=self.version < POLISH_VERSION
+            )
+        share = _share(names, window, ("badlands",))
+        if self.version >= POLISH_VERSION:
+            lift = self._mesas(lift, columns, share)
         result: np.ndarray = (BASE - np.round(lift)).astype(np.int64)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-            dry = np.array([n in RIVER_SKIP for n in names], dtype=np.float64)
-            result = self._rivers(
-                result, columns, np.convolve(dry, window, mode="valid")
-            )
+            dryness = _share(names, window, RIVER_SKIP)
+            result = self._rivers(result, columns, dryness)
+            if self.version >= POLISH_VERSION:
+                result = self._canyons(result, columns, dryness, share)
         if len(self._heights) > 256:  # ruff: ignore[magic-value-comparison]
             self._heights.clear()
         self._heights[cx, 0] = result
         return result
+
+    def _layers(self) -> np.ndarray:
+        """Work out where each layer of the mesa rock starts, from the lowest.
+
+        The layers differ in height, and the order is the world's own.
+
+        Returns:
+            np.ndarray: Ascending lifts, in rows, one per layer.
+
+        """
+        bits = hash2(self._salts["mesa"], np.arange(MESA_LAYERS), 0)
+        steps = np.array(MESA_STEPS, dtype=np.float64)[
+            (bits % np.uint64(len(MESA_STEPS))).astype(np.int64)
+        ]
+        layers: np.ndarray = MESA_FLOOR + np.concatenate((
+            [0.0],
+            steps.cumsum(),
+        ))
+        return layers
+
+    def _snap(self, lift: np.ndarray, columns: np.ndarray) -> np.ndarray:
+        """Snap a lift to the layers of the mesa rock.
+
+        The layers drift up and down along the land and the edge of each
+        step is roughened by noise, so steps differ in width and height.
+
+        Returns:
+            np.ndarray: The lift of the layer each column rests on.
+
+        """
+        wave = MESA_DRIFT[1]
+        drift = MESA_DRIFT[0] * noise1(
+            self._salts["mesa_shift"], columns, wave
+        )
+        rough = sum(
+            amount * noise1(self._salts[name], columns, wavelength)
+            for name, (amount, wavelength) in zip(
+                ("mesa_slope", "mesa_edge", "mesa_grain"),
+                MESA_EDGE,
+                strict=True,
+            )
+        )
+        layers = self._layers()
+        found = np.searchsorted(layers, lift + rough - drift, side="right") - 1
+        snapped: np.ndarray = (
+            layers[np.clip(found, 0, len(layers) - 1)] + drift
+        )
+        return snapped
+
+    def _mesas(
+        self, lift: np.ndarray, columns: np.ndarray, share: np.ndarray
+    ) -> np.ndarray:
+        """Cut the land of the badlands into uneven mesas.
+
+        The land is snapped to layers of different heights, and narrow
+        gullies are eroded into it. `share` is how much of the surroundings
+        of each column is badlands: the effect fades in over the biome's
+        border, so there is no wall where it meets the desert.
+
+        Returns:
+            np.ndarray: The lift, in rows, of the columns.
+
+        """
+        weight = _fade(share)
+        out = lift + weight * (self._snap(lift, columns) - lift)
+        gully = np.clip(
+            (noise1(self._salts["gully"], columns, GULLY_WAVE) - GULLY_LEVEL)
+            / (1.0 - GULLY_LEVEL),
+            0.0,
+            1.0,
+        )
+        cut = (
+            np.round(gully * GULLY_DEPTH)
+            * (share > GULLY_SHARE)
+            * (out >= GULLY_FROM)
+        )
+        shaped: np.ndarray = out - cut
+        return shaped
+
+    def _canyons(
+        self,
+        heights: np.ndarray,
+        columns: np.ndarray,
+        dry: np.ndarray,
+        share: np.ndarray,
+    ) -> np.ndarray:
+        """Step the banks of rivers that cut through the badlands.
+
+        Rivers slope down to their bed; in the badlands that slope is
+        broken into the layers of the rock, which are never snapped above
+        the bank they replace, so the water level stays right.
+
+        Returns:
+            np.ndarray: The heights with the banks stepped.
+
+        """
+        bank = self._river_near(columns, dry) > 0
+        lift = (BASE - heights).astype(np.float64)
+        stepped = np.minimum(self._snap(lift, columns), lift)
+        weight = _fade(share) * bank
+        shaped: np.ndarray = (
+            BASE - np.round(lift + weight * (stepped - lift))
+        ).astype(np.int64)
+        return shaped
+
+    def _river_near(self, columns: np.ndarray, dry: np.ndarray) -> np.ndarray:
+        """Find how far each column is sunk into a river, from 0 to 1.
+
+        Returns:
+            np.ndarray: 0 away from rivers, 1 at the middle of one.
+
+        """
+        line = np.abs(noise1(self._salts["river"], columns, RIVER_WAVE))
+        near = np.clip(1.0 - line / RIVER_BANK, 0.0, 1.0)
+        near = near * near * (3.0 - 2.0 * near)  # smoothstep
+        home = np.clip((np.abs(columns) - RIVER_SPAWN) / RIVER_SPAWN, 0.0, 1.0)
+        shaped: np.ndarray = near * (1.0 - dry) * home
+        return shaped
 
     def _rivers(
         self, heights: np.ndarray, columns: np.ndarray, dry: np.ndarray
@@ -687,11 +930,7 @@ class Terrain:
             np.ndarray: The heights with river beds cut in.
 
         """
-        line = np.abs(noise1(self._salts["river"], columns, RIVER_WAVE))
-        near = np.clip(1.0 - line / RIVER_BANK, 0.0, 1.0)
-        near = near * near * (3.0 - 2.0 * near)  # smoothstep
-        home = np.clip((np.abs(columns) - RIVER_SPAWN) / RIVER_SPAWN, 0.0, 1.0)
-        near *= (1.0 - dry) * home
+        near = self._river_near(columns, dry)
         bed = WATER_LEVEL + RIVER_DEPTH
         sunk = np.maximum(heights, np.round(heights + near * (bed - heights)))
         shaped: np.ndarray = sunk.astype(np.int64)
@@ -885,6 +1124,7 @@ class Terrain:
         rows = np.arange(y0, y0 + CHUNK_SIZE)
         names = self.biome_names(columns)
         blocks = self._ground(columns, rows, heights, names)
+        self._alcoves(blocks, x0, y0)
         self._ore_into(blocks, x0, y0)
         self._flood(blocks, rows, heights)
         self._aquifer(blocks, columns, rows)
@@ -904,6 +1144,7 @@ class Terrain:
             if self.version >= 2:  # ruff: ignore[magic-value-comparison]
                 self._shrines(blocks, x0, y0)
             self._wells(blocks, x0, y0)
+            self._ledges(blocks, x0, y0)
         walls = self._backwalls(rows, heights)
         if not blocks.any() and walls is None:
             return None
@@ -918,6 +1159,97 @@ class Terrain:
         self._cling_variants(chunk)
         self._water_surface(chunk, rows)
         return chunk
+
+    def _cliffs(self, x0: int) -> list[tuple[int, int, int, int]]:
+        """Find the tall cliffs of the badlands that reach into a chunk.
+
+        Returns:
+            list[tuple[int, int, int, int]]: For each, its column, the side
+            it faces (-1 left, 1 right), its drop in rows and its random
+            bits, from the left.
+
+        """
+        cx = x0 >> 5
+        first = x0 - CLIFF_REACH
+        columns = np.arange(first, x0 + CHUNK_SIZE + CLIFF_REACH)
+        names = self.biome_names(columns)
+        if "badlands" not in names:
+            return []
+        tops = np.concatenate([
+            self.heights(cx - 1),
+            self.heights(cx),
+            self.heights(cx + 1),
+        ])
+        base = (cx - 1) * CHUNK_SIZE
+        found = []
+        for index, name in enumerate(names):
+            x = first + index
+            if name != "badlands":
+                continue
+            here = int(tops[x - base])
+            for side in (-1, 1):
+                drop = int(tops[x + side - base]) - here
+                if drop >= CLIFF_MIN:
+                    bits = int(hash2(self._salts["cliff"], x, side + 1))
+                    found.append((x, side, drop, bits))
+        return found
+
+    def _alcoves(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Hollow out the rock under the rim of tall badland cliffs.
+
+        The rim keeps a layer of terracotta under its red sand, so the
+        overhang holds; the hollow opens onto the cliff face. Only terrain
+        version 6 has them.
+        """
+        if self.version < POLISH_VERSION:
+            return
+        top = BIOMES["badlands"].depth + 1
+        for x, side, drop, bits in self._cliffs(x0):
+            if (bits >> 8) % 100 >= ALCOVE_PERCENT:
+                continue
+            thick = min(2, drop - CLIFF_MIN + 1)
+            here = self.surface(x)
+            for reach in range(2 + (bits >> 16) % 3):
+                column = x - side * reach
+                if abs(self.surface(column) - here) > 1:
+                    break
+                lx = column - x0
+                if not 0 <= lx < CHUNK_SIZE:
+                    continue
+                for dy in range(thick):
+                    ly = self.surface(column) + top + dy - y0
+                    if 0 <= ly < CHUNK_SIZE:
+                        blocks[ly, lx] = AIR
+
+    def _ledges(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+        """Stick narrow terracotta ledges out of tall badland cliffs.
+
+        A ledge only fills free air, and stays clear of anything that grows
+        on the ground below. Only terrain version 6 has them.
+        """
+        if self.version < POLISH_VERSION:
+            return
+        terracotta = self._ids["terracotta"]
+        for x, side, drop, bits in self._cliffs(x0):
+            if (
+                not ALCOVE_PERCENT
+                <= (bits >> 8) % 100
+                < (ALCOVE_PERCENT + LEDGE_PERCENT)
+            ):
+                continue
+            room = drop - LEDGE_CLEAR - LEDGE_TOP + 1
+            if room <= 0:
+                continue
+            row = self.surface(x) + LEDGE_TOP + (bits >> 20) % room
+            for reach in range(1, 2 + (bits >> 16) % 3):
+                column = x + side * reach
+                if self.surface(column) < row + LEDGE_CLEAR:
+                    break
+                lx, ly = column - x0, row - y0
+                if not 0 <= lx < CHUNK_SIZE:
+                    continue
+                if 0 <= ly < CHUNK_SIZE and blocks[ly, lx] == AIR:
+                    blocks[ly, lx] = terracotta
 
     def _lay_floor(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
@@ -1349,19 +1681,43 @@ class Terrain:
             tuple[int, int] | None: Outer left column and top row.
 
         """
-        wide, high = VAULT_SIZE
+        if self.version >= POLISH_VERSION:
+            wide, high = VAULT_BOX
+            cell, percent = VAULT_CELL_V5, VAULT_PERCENT_V5
+        else:
+            wide, high = (size + 2 for size in VAULT_SIZE)
+            cell, percent = VAULT_CELL, VAULT_PERCENT
         bits = int(hash2(self._salts["vault"], cell_x, cell_y))
-        if bits % 100 >= VAULT_PERCENT:
+        if bits % 100 >= percent:
             return None
-        left = cell_x * VAULT_CELL[0] + (bits >> 8) % (
-            VAULT_CELL[0] - wide - 2
-        )
-        top = cell_y * VAULT_CELL[1] + (bits >> 16) % (
-            VAULT_CELL[1] - high - 2
-        )
-        if not (VAULT_ROWS[0] <= top and top + high + 2 < VAULT_ROWS[1]):
+        left = cell_x * cell[0] + (bits >> 8) % (cell[0] - wide)
+        top = cell_y * cell[1] + (bits >> 16) % (cell[1] - high)
+        if not (VAULT_ROWS[0] <= top and top + high < VAULT_ROWS[1]):
             return None
         return left, top
+
+    def _vault_design(self, cell_x: int, cell_y: int) -> VaultDesign:
+        """Work out the shape of the vault of a cell (terrain version 5).
+
+        Returns:
+            VaultDesign: Its rooms, chest and, rarely, a dim crystal.
+
+        """
+        key = (cell_x, cell_y)
+        known = self._designs.get(key)
+        if known is not None:
+            return known
+        salt = self._salts["vault_shape"]
+        dice = Dice(
+            lambda draw: int(hash2(salt, cell_x * VAULT_DRAWS + draw, cell_y))
+        )
+        luck = int(hash2(self._salts["vault"], cell_x, cell_y)) >> 24
+        lit = luck % 100 < VAULT_LIGHT_PERCENT
+        design = design_vault(dice, lit=lit)
+        if len(self._designs) > VAULT_KEEP:
+            self._designs.clear()
+        self._designs[key] = design
+        return design
 
     def nearest_vault(self, column: int, row: int) -> tuple[int, int]:
         """Find the chest of the vault closest to a tile.
@@ -1373,38 +1729,84 @@ class Terrain:
             LookupError: No vault is anywhere near.
 
         """
-        wide, high = VAULT_SIZE
+        modern = self.version >= POLISH_VERSION
+        cell = VAULT_CELL_V5 if modern else VAULT_CELL
         best: tuple[int, int] | None = None
         best_distance = 0
         for ring in range(1, 40):
-            cx, cy = column // VAULT_CELL[0], row // VAULT_CELL[1]
+            cx, cy = column // cell[0], row // cell[1]
             for cell_x in range(cx - ring, cx + ring + 1):
                 for cell_y in range(cy - ring, cy + ring + 1):
                     spot = self._vault_at(cell_x, cell_y)
                     if spot is None:
                         continue
-                    chest = (spot[0] + 1 + wide // 2, spot[1] + high)
+                    if modern:
+                        inside = self._vault_design(cell_x, cell_y).chest
+                        chest = (spot[0] + inside[0], spot[1] + inside[1])
+                    else:
+                        wide, high = VAULT_SIZE
+                        chest = (spot[0] + 1 + wide // 2, spot[1] + high)
                     distance = abs(chest[0] - column) + abs(chest[1] - row)
                     if best is None or distance < best_distance:
                         best, best_distance = chest, distance
-            if best is not None and best_distance <= ring * VAULT_CELL[0]:
+            if best is not None and best_distance <= ring * cell[0]:
                 return best
         msg = "no vault"
         raise LookupError(msg)
 
     def _vaults(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         """Bury small rooms with a treasure chest, one per cell at most."""
-        wide, high = VAULT_SIZE
-        first_x = (x0 - wide - 2) // VAULT_CELL[0]
-        last_x = (x0 + CHUNK_SIZE) // VAULT_CELL[0]
-        first_y = (y0 - high - 2) // VAULT_CELL[1]
-        last_y = (y0 + CHUNK_SIZE) // VAULT_CELL[1]
+        modern = self.version >= POLISH_VERSION
+        if modern:
+            wide, high = VAULT_BOX
+            cell = VAULT_CELL_V5
+        else:
+            wide, high = (size + 2 for size in VAULT_SIZE)
+            cell = VAULT_CELL
+        first_x = (x0 - wide) // cell[0]
+        last_x = (x0 + CHUNK_SIZE) // cell[0]
+        first_y = (y0 - high) // cell[1]
+        last_y = (y0 + CHUNK_SIZE) // cell[1]
         ids = self._ids
         for cell_x in range(first_x, last_x + 1):
             for cell_y in range(first_y, last_y + 1):
                 spot = self._vault_at(cell_x, cell_y)
-                if spot is not None:
+                if spot is None:
+                    continue
+                if modern:
+                    self._stamp_design(blocks, x0, y0, spot, (cell_x, cell_y))
+                else:
                     self._stamp_vault(blocks, x0, y0, *spot, ids)
+
+    def _stamp_design(
+        self,
+        blocks: np.ndarray,
+        x0: int,
+        y0: int,
+        corner: tuple[int, int],
+        cell: tuple[int, int],
+    ) -> None:
+        """Draw the designed vault of a cell.
+
+        It is lit by nothing but, rarely, a dim crystal far from its chest.
+        """
+        design = self._vault_design(*cell)
+        left, top = corner
+        ids = self._ids
+        wall = ids[
+            VAULT_WALLS.get(
+                self._biome_at(left + design.chest[0]).name, "stone_bricks"
+            )
+        ]
+        plan: dict[tuple[int, int], int] = dict.fromkeys(design.air, AIR)
+        plan.update(dict.fromkeys(walls_around(design), wall))
+        plan[design.chest] = ids["treasure_chest"]
+        if design.light is not None:
+            plan[design.light] = ids["glow_crystal"]
+        for (dx, dy), block in plan.items():
+            lx, ly = left + dx - x0, top + dy - y0
+            if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                blocks[ly, lx] = block
 
     def _stamp_vault(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,

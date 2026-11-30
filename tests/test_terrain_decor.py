@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 SEEDS = (4242, 7, 123456, 2026)
 """Worlds to check; several, so that rare placements meet each other."""
-VERSIONS = (1, 2, 3)
+VERSIONS = (1, 2, 3, 6)
 """Terrain versions that saved worlds may still use."""
 STRIPS = range(-24, 25)
 """Chunk columns checked: some fifteen hundred tiles of land per world."""
