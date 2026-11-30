@@ -30,6 +30,7 @@ from sch5n.client.ui import (
     InventoryLayout,
     aligned_rect,
     button_column,
+    button_rows,
     hit_button,
 )
 from sch5n.game.config import AnimationClip, GameConfig, load_model
@@ -418,3 +419,11 @@ def test_a_worn_tool_shows_a_shrinking_coloured_bar() -> None:
     assert fresh > worn
     assert green != red
     assert wear_bar(100, 150) == (0.0, red)
+
+
+def test_button_rows_wrap_when_too_wide() -> None:
+    """Buttons that do not fit one row go on the next, keeping their order."""
+    assert button_rows([100, 100, 100], 400, 10) == [[0, 1, 2]]
+    assert button_rows([100, 100, 100], 250, 10) == [[0, 1], [2]]
+    assert button_rows([300, 100], 250, 10) == [[0], [1]]
+    assert button_rows([], 250, 10) == [[]]

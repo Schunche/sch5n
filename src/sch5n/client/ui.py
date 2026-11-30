@@ -38,6 +38,11 @@ PANEL_PAD = 10
 """Pixels between a panel's frame and the slots inside."""
 PANEL_TITLE = 24
 """Height of the title strip at the top of a panel."""
+GAME_PANEL_ALPHA = 0.92
+"""Opacity of panels over the game world, high enough to keep their text
+readable on any background."""
+BUTTON_PADDING = 4
+"""Pixels kept free between a button's edge and its label."""
 
 
 class Align(StrEnum):
@@ -87,6 +92,16 @@ class Button:
         """
         return self.rect.contains_point(*pos)
 
+    def shown_label(self, text: TextRenderer, style: Style) -> str:
+        """Shorten the label with an ellipsis if it is too wide for the button.
+
+        Returns:
+            str: The text that fits the button.
+
+        """
+        room = self.rect.w - 2 * BUTTON_PADDING
+        return text.fit(self.label, style.button.font_size, room)
+
     def draw(
         self,
         batch: SpriteBatch,
@@ -111,7 +126,7 @@ class Button:
         )
         text.draw(
             batch,
-            self.label,
+            self.shown_label(text, style),
             r.center,
             TextStyle(
                 size=b.font_size,
@@ -168,6 +183,28 @@ def button_column(
         )
         for i, (button_id, label) in enumerate(entries)
     ]
+
+
+def button_rows(
+    widths: Sequence[float], available: float, gap: float
+) -> list[list[int]]:
+    """Split a row of buttons into several if it is wider than `available`.
+
+    Returns:
+        list[list[int]]: The indices of the buttons in each row, in order.
+
+    """
+    rows: list[list[int]] = [[]]
+    used = 0.0
+    for index, width in enumerate(widths):
+        needed = width if not rows[-1] else gap + width
+        if rows[-1] and used + needed > available:
+            rows.append([])
+            needed = width
+            used = 0.0
+        rows[-1].append(index)
+        used += needed
+    return rows
 
 
 def hit_button(buttons: list[Button], pos: tuple[float, float]) -> str | None:
@@ -240,19 +277,23 @@ class TextField(TextEdit):
             ),
         )
         left = r.x + FIELD_PADDING
-        start, end = self.selection
+        first, shown = self.visible(text, b.font_size, r.w - 2 * FIELD_PADDING)
+        last = first + len(shown)
+        start, end = (min(max(edge, first), last) for edge in self.selection)
         if focused and start != end:
             x0 = left + (
-                text.measure(self.text[:start], b.font_size)[0] if start else 0
+                text.measure(self.text[first:start], b.font_size)[0]
+                if start > first
+                else 0
             )
-            x1 = left + text.measure(self.text[:end], b.font_size)[0]
+            x1 = left + text.measure(self.text[first:end], b.font_size)[0]
             batch.shape(
                 (x0, r.y + 4, x1 - x0, r.h - 8),
                 rgba(style.color("accent"), 0.4),
             )
         text.draw(
             batch,
-            self.text,
+            shown,
             (left, r.center[1]),
             TextStyle(
                 size=b.font_size,
@@ -261,12 +302,32 @@ class TextField(TextEdit):
             ),
         )
         if focused and caret:
-            x = left + (
-                text.measure(self.text[: self.caret], b.font_size)[0]
-                if self.caret
-                else 0
-            )
+            behind = self.text[first : min(max(self.caret, first), last)]
+            x = left + (text.measure(behind, b.font_size)[0] if behind else 0)
             batch.shape((x, r.y + 5, 2, r.h - 10), rgba(style.color("text")))
+
+    def visible(
+        self, text: TextRenderer, size: int, room: float
+    ) -> tuple[int, str]:
+        """Find the part of the text that fits the field, with the caret in it.
+
+        Returns:
+            tuple[int, str]: Index of the first shown character, and the
+            text shown from there.
+
+        """
+        if text.measure(self.text, size)[0] <= room:
+            return 0, self.text
+        first = 0
+        while (
+            first < self.caret
+            and text.measure(self.text[first : self.caret], size)[0] > room
+        ):
+            first += 1
+        shown = self.text[first:]
+        while shown and text.measure(shown, size)[0] > room:
+            shown = shown[:-1]
+        return first, shown
 
 
 @dataclass(frozen=True, slots=True)
@@ -419,7 +480,7 @@ class CraftingLayout:
         row, column = divmod(index, self.side)
         size = self.inventory.slot_size
         return Rect(
-            self.inventory.origin[0] + column * self._step,
+            self.inventory.origin[0] + PANEL_PAD + column * self._step,
             self._top + row * self._step,
             size,
             size,
@@ -430,7 +491,9 @@ class CraftingLayout:
         """Inner rectangle of the result slot."""
         size = self.inventory.slot_size
         return Rect(
-            self.inventory.origin[0] + (self.side + 1) * self._step,
+            self.inventory.origin[0]
+            + PANEL_PAD
+            + (self.side + 1) * self._step,
             self._top + (self.side - 1) * self._step / 2,
             size,
             size,
@@ -630,18 +693,16 @@ class TableLayout:
 
         """
         left = (screen[0] - TABLE_WIDTH) / 2
-        return cls.placed(rows, left, top, bottom, row_height)
+        area = Rect(left, top, TABLE_WIDTH, max(bottom - top, 0))
+        return cls.placed(rows, area, row_height)
 
     @classmethod
     def placed(
-        cls,
-        rows: int,
-        left: float,
-        top: float,
-        bottom: float,
-        row_height: float = 32,
+        cls, rows: int, area: Rect, row_height: float = 32
     ) -> TableLayout:
-        """Lay out a table with the default column widths at `left`.
+        """Lay out a table with the default button columns in `area`.
+
+        An area narrower than `TABLE_WIDTH` gets a narrower label column.
 
         Returns:
             TableLayout: The layout.
@@ -649,9 +710,9 @@ class TableLayout:
         """
         return cls(
             rows=rows,
-            area=Rect(left, top, TABLE_WIDTH, max(bottom - top, 0)),
+            area=area,
             row_height=row_height,
-            label_width=TABLE_LABEL_WIDTH,
+            label_width=area.w - TABLE_WIDTH + TABLE_LABEL_WIDTH,
             cell_width=TABLE_CELL_WIDTH,
             columns=TABLE_COLUMNS,
             gap=TABLE_GAP,

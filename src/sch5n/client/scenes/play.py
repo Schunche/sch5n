@@ -21,6 +21,7 @@ from sch5n.client.chat import ChatBox, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
+    VITALS_HEIGHT,
     Hud,
     SlotLook,
     VitalsLook,
@@ -111,8 +112,10 @@ LEAVE_BED_SHARE = 0.68
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
+DEATH_TEXT_SHARE = 0.3
+"""Height of the death message, above the player in the middle."""
 ARMOR_LABEL = TextStyle(
-    size=14, color=(220, 220, 230, 255), anchor=Anchor.BOTTOM_RIGHT
+    size=14, color=rgba((220, 220, 230)), anchor=Anchor.BOTTOM_RIGHT
 )
 """Style of the text above the armor slots."""
 MOB_DOT = (230, 60, 60)
@@ -121,11 +124,15 @@ SELF_DOT = (250, 240, 120)
 PET_DOT = (110, 190, 255)
 """Minimap colour of a tamed wolf."""
 HURT_FLASH_TICKS = 12
-HINT_Y = 48
+HINT_OFFSET = 48
+"""Distance of the tips below the hotbar, clear of the item name."""
 FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
 """Ore above fuel, with the flame between, and the result at the far end."""
 FURNACE_LABELS_BESIDE = 2
 """The first labels (ore, fuel) sit beside their slots, the last below."""
+FURNACE_LABEL_SIZE = 14
+FURNACE_LABEL_MARGIN = 6
+"""Free space between a furnace label and the frame."""
 FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 """Names above the slots of an open furnace."""
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
@@ -527,34 +534,68 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
 
     def _lay_out_chest(self) -> None:
-        """Place the grid of an open chest right of the inventory."""
-        bounds = self.inventory_layout.bounds(hotbar_only=False)
-        gap = self.app.ui.outer_padding
-        layout = self.inventory_layout
-        if self._is_furnace():
-            pad = PANEL_PAD + layout.border
-            self.chest_layout = replace(
-                layout,
-                columns=3,
-                slot_count=3,
-                cells=FURNACE_CELLS,
-                origin=(
-                    bounds.right + 2 * gap + pad,
-                    layout.origin[1] + PANEL_TITLE + PANEL_PAD,
-                ),
-            )
-            self._place_book()
-            return
-        self.chest_layout = replace(
-            layout,
-            columns=CHEST_COLUMNS,
-            slot_count=len(self.world.chest)
-            if self.world.chest is not None
-            else self.app.content.blocks.by_name("chest").spec.container
-            or CHEST_COLUMNS,
-            origin=(bounds.right + 2 * gap + layout.border, layout.origin[1]),
-        )
+        """Place the open chest again, and the recipe book around it."""
+        self.chest_layout = self._chest_layout_now()
         self._place_book()
+
+    def _chest_layout_now(self) -> InventoryLayout:
+        """Find where the framed grid of an open chest or furnace goes.
+
+        It sits right of the inventory, or in the free space under it if
+        the window is too narrow for that.
+
+        Returns:
+            InventoryLayout: The layout of the container's slots.
+
+        """
+        layout = self.inventory_layout
+        bounds = layout.bounds(hotbar_only=False)
+        gap = self.app.ui.outer_padding
+        if self._is_furnace():
+            shape = replace(
+                layout, columns=3, slot_count=3, cells=FURNACE_CELLS
+            )
+        else:
+            shape = replace(
+                layout,
+                columns=CHEST_COLUMNS,
+                slot_count=len(self.world.chest)
+                if self.world.chest is not None
+                else self.app.content.blocks.by_name("chest").spec.container
+                or CHEST_COLUMNS,
+                cells=(),
+            )
+        slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
+        frame_w = slots.w + 2 * PANEL_PAD
+        left, top = bounds.right + 2 * gap, bounds.y
+        if left + frame_w > self.app.screen[0] - gap:
+            crafting = self.crafting_layout.bounds()
+            armor = self.armor_layout.bounds(hotbar_only=False)
+            left, top = crafting.right + gap, armor.bottom + gap
+            if left + frame_w > self.app.screen[0] - gap:
+                left, top = bounds.x, crafting.bottom + gap
+        return replace(
+            shape,
+            origin=(
+                left + PANEL_PAD + layout.border,
+                top + PANEL_TITLE + PANEL_PAD + layout.border,
+            ),
+        )
+
+    def _chest_title(self) -> str:
+        """Name of the open container for its frame.
+
+        Returns:
+            str: Like `Large Chest` or `Furnace`.
+
+        """
+        tile = self.world.chest_tile
+        block = None if tile is None else self.world.tilemap.get(*tile)
+        info = self.app.content.blocks.get(block) if block else None
+        if info is None:
+            return "Chest"
+        name = info.name.removeprefix("treasure_")
+        return name.replace("_", " ").title()
 
     def _is_furnace(self) -> bool:
         """Check whether the open chest is a furnace.
@@ -569,15 +610,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return info is not None and bool(info.spec.smelter)
 
     def _chest_area(self) -> Rect:
-        """Area the open chest takes, with its frame if it has one.
+        """Area the open chest takes, with its frame.
 
         Returns:
             Rect: Screen rectangle.
 
         """
         area = self.chest_layout.bounds(hotbar_only=False)
-        if not self._is_furnace():
-            return area
         pad = PANEL_PAD
         return Rect(
             area.x - pad,
@@ -656,7 +695,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.layout()
 
     def layout(self) -> None:
-        """Place the settings button for the window size."""
+        """Place the settings button and the open chest for the window size."""
         w, h = self.app.screen
         pad = self.app.ui.outer_padding
         self.buttons = [
@@ -668,7 +707,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 Align.BOTTOM_RIGHT,
             ),
         ]
-        self._place_book()
+        self._lay_out_chest()
 
     def _over_gui(self, pos: tuple[float, float]) -> bool:
         if (
@@ -1244,13 +1283,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.session.poll()
         self._take_chat()
         self._watch_sleep()
-        if (
-            self.world.chest is not None
-            and self.chest_layout.slot_count != len(self.world.chest)
-        ):
-            self._lay_out_chest()
         self._play_sounds()
         self._lay_out_crafting()
+        if (
+            self.world.chest is not None
+            and self._chest_layout_now() != self.chest_layout
+        ):
+            self._lay_out_chest()
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
             reason = self.session.error or "Disconnected"
@@ -1298,10 +1337,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         if not self.hints.text or self.inventory_open:
             return
-        app.text.draw(
+        hotbar = self.inventory_layout.bounds(hotbar_only=True)
+        app.text.draw_shadowed(
             app.batch,
             self.hints.text,
-            (app.screen[0] / 2, HINT_Y),
+            (app.screen[0] / 2, hotbar.bottom + HINT_OFFSET),
             TextStyle(
                 size=NOTICE_SIZE,
                 color=rgba(app.ui.color("accent")),
@@ -1344,23 +1384,24 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         fade = min(1.0, self.death_ticks / app.tick_rate)
         w, h = app.screen
         app.batch.shape((0, 0, w, h), rgba((120, 0, 0), 0.45 * fade))
-        app.text.draw(
+        top = h * DEATH_TEXT_SHARE
+        app.text.draw_shadowed(
             app.batch,
             "You died",
-            (w / 2, h / 2 - 20),
+            (w / 2, top),
             TextStyle(
                 size=DEATH_SIZE,
                 color=rgba(app.ui.color("text"), fade),
                 anchor=Anchor.CENTER,
             ),
         )
-        app.text.draw(
+        app.text.draw_shadowed(
             app.batch,
             "Back at the start, fed and well",
-            (w / 2, h / 2 + 30),
+            (w / 2, top + DEATH_SIZE),
             TextStyle(
                 size=NOTICE_SIZE,
-                color=rgba(app.ui.color("text_dim"), fade),
+                color=rgba(app.ui.color("text"), fade),
                 anchor=Anchor.CENTER,
             ),
         )
@@ -1533,7 +1574,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         players = self.world.players.values()
         asleep = sum(player.sleeping for player in players)
-        app.text.draw(
+        app.text.draw_shadowed(
             app.batch,
             f"Sleeping... {asleep}/{len(self.world.players)}",
             (w / 2, h * SLEEP_TEXT_SHARE),
@@ -1655,6 +1696,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.ticks,
             app.tick_rate,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
+            bottom_inset=0 if self._vitals_hidden else VITALS_HEIGHT,
         )
         self._draw_signs()
         self.sign_box.draw(
@@ -1712,10 +1754,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.batch, line, (sx, sy - box_h + pad + i * line_h), style
             )
 
+    @property
+    def _vitals_hidden(self) -> bool:
+        """Whether there are no health and hunger bars: an admin plays."""
+        return self.player is None or (
+            self.app.options.game_mode is GameMode.ADMIN
+        )
+
     def _draw_vitals(self) -> None:
         """Draw health and hunger at the bottom, unless an admin plays."""
         player = self.player
-        if player is None or self.app.options.game_mode is GameMode.ADMIN:
+        if player is None or self._vitals_hidden:
             return
         app = self.app
         vitals = player.vitals
@@ -1767,7 +1816,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         first = layout.slot_rect(0)
         defense = self.world.inventory.defense
-        self.app.text.draw(
+        self.app.text.draw_shadowed(
             self.app.batch,
             f"Defense {defense}",
             (
@@ -1863,6 +1912,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         hovered = layout.slot_at(mouse, hotbar_only=False)
         if self._is_furnace():
             self._draw_furnace(layout)
+        else:
+            self.hud.draw_panel(
+                self.app.batch, self._chest_area(), self._chest_title()
+            )
         for index in range(len(chest)):
             self.hud.draw_slot(
                 self.app.batch,
@@ -1875,7 +1928,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_furnace(self, layout: InventoryLayout) -> None:
         """Frame the furnace and show its fuel and progress."""
         app = self.app
-        self.hud.draw_panel(app.batch, self._chest_area(), "Furnace")
+        area = self._chest_area()
+        self.hud.draw_panel(app.batch, area, "Furnace")
         rects = [layout.slot_rect(index) for index in range(3)]
         cell = max(1, round(app.batch.ui_pixel))
         draw_furnace(
@@ -1889,14 +1943,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         for index, label in enumerate(FURNACE_SLOTS):
             rect = rects[index]
             beside = index < FURNACE_LABELS_BESIDE
+            half = app.text.measure(label, FURNACE_LABEL_SIZE)[0] / 2
+            # A label under a slot stays inside the frame.
+            below_x = min(
+                rect.x + rect.w / 2, area.right - FURNACE_LABEL_MARGIN - half
+            )
             app.text.draw(
                 app.batch,
                 label,
                 (rect.right + gap, rect.y + rect.h / 2)
                 if beside
-                else (rect.x + rect.w / 2, rect.bottom + gap + 8),
+                else (below_x, rect.bottom + gap + 8),
                 TextStyle(
-                    size=14,
+                    size=FURNACE_LABEL_SIZE,
                     color=rgba(app.ui.color("text_dim")),
                     anchor=Anchor.MIDDLE_LEFT if beside else Anchor.CENTER,
                 ),
@@ -2029,7 +2088,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             else self.inventory_layout.bounds(hotbar_only=True)
         )
         fade = min(1.0, self.notice_ticks / app.tick_rate)
-        app.text.draw(
+        app.text.draw_shadowed(
             app.batch,
             self.notice,
             (layout.x, layout.bottom + 32),

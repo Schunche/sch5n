@@ -28,6 +28,7 @@ from sch5n.client.ui import (
     TableLayout,
     TextField,
     aligned_rect,
+    button_rows,
     draw_panel,
     hit_button,
 )
@@ -82,6 +83,10 @@ TITLE_Y = 44
 PANEL_TOP = 84
 PANEL_BOTTOM_MARGIN = 76
 MESSAGE_HEIGHT = 28
+MESSAGE_SIZE = 14
+ROW_LABEL_SIZE = 16
+LABEL_GAP = 8
+"""Free space between a row's label and its buttons."""
 ROW_HEIGHT = 32
 FOOTER_BUTTON_WIDTH = 160
 FOOTER_GAP = 16
@@ -194,7 +199,7 @@ TEXT_OPTIONS = {
 
 PAGE_NOTES: dict[Page, str] = {
     Page.AUDIO: "There is no sound yet; volumes are saved for later.",
-    Page.INTERFACE: "Click for the next value, right click for the previous.",
+    Page.INTERFACE: "Left click: next value. Right click: previous.",
     Page.MULTIPLAYER: "Used the next time you host or join a game.",
     Page.RESOURCES: (
         "Click a pack to turn it on. Higher packs win; use Up and Down "
@@ -202,7 +207,7 @@ PAGE_NOTES: dict[Page, str] = {
     ),
 }
 NO_PACKS_NOTE = "No packs yet. Click Open Folder and put packs there."
-CONTROLS_NOTE = "Click a slot and press a key. Right click clears a slot."
+CONTROLS_NOTE = "Click a slot, press a key. Right click clears."
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,7 +491,8 @@ class SettingsScene(Scene):
         """Pictures of the resource packs on the page, by pack."""
         self.ticks = 0
         self.panel = Rect(0, 0, 0, 0)
-        self.table = TableLayout.placed(0, 0, 0, 0)
+        self.table = TableLayout.placed(0, Rect(0, 0, 0, 0))
+        self.gutter = PADDING
         self.sidebar: list[Button] = []
         self.buttons: list[Button] = []
         self.show_page(page)
@@ -545,17 +551,60 @@ class SettingsScene(Scene):
         )
 
     def layout(self) -> None:
-        """Place the panel, sidebar, table and footer for the window size."""
+        """Place the panel, sidebar, table and footer for the window size.
+
+        In a window too small for the panel, it keeps the outer padding from
+        the edges and the label column of the table gets narrower. Footer
+        buttons that do not fit in one row go on further rows.
+        """
+        w, _ = self.app.screen
+        edge = self.app.ui.outer_padding
+        entries = self._footer_entries()
+        font = self.app.ui.button.font_size
+        widths = [
+            max(
+                FOOTER_BUTTON_WIDTH, self.app.text.measure(label, font)[0] + 32
+            )
+            for _, label in entries
+        ]
+        rows = button_rows(widths, w - 2 * edge, FOOTER_GAP)
+        height = self.app.ui.button.height
+        block = len(rows) * height + (len(rows) - 1) * FOOTER_GAP
+        margin = max(PANEL_BOTTOM_MARGIN, block + 2 * FOOTER_GAP)
+        self._place_panel(margin)
+
+        y = self.panel.bottom + (margin - block) / 2
+        self.buttons = []
+        for row in rows:
+            row_widths = [widths[i] for i in row]
+            x = (w - sum(row_widths) - (len(row) - 1) * FOOTER_GAP) / 2
+            for i, width in zip(row, row_widths, strict=True):
+                button_id, label = entries[i]
+                self.buttons.append(
+                    Button(
+                        button_id,
+                        label,
+                        aligned_rect((x, y), (width, height)),
+                    )
+                )
+                x += width + FOOTER_GAP
+            y += height + FOOTER_GAP
+
+    def _place_panel(self, bottom_margin: float) -> None:
+        """Place the panel, the sidebar in it and the table beside that."""
         w, h = self.app.screen
-        width = SIDEBAR_WIDTH + TABLE_WIDTH + 3 * PADDING
+        edge = self.app.ui.outer_padding
+        ideal = SIDEBAR_WIDTH + TABLE_WIDTH + 3 * PADDING
+        width = min(ideal, w - 2 * edge)
+        self.gutter = PADDING if width == ideal else edge
         self.panel = Rect(
             (w - width) / 2,
             PANEL_TOP,
             width,
-            max(h - PANEL_TOP - PANEL_BOTTOM_MARGIN, 0),
+            max(h - PANEL_TOP - bottom_margin, 0),
         )
-        left = self.panel.x + PADDING
-        top = self.panel.y + PADDING
+        left = self.panel.x + self.gutter
+        top = self.panel.y + self.gutter
         self.sidebar = [
             Button(
                 f"page:{page}",
@@ -567,15 +616,26 @@ class SettingsScene(Scene):
             )
             for i, page in enumerate(Page)
         ]
+        table_left = left + SIDEBAR_WIDTH + self.gutter
         self.table = TableLayout.placed(
             len(self.rows),
-            left + SIDEBAR_WIDTH + PADDING,
-            top,
-            self.panel.bottom - PADDING - MESSAGE_HEIGHT,
+            Rect(
+                table_left,
+                top,
+                self.panel.right - self.gutter - table_left,
+                max(self.panel.bottom - self.gutter - MESSAGE_HEIGHT - top, 0),
+            ),
             ROW_HEIGHT,
         )
         self.scroll = self.table.clamp_scroll(self.scroll)
 
+    def _footer_entries(self) -> list[tuple[str, str]]:
+        """Footer buttons of the page, left to right.
+
+        Returns:
+            list[tuple[str, str]]: Button ids and labels.
+
+        """
         entries = [
             ("reset", "Reset Page"),
             ("back", "Back"),
@@ -586,23 +646,7 @@ class SettingsScene(Scene):
                 ("folder", "Open Folder"),
                 ("reload", "Reload (F5)"),
             ]
-        font = self.app.ui.button.font_size
-        widths = [
-            max(
-                FOOTER_BUTTON_WIDTH, self.app.text.measure(label, font)[0] + 32
-            )
-            for _, label in entries
-        ]
-        height = self.app.ui.button.height
-        total = sum(widths) + (len(entries) - 1) * FOOTER_GAP
-        x = (w - total) / 2
-        y = self.panel.bottom + (PANEL_BOTTOM_MARGIN - height) / 2
-        self.buttons = []
-        for (button_id, label), width in zip(entries, widths, strict=True):
-            self.buttons.append(
-                Button(button_id, label, aligned_rect((x, y), (width, height)))
-            )
-            x += width + FOOTER_GAP
+        return entries
 
     def _game_entries(self) -> list[tuple[str, str]]:
         """Footer buttons for the game behind, if opened from one.
@@ -1000,18 +1044,29 @@ class SettingsScene(Scene):
             radius=knob / 2,
         )
 
+    def _label(self, label: str, table: TableLayout) -> str:
+        """Shorten a row's label so it stays in the label column.
+
+        Returns:
+            str: The label that fits.
+
+        """
+        return self.app.text.fit(
+            label, ROW_LABEL_SIZE, table.label_width - LABEL_GAP
+        )
+
     def _draw_row(
         self, index: int, row: Row, mouse: tuple[float, float]
     ) -> None:
         app = self.app
         table = self.table
         label_style = TextStyle(
-            16, rgba(app.ui.color("text")), Anchor.MIDDLE_LEFT
+            ROW_LABEL_SIZE, rgba(app.ui.color("text")), Anchor.MIDDLE_LEFT
         )
         anchor = table.label_anchor(index, self.scroll)
         match row:
             case OptionRow(option):
-                self._text(option, anchor, label_style)
+                self._text(self._label(option, table), anchor, label_style)
                 rect = table.span_rect(index, self.scroll)
                 if option in VOLUMES:
                     rect = self.slider_rect(index)
@@ -1040,7 +1095,9 @@ class SettingsScene(Scene):
             case PackRow(info, position):
                 self._draw_pack(index, info, position, mouse)
             case BindRow(context, action):
-                self._text(action.label, anchor, label_style)
+                self._text(
+                    self._label(action.label, table), anchor, label_style
+                )
                 slots = app.keybinds[context].slots(action)
                 for slot, binding in enumerate(slots):
                     rect = table.cell_rect(index, slot, self.scroll)
@@ -1140,10 +1197,12 @@ class SettingsScene(Scene):
         if self.message:
             area = self.table.area
             self._text(
-                self.message,
-                (area.x, self.panel.bottom - PADDING - MESSAGE_HEIGHT / 2),
+                app.text.fit(self.message, MESSAGE_SIZE, area.w),
+                (area.x, self.panel.bottom - self.gutter - MESSAGE_HEIGHT / 2),
                 TextStyle(
-                    14, rgba(style.color("text_dim")), Anchor.MIDDLE_LEFT
+                    MESSAGE_SIZE,
+                    rgba(style.color("text_dim")),
+                    Anchor.MIDDLE_LEFT,
                 ),
             )
         for button in self.buttons:

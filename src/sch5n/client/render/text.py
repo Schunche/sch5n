@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from io import BytesIO
 from pathlib import Path
@@ -79,6 +79,9 @@ class TextStyle:
 
 
 DEFAULT_STYLE = TextStyle()
+SHADOW_ALPHA = 0.65
+"""Opacity of the shadow under text drawn over the world."""
+ELLIPSIS = "..."
 
 
 def _simple(name: str) -> str:
@@ -292,6 +295,46 @@ class TextRenderer:
         x, y = anchored(pos, (w, h), style.anchor)
         batch.sprite(texture, (x, y, w, h), color=style.color)
         return (w, h)
+
+    def draw_shadowed(
+        self,
+        batch: SpriteBatch,
+        text: str,
+        pos: tuple[float, float],
+        style: TextStyle = DEFAULT_STYLE,
+    ) -> tuple[int, int]:
+        """Queue text with a dark one pixel shadow, for text over the world.
+
+        The shadow is one pixel of the font, so it stays crisp and keeps the
+        text readable on any background.
+
+        Returns:
+            tuple[int, int]: Size of the drawn text.
+
+        """
+        offset = self.scale(style.size)
+        shadow = replace(
+            style, color=(0.0, 0.0, 0.0, SHADOW_ALPHA * style.color[3])
+        )
+        self.draw(batch, text, (pos[0] + offset, pos[1] + offset), shadow)
+        return self.draw(batch, text, pos, style)
+
+    def fit(self, text: str, size: int, max_width: float) -> str:
+        """Shorten text with an ellipsis until it is at most `max_width` wide.
+
+        Returns:
+            str: `text` if it fits, else its start followed by `...`.
+
+        """
+        if self.measure(text, size)[0] <= max_width:
+            return text
+        end = len(text)
+        while end > 0:
+            shown = f"{text[:end].rstrip()}{ELLIPSIS}"
+            if self.measure(shown, size)[0] <= max_width:
+                return shown
+            end -= 1
+        return ELLIPSIS
 
     def release(self) -> None:
         """Free all cached textures."""

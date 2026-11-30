@@ -12,6 +12,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
+    BUTTON_PADDING,
     Button,
     TextField,
     aligned_rect,
@@ -50,8 +51,8 @@ FOOTER_WIDTH = 160
 DIM = 0.55
 TEXT_SIZE = 14
 CARET_BLINK_TICKS = 30
-FAVORITE_WIDTH = 50
-DELETE_WIDTH = 64
+FAVORITE_WIDTH = 64
+DELETE_WIDTH = 72
 SMALL_GAP = 6
 HEART_ROWS = (
     ".##.##.",
@@ -167,7 +168,7 @@ class WorldsScene(Scene):
             self.world_buttons.append(
                 Button(
                     f"world:{index}",
-                    f"{world.name}  ({last_played(world.modified, now)})",
+                    self._world_label(world, now, row_width),
                     Rect(left, row_y, row_width, ROW_HEIGHT),
                 )
             )
@@ -204,6 +205,26 @@ class WorldsScene(Scene):
             ),
         )
         self.buttons = [new, back]
+
+    def _world_label(
+        self, world: WorldInfo, now: float, row_width: float
+    ) -> str:
+        """Name and last played time, with the name shortened to fit.
+
+        Room is kept for the favorite heart on either side, so the label
+        stays centered.
+
+        Returns:
+            str: The label.
+
+        """
+        suffix = f"  ({last_played(world.modified, now)})"
+        font = self.app.ui.button.font_size
+        cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
+        heart = len(HEART_ROWS[0]) * cell
+        room = row_width - 2 * (BUTTON_PADDING + HEART_GAP + heart)
+        room -= self.app.text.measure(suffix, font)[0]
+        return self.app.text.fit(world.name, font, room) + suffix
 
     def play(self, world: WorldInfo) -> None:
         """Load a saved world and play it."""
