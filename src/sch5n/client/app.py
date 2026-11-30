@@ -19,8 +19,8 @@ from sch5n.client.render.background import BackgroundRenderer
 from sch5n.client.render.batch import SpriteBatch, rgba
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
-from sch5n.client.steam import Steam
 from sch5n.client.resourcepacks import ResourceStack, open_stack
+from sch5n.client.steam import Steam
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
 from sch5n.client.window import KeyEvent, ResizeEvent, Window

@@ -11,10 +11,10 @@ import glfw
 import pygame
 
 from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
-from sch5n.client.render.batch import rgba
-from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.render.atlas import create_texture
+from sch5n.client.render.batch import rgba
 from sch5n.client.render.image import load_rgba
+from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.resourcepacks import (
     PackInfo,
     discover,

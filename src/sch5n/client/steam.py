@@ -62,7 +62,8 @@ class SteamworksBackend:
 
     def __init__(self) -> None:
         """Load the Steamworks bindings. Raises if they cannot be loaded."""
-        import steamworks  # ruff: ignore[import-outside-top-level]
+        # Optional extra (`--extra steam`), so it may be missing here.
+        import steamworks  # ruff: ignore[import-outside-top-level]  # pyright: ignore[reportMissingImports]
 
         self._sw = steamworks
 

@@ -19,7 +19,6 @@ from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
-from sch5n.client.signbox import SignBox
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
     Hud,
@@ -44,6 +43,7 @@ from sch5n.client.render.minimap import (
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.signbox import SignBox
 from sch5n.client.ui import (
     PANEL_PAD,
     PANEL_TITLE,
