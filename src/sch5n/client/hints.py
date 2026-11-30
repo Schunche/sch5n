@@ -79,7 +79,8 @@ HUNGRY = _Tip(
 )
 START = _Tip(
     "start",
-    "Punch leaves for sticks, or chop a log. Planks make a bench.",
+    "Punch leaves for sticks, or chop a log. Planks make a bench, which makes"
+    " workstations.",
 )
 CLAWS = _Tip(
     "claws",

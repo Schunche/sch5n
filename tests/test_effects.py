@@ -254,6 +254,8 @@ def test_potions_come_with_ingredients_and_effects(content: Content) -> None:
         inventory = Inventory(content.game.inventory.size)
         inventory.crafting[0] = ItemStack(content.items["water_bottle"])
         inventory.crafting[-1] = ItemStack(content.items[ingredient])
+        assert crafted(inventory, content) is None  # needs an alembic
+        inventory.stations = frozenset({"alembic"})
         result = crafted(inventory, content)
         assert result is not None
         assert result.item.name == name
@@ -263,6 +265,7 @@ def test_glass_makes_bottles(content: Content) -> None:
     """Three glass in a V make three glass bottles on the big grid."""
     inventory = Inventory(content.game.inventory.size)
     inventory.resize_crafting(MAX_CRAFTING_SIDE)
+    inventory.stations = frozenset({"alembic"})
     glass = ItemStack(content.items["glass_block"])
     for index in (0, 2, GRID_SIDE + 1):
         inventory.crafting[index] = glass

@@ -112,3 +112,7 @@ Tutorials
 The README lists, under Sources, the video tutorials the author followed
 while building parts of the game (tilemap and particles, map generation,
 logging). They are credited there.
+
+The five workstation blocks (`assets/textures/tile/smithy`, `loom`, `alembic`,
+`cooking_pot` and `mason_table`) are new, original 16 by 16 art drawn for this
+project in the same shared style, with a generator written for it.

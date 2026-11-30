@@ -293,19 +293,19 @@ def test_walls_touch_a_wall_or_a_block(
 def test_walls_need_the_bench_and_make_four(content: Content) -> None:
     """One block makes four walls, at a crafting bench only."""
     makes = {
-        "dirt_block": "dirt_backwall",
-        "stone_block": "stone_backwall",
-        "cobblestone": "stone_backwall",
-        "oak_planks": "plank_backwall",
-        "pine_planks": "plank_backwall",
-        "stone_bricks": "stone_brick_backwall",
-        "glass_block": "glass_backwall",
+        "dirt_block": ("dirt_backwall", "bench"),
+        "stone_block": ("stone_backwall", "mason_table"),
+        "cobblestone": ("stone_backwall", "mason_table"),
+        "oak_planks": ("plank_backwall", "bench"),
+        "pine_planks": ("plank_backwall", "bench"),
+        "stone_bricks": ("stone_brick_backwall", "mason_table"),
+        "glass_block": ("glass_backwall", "bench"),
     }
     inventory = Inventory(content.game.inventory.size)
-    for block, result in makes.items():
+    for block, (result, station) in makes.items():
         inventory.crafting[0] = ItemStack(content.items[block], 1)
-        assert crafted(inventory, content) is None  # no bench in reach
-        inventory.stations = frozenset({"bench"})
+        assert crafted(inventory, content) is None  # no station in reach
+        inventory.stations = frozenset({station})
         inventory.resize_crafting(CRAFTING_SIDE + 1)
         made = crafted(inventory, content)
         assert made is not None
@@ -369,6 +369,7 @@ def test_hammers_can_be_crafted(content: Content) -> None:
     """Each hammer has a recipe on the bench's grid."""
     inventory = Inventory(content.game.inventory.size)
     inventory.resize_crafting(CRAFTING_SIDE + 1)
+    inventory.stations = frozenset({"bench", "smithy"})
     side = CRAFTING_SIDE + 1
     for head, tool in (
         ("oak_planks", "wooden_hammer"),

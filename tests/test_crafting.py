@@ -25,15 +25,31 @@ BENCH = (3, 9)
 """Next to where players spawn."""
 
 
+def every_station(content: Content) -> frozenset[str]:
+    """Name every crafting station, as if all were in reach.
+
+    Returns:
+        frozenset[str]: The station names of the blocks.
+
+    """
+    return frozenset(
+        block.spec.station
+        for block in content.blocks
+        if block.spec.station is not None
+    )
+
+
 @pytest.fixture
 def inventory(content: Content) -> Inventory:
-    """Make an empty inventory.
+    """Make an empty inventory with every station in reach.
 
     Returns:
         Inventory: The inventory.
 
     """
-    return Inventory(content.game.inventory.size)
+    stocked = Inventory(content.game.inventory.size)
+    stocked.stations = every_station(content)
+    return stocked
 
 
 @pytest.mark.parametrize("slot", range(CRAFTING_SIZE))
@@ -81,6 +97,7 @@ def test_other_grids_make_nothing(
     content: Content, inventory: Inventory, grid: list[str]
 ) -> None:
     """Every filled slot must belong to the recipe."""
+    inventory.stations = frozenset()
     for slot, item in enumerate(grid):
         inventory.crafting[slot] = ItemStack(content.items[item])
     assert crafted(inventory, content) is None
@@ -136,6 +153,7 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
         "F": "flint",
         "A": "feather",
     }
+    inventory.stations = every_station(content)
     inventory.resize_crafting(len(rows))
     for index, symbol in enumerate("".join(rows)):
         inventory.crafting[index] = (

@@ -222,6 +222,7 @@ def test_a_sling_shoots_gravel(content: Content) -> None:
     game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
     inventory = game.inventory
     inventory.crafting = [None] * 4
+    inventory.stations = frozenset({"loom"})
     for slot, name in enumerate(("stick", "string", "string", "leather")):
         inventory.crafting[slot] = ItemStack(content.items[name])
     made = crafted(inventory, content)

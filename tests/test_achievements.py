@@ -68,7 +68,7 @@ FIRST_VERSION = 24
 """The protocol version that brought achievements."""
 MIN_ACHIEVEMENTS = 20
 MIN_SECRETS = 4
-MAX_ACHIEVEMENTS = 25
+MAX_ACHIEVEMENTS = 26
 TILE = 32
 GROUND = 10 * TILE
 """World y of the top of `flat_world`."""
@@ -151,7 +151,7 @@ def hold(game: Game, content: Content, name: str, amount: int = 1) -> None:
 
 
 def test_the_data_file_is_valid(content: Content) -> None:
-    """Between 20 and 25 achievements, each unique, using every trigger."""
+    """Between 20 and 26 achievements, each unique, using every trigger."""
     found = content.achievements
     assert MIN_ACHIEVEMENTS <= len(found) <= MAX_ACHIEVEMENTS
     assert len({a.id for a in found}) == len(found)

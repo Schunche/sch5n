@@ -111,6 +111,16 @@ def smelting_entries(content: Content) -> list[Entry]:
     ]
 
 
+def station_label(station: str) -> str:
+    """Write a station's name for people.
+
+    Returns:
+        str: `Cooking pot` for `cooking_pot`, empty for hand crafting.
+
+    """
+    return station.replace("_", " ").capitalize()
+
+
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
 """Groups of the book, in the order they are listed."""
 TOOL_KINDS = ("pickaxe", "axe", "shovel", "hammer", "lopper")
@@ -231,7 +241,14 @@ class RecipeBook:
             smelting_entries(content) if smelting else entries(content)
         )
         self.order = display_order(self.entries)
-        """Indexes of `entries` as they are listed."""
+        """Indexes of `entries` in display order, whatever the filter."""
+        self.stations = tuple(
+            dict.fromkeys(e.station for e in self.entries if e.station)
+        )
+        """Stations the recipes need, in order of first appearance."""
+        self.filter: str | None = None
+        """Station the list is narrowed to, `""` for hand crafting only,
+        `None` for every recipe."""
         self.open = False
         self.scroll = 0
         """Index of the first row shown."""
@@ -252,6 +269,43 @@ class RecipeBook:
         self.scroll = max(0, min(self.scroll, self.max_scroll))
 
     @property
+    def shown(self) -> list[int]:
+        """Indexes of the recipes listed now, in display order."""
+        if self.filter is None:
+            return self.order
+        return [
+            i for i in self.order if self.entries[i].station == self.filter
+        ]
+
+    def cycle_filter(self) -> None:
+        """Narrow the list to the next station: all, hand, then each one."""
+        choices = (None, "", *self.stations)
+        after = choices.index(self.filter) + 1 if self.filter in choices else 0
+        self.filter = choices[after % len(choices)]
+        self.scroll = 0
+
+    @property
+    def heading(self) -> str:
+        """The title, naming the station the list is narrowed to."""
+        if self.filter is None or not self.stations:
+            return self.title
+        return f"{self.title}: {station_label(self.filter) or "By hand"}"
+
+    def on_title(self, pos: tuple[float, float]) -> bool:
+        """Whether a screen position is on the title, which cycles filters.
+
+        Returns:
+            bool: True over the title of an open book with stations.
+
+        """
+        if not (self.open and self.usable and self.stations):
+            return False
+        rect = self.rect
+        return Rect(
+            rect.x, rect.y, rect.w, 2 * PADDING + TITLE_SIZE
+        ).contains_point(*pos)
+
+    @property
     def usable(self) -> bool:
         """Whether there is room to draw it."""
         return self.rect.w >= MIN_WIDTH and self.visible_rows > 0
@@ -266,7 +320,7 @@ class RecipeBook:
     @property
     def max_scroll(self) -> int:
         """Largest first row."""
-        return max(0, len(self.entries) - self.visible_rows)
+        return max(0, len(self.shown) - self.visible_rows)
 
     def scroll_by(self, rows: int) -> None:
         """Move the list, keeping it within its bounds."""
@@ -295,9 +349,10 @@ class RecipeBook:
             // self.row_height
         )
         index = self.scroll + row
-        if row < 0 or row >= self.visible_rows or index >= len(self.order):
+        shown = self.shown
+        if row < 0 or row >= self.visible_rows or index >= len(shown):
             return None
-        return self.order[index]
+        return shown[index]
 
     def draw(
         self,
@@ -324,13 +379,13 @@ class RecipeBook:
         )
         text.draw(
             batch,
-            self.title,
+            self.heading,
             (rect.x + PADDING, rect.y + PADDING),
             TextStyle(size=TITLE_SIZE, color=rgba(style.color("accent"))),
         )
         totals = have(inventory)
         top = rect.y + 2 * PADDING + TITLE_SIZE
-        shown = self.order[self.scroll : self.scroll + self.visible_rows]
+        shown = self.shown[self.scroll : self.scroll + self.visible_rows]
         for index, position in enumerate(shown):
             entry = self.entries[position]
             row = Rect(
@@ -384,7 +439,7 @@ class RecipeBook:
                 (x + step / 2, cy),
             )
             x += step
-        label = entry.station.capitalize() or entry.grid
+        label = station_label(entry.station) or entry.grid
         if label:
             text.draw(
                 batch,

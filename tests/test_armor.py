@@ -108,6 +108,7 @@ def test_armor_is_saved(content: Content) -> None:
 def test_armor_is_crafted(content: Content) -> None:
     """Cloth makes a cap; iron ingots make a chestplate."""
     inventory = Inventory(10)
+    inventory.stations = frozenset({"loom"})
     inventory.crafting = [None] * 9
     for index in (0, 1, 2, 3, 5):
         inventory.crafting[index] = stack(content, "cloth")
@@ -246,7 +247,7 @@ METALS = (
 def test_every_set_has_boots_that_can_be_crafted_and_worn(
     content: Content,
 ) -> None:
-    """Boots of every set craft on a bench and go into the feet slot."""
+    """Boots of every set craft at their station and go into the feet slot."""
     feet = ARMOR_PARTS.index("feet")
     for metal in METALS:
         material = "cloth" if metal == "cloth" else f"{metal}_ingot"
@@ -257,7 +258,9 @@ def test_every_set_has_boots_that_can_be_crafted_and_worn(
             i for i, r in enumerate(content.recipes) if r.result.item == boots
         )
         inventory = Inventory(40)
-        inventory.stations = frozenset({"crafting_bench"})
+        inventory.stations = frozenset({
+            "loom" if metal == "cloth" else "smithy"
+        })
         inventory.resize_crafting(3)
         inventory.add(stack(content, material, 8))
         assert fill_recipe(inventory, content, index), boots

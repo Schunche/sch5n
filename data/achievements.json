@@ -2,6 +2,7 @@
     "achievements": [
         {"id": "first_log", "title": "First Log", "description": "Get a log from a tree.", "icon": "oak_log", "trigger": {"kind": "obtain", "target": ["oak_log", "birch_log", "pine_log", "jungle_log", "acacia_log"]}},
         {"id": "benchwork", "title": "Benchwork", "description": "Craft a crafting bench.", "icon": "crafting_bench", "trigger": {"kind": "craft", "target": "crafting_bench"}},
+        {"id": "workshop", "title": "Workshop", "description": "Craft a smithy, loom, alembic, cooking pot or mason's table.", "icon": "smithy", "trigger": {"kind": "craft", "target": ["smithy", "loom", "alembic", "cooking_pot", "mason_table"]}},
         {"id": "rock_collector", "title": "Rock Collector", "description": "Mine some stone.", "icon": "cobblestone", "trigger": {"kind": "obtain", "target": "cobblestone"}},
         {"id": "fired_up", "title": "Fired Up", "description": "Craft a furnace.", "icon": "furnace", "trigger": {"kind": "craft", "target": "furnace"}},
         {"id": "iron_will", "title": "Iron Will", "description": "Smelt an iron ingot.", "icon": "iron_ingot", "trigger": {"kind": "obtain", "target": "iron_ingot"}},

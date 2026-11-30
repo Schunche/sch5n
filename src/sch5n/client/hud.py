@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 
 TOOLTIP_PADDING = 10
+MAX_STATION_ROWS = 6
+"""Stations named beside the crafting result; more would not fit."""
 TOOLTIP_GAP = 4
 """Pixels between tooltip lines."""
 TOOLTIP_OFFSET = (18, 18)
@@ -512,27 +514,39 @@ class Hud:
         )
 
     def draw_station(
-        self, batch: SpriteBatch, layout: CraftingLayout, station: ItemDef
+        self,
+        batch: SpriteBatch,
+        layout: CraftingLayout,
+        stations: Sequence[ItemDef],
     ) -> None:
-        """Show which station enlarges the grid: its icon and name."""
+        """List the stations in reach, one row each: icon and name."""
         x, y = layout.station_pos
-        size = layout.inventory.slot_size
-        icon = self.assets.slot_icon(station, round(size))
-        batch.sprite(
-            self.assets.atlas,
-            (round(x), round(y - icon.height / 2), icon.width, icon.height),
-            icon,
-        )
-        self.text.draw(
-            batch,
-            station.spec.name,
-            (x + icon.width + TOOLTIP_PADDING, y),
-            TextStyle(
-                size=self.style.button.font_size,
-                color=rgba(self.style.color("accent")),
-                anchor=Anchor.MIDDLE_LEFT,
-            ),
-        )
+        size = round(layout.inventory.slot_size)
+        shown = stations[:MAX_STATION_ROWS]
+        top = y - size / 2  # The first row stays level with the result.
+        for row, station in enumerate(shown):
+            icon = self.assets.slot_icon(station, size)
+            cy = top + (row + 0.5) * size
+            batch.sprite(
+                self.assets.atlas,
+                (
+                    round(x),
+                    round(cy - icon.height / 2),
+                    icon.width,
+                    icon.height,
+                ),
+                icon,
+            )
+            self.text.draw(
+                batch,
+                station.spec.name,
+                (x + icon.width + TOOLTIP_PADDING, cy),
+                TextStyle(
+                    size=self.style.button.font_size,
+                    color=rgba(self.style.color("accent")),
+                    anchor=Anchor.MIDDLE_LEFT,
+                ),
+            )
 
     def draw_tooltip(
         self,

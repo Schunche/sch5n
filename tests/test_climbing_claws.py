@@ -150,6 +150,7 @@ def test_claws_are_saved_and_old_saves_load(content: Content) -> None:
 def test_claws_are_crafted_from_iron_and_leather(content: Content) -> None:
     """Two iron ingots and two leather make the claws."""
     inventory = Inventory(10)
+    inventory.stations = frozenset({"smithy"})
     for index, name in enumerate((
         "iron_ingot",
         "leather",

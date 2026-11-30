@@ -104,6 +104,7 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.window import Event
+    from sch5n.game.content import ItemDef
     from sch5n.game.inventory import Inventory
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
@@ -1165,6 +1166,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.mouse.cancel()
                 self._open_settings()
             case _:
+                if self.book.on_title(pos):
+                    self.book.cycle_filter()
+                    return True
                 smelt = self.furnace_book.entry_at(pos)
                 if smelt is not None:
                     ore = self.furnace_book.entries[smelt].needs[0].choices[0]
@@ -2497,18 +2501,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
 
     def _draw_station(self) -> None:
-        """Name the crafting station in reach, if the grid is enlarged."""
-        side = self.world.inventory.crafting_side
+        """Name the crafting stations in reach, which enlarge the grid."""
+        reach = self.world.inventory.stations
         content = self.app.content
+        found: dict[str, ItemDef] = {}
         for item in content.items:
             places = item.spec.places
             if places is None:
                 continue
-            if content.blocks.by_name(places).spec.crafting_side == side:
-                self.hud.draw_station(
-                    self.app.batch, self.crafting_layout, item
-                )
-                return
+            spec = content.blocks.by_name(places).spec
+            if spec.crafting_side is not None and spec.station in reach:
+                found[spec.station or ""] = item
+        if found:
+            self.hud.draw_station(
+                self.app.batch,
+                self.crafting_layout,
+                [found[name] for name in sorted(found)],
+            )
 
     def hovered_stack(self, mouse: tuple[float, float]) -> ItemStack | None:
         """Find the stack under the mouse in the open inventory.

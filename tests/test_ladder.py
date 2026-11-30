@@ -27,6 +27,7 @@ def test_seven_sticks_in_an_h_make_three_ladders(content: Content) -> None:
     """The H pattern gives three."""
     inventory = Inventory(SLOTS)
     inventory.resize_crafting(THREE)
+    inventory.stations = frozenset({"bench"})
     stick = content.items["stick"]
     for index in (0, 2, 3, 4, 5, 6, 8):
         inventory.crafting[index] = ItemStack(stick)
