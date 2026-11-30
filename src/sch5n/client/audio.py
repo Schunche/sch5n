@@ -47,6 +47,15 @@ def _noise(seconds: float, decay: float, *, low: float) -> np.ndarray:
     return shaped
 
 
+def _softened(wave: np.ndarray, attack: float) -> np.ndarray:
+    # Fade a sound in over `attack` seconds, so it starts without a click.
+    count = min(int(SAMPLE_RATE * attack), len(wave))
+    ramp = np.ones(len(wave))
+    ramp[:count] = np.linspace(0.0, 1.0, count)
+    shaped: np.ndarray = wave * ramp
+    return shaped
+
+
 def _tone(
     seconds: float, start: float, end: float, decay: float
 ) -> np.ndarray:
@@ -79,7 +88,12 @@ def _recipes() -> dict[str, np.ndarray]:
         "place": _noise(0.08, 7.0, low=0.8) + _tone(0.08, 180, 120, 7.0),
         "hit": _noise(0.1, 7.0, low=0.2) * 0.6 + _tone(0.1, 300, 100, 6.0),
         "hurt": _tone(0.22, 260, 90, 4.0),
-        "splash": _noise(0.3, 3.5, low=0.45) * 0.8,
+        "splash": _softened(_noise(0.26, 4.5, low=0.7), 0.025),
+        "splash_out": _softened(
+            _noise(0.16, 7.0, low=0.78) * 0.6
+            + _tone(0.16, 1100, 650, 12.0) * 0.3,
+            0.02,
+        ),
         "drip": _tone(0.16, 1500, 700, 9.0),
         "bubble": _tone(0.14, 180, 420, 8.0)
         + _noise(0.14, 9.0, low=0.5) * 0.3,

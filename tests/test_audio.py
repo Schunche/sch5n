@@ -72,3 +72,11 @@ def test_music_is_composed_and_follows_the_settings() -> None:
     assert audio.track == "day"
     audio.music(None, Settings())
     assert audio.track is None
+
+
+def test_water_sounds_start_softly() -> None:
+    """Splashes fade in, so they do not click; leaving the water is brief."""
+    entering, leaving = synthesize("splash"), synthesize("splash_out")
+    assert entering[0] == 0
+    assert leaving[0] == 0
+    assert len(leaving) < len(entering)

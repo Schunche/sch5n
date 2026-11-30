@@ -164,6 +164,12 @@ GROWL_RANGE = 22
 """Tiles from the player within which a wolf can be heard."""
 GROWL_CHANCE = 0.3
 """Chance, at each look, that a wolf nearby growls."""
+SPLASH_GAP = 24
+"""Ticks that must pass before the player is heard splashing again."""
+SPLASH_GAIN = 0.7
+"""Loudness of diving in, as a share of an effect."""
+SPLASH_OUT_GAIN = 0.35
+"""Loudness of climbing out: only a soft drip and wash."""
 LAVA_HEARING = 8
 """Tiles from the player within which lava bubbles can be heard."""
 LAVA_BUBBLE_CHANCE = 0.5
@@ -255,6 +261,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.minimap_open = False
         self._was_wet = False
         """Whether the player was in water a tick ago, to hear the splash."""
+        self._splashed = -SPLASH_GAP
+        """Tick of the last splash sound, so bobbing at the surface does not
+        splash again and again."""
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
         self.sleep_fade = 0.0
@@ -1594,8 +1603,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         heard = self._tile_sounds(px, py)
         for name in sorted(heard):
             audio.play(name, settings)
-        if player.in_water and not self._was_wet:
-            audio.play("splash", settings)
+        if (
+            player.in_water != self._was_wet
+            and self.ticks - self._splashed >= SPLASH_GAP
+        ):
+            audio.play(
+                "splash" if player.in_water else "splash_out",
+                settings,
+                gain=SPLASH_GAIN if player.in_water else SPLASH_OUT_GAIN,
+            )
+            self._splashed = self.ticks
         self._was_wet = player.in_water
         self._tick_music(player)
         held = sum(s.amount for s in self.world.inventory.slots if s)

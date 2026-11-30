@@ -56,6 +56,8 @@ NUMBER_RISE = 0.7
 """Pixels per tick a damage number rises."""
 MAX_CHIPS = 400
 MAX_NUMBERS = 60
+MAX_BURST_PARTICLES = 500
+"""Most particles of bursts (splashes, dust, bubbles) alive at once."""
 
 
 @dataclass(slots=True)
@@ -232,6 +234,49 @@ class Ambience:
                 )
             )
 
+    def emit(
+        self,
+        kind: str,
+        pos: tuple[float, float],
+        velocity: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        """Let one particle of `kind` appear at a world position.
+
+        Used for bursts: splashes, dust, bubbles. Nothing happens for a kind
+        without a configuration, or when too many particles are alive.
+        """
+        if kind in self.particle_config and (
+            len(self.particles) < MAX_BURST_PARTICLES
+        ):
+            self.particles.append(
+                Particle(kind, pos[0], pos[1], velocity[0], velocity[1])
+            )
+
+    def burst(
+        self,
+        kind: str,
+        pos: tuple[float, float],
+        count: int,
+        *,
+        spread: float,
+        lift: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        """Let `count` particles fly out of a world position.
+
+        Each gets a sideways speed in `[-spread, spread]` and an upward
+        speed within `lift` (pixels per tick).
+        """
+        rng = self.rng
+        for _ in range(count):
+            self.emit(
+                kind,
+                (pos[0] + float(rng.uniform(-3, 3)), pos[1]),
+                (
+                    float(rng.uniform(-spread, spread)),
+                    -float(rng.uniform(*lift)),
+                ),
+            )
+
     def float_number(self, text: str, pos: tuple[float, float]) -> None:
         """Let a figure rise from a world position."""
         if len(self.numbers) < MAX_NUMBERS:
@@ -311,21 +356,28 @@ class Ambience:
             for tx, ty in zip(
                 xs[mask][rolls].tolist(), ys[mask][rolls].tolist(), strict=True
             ):
-                drift_x, drift_y = config.drift
-                push = (
-                    self.wind.strength
-                    if config.follows_wind
-                    else self.rng.random()
-                )
-                self.particles.append(
-                    Particle(
-                        kind=kind,
-                        x=(x0 + tx + self.rng.random()) * tile_size,
-                        y=(y0 + ty + self.rng.random()) * tile_size,
-                        vx=push * drift_x,
-                        vy=float(self.rng.random()) * drift_y,
-                    )
-                )
+                self._grow(kind, config, (x0 + tx, y0 + ty), tile_size)
+
+    def _grow(
+        self,
+        kind: str,
+        config: ParticleConfig,
+        tile: tuple[int, int],
+        tile_size: int,
+    ) -> None:
+        """Let a particle of `kind` appear in a tile, where it is emitted."""
+        drift_x, drift_y = config.drift
+        left, top, width, height = config.origin
+        push = self.wind.strength if config.follows_wind else self.rng.random()
+        self.particles.append(
+            Particle(
+                kind=kind,
+                x=(tile[0] + left + self.rng.random() * width) * tile_size,
+                y=(tile[1] + top + self.rng.random() * height) * tile_size,
+                vx=push * drift_x,
+                vy=float(self.rng.random()) * drift_y,
+            )
+        )
 
     def _spawn_streaks(
         self, tilemap: TileMap, view: Rect, tile_size: int
@@ -354,7 +406,7 @@ class Ambience:
                 )
             )
 
-    def _tick_particles(self) -> None:
+    def _tick_particles(self, tilemap: TileMap, tile_size: int) -> None:
         alive: list[Particle] = []
         for particle in self.particles:
             config = self.particle_config.get(particle.kind)
@@ -364,10 +416,21 @@ class Ambience:
                 target = self.wind.strength * config.drift[0]
                 particle.vx += (target - particle.vx) * WIND_STEER
             particle.age += 1
+            particle.vy += config.gravity
             particle.x += particle.vx + config.sway_amplitude * math.sin(
                 particle.age * config.sway_frequency
             )
             particle.y += particle.vy
+            if (
+                config.liquid_only
+                and not tilemap.blocks.liquid[
+                    tilemap.get(
+                        math.floor(particle.x / tile_size),
+                        math.floor(particle.y / tile_size),
+                    )
+                ]
+            ):
+                continue
             alive.append(particle)
         self.particles = alive
 
@@ -399,7 +462,7 @@ class Ambience:
             self.wind.strength = wind
         for cloud in self.clouds:
             cloud.x += cloud.speed * self.wind.strength
-        self._tick_particles()
+        self._tick_particles(tilemap, tile_size)
         self._tick_streaks()
         self._tick_chips()
         if view is not None:

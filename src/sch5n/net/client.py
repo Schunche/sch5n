@@ -40,6 +40,7 @@ from sch5n.game.inventory import (
 )
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action, Player, Swing
+from sch5n.game.player_particles import PlayerParticles
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import swing_tool
 from sch5n.net.connection import SocketConnection
@@ -257,6 +258,9 @@ class ClientWorld:
         )
         """World y of the ground, below which the sky darkens."""
         self.ambience = Ambience(self.config, np.random.default_rng())
+        self.player_particles = PlayerParticles(
+            self.ambience, self.config.tile_size
+        )
         self.players: dict[int, Player] = {}
         self.floating_items: list[FloatingItem] = []
         self.projectiles: dict[int, Projectile] = {}
@@ -583,7 +587,11 @@ class ClientWorld:
         self.furnace = (state.fuel, state.progress)
 
     def tick_ambience(self, view: Rect | None) -> None:
-        """Move leaves, clouds and wind streaks with the server's wind."""
+        """Move leaves, clouds and wind streaks with the server's wind.
+
+        Splashes, dust and bubbles come from how the players moved.
+        """
+        self.player_particles.tick(self.players, self.tilemap)
         self.ambience.tick(
             self.tilemap,
             view,

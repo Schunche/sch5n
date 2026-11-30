@@ -91,6 +91,39 @@
             "sway_amplitude": 0.35,
             "sway_frequency": 0.045,
             "follows_wind": true
+        },
+        "spark": {
+            "lifetime": 54,
+            "spawn_chance": 0.008,
+            "drift": [0.1, -0.6],
+            "sway_amplitude": 0.12,
+            "sway_frequency": 0.09,
+            "origin": [0.4, 0.1, 0.2, 0.15]
+        },
+        "campfire_ember": {
+            "lifetime": 72,
+            "spawn_chance": 0.02,
+            "drift": [0.15, -0.8],
+            "sway_amplitude": 0.18,
+            "sway_frequency": 0.07,
+            "origin": [0.25, 0.2, 0.5, 0.2]
+        },
+        "splash": {
+            "lifetime": 27,
+            "spawn_chance": 0.0,
+            "gravity": 0.22
+        },
+        "dust": {
+            "lifetime": 28,
+            "spawn_chance": 0.0,
+            "gravity": -0.012
+        },
+        "bubble": {
+            "lifetime": 90,
+            "spawn_chance": 0.0,
+            "sway_amplitude": 0.18,
+            "sway_frequency": 0.14,
+            "liquid_only": true
         }
     },
     "clouds": {

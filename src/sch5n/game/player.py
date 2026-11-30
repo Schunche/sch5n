@@ -52,6 +52,8 @@ class Action(StrEnum):
     WALL_SLIDE = "wall_slide"
     CLIMB = "climb"
     """On a ladder."""
+    SWIM = "swim"
+    """In water, the middle of the body under the surface."""
 
 
 @dataclass(slots=True)
@@ -191,7 +193,7 @@ class Player:
             self.jump_buffer -= 1
             if self._try_jump():
                 self.jump_buffer = 0
-        self.sprinting = sprint and move_x != 0 and self._grounded(tilemap)
+        self.sprinting = sprint and move_x != 0 and self.grounded(tilemap)
         reach = (
             move_x
             * self.tuning.walk_speed
@@ -210,7 +212,7 @@ class Player:
         self._grapple()
         self._snare(tilemap)
         self._choose_action(
-            hits, move_x, jump_held=jump_held, grounded=self._grounded(tilemap)
+            hits, move_x, jump_held=jump_held, grounded=self.grounded(tilemap)
         )
         self._track_fall(hits)
         self.action_age += 1
@@ -274,7 +276,7 @@ class Player:
         blocked = hits.right if move_x > 0 else hits.left
         if not blocked or self.hook is not None:
             return False
-        if not (hits.down or self._grounded(tilemap)):
+        if not (hits.down or self.grounded(tilemap)):
             return False
         size = self.config.tile_size
         body = self.body
@@ -486,7 +488,7 @@ class Player:
             self.air_time = 0
             self.jumps = self.max_jumps
 
-    def _grounded(self, tilemap: TileMap) -> bool:
+    def grounded(self, tilemap: TileMap) -> bool:
         """Whether a solid block is right under the feet.
 
         Returns:
@@ -520,6 +522,8 @@ class Player:
         self.wall_slide = self.wall_touch and self.can_wall_climb
         if self.on_ladder and (jump_held or not grounded):
             self._set_action(Action.CLIMB)
+        elif self.in_water:
+            self._set_action(Action.SWIM)
         elif self.wall_slide:
             self.body.vy = min(self.body.vy, self.tuning.wall_slide_speed)
             self.facing_left = hits.left

@@ -157,6 +157,13 @@ class ParticleConfig(_Model):
     sway_amplitude: float = 0.0
     sway_frequency: float = 0.0
     follows_wind: bool = False
+    gravity: float = 0.0
+    """Downward pull on the particle, pixels per tick squared."""
+    liquid_only: bool = False
+    """Whether the particle vanishes once it leaves liquid."""
+    origin: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    """Where in an emitting tile it appears, as shares of the tile: left,
+    top, width and height."""
 
 
 class CloudConfig(_Model):

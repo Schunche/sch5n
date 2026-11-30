@@ -25,7 +25,12 @@ from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
-from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.play import (
+    SPLASH_GAIN,
+    SPLASH_GAP,
+    SPLASH_OUT_GAIN,
+    PlayScene,
+)
 from sch5n.client.scenes.settings import (
     BindRow,
     Option,
@@ -49,7 +54,12 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
-from sch5n.client.world_view import WALL_SHADE, TileRenderer, load_start_map
+from sch5n.client.world_view import (
+    SWIM_DROP,
+    WALL_SHADE,
+    TileRenderer,
+    load_start_map,
+)
 from sch5n.game.config import (
     DEFAULT_PORT,
     MIN_PLAYERS,
@@ -58,6 +68,7 @@ from sch5n.game.config import (
 )
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.player import Action as PlayerAction
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.server.server import Server
@@ -66,7 +77,7 @@ from sch5n.world.save import WorldInfo, list_worlds, load_world
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from sch5n.client.camera import Camera
@@ -84,6 +95,8 @@ MAX_GAME_DRAW_CALLS = 9
 MIN_GRADIENT = 20
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
+SPLASH_BUDGET = 2
+"""Splash sounds that bobbing in and out of water may make: one in, one out."""
 JOIN_TIMEOUT = 10.0
 """Seconds a join over the network may take."""
 
@@ -2137,6 +2150,82 @@ def test_picking_up_items_makes_a_sound(app: App) -> None:
     for _ in range(3):
         play.tick()
     assert "pickup" in app.audio.played
+    play.leave()
+
+
+def flood_around_player(play: PlayScene, *, water: bool) -> None:
+    """Fill the tiles around the own player with water, or empty them."""
+    assert play.server is not None
+    game = play.server.game
+    size = play.app.content.game.tile_size
+    block = play.app.content.blocks.id_of("water") if water else 0
+    cx, cy = (int(n // size) for n in game.player.body.center)
+    for x in range(cx - 3, cx + 4):
+        for y in range(cy - 3, cy + 4):
+            game.tilemap.set(x, y, block)
+
+
+def tick_until(play: PlayScene, done: Callable[[], bool], limit: int) -> bool:
+    """Tick a scene until `done`, at most `limit` times.
+
+    Returns:
+        bool: Whether it was done in time.
+
+    """
+    for _ in range(limit):
+        if done():
+            return True
+        play.tick()
+    return done()
+
+
+def test_water_splashes_are_soft_and_not_repeated(app: App) -> None:
+    """Diving in splashes; climbing out only drips, quieter.
+
+    Bobbing at the surface does not splash over and over.
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    assert SPLASH_OUT_GAIN < SPLASH_GAIN < 1.0
+    app.audio.played.clear()
+    flood_around_player(play, water=True)
+    assert tick_until(play, lambda: "splash" in app.audio.played, 20)
+    assert "splash_out" not in app.audio.played
+    for _ in range(SPLASH_GAP):
+        play.tick()
+    flood_around_player(play, water=False)
+    assert tick_until(play, lambda: "splash_out" in app.audio.played, 20)
+    app.audio.played.clear()
+    for tick in range(10):
+        flood_around_player(play, water=tick % 2 == 0)
+        play.tick()
+    assert len(app.audio.played) <= SPLASH_BUDGET
+    play.leave()
+
+
+def test_a_swimming_player_is_drawn_in_the_swim_pose(app: App) -> None:
+    """The swim frames are in the atlas, drawn around the hitbox's middle."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    frames = app.assets.mobs["player", "swim"].frames
+    assert len(frames) == len(app.assets.rigs["player"].shoulders["swim"])
+    assert ("player", "swim") in app.assets.armless
+    assert ("player", "swim") in app.assets.bare
+    flood_around_player(play, water=True)
+    assert tick_until(play, lambda: player.action is PlayerAction.SWIM, 20)
+    play.tick()
+    animator = play.renderer.animators[play.world.local_id]
+    assert animator.action == "swim"
+    assert animator.frame in frames
+    corner = play.renderer.player_renderer.frame_corner(player, animator.frame)
+    assert corner[1] + animator.frame.height / 2 == pytest.approx(
+        player.body.center[1] + SWIM_DROP, abs=1
+    )
+    draw(app, play)
     play.leave()
 
 

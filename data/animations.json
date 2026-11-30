@@ -6,6 +6,7 @@
             "jump": {"path": "mob/player/jump", "frame_ticks": 8, "loop": false},
             "fall": {"path": "mob/player/fall", "frame_ticks": 10, "loop": true},
             "slide": {"path": "mob/player/slide", "frame_ticks": 5, "loop": false},
+            "swim": {"path": "mob/player/swim", "frame_ticks": 8, "loop": true},
             "wall_slide": {"path": "mob/player/wall_slide", "frame_ticks": 12, "loop": true},
             "climb": {"path": "mob/player/climb", "frame_ticks": 8, "loop": true},
             "land": {"path": "mob/player/land", "frame_ticks": 4, "loop": false},
@@ -48,6 +49,11 @@
             "idle": {"path": "mob/slime_baron/idle", "frame_ticks": 30, "loop": true},
             "jump": {"path": "mob/slime_baron/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/slime_baron/fall", "frame_ticks": 8, "loop": true}
+        },
+        "frog": {
+            "idle": {"path": "mob/frog/idle", "frame_ticks": 30, "loop": true},
+            "jump": {"path": "mob/frog/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/frog/fall", "frame_ticks": 8, "loop": true}
         },
         "bat": {
             "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true},
@@ -124,7 +130,12 @@
         "pine_leaf": {"path": "particle/pine_leaf", "frame_ticks": 22, "loop": false},
         "jungle_leaf": {"path": "particle/jungle_leaf", "frame_ticks": 24, "loop": false},
         "birch_leaf": {"path": "particle/birch_leaf", "frame_ticks": 26, "loop": false},
-        "ember": {"path": "particle/ember", "frame_ticks": 30, "loop": false}
+        "ember": {"path": "particle/ember", "frame_ticks": 30, "loop": false},
+        "spark": {"path": "particle/ember", "frame_ticks": 18, "loop": false},
+        "campfire_ember": {"path": "particle/ember", "frame_ticks": 24, "loop": false},
+        "splash": {"path": "particle/splash", "frame_ticks": 9, "loop": false},
+        "dust": {"path": "particle/dust", "frame_ticks": 7, "loop": false},
+        "bubble": {"path": "particle/bubble", "frame_ticks": 45, "loop": true}
     },
     "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
     "clouds": "cloud",

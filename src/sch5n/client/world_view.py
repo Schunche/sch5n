@@ -573,6 +573,10 @@ def hurt_tint(cooldown: int) -> RGBA:
     return WHITE
 
 
+SWIM_DROP = 2
+"""Pixels a swimmer is drawn below the middle of its hitbox."""
+
+
 class PlayerRenderer:
     """Draws the player, including items it swings."""
 
@@ -594,15 +598,11 @@ class PlayerRenderer:
         they may be wider than the body for swinging arms and legs.
         """
         frame = animator.frame
-        body = player.body
         self._tint = hurt_tint(player.hurt_cooldown)
         if player.sleeping:
             self._draw_lying(batch, player, frame)
             return
-        corner = (
-            round(body.x + (body.w - frame.width) / 2),
-            round(body.y + body.h - frame.height),
-        )
+        corner = self.frame_corner(player, frame)
         if player.swing is not None and self.tool_use is not None:
             self._draw_swinging(batch, player, animator, corner)
             return
@@ -613,6 +613,23 @@ class PlayerRenderer:
             self._tint,
             transform=Transform(flip_x=player.facing_left),
         )
+
+    @staticmethod
+    def frame_corner(player: Player, frame: Region) -> tuple[int, int]:
+        """Top left of a frame.
+
+        Frames stand on the bottom of the hitbox; a swimmer lying in the
+        water is drawn around the middle of it.
+
+        Returns:
+            tuple[int, int]: World position.
+
+        """
+        body = player.body
+        x = round(body.x + (body.w - frame.width) / 2)
+        if player.action is Action.SWIM:
+            return x, round(body.center[1] - frame.height / 2 + SWIM_DROP)
+        return x, round(body.y + body.h - frame.height)
 
     def _draw_lying(
         self, batch: SpriteBatch, player: Player, frame: Region
@@ -915,7 +932,7 @@ def mob_action(mob: Mob) -> str:
     """Choose the animation a creature plays from how it moves.
 
     Returns:
-        str: `fly`, `jump`, `fall`, `walk` or `idle`.
+        str: `fly`, `hang`, `jump`, `fall`, `walk` or `idle`.
 
     """
     vx, vy = mob.body.vx, mob.body.vy
@@ -924,7 +941,7 @@ def mob_action(mob: Mob) -> str:
             return "hang" if mob.roosting else "fly"
         case "bird":
             return "fly"
-        case "slime" | "slime_baron":
+        case "slime" | "slime_baron" | "frog":
             if vy < -AIR_SPEED:
                 return "jump"
             return "fall" if vy > AIR_SPEED else "idle"
