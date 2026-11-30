@@ -294,6 +294,9 @@ own by copying an entry.
   font pixel is one screen pixel, and enlarged by whole factors with hard
   edges, so they stay crisp. Arial is not shipped (its license forbids it);
   the game uses the one installed on the computer.
+- Third party files keep their own licenses, which `LICENCE` does not
+  change: the fonts above (see `NOTICE` and the `-OFL.txt` files) and the
+  packages `uv` installs (MIT, BSD-3-Clause and LGPL-2.1, listed in `NOTICE`).
 
 ## Layout
 

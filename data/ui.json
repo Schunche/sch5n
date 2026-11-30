@@ -98,8 +98,10 @@
                 "accent": [255, 255, 0]
             },
             "background": {
-                "kind": "image",
-                "image": "icon/lolBG"
+                "kind": "shader",
+                "colors": [[7, 7, 7], [34, 30, 28], [96, 82, 76]],
+                "speed": 0.6,
+                "pixel_size": 4
             }
         }
     },

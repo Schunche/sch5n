@@ -450,7 +450,7 @@ def test_kill_boss_fires_for_any_boss(content: Content) -> None:
         content.items["iron_sword"]
     )
     boss = Mob(
-        KINDS["king_slime"], (2 * TILE, GROUND - KINDS["king_slime"].size[1])
+        KINDS["slime_baron"], (2 * TILE, GROUND - KINDS["slime_baron"].size[1])
     )
     boss.health = 1
     game.mobs[MOB_ID] = boss
@@ -578,11 +578,11 @@ def test_a_returning_player_keeps_them(content: Content) -> None:
 def test_unlocks_are_saved_and_loaded(content: Content) -> None:
     """An inventory keeps its achievements through JSON."""
     inventory = Inventory(content.game.inventory.size)
-    inventory.achievements = {"stone_age", "oops"}
+    inventory.achievements = {"rock_collector", "oops"}
     data = inventory_to_json(inventory)
-    assert data["achievements"] == ["oops", "stone_age"]
+    assert data["achievements"] == ["oops", "rock_collector"]
     again = inventory_from_json(data, content.items, len(inventory))
-    assert again.achievements == {"stone_age", "oops"}
+    assert again.achievements == {"rock_collector", "oops"}
 
 
 def test_a_world_keeps_each_players_unlocks(
@@ -590,11 +590,11 @@ def test_a_world_keeps_each_players_unlocks(
 ) -> None:
     """Saving a world file and loading it gives every player theirs."""
     ann, bob = (Inventory(content.game.inventory.size) for _ in range(2))
-    ann.achievements = {"stone_age"}
+    ann.achievements = {"rock_collector"}
     path = world_path(tmp_path, "w")
     save_world(path, "w", flat_world(content), {"ann": ann, "bob": bob})
     world = load_world(path, content)
-    assert world.inventories["ann"].achievements == {"stone_age"}
+    assert world.inventories["ann"].achievements == {"rock_collector"}
     assert world.inventories["bob"].achievements == set()
     on_disk = json.loads(path.read_text(encoding="utf-8"))
     assert "achievements" not in on_disk["inventories"]["bob"]
@@ -608,16 +608,39 @@ def test_old_worlds_and_junk_still_load(content: Content) -> None:
         old, content.items, content.game.inventory.size
     )
     assert loaded.achievements == set()
-    old["achievements"] = ["stone_age", 3, None, ["x"]]
+    old["achievements"] = ["rock_collector", 3, None, ["x"]]
     loaded = inventory_from_json(
         old, content.items, content.game.inventory.size
     )
-    assert loaded.achievements == {"stone_age"}
-    old["achievements"] = "stone_age"
+    assert loaded.achievements == {"rock_collector"}
+    old["achievements"] = "rock_collector"
     loaded = inventory_from_json(
         old, content.items, content.game.inventory.size
     )
     assert loaded.achievements == set()
+
+
+def test_achievements_saved_under_old_ids_keep_their_unlock(
+    content: Content,
+) -> None:
+    """Worlds from before the renames still have what was unlocked."""
+    data = inventory_to_json(Inventory(content.game.inventory.size))
+    data["achievements"] = [
+        "stone_age",
+        "getting_wood",
+        "king_of_slimes",
+        "oops",
+    ]
+    loaded = inventory_from_json(
+        data, content.items, content.game.inventory.size
+    )
+    assert loaded.achievements == {
+        "rock_collector",
+        "first_log",
+        "crown_toppled",
+        "oops",
+    }
+    assert loaded.achievements <= {a.id for a in content.achievements}
 
 
 def test_a_game_saves_what_its_players_unlocked(
@@ -851,7 +874,7 @@ def test_the_screen_counts_and_greys_out(app: App) -> None:
         for _ in range(LOOK_TICKS):
             play.tick()
         assert screen.count == (1, total)
-        assert "getting_wood" in screen.unlocked
+        assert "first_log" in screen.unlocked
         after = draw(app, screen)
         row = screen.row_rect(0)
         area = (
@@ -920,7 +943,7 @@ def test_a_toast_appears_and_plays_a_sound(app: App) -> None:
             play.tick()
         shown = play.toasts.current
         assert shown is not None
-        assert shown[0] == "getting_wood"
+        assert shown[0] == "first_log"
         assert shown[1] > 0
         loud = draw(app, play)
         pad = int(app.ui.outer_padding)

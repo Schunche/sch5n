@@ -268,7 +268,7 @@ BAT_LIFT = (4, 9)
 """Rows above the ground where flying creatures appear, fewest and most."""
 ARROW_SPEED = 7.0
 """Pixels per tick the arrows of creatures fly at."""
-BOSS = "king_slime"
+BOSS = "slime_baron"
 HELPER = "slime"
 """What a boss calls at half health."""
 BOSS_CHANCE = 0.04
@@ -2597,7 +2597,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             helper = Mob(KINDS[HELPER], (x + side * 2 * size, y))
             self.mobs[self._next_mob] = helper
             self._next_mob += 1
-        self.announcements.append("The King Slime calls for help")
+        self.announcements.append("The Slime Baron calls for help")
 
     def _mob_died(self, mob_id: int, killer: Player | None = None) -> None:
         mob = self.mobs.pop(mob_id)

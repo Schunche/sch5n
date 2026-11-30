@@ -290,8 +290,8 @@ KINDS = {
         timid=True,
         home="stone",
     ),
-    "husk": MobKind(
-        name="husk",
+    "dune_shambler": MobKind(
+        name="dune_shambler",
         biome=("desert", "badlands"),
         size=(20, 46),
         health=18,
@@ -303,8 +303,8 @@ KINDS = {
         drop_chance=0.6,
         weight=3,
     ),
-    "stray": MobKind(
-        name="stray",
+    "frostbone": MobKind(
+        name="frostbone",
         biome=("tundra", "mountains"),
         size=(20, 46),
         health=12,
@@ -405,8 +405,8 @@ KINDS = {
         weight=0,
         swims=True,
     ),
-    "king_slime": MobKind(
-        name="king_slime",
+    "slime_baron": MobKind(
+        name="slime_baron",
         hops=True,
         size=(96, 72),
         health=120,

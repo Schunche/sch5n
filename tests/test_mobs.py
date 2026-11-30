@@ -271,15 +271,16 @@ def test_both_kinds_spawn_at_night(content: Content) -> None:
     }
     deep = {game._pick_kind(190).name for _ in range(300)}  # ruff: ignore[private-member-access]
     assert "magma_slime" in deep
-    assert not deep & {"husk", "stray"}
+    assert not deep & {"dune_shambler", "frostbone"}
     desert = {game._pick_kind(0, "desert").name for _ in range(300)}  # ruff: ignore[private-member-access]
-    assert "husk" in desert
-    assert "stray" not in desert
-    assert "stray" in {game._pick_kind(0, "tundra").name for _ in range(300)}  # ruff: ignore[private-member-access]
+    assert "dune_shambler" in desert
+    assert "frostbone" not in desert
+    snowy = {game._pick_kind(0, "tundra").name for _ in range(300)}  # ruff: ignore[private-member-access]
+    assert "frostbone" in snowy
 
 
 def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
-    """At night one king slime may appear; killing it drops many balls."""
+    """At night one slime baron may appear; killing it drops many balls."""
     from sch5n.game.session import BOSS  # ruff: ignore[import-outside-top-level]
 
     boss = KINDS[BOSS]
@@ -312,7 +313,7 @@ def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
 def test_the_boss_needs_slime_kills_and_comes_once_a_night(
     content: Content,
 ) -> None:
-    """No king before enough slimes die; none twice in one night."""
+    """No baron before enough slimes die; none twice in one night."""
     from sch5n.game.session import HELPER  # ruff: ignore[import-outside-top-level]
 
     game = make_game(content)
@@ -424,7 +425,7 @@ def test_admins_shrug_off_falls(content: Content) -> None:
 
 
 def test_the_boss_calls_slimes_once_at_half_health(content: Content) -> None:
-    """Below half health the king slime brings two slimes, only once."""
+    """Below half health the slime baron brings two slimes, only once."""
     from sch5n.game.session import BOSS  # ruff: ignore[import-outside-top-level]
 
     game = make_game(content)
@@ -435,9 +436,9 @@ def test_the_boss_calls_slimes_once_at_half_health(content: Content) -> None:
     boss.health = boss.kind.health // 2
     game.tick(TickInput())
     assert sorted(m.kind.name for m in game.mobs.values()) == [
-        "king_slime",
         "slime",
         "slime",
+        "slime_baron",
     ]
     game.mobs = {900: boss}
     game.tick(TickInput())
@@ -662,10 +663,10 @@ def test_a_sheep_leaves_cloth_and_meat(content: Content) -> None:
     assert names == {"cloth", "raw_meat"}
 
 
-def test_a_stray_also_leaves_a_snowball(content: Content) -> None:
-    """Strays of the tundra drop snowballs alongside their arrows."""
-    assert KINDS["stray"].extra_drop == "snowball"
-    assert KINDS["stray"].extra_drop in content.items
+def test_a_frostbone_also_leaves_a_snowball(content: Content) -> None:
+    """Frostbones of the tundra drop snowballs alongside their arrows."""
+    assert KINDS["frostbone"].extra_drop == "snowball"
+    assert KINDS["frostbone"].extra_drop in content.items
 
 
 def test_plank_floors_breed_skeletons(content: Content) -> None:
@@ -1185,7 +1186,7 @@ def test_goats_give_milk_and_leather() -> None:
     assert KINDS["goat"].extra_drop == "leather"
 
 
-@pytest.mark.parametrize("name", ["zombie", "wolf", "husk"])
+@pytest.mark.parametrize("name", ["zombie", "wolf", "dune_shambler"])
 def test_creatures_climb_out_of_water_onto_a_bank(
     content: Content, name: str
 ) -> None:

@@ -48,6 +48,16 @@ WORLD_FORMAT = 1
 SUFFIX = ".world.json"
 FAVORITES_FILE = "favorites.json"
 MAX_NAME_LENGTH = 40
+RENAMED_ACHIEVEMENTS = {
+    "getting_wood": "first_log",
+    "stone_age": "rock_collector",
+    "hot_stuff": "fired_up",
+    "suit_up": "well_dressed",
+    "monster_hunter": "night_watch",
+    "sweet_dreams": "lights_out",
+    "king_of_slimes": "crown_toppled",
+}
+"""Achievements saved under an old id, by the id they have now."""
 _UNSAFE = re.compile(r"[^\w\- ]+")
 
 
@@ -246,7 +256,9 @@ def _restore_worn(
     achievements = data.get("achievements")
     if isinstance(achievements, list):
         inventory.achievements = {
-            entry for entry in achievements if isinstance(entry, str)
+            RENAMED_ACHIEVEMENTS.get(entry, entry)
+            for entry in achievements
+            if isinstance(entry, str)
         }
     armor = data.get("armor", [])
     if isinstance(armor, list):
@@ -325,9 +337,9 @@ class World:
     clock: int = 0
     """Ticks the day and night had counted when it was saved."""
     slime_kills: int = 0
-    """Slimes killed since the King Slime last came."""
+    """Slimes killed since the Slime Baron last came."""
     boss_day: int = -1
-    """The day whose night the King Slime last came in."""
+    """The day whose night the Slime Baron last came in."""
     pets: list[PetState] = field(default_factory=list)
     """Tamed wolves: position and health of each."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)

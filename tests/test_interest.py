@@ -42,7 +42,7 @@ def snapshot() -> Snapshot:
             MobState(id=1, kind="slime", x=10, y=10),
             MobState(id=2, kind="slime", x=FAR, y=0),
             MobState(id=3, kind="slime", x=0, y=-SEND_REACH_Y - 1),
-            MobState(id=4, kind="king_slime", x=-FAR, y=0),
+            MobState(id=4, kind="slime_baron", x=-FAR, y=0),
         ],
         items=[
             ItemState(item="dirt", amount=1, x=-5, y=0),

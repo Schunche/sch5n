@@ -1,0 +1,59 @@
+Third party material in this repository
+=======================================
+
+The `LICENCE` file (all rights reserved) covers the code, data and art
+written by the author of this project. It does not cover the third party
+files listed here. Those belong to their authors and stay under their own
+licenses, which are not changed by `LICENCE`.
+
+Fonts (assets/fonts)
+--------------------
+
+Each font is under the SIL Open Font License 1.1. The license text, with
+the copyright line of the font's authors, is the `-OFL.txt` file next to
+the font. It must be kept with the font whenever the font is shipped.
+
+- VT323 (`VT323.ttf`), Copyright 2011 The VT323 Project Authors, by Peter
+  Hull. License: `assets/fonts/VT323-OFL.txt`.
+- Jersey 10 (`Jersey10.ttf`), Copyright 2023 The Soft Type Project Authors,
+  by Sarah Cadigan-Fried. License: `assets/fonts/Jersey10-OFL.txt`.
+- Pixelify Sans (`PixelifySans.ttf`), Copyright 2021 The Pixelify Sans
+  Project Authors, by Stefie Justprince. License:
+  `assets/fonts/PixelifySans-OFL.txt`.
+
+Arial is not shipped. The "Arial" font choice uses a font installed on the
+player's computer.
+
+Shader code
+-----------
+
+`assets/shaders/sky.frag` and `assets/shaders/sprite.frag` use the short
+`fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)` pseudo random
+hash, a widely circulated idiom that is not under any license. The rest of
+the shaders were written for this project.
+
+Programs the game depends on
+----------------------------
+
+These are installed by `uv` from PyPI when the game is set up. They are not
+part of this repository and are not copied into it; each stays under its
+own license, shipped with the package.
+
+- glfw (pyGLFW): MIT
+- moderngl: MIT
+- numpy: BSD-3-Clause
+- platformdirs: MIT
+- psutil: BSD-3-Clause
+- pygame-ce: LGPL-2.1
+- pydantic: MIT
+- zeroconf: LGPL-2.1-or-later
+- jmespath: MIT
+- steamworks-bindings (optional, `steam` extra): installed separately,
+  see its own license and the Steamworks SDK terms.
+
+Tutorials
+---------
+
+The README lists, under Sources, the video tutorials the author followed
+while building parts of the game (tilemap and particles, map generation,
+logging). They are credited there.

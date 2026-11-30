@@ -26,13 +26,13 @@
         "bird": {
             "fly": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true}
         },
-        "husk": {
-            "idle": {"path": "mob/husk/idle", "frame_ticks": 30, "loop": true},
-            "walk": {"path": "mob/husk/walk", "frame_ticks": 8, "loop": true}
+        "dune_shambler": {
+            "idle": {"path": "mob/dune_shambler/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/dune_shambler/walk", "frame_ticks": 8, "loop": true}
         },
-        "stray": {
-            "idle": {"path": "mob/stray/idle", "frame_ticks": 30, "loop": true},
-            "walk": {"path": "mob/stray/walk", "frame_ticks": 8, "loop": true}
+        "frostbone": {
+            "idle": {"path": "mob/frostbone/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/frostbone/walk", "frame_ticks": 8, "loop": true}
         },
         "slime": {
             "idle": {"path": "mob/slime/idle", "frame_ticks": 24, "loop": true},
@@ -44,10 +44,10 @@
             "jump": {"path": "mob/magma_slime/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/magma_slime/fall", "frame_ticks": 8, "loop": true}
         },
-        "king_slime": {
-            "idle": {"path": "mob/king_slime/idle", "frame_ticks": 30, "loop": true},
-            "jump": {"path": "mob/king_slime/jump", "frame_ticks": 8, "loop": true},
-            "fall": {"path": "mob/king_slime/fall", "frame_ticks": 8, "loop": true}
+        "slime_baron": {
+            "idle": {"path": "mob/slime_baron/idle", "frame_ticks": 30, "loop": true},
+            "jump": {"path": "mob/slime_baron/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/slime_baron/fall", "frame_ticks": 8, "loop": true}
         },
         "bat": {
             "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true},

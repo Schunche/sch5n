@@ -265,7 +265,7 @@ def test_the_time_of_day_is_saved(tmp_path: Path, content: Content) -> None:
 
 
 def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
-    """The slime count and the night of the last king come back."""
+    """The slime count and the night of the last baron come back."""
     path = world_path(tmp_path, "King")
     save_world(
         path, "King", flat_world(content), {}, slime_kills=7, boss_day=3
