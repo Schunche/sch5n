@@ -16,6 +16,7 @@ where the server will put it, so lag delays only what others do.
 
 from __future__ import annotations
 
+import math
 import socket
 import threading
 from collections import deque
@@ -28,6 +29,7 @@ from sch5n.game.ambient import Ambience
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
 from sch5n.game.config import DEFAULT_PORT, MAX_PORT
 from sch5n.game.floating_item import FloatingItem
+from sch5n.game.grapple import Hook, HookState
 from sch5n.game.inventory import (
     CRAFTING_SIDE,
     MAX_CRAFTING_SIDE,
@@ -77,6 +79,7 @@ if TYPE_CHECKING:
     from sch5n.net.connection import Connection
     from sch5n.net.protocol import (
         ClientMessage,
+        HookInfo,
         MobState,
         PlayerState,
         ServerMessage,
@@ -128,6 +131,23 @@ MOB_MATCH_DISTANCE = 64.0
 LOVE_SHOWN = 1
 """Ticks of mood a client gives a creature the server says is in love."""
 """Pixels a creature may move in a tick and still be the same one."""
+
+
+def _hook(info: HookInfo) -> Hook:
+    """Rebuild a hook from what the server says of it.
+
+    Returns:
+        Hook: The hook, with its tip turned the way it was.
+
+    """
+    angle = info.angle
+    return Hook(
+        info.x,
+        info.y,
+        math.cos(angle),
+        math.sin(angle),
+        HookState(info.state),
+    )
 
 
 class Dialer:
@@ -288,6 +308,7 @@ class ClientWorld:
         player.vitals.health = state.health
         player.vitals.hunger = state.hunger
         player.deaths = state.deaths
+        player.hook = None if state.hook is None else _hook(state.hook)
         if state.swing is None:
             player.swing = None
         else:

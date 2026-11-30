@@ -49,6 +49,7 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.daylight import phase
+from sch5n.game.grapple import hand_of
 from sch5n.game.mining import durability_fraction
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
@@ -776,6 +777,67 @@ def draw_projectiles(
         )
 
 
+ROPE_COLORS = ((0.78, 0.66, 0.44, 1.0), (0.58, 0.46, 0.28, 1.0))
+"""Two shades of rope, alternating along the line."""
+ROPE_STEP = 4.0
+"""Pixels between two bits of rope."""
+ROPE_SIZE = 3.0
+"""Pixels one bit of rope is wide."""
+HOOK_SHOT = "grappling_hook"
+"""Item whose `projectile` picture is the hook head."""
+
+
+def rope_points(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    step: float = ROPE_STEP,
+) -> list[tuple[float, float]]:
+    """Find the points a line is drawn at, from `start` to `end`.
+
+    Returns:
+        list[tuple[float, float]]: Evenly spaced points, both ends included.
+
+    """
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    count = max(1, math.ceil(math.hypot(dx, dy) / step))
+    return [
+        (start[0] + dx * i / count, start[1] + dy * i / count)
+        for i in range(count + 1)
+    ]
+
+
+def draw_hooks(
+    batch: SpriteBatch, assets: ClientAssets, players: Mapping[int, Player]
+) -> None:
+    """Queue the rope and head of every grappling hook that is out."""
+    head = assets.shots.get(HOOK_SHOT)
+    for player in players.values():
+        hook = player.hook
+        if hook is None:
+            continue
+        hand = hand_of(player.body, facing_left=player.facing_left)
+        for index, (x, y) in enumerate(rope_points(hand, (hook.x, hook.y))):
+            batch.shape(
+                (
+                    x - ROPE_SIZE / 2,
+                    y - ROPE_SIZE / 2,
+                    ROPE_SIZE,
+                    ROPE_SIZE,
+                ),
+                ROPE_COLORS[index % len(ROPE_COLORS)],
+                pixel=0,
+            )
+        if head is not None:
+            w, h = head.width, head.height
+            batch.sprite(
+                assets.atlas,
+                (hook.x - w / 2, hook.y - h / 2, w, h),
+                head,
+                WHITE,
+                Transform(rotation=hook.angle),
+            )
+
+
 HURT_TINT = (1.0, 0.45, 0.45, 1.0)
 LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
 """Colour of the sparks over a creature in the mood to breed."""
@@ -1388,6 +1450,8 @@ class WorldRenderer:
         draw_floating_items(batch, app.assets, world.floating_items)
         draw_mobs(batch, app.assets, world.mobs)
         draw_projectiles(batch, app.assets, world.projectiles)
+        if show_players:
+            draw_hooks(batch, app.assets, world.players)
         if show_players:
             for player_id, player in world.players.items():
                 if player_id != local_id and player.name:

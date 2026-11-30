@@ -94,6 +94,7 @@
         {"pattern": ["A  ", " S ", "  F"], "key": {"F": "flint", "S": "stick", "A": "feather"}, "result": {"item": "arrow", "amount": 3}},
         {"pattern": [" ST", "S T", " ST"], "key": {"S": "stick", "T": "string"}, "result": {"item": "bow"}},
         {"ingredients": ["stick", "string", "string", "leather"], "result": {"item": "sling"}},
+        {"pattern": ["II", " I", "TT"], "key": {"I": "iron_ingot", "T": "string"}, "result": {"item": "grappling_hook"}},
         {"ingredients": ["snow_block"], "result": {"item": "snowball", "amount": 4}},
         {"pattern": ["SS", "SS"], "key": {"S": "snowball"}, "result": {"item": "snow_block"}},
         {"ingredients": ["iron_ingot", "glow_crystal"], "result": {"item": "lantern"}},

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from sch5n.game import grapple
 from sch5n.game.ambient import Ambience
 from sch5n.game.config import GameMode
 from sch5n.game.content import AIR, TreePart
@@ -901,6 +902,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         body.vx = body.vy = 0.0
         player.sleeping = False
+        player.release_hook()
         player.jump_hold = 0
         player.jumps = player.max_jumps
         player.air_time = 0
@@ -1085,9 +1087,57 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap, player.body, tile, self.config.tile_size
         )
 
+    def _throw_hook(
+        self, player: Player, item: ItemDef, inp: TickInput, *, pressed: bool
+    ) -> None:
+        """Shoot the grappling hook at the target, or let go of it.
+
+        Acts once per press: a hook that is out is taken back, otherwise a
+        new one flies to the cursor.
+        """
+        if not pressed:
+            return
+        if player.hook is not None:
+            player.release_hook()
+            return
+        spec = item.spec
+        if inp.target is None or player.use_cooldown < spec.use_time:
+            return
+        size = self.config.tile_size
+        aim_at = ((inp.target[0] + 0.5) * size, (inp.target[1] + 0.5) * size)
+        player.hook = grapple.launch(
+            player.body.center, aim_at, spec.hook_speed, spec.hook_range * size
+        )
+        player.use_cooldown = 0
+
+    def _tick_hooks(self) -> None:
+        """Fly the hooks.
+
+        One that is out loses its hold when its tile breaks, and goes when
+        its owner puts the grappling hook away.
+        """
+        size = self.config.tile_size
+        for player in self.players.values():
+            hook = player.hook
+            if hook is None:
+                continue
+            held = player.inventory.held
+            if (
+                held is None
+                or held.item.spec.hook_range <= 0
+                or not grapple.advance(
+                    hook, player.body.center, self.tilemap, size
+                )
+            ):
+                player.release_hook()
+
     def _use_held_item(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
-        if held is not None and held.item.spec.ammo is not None:
+        pressed = inp.use and not player.was_using
+        player.was_using = inp.use
+        if held is not None and held.item.spec.hook_range > 0:
+            self._throw_hook(player, held.item, inp, pressed=pressed)
+        elif held is not None and held.item.spec.ammo is not None:
             self._shoot(player, held.item, inp)
         elif not self._cook(player, inp):
             self._use_tool_or_food(player, inp)
@@ -2726,6 +2776,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_mobs()
         self._tick_breeding()
         self._tick_projectiles()
+        self._tick_hooks()
         self._tick_weather()
         self.ambience.tick(self.tilemap, view, self.config.tile_size)
         self._tick_floating_items()
