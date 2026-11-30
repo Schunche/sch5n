@@ -41,7 +41,13 @@ from sch5n.game.effects import (
 )
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.mobs import KINDS as MOB_KINDS
-from sch5n.game.session import Game, GameSetup, TickInput, teleport
+from sch5n.game.session import (
+    DEFAULT_VIEW,
+    Game,
+    GameSetup,
+    TickInput,
+    teleport,
+)
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
 from sch5n.log.logger import LOGGER
@@ -101,10 +107,14 @@ if TYPE_CHECKING:
     type ClientSide = Connection[ClientMessage, ServerMessage]
 
 SEND_REACH_X = 128 * 32
-"""Pixels left and right of a player within which creatures, items and
-projectiles are sent to it: the widest view, a 4K screen zoomed out."""
+"""Most pixels left and right of a player within which creatures, items
+and projectiles are sent to it: the widest view, a 4K screen zoomed out.
+Closer for smaller views, see `send_reach`."""
 SEND_REACH_Y = 72 * 32
 """Pixels up and down, likewise."""
+SEND_MARGIN = 12 * 32
+"""Pixels beyond the edge of a player's view within which things are still
+sent, so they do not pop in at the edge."""
 
 
 class _Placed(Protocol):
@@ -233,17 +243,35 @@ def _arrange(
             inventory.spread(message.slots, single=single)
 
 
-def _near[T: _Placed](x: float, y: float, things: Sequence[T]) -> list[T]:
+def _near[T: _Placed](
+    x: float, y: float, reach: tuple[float, float], things: Sequence[T]
+) -> list[T]:
     return [
         thing
         for thing in things
-        if abs(thing.x - x) <= SEND_REACH_X
-        and abs(thing.y - y) <= SEND_REACH_Y
+        if abs(thing.x - x) <= reach[0] and abs(thing.y - y) <= reach[1]
     ]
 
 
-def nearby(snapshot: Snapshot, x: float, y: float) -> Snapshot:
-    """Leave out creatures, items and projectiles far from `x`, `y`.
+def send_reach(view: tuple[int, int]) -> tuple[float, float]:
+    """How far from a player things are sent, for its view size.
+
+    Returns:
+        tuple: Pixels left and right, and up and down: half the view and
+        a margin, at most `SEND_REACH_X` and `SEND_REACH_Y`.
+
+    """
+    margin = SEND_MARGIN
+    return (
+        min(SEND_REACH_X, view[0] / 2 + margin),
+        min(SEND_REACH_Y, view[1] / 2 + margin),
+    )
+
+
+def nearby(
+    snapshot: Snapshot, x: float, y: float, reach: tuple[float, float]
+) -> Snapshot:
+    """Leave out creatures, items and projectiles beyond `reach` of `x`, `y`.
 
     Bosses are always sent: their health bar shows from anywhere.
 
@@ -251,17 +279,15 @@ def nearby(snapshot: Snapshot, x: float, y: float) -> Snapshot:
         Snapshot: What a player standing there gets.
 
     """
-    mobs = [
-        mob
-        for mob in snapshot.mobs
-        if MOB_KINDS[mob.kind].boss
-        or (abs(mob.x - x) <= SEND_REACH_X and abs(mob.y - y) <= SEND_REACH_Y)
-    ]
     return snapshot.model_copy(
         update={
-            "mobs": mobs,
-            "items": _near(x, y, snapshot.items),
-            "projectiles": _near(x, y, snapshot.projectiles),
+            "mobs": [
+                mob
+                for mob in snapshot.mobs
+                if MOB_KINDS[mob.kind].boss or _near(x, y, reach, [mob])
+            ],
+            "items": _near(x, y, reach, snapshot.items),
+            "projectiles": _near(x, y, reach, snapshot.projectiles),
         }
     )
 
@@ -1441,8 +1467,11 @@ class Server:
             if client.player_id is None:
                 continue
             body = self.game.players[client.player_id].body
+            reach = send_reach(
+                self.game.views.get(client.player_id, DEFAULT_VIEW)
+            )
             client.connection.send(
-                nearby(snapshot, body.x, body.y).model_copy(
+                nearby(snapshot, body.x, body.y, reach).model_copy(
                     update={"ack": client.ack}
                 )
             )

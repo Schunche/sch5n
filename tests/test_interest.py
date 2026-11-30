@@ -9,7 +9,14 @@ from sch5n.game.config import GameMode
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ItemState, MobState, Snapshot
-from sch5n.server.server import SEND_REACH_X, SEND_REACH_Y, Server, nearby
+from sch5n.server.server import (
+    SEND_MARGIN,
+    SEND_REACH_X,
+    SEND_REACH_Y,
+    Server,
+    nearby,
+    send_reach,
+)
 from tests.test_server import SETUP, step
 from tests.test_session import flat_world
 
@@ -46,9 +53,16 @@ def snapshot() -> Snapshot:
 
 def test_far_things_are_left_out_but_bosses_stay() -> None:
     """Creatures and items beyond the reach are not sent; bosses are."""
-    near = nearby(snapshot(), 0, 0)
+    near = nearby(snapshot(), 0, 0, (SEND_REACH_X, SEND_REACH_Y))
     assert [mob.id for mob in near.mobs] == [1, 4]
     assert [item.x for item in near.items] == [-5]
+
+
+def test_the_reach_follows_the_view() -> None:
+    """A small view gets things a margin beyond its edge, a huge one less."""
+    small = send_reach((640, 480))
+    assert small == (320 + SEND_MARGIN, 240 + SEND_MARGIN)
+    assert send_reach((10**6, 10**6)) == (SEND_REACH_X, SEND_REACH_Y)
 
 
 def test_creatures_keep_their_identity_on_the_client(content: Content) -> None:
