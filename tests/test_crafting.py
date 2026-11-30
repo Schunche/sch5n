@@ -54,7 +54,7 @@ def test_a_log_anywhere_makes_planks(
     assert not craft(inventory, content)
 
 
-@pytest.mark.parametrize("wood", ["oak", "birch", "pine"])
+@pytest.mark.parametrize("wood", ["oak", "birch", "pine", "acacia"])
 def test_each_log_makes_its_own_planks(
     content: Content, inventory: Inventory, wood: str
 ) -> None:

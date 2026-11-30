@@ -98,11 +98,17 @@ ACACIA = (
     "    L    ",
     "    L    ",
 )
-"""A tree with a flat, wide crown for dry lands, made of oak wood."""
-VARIANTS = {"spruce": ("pine", SPRUCE), "acacia": ("oak", ACACIA)}
+"""A tree with a flat, wide crown for dry lands, made of acacia wood."""
+VARIANTS = {"spruce": ("pine", SPRUCE)}
 """Shapes that world generation grows from another tree's wood: the wood and
 the shape. Saplings only grow the plain shapes of `TREES`."""
-TREES = {"oak": OAK, "birch": BIRCH, "pine": PINE, "jungle": JUNGLE}
+TREES = {
+    "oak": OAK,
+    "birch": BIRCH,
+    "pine": PINE,
+    "jungle": JUNGLE,
+    "acacia": ACACIA,
+}
 """Tree shapes by the wood; a sapling `<wood>_sapling` grows one."""
 SKY_ROWS = 256
 """Rows above the world's top searched for the surface."""

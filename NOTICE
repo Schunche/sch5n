@@ -45,6 +45,10 @@ wood, stone and mud bricks, stone wall, bone block, hay bale, cloth
 blocks, glass, doors, trapdoor, fence, gate, ladder, sign, beds, chests,
 crafting bench, furnace, torch, lantern, campfire, cobweb, the background
 walls and the crack pictures, each with its own shapes and palette.
+
+oak sapling; the crack pictures in `assets/textures/tileBreakage`; and every
+natural tile (terrain, ores, logs, leaves, plants, crops, water, lava), each
+with several variants, drawn by scripts written for this project.
 Everything derived from them (jungle grass, snow, farmland, mud, sand,
 terracotta, the sandstones, stone bricks, furnace, door, the other planks
 and logs, the other saplings, the baked apple and the background walls)

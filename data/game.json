@@ -100,6 +100,14 @@
             "sway_frequency": 0.045,
             "follows_wind": true
         },
+        "acacia_leaf": {
+            "lifetime": 480,
+            "spawn_chance": 0.0064,
+            "drift": [0.25, 0.5],
+            "sway_amplitude": 0.35,
+            "sway_frequency": 0.045,
+            "follows_wind": true
+        },
         "spark": {
             "lifetime": 54,
             "spawn_chance": 0.008,

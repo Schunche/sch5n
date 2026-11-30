@@ -605,8 +605,8 @@ def test_every_tree_has_a_connected_trunk(content: Content) -> None:
 
 
 def test_every_wood_has_a_sapling_and_planks(content: Content) -> None:
-    """Birch and pine leaves drop their own sapling; logs make planks."""
-    for wood in ("birch", "pine"):
+    """Birch, pine and acacia leaves drop their own sapling."""
+    for wood in ("birch", "pine", "acacia"):
         leaf = content.blocks.by_name(f"{wood}_leaf")
         drops = {d.item for d in leaf.spec.extra_drops}
         assert f"{wood}_sapling" in drops
