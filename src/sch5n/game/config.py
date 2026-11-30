@@ -328,7 +328,7 @@ class SlotStyle(_Model):
 class MainMenuStyle(_Model):
     """Main menu look."""
 
-    button_spacing: int = 64
+    button_spacing: int = 48
 
 
 class ThemeColors(_Model):

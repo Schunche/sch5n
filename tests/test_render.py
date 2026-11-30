@@ -20,6 +20,7 @@ from sch5n.client.keybinds import Action, Binding, Context, Mod
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
+from sch5n.client.scenes.achievements import ROW_HEIGHT, AchievementsScene
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
@@ -33,7 +34,13 @@ from sch5n.client.scenes.settings import (
     SettingsScene,
 )
 from sch5n.client.scenes.worlds import WorldsScene
-from sch5n.client.ui import BUTTON_PADDING, Button, TextField
+from sch5n.client.ui import (
+    BUTTON_PADDING,
+    FOOTER_MARGIN,
+    GAP,
+    Button,
+    TextField,
+)
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -2620,10 +2627,224 @@ def test_container_panels_fit_a_small_window(app: App, block: str) -> None:
     width, height = app.screen
     assert area.x >= 0
     assert area.right <= width
-    if block != "large_chest":
-        # Six rows of slots do not fit under the others in 600 pixels.
-        assert area.bottom <= height
+    assert area.bottom <= height
     taken = play._occupied()[:-1]  # ruff: ignore[private-member-access]
     for rect in taken:
         assert not area.collides(rect)
     play.leave()
+
+
+def open_container(app: App, play: PlayScene, block: str) -> None:
+    """Put a chest or furnace by the player, open it and the inventory."""
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of(block))
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    assert play.world.chest is not None
+    play.update_layout()
+
+
+@pytest.mark.usefixtures("small_screen")
+def test_large_chest_scrolls_in_a_small_window(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rows that do not fit under the inventory scroll with the wheel."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    open_container(app, play, "large_chest")
+    layout = play.chest_layout
+    assert layout.max_scroll > 0
+    area = play._chest_area()  # ruff: ignore[private-member-access]
+    assert area.bottom <= app.screen[1] - app.ui.outer_padding
+    shown = layout.shown(hotbar_only=False)
+    assert shown.start == 0
+    assert len(shown) == layout.rows_shown * layout.columns
+    hidden = len(shown)
+    assert layout.slot_at(layout.slot_rect(0).center, hotbar_only=False) == 0
+    assert draw(app, play).any()
+
+    monkeypatch.setattr(
+        type(app.window), "mouse_pos", property(lambda _: area.center)
+    )
+    play.on_event(ScrollEvent(0, -1))
+    scrolled = play.chest_layout
+    assert scrolled.scroll == 1
+    assert scrolled.shown(hotbar_only=False).start == layout.columns
+    # The first slot of the new top row is where the first one was.
+    assert scrolled.slot_rect(layout.columns) == layout.slot_rect(0)
+    assert (
+        scrolled.slot_at(scrolled.slot_rect(hidden).center, hotbar_only=False)
+        == hidden
+    )
+    for _ in range(layout.rows):
+        play.on_event(ScrollEvent(0, -1))
+    assert play.chest_layout.scroll == layout.max_scroll
+    play.on_event(ScrollEvent(0, 1))
+    assert play.chest_layout.scroll == layout.max_scroll - 1
+    assert draw(app, play).any()
+    play.leave()
+
+
+@pytest.mark.parametrize("block", ["chest", "large_chest"])
+def test_big_windows_show_every_chest_row(app: App, block: str) -> None:
+    """With room enough, nothing scrolls."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    open_container(app, play, block)
+    assert play.chest_layout.max_scroll == 0
+    play.leave()
+
+
+def test_empty_settings_pages_do_not_leave_an_empty_panel(app: App) -> None:
+    """A short page's panel ends at its content, and the footer follows."""
+    menu = MainMenu(app)
+    audio = SettingsScene(app, back=menu, page=Page.AUDIO)
+    controls = SettingsScene(app, back=menu, page=Page.CONTROLS)
+    audio.layout()
+    controls.layout()
+    assert audio.panel.h < controls.panel.h
+    assert audio.panel.h < app.screen[1] / 2
+    for scene in (audio, controls):
+        assert scene.panel.bottom <= app.screen[1]
+        for button in scene.buttons:
+            assert button.rect.y == pytest.approx(
+                scene.panel.bottom + FOOTER_MARGIN
+            )
+    # Pages with a few options are as tall as each other.
+    heights = {
+        SettingsScene(app, back=menu, page=page).panel.h
+        for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.MULTIPLAYER)
+    }
+    assert len(heights) == 1
+
+
+def test_audio_note_does_not_deny_the_sound(app: App) -> None:
+    """There is sound now, and the page note must not say otherwise."""
+    note = SettingsScene(app, back=MainMenu(app), page=Page.AUDIO).message
+    assert note
+    assert "no sound" not in note.lower()
+
+
+def test_settings_rows_are_spaced_like_the_sidebar(app: App) -> None:
+    """Row buttons and sidebar buttons share their height and gaps."""
+    settings = SettingsScene(app, back=MainMenu(app), page=Page.VIDEO)
+    height = app.ui.button.height
+    sidebar_gap = settings.sidebar[1].rect.y - settings.sidebar[0].rect.bottom
+    assert sidebar_gap == GAP
+    first = settings.table.cell_rect(0, 0, 0)
+    second = settings.table.cell_rect(1, 0, 0)
+    assert first.h == height
+    assert second.y - first.bottom == GAP
+    assert settings.table.cell_rect(0, 1, 0).x - first.right == GAP
+    for button in settings.buttons[1:]:
+        before = settings.buttons[settings.buttons.index(button) - 1]
+        assert button.rect.x - before.rect.right == GAP
+
+
+def test_text_fields_light_up_under_the_mouse(app: App) -> None:
+    """A hovered field is drawn with the hover color, like buttons."""
+    field = TextField("f", "Label", Rect(100, 100, 200, 36), "text")
+    centre = field.rect.center
+    probe = (int(field.rect.right - 6), int(centre[1]))
+
+    def inside_color(mouse: tuple[float, float]) -> np.ndarray:
+        """Draw the field and read a background pixel of it.
+
+        Returns:
+            np.ndarray: RGB of the pixel.
+
+        """
+        app.clear((0, 0, 0))
+        app.batch.begin(app.screen)
+        field.track_mouse(mouse)
+        field.draw(app.batch, app.text, app.ui, focused=False, caret=False)
+        app.batch.flush()
+        return read_pixels(app)[probe[1], probe[0]].astype(int)
+
+    away = inside_color((0, 0))
+    over = inside_color(centre)
+    assert not field.contains((0, 0))
+    assert over.sum() > away.sum()
+
+
+def test_worlds_panel_fits_its_content(app: App, tmp_path: Path) -> None:
+    """An empty list does not leave room for six worlds; Esc undoes Sure?."""
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.worlds = []
+    worlds.layout()
+    empty = worlds.panel.h
+    now = time.time()
+    worlds.worlds = [
+        WorldInfo(f"w{i}", tmp_path / f"{i}.json", now) for i in range(3)
+    ]
+    worlds.layout()
+    assert worlds.panel.h > empty
+    assert empty < 300  # ruff: ignore[magic-value-comparison]
+    worlds.on_event(click(worlds.side_buttons[1].rect.center))
+    assert worlds.confirming == 0
+    assert worlds.side_buttons[1].label == "Sure?"
+    app.switch(worlds)
+    worlds.on_event(press(glfw.KEY_ESCAPE))
+    assert worlds.confirming is None
+    assert worlds.side_buttons[1].label == "Delete"
+    assert app.pending_scene is worlds
+    worlds.on_event(press(glfw.KEY_ESCAPE))
+    assert app.pending_scene is worlds.back
+
+
+def test_achievements_list_ends_on_a_whole_row(app: App) -> None:
+    """No half row at the bottom of the panel; the footer follows it."""
+    play = PlayScene.singleplayer(app)
+    screen = AchievementsScene(app, back=play, game=play)
+    rows = len(app.content.achievements)
+    assert screen.area.h > 0
+    assert (screen.area.h + GAP) % ROW_HEIGHT == 0
+    assert screen.is_visible(round((screen.area.h + GAP) / ROW_HEIGHT) - 1)
+    assert screen.back_button.rect.y == pytest.approx(
+        screen.panel.bottom + FOOTER_MARGIN
+    )
+    screen.scroll = screen.max_scroll
+    assert screen.is_visible(rows - 1)
+    play.leave()
+
+
+def test_tab_moves_between_the_new_world_fields(app: App) -> None:
+    """Tab cycles the text fields; Escape goes back, Enter creates."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    assert scene.focused is scene.world_name
+    scene.on_event(press(glfw.KEY_TAB))
+    assert scene.focused is scene.seed_field
+    scene.on_event(press(glfw.KEY_TAB))
+    assert scene.focused is scene.world_name
+    app.switch(scene)
+    scene.on_event(press(glfw.KEY_ESCAPE))
+    assert app.pending_scene is menu
+
+
+def test_enter_answers_the_unsaved_changes_question(
+    app: App, tmp_path: Path
+) -> None:
+    """Enter takes the first button of the question: save and quit."""
+    target = tmp_path / "m.json"
+    editor = MapScene(app, target, editing=True)
+    editor.tilemap.set(1, 2, 1)
+    editor.on_event(press(glfw.KEY_ESCAPE))
+    assert editor.prompting
+    editor.on_event(press(glfw.KEY_ENTER))
+    assert target.exists()
+    assert app.close_confirmed()
+    app.window.close(requested=False)
+    app.close_guard = None

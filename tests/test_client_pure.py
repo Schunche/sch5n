@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -228,6 +230,30 @@ def test_inventory_layout(ui: Style) -> None:
     assert layout.slot_at((gap, first.center[1]), hotbar_only=True) is None
     hotbar = layout.bounds(hotbar_only=True)
     assert hotbar.contains_point(*layout.slot_rect(9).center)
+
+
+def test_scrolled_inventory_layout(ui: Style) -> None:
+    """A scrolling grid shows whole rows, moving the others out of reach."""
+    columns, count, shown = 9, 54, 3
+    full = InventoryLayout.create(columns, count, 24, ui)
+    assert full.max_scroll == 0
+    assert len(full.shown(hotbar_only=False)) == count
+    layout = replace(full, rows_shown=shown)
+    assert layout.rows == count // columns
+    assert layout.max_scroll == layout.rows - shown
+    assert layout.shown(hotbar_only=False) == range(shown * columns)
+    scrolled = replace(layout, scroll=2)
+    assert scrolled.shown(hotbar_only=False) == range(2 * columns, 5 * columns)
+    # Slot 18 is on the top row now, where slot 0 was.
+    assert scrolled.slot_rect(2 * columns) == layout.slot_rect(0)
+    top = scrolled.slot_rect(2 * columns).center
+    assert scrolled.slot_at(top, hotbar_only=False) == 2 * columns
+    assert layout.slot_at(top, hotbar_only=False) == 0
+    below = scrolled.slot_rect(5 * columns).center
+    assert scrolled.slot_at(below, hotbar_only=False) is None
+    bounds = scrolled.bounds(hotbar_only=False)
+    assert bounds.h == layout.bounds(hotbar_only=False).h
+    assert bounds.x == layout.bounds(hotbar_only=False).x
 
 
 @pytest.mark.parametrize(

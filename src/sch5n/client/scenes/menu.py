@@ -13,7 +13,13 @@ from sch5n.client.camera import Camera
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
-from sch5n.client.ui import Button, aligned_rect, draw_panel, hit_button
+from sch5n.client.ui import (
+    PANEL_PADDING,
+    Button,
+    aligned_rect,
+    draw_panel,
+    hit_button,
+)
 from sch5n.client.window import KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import WorldRenderer, load_start_map
 from sch5n.game.config import MenuBackground
@@ -29,7 +35,6 @@ if TYPE_CHECKING:
 
 MENU_BUTTON_SIZE = (220, 40)
 TITLE_SIZE = 56
-PANEL_PADDING = 24
 ENTRIES = (
     ("singleplayer", "Singleplayer"),
     ("multiplayer", "Multiplayer"),

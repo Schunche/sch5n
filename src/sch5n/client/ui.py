@@ -21,9 +21,11 @@ if TYPE_CHECKING:
     from sch5n.client.style import Style
 
 
+GAP = 8
+"""Pixels between neighbouring buttons, rows and slots on every screen."""
 TABLE_LABEL_WIDTH = 200
 TABLE_CELL_WIDTH = 160
-TABLE_GAP = 12
+TABLE_GAP = GAP
 TABLE_COLUMNS = 2
 TABLE_WIDTH = TABLE_LABEL_WIDTH + TABLE_COLUMNS * (
     TABLE_CELL_WIDTH + TABLE_GAP
@@ -43,6 +45,23 @@ GAME_PANEL_ALPHA = 0.92
 readable on any background."""
 BUTTON_PADDING = 4
 """Pixels kept free between a button's edge and its label."""
+PANEL_PADDING = 24
+"""Pixels between a menu panel's frame and what is inside."""
+FOOTER_MARGIN = 16
+"""Space above and below the buttons under a panel."""
+PANEL_WIDTH = 560
+"""Width of the panels of the single player screens."""
+FOOTER_WIDTH = 160
+"""Width of the buttons under a panel, like Back."""
+FIELD_HEIGHT = 36
+"""Height of text fields, and of the list rows beside them."""
+LIST_ROW_HEIGHT = FIELD_HEIGHT
+SIDE_BUTTON_WIDTH = 80
+"""Width of the small buttons at the end of a list row."""
+FIELD_LABEL_GAP = 30
+"""Space above a field, for its label."""
+TABLE_ROW_HEIGHT = 40
+"""Height of a settings row: a standard button and a gap."""
 
 
 class Align(StrEnum):
@@ -236,6 +255,8 @@ class TextField(TextEdit):
         self.id = id
         self.label = label
         self.rect = rect
+        self.hovered = False
+        """Whether the mouse is over the field; see `track_mouse`."""
 
     def contains(self, pos: tuple[float, float]) -> bool:
         """Whether a screen position is on the field.
@@ -246,6 +267,10 @@ class TextField(TextEdit):
         """
         return self.rect.contains_point(*pos)
 
+    def track_mouse(self, pos: tuple[float, float]) -> None:
+        """Light the field up if the mouse is over it when drawn."""
+        self.hovered = self.contains(pos)
+
     def draw(
         self,
         batch: SpriteBatch,
@@ -255,11 +280,15 @@ class TextField(TextEdit):
         focused: bool,
         caret: bool,
     ) -> None:
-        """Queue the field. `caret` shows the blinking text cursor."""
+        """Queue the field. `caret` shows the blinking text cursor.
+
+        The field lights up like a button while `hovered` is set.
+        """
         b = style.button
         r = self.rect
         box = (r.x, r.y, r.w, r.h)
-        batch.shape(box, rgba(style.color("button_inner")), radius=4)
+        inner = "button_hover" if self.hovered else "button_inner"
+        batch.shape(box, rgba(style.color(inner)), radius=4)
         batch.shape(
             box,
             rgba(style.color("accent" if focused else "button_border")),
@@ -346,6 +375,11 @@ class InventoryLayout:
     cells: tuple[tuple[float, float], ...] = ()
     """Where each slot goes, in slot steps from `origin` as (column, row),
     instead of a plain grid."""
+    rows_shown: int = 0
+    """Rows of a plain grid that are visible, scrolled by whole rows; 0
+    shows them all."""
+    scroll: int = 0
+    """Rows of a plain grid scrolled past."""
 
     @classmethod
     def create(
@@ -367,6 +401,36 @@ class InventoryLayout:
             origin=(style.outer_padding, style.outer_padding),
         )
 
+    @property
+    def rows(self) -> int:
+        """Rows a plain grid needs for every slot."""
+        return -(-self.slot_count // self.columns)
+
+    @property
+    def max_scroll(self) -> int:
+        """Largest useful number of rows scrolled past."""
+        if self.rows_shown <= 0:
+            return 0
+        return max(0, self.rows - self.rows_shown)
+
+    def shown(self, *, hotbar_only: bool) -> range:
+        """List the visible slots.
+
+        Returns:
+            range: The slots drawn, which are all of them unless the grid
+            scrolls.
+
+        """
+        count = (
+            min(HOTBAR_SIZE, self.slot_count)
+            if hotbar_only
+            else self.slot_count
+        )
+        if self.rows_shown <= 0 or self.cells:
+            return range(count)
+        first = self.scroll * self.columns
+        return range(first, min(first + self.rows_shown * self.columns, count))
+
     def slot_rect(self, index: int) -> Rect:
         """Inner rectangle of a slot.
 
@@ -378,7 +442,7 @@ class InventoryLayout:
         column, row = (
             self.cells[index]
             if self.cells
-            else (index % self.columns, index // self.columns)
+            else (index % self.columns, index // self.columns - self.scroll)
         )
         return Rect(
             self.origin[0] + column * step,
@@ -396,12 +460,7 @@ class InventoryLayout:
             int | None: Slot index, if any.
 
         """
-        count = (
-            min(HOTBAR_SIZE, self.slot_count)
-            if hotbar_only
-            else self.slot_count
-        )
-        for index in range(count):
+        for index in self.shown(hotbar_only=hotbar_only):
             if (
                 self
                 .slot_rect(index)
@@ -418,13 +477,9 @@ class InventoryLayout:
             Rect: Screen rectangle.
 
         """
-        count = (
-            min(HOTBAR_SIZE, self.slot_count)
-            if hotbar_only
-            else self.slot_count
-        )
+        shown = self.shown(hotbar_only=hotbar_only)
         if self.cells:
-            rects = [self.slot_rect(i) for i in range(count)]
+            rects = [self.slot_rect(i) for i in shown]
             left = min(r.x for r in rects)
             top = min(r.y for r in rects)
             return Rect(
@@ -433,9 +488,9 @@ class InventoryLayout:
                 max(r.right for r in rects) - left + 2 * self.border,
                 max(r.bottom for r in rects) - top + 2 * self.border,
             )
-        first = self.slot_rect(0)
-        last = self.slot_rect(count - 1)
-        right = self.slot_rect(min(self.columns, count) - 1)
+        first = self.slot_rect(shown[0])
+        last = self.slot_rect(shown[-1])
+        right = self.slot_rect(shown[0] + min(self.columns, len(shown)) - 1)
         return Rect(
             first.x - self.border,
             first.y - self.border,
@@ -671,8 +726,8 @@ class TableLayout:
     label_width: float
     cell_width: float
     columns: int = 2
-    gap: float = 12
-    padding: float = 3
+    gap: float = TABLE_GAP
+    padding: float = GAP / 2
     """Vertical space between a row's edge and its buttons."""
 
     @classmethod
@@ -682,7 +737,7 @@ class TableLayout:
         screen: tuple[float, float],
         top: float,
         bottom: float,
-        row_height: float = 32,
+        row_height: float = TABLE_ROW_HEIGHT,
     ) -> TableLayout:
         """Lay out a table with the default column widths.
 
@@ -698,7 +753,7 @@ class TableLayout:
 
     @classmethod
     def placed(
-        cls, rows: int, area: Rect, row_height: float = 32
+        cls, rows: int, area: Rect, row_height: float = TABLE_ROW_HEIGHT
     ) -> TableLayout:
         """Lay out a table with the default button columns in `area`.
 

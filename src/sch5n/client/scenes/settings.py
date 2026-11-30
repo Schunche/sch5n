@@ -23,6 +23,10 @@ from sch5n.client.resourcepacks import (
 )
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
+    FOOTER_MARGIN,
+    FOOTER_WIDTH,
+    GAP,
+    PANEL_PADDING,
     TABLE_WIDTH,
     Button,
     TableLayout,
@@ -77,20 +81,15 @@ PLAYER_LIMITS = tuple(range(MIN_PLAYERS, MAX_PLAYERS + 1))
 CARET_BLINK_TICKS = 30
 
 SIDEBAR_WIDTH = 200
-SIDEBAR_BUTTON_HEIGHT = 34
-SIDEBAR_SPACING = 42
-PADDING = 24
+SHORTCUT_GAP = 0.5
+"""Extra space, in rows, between the pages and the buttons under them."""
 TITLE_Y = 44
 PANEL_TOP = 84
-PANEL_BOTTOM_MARGIN = 76
 MESSAGE_HEIGHT = 28
 MESSAGE_SIZE = 14
 ROW_LABEL_SIZE = 16
 LABEL_GAP = 8
 """Free space between a row's label and its buttons."""
-ROW_HEIGHT = 32
-FOOTER_BUTTON_WIDTH = 160
-FOOTER_GAP = 16
 BACKDROP_DIM = 0.55
 """Opacity of the theme color over the backdrop."""
 SLIDER_HEIGHT = 8
@@ -199,7 +198,7 @@ TEXT_OPTIONS = {
 """Options typed in, with the longest text each takes."""
 
 PAGE_NOTES: dict[Page, str] = {
-    Page.AUDIO: "There is no sound yet; volumes are saved for later.",
+    Page.AUDIO: "Music and effects are mixed under the master volume.",
     Page.INTERFACE: "Left click: next value. Right click: previous.",
     Page.MULTIPLAYER: "Used the next time you host or join a game.",
     Page.RESOURCES: (
@@ -493,7 +492,7 @@ class SettingsScene(Scene):
         self.ticks = 0
         self.panel = Rect(0, 0, 0, 0)
         self.table = TableLayout.placed(0, Rect(0, 0, 0, 0))
-        self.gutter = PADDING
+        self.gutter = PANEL_PADDING
         self.sidebar: list[Button] = []
         self.shortcuts: list[Button] = []
         """Buttons under the pages that open other screens of the game."""
@@ -556,31 +555,31 @@ class SettingsScene(Scene):
     def layout(self) -> None:
         """Place the panel, sidebar, table and footer for the window size.
 
-        In a window too small for the panel, it keeps the outer padding from
-        the edges and the label column of the table gets narrower. Footer
-        buttons that do not fit in one row go on further rows.
+        The panel is as tall as the page needs, and the footer sits right
+        under it. In a window too small for the panel, it keeps the outer
+        padding from the edges and the label column of the table gets
+        narrower. Footer buttons that do not fit in one row go on further
+        rows.
         """
         w, _ = self.app.screen
         edge = self.app.ui.outer_padding
         entries = self._footer_entries()
         font = self.app.ui.button.font_size
         widths = [
-            max(
-                FOOTER_BUTTON_WIDTH, self.app.text.measure(label, font)[0] + 32
-            )
+            max(FOOTER_WIDTH, self.app.text.measure(label, font)[0] + 32)
             for _, label in entries
         ]
-        rows = button_rows(widths, w - 2 * edge, FOOTER_GAP)
+        rows = button_rows(widths, w - 2 * edge, GAP)
         height = self.app.ui.button.height
-        block = len(rows) * height + (len(rows) - 1) * FOOTER_GAP
-        margin = max(PANEL_BOTTOM_MARGIN, block + 2 * FOOTER_GAP)
+        block = len(rows) * height + (len(rows) - 1) * GAP
+        margin = block + 2 * FOOTER_MARGIN
         self._place_panel(margin)
 
-        y = self.panel.bottom + (margin - block) / 2
+        y = self.panel.bottom + FOOTER_MARGIN
         self.buttons = []
         for row in rows:
             row_widths = [widths[i] for i in row]
-            x = (w - sum(row_widths) - (len(row) - 1) * FOOTER_GAP) / 2
+            x = (w - sum(row_widths) - (len(row) - 1) * GAP) / 2
             for i, width in zip(row, row_widths, strict=True):
                 button_id, label = entries[i]
                 self.buttons.append(
@@ -590,32 +589,45 @@ class SettingsScene(Scene):
                         aligned_rect((x, y), (width, height)),
                     )
                 )
-                x += width + FOOTER_GAP
-            y += height + FOOTER_GAP
+                x += width + GAP
+            y += height + GAP
+
+    def _content_height(self, pitch: float, height: float) -> float:
+        """Height the panel's content needs: the sidebar or the page.
+
+        Pages with a few options are all as tall as the longest of them, so
+        the panel does not jump while switching between them.
+
+        Returns:
+            float: Pixels, without the panel's padding.
+
+        """
+        pages = len(Page)
+        sidebar = pages * pitch - GAP
+        if self.in_game and isinstance(self.back, PlayScene):
+            sidebar = (pages + SHORTCUT_GAP) * pitch + height
+        rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
+        return max(sidebar, rows * pitch + MESSAGE_HEIGHT)
 
     def _place_panel(self, bottom_margin: float) -> None:
         """Place the panel, the sidebar in it and the table beside that."""
         w, h = self.app.screen
         edge = self.app.ui.outer_padding
-        ideal = SIDEBAR_WIDTH + TABLE_WIDTH + 3 * PADDING
+        height = self.app.ui.button.height
+        pitch = height + GAP
+        ideal = SIDEBAR_WIDTH + TABLE_WIDTH + 3 * PANEL_PADDING
         width = min(ideal, w - 2 * edge)
-        self.gutter = PADDING if width == ideal else edge
-        self.panel = Rect(
-            (w - width) / 2,
-            PANEL_TOP,
-            width,
-            max(h - PANEL_TOP - bottom_margin, 0),
-        )
+        self.gutter = PANEL_PADDING if width == ideal else edge
+        room = max(h - PANEL_TOP - bottom_margin, 0)
+        wanted = 2 * self.gutter + self._content_height(pitch, height)
+        self.panel = Rect((w - width) / 2, PANEL_TOP, width, min(wanted, room))
         left = self.panel.x + self.gutter
         top = self.panel.y + self.gutter
         self.sidebar = [
             Button(
                 f"page:{page}",
                 page,
-                aligned_rect(
-                    (left, top + i * SIDEBAR_SPACING),
-                    (SIDEBAR_WIDTH, SIDEBAR_BUTTON_HEIGHT),
-                ),
+                aligned_rect((left, top + i * pitch), (SIDEBAR_WIDTH, height)),
             )
             for i, page in enumerate(Page)
         ]
@@ -628,7 +640,7 @@ class SettingsScene(Scene):
                 self.panel.right - self.gutter - table_left,
                 max(self.panel.bottom - self.gutter - MESSAGE_HEIGHT - top, 0),
             ),
-            ROW_HEIGHT,
+            pitch,
         )
         self.scroll = self.table.clamp_scroll(self.scroll)
         self.shortcuts = []
@@ -638,8 +650,8 @@ class SettingsScene(Scene):
                     "achievements",
                     "Achievements",
                     aligned_rect(
-                        (left, top + (len(Page) + 0.5) * SIDEBAR_SPACING),
-                        (SIDEBAR_WIDTH, SIDEBAR_BUTTON_HEIGHT),
+                        (left, top + (len(Page) + SHORTCUT_GAP) * pitch),
+                        (SIDEBAR_WIDTH, height),
                     ),
                 )
             )
@@ -1007,7 +1019,7 @@ class SettingsScene(Scene):
                 self._drag_to(x)
             case ScrollEvent(dy=dy) if dy:
                 self.scroll = self.table.clamp_scroll(
-                    self.scroll - dy * ROW_HEIGHT
+                    self.scroll - dy * self.table.row_height
                 )
             case _:
                 pass
@@ -1100,6 +1112,7 @@ class SettingsScene(Scene):
                     )
                 elif option is self.editing:
                     self.field.rect = rect
+                    self.field.track_mouse(mouse)
                     self.field.draw(
                         app.batch,
                         app.text,
@@ -1146,7 +1159,7 @@ class SettingsScene(Scene):
         icon = self.icons.get(info.id)
         shift = table.row_height if icon is not None else 0
         if icon is not None:
-            side = table.row_height - 6
+            side = table.row_height - GAP
             app.batch.sprite(
                 icon, (anchor[0], anchor[1] - side / 2, side, side)
             )
