@@ -41,10 +41,6 @@ NOT_IN_THE_WORLD = {
 the textures must be here or in `WORLD_FOLDERS`, so a new one is a decision."""
 GUI_ALLOWED: tuple[str, ...] = ()
 """Single files that are not drawn in the world but live in a world folder."""
-BEING_REDRAWN = ("mob/slime_baron",)
-"""Pictures that do not follow the rule yet and are marked as expected
-failures: the Slime Baron frames are still to be redrawn at one pixel
-density."""
 MIN_FILES = 500
 """Far fewer than the world pictures there are."""
 ART_PIXEL = 2
@@ -117,30 +113,8 @@ def test_the_rule_covers_files() -> None:
     assert "cloud/6.png" in names
 
 
-def pending(file: Path) -> bool:
-    """Tell whether a picture is still to be redrawn.
-
-    Returns:
-        bool: Whether it is on the expected-failure list.
-
-    """
-    return relative(file).startswith(BEING_REDRAWN)
-
-
 @pytest.mark.parametrize(
-    "file",
-    [
-        pytest.param(
-            f,
-            marks=(
-                pytest.mark.xfail(strict=False, reason="being redrawn")
-                if pending(f)
-                else ()
-            ),
-            id=relative(f),
-        )
-        for f in checked_files()
-    ],
+    "file", [pytest.param(f, id=relative(f)) for f in checked_files()]
 )
 def test_one_art_pixel_is_two_by_two_world_pixels(file: Path) -> None:
     """A big picture is made of exact 2x2 blocks; a 16 pixel one is a grid.

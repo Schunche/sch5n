@@ -45,6 +45,8 @@ from sch5n.game.projectiles import Projectile
 from sch5n.game.session import (
     can_sprint,
     fly_hook,
+    mob_at,
+    punch_swing,
     swing_tool,
     throw_hook,
 )
@@ -343,11 +345,13 @@ class ClientWorld:
         if state.swing is None:
             player.swing = None
         else:
+            held = state.swing.item
             player.swing = Swing(
-                self.content.items[state.swing.item],
+                None if held is None else self.content.items[held],
                 state.swing.duration,
                 state.swing.age,
                 state.swing.style,
+                punch=state.swing.punch,
             )
         return player
 
@@ -536,7 +540,12 @@ class ClientWorld:
         if held is not None and held.item.spec.hook_range > 0:
             throw_hook(player, held.item, inp, size, pressed=pressed)
         else:
-            swing_tool(player, inp, self.tilemap, size)
+            creature = (
+                inp.target is not None
+                and mob_at(self.mobs, inp.target, size) is not None
+            )
+            if not punch_swing(player, inp, self.tilemap, creature=creature):
+                swing_tool(player, inp, self.tilemap, size)
         player.tick(
             self.tilemap,
             inp.move_x,

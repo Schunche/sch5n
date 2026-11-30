@@ -38,6 +38,7 @@
         "wall_slide_speed": 1.5,
         "airborne_after_ticks": 4,
         "punch_seconds": 0.5,
+        "jab_seconds": 0.2,
         "punch_grace_seconds": 0.5,
         "max_jumps": {"survival": 1, "creative": 256, "admin": 256}
     },

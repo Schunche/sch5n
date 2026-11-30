@@ -117,6 +117,23 @@
                     {"at": 0.7, "arm": "up", "item": -45},
                     {"at": 1.0, "arm": "up", "item": -80}
                 ],
+                "punch": [
+                    {"at": 0.0, "arm": "back_short", "item": -35},
+                    {"at": 0.25, "arm": "back_short", "item": -35},
+                    {"at": 0.4, "arm": "forward", "item": -25},
+                    {"at": 0.7, "arm": "forward", "item": -25},
+                    {"at": 0.85, "arm": "front_short", "item": -30},
+                    {"at": 1.0, "arm": "front_short", "item": -30}
+                ],
+                "swim": [
+                    {"at": 0.0, "arm": "front_short", "item": 10},
+                    {"at": 0.2, "arm": "down_forward", "item": 50},
+                    {"at": 0.4, "arm": "down", "item": 90},
+                    {"at": 0.55, "arm": "back", "item": 170},
+                    {"at": 0.7, "arm": "front_short", "item": 20},
+                    {"at": 0.85, "arm": "forward", "item": 0},
+                    {"at": 1.0, "arm": "forward", "item": 0}
+                ],
                 "sword_stab": [
                     {"at": 0.0, "arm": "back_short", "item": 0},
                     {"at": 0.3, "arm": "back_short", "item": 0},

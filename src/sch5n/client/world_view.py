@@ -683,6 +683,12 @@ def hurt_tint(cooldown: int) -> RGBA:
     return WHITE
 
 
+SWIM_STYLE = "swim"
+"""Swing style (in `ToolUseConfig.styles`) of a swimmer: a stroke and a jab."""
+PUNCH_STYLE = "punch"
+"""Swing style of a punch: a quick jab of the fist."""
+
+
 SWIM_DROP = 2
 """Pixels a swimmer is drawn below the middle of its hitbox."""
 
@@ -765,10 +771,13 @@ class PlayerRenderer:
             ),
         )
 
-    def _swing_keys(
-        self, kind: str, swing: Swing
+    def swing_keys(
+        self, kind: str, swing: Swing, *, swimming: bool
     ) -> tuple[SwingKey, ...] | None:
         """Find the keyframes of a swing: its tool's, or its combo style's.
+
+        A swimmer's swing, tool or fist, is the underwater `SWIM_STYLE`
+        stroke, and a punch is the `PUNCH_STYLE` jab, when the pack has them.
 
         Returns:
             tuple[SwingKey, ...] | None: The keyframes; `None` for the plain
@@ -776,6 +785,10 @@ class PlayerRenderer:
 
         """
         styles = self.tool_use.styles if self.tool_use is not None else {}
+        if swimming and SWIM_STYLE in styles:
+            return styles[SWIM_STYLE]
+        if swing.punch and PUNCH_STYLE in styles:
+            return styles[PUNCH_STYLE]
         keys = styles.get(kind)
         if kind == "sword":
             # Later swings of a combo have their own keyframes; the first
@@ -800,8 +813,11 @@ class PlayerRenderer:
             msg = "No tool use configured for the player"
             raise RuntimeError(msg)
         rig = self.assets.rigs["player"]
-        kind = tool_kind(swing.item) or ""
-        keys = self._swing_keys(kind, swing)
+        item = swing.item
+        kind = "" if item is None or swing.punch else tool_kind(item) or ""
+        keys = self.swing_keys(
+            kind, swing, swimming=player.action is Action.SWIM
+        )
         frame = None if keys is None else swing_frame(keys, swing.progress)
         clip = animator.clip
         index = None
@@ -821,7 +837,9 @@ class PlayerRenderer:
             progress=swing.progress,
             shoulder=rig.shoulders[clip][index],
             frame_width=body.width,
-            item_size=self.assets.items[swing.item.name].size,
+            item_size=(0, 0)
+            if item is None
+            else self.assets.items[item.name].size,
             facing_left=player.facing_left,
         )
         if frame is None:
@@ -833,14 +851,32 @@ class PlayerRenderer:
             frame,
             mirrored=kind in self.tool_use.mirrored,
         )
-        tool = self.tool_use.scissors.get(swing.item.name)
-        halves = self.assets.scissors.get(swing.item.name)
-        if tool is not None and halves is not None:
-            size = (halves[0].width, halves[0].height)
-            pose = replace(
-                pose, scissors=scissor_pose(rig, moment, frame, tool, size)
-            )
-        return body, pose
+        return body, self._with_scissors(pose, moment, frame, item)
+
+    def _with_scissors(
+        self,
+        pose: HeldItemPose,
+        moment: SwingMoment,
+        frame: SwingFrame,
+        item: ItemDef | None,
+    ) -> HeldItemPose:
+        """Add the two halves of a scissor tool to a pose, if it is one.
+
+        Returns:
+            HeldItemPose: The pose, with `scissors` set for the lopper.
+
+        """
+        if self.tool_use is None or item is None:
+            return pose
+        tool = self.tool_use.scissors.get(item.name)
+        halves = self.assets.scissors.get(item.name)
+        if tool is None or halves is None:
+            return pose
+        rig = self.assets.rigs["player"]
+        size = (halves[0].width, halves[0].height)
+        return replace(
+            pose, scissors=scissor_pose(rig, moment, frame, tool, size)
+        )
 
     def _draw_swinging(
         self,
@@ -859,9 +895,10 @@ class PlayerRenderer:
         body, pose = self._swing_pose(player, animator, swing)
         x, y = corner
         mirror = Transform(flip_x=player.facing_left)
-        halves = self.assets.scissors.get(swing.item.name)
+        item = swing.item
+        halves = None if item is None else self.assets.scissors.get(item.name)
         front: Placed = (pose.item_rect, pose.item_transform)
-        image = self.assets.items[swing.item.name]
+        image = None if item is None else self.assets.items[item.name]
         if pose.off_arm is not None:
             # The other hand, on the far side of the body.
             self._draw_arm(batch, pose, pose.off_arm, corner, mirror)
@@ -877,7 +914,8 @@ class PlayerRenderer:
                 self._tint,
                 transform=mirror,
             )
-        self._draw_tool(batch, image, front, corner)
+        if image is not None:
+            self._draw_tool(batch, image, front, corner)
         self._draw_arm(batch, pose, pose.arm, corner, mirror)
         if pose.behind:
             batch.sprite(

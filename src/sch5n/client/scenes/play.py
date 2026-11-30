@@ -189,6 +189,9 @@ GROWL_CHANCE = 0.3
 """Chance, at each look, that a wolf nearby growls."""
 SPLASH_GAP = 24
 """Ticks that must pass before the player is heard splashing again."""
+HIT_GAP = 8
+"""Ticks after a hit sound in which another is not played: a punch is heard
+when it is thrown and again when it lands, but is one blow."""
 SPLASH_GAIN = 0.7
 """Loudness of diving in, as a share of an effect."""
 SPLASH_OUT_GAIN = 0.35
@@ -291,6 +294,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._splashed = -SPLASH_GAP
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
+        self._hit_heard = -HIT_GAP
+        """Tick of the last hit sound."""
+        self._jabs: dict[int, int] = {}
+        """Age of the punch each player was throwing a tick ago, by id."""
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
         self.sleep_fade = 0.0
@@ -1762,6 +1769,30 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 heard.add("hit")
         return heard
 
+    def _punch_thrown(self, px: float, py: float) -> bool:
+        """Find whether a player near a point starts a punch this tick.
+
+        Returns:
+            bool: `True` for a new jab, however it was thrown: a punch at
+            nothing still thuds.
+
+        """
+        reach = SOUND_RANGE * self.tile_size
+        thrown = False
+        jabs: dict[int, int] = {}
+        for player_id, other in self.world.players.items():
+            swing = other.swing
+            if swing is None or not swing.punch:
+                continue
+            jabs[player_id] = swing.age
+            before = self._jabs.get(player_id)
+            if (before is None or swing.age < before) and math.hypot(
+                other.body.center[0] - px, other.body.center[1] - py
+            ) <= reach:
+                thrown = True
+        self._jabs = jabs
+        return thrown
+
     def _play_sounds(self) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
@@ -1770,7 +1801,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         audio, settings = self.app.audio, self.app.settings
         px, py = player.body.center
         heard = self._tile_sounds(px, py)
+        if self._punch_thrown(px, py):
+            heard.add("hit")
         for name in sorted(heard):
+            if name == "hit":
+                if self.ticks - self._hit_heard < HIT_GAP:
+                    continue
+                self._hit_heard = self.ticks
             audio.play(name, settings)
         if (
             player.in_water != self._was_wet

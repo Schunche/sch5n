@@ -121,6 +121,8 @@ class PlayerConfig(_Model):
     punch_seconds: float = Field(default=0.5, gt=0)
     """Wait between two punches of a bare hand or a plain item at a
     creature: two a second."""
+    jab_seconds: float = Field(default=0.2, gt=0)
+    """How long the arm's jab of a punch takes, which is the swing seen."""
     punch_grace_seconds: float = Field(default=0.5, ge=0)
     """How long a punched creature shrugs off further punches, from anyone."""
     max_jumps: dict[GameMode, int] = Field(

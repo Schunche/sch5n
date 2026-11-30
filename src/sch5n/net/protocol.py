@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 38
+PROTOCOL_VERSION = 39
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -269,10 +269,12 @@ class Reject(_Message):
 class SwingState(_Message):
     """An item swing in progress. See `Swing`."""
 
-    item: str
+    item: str | None
+    """The item in the hand; `None` for a bare hand."""
     age: int
     duration: int
     style: int = 0
+    punch: bool = False
 
 
 class HookInfo(_Message):

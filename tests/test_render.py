@@ -62,6 +62,7 @@ from sch5n.client.window import (
 from sch5n.client.world_view import (
     SWIM_DROP,
     WALL_SHADE,
+    PlayerRenderer,
     TileRenderer,
     load_start_map,
 )
@@ -84,6 +85,7 @@ from sch5n.game.inventory import (
 from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
+from sch5n.game.player import Swing
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ChatMessage
@@ -2429,6 +2431,75 @@ def test_every_sword_style_has_a_drawn_swing(app: App) -> None:
     for style in range(len(STYLES)):
         player.swing = Swing(sword, 20, 8, style)
         draw(app, play)
+    play.leave()
+
+
+MIN_JAB_LOOKS = 4
+"""Different pictures a jab makes over its length, at least."""
+
+
+def test_swimmers_swing_the_underwater_way(app: App) -> None:
+    """A swimmer's punch and tool swing are the stroke and a jab."""
+    tool_use = app.animations.tool_use["player"]
+    renderer = PlayerRenderer(app.assets, tool_use)
+    pickaxe = app.content.items["iron_pickaxe"]
+    tool = Swing(pickaxe, 20)
+    fist = Swing(None, 12, punch=True)
+    held = Swing(app.content.items["apple"], 12, punch=True)
+    for swing in (tool, fist, held):
+        assert (
+            renderer.swing_keys("pickaxe", swing, swimming=True)
+            is (tool_use.styles["swim"])
+        )
+    assert (
+        renderer.swing_keys("", fist, swimming=False)
+        is (tool_use.styles["punch"])
+    )
+    assert (
+        renderer.swing_keys("", held, swimming=False)
+        is (tool_use.styles["punch"])
+    )
+    assert (
+        renderer.swing_keys("pickaxe", tool, swimming=False)
+        is not (tool_use.styles["swim"])
+    )
+
+
+def test_punches_and_swims_draw(app: App) -> None:
+    """Every moment of a jab, walking or swimming, draws something new."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    apple = app.content.items["apple"]
+    for action in (PlayerAction.IDLE, PlayerAction.SWIM):
+        player.action = action
+        for animator in play.renderer.animators.values():
+            animator.update(action.value)
+        frames = set()
+        for item in (None, apple):
+            for age in range(0, 12, 3):
+                player.swing = Swing(item, 12, age, punch=True)
+                frames.add(draw(app, play).tobytes())
+        assert len(frames) > MIN_JAB_LOOKS
+    play.leave()
+
+
+def test_a_punch_is_heard_as_a_hit(app: App) -> None:
+    """A new jab near the player thuds once, not again as it goes on."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    mine = next(iter(server.game.players.values()))
+    with patch.object(app.audio, "play") as sound:
+        mine.start_swing(None, mine.body.center[0] + 100, punch=True)
+        for _ in range(8):
+            play.tick()
+    heard = [call.args[0] for call in sound.call_args_list]
+    assert heard.count("hit") == 1
     play.leave()
 
 

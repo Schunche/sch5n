@@ -60,14 +60,22 @@ class Action(StrEnum):
 
 @dataclass(slots=True)
 class Swing:
-    """The player swinging an item: a tool, or a block being placed."""
+    """The player swinging an item, or punching.
 
-    item: ItemDef
+    A swing is a tool, or a block being placed; a punch is a bare hand or
+    an item that is no tool.
+    """
+
+    item: ItemDef | None
+    """What is in the hand; `None` for a bare hand."""
     duration: int
     """Ticks the swing takes."""
     age: int = 0
     style: int = 0
     """Which swing of a sword combo this is, see `swordplay.STYLES`."""
+    punch: bool = False
+    """Whether this is a quick jab of the fist (holding `item`, if any)
+    instead of a swing of the item."""
     hit: set[int] = field(default_factory=set)
     """Creatures this swing already struck; each is struck once."""
     target: tuple[int, int] | None = None
@@ -264,12 +272,25 @@ class Player:
         )
         return near and line_of_sight(tilemap, self.eye, tile, size)
 
-    def start_swing(self, item: ItemDef, toward_x: float) -> None:
+    def start_swing(
+        self, item: ItemDef | None, toward_x: float, *, punch: bool = False
+    ) -> None:
         """Swing `item` once, turning to face `toward_x` (world pixels).
 
         The swing takes the item's use time; the player keeps facing that
-        way until it ends.
+        way until it ends. A bare hand (`item` is `None`) or a `punch` is a
+        quick jab of `jab_seconds` instead, holding the item if there is
+        one.
         """
+        if item is None or punch:
+            self.since_swing = 0
+            self.swing = Swing(
+                item,
+                max(1, round(self.tuning.jab_seconds * self.config.tick_rate)),
+                punch=True,
+            )
+            self.facing_left = toward_x < self.body.center[0]
+            return
         style = 0
         if (
             item.spec.damage > 0

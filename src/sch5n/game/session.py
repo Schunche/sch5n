@@ -190,6 +190,110 @@ def swing_tool(
     return True
 
 
+def mob_at(
+    mobs: Mapping[int, Mob], target: tuple[int, int], tile_size: int
+) -> int | None:
+    """Find the creature a punch at a tile reaches.
+
+    Returns:
+        int | None: The id of a creature standing in the tile that is not
+        tamed, or `None`.
+
+    """
+    spot = Rect(
+        target[0] * tile_size, target[1] * tile_size, tile_size, tile_size
+    )
+    return next(
+        (
+            mob_id
+            for mob_id, mob in mobs.items()
+            if not mob.tamed and mob.body.rect.collides(spot)
+        ),
+        None,
+    )
+
+
+def hand_wait(
+    player: Player,
+    target: tuple[int, int],
+    tilemap: TileMap,
+    *,
+    creature: bool,
+) -> int | None:
+    """Tell how long the bare hand waits between uses at a tile.
+
+    The hand (or a held plain item) punches a creature in the tile, picks a
+    plant up whole, breaks a soft block, or in creative mode smashes any
+    block. Weapons, shots and hooks never; tools (which swing instead) only
+    at a creature when they do no damage themselves.
+
+    Returns:
+        int | None: The wait in ticks, or `None` if the hand does nothing
+        there.
+
+    """
+    held = player.inventory.held
+    if held is not None:
+        spec = held.item.spec
+        busy = held.item.is_weapon or spec.hook_range > 0
+        if busy or (held.item.is_tool and not (creature and spec.damage <= 0)):
+            return None
+    if creature:
+        return round(player.tuning.punch_seconds * player.config.tick_rate)
+    block = tilemap.blocks.get(tilemap.get(*target))
+    if block is None:
+        return None
+    if block.spec.hand_pickup and block.spec.drop is not None:
+        return 0
+    trim = block.spec.trim
+    soft = block.spec.hand_power > 0 or (
+        trim is not None and trim.hand_power > 0
+    )
+    creative = player.mode.creative
+    if soft or (creative and not block.spec.liquid):
+        return SMASH_TICKS if creative else HAND_USE_TICKS
+    return None
+
+
+def punch_swing(
+    player: Player,
+    inp: TickInput,
+    tilemap: TileMap,
+    *,
+    creature: bool,
+) -> bool:
+    """Start the jab of a punch if the hand has something to do and is ready.
+
+    The game starts it when it lands the blow; this is for clients
+    predicting their own player. Like `swing_tool` it spends the wait; a
+    plant is picked at once, so it only waits for the last jab to end.
+
+    Returns:
+        bool: Whether a jab started.
+
+    """
+    if not inp.use or inp.target is None:
+        return False
+    wait = hand_wait(player, inp.target, tilemap, creature=creature)
+    if wait is None or not player.can_reach(inp.target, tilemap):
+        return False
+    if wait == 0:
+        if player.swing is not None:
+            return False
+    elif player.use_cooldown < wait:
+        return False
+    else:
+        player.use_cooldown = 0
+    held = player.inventory.held
+    size = player.config.tile_size
+    player.start_swing(
+        None if held is None else held.item,
+        (inp.target[0] + 0.5) * size,
+        punch=True,
+    )
+    return True
+
+
 def can_sprint(player: Player, inp: TickInput) -> bool:
     """Whether a player runs this tick: it asked to and is not too hungry.
 
@@ -1313,25 +1417,32 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if not self._can_use(player, inp.target):
             return False
-        size = self.config.tile_size
-        spot = Rect(inp.target[0] * size, inp.target[1] * size, size, size)
-        for mob_id, mob in list(self.mobs.items()):
-            if mob.tamed or not mob.body.rect.collides(spot):
-                continue
-            tuning = self.config.player
-            rate = self.config.tick_rate
-            if (
-                player.use_cooldown >= round(tuning.punch_seconds * rate)
-                and self.ticks >= mob.punch_free_at
-            ):
-                player.use_cooldown = 0
+        mob_id = mob_at(self.mobs, inp.target, self.config.tile_size)
+        if mob_id is None:
+            return False
+        mob = self.mobs[mob_id]
+        tuning = self.config.player
+        rate = self.config.tick_rate
+        if player.use_cooldown >= round(tuning.punch_seconds * rate):
+            player.use_cooldown = 0
+            self._jab(player, inp.target)
+            # A creature that was just punched shrugs the blow off.
+            if self.ticks >= mob.punch_free_at:
                 mob.punch_free_at = self.ticks + round(
                     tuning.punch_grace_seconds * rate
                 )
                 if mob.hit(HAND_DAMAGE, player.body.center[0]):
                     self._mob_died(mob_id, player)
-            return True
-        return False
+        return True
+
+    def _jab(self, player: Player, target: tuple[int, int]) -> None:
+        """Show a punch at a tile: the arm jabs, with what is in the hand."""
+        held = player.inventory.held
+        player.start_swing(
+            None if held is None else held.item,
+            (target[0] + 0.5) * self.config.tile_size,
+            punch=True,
+        )
 
     def _use_plain_item(
         self, player: Player, item: ItemDef, inp: TickInput
@@ -2098,12 +2209,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if self._smash(player, inp.target):
             if self.tilemap.get(*inp.target) != before:
                 player.use_cooldown = 0  # only a smashed block costs the wait
+                self._jab(player, inp.target)
             return
         x, y = inp.target
         hit = hand_hit(self.tilemap, x, y)
         if hit.result is HitResult.WRONG_TOOL or hit.block is None:
             return
         player.use_cooldown = 0
+        self._jab(player, inp.target)
         if hit.result is HitResult.BROKEN:
             self._broken(hit.block, (x, y), precise=inp.precise)
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
@@ -2130,6 +2243,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.tilemap.set(*inp.target, AIR)
         self.drop(ItemStack(self.content.items[block.spec.drop]), inp.target)
         self.achieve(player, TriggerKind.BREAK, block.name)
+        if player.swing is None:
+            self._jab(player, inp.target)
         return True
 
     def _replacement(self, block: BlockDef) -> str | None:
@@ -2779,7 +2894,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             target, swing.target = swing.target, None
             held = player.inventory.held
-            if held is None or held.item is not swing.item:
+            if (
+                swing.item is None
+                or held is None
+                or held.item is not swing.item
+            ):
                 continue
             if self._can_use(player, target):
                 self._strike(player, swing.item, target, precise=swing.precise)
@@ -2830,8 +2949,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         size = self.config.tile_size
         for player in self.players.values():
             swing = player.swing
-            damage = 0 if swing is None else swing.item.spec.damage
-            if swing is None or damage <= 0:
+            if swing is None or swing.item is None or swing.punch:
+                continue
+            damage = swing.item.spec.damage
+            if damage <= 0:
                 continue
             now = swing.progress
             before = max(0.0, now - 1 / max(swing.duration, 1))

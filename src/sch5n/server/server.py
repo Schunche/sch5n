@@ -376,10 +376,11 @@ def player_state(
         swing=None
         if swing is None
         else SwingState(
-            item=swing.item.name,
+            item=None if swing.item is None else swing.item.name,
             age=swing.age,
             duration=swing.duration,
             style=swing.style,
+            punch=swing.punch,
         ),
         jumps=player.jumps,
         air_time=player.air_time,
