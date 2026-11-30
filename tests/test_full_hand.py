@@ -21,6 +21,8 @@ MOB_ID = 700
 QUICK_TICKS = 600
 """Ten seconds: far too short to chop a log by hand."""
 LOG_TICKS = 3000
+SETTLE_TICKS = 60
+"""Enough ticks for loose blocks and plants to settle."""
 
 
 def game_holding(content: Content, item: str | None) -> Game:
@@ -138,3 +140,35 @@ def test_every_shovel_block_gives_way_to_hands(content: Content) -> None:
         if block.spec.tool == "shovel" and block.spec.hand_power <= 0
     ]
     assert soft == []
+
+
+def test_a_cactus_comes_down_from_the_broken_block_up(
+    content: Content,
+) -> None:
+    """Breaking a cactus takes everything above it; below it stays."""
+    game = game_holding(content, None)
+    x, y = beside(game)
+    sand = content.blocks.id_of("sand")
+    cactus = content.blocks.id_of("cactus")
+    game.tilemap.set(x, y + 1, sand)
+    column = [y, y - 1, y - 2, y - 3]
+    for row in column:
+        game.tilemap.set(x, row, cactus)
+    assert use_until_gone(game, (x, y - 1), cactus)
+    for _ in range(SETTLE_TICKS):
+        game.tick(TickInput())
+    assert game.tilemap.get(x, y) == cactus
+    assert all(game.tilemap.get(x, row) != cactus for row in column[1:])
+
+
+def test_a_flower_drops_when_its_ground_is_dug_out(content: Content) -> None:
+    """A plant left without ground breaks instead of floating."""
+    game = game_holding(content, "wooden_shovel")
+    x, y = beside(game)
+    poppy = content.blocks.id_of("poppy")
+    game.tilemap.set(x + 1, y, poppy)
+    ground = game.tilemap.get(x + 1, y + 1)
+    assert use_until_gone(game, (x + 1, y + 1), ground)
+    for _ in range(SETTLE_TICKS):
+        game.tick(TickInput())
+    assert game.tilemap.get(x + 1, y) != poppy

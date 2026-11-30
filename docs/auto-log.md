@@ -1412,3 +1412,8 @@ Todo: nothing left from this list.
 - Keys: Esc cancels a pending "Sure?" delete before leaving the worlds screen; Enter in the map editor's unsaved changes question picks "Save & Quit". Esc already closed every other panel (inventory, chat, sign box, settings pages and their text edits and key capture, achievements, new world, worlds); Enter confirms the new world, the sign box, chat and typed settings; Tab cycles the new world's fields (the only screen with several, besides multiplayer). The main menu still quits on Esc.
 - Tests: `tests/test_render.py` (scrolling large chest, no scrolling when there is room, panel heights, shared spacing, text field hover pixels, worlds panel and Esc, achievements rows, Tab, Enter in the map question) and `tests/test_client_pure.py` (scrolled `InventoryLayout`).
 - Seen and left alone: the pause menu's footer is wider than its panel when it has five buttons; the chat history can still sit under an open chest at 800x600; `Defense` text over the player's head at 800x600.
+
+## Plants fall with their ground
+
+- Bug class (reported: breaking the bottom of a cactus left the rest floating): anything with `plant_on` (cactus, flowers, saplings, crops, tall grass) now breaks and drops its item when the block under it goes (`Game._uproot`, run from `_tick_loose`, which already looked at the tile above every broken block), and the tile above it is checked in turn, so a cactus comes down from the broken block up, one tile every `LOOSE_EVERY` ticks.
+- Tests: `test_a_cactus_comes_down_from_the_broken_block_up`, `test_a_flower_drops_when_its_ground_is_dug_out`.

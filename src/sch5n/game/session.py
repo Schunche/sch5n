@@ -56,7 +56,7 @@ from sch5n.game.mobs import (
     Mob,
     PetState,
 )
-from sch5n.game.plants import Garden
+from sch5n.game.plants import Garden, can_stand
 from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.smelting import Furnace, tick_furnace
@@ -3075,8 +3075,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ) / self.config.tile_size
         self.achieve(player, TriggerKind.DEPTH, amount=depth)
 
+    def _uproot(self, plant: BlockDef, x: int, y: int) -> None:
+        """Break a plant that lost its ground, and look at the tile above."""
+        if can_stand(self.tilemap, x, y, plant):
+            return
+        self.tilemap.set(x, y, AIR)
+        if plant.spec.drop is not None:
+            self.drop(ItemStack(self.content.items[plant.spec.drop]), (x, y))
+        self._loose.add((x, y - 1))
+
     def _tick_loose(self) -> None:
-        """Let loose blocks with nothing below them fall a tile at a time."""
+        """Let loose blocks with nothing below them fall a tile at a time.
+
+        Plants whose ground is gone break, and so does whatever grows on
+        them in turn: a cactus comes down from the broken block up.
+        """
         if not self._loose or self.ticks % LOOSE_EVERY:
             return
         blocks = self.content.blocks
@@ -3084,7 +3097,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for x, y in sorted(self._loose, key=lambda tile: -tile[1]):
             self._loose.discard((x, y))
             block = blocks.get(self.tilemap.get(x, y))
-            if block is None or not block.spec.falls:
+            if block is None:
+                continue
+            if block.spec.plant_on:
+                self._uproot(block, x, y)
+                continue
+            if not block.spec.falls:
                 continue
             if self.tilemap.get(x, y + 1) != AIR:
                 continue
