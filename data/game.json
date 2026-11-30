@@ -37,7 +37,7 @@
         "wall_jump_velocity": [4.5, 5.0],
         "wall_slide_speed": 1.5,
         "airborne_after_ticks": 4,
-        "max_jumps": {"survival": 1, "admin": 256}
+        "max_jumps": {"survival": 1, "creative": 256, "admin": 256}
     },
     "camera": {
         "smoothing": 2.0

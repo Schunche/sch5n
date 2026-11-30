@@ -33,7 +33,6 @@ from sch5n.game.achievements import (
     load_achievements,
 )
 from sch5n.game.chat import ChatKind
-from sch5n.game.config import GameMode
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.mobs import KINDS, Mob
@@ -669,9 +668,7 @@ def join(server: Server, content: Content, name: str) -> ClientSession:
         ClientSession: The joined session.
 
     """
-    session = ClientSession(
-        server.connect_local(), content, name, GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, name)
     server.step()
     session.poll()
     assert session.state is SessionState.PLAYING

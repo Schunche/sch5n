@@ -12,7 +12,7 @@ import pytest
 from sch5n.error.exceptions import ParseError
 from sch5n.game.chat import ChatKind
 from sch5n.game.commands import COMMANDS, usage
-from sch5n.game.config import MAX_PLAYERS, GameMode
+from sch5n.game.config import MAX_PLAYERS
 from sch5n.game.session import GameSetup
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.protocol import PROTOCOL_VERSION, Hello, content_fingerprint
@@ -54,9 +54,7 @@ def try_join(server: Server, content: Content, name: str) -> ClientSession:
         ClientSession: The session, joined or closed.
 
     """
-    session = ClientSession(
-        server.connect_local(), content, name, GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, name)
     server.step()
     session.poll()
     return session

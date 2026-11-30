@@ -354,10 +354,7 @@ class MultiplayerScene(Scene):
             self.cancel(error or "Steam is not running")
             return
         self.session = ClientSession(
-            hub.connect(host),
-            self.app.content,
-            self.app.settings.player_name,
-            self.app.options.game_mode,
+            hub.connect(host), self.app.content, self.app.settings.player_name
         )
         self.joining_ticks = 0
         self.layout()
@@ -409,10 +406,7 @@ class MultiplayerScene(Scene):
                 return
             self.dialer = None
             self.session = ClientSession(
-                connection,
-                self.app.content,
-                self.app.settings.player_name,
-                self.app.options.game_mode,
+                connection, self.app.content, self.app.settings.player_name
             )
             self.joining_ticks = 0
         session = self.session

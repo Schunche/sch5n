@@ -347,6 +347,8 @@ COOK_TICKS = 30
 HAND_USE_TICKS = 24
 HAND_DAMAGE = 1
 """Damage of a punch: a bare hand, or anything held that is no weapon."""
+SMASH_TICKS = 6
+"""Ticks between two blocks a creative hand breaks."""
 ACHIEVEMENT_EVERY = 10
 """Ticks between looks at what players carry and how deep they are."""
 """Ticks between punches of an empty hand."""
@@ -480,6 +482,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             ),
         )
 
+    @property
+    def creative(self) -> bool:
+        """Whether this is a creative game."""
+        return self.setup.mode.creative
+
     def add_player(self, name: str = "") -> int:
         """Spawn a player. A returning `name` gets its inventory back.
 
@@ -490,6 +497,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         inventory = self._departed.pop(name, None) if name else None
         if inventory is None:
             inventory = self._starting_inventory()
+        inventory.endless = self.creative
         player = Player(
             self.config,
             inventory,
@@ -1076,7 +1084,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if index is None:
             return
         stack = inventory.slots[index]
-        if stack is not None:
+        if stack is not None and not inventory.endless:
             stack.amount -= 1
             if stack.amount <= 0:
                 inventory.slots[index] = None
@@ -1855,7 +1863,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Use up one use of the held tool; it breaks when they run out."""
         inventory = player.inventory
         stack = inventory.held
-        if stack is None or stack.item.spec.uses is None:
+        if inventory.endless or stack is None or stack.item.spec.uses is None:
             return
         stack.wear += 1
         if stack.wear >= stack.item.spec.uses:
@@ -1911,13 +1919,34 @@ class Game:  # ruff: ignore[too-many-public-methods]
         elif hit.result is HitResult.TRIMMED and hit.block is not None:
             self._drop_extras(hit.block, (x, y))
 
+    def _smash(self, player: Player, target: tuple[int, int]) -> bool:
+        """Break any block at once, as a creative player does.
+
+        Returns:
+            bool: Whether the game is creative, so the blow is done.
+
+        """
+        if not self.creative:
+            return False
+        block = self.content.blocks.get(self.tilemap.get(*target))
+        if block is None or block.spec.liquid:
+            return True
+        self.tilemap.set(*target, AIR)
+        self._broken(block, target)
+        self.achieve(player, TriggerKind.BREAK, block.name)
+        return True
+
     def _punch(self, player: Player, inp: TickInput) -> None:
         """Break a soft block, like leaves, with an empty hand."""
         if not inp.use or inp.target is None:
             return
-        if player.use_cooldown < HAND_USE_TICKS:
+        wait = SMASH_TICKS if self.creative else HAND_USE_TICKS
+        if player.use_cooldown < wait:
             return
         if not self._can_use(player, inp.target):
+            return
+        if self._smash(player, inp.target):
+            player.use_cooldown = 0
             return
         x, y = inp.target
         hit = hand_hit(self.tilemap, x, y)
@@ -2188,7 +2217,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _tick_vitals(self) -> None:
         """Let players get hungry; one who starves is back at spawn."""
-        immune = self.setup.mode is GameMode.ADMIN
+        immune = self.setup.mode.invulnerable
         for player in self.players.values():
             if player.breath <= 0 and not self.ticks % self.config.tick_rate:
                 self.hurt_player(player, DROWN_DAMAGE, "drowned")
@@ -2283,9 +2312,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def hurt_player(self, player: Player, damage: int, cause: str) -> None:
         """Take health from a player. At zero it respawns, fed.
 
-        Admins cannot be hurt.
+        Admins and creative players cannot be hurt.
         """
-        if self.setup.mode is GameMode.ADMIN:
+        if self.setup.mode.invulnerable:
             return
         player.vitals.health -= player.inventory.soften(damage)
         self.wake(player)
@@ -2537,6 +2566,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if HAMMER in item.spec.tool_power:
             self._hammer(player, item, target)
             return
+        if self._smash(player, target):
+            return
         x, y = target
         hit = hit_tile(self.tilemap, x, y, item)
         if hit.result is HitResult.WRONG_TOOL:
@@ -2763,7 +2794,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
-            if mob.sitting:
+            if mob.sitting or self.ignores(mob, nearest):
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))
             self._lay_egg(mob)
@@ -2813,6 +2844,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._contact_damage(mob)
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+
+    def ignores(self, mob: Mob, player: Player | None) -> bool:
+        """Whether a hostile creature leaves a player alone.
+
+        Returns:
+            bool: `True` if the player cannot be hurt.
+
+        """
+        return (
+            player is not None
+            and self.setup.mode.invulnerable
+            and mob.kind.damage > 0
+            and not mob.tamed
+        )
 
     def _contact_damage(self, mob: Mob) -> None:
         """Hurt and knock back the players a hostile creature touches."""

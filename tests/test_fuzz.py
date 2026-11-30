@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from sch5n.game.config import GameMode
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup
 from sch5n.net.client import ClientSession, SessionState
@@ -107,10 +106,7 @@ def test_random_messages_do_not_crash_the_server(content: Content) -> None:
     for _ in range(ROUNDS):
         if session is None or session.state is not SessionState.PLAYING:
             session = ClientSession(
-                server.connect_local(),
-                content,
-                f"fuzz{joined}",
-                GameMode.SURVIVAL,
+                server.connect_local(), content, f"fuzz{joined}"
             )
             joined += 1
             seq = 0

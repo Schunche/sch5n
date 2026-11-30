@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sch5n.game.config import GameMode
 from sch5n.net import steam as steam_net
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.protocol import Hello, decode_client_message
@@ -164,9 +163,7 @@ def join_over_steam(
         ClientSession: The session.
 
     """
-    session = ClientSession(
-        SteamHub(peer).connect(HOST), content, name, GameMode.SURVIVAL
-    )
+    session = ClientSession(SteamHub(peer).connect(HOST), content, name)
     for _ in range(20):
         step(server, [session])
         if session.state is not SessionState.JOINING:
@@ -224,10 +221,7 @@ def test_strangers_are_ignored(
     server, _ = host_server(content, host, {ALICE})
     stranger = steam_network.join(STRANGER)
     session = ClientSession(
-        SteamHub(stranger).connect(HOST),
-        content,
-        "mallory",
-        GameMode.SURVIVAL,
+        SteamHub(stranger).connect(HOST), content, "mallory"
     )
     step(server, [session], 5)
     assert session.state is SessionState.JOINING

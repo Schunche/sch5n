@@ -19,7 +19,7 @@ from sch5n.game.chat import (
     MAX_CHAT_LENGTH,
     ChatKind,
 )
-from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, GameMode
+from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS
 from sch5n.game.content import AIR
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
@@ -98,9 +98,7 @@ def join(
         ClientSession: The joined session.
 
     """
-    session = ClientSession(
-        server.connect_local(), content, name, GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, name)
     server.step()
     session.poll()
     assert session.state is SessionState.PLAYING
@@ -437,9 +435,7 @@ def test_server_has_room_for_a_limited_number(
     """The server says when it is full."""
     for index in range(MAX_PLAYERS):
         join(server, content, f"p{index}")
-    late = ClientSession(
-        server.connect_local(), content, "late", GameMode.SURVIVAL
-    )
+    late = ClientSession(server.connect_local(), content, "late")
     server.step()
     late.poll()
     assert late.state is SessionState.CLOSED
@@ -452,9 +448,7 @@ def test_hosts_may_admit_fewer_players(
     """A lower player limit is kept."""
     server.max_players = 1
     join(server, content, "first")
-    late = ClientSession(
-        server.connect_local(), content, "late", GameMode.SURVIVAL
-    )
+    late = ClientSession(server.connect_local(), content, "late")
     server.step()
     late.poll()
     assert late.error == "The server is full."
@@ -478,7 +472,7 @@ def connect_tcp(server: Server, content: Content, name: str) -> ClientSession:
         assert time.monotonic() < deadline, "could not connect"
         server.step()
         time.sleep(0.002)
-    session = ClientSession(connection, content, name, GameMode.SURVIVAL)
+    session = ClientSession(connection, content, name)
     wait_until(
         lambda: session.state is not SessionState.JOINING, server, [session]
     )
@@ -742,7 +736,7 @@ def lagged(server: Server, content: Content) -> ClientSession:
 
     """
     connection = Delayed(server.connect_local(), LAG_TICKS)
-    session = ClientSession(connection, content, "far", GameMode.SURVIVAL)
+    session = ClientSession(connection, content, "far")
     connection.receive()
     for _ in range(3 * LAG_TICKS):
         step(server, [session])

@@ -442,6 +442,9 @@ class Server:
         self.acceptors: list[Acceptor] = []
         self.friends_open = True
         """Whether Steam friends may join, saved with the world."""
+        self.saved_mode = setup.mode
+        """Mode written to the save: the world's own, which a command line
+        option playing it in another mode does not change."""
         self.bans = BanList()
         """Names that may not join. See `attach_bans`."""
         self.whitelist: frozenset[str] = frozenset()
@@ -585,6 +588,7 @@ class Server:
                     (*tile, text)
                     for tile, text in self.game.sign_texts().items()
                 ],
+                mode=self.game.setup.mode,
             )
         )
         LOGGER.info(
@@ -1371,8 +1375,27 @@ class Server:
                 _arrange(inventory, message, self.game.content)
             case InventoryAction.CLOSE:
                 self.game.return_cursor_stack(player)
+            case InventoryAction.TAKE_ITEM:
+                self._take_item(client, inventory, message.item)
             case _:
                 _kick(client, "Invalid inventory slot")
+
+    def _take_item(
+        self, client: _Client, inventory: Inventory, name: str
+    ) -> None:
+        """Put a full stack of an item on the cursor, in creative worlds.
+
+        Other modes ignore the request, like any click the server finds
+        pointless; a name that is no item sends the client away.
+        """
+        if not self.game.creative:
+            return
+        items = self.game.content.items
+        if name not in items:
+            _kick(client, "Unknown item")
+            return
+        item = items[name]
+        inventory.cursor = ItemStack(item, item.spec.max_stack)
 
     def _move_or_wear(
         self, client: _Client, inventory: Inventory, message: InventoryMessage
@@ -1774,6 +1797,7 @@ class Server:
             self.game.pets(),
             self.game.sign_texts(),
             friends_open=self.friends_open,
+            mode=self.saved_mode,
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

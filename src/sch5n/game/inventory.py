@@ -113,6 +113,8 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         """Health and hunger of the owner. They travel with the inventory,
         so saved worlds keep them."""
         """Index of the active hotbar slot."""
+        self.endless = False
+        """Using up the held stack takes nothing, as in creative."""
         for index, stack in enumerate(items):
             self.slots[index] = stack
 
@@ -480,7 +482,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
             other.slots[index] = None
 
     def consume_held(self, amount: int = 1) -> None:
-        """Remove items from the held stack."""
+        """Remove items from the held stack, unless it is `endless`."""
+        if self.endless:
+            return
         if self.cursor is not None:
             self.cursor.amount -= amount
             if self.cursor.amount <= 0:

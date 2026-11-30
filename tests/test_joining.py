@@ -536,9 +536,7 @@ def guest_in(app: App, server: Server) -> PlayScene:
         PlayScene: The guest's game.
 
     """
-    session = ClientSession(
-        server.connect_local(), app.content, "Guest", app.options.game_mode
-    )
+    session = ClientSession(server.connect_local(), app.content, "Guest")
     server.step()
     session.poll()
     game = PlayScene(app, session)

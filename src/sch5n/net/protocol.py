@@ -21,7 +21,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from sch5n.game.chat import ChatKind
-from sch5n.game.config import MAX_NAME_LENGTH
+from sch5n.game.config import MAX_NAME_LENGTH, GameMode
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 33
+PROTOCOL_VERSION = 34
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -41,6 +41,8 @@ MAX_SPREAD = 128
 MAX_SERVER_FRAME = 256 * 1024 * 1024
 """Largest message a server may send, in bytes. Welcome carries the
 world."""
+MAX_ITEM_NAME = 64
+"""Longest item name a client may send."""
 _TILES = CHUNK_SIZE * CHUNK_SIZE
 
 
@@ -123,6 +125,9 @@ class InventoryAction(StrEnum):
     """Throw the selected hotbar stack: `index` 1 throws one item, 0 all."""
     GATHER = "gather"
     """Collect matching items into slot `index`, numbered like `slots`."""
+    TAKE_ITEM = "take_item"
+    """Creative only: put a full stack of the message's `item` on the
+    cursor."""
 
 
 class InventoryMessage(_Message):
@@ -133,6 +138,8 @@ class InventoryMessage(_Message):
     index: int = 0
     slots: tuple[int, ...] = Field(default=(), max_length=MAX_SPREAD)
     """Slots numbered through the inventory, then the crafting grid."""
+    item: str = Field(default="", max_length=MAX_ITEM_NAME)
+    """Item name for `TAKE_ITEM`."""
 
 
 class ChatSend(_Message):
@@ -240,6 +247,9 @@ class Welcome(_Message):
     to use the horizon."""
     signs: list[tuple[int, int, str]] = []
     """The writing on every sign: `(x, y, text)`."""
+    mode: GameMode = GameMode.SURVIVAL
+    """How forgiving the game is, for how players move and what the screen
+    shows."""
 
 
 class Reject(_Message):

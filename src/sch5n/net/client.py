@@ -78,7 +78,6 @@ from sch5n.net.protocol import (
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
-    from sch5n.game.config import GameMode
     from sch5n.game.content import Content
     from sch5n.game.inventory import Slot
     from sch5n.game.session import TickInput
@@ -231,9 +230,7 @@ def _stack(content: Content, state: StackState | None) -> Slot:
 class ClientWorld:
     """What a client knows of the server's world."""
 
-    def __init__(
-        self, content: Content, welcome: Welcome, mode: GameMode
-    ) -> None:
+    def __init__(self, content: Content, welcome: Welcome) -> None:
         """Build the world from the server's welcome.
 
         A `ProtocolError` from `decode_chunks` means the world data is
@@ -241,7 +238,8 @@ class ClientWorld:
         """
         self.content = content
         self.config = content.game
-        self.mode = mode
+        self.mode = welcome.mode
+        """Game mode of the server, as its welcome said."""
         self.local_id = welcome.player_id
         self.server_name = welcome.server_name
         self.tilemap = TileMap(content.blocks)
@@ -271,6 +269,7 @@ class ClientWorld:
         """Arrows in flight, as of the last snapshot."""
         self.mobs: dict[int, Mob] = {}
         self.inventory = Inventory(self.config.inventory.size)
+        self.inventory.endless = self.mode.creative
         self.ticks = 0
         self.clock = 0
         self.weather = ""
@@ -616,7 +615,6 @@ class ClientSession:
         connection: ClientSide,
         content: Content,
         name: str,
-        mode: GameMode,
     ) -> None:
         """Say hello to the server.
 
@@ -624,12 +622,10 @@ class ClientSession:
             connection: Connection to the server.
             content: Game data; it must match the server's.
             name: Player name.
-            mode: Game mode, for how players look and move.
 
         """
         self.connection = connection
         self.content = content
-        self.mode = mode
         self.state = SessionState.JOINING
         self.error: str | None = None
         """Why the session closed, for the player."""
@@ -665,7 +661,7 @@ class ClientSession:
     def _handle(self, message: ServerMessage) -> None:
         match message:
             case Welcome() if self.world is None:
-                self.world = ClientWorld(self.content, message, self.mode)
+                self.world = ClientWorld(self.content, message)
                 self.state = SessionState.PLAYING
                 self.connection.compress()
             case Snapshot() if self.world is not None:
@@ -755,11 +751,14 @@ class ClientSession:
         action: InventoryAction,
         index: int = 0,
         slots: tuple[int, ...] = (),
+        item: str = "",
     ) -> None:
         """Do something in the inventory."""
         if self.state is SessionState.PLAYING:
             self.connection.send(
-                InventoryMessage(action=action, index=index, slots=slots)
+                InventoryMessage(
+                    action=action, index=index, slots=slots, item=item
+                )
             )
 
     def open_chest(self, x: int, y: int) -> None:

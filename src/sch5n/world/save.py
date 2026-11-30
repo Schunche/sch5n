@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
+from sch5n.game.config import GameMode
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import (
     ARMOR_PARTS,
@@ -116,6 +117,20 @@ class WorldInfo:
     modified: float
     """Last save, as a timestamp."""
     favorite: bool = False
+    mode: GameMode = GameMode.SURVIVAL
+
+
+def _mode_from_json(value: Json) -> GameMode:
+    """Read a saved game mode; worlds saved without one are survival.
+
+    Returns:
+        GameMode: The mode; survival if it is missing or unknown.
+
+    """
+    try:
+        return GameMode(value)
+    except ValueError:
+        return GameMode.SURVIVAL
 
 
 def _read_favorites(directory: Path) -> set[str]:
@@ -185,7 +200,13 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
             continue
         if isinstance(name, str):
             worlds.append(
-                WorldInfo(name, file, modified, file.name in favorites)
+                WorldInfo(
+                    name,
+                    file,
+                    modified,
+                    file.name in favorites,
+                    _mode_from_json(data.get("mode")),
+                )
             )
     return sorted(worlds, key=lambda w: (not w.favorite, -w.modified))
 
@@ -347,6 +368,18 @@ class World:
     friends_open: bool = True
     """Whether Steam friends may join while it is hosted, as the host
     last chose."""
+    mode: GameMode = GameMode.SURVIVAL
+    """How the world is played, chosen when it was made."""
+
+    def play_mode(self, override: GameMode) -> GameMode:
+        """Tell the mode to play in, with the command line's say.
+
+        Returns:
+            GameMode: `override` unless it is the plain survival default,
+            else the world's own mode.
+
+        """
+        return self.mode if override is GameMode.SURVIVAL else override
 
     def hand_over(self, player: str) -> None:
         """Make `player` the owner, taking over the owner's inventory.
@@ -380,11 +413,13 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     signs: dict[tuple[int, int], str] | None = None,
     *,
     friends_open: bool = True,
+    mode: GameMode = GameMode.SURVIVAL,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
     `owner` is the player whose single player world it is, if any.
-    `friends_open` is whether Steam friends may join it.
+    `friends_open` is whether Steam friends may join it, `mode` how it is
+    played.
     """
     data = {
         "format": WORLD_FORMAT,
@@ -396,6 +431,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "pets": [asdict(pet) for pet in pets or []],
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
         "friends_open": friends_open,
+        "mode": mode.value,
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -459,6 +495,7 @@ def load_world(path: Path, content: Content) -> World:
         pets=_pets_from_json(data.get("pets")),
         signs=_signs_from_json(data.get("signs")),
         friends_open=data.get("friends_open") is not False,
+        mode=_mode_from_json(data.get("mode")),
     )
 
 

@@ -65,6 +65,7 @@ from sch5n.game.config import (
     DEFAULT_PORT,
     MIN_PLAYERS,
     CursorStyle,
+    GameMode,
     Settings,
 )
 from sch5n.game.daylight import DAY_SECONDS, START
@@ -1216,9 +1217,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
 def test_guests_save_a_copy(app: App) -> None:
     """Players in someone else's game can keep the world on their computer."""
     host = Server(app.content, load_start_map(app), name="Host's world")
-    guest_session = ClientSession(
-        host.connect_local(), app.content, "Guest", app.options.game_mode
-    )
+    guest_session = ClientSession(host.connect_local(), app.content, "Guest")
     host.step()
     guest_session.poll()
     guest = PlayScene(app, guest_session)
@@ -3030,3 +3029,43 @@ def test_enter_answers_the_unsaved_changes_question(
     assert app.close_confirmed()
     app.window.close(requested=False)
     app.close_guard = None
+
+
+def test_a_creative_world_shows_the_item_palette(app: App) -> None:
+    """The Mode button picks creative; its inventory then lists all items."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+    mode = next(b for b in scene.buttons if b.id == "mode")
+    assert mode.label == "Mode: Survival"
+    scene.on_event(click(mode.rect.center))
+    mode = next(b for b in scene.buttons if b.id == "mode")
+    assert mode.label == "Mode: Creative"
+    scene.world_name.text = "Creative render"
+    scene.on_event(press(glfw.KEY_ENTER))
+    play = app.pending_scene
+    assert isinstance(play, PlayScene)
+    try:
+        assert play.world.mode is GameMode.CREATIVE
+        assert play.server is not None
+        assert play.server.game.setup.mode is GameMode.CREATIVE
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        play.inventory_open = True
+        play.update_layout()
+        draw(app, play)
+        assert play.palette.usable
+        pos = (
+            play.palette.grid.slot_rect(0).center
+            if play.palette.grid
+            else (
+                0.0,
+                0.0,
+            )
+        )
+        play.on_event(click(pos))
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        assert play.world.inventory.cursor is not None
+        assert play.world.inventory.cursor.item is play.palette.shown[0]
+    finally:
+        play.leave()

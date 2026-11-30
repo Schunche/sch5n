@@ -116,14 +116,11 @@ def test_fresh_chunks_reach_clients(content: Content) -> None:
 
 def test_clients_receive_chunks_as_they_walk(content: Content) -> None:
     """A guest sees land the server generated after it joined."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession, SessionState  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     assert session.state is SessionState.PLAYING
@@ -154,15 +151,12 @@ def test_creatures_spawn_in_a_streamed_world(content: Content) -> None:
 
 def test_seed_command_tells_the_seed(content: Content) -> None:
     """`/seed` says the seed of a generated world, and says so for others."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/seed"))
@@ -174,15 +168,12 @@ def test_seed_command_tells_the_seed(content: Content) -> None:
 
 def test_pos_command_tells_the_tile(content: Content) -> None:
     """`/pos` answers with the tile the player stands on."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/pos"))
@@ -203,15 +194,12 @@ def test_sky_darkens_below_the_ground_not_the_horizon(
 
 def test_biome_command_names_the_biome(content: Content) -> None:
     """`/biome` answers with the biome under the player."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/biome"))
@@ -235,7 +223,6 @@ def test_locate_command_finds_a_real_vault_chest(content: Content) -> None:
     """`/locate vault` names the tile of a treasure chest."""
     import re  # ruff: ignore[import-outside-top-level]
 
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
@@ -243,9 +230,7 @@ def test_locate_command_finds_a_real_vault_chest(content: Content) -> None:
     tiles = streamed(content)
     server = Server(content, tiles, GameSetup(), name="t")
     server.host = "alice"
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/locate vault"))
@@ -269,7 +254,6 @@ def test_locate_command_finds_a_real_hut_chest(content: Content) -> None:
     """`/locate hut` names the tile of a treasure chest."""
     import re  # ruff: ignore[import-outside-top-level]
 
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
@@ -277,9 +261,7 @@ def test_locate_command_finds_a_real_hut_chest(content: Content) -> None:
     tiles = streamed(content)
     server = Server(content, tiles, GameSetup(), name="t")
     server.host = "alice"
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/locate hut"))
@@ -303,7 +285,6 @@ def test_locate_command_finds_a_real_mine_chest(content: Content) -> None:
     """`/locate mine` names the tile of a treasure chest."""
     import re  # ruff: ignore[import-outside-top-level]
 
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
@@ -311,9 +292,7 @@ def test_locate_command_finds_a_real_mine_chest(content: Content) -> None:
     tiles = streamed(content)
     server = Server(content, tiles, GameSetup(), name="t")
     server.host = "alice"
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="/locate mine"))
@@ -335,7 +314,6 @@ def test_locate_command_finds_a_real_mine_chest(content: Content) -> None:
 
 def test_sort_command_tidies_the_backpack(content: Content) -> None:
     """`/sort` merges stacks outside the hotbar on the server."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.game.inventory import HOTBAR_SIZE, ItemStack  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
@@ -343,9 +321,7 @@ def test_sort_command_tidies_the_backpack(content: Content) -> None:
 
     tiles = streamed(content)
     server = Server(content, tiles, GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     player = next(iter(server.game.players.values()))
@@ -378,16 +354,13 @@ def test_streamed_deserts_have_a_sandstone_layer(content: Content) -> None:
 
 def test_pets_command_lists_and_calls_wolves(content: Content) -> None:
     """`/pets` lists tamed wolves; `/pets call` brings them over."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
 
@@ -413,7 +386,6 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
     """`/locate shrine` names a chest and `/locate jungle` a jungle column."""
     import re  # ruff: ignore[import-outside-top-level]
 
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
@@ -421,9 +393,7 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
     tiles = streamed(content)
     server = Server(content, tiles, GameSetup(), name="t")
     server.host = "alice"
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     for text in ("/locate shrine", "/locate jungle"):
@@ -471,14 +441,13 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
     content: Content,
 ) -> None:
     """A placed sign asks its owner for text; all clients then see it."""
-    from sch5n.game.config import GameMode  # ruff: ignore[import-outside-top-level]
     from sch5n.net.client import ClientSession  # ruff: ignore[import-outside-top-level]
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     server = Server(content, streamed(content), GameSetup(), name="t")
     sessions = [
-        ClientSession(server.connect_local(), content, name, GameMode.SURVIVAL)
+        ClientSession(server.connect_local(), content, name)
         for name in ("alice", "bob")
     ]
     exchange(server, sessions, 3)
@@ -507,9 +476,7 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
         assert session.world is not None
         assert tile not in session.world.signs
     server.step()
-    late = ClientSession(
-        server.connect_local(), content, "carol", GameMode.SURVIVAL
-    )
+    late = ClientSession(server.connect_local(), content, "carol")
     server.game.signs[1, 1] = "old"
     server.game.tilemap.set(1, 1, content.blocks.id_of("sign"))
     exchange(server, [late], 3)

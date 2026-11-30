@@ -81,6 +81,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=GameMode,
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
+        help="mode of a new world; a saved world keeps its own unless this"
+        " names another",
     )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument(
@@ -199,6 +201,35 @@ def run(
             time.sleep(deadline - now)
 
 
+def open_world(
+    args: argparse.Namespace, content: Content, path: Path
+) -> World:
+    """Load the saved world, or start one from the map.
+
+    A new world is played in the mode asked for on the command line; a
+    saved one keeps its own unless the command line asks for another.
+
+    Returns:
+        World: The world to serve.
+
+    """
+    if path.exists():
+        try:
+            world = load_world(path, content)
+        except ParseError as error:
+            LOGGER.error("%s", error)
+            sys.exit(1)
+        LOGGER.info("Continuing the world saved in %s", path)
+        return world
+    LOGGER.info("New world from %s", args.map.stem)
+    return World(
+        args.name,
+        load_tilemap(args.map, content.blocks),
+        {},
+        mode=args.game_mode,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the dedicated server until Ctrl+C."""
     args = parse_arguments(argv)
@@ -216,20 +247,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         LOGGER.error("%s", error)
         sys.exit(1)
     save_path = world_path(worlds_dir, args.name)
-    if save_path.exists():
-        try:
-            world = load_world(save_path, content)
-        except ParseError as error:
-            LOGGER.error("%s", error)
-            sys.exit(1)
-        LOGGER.info("Continuing the world saved in %s", save_path)
-    else:
-        world = World(args.name, load_tilemap(args.map, content.blocks), {})
-        LOGGER.info("New world from %s", args.map.stem)
+    world = open_world(args, content, save_path)
     server = Server(
         content,
         world.tilemap,
-        GameSetup(mode=args.game_mode, seed=args.seed),
+        GameSetup(mode=world.play_mode(args.game_mode), seed=args.seed),
         name=args.name,
         inventories=world.inventories,
         chests=world.chests,
@@ -240,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         signs=world.signs,
     )
     server.friends_open = world.friends_open
+    server.saved_mode = world.mode
     server.attach_chat_log(chat_log_path(save_path), save_path)
     server.attach_bans(bans_path(save_path))
     server.max_players = args.max_players or options.max_players

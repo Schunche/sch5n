@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sch5n.game.config import GameMode
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ItemState, MobState, Snapshot
@@ -68,9 +67,7 @@ def test_the_reach_follows_the_view() -> None:
 def test_creatures_keep_their_identity_on_the_client(content: Content) -> None:
     """A creature is the same object across snapshots, by its id."""
     server = Server(content, flat_world(content), SETUP, name="test")
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     step(server, [session])
     world = session.world
     assert world is not None

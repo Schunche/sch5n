@@ -30,6 +30,7 @@ from sch5n.client.hud import (
     item_tooltip,
 )
 from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse, acts_on_world
+from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
 from sch5n.client.pickups import PickupFeed
@@ -69,7 +70,6 @@ from sch5n.client.world_view import (
     load_start_map,
 )
 from sch5n.game.commands import completions
-from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.window import Event
+    from sch5n.game.inventory import Inventory
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
 
@@ -280,6 +281,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.book = RecipeBook(app.content)
         self.furnace_book = RecipeBook(app.content, smelting=True)
         """The smelting recipes, opened from the furnace's arrow."""
+        self.palette = ItemPalette(app.content)
+        """Every item, in the open inventory of a creative game."""
         self._chat_seen = 0
         self._chat_sounded = 0
         self._items_seen = 0
@@ -337,7 +340,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         server = Server(
             app.content,
             world.tilemap,
-            GameSetup(mode=app.options.game_mode, seed=app.options.seed),
+            GameSetup(
+                mode=world.play_mode(app.options.game_mode),
+                seed=app.options.seed,
+            ),
             name=world.name,
             inventories=world.inventories,
             chests=world.chests,
@@ -352,14 +358,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             server.attach_chat_log(chat_log_path(save_path), save_path)
             server.attach_bans(bans_path(save_path))
         session = ClientSession(
-            server.connect_local(),
-            app.content,
-            settings.player_name,
-            app.options.game_mode,
+            server.connect_local(), app.content, settings.player_name
         )
         server.step()
         session.poll()
         server.friends_open = world.friends_open
+        server.saved_mode = world.mode
         scene = cls(app, session, server)
         scene.save_path = save_path
         if server.friends_open:
@@ -774,7 +778,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._place_book()
 
     def _place_book(self) -> None:
-        """Put the recipe book where nothing else is.
+        """Put the recipe book, or the creative palette, where nothing else is.
 
         Beside the inventory if there is room, else below it. It never
         covers the inventory, crafting, armor, chest or settings button.
@@ -800,7 +804,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                         bottom = min(bottom, rect.rect.y - gap)
             self.book.place(left, top, right, bottom, row)
             self.furnace_book.place(left, top, right, bottom, row)
-            if self.book.usable:
+            self.palette.place(
+                self.inventory_layout, (left, top, right, bottom)
+            )
+            if (
+                self.palette if self.world.mode.creative else self.book
+            ).usable:
                 return
 
     def on_enter(self) -> None:
@@ -839,12 +848,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or self.armor_layout.bounds(hotbar_only=False).contains_point(*pos)
             or self.book.contains(pos)
             or self.furnace_book.contains(pos)
+            or self._palette_at(pos)
             or hit_button(self.buttons, pos) is not None
         )
 
     def _toggle_inventory(self) -> None:
         self.inventory_open = not self.inventory_open
         if not self.inventory_open:
+            self.palette.focused = False
             self.mouse.cancel()
             self.session.close_chest()
             self.session.inventory(InventoryAction.CLOSE)
@@ -898,7 +909,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if not self._arrow_rect().contains_point(*event.pos):
             return False
         self.mouse.cancel()
-        if event.button == glfw.MOUSE_BUTTON_LEFT:
+        if (
+            event.button == glfw.MOUSE_BUTTON_LEFT
+            and not self.world.mode.creative
+        ):
             self.book.open = not self.book.open
             self.furnace_book.open = False
         return True
@@ -950,8 +964,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if event.button == glfw.MOUSE_BUTTON_LEFT:
                 self.session.inventory(InventoryAction.SELECT, slot)
             return True
+        self.palette.focused = False
         if (
             self._click_chest(event)
+            or self._click_palette(event)
             or self._click_armor(event)
             or self._click_arrow(event)
             or self._click_furnace_arrow(event)
@@ -974,6 +990,74 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return self._click_button_or_book(
                 event.pos, shift=bool(event.mods & glfw.MOD_SHIFT)
             )
+        return True
+
+    def _palette_at(self, pos: tuple[float, float]) -> bool:
+        """Whether the creative palette is open and drawn at a position.
+
+        Returns:
+            bool: True if so.
+
+        """
+        return self._palette_shown and self.palette.contains(pos)
+
+    @property
+    def _palette_shown(self) -> bool:
+        """Whether the creative palette is in front.
+
+        It gives way to the smelting recipes.
+        """
+        return (
+            self.inventory_open
+            and self.world.mode.creative
+            and not self.furnace_book.open
+        )
+
+    def _click_palette(self, event: MouseButtonEvent) -> bool:
+        """Take a full stack of an item of the palette, or type a search.
+
+        Returns:
+            bool: Whether the click was on the palette.
+
+        """
+        if not self._palette_at(event.pos):
+            return False
+        self.mouse.cancel()
+        palette = self.palette
+        if event.button != glfw.MOUSE_BUTTON_LEFT:
+            return True
+        if palette.on_search(event.pos):
+            palette.focused = True
+            return True
+        item = palette.item_at(event.pos)
+        if item is not None:
+            self.session.inventory(InventoryAction.TAKE_ITEM, item=item.name)
+        return True
+
+    def _on_search_event(self, event: Event) -> bool:
+        """Type into the palette's search field while it has the keys.
+
+        Returns:
+            bool: Whether the event was used.
+
+        """
+        palette = self.palette
+        match event:
+            case CharEvent(char=char):
+                palette.search.type(char)
+            case KeyEvent(
+                key=glfw.KEY_ESCAPE | glfw.KEY_ENTER | glfw.KEY_KP_ENTER
+            ) if event.pressed:
+                palette.focused = False
+            case KeyEvent() if event.action in {glfw.PRESS, glfw.REPEAT}:
+                palette.search.handle_window_key(
+                    event.key, event.mods, self.app.window
+                )
+            case KeyEvent():
+                pass
+            case _:
+                return False
+        palette.refresh()
         return True
 
     def _link_item(self, event: MouseButtonEvent) -> bool:
@@ -1211,6 +1295,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         mouse = self.app.window.mouse_pos
+        if self._palette_at(mouse):
+            self.palette.scroll_by(-1 if dy > 0 else 1)
+            return True
         for book in (self.book, self.furnace_book):
             if book.contains(mouse):
                 book.scroll_by(-1 if dy > 0 else 1)
@@ -1232,7 +1319,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.chat.open:
             self._on_chat_event(event)
             return True
-        return False
+        return self.palette.focused and self._on_search_event(event)
 
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
         """Handle input."""
@@ -1851,6 +1938,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.renderer.draw_night(self.world, self.camera, self.world.local_id)
         self.renderer.draw_rain(self.world, self.camera)
 
+    def _draw_books(
+        self, inventory: Inventory, mouse: tuple[float, float]
+    ) -> None:
+        """Draw the recipe lists, or the item palette in creative."""
+        app = self.app
+        self.book.draw(app.batch, app.text, app.ui, self.hud, inventory)
+        if self._palette_shown:
+            self.palette.draw(
+                app.batch,
+                self.hud,
+                mouse,
+                caret=(self.ticks // CARET_TICKS) % 2 == 0,
+            )
+        self.furnace_book.draw(
+            app.batch, app.text, app.ui, self.hud, inventory
+        )
+
     def render(self) -> None:
         """Draw the world and the HUD."""
         app = self.app
@@ -1882,10 +1986,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
             self._draw_armor(mouse)
             self._draw_chest(mouse)
-            self.book.draw(batch, app.text, app.ui, self.hud, inventory)
-            self.furnace_book.draw(
-                batch, app.text, app.ui, self.hud, inventory
-            )
+            self._draw_books(inventory, mouse)
             self._draw_station()
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)
@@ -2069,13 +2170,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     @property
     def _vitals_hidden(self) -> bool:
-        """Whether there are no health and hunger bars: an admin plays."""
-        return self.player is None or (
-            self.app.options.game_mode is GameMode.ADMIN
-        )
+        """Whether there are no health and hunger bars: nothing can hurt."""
+        return self.player is None or self.world.mode.invulnerable
 
     def _draw_vitals(self) -> None:
-        """Draw health and hunger at the bottom, unless an admin plays.
+        """Draw health and hunger at the bottom, unless nothing can hurt.
 
         The status effects are shown above them either way.
         """
@@ -2095,8 +2194,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 for effect in vitals.effects
             ],
         )
-        if app.options.game_mode is GameMode.ADMIN:
-            return
         draw_vitals(
             app.batch,
             app.text,
@@ -2356,6 +2453,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _hovered_result(self, mouse: tuple[float, float]) -> ItemStack | None:
         inventory = self.world.inventory
+        if self._palette_at(mouse):
+            item = self.palette.item_at(mouse)
+            return None if item is None else ItemStack(item)
         if self.crafting_layout.on_result(mouse):
             return crafted(inventory, self.app.content)
         return None

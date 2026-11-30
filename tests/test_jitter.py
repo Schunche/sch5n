@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sch5n.game.config import GameMode
 from sch5n.game.session import TickInput
 from sch5n.net.client import ClientSession
 from sch5n.net.jitter import CALM_TICKS, MAX_HELD, PingMeter, SnapshotBuffer
@@ -106,12 +105,8 @@ def test_ping_is_the_time_until_an_input_is_acknowledged() -> None:
 def test_pings_reach_every_player(content: Content) -> None:
     """A client's reported round trip shows up for everyone."""
     server = Server(content, flat_world(content), SETUP, name="test")
-    alice = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
-    bob = ClientSession(
-        server.connect_local(), content, "bob", GameMode.SURVIVAL
-    )
+    alice = ClientSession(server.connect_local(), content, "alice")
+    bob = ClientSession(server.connect_local(), content, "bob")
     step(server, [alice, bob])
     alice.ping_meter.ping = REPORTED_PING
     alice.send_input(TickInput())

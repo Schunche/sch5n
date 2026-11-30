@@ -37,7 +37,24 @@ class GameMode(StrEnum):
     """How forgiving the game is."""
 
     SURVIVAL = "survival"
+    CREATIVE = "creative"
+    """Build freely: no harm, no hunger, endless blocks, instant breaking."""
     ADMIN = "admin"
+
+    @property
+    def creative(self) -> bool:
+        """Whether players build freely and take items from a palette."""
+        return self is GameMode.CREATIVE
+
+    @property
+    def invulnerable(self) -> bool:
+        """Whether nothing can hurt the players, nor make them hungry."""
+        return self is not GameMode.SURVIVAL
+
+    @property
+    def label(self) -> str:
+        """Name shown to players."""
+        return self.value.capitalize()
 
 
 class CursorStyle(StrEnum):
@@ -102,7 +119,11 @@ class PlayerConfig(_Model):
     reach: float = Field(default=5.0, gt=0)
     """How far, in tiles from the body's middle, blocks can be used."""
     max_jumps: dict[GameMode, int] = Field(
-        default_factory=lambda: {GameMode.SURVIVAL: 1, GameMode.ADMIN: 256}
+        default_factory=lambda: {
+            GameMode.SURVIVAL: 1,
+            GameMode.CREATIVE: 256,
+            GameMode.ADMIN: 256,
+        }
     )
 
 

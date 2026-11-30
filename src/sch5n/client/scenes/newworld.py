@@ -27,6 +27,7 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import load_start_map
+from sch5n.game.config import GameMode
 from sch5n.game.inventory import Inventory
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
@@ -72,7 +73,7 @@ def seed_from_text(text: str) -> int | None:
 
 
 class NewWorldScene(Scene):
-    """Name, seed and terrain of a world about to be created."""
+    """Name, seed, terrain and mode of a world about to be created."""
 
     def __init__(self, app: App, back: Scene, backdrop: Scene) -> None:
         """Create the screen.
@@ -97,6 +98,8 @@ class NewWorldScene(Scene):
         self.generated = True
         """Whether the world is generated (biomes, trees, ores) instead of
         loaded from the start map."""
+        self.mode = GameMode.SURVIVAL
+        """How the world is played: survival or creative."""
         self.panel = Rect(0, 0, 0, 0)
         self.buttons: list[Button] = []
         self.message = ""
@@ -111,7 +114,7 @@ class NewWorldScene(Scene):
         w, h = self.app.screen
         button_height = self.app.ui.button.height
         height = 2 * PANEL_PADDING + 2 * (FIELD_LABEL_GAP + FIELD_HEIGHT)
-        height += GAP + button_height + MESSAGE_ROOM
+        height += 2 * (GAP + button_height) + MESSAGE_ROOM
         self.panel = Rect(
             (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
         )
@@ -125,6 +128,12 @@ class NewWorldScene(Scene):
         terrain = Button(
             "terrain",
             f"Terrain: {"Generated" if self.generated else "Start map"}",
+            Rect(left, y, inner, button_height),
+        )
+        y += button_height + GAP
+        mode = Button(
+            "mode",
+            f"Mode: {self.mode.label}",
             Rect(left, y, inner, button_height),
         )
         footer_y = min(
@@ -145,7 +154,7 @@ class NewWorldScene(Scene):
                 (w / 2 + GAP / 2, footer_y), (FOOTER_WIDTH, button_height)
             ),
         )
-        self.buttons = [terrain, create, back]
+        self.buttons = [terrain, mode, create, back]
 
     def create(self) -> None:
         """Start the world, named as typed."""
@@ -171,7 +180,7 @@ class NewWorldScene(Scene):
         else:
             tilemap = load_start_map(self.app)
             inventories = {}
-        world = World(name, tilemap, inventories)
+        world = World(name, tilemap, inventories, mode=self.mode)
         self.app.switch(
             PlayScene.singleplayer(
                 self.app, world, world_path(directory, name)
@@ -207,6 +216,13 @@ class NewWorldScene(Scene):
                 self.create()
             case "terrain":
                 self.generated = not self.generated
+                self.layout()
+            case "mode":
+                self.mode = (
+                    GameMode.CREATIVE
+                    if self.mode is GameMode.SURVIVAL
+                    else GameMode.SURVIVAL
+                )
                 self.layout()
             case "back":
                 self.app.switch(self.back)

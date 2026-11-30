@@ -30,6 +30,7 @@ from sch5n.client.ui import (
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
+from sch5n.game.config import GameMode
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     delete_world,
@@ -216,7 +217,7 @@ class WorldsScene(Scene):
     def _world_label(
         self, world: WorldInfo, now: float, row_width: float
     ) -> str:
-        """Name and last played time, with the name shortened to fit.
+        """Name, mode if not survival and last played time, name shortened.
 
         Room is kept for the favorite heart on either side, so the label
         stays centered.
@@ -225,7 +226,10 @@ class WorldsScene(Scene):
             str: The label.
 
         """
-        suffix = f"  ({last_played(world.modified, now)})"
+        played = last_played(world.modified, now)
+        if world.mode is not GameMode.SURVIVAL:
+            played = f"{world.mode.label}, {played}"
+        suffix = f"  ({played})"
         font = self.app.ui.button.font_size
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
         heart = len(HEART_ROWS[0]) * cell

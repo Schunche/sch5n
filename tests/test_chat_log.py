@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sch5n.game.chat import ChatKind
-from sch5n.game.config import GameMode
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ChatSend
 from sch5n.server.server import Server
@@ -34,9 +33,7 @@ def test_lines_round_trip(tmp_path: Path) -> None:
 
 
 def _talk(server: Server, content: Content) -> None:
-    session = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
     session.connection.send(ChatSend(text="hello"))

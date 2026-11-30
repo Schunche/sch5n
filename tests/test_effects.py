@@ -10,7 +10,6 @@ import pytest
 
 from sch5n.client.hud import item_tooltip
 from sch5n.client.render.lightmap import night_pixels
-from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.effects import (
     FEATHER_FALL_SPEED,
@@ -413,9 +412,7 @@ def test_a_player_joining_with_effects_keeps_them(content: Content) -> None:
         name="test",
         inventories={"alice": inventory},
     )
-    alice = ClientSession(
-        server.connect_local(), content, "alice", GameMode.SURVIVAL
-    )
+    alice = ClientSession(server.connect_local(), content, "alice")
     server.step()
     alice.poll()
     assert alice.world is not None
