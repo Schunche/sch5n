@@ -33,6 +33,8 @@ from sch5n.world.biomes import (
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
@@ -115,6 +117,10 @@ BED_ROWS = 3
 """Rows of sand under and around a lake."""
 WATER_LEVEL = BASE + 9
 """Tile row of the surface of lakes: land lower than this is flooded."""
+EXTRAS_VERSION = 2
+"""First terrain version with the lilies, ferns, rocks and fallen logs."""
+MAX_STACK = 3
+"""Most tiles a decoration piles up on a column of ground."""
 SPAWN_ROOM = 8
 """Columns on each side of a spawn point that must be dry land too."""
 SPAWN_SHORE = 4
@@ -533,6 +539,13 @@ class Terrain:
         self._clings = np.zeros(len(self._textures), dtype=np.bool_)
         for block in blocks:
             self._clings[block.id] = block.spec.clings
+        self._grows = {
+            block.id: frozenset(
+                self._ids[name] for name in block.spec.plant_on
+            )
+            for block in blocks
+            if block.spec.plant_on
+        }
         self._shapes: dict[str, list[tuple[int, int, int]]] = {}
         self._heights: dict[tuple[int, int], np.ndarray] = {}
 
@@ -849,12 +862,12 @@ class Terrain:
         self._flood(blocks, rows, heights)
         self._aquifer(blocks, columns, rows)
         self._lava(blocks, columns, rows)
+        self._vaults(blocks, x0, y0)
+        self._mines(blocks, x0, y0)
         self._crystals(blocks, columns, rows)
         self._mushrooms(blocks, columns, rows)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._stalactites(blocks, columns, rows)
-        self._vaults(blocks, x0, y0)
-        self._mines(blocks, x0, y0)
         self._freeze(blocks, rows, names)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
@@ -926,6 +939,81 @@ class Terrain:
         )
         blocks[hot] = self._ids["lava"]
 
+    def _hut_spot(self, cell: int) -> tuple[int, int] | None:
+        """Find a cell's hut, remembering it.
+
+        Returns:
+            tuple[int, int] | None: As `_hut_at`.
+
+        """
+        if cell not in self._huts_made:
+            self._huts_made[cell] = self._hut_at(cell)
+        return self._huts_made[cell]
+
+    def _well_spot(self, cell: int) -> tuple[int, int] | None:
+        """Find a cell's well, remembering it.
+
+        Returns:
+            tuple[int, int] | None: As `_well_at`.
+
+        """
+        if cell not in self._wells_made:
+            self._wells_made[cell] = self._well_at(cell)
+        return self._wells_made[cell]
+
+    def _standing(
+        self, left: int, right: int, kinds: tuple[str, ...]
+    ) -> list[tuple[int, int]]:
+        """Find the buildings that stand on any column of `[left, right)`.
+
+        Buildings have an order: huts, then shrines, then wells. A newer one
+        gives way to an older one that it would overlap, so each asks for the
+        kinds before it, and the chunk asks for all of them.
+
+        Returns:
+            list[tuple[int, int]]: First column and one past the last, of
+            each building of the kinds asked for.
+
+        """
+        spans: list[tuple[int, int]] = []
+        if "hut" in kinds:
+            for cell in range(
+                (left - HUT_WIDTH) // HUT_CELL, right // HUT_CELL + 1
+            ):
+                hut = self._hut_spot(cell)
+                if hut is not None:
+                    spans.append((hut[0], hut[0] + HUT_WIDTH))
+        if "shrine" in kinds:
+            for cell in range(
+                left // SHRINE_CELL - 1, right // SHRINE_CELL + 1
+            ):
+                shrine = self._shrine_at(cell)
+                if shrine is not None:
+                    width = len(SHRINES[shrine[2]][0][0])
+                    spans.append((shrine[0], shrine[0] + width))
+        if "well" in kinds:
+            for cell in range(
+                (left - WELL_WIDTH) // WELL_CELL, right // WELL_CELL + 1
+            ):
+                well = self._well_spot(cell)
+                if well is not None:
+                    spans.append((well[0], well[0] + WELL_WIDTH))
+        return [span for span in spans if span[0] < right and left < span[1]]
+
+    def _built_columns(self, x0: int) -> set[int]:
+        """Find the columns of a chunk that a building stands on.
+
+        Returns:
+            set[int]: The columns, which decorations leave alone.
+
+        """
+        built: set[int] = set()
+        for left, right in self._standing(
+            x0, x0 + CHUNK_SIZE, ("hut", "shrine", "well")
+        ):
+            built.update(range(left, right))
+        return built
+
     def _hut_at(self, cell: int) -> tuple[int, int] | None:
         """Find the left column and floor row of the hut of a cell.
 
@@ -980,6 +1068,8 @@ class Terrain:
         names = self.biome_names(np.arange(left, right))
         if any(name != "desert" for name in names):
             return None
+        if self._standing(left, right, ("hut", "shrine")):
+            return None
         return left, min(tops)
 
     def _wells(self, blocks: np.ndarray, x0: int, y0: int) -> None:
@@ -988,7 +1078,7 @@ class Terrain:
         last = (x0 + CHUNK_SIZE) // WELL_CELL
         ids = self._ids
         for cell in range(first, last + 1):
-            spot = self._wells_made.setdefault(cell, self._well_at(cell))
+            spot = self._well_spot(cell)
             if spot is None:
                 continue
             left, rim = spot
@@ -1038,6 +1128,7 @@ class Terrain:
                     and not any(
                         self.ravine_at(x) for x in range(left - 1, right + 1)
                     )
+                    and not self._standing(left, right, ("hut",))
                 ):
                     found = (left, min(tops), kind)
         self._shrines_made[cell] = found
@@ -1087,7 +1178,7 @@ class Terrain:
         for ring in range(40):
             found = []
             for cell in {home - ring, home + ring}:
-                spot = self._wells_made.setdefault(cell, self._well_at(cell))
+                spot = self._well_spot(cell)
                 if spot is not None:
                     found.append((spot[0] + WELL_WIDTH // 2, spot[1]))
             if found:
@@ -1159,7 +1250,7 @@ class Terrain:
         for ring in range(40):
             found = []
             for cell in {home - ring, home + ring}:
-                spot = self._huts_made.setdefault(cell, self._hut_at(cell))
+                spot = self._hut_spot(cell)
                 if spot is not None:
                     found.append((spot[0] + HUT_WIDTH // 2, spot[1] - 1))
             if found:
@@ -1173,9 +1264,7 @@ class Terrain:
         last = (x0 + CHUNK_SIZE) // HUT_CELL
         ids = self._ids
         for cell in range(first, last + 1):
-            if cell not in self._huts_made:
-                self._huts_made[cell] = self._hut_at(cell)
-            spot = self._huts_made[cell]
+            spot = self._hut_spot(cell)
             if spot is None:
                 continue
             left, floor = spot
@@ -1420,7 +1509,7 @@ class Terrain:
     def _mushrooms(
         self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
     ) -> None:
-        """Sprout mushrooms on the stone floors of caves."""
+        """Sprout mushrooms on cave floors, never under a crystal."""
         air = blocks == AIR
         floor = np.zeros_like(air)
         floor[:-1] = blocks[1:] == self._ids["stone"]
@@ -1428,9 +1517,13 @@ class Terrain:
         luck = unit(
             hash2(self._salts["mushroom"], columns[None, :], rows[:, None])
         )
-        blocks[air & floor & deep & (luck < MUSHROOM_CHANCE)] = self._ids[
-            "mushroom"
-        ]
+        # A crystal may hang on the ceiling right above: leave that tile
+        # free, whichever chunk the crystal is in.
+        crystal = unit(
+            hash2(self._salts["crystal"], columns[None, :], rows[:, None] - 1)
+        )
+        sprout = air & floor & deep & (luck < MUSHROOM_CHANCE)
+        blocks[sprout & (crystal >= CRYSTAL_CHANCE)] = self._ids["mushroom"]
 
     def _freeze(
         self, blocks: np.ndarray, rows: np.ndarray, names: list[str]
@@ -1733,97 +1826,229 @@ class Terrain:
         x0: int,
         y0: int,
     ) -> None:
-        """Put trees, tall grass and flowers on the surface."""
+        """Put trees and everything that grows or lies on the surface.
+
+        The order is fixed and every tile is claimed once: trees first, then
+        one thing per column of ground (see `_candidates`). A building keeps
+        its columns clear, a tree keeps its tiles and the tile above a
+        plant, and what is left must rest on the ground it is made for.
+        """
+        built = self._built_columns(x0)
+        taken = self._trees(blocks, built, x0, y0)
+        spots = []
+        for index, name in enumerate(names):
+            ground = int(heights[index])
+            wet = ground > WATER_LEVEL  # a lake: lilies float on top
+            row = WATER_LEVEL if wet else ground
+            if int(columns[index]) not in built and (
+                y0 < row < y0 + CHUNK_SIZE + MAX_STACK
+            ):
+                spots.append((index, name, ground, row, wet))
+        if not spots:
+            return
+        rest = self._resting(blocks, columns, heights, names, y0)
+        for index, name, ground, row, wet in spots:
+            x = int(columns[index])
+            below = self._ids["water"] if wet else int(rest[index])
+            if self.ravine_at(x):
+                continue
+            for stack in self._candidates(x, ground, name, wet=wet):
+                ids = [self._ids[block] for block in stack]
+                if not self._rests_on(ids[0], below) or any(
+                    (x, row - 1 - up) in taken for up in range(len(ids) + 1)
+                ):
+                    continue
+                for up, block in enumerate(ids, 1):
+                    ly = row - up - y0
+                    if 0 <= ly < CHUNK_SIZE:
+                        blocks[ly, index] = block
+                break
+
+    def _trees(
+        self, blocks: np.ndarray, built: set[int], x0: int, y0: int
+    ) -> set[tuple[int, int]]:
+        """Grow the trees whose trunks stand on a chunk or just beside it.
+
+        Returns:
+            set[tuple[int, int]]: Every tile (column, row) a tree takes up,
+            in or out of the chunk, so nothing else is put there or under it.
+
+        """
         left, right = x0 - TREE_REACH, x0 + CHUNK_SIZE + TREE_REACH
+        taken: set[tuple[int, int]] = set()
         for trunk, ground, wood in self._trees_near(left, right):
+            if trunk in built:
+                continue
             for dx, dy, block in self._shape(wood):
-                lx, ly = trunk + dx - x0, ground - 1 + dy - y0
+                x, y = trunk + dx, ground - 1 + dy
+                taken.add((x, y))
+                lx, ly = x - x0, y - y0
                 if (
                     0 <= lx < CHUNK_SIZE
                     and 0 <= ly < CHUNK_SIZE
                     and blocks[ly, lx] == AIR
                 ):
                     blocks[ly, lx] = block
-        self._plants(blocks, columns, heights, names, x0, y0)
-        self._cacti(blocks, columns, heights, names, y0)
-        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-            self._extras(blocks, columns, heights, names, y0)
+        return taken
 
-    def _cacti(
+    def _resting(
         self,
         blocks: np.ndarray,
         columns: np.ndarray,
         heights: np.ndarray,
         names: list[str],
         y0: int,
-    ) -> None:
-        """Stand one to three tall cacti on dry desert sand."""
-        cactus = self._ids["cactus"]
-        for index, name in enumerate(names):
-            ground = int(heights[index])
-            top = BIOMES[name].top
-            if top not in FLAT_TOPS or ground > WATER_LEVEL - 1:
-                continue
-            if self.ravine_at(int(columns[index])):
-                continue
-            bits = int(hash2(self._salts["cactus"], int(columns[index]), 0))
-            if top != "sand" or (bits & 0xFFFF) >= CACTUS_CHANCE * 65536:
-                bush = (bits >> 16) & 0xFFFF
-                ly = ground - 1 - y0
-                if (
-                    bush < BUSH_CHANCE * 65536
-                    and 0 <= ly < CHUNK_SIZE
-                    and blocks[ly, index] == AIR
-                ):
-                    blocks[ly, index] = self._ids["dead_bush"]
-                continue
-            for lift in range(1, 2 + (bits >> 16) % 3):
-                ly = ground - lift - y0
-                if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
-                    blocks[ly, index] = cactus
+    ) -> np.ndarray:
+        """Find the surface tile of each column, which decorations rest on.
 
-    def _plants(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        self,
-        blocks: np.ndarray,
-        columns: np.ndarray,
-        heights: np.ndarray,
-        names: list[str],
-        x0: int,  # ruff: ignore[unused-method-argument]
-        y0: int,
-    ) -> None:
-        ids = self._ids
-        for index, name in enumerate(names):
-            if BIOMES[name].top not in SOIL_TOPS:
-                continue
-            ly = int(heights[index]) - 1 - y0
-            if not 0 <= ly < CHUNK_SIZE or blocks[ly, index] != AIR:
-                continue
-            below = int(heights[index]) - y0
+        The tile may lie in the chunk below, which is not made here: it is
+        worked out again from the land alone, the way the chunk would.
+
+        Returns:
+            np.ndarray: The block ids, 0 where the surface is out of reach.
+
+        """
+        ground = heights - y0
+        rest = np.zeros(len(columns), dtype=np.uint16)
+        inside = np.nonzero((ground >= 0) & (ground < CHUNK_SIZE))[0]
+        rest[inside] = blocks[ground[inside], inside]
+        beyond = np.nonzero(
+            (ground >= CHUNK_SIZE) & (ground < CHUNK_SIZE + MAX_STACK)
+        )[0]
+        if len(beyond):
+            rows = np.arange(y0 + CHUNK_SIZE, y0 + CHUNK_SIZE + MAX_STACK)
+            tiles = self._ground(columns, rows, heights, names)
+            self._flood(tiles, rows, heights)
+            rest[beyond] = tiles[ground[beyond] - CHUNK_SIZE, beyond]
+        return rest
+
+    def _rests_on(self, block: int, below: int) -> bool:
+        """Tell whether a decoration may stand on a tile.
+
+        Returns:
+            bool: True if the block grows on that ground (a plant), or the
+            ground is solid (a rock or a log).
+
+        """
+        grows = self._grows.get(block)
+        if grows is None:
+            return bool(self.blocks.solid[below])
+        return below in grows
+
+    def _candidates(
+        self, x: int, ground: int, biome: str, *, wet: bool
+    ) -> Iterator[list[str]]:
+        """List what a column of ground may carry, most wanted first.
+
+        Rocks and logs come before plants and take the column, so that a
+        plant is never covered and nothing is stacked on top of one.
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        if wet:
             if (
-                below < CHUNK_SIZE
-                and blocks[below, index] != ids[BIOMES[name].top]
+                self.version >= EXTRAS_VERSION
+                and biome == "swamp"
+                and self._luck(x) < LILY_CHANCE
             ):
-                continue
-            x = int(columns[index])
-            cell, offset = divmod(x, FLOWER_CELL)
-            bits = int(hash2(self._salts["flower"], cell, 0))
-            chance = self._flower_chance(name)
-            if (
-                self.version >= 2  # ruff: ignore[magic-value-comparison]
-                and name == "plains"
-                and self._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL
-            ):
-                chance = MEADOW_FLOWERS
-            if (
-                unit(np.asarray(bits & 0xFFFF))[()] * 65536 < (chance * 65536)
-                and offset <= (bits >> 16) % 3
-            ):
-                kind = FLOWERS[(bits >> 20) % len(FLOWERS)]
-                blocks[ly, index] = ids[kind]
-            elif (
-                int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
-            ) < self._grass_chance(name) * 65536:
-                blocks[ly, index] = ids["tall_grass"]
+                yield ["lily_pad"]
+            return
+        if self.version >= EXTRAS_VERSION:
+            yield from self._rocks(x, ground, biome)
+        yield from self._flat(x, ground, biome)
+        yield from self._plants(x, biome)
+        if self.version >= EXTRAS_VERSION:
+            yield from self._wild(x, ground, biome)
+
+    def _luck(self, x: int) -> float:
+        """Draw the number that column `x` rolls its decoration chances on.
+
+        Returns:
+            float: A number in `[0, 1)`.
+
+        """
+        return (int(hash2(self._salts["decor"], x, 0)) & 0xFFFF) / 65536
+
+    def _rocks(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+        """Yield the boulders, fallen logs and small rocks of a column.
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        if biome == "mountains":
+            lift = self._heap(x, BOULDER_CHANCE, 3)
+            if lift:
+                yield ["stone"] * lift
+        elif biome in LOG_CHANCE:
+            if self._log_at(x, ground, biome):
+                yield [self._log_wood(x)]
+            lift = self._heap(x, STONE_HEAP_CHANCE[biome], 2)
+            if lift and ground < WATER_LEVEL - BEACH_ROWS:
+                yield ["cobblestone"] * lift
+
+    def _flat(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+        """Yield the dead bush or cactus of a column of dry desert sand.
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        top = BIOMES[biome].top
+        if top not in FLAT_TOPS or ground > WATER_LEVEL - 1:
+            return
+        bits = int(hash2(self._salts["cactus"], x, 0))
+        if top == "sand" and (bits & 0xFFFF) < CACTUS_CHANCE * 65536:
+            yield ["cactus"] * (1 + (bits >> 16) % 3)
+        elif ((bits >> 16) & 0xFFFF) < BUSH_CHANCE * 65536:
+            yield ["dead_bush"]
+
+    def _plants(self, x: int, biome: str) -> Iterator[list[str]]:
+        """Yield the flower or tall grass a column of soil may have.
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        if BIOMES[biome].top not in SOIL_TOPS:
+            return
+        cell, offset = divmod(x, FLOWER_CELL)
+        bits = int(hash2(self._salts["flower"], cell, 0))
+        chance = self._flower_chance(biome)
+        if (
+            self.version >= EXTRAS_VERSION
+            and biome == "plains"
+            and self._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL
+        ):
+            chance = MEADOW_FLOWERS
+        if (
+            unit(np.asarray(bits & 0xFFFF))[()] * 65536 < (chance * 65536)
+            and offset <= (bits >> 16) % 3
+        ):
+            yield [FLOWERS[(bits >> 20) % len(FLOWERS)]]
+        elif (
+            int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
+        ) < self._grass_chance(biome) * 65536:
+            yield ["tall_grass"]
+
+    def _wild(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+        """Yield the ferns of the jungle and the cattails of the swamp.
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        luck = self._luck(x)
+        if biome == "jungle" and luck < FERN_CHANCE and ground < WATER_LEVEL:
+            yield ["fern"]
+        elif (
+            biome == "swamp"
+            and luck < CATTAIL_CHANCE
+            and ground >= WATER_LEVEL - 2
+        ):
+            yield ["cattail"]
 
     def _grass_chance(self, biome: str) -> float:
         """Chance that a bare soil column of a biome has tall grass.
@@ -1847,122 +2072,42 @@ class Terrain:
             return FLOWER_CHANCE
         return FLOWERS_BY_BIOME.get(biome, FLOWER_CHANCE)
 
-    def _extras(
-        self,
-        blocks: np.ndarray,
-        columns: np.ndarray,
-        heights: np.ndarray,
-        names: list[str],
-        y0: int,
-    ) -> None:
-        """Add ferns, lily pads, cattails and boulders to their biomes."""
-        ids = self._ids
-        salt = self._salts["decor"]
-        for index, name in enumerate(names):
-            x = int(columns[index])
-            ground = int(heights[index])
-            bits = int(hash2(salt, x, 0))
-            luck = (bits & 0xFFFF) / 65536
-            if name == "mountains":
-                self._boulder(blocks, index, x, ground, y0)
-                continue
-            if name in LOG_CHANCE:
-                self._fallen_log(blocks, index, x, ground, y0, name)
-                self._boulder(
-                    blocks,
-                    index,
-                    x,
-                    ground,
-                    y0,
-                    chance=STONE_HEAP_CHANCE[name],
-                    block="cobblestone",
-                    height=2,
-                )
-                continue
-            if name not in {"jungle", "swamp"} or self.ravine_at(x):
-                continue
-            ly = ground - 1 - y0
-            if name == "jungle":
-                if (
-                    luck < FERN_CHANCE
-                    and 0 <= ly < CHUNK_SIZE
-                    and blocks[ly, index] == AIR
-                    and ground < WATER_LEVEL
-                ):
-                    blocks[ly, index] = ids["fern"]
-                continue
-            if ground > WATER_LEVEL:  # a pool: lilies float on top
-                wy = WATER_LEVEL - 1 - y0
-                if (
-                    luck < LILY_CHANCE
-                    and 0 <= wy < CHUNK_SIZE - 1
-                    and blocks[wy, index] == AIR
-                    and blocks[wy + 1, index] == ids["water"]
-                ):
-                    blocks[wy, index] = ids["lily_pad"]
-            elif (
-                luck < CATTAIL_CHANCE
-                and ground >= WATER_LEVEL - 2
-                and 0 <= ly < CHUNK_SIZE
-                and blocks[ly, index] == AIR
-            ):
-                blocks[ly, index] = ids["cattail"]
+    def _heap(self, x: int, chance: float, height: int) -> int:
+        """Tell how many blocks a rock heap piles up on a column.
 
-    def _boulder(  # ruff: ignore[too-many-arguments]
-        self,
-        blocks: np.ndarray,
-        index: int,
-        x: int,
-        ground: int,
-        y0: int,
-        *,
-        chance: float = BOULDER_CHANCE,
-        block: str = "stone",
-        height: int = 3,
-    ) -> None:
-        """Heap a block on a column if it is part of a boulder."""
+        Returns:
+            int: 0 where there is none, else up to `height`: tall in the
+            middle of the heap, 1 at its sides.
+
+        """
         cell = x // BOULDER_CELL
         bits = int(hash2(self._salts["boulder"], cell, 0))
         if (bits & 0xFFFF) / 65536 >= chance:
-            return
+            return 0
         centre = cell * BOULDER_CELL + 1 + (bits >> 16) % (BOULDER_CELL - 2)
-        lift = height - 2 * abs(
-            x - centre
-        )  # tall in the middle, 1 at the sides
-        if block != "stone" and ground >= WATER_LEVEL - BEACH_ROWS:
-            return
-        for up in range(1, max(0, lift) + 1):
-            ly = ground - up - y0
-            if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
-                blocks[ly, index] = self._ids[block]
+        return max(0, height - 2 * abs(x - centre))
 
-    def _is_plant(self, block: int) -> bool:
-        """Tell whether a tile is open air or small plants a log may crush.
+    def _log_wood(self, x: int) -> str:
+        """Pick the wood of the fallen log at a column.
 
         Returns:
-            bool: True for air, tall grass and flowers.
+            str: The name of the log block.
 
         """
-        ids = self._ids
-        return block == AIR or block in {
-            ids["tall_grass"],
-            *(ids[name] for name in FLOWERS),
-        }
+        bits = int(hash2(self._salts["decor"], x // LOG_CELL, 7))
+        return "birch_log" if bits >> 28 & 1 else "oak_log"
 
-    def _fallen_log(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        self,
-        blocks: np.ndarray,
-        index: int,
-        x: int,
-        ground: int,
-        y0: int,
-        biome: str,
-    ) -> None:
-        """Lay a log on level ground if this column is part of one."""
+    def _log_at(self, x: int, ground: int, biome: str) -> bool:
+        """Tell whether a fallen log, on level ground, covers a column.
+
+        Returns:
+            bool: True if this column is part of one.
+
+        """
         cell = x // LOG_CELL
         bits = int(hash2(self._salts["decor"], cell, 7))
         if (bits & 0xFFFF) / 65536 >= LOG_CHANCE[biome]:
-            return
+            return False
         shortest, longest = LOG_LENGTH
         length = shortest + (bits >> 20) % (longest - shortest + 1)
         start = cell * LOG_CELL + 1 + (bits >> 16) % (LOG_CELL - length - 2)
@@ -1970,15 +2115,9 @@ class Terrain:
             not start <= x < start + length
             or ground >= WATER_LEVEL - BEACH_ROWS
         ):
-            return
+            return False
         heights = [self.surface(c) for c in range(start, start + length)]
-        if max(heights) - min(heights) > 1:
-            return
-        ly = ground - 1 - y0
-        if 0 <= ly < CHUNK_SIZE and self._is_plant(blocks[ly, index]):
-            blocks[ly, index] = self._ids[
-                "birch_log" if bits >> 28 & 1 else "oak_log"
-            ]
+        return max(heights) - min(heights) <= 1
 
     def spawn_column(self) -> int:  # ruff: ignore[no-self-use]
         """Column where players start: the middle of the home plains.
