@@ -6,9 +6,12 @@ from __future__ import annotations
 from sch5n.client.chat import (
     LINK_CELLS,
     ChatBox,
+    carry_titles,
     item_token,
     link_label,
     show_links,
+    split_titles,
+    wrap,
 )
 
 LABELS = {"oak_log": "Oak Log"}
@@ -31,3 +34,26 @@ def test_insert_opens_the_box_and_types_at_the_caret() -> None:
     assert chat.text == "{item:oak_log} "
     chat.insert_item("oak_log")
     assert chat.text == "{item:oak_log} {item:oak_log} "
+
+
+TITLES = {"first_log": "First Log", "oops": "Oops"}
+UNLOCK = "ann unlocked {achievement:oops}"
+
+
+def test_achievement_tokens_show_as_their_title() -> None:
+    """A known achievement reads as its title, marked; unknown ones stay."""
+    shown = show_links(f"{UNLOCK} {{achievement:nope}}", {}, TITLES)
+    plain, found = split_titles(shown, list(TITLES))
+    assert plain == "ann unlocked Oops {achievement:nope}"
+    assert found == [(13, "Oops", "oops")]
+    assert show_links(UNLOCK, {}, None) == UNLOCK
+
+
+def test_a_wrapped_title_stays_a_link_on_both_lines() -> None:
+    """Breaking a title over two lines leaves both halves hoverable."""
+    shown = show_links("{achievement:first_log}", {}, TITLES)
+    first_line, second_line = carry_titles(wrap(shown, len("First") + 1))
+    first = split_titles(first_line, list(TITLES))
+    second = split_titles(second_line, list(TITLES))
+    assert first[1] == [(0, "First", "first_log")]
+    assert second[1] == [(0, "Log", "first_log")]

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import glfw
@@ -67,6 +68,35 @@ LINK_ICON = 16
 """Side in pixels of the box an item picture is drawn in."""
 LINK_RUN = re.compile(r"([\ue000-\uf8ff])\1")
 
+ACHIEVEMENT_LINK = re.compile(r"\{achievement:([a-z0-9_]+)\}")
+"""How an achievement is written in a chat message:
+`{achievement:first_log}`. It shows as the title."""
+TITLE_BASE = 0xF0000
+"""Private characters from here mark where an achievement title starts;
+achievement number `i` is `chr(TITLE_BASE + i)`."""
+TITLE_END = chr(0xFFFFD)
+"""Marks where an achievement title ends."""
+TITLE_LIMIT = 0xFFFFD - TITLE_BASE
+"""How many achievements the start marks can tell apart."""
+LINK_UNDERLINE = 1
+"""Height in pixels of the line under a linked title."""
+
+
+class LinkKind(StrEnum):
+    """What a hoverable part of a chat line stands for."""
+
+    ITEM = "item"
+    ACHIEVEMENT = "achievement"
+
+
+@dataclass(frozen=True, slots=True)
+class ChatLink:
+    """A hoverable part of a chat line."""
+
+    kind: LinkKind
+    name: str
+    """Item name or achievement id."""
+
 
 def link_label(index: int) -> str:
     """Write how an item link reads on screen: blank room for its picture.
@@ -81,18 +111,37 @@ def link_label(index: int) -> str:
     return chr(LINK_BASE + index) * LINK_CELLS
 
 
-def show_links(text: str, labels: dict[str, str]) -> str:
-    """Replace item tokens by the room for their picture; unknown items stay.
+def title_label(index: int, title: str) -> str:
+    """Write how an achievement link reads on screen.
+
+    It is the title, between marks that say which achievement it is.
+
+    Returns:
+        str: The label.
+
+    """
+    return f"{chr(TITLE_BASE + index)}{title}{TITLE_END}"
+
+
+def show_links(
+    text: str,
+    labels: dict[str, str],
+    titles: dict[str, str] | None = None,
+) -> str:
+    """Replace link tokens by how they show; unknown ones stay.
 
     Args:
         text: A chat message.
         labels: Every item by item name; its order numbers the items.
+        titles: Every achievement title by achievement id; its order
+            numbers the achievements.
 
     Returns:
         str: The text as shown.
 
     """
     names = list(labels)
+    ids = list(titles or {})
 
     def label(found: re.Match[str]) -> str:
         name = found.group(1)
@@ -100,11 +149,72 @@ def show_links(text: str, labels: dict[str, str]) -> str:
             return found.group(0)
         return link_label(names.index(name))
 
-    return ITEM_LINK.sub(label, text)
+    def title(found: re.Match[str]) -> str:
+        name = found.group(1)
+        if titles is None or name not in titles:
+            return found.group(0)
+        return title_label(ids.index(name), titles[name])
+
+    return ACHIEVEMENT_LINK.sub(title, ITEM_LINK.sub(label, text))
+
+
+def split_titles(
+    line: str, ids: list[str]
+) -> tuple[str, list[tuple[int, str, str]]]:
+    """Take the marks out of a screen line.
+
+    Returns:
+        tuple[str, list[tuple[int, str, str]]]: The line as drawn and, for
+        each achievement title in it, where it starts, its text and the
+        achievement id.
+
+    """
+    plain: list[str] = []
+    found: list[tuple[int, str, str]] = []
+    start = 0
+    name: str | None = None
+    for char in line:
+        index = ord(char) - TITLE_BASE
+        if 0 <= index < TITLE_LIMIT:
+            start = len(plain)
+            name = ids[index] if index < len(ids) else None
+        elif char == TITLE_END:
+            if name is not None:
+                found.append((start, "".join(plain[start:]), name))
+            name = None
+        else:
+            plain.append(char)
+    return "".join(plain), found
+
+
+def carry_titles(lines: list[str]) -> list[str]:
+    """Break titles over wrapped lines so each line knows its links.
+
+    A title cut by the end of a line is closed there and opened again on
+    the next.
+
+    Returns:
+        list[str]: The lines, with marks added where a title is broken.
+
+    """
+    carried: list[str] = []
+    open_mark = ""
+    for text in lines:
+        line = open_mark + text
+        open_mark = ""
+        for char in line:
+            if TITLE_BASE <= ord(char) < TITLE_BASE + TITLE_LIMIT:
+                open_mark = char
+            elif char == TITLE_END:
+                open_mark = ""
+        carried.append(line + TITLE_END if open_mark else line)
+    return carried
 
 
 def format_line(
-    message: ChatMessage, labels: dict[str, str] | None = None
+    message: ChatMessage,
+    labels: dict[str, str] | None = None,
+    titles: dict[str, str] | None = None,
 ) -> str:
     """Write a chat message as shown on screen.
 
@@ -114,14 +224,14 @@ def format_line(
     """
     match message.kind:
         case ChatKind.CHAT:
-            text = show_links(message.text, labels or {})
+            text = show_links(message.text, labels or {}, titles)
             return f"<{message.sender}> {text}"
         case ChatKind.JOIN:
             return f"{message.sender} joined the game"
         case ChatKind.LEAVE:
             return f"{message.sender} left the game"
         case ChatKind.SYSTEM:
-            return message.text
+            return show_links(message.text, labels or {}, titles)
 
 
 def _shared_start(words: list[str]) -> str:
@@ -323,10 +433,12 @@ class ChatBox:
             [SpriteBatch, str, tuple[float, float, float], float], None
         ] = lambda _batch, _item, _box, _alpha: None
         """Draws an item's picture in a square `(x, y, size)`."""
+        self.titles: dict[str, str] = {}
+        """Title of every achievement by id, for achievement links."""
         self.link_rects: list[
-            tuple[tuple[float, float, float, float], str]
+            tuple[tuple[float, float, float, float], ChatLink]
         ] = []
-        """Where item links were drawn last, with their item names."""
+        """Where links were drawn last, with what they stand for."""
         self.sent: list[str] = []
         self.suggest = Suggest(self)
         """The popup of words that could finish the typed one."""
@@ -472,6 +584,9 @@ class ChatBox:
 
     # Drawing
 
+    def _format(self, message: ChatMessage) -> str:
+        return format_line(message, self.labels, self.titles)
+
     def _wrapped(
         self, tick: int, tick_rate: int, fits: int
     ) -> list[tuple[str, ChatKind, float]]:
@@ -495,7 +610,9 @@ class ChatBox:
                     continue
             shown.extend(
                 (line, entry.message.kind, alpha)
-                for line in wrap(format_line(entry.message, self.labels), fits)
+                for line in carry_titles(
+                    wrap(self._format(entry.message), fits)
+                )
             )
         return shown
 
@@ -507,7 +624,7 @@ class ChatBox:
 
         """
         return sum(
-            len(wrap(format_line(entry.message, self.labels), fits))
+            len(wrap(self._format(entry.message), fits))
             for entry in self.entries
         )
 
@@ -608,16 +725,25 @@ class ChatBox:
         origin: tuple[float, float],
         look: tuple[str, float, int],
     ) -> None:
-        """Queue one line; each item link is a picture and nothing else."""
+        """Queue one line.
+
+        An item link is a picture and nothing else, an achievement link is
+        its title, lit and underlined.
+        """
         color_name, alpha, char_w = look
         x, y = origin
         names = list(self.labels)
+        line, titles = split_titles(line, list(self.titles))
         links = [
             (found.start(), names[ord(found.group(1)) - LINK_BASE])
             for found in LINK_RUN.finditer(line)
             if ord(found.group(1)) - LINK_BASE < len(names)
         ]
         plain = LINK_RUN.sub(" " * LINK_CELLS, line)
+        for start, title, _name in titles:
+            plain = (
+                plain[:start] + " " * len(title) + plain[start + len(title) :]
+            )
         text.draw(
             batch,
             plain,
@@ -627,6 +753,26 @@ class ChatBox:
             ),
         )
         line_h = text.measure("Mg", TEXT_SIZE)[1]
+        for start, title, name in titles:
+            left = x + start * char_w
+            width = len(title) * char_w
+            text.draw(
+                batch,
+                title,
+                (left, y),
+                TextStyle(
+                    size=TEXT_SIZE, color=rgba(style.color("text"), alpha)
+                ),
+            )
+            batch.shape(
+                (left, y + line_h, width, LINK_UNDERLINE),
+                rgba(style.color("text"), 0.6 * alpha),
+            )
+            if self.open:
+                self.link_rects.append((
+                    (left, y, width, line_h),
+                    ChatLink(LinkKind.ACHIEVEMENT, name),
+                ))
         for start, item in links:
             left = x + start * char_w
             width = LINK_CELLS * char_w
@@ -643,20 +789,20 @@ class ChatBox:
             if self.open:
                 self.link_rects.append((
                     (left, y, width, line_h),
-                    item,
+                    ChatLink(LinkKind.ITEM, item),
                 ))
 
-    def link_at(self, pos: tuple[float, float]) -> str | None:
-        """Find the item whose link is drawn at `pos`.
+    def link_at(self, pos: tuple[float, float]) -> ChatLink | None:
+        """Find the link drawn at `pos`.
 
         Returns:
-            str | None: The item name, `None` if no link is there.
+            ChatLink | None: What it stands for, `None` if no link is there.
 
         """
         px, py = pos
-        for (x, y, w, h), item in self.link_rects:
+        for (x, y, w, h), link in self.link_rects:
             if x <= px < x + w and y <= py < y + h:
-                return item
+                return link
         return None
 
     def _visible_slice(

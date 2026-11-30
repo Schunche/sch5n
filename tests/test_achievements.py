@@ -540,7 +540,7 @@ def test_an_achievement_unlocks_once(content: Content) -> None:
     assert have(game) == {"test_0"}
     assert [a.id for _, a in game.unlocks] == ["test_0"]
     unlocked = [t for t in game.announcements if "unlocked" in t]
-    assert unlocked == ["A player unlocked Test 0"]
+    assert unlocked == ["A player unlocked {achievement:test_0}"]
 
 
 def test_each_player_has_their_own(content: Content) -> None:
@@ -554,7 +554,10 @@ def test_each_player_has_their_own(content: Content) -> None:
     game.hurt_player(game.players[first], 1000, "fell")
     assert game.players[first].inventory.achievements == {"test_0"}
     assert not game.players[second].inventory.achievements
-    assert game.announcements == ["ann fell", "ann unlocked Test 0"]
+    assert game.announcements == [
+        "ann fell",
+        "ann unlocked {achievement:test_0}",
+    ]
 
 
 def test_a_returning_player_keeps_them(content: Content) -> None:
@@ -709,7 +712,9 @@ def test_the_owner_hears_of_it_and_everyone_reads_it(
     assert not bob.new_achievements
     for session in (alice, bob):
         said = [m for m in session.chat if m.kind is ChatKind.SYSTEM]
-        assert [m.text for m in said] == ["alice unlocked Test 0"]
+        assert [m.text for m in said] == [
+            "alice unlocked {achievement:test_0}"
+        ]
     step(server, [alice, bob], LOOK_TICKS)
     assert alice.new_achievements == ["test_0"]
 

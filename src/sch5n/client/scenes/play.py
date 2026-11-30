@@ -18,13 +18,15 @@ import glfw
 from sch5n.client.achievements import ToastQueue, draw_toast
 from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
-from sch5n.client.chat import ChatBox, wrap
+from sch5n.client.chat import ChatBox, ChatLink, LinkKind, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Hints, Situation
 from sch5n.client.hud import (
     VITALS_HEIGHT,
     Hud,
+    LineKind,
     SlotLook,
+    TooltipLine,
     VitalsLook,
     draw_vitals,
     item_tooltip,
@@ -256,6 +258,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.chat.labels = {
             item.name: ItemStack(item, 1).display_name
             for item in app.content.items
+        }
+        self.chat.titles = {
+            achievement.id: achievement.title
+            for achievement in app.content.achievements
         }
         self._deaths_seen = 0
         self.death_ticks = 0
@@ -2536,19 +2542,35 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_link_tooltip(self) -> None:
         """Show the tooltip of the item link under the mouse in the chat."""
         mouse = self.app.window.mouse_pos
-        name = self.chat.link_at(mouse)
-        item = (
-            self.app.content.items[name]
-            if name and name in self.app.content.items
-            else None
-        )
-        if item is not None:
+        link = self.chat.link_at(mouse)
+        lines = self.link_tooltip(link) if link else None
+        if lines:
             self.hud.draw_tooltip(
-                self.app.batch,
-                item_tooltip(ItemStack(item, 1), self.app.tick_rate),
-                mouse,
-                self.app.screen,
+                self.app.batch, lines, mouse, self.app.screen
             )
+
+    def link_tooltip(self, link: ChatLink) -> list[TooltipLine] | None:
+        """Describe what a chat link stands for.
+
+        Returns:
+            list[TooltipLine] | None: The lines, `None` for an unknown
+            item or achievement.
+
+        """
+        content = self.app.content
+        match link.kind:
+            case LinkKind.ITEM if link.name in content.items:
+                return item_tooltip(
+                    ItemStack(content.items[link.name], 1), self.app.tick_rate
+                )
+            case LinkKind.ACHIEVEMENT if link.name in self._achievements:
+                achievement = self._achievements[link.name]
+                return [
+                    TooltipLine(achievement.title, LineKind.TITLE),
+                    TooltipLine(achievement.description),
+                ]
+            case _:
+                return None
 
     def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
         stack = self.hovered_stack(mouse)

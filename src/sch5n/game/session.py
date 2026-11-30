@@ -3126,7 +3126,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 unlocked.add(achievement.id)
                 self.unlocks.append((player, achievement))
                 self.announcements.append(
-                    f"{player.name or "A player"} unlocked {achievement.title}"
+                    f"{player.name or "A player"} unlocked "
+                    f"{{achievement:{achievement.id}}}"
                 )
 
     def _tick_achievements(self) -> None:

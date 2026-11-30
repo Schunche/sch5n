@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from sch5n.client.app import App, Options
+from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
@@ -61,6 +62,7 @@ from sch5n.client.world_view import (
     TileRenderer,
     load_start_map,
 )
+from sch5n.game.chat import ChatKind
 from sch5n.game.config import (
     DEFAULT_PORT,
     MIN_PLAYERS,
@@ -74,6 +76,7 @@ from sch5n.game.inventory import HOTBAR_SIZE, MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.player import Action as PlayerAction
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
+from sch5n.net.protocol import ChatMessage
 from sch5n.server.server import Server
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
 from sch5n.world.save import World, WorldInfo, list_worlds, load_world
@@ -3123,4 +3126,34 @@ def test_middle_click_sorts_the_chest_and_the_backpack(app: App) -> None:
     assert mine.slots[0] is not None
     assert mine.slots[0].amount == 1
     play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+
+
+def test_an_achievement_in_chat_shows_its_description_on_hover(
+    app: App,
+) -> None:
+    """The title in an unlock line is a link with the achievement's tooltip."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    achievement = app.content.achievements[0]
+    play.chat.add(
+        ChatMessage(
+            kind=ChatKind.SYSTEM,
+            text=f"ann unlocked {{achievement:{achievement.id}}}",
+        ),
+        play.ticks,
+    )
+    play.chat.open = True
+    assert draw(app, play).any()
+    (rect, link), *_ = play.chat.link_rects
+    assert link == ChatLink(LinkKind.ACHIEVEMENT, achievement.id)
+    middle = (rect[0] + rect[2] / 2, rect[1] + rect[3] / 2)
+    assert play.chat.link_at(middle) == link
+    lines = play.link_tooltip(link)
+    assert lines is not None
+    assert [line.text for line in lines] == [
+        achievement.title,
+        achievement.description,
+    ]
+    assert play.link_tooltip(ChatLink(LinkKind.ACHIEVEMENT, "nope")) is None
     play.leave()
