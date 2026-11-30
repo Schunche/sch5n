@@ -104,6 +104,12 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         self.vitals = Vitals()
         self.stations: frozenset[str] = frozenset()
         """Names of the crafting stations in reach, set by the server."""
+        self.achievements: set[str] = set()
+        """Ids of the achievements the owner unlocked. Like the vitals, they
+        travel with the inventory, so saved worlds keep them."""
+        self.crafted: set[str] = set()
+        """Items the owner made in the crafting grid since the session last
+        looked; it hands them to the achievements."""
         """Health and hunger of the owner. They travel with the inventory,
         so saved worlds keep them."""
         """Index of the active hotbar slot."""
@@ -206,6 +212,7 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         copied.crafting = [stack_copy(s) for s in self.crafting]
         copied.armor = [stack_copy(s) for s in self.armor]
         copied.home = self.home
+        copied.achievements = set(self.achievements)
         copied.cursor = stack_copy(self.cursor)
         copied.selected = self.selected
         return copied

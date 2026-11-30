@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 import glfw
 
+from sch5n.client.achievements import ToastQueue, draw_toast
 from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox, wrap
@@ -246,6 +247,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._items_seen = 0
         """Items held a tick ago, to hear pickups."""
         self.hints = Hints(app.tick_rate)
+        self.toasts = ToastQueue(app.tick_rate)
+        """Achievements just unlocked, shown one at a time."""
+        self._achievements = {a.id: a for a in app.content.achievements}
         self._skip_char = False
         """Ignore the character typed by the key that opened the chat."""
         self.ticks = 0
@@ -1243,6 +1247,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.server.step()
         self.session.poll()
         self._take_chat()
+        self._take_achievements()
         self._watch_sleep()
         if (
             self.world.chest is not None
@@ -1560,6 +1565,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             session.sign_to_edit = None
             self.sign_box.start(tile, self.world.signs.get(tile, ""))
 
+    def _take_achievements(self) -> None:
+        """Queue a toast for each achievement the server just unlocked."""
+        session = self.session
+        fresh = [
+            name
+            for name in session.new_achievements
+            if name in self._achievements
+        ]
+        session.new_achievements.clear()
+        for name in fresh:
+            self.toasts.push(name)
+            self.app.audio.play("craft", self.app.settings)
+        self.toasts.tick()
+
     def tick(self) -> None:
         """Advance the game by one tick."""
         self.ticks += 1
@@ -1656,6 +1675,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.tick_rate,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
+        self._draw_toast()
         self._draw_signs()
         self.sign_box.draw(
             batch,
@@ -1668,6 +1688,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.debug:
             self._draw_debug()
         app.draw_cursor()
+
+    def _draw_toast(self) -> None:
+        """Show the achievement just unlocked, in the top right corner.
+
+        It makes way for the map when that is open.
+        """
+        shown = self.toasts.current
+        if shown is None:
+            return
+        name, opacity = shown
+        app = self.app
+        pad = app.ui.outer_padding
+        top = pad + (
+            MAP_TILES[1] * MAP_SCALE + pad if self.minimap_open else 0
+        )
+        draw_toast(
+            app.batch,
+            app.text,
+            app.ui,
+            app.assets,
+            app.content.items,
+            self._achievements[name],
+            (app.screen[0] - pad, top),
+            opacity,
+        )
 
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""

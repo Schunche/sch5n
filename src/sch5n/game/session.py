@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game import grapple
+from sch5n.game.achievements import TriggerKind
 from sch5n.game.ambient import Ambience
 from sch5n.game.config import GameMode
 from sch5n.game.content import AIR, TreePart
@@ -63,6 +64,7 @@ from sch5n.world.tilemap import CHUNK_SHIFT
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from sch5n.game.achievements import AchievementDef
     from sch5n.game.content import BlockDef, Content, ItemDef
     from sch5n.game.mobs import MobKind
     from sch5n.game.physics import Body
@@ -337,6 +339,8 @@ ITEM_LIFETIME = 600
 COOK_TICKS = 30
 """Ticks between two things cooked on a campfire."""
 HAND_USE_TICKS = 24
+ACHIEVEMENT_EVERY = 10
+"""Ticks between looks at what players carry and how deep they are."""
 """Ticks between punches of an empty hand."""
 SAFE_FALL = 7
 """Tiles a player may fall without harm."""
@@ -422,6 +426,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """The fire of every furnace that has been opened, by tile."""
         """Contents of the storage blocks that have been opened or
         filled, by tile."""
+        self.unlocks: list[tuple[Player, AchievementDef]] = []
+        """Achievements just unlocked, for servers to tell their owners
+        and clear."""
         self.announcements: list[str] = []
         """Things everyone should hear, like deaths. Servers send and clear
         them."""
@@ -849,6 +856,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             f"{player.name or "A player"} is in bed "
             f"({self._sleeping_count()}/{len(self.players)} sleeping)"
         )
+        self.achieve(player, TriggerKind.SLEEP)
 
     def _sleeping_count(self) -> int:
         return sum(player.sleeping for player in self.players.values())
@@ -1067,7 +1075,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
         vx, vy = aim(start, aim_at, spec.shot_speed)
         self._fire(
             Projectile(
-                spec.ammo, *start, vx, vy, spec.shot_damage, hostile=False
+                spec.ammo,
+                *start,
+                vx,
+                vy,
+                spec.shot_damage,
+                hostile=False,
+                shooter=player,
             )
         )
         player.use_cooldown = 0
@@ -1260,6 +1274,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             hit = hit_tile(self.tilemap, x, y, item)
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
+                self.achieve(player, TriggerKind.BREAK, hit.block.name)
                 self._wear_tool(player)
             elif hit.result is HitResult.TRIMMED and hit.block is not None:
                 self._drop_extras(hit.block, (x, y))
@@ -1306,6 +1321,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.inventory.consume_held()
             player.use_cooldown = 0
             self._hand_over(player, held.item.spec.becomes)
+            self.achieve(player, TriggerKind.EAT, held.item.name)
 
     def _fish(self, player: Player, item: ItemDef, inp: TickInput) -> None:
         """Hang a line in the water; a fish bites after a while."""
@@ -1433,6 +1449,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.announcements.append(
                 f"{player.name or "A player"} tamed a wolf"
             )
+            self.achieve(player, TriggerKind.TAME, "wolf")
         wolf.tamed = True
         wolf.health = min(wolf.kind.health, wolf.health + PET_HEAL)
         player.start_swing(item, (target[0] + 0.5) * size)
@@ -1715,6 +1732,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.inventory.consume_held()
         player.use_cooldown = 0
         self._hand_over(player, item.spec.becomes)
+        self.achieve(player, TriggerKind.PLACE, block.name)
 
     def _place_bed(
         self,
@@ -1751,6 +1769,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
+        self.achieve(player, TriggerKind.PLACE, left.name)
 
     def _wear_tool(self, player: Player) -> None:
         """Use up one use of the held tool; it breaks when they run out."""
@@ -1801,6 +1820,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         if hit.result is HitResult.BROKEN:
             self._broken(hit.block, (x, y))
+            self.achieve(player, TriggerKind.BREAK, hit.block.name)
         elif hit.result is HitResult.TRIMMED:
             self._drop_extras(hit.block, (x, y))
 
@@ -1818,6 +1838,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         self.tilemap.set(*inp.target, AIR)
         self.drop(ItemStack(self.content.items[block.spec.drop]), inp.target)
+        self.achieve(player, TriggerKind.BREAK, block.name)
 
     def _replacement(self, block: BlockDef) -> str | None:
         """Roll the chance drops that stand in for a block's own drop.
@@ -2070,6 +2091,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.announcements.append(
                     f"{player.name or "A player"} starved"
                 )
+                self.achieve(player, TriggerKind.DIE)
 
     def _warm_by_fire(self, player: Player) -> None:
         """Mend a fed player a little who sits close to a campfire."""
@@ -2156,6 +2178,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.deaths += 1
             self._respawn(player)
             self.announcements.append(f"{player.name or "A player"} {cause}")
+            self.achieve(player, TriggerKind.DIE)
 
     def _biome_at(self, column: int) -> str | None:
         """Name the biome of a column, if the world has biomes.
@@ -2381,7 +2404,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 )
                 self._wear_tool(player)
                 if died:
-                    self._mob_died(mob_id)
+                    self._mob_died(mob_id, player)
 
     def _boss_summons(self, boss: Mob) -> None:
         """Call slimes to the boss's side once, at half health."""
@@ -2396,8 +2419,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._next_mob += 1
         self.announcements.append("The King Slime calls for help")
 
-    def _mob_died(self, mob_id: int) -> None:
+    def _mob_died(self, mob_id: int, killer: Player | None = None) -> None:
         mob = self.mobs.pop(mob_id)
+        if killer is not None:
+            self.achieve(killer, TriggerKind.KILL, mob.kind.name)
+            if mob.kind.boss:
+                self.achieve(killer, TriggerKind.KILL_BOSS)
         if mob.kind.name == HELPER:
             self.slime_kills += 1
         if mob.kind.boss:
@@ -2699,7 +2726,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if mob.tamed:
             return
         if mob.hit(arrow.damage, arrow.x - arrow.vx):
-            self._mob_died(mob_id)
+            self._mob_died(mob_id, arrow.shooter)
 
     def _arrow_hit_block(self, arrow: Projectile) -> None:
         """Let an arrow that stuck in a block sometimes be picked up again.
@@ -2793,6 +2820,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._fit_crafting_grid(player)
         self._tick_swings()
         self._tick_vitals()
+        self._tick_achievements()
         self._tick_sleep()
         self._announce_days()
         self._tick_mobs()
@@ -2804,6 +2832,67 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_floating_items()
         self.ticks += 1
         self._run_clock()
+
+    def achieve(
+        self,
+        player: Player,
+        kind: TriggerKind,
+        subject: str = "",
+        amount: float = 0.0,
+    ) -> None:
+        """Unlock the achievements an event satisfies, for the player.
+
+        Args:
+            player: Who it happened to.
+            kind: What happened.
+            subject: The item, block or creature it happened with.
+            amount: How far, for events that have a measure, like depth.
+
+        """
+        unlocked = player.inventory.achievements
+        for achievement in self.content.achievements:
+            trigger = achievement.trigger
+            if (
+                trigger.kind is kind
+                and achievement.id not in unlocked
+                and trigger.matches(subject, amount)
+            ):
+                unlocked.add(achievement.id)
+                self.unlocks.append((player, achievement))
+                self.announcements.append(
+                    f"{player.name or "A player"} unlocked {achievement.title}"
+                )
+
+    def _tick_achievements(self) -> None:
+        """Hand the achievements what players made, carry and reached."""
+        look = not self.ticks % ACHIEVEMENT_EVERY
+        for player in self.players.values():
+            inventory = player.inventory
+            for name in sorted(inventory.crafted):
+                self.achieve(player, TriggerKind.CRAFT, name)
+            inventory.crafted.clear()
+            if look:
+                self._look_over(player)
+
+    def _look_over(self, player: Player) -> None:
+        """Check what a player has on them and how deep they are."""
+        inventory = player.inventory
+        held = {
+            stack.item.name
+            for stack in (
+                *inventory,
+                inventory.cursor,
+                *inventory.crafting,
+                *inventory.armor,
+            )
+            if stack is not None
+        }
+        for name in sorted(held):
+            self.achieve(player, TriggerKind.OBTAIN, name)
+        depth = (
+            player.body.y + player.body.h - self.surface
+        ) / self.config.tile_size
+        self.achieve(player, TriggerKind.DEPTH, amount=depth)
 
     def _tick_loose(self) -> None:
         """Let loose blocks with nothing below them fall a tile at a time."""

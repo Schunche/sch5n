@@ -183,10 +183,11 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
 
     Returns:
         dict[str, Json]: Slots and crafting grid as `[item, amount]` or
-        `null`, and the selected hotbar slot.
+        `null`, the selected hotbar slot and, if any, the ids of the
+        unlocked achievements.
 
     """
-    return {
+    data: dict[str, Json] = {
         "selected": inventory.selected,
         "slots": [_slot_to_json(slot) for slot in inventory],
         "crafting": [_slot_to_json(slot) for slot in inventory.crafting],
@@ -199,6 +200,9 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
             for effect in inventory.vitals.effects
         ],
     }
+    if inventory.achievements:
+        data["achievements"] = [*sorted(inventory.achievements)]
+    return data
 
 
 def _slot_to_json(slot: Slot) -> Json:
@@ -231,12 +235,17 @@ def _slot_from_json(data: Json, items: ItemRegistry) -> Slot:
 def _restore_worn(
     inventory: Inventory, data: dict[str, Json], items: ItemRegistry
 ) -> None:
-    """Put back the armor and the bed of a saved inventory."""
+    """Put back the armor, bed and achievements of a saved inventory."""
     match data.get("home"):
         case [int(hx), int(hy)]:
             inventory.home = (hx, hy)
         case _:
             pass
+    achievements = data.get("achievements")
+    if isinstance(achievements, list):
+        inventory.achievements = {
+            entry for entry in achievements if isinstance(entry, str)
+        }
     armor = data.get("armor", [])
     if isinstance(armor, list):
         for index, slot in enumerate(armor[: len(inventory.armor)]):

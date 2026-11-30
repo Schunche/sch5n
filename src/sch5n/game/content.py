@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from sch5n.game.achievements import load_achievements
 from sch5n.game.config import (
     AnimationsConfig,
     GameConfig,
@@ -24,6 +25,8 @@ from sch5n.log.logger import LOGGER
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
+
+    from sch5n.game.achievements import AchievementDef
 
 AIR = 0
 """Block id of empty space."""
@@ -624,6 +627,8 @@ class Content:
     recipes: tuple[RecipeSpec, ...] = ()
     smelting: dict[str, SmeltSpec] = field(default_factory=dict)
     """What a furnace makes, by the item it is given."""
+    achievements: tuple[AchievementDef, ...] = ()
+    """What players can unlock, in the order they are listed."""
 
     @classmethod
     def load(cls, data_dir: Path) -> Content:
@@ -656,6 +661,9 @@ class Content:
             items=items,
             recipes=recipes,
             smelting={smelt.input: smelt for smelt in file.smelting},
+            achievements=load_achievements(
+                data_dir / "achievements.json", blocks, items
+            ),
         )
 
 
