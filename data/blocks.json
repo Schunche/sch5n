@@ -75,7 +75,7 @@
         "dead_bush": {"washes_away": true, "textures": ["tile/dead_bush/0"], "durability": 5, "tool": "lopper", "drop": "stick", "plant_on": ["sand", "red_sand"], "hand_pickup": true},
         "water": {"textures": ["tile/water/0", "tile/water/1"], "liquid": true},
         "glass": {"textures": ["tile/glass/0"], "solid": true, "durability": 30, "tool": "pickaxe", "drop": "glass_block"},
-        "snow": {"textures": ["tile/snow/0"], "solid": true, "durability": 100, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "snow_block"},
+        "snow": {"textures": ["tile/snow/0"], "solid": true, "durability": 100, "tool": "shovel", "hand_power": 5, "slower_tools": ["pickaxe"], "drop": "snow_block"},
         "bed": {"textures": ["tile/bed/0", "tile/bed/1"], "durability": 60, "tool": "axe", "drop": "bed", "bed": true, "bed_partner": "bed_right", "bed_side": 1},
         "bed_right": {"textures": ["tile/bed_right/0", "tile/bed_right/1"], "durability": 60, "tool": "axe", "drop": "bed", "bed": true, "bed_partner": "bed", "bed_side": -1},
         "wooden_door": {"textures": ["tile/door/0"], "solid": true, "durability": 60, "tool": "axe", "drop": "wooden_door", "door": "wooden_door_open"},

@@ -128,3 +128,13 @@ def test_bare_hands_chop_a_log_very_slowly(content: Content) -> None:
         if game.tilemap.get(*tile) != log:
             break
     assert game.tilemap.get(*tile) != log
+
+
+def test_every_shovel_block_gives_way_to_hands(content: Content) -> None:
+    """Soft ground, whatever biome it is from, breaks by hand too."""
+    soft = [
+        block.name
+        for block in content.blocks
+        if block.spec.tool == "shovel" and block.spec.hand_power <= 0
+    ]
+    assert soft == []
