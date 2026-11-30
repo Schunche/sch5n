@@ -71,6 +71,9 @@ class Action(StrEnum):
     DEBUG = "debug"
     CHAT = "chat"
     MINIMAP = "minimap"
+    WORLD_MAP = "world_map"
+    MAP_PING = "map_ping"
+    MAP_RECENTER = "map_recenter"
     PLAYER_LIST = "player_list"
     DROP_ITEM = "drop_item"
     SORT = "sort"
@@ -350,7 +353,10 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.INVENTORY: ("key:TAB",),
         Action.DEBUG: ("key:F3",),
         Action.CHAT: ("key:T", "key:ENTER"),
-        Action.MINIMAP: ("key:M",),
+        Action.MINIMAP: ("key:N",),
+        Action.WORLD_MAP: ("key:M",),
+        Action.MAP_PING: ("key:G",),
+        Action.MAP_RECENTER: ("key:C",),
         Action.PLAYER_LIST: ("key:P",),
         Action.DROP_ITEM: ("key:Q",),
         Action.SORT: ("mouse:MIDDLE",),

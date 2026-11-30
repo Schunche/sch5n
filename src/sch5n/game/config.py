@@ -418,6 +418,39 @@ def remember_server(
     ]
 
 
+OLD_MINIMAP = "key:M"
+"""The key the minimap used to be on by default."""
+NEW_MINIMAP = "key:N"
+"""The key it is on now; M is the world map's."""
+
+
+def _move_minimap_off_world_map(game: dict[str, object]) -> dict[str, object]:
+    """Move a minimap left on the old default key, M, to N.
+
+    M opens the world map now. Settings written before it existed have no
+    binding for it and list the minimap on M if it was never changed; a
+    binding the player did change stays, as does one in settings that
+    know the world map. If N is taken the minimap is left unbound.
+
+    Returns:
+        dict[str, object]: The game's bindings, upgraded.
+
+    """
+    minimap = game.get("minimap")
+    if (
+        "world_map" in game
+        or not isinstance(minimap, list | tuple)
+        or tuple(minimap) != (OLD_MINIMAP,)
+    ):
+        return game
+    taken = any(
+        NEW_MINIMAP in bindings
+        for action, bindings in game.items()
+        if isinstance(bindings, list | tuple) and action != "minimap"
+    )
+    return {**game, "minimap": () if taken else (NEW_MINIMAP,)}
+
+
 class Settings(_Model):
     """User adjustable settings, `settings.json`."""
 
@@ -529,8 +562,11 @@ class Settings(_Model):
         if not isinstance(value, dict):
             return value
         if any(isinstance(v, list | tuple) for v in value.values()):
-            return {"game": value}
-        return {k: v for k, v in value.items() if k != "editor"}
+            value = {"game": value}
+        upgraded = {k: v for k, v in value.items() if k != "editor"}
+        if isinstance(game := upgraded.get("game"), dict):
+            upgraded["game"] = _move_minimap_off_world_map(game)
+        return upgraded
 
 
 class ButtonStyle(_Model):

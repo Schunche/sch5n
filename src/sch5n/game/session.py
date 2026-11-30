@@ -1187,6 +1187,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Take a player to their bed, or to spawn without one."""
         self._respawn(player)
 
+    def spawn_tile(self) -> tuple[int, int]:
+        """Find the tile a new player appears in, at the world's spawn.
+
+        Returns:
+            tuple[int, int]: Column and row.
+
+        """
+        size = self.config.tile_size
+        x, y = self._spawn_point(self.setup.spawn)
+        width, height = self.config.player.size
+        return (int((x + width / 2) // size), int((y + height / 2) // size))
+
+    def _note_death(self, player: Player) -> None:
+        """Count a death and remember where it happened, for the map."""
+        size = self.config.tile_size
+        x, y = player.body.center
+        player.inventory.death = (int(x // size), int(y // size))
+        player.deaths += 1
+
     def _respawn(self, player: Player) -> None:
         """Put a player back at spawn, at rest. The inventory is kept."""
         player.breath = player.tuning.breath_ticks
@@ -2595,7 +2614,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 starves=rules.starves,
             ):
                 player.vitals.restore()
-                player.deaths += 1
+                self._note_death(player)
                 self._respawn(player)
                 self.announcements.append(
                     f"{player.name or "A player"} starved"
@@ -2684,7 +2703,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.wake(player)
         if player.vitals.health <= 0:
             player.vitals.restore()
-            player.deaths += 1
+            self._note_death(player)
             self._respawn(player)
             self.announcements.append(f"{player.name or "A player"} {cause}")
             self.achieve(player, TriggerKind.DIE)

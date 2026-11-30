@@ -101,6 +101,10 @@ def _recipes() -> dict[str, np.ndarray]:
         "cricket": _chirp(),
         "chat": _tone(0.1, 880, 1320, 5.0),
         "pickup": _tone(0.06, 600, 900, 8.0),
+        "ping": np.concatenate((
+            _tone(0.1, 990, 990, 6.0),
+            _tone(0.2, 1480, 1480, 6.0),
+        )),
         "craft": _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0),
     }
 

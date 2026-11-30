@@ -26,6 +26,11 @@ from sch5n.game.inventory import (
 )
 from sch5n.game.mobs import PetState
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.game.worldmap import (
+    Explored,
+    waypoints_from_json,
+    waypoints_to_json,
+)
 from sch5n.log.logger import LOGGER
 from sch5n.utility.path import user_dirs
 from sch5n.world.bans import bans_path
@@ -255,6 +260,12 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
     }
     if inventory.achievements:
         data["achievements"] = [*sorted(inventory.achievements)]
+    if inventory.death is not None:
+        data["death"] = list(inventory.death)
+    if inventory.waypoints:
+        data["waypoints"] = waypoints_to_json(inventory.waypoints)
+    if inventory.explored:
+        data["explored"] = inventory.explored.pack()
     return data
 
 
@@ -285,6 +296,25 @@ def _slot_from_json(data: Json, items: ItemRegistry) -> Slot:
             raise ParseError(msg)
 
 
+def _restore_map(inventory: Inventory, data: dict[str, Json]) -> None:
+    """Put back the death point, waypoints and explored land of a player.
+
+    Unreadable parts are dropped: the player just sees less of the map.
+    """
+    match data.get("death"):
+        case [int(dx), int(dy)]:
+            inventory.death = (dx, dy)
+        case _:
+            pass
+    inventory.waypoints = waypoints_from_json(data.get("waypoints"))
+    explored = data.get("explored")
+    if isinstance(explored, str):
+        try:
+            inventory.explored = Explored.unpack(explored)
+        except ValueError:
+            LOGGER.warning("Dropping an unreadable explored map")
+
+
 def _restore_worn(
     inventory: Inventory, data: dict[str, Json], items: ItemRegistry
 ) -> None:
@@ -294,6 +324,7 @@ def _restore_worn(
             inventory.home = (hx, hy)
         case _:
             pass
+    _restore_map(inventory, data)
     achievements = data.get("achievements")
     if isinstance(achievements, list):
         inventory.achievements = {

@@ -105,8 +105,9 @@ their way and how often a prediction was corrected.
 
 #### Saving
 
-Worlds are saved with their blocks and every player's inventory (players
-get theirs back by name), in your user data directory:
+Worlds are saved with their blocks and every player's inventory, explored
+map, death point and waypoints (players get theirs back by name), in your
+user data directory:
 `~/Library/Application Support/sch5n/worlds` on macOS,
 `~/.local/share/sch5n/worlds` on Linux,
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds` on Windows. The
@@ -143,7 +144,8 @@ Default game controls:
 | Wheel, 1-0 | Select hotbar slot |
 | + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once |
-| M | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
+| N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
+| M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
 | Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white). A tool looks for the blocks it breaks (an axe for the lowest log of the nearest tree, a pickaxe for ore first), a hoe for ground to till, a bucket or bottle for liquid, seeds and saplings for a spot to plant, a torch for a dark spot on a wall, other blocks for a place to put them. Right click opens the nearest chest, furnace, crafting station, bed, door, trapdoor, fence gate or sign near the mouse (outlined yellow). Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse (left, right, up, down and the diagonals), as wide as the player, so a tunnel can go on in any of them |
 | Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |

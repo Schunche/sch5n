@@ -26,13 +26,22 @@ PADDING = 12
 WIDTH = 520
 
 
-class SignBox:
-    """A one line text field for the sign being written on."""
+SIGN_TITLE = "Write on the sign (Enter to save, Esc to cancel)"
 
-    def __init__(self) -> None:
-        """Start closed."""
+
+class SignBox:
+    """A one line text field for the sign being written on.
+
+    The world map uses it too, to name a waypoint.
+    """
+
+    def __init__(
+        self, title: str = SIGN_TITLE, max_length: int = MAX_SIGN
+    ) -> None:
+        """Start closed. `title` is shown above the field."""
         self.tile: tuple[int, int] | None = None
-        self.edit = TextEdit("", MAX_SIGN)
+        self.title = title
+        self.edit = TextEdit("", max_length)
 
     @property
     def open(self) -> bool:
@@ -99,7 +108,7 @@ class SignBox:
         )
         text.draw(
             batch,
-            "Write on the sign (Enter to save, Esc to cancel)",
+            self.title,
             (left + PADDING, top + PADDING),
             TextStyle(size=TEXT_SIZE, color=rgba(style.color("text_dim"))),
         )

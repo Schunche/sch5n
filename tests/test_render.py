@@ -16,6 +16,7 @@ import moderngl
 import numpy as np
 import pytest
 
+from sch5n.client import world_map
 from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
@@ -127,6 +128,9 @@ HILLS_BAND = 150
 """Rows of pixels above the middle of the screen, where hills stand."""
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
+MAP_MOSTLY_DARK = 0.5
+"""Share of the world map screen that is still unexplored at the start."""
+PINGS_BY_KEY = 2
 PLATE_DARKENS = 0.7
 """Largest share of its brightness the F3 plate leaves under the text."""
 SPLASH_BUDGET = 2
@@ -2287,20 +2291,252 @@ def test_slots_have_no_see_through_rows(app: App) -> None:
 
 
 def test_the_minimap_toggles_and_draws(app: App) -> None:
-    """The M key shows the map in the corner; it changes the picture."""
+    """The N key shows the map in the corner; it changes the picture."""
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
     without = draw(app, play).astype(int)
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
     assert play.minimap_open
     with_map = draw(app, play).astype(int)
     assert play.minimap is not None
     corner = with_map[: app.screen[1] // 3, -app.screen[0] // 3 :]
     before = without[: app.screen[1] // 3, -app.screen[0] // 3 :]
     assert (corner != before).any()
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
     assert not play.minimap_open
+    play.leave()
+
+
+def open_world_map(app: App) -> PlayScene:
+    """Start a game, let it settle and open the world map with its key.
+
+    Returns:
+        PlayScene: The scene, with its world map open.
+
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    assert play.world_map.open
+    return play
+
+
+def click_pair(
+    button: int, pos: tuple[float, float]
+) -> list[MouseButtonEvent]:
+    """Press and release a mouse button at one place.
+
+    Returns:
+        list[MouseButtonEvent]: The two events.
+
+    """
+    return [
+        MouseButtonEvent(button, glfw.PRESS, 0, pos),
+        MouseButtonEvent(button, glfw.RELEASE, 0, pos),
+    ]
+
+
+def test_the_world_map_opens_closes_and_never_pauses(app: App) -> None:
+    """M and Esc close it, and the game runs behind it."""
+    pending = app.pending_scene
+    play = open_world_map(app)
+    ticks = play.world.ticks
+    for _ in range(5):
+        play.tick()
+    assert play.world.ticks > ticks
+    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    assert not play.minimap_open
+    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    assert not play.world_map.open
+    assert app.pending_scene is pending
+    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    assert not play.world_map.open
+    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    assert play.minimap_open
+    play.leave()
+
+
+def test_the_world_gets_no_input_while_the_map_is_open(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Held keys and buttons do nothing behind the map, and work again."""
+    play = open_world_map(app)
+    player = play.player
+    assert player is not None
+    monkeypatch.setattr(
+        app.window, "is_key_down", lambda key: key == glfw.KEY_D
+    )
+    monkeypatch.setattr(
+        app.window,
+        "is_mouse_down",
+        lambda button: button == glfw.MOUSE_BUTTON_LEFT,
+    )
+    start = player.body.x
+    for _ in range(10):
+        play.tick()
+    assert play.player is not None
+    assert play.player.body.x == pytest.approx(start, abs=0.5)
+    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    for _ in range(10):
+        play.tick()
+    assert play.player is not None
+    assert play.player.body.x > start + 1
+    play.leave()
+
+
+def test_the_world_map_shows_only_what_was_explored(app: App) -> None:
+    """Land in view is drawn, the rest of the world stays dark."""
+    play = open_world_map(app)
+    pixels = draw(app, play)
+    unseen = np.array(world_map.UNSEEN[:3])
+    sky = np.array(world_map.SKY[:3])
+    dark = (pixels == unseen).all(axis=2).mean()
+    lit = (pixels == sky).all(axis=2).mean()
+    assert dark > MAP_MOSTLY_DARK
+    assert lit > 0
+    assert play.world.inventory.explored.chunks
+    play.leave()
+
+
+def test_the_world_map_pans_zooms_in_whole_steps_and_recenters(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drag moves it, the wheel zooms by whole numbers, C comes back."""
+    play = open_world_map(app)
+    view = play.world_map.view
+    middle = (app.screen[0] / 2, app.screen[1] / 2)
+    point_at(monkeypatch, app, middle)
+    home = (view.center_x, view.center_y)
+    scale = view.scale
+    play.on_event(
+        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, middle)
+    )
+    drag_to = (middle[0] - 80, middle[1] - 40)
+    play.on_event(MouseMoveEvent(drag_to))
+    play.on_event(
+        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.RELEASE, 0, drag_to)
+    )
+    assert view.center_x == pytest.approx(home[0] + 80 / scale)
+    assert view.center_y == pytest.approx(home[1] + 40 / scale)
+    assert not play.session.map_pings
+    play.on_event(ScrollEvent(0, 1))
+    assert view.scale == scale + 1
+    play.on_event(ScrollEvent(0, -1))
+    play.on_event(ScrollEvent(0, -1))
+    assert view.scale == scale - 1
+    assert isinstance(view.scale, int)
+    draw(app, play)
+    texture = play.world_map.layer.texture if play.world_map.layer else None
+    assert texture is not None
+    play.on_event(KeyEvent(glfw.KEY_C, glfw.PRESS, 0))
+    assert (view.center_x, view.center_y) == pytest.approx(home, abs=0.5)
+    play.leave()
+
+
+def test_a_click_pings_and_everyone_sees_it(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A left click that does not drag pings; it shows on the map."""
+    play = open_world_map(app)
+    middle = (app.screen[0] / 2, app.screen[1] / 2)
+    point_at(monkeypatch, app, middle)
+    before = draw(app, play).astype(int)
+    for event in click_pair(glfw.MOUSE_BUTTON_LEFT, middle):
+        play.on_event(event)
+    for _ in range(3):
+        play.tick()
+    assert [p.sender for p in play.session.map_pings] == [
+        app.settings.player_name
+    ]
+    after = draw(app, play).astype(int)
+    assert (after != before).any()
+    play.on_event(KeyEvent(glfw.KEY_G, glfw.PRESS, 0))
+    for _ in range(3):
+        play.tick()
+    assert len(play.session.map_pings) == PINGS_BY_KEY
+    play.leave()
+
+
+def test_a_ping_shows_in_the_world_view_too(app: App) -> None:
+    """Players with the map closed see the ping on their screen."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    without = draw(app, play).astype(int)
+    player = play.player
+    assert player is not None
+    column, row = (int(v // play.tile_size) for v in player.body.center)
+    play.session.ping_map(column + 2, row)
+    for _ in range(3):
+        play.tick()
+    assert play.world_map.live_pings()
+    with_ping = draw(app, play).astype(int)
+    assert (with_ping != without).any()
+    play.leave()
+
+
+def test_waypoints_are_named_listed_and_removed_on_the_map(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Right click asks for a name; right click on the marker removes it."""
+    play = open_world_map(app)
+    middle = (app.screen[0] / 2, app.screen[1] / 2)
+    point_at(monkeypatch, app, middle)
+    play.on_event(
+        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+    )
+    assert play.world_map.box.open
+    for char in "Camp":
+        play.on_event(CharEvent(char))
+    play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    assert not play.world_map.box.open
+    for _ in range(3):
+        play.tick()
+    waypoints = play.world.inventory.waypoints
+    assert [w.name for w in waypoints] == ["Camp"]
+    labeled = draw(app, play).astype(int)
+    play.on_event(
+        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+    )
+    assert not play.world_map.box.open
+    for _ in range(3):
+        play.tick()
+    assert not play.world.inventory.waypoints
+    assert (draw(app, play).astype(int) != labeled).any()
+    play.leave()
+
+
+def test_the_name_box_can_be_cancelled_and_chat_still_opens(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Esc drops a half named waypoint; T opens the chat over the map."""
+    play = open_world_map(app)
+    middle = (app.screen[0] / 2, app.screen[1] / 2)
+    point_at(monkeypatch, app, middle)
+    play.on_event(
+        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+    )
+    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    assert not play.world_map.box.open
+    assert play.world_map.open
+    assert not play.world.inventory.waypoints
+    play.on_event(KeyEvent(glfw.KEY_T, glfw.PRESS, 0))
+    assert play.chat.open
+    play.leave()
+
+
+def test_the_world_map_hides_the_inventory(app: App) -> None:
+    """Opening the map puts the inventory away; its key does nothing then."""
+    play = PlayScene.singleplayer(app)
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    assert play.inventory_open
+    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    assert not play.inventory_open
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    assert not play.inventory_open
     play.leave()
 
 

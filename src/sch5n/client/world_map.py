@@ -1,0 +1,720 @@
+# Copyright (c) 2026 Schunche
+"""The world map: the land a player has explored, on the whole screen.
+
+The map is drawn at a whole number of screen pixels per tile, so it stays
+crisp. It can be dragged and zoomed, shows players, the spawn, the bed and
+the last death, and takes pings and waypoints.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import glfw
+import numpy as np
+
+from sch5n.client.hints import readable
+from sch5n.client.keybinds import Action, Context
+from sch5n.client.render.atlas import create_texture
+from sch5n.client.render.batch import rgba
+from sch5n.client.render.minimap import block_colors
+from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.signbox import SignBox
+from sch5n.client.window import (
+    KeyEvent,
+    MouseButtonEvent,
+    MouseMoveEvent,
+    ScrollEvent,
+)
+from sch5n.game.worldmap import (
+    MAX_WAYPOINT_NAME,
+    PING_SECONDS,
+    Waypoint,
+)
+
+if TYPE_CHECKING:
+    import moderngl
+
+    from sch5n.client.app import App
+    from sch5n.client.render.batch import RGBA, SpriteBatch
+    from sch5n.client.window import Event
+    from sch5n.game.worldmap import Explored
+    from sch5n.net.client import ClientSession, ClientWorld, MapPingMark
+    from sch5n.world.tilemap import TileMap
+
+type Area = tuple[int, int, int, int]
+type Point = tuple[float, float]
+
+MIN_SCALE = 1
+MAX_SCALE = 16
+"""Screen pixels per tile: the map zooms through every whole number."""
+DEFAULT_SCALE = 4
+DRAG_SLOP = 4.0
+"""Pixels the mouse may move between press and release for a click."""
+HIT_RADIUS = 12.0
+"""Pixels around a waypoint that count as pointing at it."""
+MARGIN_TILES = 24
+"""Tiles drawn beyond the screen, at least, so small drags need no new
+picture."""
+MARGIN_SHARE = 4
+"""The margin is also this fraction of the tiles across the screen."""
+REFRESH_FRAMES = 30
+"""Frames until the picture is made again, to follow changes."""
+OFFSCREEN = 64
+"""Pixels beyond the screen up to which markers are still drawn."""
+EDGE_MARGIN = 28
+"""Pixels between a ping's arrow and the edge of the screen."""
+
+UNSEEN = (10, 14, 24, 255)
+SKY = (112, 164, 226, 255)
+CAVE = (42, 36, 50, 255)
+"""Colors of land never seen, of open sky and of empty space behind a wall."""
+SPAWN_COLOR = (110, 220, 120)
+BED_COLOR = (240, 130, 170)
+DEATH_COLOR = (230, 70, 70)
+WAYPOINT_COLOR = (90, 210, 240)
+PLAYER_COLOR = (80, 220, 110)
+SELF_COLOR = (250, 240, 120)
+PING_COLOR = (255, 214, 64)
+OUTLINE = (0, 0, 0)
+LABEL_SIZE = 16
+HINT_SIZE = 16
+DOT = 5.0
+"""Radius in pixels of a marker."""
+PULSE_SECONDS = 1.2
+"""Seconds a ping's ring takes to grow."""
+FADE_SECONDS = 1.5
+"""Seconds a ping takes to fade out at the end."""
+RING_GROWTH = 22.0
+"""Pixels a ping's ring grows by."""
+HINT_PAD = 8
+WAYPOINT_TITLE = "Name the waypoint (Enter to save, Esc to cancel)"
+
+
+def clamp_to_screen(
+    point: Point, screen: tuple[float, float], margin: float
+) -> tuple[Point, bool]:
+    """Pull a point inside the screen, to point at what is off it.
+
+    Returns:
+        tuple[Point, bool]: The point, kept `margin` pixels from the edges,
+        and whether it had to move.
+
+    """
+    x = min(max(point[0], margin), screen[0] - margin)
+    y = min(max(point[1], margin), screen[1] - margin)
+    return (x, y), (x, y) != point
+
+
+class MapView:
+    """Which part of the world the map shows, and how big.
+
+    Positions are in tiles. Every tile is `scale` screen pixels, and the
+    picture is moved by whole pixels, so it never blurs.
+    """
+
+    __slots__ = ("center_x", "center_y", "scale")
+
+    def __init__(
+        self, center: Point = (0.0, 0.0), scale: int = DEFAULT_SCALE
+    ) -> None:
+        """Look at the tile position `center`."""
+        self.center_x, self.center_y = center
+        self.scale = min(max(scale, MIN_SCALE), MAX_SCALE)
+
+    def origin(self, screen: tuple[float, float]) -> tuple[int, int]:
+        """Find the world, in screen pixels, at the top left of the screen.
+
+        Returns:
+            tuple[int, int]: Whole pixels; a tile `t` is drawn at
+            `t * scale - origin`.
+
+        """
+        return (
+            round(self.center_x * self.scale) - int(screen[0]) // 2,
+            round(self.center_y * self.scale) - int(screen[1]) // 2,
+        )
+
+    def to_screen(self, tile: Point, screen: tuple[float, float]) -> Point:
+        """Find where a tile position is on the screen.
+
+        Returns:
+            Point: Screen pixels.
+
+        """
+        ox, oy = self.origin(screen)
+        return (tile[0] * self.scale - ox, tile[1] * self.scale - oy)
+
+    def to_tile(self, pos: Point, screen: tuple[float, float]) -> Point:
+        """Find the tile position under a screen position.
+
+        Returns:
+            Point: Tiles, fractional.
+
+        """
+        ox, oy = self.origin(screen)
+        return ((pos[0] + ox) / self.scale, (pos[1] + oy) / self.scale)
+
+    def visible(self, screen: tuple[float, float]) -> Area:
+        """Find the tiles on the screen, partly shown ones included.
+
+        Returns:
+            Area: Left, top, right and bottom (exclusive) tile.
+
+        """
+        ox, oy = self.origin(screen)
+        return (
+            math.floor(ox / self.scale),
+            math.floor(oy / self.scale),
+            math.ceil((ox + screen[0]) / self.scale),
+            math.ceil((oy + screen[1]) / self.scale),
+        )
+
+    def pan(self, dx: float, dy: float) -> None:
+        """Drag the map by screen pixels."""
+        self.center_x -= dx / self.scale
+        self.center_y -= dy / self.scale
+
+    def zoom(
+        self, steps: int, pivot: Point, screen: tuple[float, float]
+    ) -> None:
+        """Zoom by whole steps, keeping the tile under `pivot` in place."""
+        scale = min(max(self.scale + steps, MIN_SCALE), MAX_SCALE)
+        if scale == self.scale:
+            return
+        tile = self.to_tile(pivot, screen)
+        self.scale = scale
+        self.center_x = tile[0] - (pivot[0] - int(screen[0]) // 2) / scale
+        self.center_y = tile[1] - (pivot[1] - int(screen[1]) // 2) / scale
+
+    def center_on(self, tile: Point) -> None:
+        """Look at a tile position."""
+        self.center_x, self.center_y = tile
+
+
+def _covers(outer: Area, inner: Area) -> bool:
+    """Tell whether one area of tiles holds another.
+
+    Returns:
+        bool: `True` if `outer` covers all of `inner`.
+
+    """
+    return (
+        outer[0] <= inner[0]
+        and outer[1] <= inner[1]
+        and outer[2] >= inner[2]
+        and outer[3] >= inner[3]
+    )
+
+
+def map_pixels(
+    tilemap: TileMap,
+    explored: Explored,
+    colors: np.ndarray,
+    area: Area,
+) -> np.ndarray:
+    """Color the tiles of an area: what is known, and dark where it is not.
+
+    Returns:
+        np.ndarray: `(height, width, 4)` uint8 RGBA, the top row first.
+
+    """
+    x0, y0, x1, y1 = area
+    ids = tilemap.region(x0, y0, x1, y1)
+    pixels: np.ndarray = colors[np.minimum(ids, len(colors) - 1)]
+    empty = ids == 0
+    pixels[empty] = SKY
+    pixels[empty & (tilemap.wall_region(x0, y0, x1, y1) > 0)] = CAVE
+    pixels[~explored.region(x0, y0, x1, y1)] = UNSEEN
+    return pixels
+
+
+class MapLayer:
+    """The land of the map as one texture a little larger than the screen."""
+
+    def __init__(self, ctx: moderngl.Context, colors: np.ndarray) -> None:
+        """Keep the context and the block colors."""
+        self.ctx = ctx
+        self.colors = colors
+        self.texture: moderngl.Texture | None = None
+        self.area: Area | None = None
+        """Tiles the texture shows."""
+        self.age = 0
+        """Frames since it was made."""
+
+    def update(
+        self, tilemap: TileMap, explored: Explored, visible: Area
+    ) -> Area:
+        """Make the picture again if the screen left it or it is stale.
+
+        Returns:
+            Area: The tiles the picture shows, which cover `visible`.
+
+        """
+        area = self.area
+        self.age += 1
+        if (
+            area is not None
+            and self.texture is not None
+            and self.age < REFRESH_FRAMES
+            and _covers(area, visible)
+        ):
+            return area
+        margin = max(
+            MARGIN_TILES,
+            (visible[2] - visible[0]) // MARGIN_SHARE,
+            (visible[3] - visible[1]) // MARGIN_SHARE,
+        )
+        area = (
+            visible[0] - margin,
+            visible[1] - margin,
+            visible[2] + margin,
+            visible[3] + margin,
+        )
+        pixels = map_pixels(tilemap, explored, self.colors, area)
+        data = np.ascontiguousarray(pixels)
+        if self.texture is not None and self.texture.size == (
+            data.shape[1],
+            data.shape[0],
+        ):
+            self.texture.write(data.tobytes())
+        else:
+            self.release()
+            self.texture = create_texture(self.ctx, data)
+        self.area = area
+        self.age = 0
+        return area
+
+    def draw(
+        self, batch: SpriteBatch, view: MapView, screen: tuple[float, float]
+    ) -> None:
+        """Queue the picture, at whole pixels."""
+        if self.texture is None or self.area is None:
+            return
+        ox, oy = view.origin(screen)
+        scale = view.scale
+        left, top, right, bottom = self.area
+        batch.sprite(
+            self.texture,
+            (
+                left * scale - ox,
+                top * scale - oy,
+                (right - left) * scale,
+                (bottom - top) * scale,
+            ),
+        )
+
+    def release(self) -> None:
+        """Free the texture."""
+        if self.texture is not None:
+            self.texture.release()
+            self.texture = None
+        self.area = None
+
+
+def _draw_dot(
+    batch: SpriteBatch, at: Point, color: tuple[int, int, int], r: float
+) -> None:
+    """Queue a round marker with a dark rim."""
+    x, y = at
+    batch.shape(
+        (x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2),
+        rgba(OUTLINE, 0.8),
+        radius=r + 1,
+        pixel=0,
+    )
+    batch.shape((x - r, y - r, 2 * r, 2 * r), rgba(color), radius=r, pixel=0)
+
+
+@dataclass(slots=True)
+class _Drag:
+    """A left button press that may become a drag or a click."""
+
+    start: Point
+    last: Point
+    moved: bool = False
+
+
+class WorldMap:
+    """The full screen map of a game: state, input and drawing."""
+
+    def __init__(
+        self, app: App, session: ClientSession, world: ClientWorld
+    ) -> None:
+        """Start closed, for the game of `session`."""
+        self.app = app
+        self.session = session
+        self.world = world
+        self.open = False
+        self.view = MapView()
+        self.layer: MapLayer | None = None
+        self._generation = 0
+        self._drag: _Drag | None = None
+        self.box = SignBox(WAYPOINT_TITLE, MAX_WAYPOINT_NAME)
+        """The text field that names a new waypoint."""
+
+    @property
+    def _tile_size(self) -> int:
+        return self.app.content.game.tile_size
+
+    def own_tile(self) -> Point:
+        """Find where the own player is.
+
+        Returns:
+            Point: Tile position, the world's origin before the player
+            appears.
+
+        """
+        player = self.world.player
+        if player is None:
+            return (0.0, 0.0)
+        x, y = player.body.center
+        return (x / self._tile_size, y / self._tile_size)
+
+    def show(self) -> None:
+        """Open the map, centered on the own player."""
+        self.open = True
+        self._drag = None
+        self.box.tile = None
+        self.view.center_on(self.own_tile())
+
+    def hide(self) -> None:
+        """Close the map."""
+        self.open = False
+        self._drag = None
+        self.box.tile = None
+
+    def release(self) -> None:
+        """Free the texture."""
+        if self.layer is not None:
+            self.layer.release()
+            self.layer = None
+
+    def _screen(self) -> tuple[float, float]:
+        return self.app.screen
+
+    def _tile_at(self, pos: Point) -> tuple[int, int]:
+        x, y = self.view.to_tile(pos, self._screen())
+        return (math.floor(x), math.floor(y))
+
+    def _waypoint_at(self, pos: Point) -> Waypoint | None:
+        """Find the waypoint under a screen position.
+
+        Returns:
+            Waypoint | None: The nearest one within reach of the mouse.
+
+        """
+        best: tuple[float, Waypoint] | None = None
+        for waypoint in self.world.inventory.waypoints:
+            x, y = self.view.to_screen(
+                (waypoint.x + 0.5, waypoint.y + 0.5), self._screen()
+            )
+            distance = math.hypot(x - pos[0], y - pos[1])
+            if distance <= HIT_RADIUS and (best is None or distance < best[0]):
+                best = (distance, waypoint)
+        return None if best is None else best[1]
+
+    def on_event(self, event: Event) -> None:
+        """Handle input while the map is open.
+
+        Everything is used up here: nothing reaches the world behind.
+        """
+        if self.box.open:
+            self._on_name_event(event)
+            return
+        match event:
+            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+                self.hide()
+            case ScrollEvent(dy=dy) if dy:
+                steps = 1 if dy > 0 else -1
+                self.view.zoom(
+                    steps, self.app.window.mouse_pos, self._screen()
+                )
+            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT):
+                self._on_left(event)
+            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_RIGHT) if (
+                event.pressed
+            ):
+                self._on_right(event.pos)
+            case MouseMoveEvent(pos=pos):
+                self._on_move(pos)
+            case _:
+                self._on_action(self.app.keybinds[Context.GAME].pressed(event))
+
+    def _on_name_event(self, event: Event) -> None:
+        window = self.app.window
+        done = self.box.handle(
+            event,
+            lambda: window.clipboard,
+            lambda value: setattr(window, "clipboard", value),
+        )
+        if done is not None:
+            (x, y), name = done
+            self.session.set_waypoint(x, y, name)
+
+    def _on_left(self, event: MouseButtonEvent) -> None:
+        """Start a drag on press.
+
+        On release, a click that did not move places a ping.
+        """
+        if event.pressed:
+            self._drag = _Drag(event.pos, event.pos)
+            return
+        drag, self._drag = self._drag, None
+        if drag is not None and not drag.moved:
+            self._ping(event.pos)
+
+    def _on_move(self, pos: Point) -> None:
+        drag = self._drag
+        if drag is None:
+            return
+        if not drag.moved and (
+            math.hypot(pos[0] - drag.start[0], pos[1] - drag.start[1])
+            > DRAG_SLOP
+        ):
+            drag.moved = True
+        if drag.moved:
+            self.view.pan(pos[0] - drag.last[0], pos[1] - drag.last[1])
+        drag.last = pos
+
+    def _on_right(self, pos: Point) -> None:
+        """Take off the waypoint under the mouse, or start naming a new one."""
+        existing = self._waypoint_at(pos)
+        if existing is not None:
+            self.session.remove_waypoint(existing.x, existing.y)
+        else:
+            self.box.start(self._tile_at(pos))
+
+    def _ping(self, pos: Point) -> None:
+        x, y = self._tile_at(pos)
+        self.session.ping_map(x, y)
+
+    def _on_action(self, action: Action | None) -> None:
+        mouse = self.app.window.mouse_pos
+        match action:
+            case Action.WORLD_MAP:
+                self.hide()
+            case Action.MAP_RECENTER:
+                self.view.center_on(self.own_tile())
+            case Action.MAP_PING:
+                self._ping(mouse)
+            case Action.ZOOM_IN | Action.ZOOM_OUT:
+                self.view.zoom(
+                    1 if action is Action.ZOOM_IN else -1,
+                    mouse,
+                    self._screen(),
+                )
+            case _:
+                pass
+
+    def _hint_line(self) -> str:
+        keys = self.app.keybinds[Context.GAME]
+
+        def name(action: Action) -> str:
+            first = next((b for b in keys.slots(action) if b), None)
+            return readable(first.label) if first else "unbound"
+
+        return (
+            f"Drag: move   Wheel: zoom   Left click or {name(Action.MAP_PING)}"
+            f": ping   Right click: waypoint (on one: remove)   "
+            f"{name(Action.MAP_RECENTER)}: recenter   "
+            f"{name(Action.WORLD_MAP)} or Esc: close"
+        )
+
+    def _layer(self) -> MapLayer:
+        app = self.app
+        if (
+            self.layer is not None
+            and self._generation != app.assets.generation
+        ):
+            self.release()
+        if self.layer is None:
+            self._generation = app.assets.generation
+            self.layer = MapLayer(
+                app.ctx,
+                block_colors(
+                    app.content.blocks,
+                    app.assets.textures,
+                    app.assets.colorkey,
+                ),
+            )
+        return self.layer
+
+    def _label(
+        self,
+        text: str,
+        at: Point,
+        color: RGBA,
+        anchor: Anchor = Anchor.BOTTOM_CENTER,
+    ) -> None:
+        app = self.app
+        app.text.draw_shadowed(
+            app.batch,
+            text,
+            at,
+            TextStyle(size=LABEL_SIZE, color=color, anchor=anchor),
+        )
+
+    def _marker(
+        self,
+        tile: tuple[int, int],
+        color: tuple[int, int, int],
+        label: str,
+        radius: float = DOT,
+    ) -> None:
+        """Queue a marker on a tile, with its name below.
+
+        Players and pings put theirs above, so the two do not overlap.
+        """
+        screen = self._screen()
+        at = self.view.to_screen((tile[0] + 0.5, tile[1] + 0.5), screen)
+        if not (
+            -OFFSCREEN <= at[0] <= screen[0] + OFFSCREEN
+            and -OFFSCREEN <= at[1] <= screen[1] + OFFSCREEN
+        ):
+            return
+        _draw_dot(self.app.batch, at, color, radius)
+        self._label(
+            label, (at[0], at[1] + radius + 2), rgba(color), Anchor.TOP_CENTER
+        )
+
+    def _draw_marks(self) -> None:
+        """Queue the spawn, the bed, the last death and the waypoints."""
+        inventory = self.world.inventory
+        if self.session.spawn is not None:
+            self._marker(self.session.spawn, SPAWN_COLOR, "Spawn")
+        if inventory.home is not None:
+            self._marker(inventory.home, BED_COLOR, "Bed")
+        if inventory.death is not None:
+            self._marker(inventory.death, DEATH_COLOR, "Death")
+        mouse = self.app.window.mouse_pos
+        hovered = None if self.box.open else self._waypoint_at(mouse)
+        for waypoint in inventory.waypoints:
+            self._marker(
+                waypoint.tile,
+                WAYPOINT_COLOR,
+                waypoint.name,
+                DOT + 2 if waypoint == hovered else DOT - 1,
+            )
+
+    def _draw_players(self) -> None:
+        """Queue every player, with a name tag."""
+        size = self._tile_size
+        screen = self._screen()
+        for player_id, player in self.world.players.items():
+            local = player_id == self.world.local_id
+            x, y = player.body.center
+            at = self.view.to_screen((x / size, y / size), screen)
+            radius = DOT + 1 if local else DOT
+            color = SELF_COLOR if local else PLAYER_COLOR
+            _draw_dot(self.app.batch, at, color, radius)
+            if player.name:
+                self._label(
+                    player.name, (at[0], at[1] - radius - 3), rgba(color)
+                )
+
+    def live_pings(self) -> list[tuple[MapPingMark, float]]:
+        """Find the pings still showing.
+
+        Returns:
+            list[tuple[MapPingMark, float]]: Each with its age in seconds.
+
+        """
+        rate = self.app.tick_rate
+        shown = [
+            (ping, (self.world.ticks - ping.tick) / rate)
+            for ping in self.session.map_pings
+        ]
+        return [(ping, age) for ping, age in shown if 0 <= age < PING_SECONDS]
+
+    def draw_ping(
+        self, at: Point, ping: MapPingMark, age: float, *, edge: bool = False
+    ) -> None:
+        """Queue one ping: a growing ring, a dot and the pinger's name."""
+        batch = self.app.batch
+        fade = min(1.0, (PING_SECONDS - age) / FADE_SECONDS)
+        pulse = (age / PULSE_SECONDS) % 1.0
+        if not edge:
+            r = DOT + RING_GROWTH * pulse
+            batch.shape(
+                (at[0] - r, at[1] - r, 2 * r, 2 * r),
+                rgba(PING_COLOR, fade * (1.0 - pulse)),
+                radius=r,
+                border=2,
+                pixel=0,
+            )
+        _draw_dot(batch, at, PING_COLOR, DOT)
+        name = f"{ping.sender} pinged" if ping.sender else "Ping"
+        self._label(
+            name,
+            (at[0], at[1] - DOT - RING_GROWTH * 0.4),
+            rgba(PING_COLOR, fade),
+        )
+
+    def _draw_pings(self) -> None:
+        screen = self._screen()
+        for ping, age in self.live_pings():
+            at = self.view.to_screen((ping.x + 0.5, ping.y + 0.5), screen)
+            self.draw_ping(at, ping, age)
+
+    def _draw_readout(self) -> None:
+        """Show the tile under the mouse and the zoom, top left."""
+        x, y = self._tile_at(self.app.window.mouse_pos)
+        pad = self.app.ui.outer_padding
+        self._label(
+            f"{x}, {y}    x{self.view.scale}",
+            (pad, pad),
+            rgba(self.app.ui.color("text")),
+            Anchor.TOP_LEFT,
+        )
+
+    def draw(self, ticks: int) -> None:
+        """Queue the whole map, over everything else in the game."""
+        app = self.app
+        batch = app.batch
+        screen = self._screen()
+        layer = self._layer()
+        layer.update(
+            self.world.tilemap,
+            self.world.inventory.explored,
+            self.view.visible(screen),
+        )
+        batch.shape((0, 0, *screen), rgba(UNSEEN), pixel=0)
+        layer.draw(batch, self.view, screen)
+        self._draw_marks()
+        self._draw_pings()
+        self._draw_players()
+        self._draw_readout()
+        hint = app.text.fit(
+            self._hint_line(), HINT_SIZE, screen[0] - 4 * HINT_PAD
+        )
+        self._label(
+            hint,
+            (screen[0] / 2, screen[1] - HINT_PAD),
+            rgba(app.ui.color("text_dim")),
+        )
+        self.box.draw(
+            batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
+        )
+
+    def draw_world_pings(self, top_left: Point, zoom: float) -> None:
+        """Queue the pings on the game's own screen.
+
+        One that is off screen shows as a marker at the edge nearest to it.
+
+        Args:
+            top_left: World pixels at the top left of the screen.
+            zoom: Screen pixels per world pixel.
+
+        """
+        screen = self._screen()
+        size = self._tile_size
+        for ping, age in self.live_pings():
+            point = (
+                ((ping.x + 0.5) * size - top_left[0]) * zoom,
+                ((ping.y + 0.5) * size - top_left[1]) * zoom,
+            )
+            at, outside = clamp_to_screen(point, screen, EDGE_MARGIN)
+            self.draw_ping(at, ping, age, edge=outside)

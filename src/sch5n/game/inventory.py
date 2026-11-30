@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sch5n.game.vitals import Vitals
+lazy from sch5n.game.worldmap import Explored
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
     from sch5n.game.content import ItemDef
+    from sch5n.game.worldmap import Waypoint
 
 HOTBAR_SIZE = 10
 CRAFTING_SIDE = 2
@@ -98,6 +100,13 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         """The square crafting grid, row by row."""
         self.home: tuple[int, int] | None = None
         """Tile of the bed that sets where the owner respawns."""
+        self.death: tuple[int, int] | None = None
+        """Tile where the owner last died, shown on the world map."""
+        self.explored = Explored()
+        """Land the owner has seen, for the world map. Like the bed, it
+        travels with the inventory, so saved worlds keep it by name."""
+        self.waypoints: list[Waypoint] = []
+        """The owner's own named spots on the world map."""
         self.armor: list[Slot] = [None] * len(ARMOR_PARTS)
         """What is worn, one slot for each of `ARMOR_PARTS`."""
         self.selected: int = 0
@@ -214,6 +223,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         copied.crafting = [stack_copy(s) for s in self.crafting]
         copied.armor = [stack_copy(s) for s in self.armor]
         copied.home = self.home
+        copied.death = self.death
+        copied.explored = self.explored.copy()
+        copied.waypoints = list(self.waypoints)
         copied.achievements = set(self.achievements)
         copied.cursor = stack_copy(self.cursor)
         copied.selected = self.selected

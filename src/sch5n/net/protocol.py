@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from sch5n.game.chat import ChatKind
 from sch5n.game.config import MAX_NAME_LENGTH, Difficulty, GameMode
+from sch5n.game.worldmap import MAX_COORDINATE, MAX_WAYPOINT_NAME
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk
 
 if TYPE_CHECKING:
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 42
+PROTOCOL_VERSION = 43
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -161,6 +162,38 @@ class ChatSend(_Message):
 
     type: Literal["chat"] = "chat"
     text: str
+
+
+class MapPing(_Message):
+    """The player pings a tile of the world map, for every player to see.
+
+    The server limits how often.
+    """
+
+    type: Literal["map_ping"] = "map_ping"
+    x: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
+    y: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
+
+
+class WaypointSet(_Message):
+    """The player puts a named waypoint on a tile of their own map.
+
+    A waypoint already on the tile is renamed. The server cleans the name
+    and limits how many a player has.
+    """
+
+    type: Literal["waypoint_set"] = "waypoint_set"
+    x: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
+    y: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
+    name: str = Field(max_length=MAX_WAYPOINT_NAME * 4)
+
+
+class WaypointRemove(_Message):
+    """The player takes the waypoint on a tile off their map."""
+
+    type: Literal["waypoint_remove"] = "waypoint_remove"
+    x: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
+    y: int = Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)
 
 
 class ChestOpen(_Message):
@@ -495,11 +528,45 @@ class ChatMessage(_Message):
     text: str = ""
 
 
+class MapState(_Message):
+    """What the client's own world map shows besides the world.
+
+    Sent on joining, and again whenever a waypoint, the death point or the
+    bed changes.
+    """
+
+    type: Literal["map_state"] = "map_state"
+    explored: str | None = None
+    """The land the player has seen, packed by `Explored.pack`; `None` when
+    it is not sent again, because the client keeps its own."""
+    waypoints: list[tuple[int, int, str]] = []
+    """The player's waypoints: `(x, y, name)`."""
+    death: tuple[int, int] | None = None
+    """Tile where the player last died."""
+    home: tuple[int, int] | None = None
+    """Tile of the player's bed."""
+    spawn: tuple[int, int] | None = None
+    """Tile new players appear at."""
+
+
+class MapPingEvent(_Message):
+    """A player pinged a tile of the map, for everyone to see."""
+
+    type: Literal["map_ping_event"] = "map_ping_event"
+    x: int
+    y: int
+    sender: str = ""
+    """Name of the player who pinged."""
+
+
 type ClientMessage = Annotated[
     Hello
     | InputMessage
     | InventoryMessage
     | ChatSend
+    | MapPing
+    | WaypointSet
+    | WaypointRemove
     | ChestOpen
     | SignWrite
     | ChestClick
@@ -517,6 +584,8 @@ type ServerMessage = Annotated[
     | ChestState
     | SignEdit
     | AchievementState
+    | MapState
+    | MapPingEvent
     | ChatMessage
     | Goodbye,
     Field(discriminator="type"),

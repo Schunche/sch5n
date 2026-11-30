@@ -19,7 +19,9 @@ from __future__ import annotations
 import socket
 import threading
 from collections import deque
+from dataclasses import dataclass
 from enum import StrEnum
+from itertools import starmap
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -50,6 +52,7 @@ from sch5n.game.session import (
     swing_tool,
     throw_hook,
 )
+from sch5n.game.worldmap import Explored, Waypoint
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.notices import describe_connect_error
@@ -72,11 +75,16 @@ from sch5n.net.protocol import (
     InventoryMessage,
     InventoryState,
     LeaveBed,
+    MapPing,
+    MapPingEvent,
+    MapState,
     ProtocolError,
     Reject,
     SignEdit,
     SignWrite,
     Snapshot,
+    WaypointRemove,
+    WaypointSet,
     Welcome,
     content_fingerprint,
     decode_chunks,
@@ -103,6 +111,8 @@ if TYPE_CHECKING:
 
 CONNECT_TIMEOUT = 5.0
 """Seconds to wait for a server to accept the connection."""
+MAX_SHOWN_PINGS = 32
+"""Most pings remembered at once."""
 MAX_VARIANT = 255
 """Variants are stored as uint8."""
 
@@ -247,6 +257,17 @@ def _world_map(content: Content, welcome: Welcome) -> TileMap:
     return tilemap
 
 
+@dataclass(frozen=True, slots=True)
+class MapPingMark:
+    """A ping a player placed on the map."""
+
+    x: int
+    y: int
+    sender: str
+    tick: int
+    """Server tick it arrived at."""
+
+
 class ClientWorld:
     """What a client knows of the server's world."""
 
@@ -317,6 +338,26 @@ class ClientWorld:
         """Round trip of each player's client, in milliseconds, by id."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
+
+    def apply_map(self, state: MapState) -> None:
+        """Take over what the server says of this player's world map.
+
+        Raises:
+            ProtocolError: The explored land cannot be read.
+
+        """
+        inventory = self.inventory
+        if state.explored is not None:
+            try:
+                # What the player saw here already stays: the client marks
+                # it too and may be ahead of what the server saved.
+                inventory.explored.merge(Explored.unpack(state.explored))
+            except ValueError as error:
+                msg = "The explored map is invalid"
+                raise ProtocolError(msg) from error
+        inventory.waypoints = list(starmap(Waypoint, state.waypoints))
+        inventory.death = state.death
+        inventory.home = state.home
 
     @property
     def player(self) -> Player | None:
@@ -685,6 +726,12 @@ class ClientSession:
         """Ids of the achievements the player has unlocked."""
         self.new_achievements: list[str] = []
         """Ids unlocked since the screen last looked, to celebrate."""
+        self.spawn: tuple[int, int] | None = None
+        """Tile new players appear at, for the world map."""
+        self.map_pings: list[MapPingMark] = []
+        """Pings players placed lately, oldest first."""
+        self.ping_count = 0
+        """Pings received so far; tells the screen a new one came."""
         self.sign_to_edit: tuple[int, int] | None = None
         """A sign the player just put up, whose text box should open."""
         """Lines received so far; tells the screen something new came."""
@@ -717,6 +764,8 @@ class ClientSession:
                 self.world.apply_chest(message)
             case SignEdit():
                 self.sign_to_edit = (message.x, message.y)
+            case MapState() | MapPingEvent() if self.world is not None:
+                self._take_map(message, self.world)
             case AchievementState():
                 self.achievements = set(message.unlocked)
                 self.new_achievements.extend(message.fresh)
@@ -728,6 +777,20 @@ class ClientSession:
             case _:
                 msg = f"Unexpected {message.type} message"
                 raise ProtocolError(msg)
+
+    def _take_map(
+        self, message: MapState | MapPingEvent, world: ClientWorld
+    ) -> None:
+        """Take in what the server says about the world map."""
+        if isinstance(message, MapPingEvent):
+            self.map_pings.append(
+                MapPingMark(message.x, message.y, message.sender, world.ticks)
+            )
+            del self.map_pings[:-MAX_SHOWN_PINGS]
+            self.ping_count += 1
+        else:
+            world.apply_map(message)
+            self.spawn = message.spawn
 
     def _closed(self) -> bool:
         # A method, so type checkers do not keep the state narrowed across
@@ -819,6 +882,21 @@ class ClientSession:
         """Write text on the sign at a tile."""
         if self.state is SessionState.PLAYING:
             self.connection.send(SignWrite(x=x, y=y, text=text))
+
+    def ping_map(self, x: int, y: int) -> None:
+        """Ping a tile of the map for every player to see."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(MapPing(x=x, y=y))
+
+    def set_waypoint(self, x: int, y: int, name: str) -> None:
+        """Put a named waypoint on a tile of the player's own map."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(WaypointSet(x=x, y=y, name=name))
+
+    def remove_waypoint(self, x: int, y: int) -> None:
+        """Take the waypoint on a tile off the player's own map."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(WaypointRemove(x=x, y=y))
 
     def click_chest(
         self, index: int, *, right: bool = False, quick: bool = False

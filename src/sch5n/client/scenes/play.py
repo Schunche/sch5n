@@ -74,6 +74,7 @@ from sch5n.client.window import (
     MouseMoveEvent,
     ScrollEvent,
 )
+from sch5n.client.world_map import WorldMap
 from sch5n.client.world_start import (
     Launch,
     WorldOptions,
@@ -95,6 +96,7 @@ from sch5n.game.session import (
     TickInput,
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.game.worldmap import view_area
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
@@ -298,6 +300,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._deaths_seen = 0
         self.death_ticks = 0
         self.minimap_open = False
+        self.world_map = WorldMap(app, session, self.world)
+        """The full screen map, opened with the world map key."""
+        self._explored_at: tuple[int, int, int, int] | None = None
+        """Tile area last marked as explored, so standing still costs
+        nothing."""
+        self._pings_heard = 0
         self._was_wet = False
         """Whether the player was in water a tick ago, to hear the splash."""
         self._splashed = -SPLASH_GAP
@@ -539,6 +547,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.minimap is not None:
             self.minimap.release()
             self.minimap = None
+        self.world_map.release()
         self.session.close()
         self.app.steam.leave_lobby()
         if self.server is not None:
@@ -937,8 +946,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._jump_requested = True
             case Action.DEBUG:
                 self.debug = not self.debug
-            case Action.MINIMAP:
-                self.minimap_open = not self.minimap_open
+            case Action.MINIMAP | Action.WORLD_MAP:
+                self._toggle_map(action)
             case Action.ZOOM_IN | Action.ZOOM_OUT:
                 self._zoom_by(1 if action is Action.ZOOM_IN else -1)
             case Action.CHAT:
@@ -956,6 +965,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 inventory(InventoryAction.SELECT, action.hotbar_slot)
             case _:
                 pass
+
+    def _toggle_map(self, action: Action) -> None:
+        """Show or hide the corner map, or open the world map.
+
+        The world map makes the inventory give way.
+        """
+        if action is Action.MINIMAP:
+            self.minimap_open = not self.minimap_open
+            return
+        if self.inventory_open:
+            self._toggle_inventory()
+        self.world_map.show()
+
+    def _on_map_event(self, event: Event) -> None:
+        """Give input to the open world map, apart from the chat keys."""
+        if not self.world_map.box.open:
+            keys = self.app.keybinds[Context.GAME]
+            if isinstance(event, CharEvent) and event.char == "/":
+                self.chat.start("/")
+                return
+            if keys.pressed(event) is Action.CHAT:
+                self.chat.start()
+                self._skip_char = True
+                return
+        self.world_map.on_event(event)
 
     def _sort_click(self, event: MouseButtonEvent) -> bool:
         """Sort with a click bound to `Action.SORT`, middle click by default.
@@ -1526,6 +1560,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.chat.open:
             self._on_chat_event(event)
             return True
+        if self.world_map.open:
+            self._on_map_event(event)
+            return True
         return self.palette.focused and self._on_search_event(event)
 
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
@@ -1612,7 +1649,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_smart_cursor(self) -> None:
         """Outline the block the smart cursor aims at, and the one it uses."""
-        if self.inventory_open or self.chat.open or self.sign_box.open:
+        if (
+            self.inventory_open
+            or self.chat.open
+            or self.sign_box.open
+            or self.world_map.open
+        ):
             return
         tile = self.smart_tile
         alpha = 0.9
@@ -1680,7 +1722,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.smart_tile = self.interact_tile  # raw food cooks on it
 
     def _input(self) -> TickInput:
-        if self.chat.open or self.sign_box.open:
+        if self.chat.open or self.sign_box.open or self.world_map.open:
             return TickInput()
         app = self.app
         window = app.window
@@ -1728,6 +1770,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.session.poll()
         self._take_chat()
         self._take_achievements()
+        self._explore()
+        self._take_pings()
         self._watch_sleep()
         self._play_sounds()
         self._tick_pickups()
@@ -1762,6 +1806,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.content.game.camera.smoothing / app.tick_rate,
             )
         self.camera.settle()
+
+    def _explore(self) -> None:
+        """Mark what is on screen as explored, for the world map."""
+        view = self.camera.view(self.app.screen)
+        area = view_area(self.camera.center, (view.w, view.h), self.tile_size)
+        if area != self._explored_at:
+            self._explored_at = area
+            self.world.inventory.explored.mark(*area)
+
+    def _take_pings(self) -> None:
+        """Make a sound for each ping other players just placed."""
+        count = self.session.ping_count
+        if count > self._pings_heard:
+            self.app.audio.play("ping", self.app.settings, gain=0.7)
+        self._pings_heard = count
 
     def _tick_hints(self) -> None:
         """Let the tips follow what the player is doing."""
@@ -2302,8 +2361,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_boss()
         if not self.sleep_fade:
             self._draw_hints()
-        if self.minimap_open:
-            self._draw_minimap()
+        self._draw_maps()
         self._draw_hurt()
         if self.death_ticks:
             self._draw_death()
@@ -2550,6 +2608,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 first.y - layout.border - 2,
             ),
             ARMOR_LABEL,
+        )
+
+    def _draw_maps(self) -> None:
+        """Draw the world map, or else the corner map and the pings."""
+        if self.world_map.open:
+            self.world_map.draw(self.ticks)
+            return
+        if self.minimap_open:
+            self._draw_minimap()
+        self.world_map.draw_world_pings(
+            self.camera.top_left(self.app.screen), self.camera.zoom
         )
 
     def _draw_minimap(self) -> None:

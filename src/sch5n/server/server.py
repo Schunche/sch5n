@@ -49,6 +49,17 @@ from sch5n.game.session import (
 )
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
+from sch5n.game.worldmap import (
+    PING_BURST,
+    PING_REFILL_TICKS,
+    WAYPOINT_BURST,
+    WAYPOINT_REFILL_TICKS,
+    Bucket,
+    Waypoint,
+    clean_waypoint_name,
+    view_area,
+    with_waypoint,
+)
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
 from sch5n.net.discovery import Announcer
@@ -73,6 +84,9 @@ from sch5n.net.protocol import (
     InventoryState,
     ItemState,
     LeaveBed,
+    MapPing,
+    MapPingEvent,
+    MapState,
     MobState,
     PlayerState,
     ProjectileState,
@@ -83,6 +97,8 @@ from sch5n.net.protocol import (
     Snapshot,
     StackState,
     SwingState,
+    WaypointRemove,
+    WaypointSet,
     Welcome,
     content_fingerprint,
     decode_client_message,
@@ -186,6 +202,18 @@ class _Client:
     sent_chest: ChestState | None = None
     muted: bool = False
     chat_limit: RateLimit = field(default_factory=RateLimit)
+    ping_limit: Bucket = field(
+        default_factory=lambda: Bucket(PING_BURST, PING_REFILL_TICKS)
+    )
+    """Limits the map pings the player places."""
+    waypoint_limit: Bucket = field(
+        default_factory=lambda: Bucket(WAYPOINT_BURST, WAYPOINT_REFILL_TICKS)
+    )
+    """Limits how fast the player changes waypoints."""
+    sent_marks: MapState | None = None
+    """What the map was last told, without the explored land."""
+    explored_at: tuple[int, int, int, int] | None = None
+    """Tile area last marked as seen, so standing still costs nothing."""
     ended: bool = False
     """The client left, or the server sent it away."""
     ping: int | None = None
@@ -633,6 +661,7 @@ class Server:
             "%s joined from %s", client.name, client.connection.address
         )
         client.connection.send(self._achievement_state(client))
+        self._send_map(client, first=True)
         for line in self.chat_log:
             client.connection.send(line)
         self.broadcast(ChatMessage(kind=ChatKind.JOIN, sender=client.name))
@@ -1706,6 +1735,101 @@ class Server:
             case ChestClose():
                 client.chest = None
 
+    def _map_marks(self, client: _Client) -> MapState:
+        """Describe what a player's map shows besides the land.
+
+        Returns:
+            MapState: Waypoints, death point, bed and spawn; no land.
+
+        """
+        inventory = self.game.players[client.player_id or 0].inventory
+        return MapState(
+            waypoints=[(w.x, w.y, w.name) for w in inventory.waypoints],
+            death=inventory.death,
+            home=inventory.home,
+            spawn=self.game.spawn_tile(),
+        )
+
+    def _send_map(self, client: _Client, *, first: bool = False) -> None:
+        """Tell a client about its map.
+
+        All of it goes on joining, later only what changed.
+        """
+        if client.player_id is None:
+            return
+        marks = self._map_marks(client)
+        if not first and marks == client.sent_marks:
+            return
+        client.sent_marks = marks
+        if first:
+            land = self.game.players[client.player_id].inventory.explored
+            marks = marks.model_copy(update={"explored": land.pack()})
+        client.connection.send(marks)
+
+    def _explore(self, client: _Client, player: Player) -> None:
+        """Mark what the player can see around them as explored."""
+        area = view_area(
+            player.body.center,
+            self.game.views.get(client.player_id or 0, DEFAULT_VIEW),
+            self.content.game.tile_size,
+        )
+        if area != client.explored_at:
+            client.explored_at = area
+            player.inventory.explored.mark(*area)
+
+    def _small_message(
+        self,
+        client: _Client,
+        message: SignWrite | LeaveBed | MapPing | WaypointSet | WaypointRemove,
+    ) -> None:
+        """Handle the small things a joined player does."""
+        player = self.game.players[client.player_id or 0]
+        match message:
+            case SignWrite():
+                self.game.write_sign_at(
+                    player, (message.x, message.y), message.text
+                )
+            case LeaveBed():
+                self.game.wake(player)
+            case MapPing():
+                self._ping(client, message)
+            case WaypointSet() | WaypointRemove():
+                self._waypoint(client, message)
+
+    def _ping(self, client: _Client, message: MapPing) -> None:
+        """Show a player's map ping to everyone, unless they ping too fast."""
+        if not client.ping_limit.allow(self.game.ticks):
+            return
+        event = MapPingEvent(x=message.x, y=message.y, sender=client.name)
+        for other in self.clients:
+            if other.player_id is not None and not other.ended:
+                other.connection.send(event)
+
+    def _waypoint(
+        self, client: _Client, message: WaypointSet | WaypointRemove
+    ) -> None:
+        """Add, rename or remove a waypoint of a player's own map."""
+        if client.player_id is None or not client.waypoint_limit.allow(
+            self.game.ticks
+        ):
+            return
+        inventory = self.game.players[client.player_id].inventory
+        if isinstance(message, WaypointRemove):
+            inventory.waypoints = [
+                w
+                for w in inventory.waypoints
+                if w.tile != (message.x, message.y)
+            ]
+            return
+        added = Waypoint(
+            message.x, message.y, clean_waypoint_name(message.name)
+        )
+        changed = with_waypoint(inventory.waypoints, added)
+        if changed is None:
+            _tell(client, "You have too many waypoints.")
+        else:
+            inventory.waypoints = changed
+
     def _handle(self, client: _Client, message: ClientMessage) -> None:
         joined = client.player_id is not None
         match message:
@@ -1725,14 +1849,14 @@ class Server:
                 joined
             ):
                 self._chest_message(client, message)
-            case SignWrite() if joined and client.player_id is not None:
-                self.game.write_sign_at(
-                    self.game.players[client.player_id],
-                    (message.x, message.y),
-                    message.text,
-                )
-            case LeaveBed() if joined and client.player_id is not None:
-                self.game.wake(self.game.players[client.player_id])
+            case (
+                SignWrite()
+                | LeaveBed()
+                | MapPing()
+                | WaypointSet()
+                | WaypointRemove()
+            ) if joined:
+                self._small_message(client, message)
             case Goodbye():
                 client.ended = True
                 client.connection.reason = message.reason or "Left"
@@ -1810,6 +1934,7 @@ class Server:
                 )
                 if message.view is not None:
                     self.game.views[client.player_id] = message.view
+                self._explore(client, self.game.players[client.player_id])
                 if message.ping is not None:
                     client.ping = message.ping
                 client.ack = message.seq
@@ -1936,6 +2061,7 @@ class Server:
             chest_state = self._chest_state(client)
             if chest_state is not None:
                 client.connection.send(chest_state)
+            self._send_map(client)
         for client in self.clients:
             client.connection.flush()
 
