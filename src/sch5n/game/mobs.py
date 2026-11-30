@@ -513,7 +513,7 @@ class Mob:
             self.body.w, self.body.h = (n // 2 for n in self.kind.size)
 
     def state(self) -> PetState:
-        """What to save of a tamed wolf.
+        """Tell what to save of a tamed wolf.
 
         Returns:
             PetState: Its place, health, mood and age.
@@ -740,7 +740,12 @@ class Mob:
         return tilemap.any_liquid(x, y, x + 1, y + 1)
 
     def _feet_wet(self, tilemap: TileMap, tile_size: int) -> bool:
-        """Whether the creature's feet are in water, so it may hop out."""
+        """Whether the creature's feet are in water, so it may hop out.
+
+        Returns:
+            bool: Whether its feet are in a liquid.
+
+        """
         body = self.body
         row = math.floor((body.y + body.h - 1) / tile_size)
         left = math.floor(body.x / tile_size)
@@ -794,7 +799,9 @@ class Mob:
         if hits.down or hits.up:
             body.vy = 0.0
         if hits.horizontal and (grounded or hits.down or wet):
-            body.vy = -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
+            body.vy = (
+                -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
+            )
         self.knock *= KNOCK_DECAY
         if abs(self.knock) < 0.05:  # ruff: ignore[magic-value-comparison]
             self.knock = 0.0

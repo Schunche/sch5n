@@ -212,7 +212,7 @@ WEAR_COLORS = (
     (0.25, (222, 196, 64)),
     (0.0, (214, 64, 64)),
 )
-"""Remaining share of a tool's life at or above which its bar is that colour."""
+"""Least share of a tool's life left for its bar to be that colour."""
 WEAR_BACK = (20, 20, 24)
 
 

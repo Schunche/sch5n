@@ -1562,8 +1562,11 @@ def test_recipe_book_moves_aside_for_a_chest(
 def test_open_inventory_only_uses_the_held_item_on_the_world(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Clicks on the inventory panel must not eat food or place blocks, but
-    clicks on the world outside it still do."""
+    """Clicks on the inventory panel do not use the held item.
+
+    They must not eat food or place blocks, but clicks on the world outside
+    it still do.
+    """
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()

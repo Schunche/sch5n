@@ -301,7 +301,7 @@ class Audio:
         self.played.append(name)
         variants = self.sounds.get(name)
         if variants:
-            sound = random.choice(variants)  # noqa: S311  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            sound = random.choice(variants)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             sound.set_volume(min(1.0, volume))  # type: ignore[attr-defined]
             sound.play()  # type: ignore[attr-defined]
 

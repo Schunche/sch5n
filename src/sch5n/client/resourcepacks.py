@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-import subprocess
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import threading
 import zipfile
@@ -91,7 +91,12 @@ class FolderSource:
         return file if file.is_file() else None
 
     def read(self, relative: str) -> bytes | None:
-        """Give the contents of a file, or `None` if it is not there."""
+        """Give the contents of a file, or `None` if it is not there.
+
+        Returns:
+            bytes | None: The contents, or `None`.
+
+        """
         file = self._file(relative)
         if file is None:
             return None
@@ -105,11 +110,21 @@ class FolderSource:
             return None
 
     def exists(self, relative: str) -> bool:
-        """Whether a file is there."""
+        """Whether a file is there.
+
+        Returns:
+            bool: Whether the folder has the file.
+
+        """
         return self._file(relative) is not None
 
     def listdir(self, relative: str) -> list[str]:
-        """Names of the files directly inside a folder, not folders."""
+        """Names of the files directly inside a folder, not folders.
+
+        Returns:
+            list[str]: The file names, sorted; empty if it cannot be read.
+
+        """
         name = clean(relative)
         if name is None:
             return []
@@ -154,7 +169,12 @@ class ZipSource:
         return None if name is None else self._entries.get(name)
 
     def read(self, relative: str) -> bytes | None:
-        """Give the contents of a file, or `None` if it is not there."""
+        """Give the contents of a file, or `None` if it is not there.
+
+        Returns:
+            bytes | None: The contents, or `None`.
+
+        """
         info = self._info(relative)
         if info is None:
             return None
@@ -171,11 +191,21 @@ class ZipSource:
                 return None
 
     def exists(self, relative: str) -> bool:
-        """Whether a file is there."""
+        """Whether a file is there.
+
+        Returns:
+            bool: Whether the archive has the file.
+
+        """
         return self._info(relative) is not None
 
     def listdir(self, relative: str) -> list[str]:
-        """Names of the files directly inside a folder, not folders."""
+        """Names of the files directly inside a folder, not folders.
+
+        Returns:
+            list[str]: The file names, sorted.
+
+        """
         name = clean(relative)
         if name is None:
             return []
@@ -217,16 +247,26 @@ def _has_content(source: Source) -> bool:
 
 
 def _has_folder(source: Source, folder: str) -> bool:
-    """Whether a folder of the pack holds anything, at any depth."""
+    """Whether a folder of the pack holds anything, at any depth.
+
+    Returns:
+        bool: Whether the folder holds a file.
+
+    """
     if isinstance(source, FolderSource):
         return (source.root / folder).is_dir()
     if isinstance(source, ZipSource):
-        return any(name.startswith(f"{folder}/") for name in source._entries)  # noqa: SLF001  # ruff: ignore[private-member-access]
+        return any(name.startswith(f"{folder}/") for name in source._entries)  # ruff: ignore[private-member-access]
     return False
 
 
 def _single_folder(names: Iterable[str]) -> str | None:
-    """The one top level folder everything lies in, if there is one."""
+    """Find the one top level folder everything lies in, if there is one.
+
+    Returns:
+        str | None: The folder's name, or `None`.
+
+    """
     tops = {name.split("/", 1)[0] for name in names if "/" in name}
     loose = [name for name in names if "/" not in name]
     if len(tops) == 1 and not loose:
@@ -279,10 +319,32 @@ def _open_source(path: Path, kind: PackKind) -> Source:
         return source
     archive = ZipSource(path)
     if not _has_content(archive):
-        inner = _single_folder(archive._entries)  # noqa: SLF001  # ruff: ignore[private-member-access]
+        inner = _single_folder(archive._entries)  # ruff: ignore[private-member-access]
         if inner is not None:
             archive = ZipSource(path, f"{inner}/")
     return archive
+
+
+def _parse_meta(raw: bytes, name: str) -> tuple[str, str, int]:
+    """Read the name, description and format out of `pack.json`.
+
+    Returns:
+        tuple[str, str, int]: Name (`name` if it has none), description and
+        format.
+
+    Raises:
+        TypeError: The file is not a JSON object.
+
+    """
+    meta = json.loads(raw)
+    if not isinstance(meta, dict):
+        msg = "pack.json is not an object"
+        raise TypeError(msg)
+    return (
+        str(meta.get("name") or name)[:64],
+        str(meta.get("description") or "")[:200],
+        int(meta.get("format", FORMAT)),
+    )
 
 
 def _read_info(path: Path, kind: PackKind, source: Source) -> PackInfo:
@@ -290,13 +352,7 @@ def _read_info(path: Path, kind: PackKind, source: Source) -> PackInfo:
     raw = source.read(META_FILE)
     if raw is not None:
         try:
-            meta = json.loads(raw)
-            if not isinstance(meta, dict):
-                msg = "pack.json is not an object"
-                raise TypeError(msg)  # noqa: TRY301  # ruff: ignore[raise-within-try]
-            name = str(meta.get("name") or name)[:64]
-            description = str(meta.get("description") or "")[:200]
-            version = int(meta.get("format", FORMAT))
+            name, description, version = _parse_meta(raw, name)
         except (ValueError, TypeError) as error:
             LOGGER.warning("%s: bad %s: %s", path.name, META_FILE, error)
     if version > FORMAT:
@@ -395,7 +451,12 @@ class ResourceStack:
         return None
 
     def exists(self, relative: str) -> bool:
-        """Whether any layer has a file."""
+        """Whether any layer has a file.
+
+        Returns:
+            bool: Whether some layer has the file.
+
+        """
         return any(source.exists(relative) for _, source in self.layers)
 
     def origin(self, relative: str) -> str | None:
@@ -427,7 +488,7 @@ class ResourceStack:
         return sorted(found)
 
     def layer_with(self, folder: str, suffix: str = "") -> Source | None:
-        """The first layer holding files in a folder.
+        """Find the first layer holding files in a folder.
 
         Animations are taken whole from one layer, so frames of two packs
         are never mixed.
@@ -477,6 +538,15 @@ def open_stack(
     return ResourceStack(base, opened)
 
 
+def _show_in_file_manager(folder: Path) -> None:
+    """Start the system's file manager on a folder."""
+    if sys.platform == "win32":
+        os.startfile(folder)  # ruff: ignore[start-process-with-no-shell]
+    else:
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([opener, str(folder)])  # ruff: ignore[subprocess-without-shell-equals-true]
+
+
 def open_folder(folder: Path) -> bool:
     """Show a folder in the system's file manager, making it if needed.
 
@@ -486,11 +556,7 @@ def open_folder(folder: Path) -> bool:
     """
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            os.startfile(folder)  # noqa: S606  # ruff: ignore[suspicious-url-open-usage]
-        else:
-            opener = "open" if sys.platform == "darwin" else "xdg-open"
-            subprocess.Popen([opener, str(folder)])  # noqa: S603  # ruff: ignore[subprocess-without-shell-equals-true]
+        _show_in_file_manager(folder)
     except OSError as error:
         LOGGER.info("Cannot open %s: %s", folder.name, error)
         return False

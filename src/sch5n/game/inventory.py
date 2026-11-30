@@ -400,9 +400,7 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
                     (m for m in merged if m.can_merge(stack) and m.room), None
                 )
             if stack.amount:
-                merged.append(
-                    ItemStack(stack.item, stack.amount, stack.wear)
-                )
+                merged.append(ItemStack(stack.item, stack.amount, stack.wear))
         for index in range(HOTBAR_SIZE, len(self.slots)):
             position = index - HOTBAR_SIZE
             self.slots[index] = (

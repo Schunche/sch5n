@@ -204,7 +204,14 @@ BREED_FOODS = frozenset(
     kind.breed_item for kind in KINDS.values() if kind.breed_item
 )
 """Foods that put a creature in the mood to breed."""
-BLOOMS = ("tall_grass", "tall_grass", "poppy", "dandelion", "bluebell", "daisy")
+BLOOMS = (
+    "tall_grass",
+    "tall_grass",
+    "poppy",
+    "dandelion",
+    "bluebell",
+    "daisy",
+)
 """What fertilizer scatters on bare grass; tall grass is twice as likely."""
 BLOOM_REACH = 2
 """Columns either side of the clicked grass that may bloom too."""
@@ -619,8 +626,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             (math.dist((x, y), (x0, y0)), (x, y))
             for x in range(x0 - reach, x0 + reach + 1)
             for y in range(y0 - reach, y0 + reach + 1)
-            if self.sign_text((x, y)) is not None
-            and player.can_reach((x, y))
+            if self.sign_text((x, y)) is not None and player.can_reach((x, y))
         ]
         if not found:
             return False
@@ -643,7 +649,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return True
 
     def sign_texts(self) -> dict[tuple[int, int], str]:
-        """The writing on signs that are in the world, for saving.
+        """Collect the writing on signs that are in the world, for saving.
 
         Returns:
             dict[tuple[int, int], str]: Text by tile.
@@ -745,7 +751,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         blocks = self.content.blocks
         x, y = tile
         here = blocks.get(self.tilemap.get(x, y))
-        if here is None or here.spec.door is None or not player.can_reach(tile):
+        if (
+            here is None
+            or here.spec.door is None
+            or not player.can_reach(tile)
+        ):
             return False
         top = y
         while self._is_door(x, top - 1):
@@ -1089,24 +1099,28 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         if not inp.place or inp.target is None:
             return
-        if not self._can_use(player, inp.target):
-            return
-        if item.spec.shears:
-            self._shear(player, item, inp.target)
-        elif item.spec.feeds:
-            self._feed(player, item, inp.target)
-        elif item.spec.tills:
-            self._till(player, item, inp.target)
-        elif item.spec.fertilizes:
-            self._fertilize(player, item, inp.target)
-        elif item.spec.milks is not None and self._milk(
-            player, item, inp.target
-        ):
-            return
-        elif item.spec.scoops is not None or item.spec.scoops_into:
-            self._scoop(player, item, inp.target)
-        elif item.spec.places is not None:
-            self._place_held(player, item, inp.target)
+        if self._can_use(player, inp.target):
+            self._use_on_tile(player, item, inp.target)
+
+    def _use_on_tile(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Do what a plain held item does to a tile in reach."""
+        spec = item.spec
+        if spec.shears:
+            self._shear(player, item, target)
+        elif spec.feeds:
+            self._feed(player, item, target)
+        elif spec.tills:
+            self._till(player, item, target)
+        elif spec.fertilizes:
+            self._fertilize(player, item, target)
+        elif spec.milks is not None and self._milk(player, item, target):
+            pass
+        elif spec.scoops is not None or spec.scoops_into:
+            self._scoop(player, item, target)
+        elif spec.places is not None:
+            self._place_held(player, item, target)
 
     def _cook(self, player: Player, inp: TickInput) -> bool:
         """Cook the held raw food on the campfire under the cursor.
@@ -1152,16 +1166,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if not held.item.is_tool:
             self._use_plain_item(player, held.item, inp)
             return
-        if inp.target is None:
-            return
-        if player.use_cooldown < held.item.spec.use_time:
-            return
-        x, y = inp.target
-        if not self._can_use(player, inp.target):
-            return
+        if (
+            inp.target is not None
+            and player.use_cooldown >= held.item.spec.use_time
+            and self._can_use(player, inp.target)
+        ):
+            self._use_tool(player, held.item, inp, inp.target)
 
+    def _use_tool(
+        self,
+        player: Player,
+        item: ItemDef,
+        inp: TickInput,
+        target: tuple[int, int],
+    ) -> None:
+        """Swing a tool at a tile in reach, or place it if it places."""
+        x, y = target
         if swing_tool(player, inp, self.config.tile_size):
-            hit = hit_tile(self.tilemap, x, y, held.item)
+            hit = hit_tile(self.tilemap, x, y, item)
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
                 self._wear_tool(player)
@@ -1169,8 +1191,27 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._drop_extras(hit.block, (x, y))
                 self._wear_tool(player)
 
-        elif inp.place and held.item.spec.places is not None:
-            self._place_held(player, held.item, inp.target)
+        elif inp.place and item.spec.places is not None:
+            self._place_held(player, item, target)
+
+    def _tame_or_breed(
+        self, player: Player, item: ItemDef, inp: TickInput
+    ) -> bool:
+        """Tame or breed the creature under the cursor with the held food.
+
+        Returns:
+            bool: Whether a creature took it.
+
+        """
+        if not (item.spec.tames or item.name in BREED_FOODS):
+            return False
+        if not inp.place or inp.target is None:
+            return False
+        if not self._can_use(player, inp.target):
+            return False
+        return self._tame(player, item, inp.target) or self._breed(
+            player, item, inp.target
+        )
 
     def _use_by_hand(self, player: Player, inp: TickInput) -> None:
         """Eat the held food, or pick up a plant with an empty hand."""
@@ -1179,16 +1220,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if not self._sit_pet(player, inp):
                 self._pick_by_hand(player, inp)
             self._punch(player, inp)
-        elif (
-            (held.item.spec.tames or held.item.name in BREED_FOODS)
-            and inp.place
-            and inp.target is not None
-            and self._can_use(player, inp.target)
-            and (
-                self._tame(player, held.item, inp.target)
-                or self._breed(player, held.item, inp.target)
-            )
-        ):
+        elif self._tame_or_breed(player, held.item, inp):
             return
         elif self._hand_can_break(player, inp):
             self._punch(player, inp)  # a full hand still breaks soft blocks
@@ -1226,10 +1258,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self._hand_over(player, self._catch())
 
-    def _sheep_at(
-        self, target: tuple[int, int], *, shorn: bool
-    ) -> Mob | None:
-        """Find a sheep in a tile whose wool is gone (`shorn`) or grown."""
+    def _sheep_at(self, target: tuple[int, int], *, shorn: bool) -> Mob | None:
+        """Find a sheep in a tile whose wool is gone (`shorn`) or grown.
+
+        Returns:
+            Mob | None: The sheep, or `None`.
+
+        """
         size = self.config.tile_size
         spot = Rect(target[0] * size, target[1] * size, size, size)
         return next(
@@ -1655,9 +1690,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             else:
                 inventory.slots[inventory.selected] = None
             who = player.name or "A player"
-            self.announcements.append(
-                f"{who}'s {stack.item.spec.name} broke"
-            )
+            self.announcements.append(f"{who}'s {stack.item.spec.name} broke")
 
     def _hand_can_break(self, player: Player, inp: TickInput) -> bool:
         """Whether the cursor is on a block that bare hands can work on.
@@ -1746,7 +1779,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             self.tilemap.set(x, y, AIR)
             if block.spec.drop is not None:
-                self.drop(ItemStack(self.content.items[block.spec.drop]), (x, y))
+                self.drop(
+                    ItemStack(self.content.items[block.spec.drop]), (x, y)
+                )
 
     def _broken(  # ruff: ignore[complex-structure]
         self, block: BlockDef, tile: tuple[int, int]
@@ -1978,7 +2013,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     return
 
     def _cushioned(self, player: Player) -> bool:
-        """Tell whether a player has landed on a cushioning block like hay."""
+        """Tell whether a player has landed on a cushioning block like hay.
+
+        Returns:
+            bool: Whether a cushioning block is under the feet.
+
+        """
         size = self.config.tile_size
         body = player.body
         row = math.floor((body.y + body.h) / size)
@@ -2073,8 +2113,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         weights = np.array(
             [
                 kind.weight
-                if (not kind.deep or row >= kind.deep)
-                and kind.lives_in(biome)
+                if (not kind.deep or row >= kind.deep) and kind.lives_in(biome)
                 else 0
                 for kind in kinds
             ],
@@ -2160,6 +2199,34 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     return True
         return False
 
+    def _spawn_spot(
+        self, player_id: int, player: Player
+    ) -> tuple[int, int] | None:
+        """Pick ground just out of a player's view for a creature to come.
+
+        Returns:
+            tuple[int, int] | None: Column and surface row, or `None` if
+            there is no dry ground there.
+
+        """
+        rng = self.rng
+        size = self.config.tile_size
+        side = int(rng.choice((-1, 1)))
+        half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
+        reach = math.ceil(half_width / size) + SPAWN_MARGIN
+        column = int(player.body.center[0] // size) + side * (
+            reach + int(rng.integers(SPAWN_SPREAD))
+        )
+        row = int(player.body.center[1] // size)
+        surface = self.tilemap.surface_y(
+            column, row - SPAWN_SPAN, row + SPAWN_SPAN
+        )
+        if surface is None:
+            return None
+        if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
+            return None  # nothing is born under water
+        return column, surface
+
     def _spawn_mob(
         self, kind: MobKind | None = None, *, caves_only: bool = False
     ) -> bool:
@@ -2182,21 +2249,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         rng = self.rng
         player_id, player = candidates[int(rng.integers(len(candidates)))]
-        size = self.config.tile_size
-        side = int(rng.choice((-1, 1)))
-        half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
-        reach = math.ceil(half_width / size) + SPAWN_MARGIN
-        column = int(player.body.center[0] // size) + side * (
-            reach + int(rng.integers(SPAWN_SPREAD))
-        )
-        row = int(player.body.center[1] // size)
-        surface = self.tilemap.surface_y(
-            column, row - SPAWN_SPAN, row + SPAWN_SPAN
-        )
-        if surface is None:
+        spot = self._spawn_spot(player_id, player)
+        if spot is None:
             return False
-        if self.tilemap.blocks.liquid[self.tilemap.get(column, surface - 1)]:
-            return False  # nothing is born under water
+        column, surface = spot
+        size = self.config.tile_size
         if kind is None and self._lit_up(column, surface):
             return False  # lamps keep the dark things away
         kind = kind or self._pick_kind(
@@ -2230,13 +2287,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             now = swing.progress
             before = max(0.0, now - 1 / max(swing.duration, 1))
             for mob_id, mob in list(self.mobs.items()):
-                if mob.tamed or mob_id in swing.hit or not blade_touches(
-                    player.body.rect,
-                    facing_left=player.facing_left,
-                    style=swing.style,
-                    progress=(before, now),
-                    tile_size=size,
-                    target=mob.body.rect,
+                if (
+                    mob.tamed
+                    or mob_id in swing.hit
+                    or not blade_touches(
+                        player.body.rect,
+                        facing_left=player.facing_left,
+                        style=swing.style,
+                        progress=(before, now),
+                        tile_size=size,
+                        target=mob.body.rect,
+                    )
                 ):
                     continue
                 swing.hit.add(mob_id)
@@ -2467,23 +2528,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             if mob.tamed:
                 self._pet_bites(mob_id, mob)
-            if mob.kind.damage <= 0 or mob.tamed or mob.baby:
-                continue
-            for player in self.players.values():
-                if player.hurt_cooldown <= 0 and mob.body.rect.collides(
-                    player.body.rect
-                ):
-                    player.hurt_cooldown = CONTACT_COOLDOWN
-                    away = (
-                        1.0
-                        if player.body.center[0] >= mob.body.center[0]
-                        else -1.0
-                    )
-                    player.body.vx = away * PLAYER_KNOCK
-                    player.body.vy = -PLAYER_KNOCK
-                    self.hurt_player(player, mob.kind.damage, "was slain")
+            self._contact_damage(mob)
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+
+    def _contact_damage(self, mob: Mob) -> None:
+        """Hurt and knock back the players a hostile creature touches."""
+        if mob.kind.damage <= 0 or mob.tamed or mob.baby:
+            return
+        for player in self.players.values():
+            if player.hurt_cooldown > 0 or not mob.body.rect.collides(
+                player.body.rect
+            ):
+                continue
+            player.hurt_cooldown = CONTACT_COOLDOWN
+            away = 1.0 if player.body.center[0] >= mob.body.center[0] else -1.0
+            player.body.vx = away * PLAYER_KNOCK
+            player.body.vy = -PLAYER_KNOCK
+            self.hurt_player(player, mob.kind.damage, "was slain")
 
     def _pet_foe(self, pet: Mob) -> Mob | None:
         """Find the hostile creature a tamed wolf goes for, if one is near.

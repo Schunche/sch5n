@@ -69,7 +69,7 @@ NOTES = {
     "biome": "The biome you stand in",
     "pets": "List your tamed wolves, or call them to you",
     "sign": "Write on the nearest sign in reach",
-    "locate": "Find the nearest vault, hut, mine, well, shrine or biome (host)",
+    "locate": "Find the nearest vault, hut, mine, well, shrine, biome (host)",
     "recipes": "How an item is crafted",
     "me": "Do an action in chat",
     "msg": "Whisper to one player",

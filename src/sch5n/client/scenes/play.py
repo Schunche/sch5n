@@ -989,15 +989,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return True
         return False
 
-    def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure, too-many-branches]
-        """Handle input."""
+    def _on_overlay_event(self, event: Event) -> bool:
+        """Give input to the bed, sign box or chat while one is in front.
+
+        Returns:
+            bool: Whether one of them took the event.
+
+        """
         if self.sleeping and self._on_sleep_event(event):
-            return
+            return True
         if self.sign_box.open:
             self._on_sign_event(event)
-            return
+            return True
         if self.chat.open:
             self._on_chat_event(event)
+            return True
+        return False
+
+    def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
+        """Handle input."""
+        if self._on_overlay_event(event):
             return
         match event:
             case CharEvent(char="/"):
@@ -1588,38 +1599,43 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         player = self.player
         if player is None or not self.world.signs:
             return
-        app = self.app
         size, zoom = self.tile_size, self.camera.zoom
-        left, top = self.camera.top_left(app.screen)
-        px, py = player.body.center
+        left, top = self.camera.top_left(self.app.screen)
         reach = SIGN_READ_TILES * size
         text_size = max(10, round(SIGN_TEXT_SIZE * min(zoom, 2.0)))
         for (x, y), words in self.world.signs.items():
             cx, cy = (x + 0.5) * size, y * size
-            if math.dist((cx, cy), (px, py)) > reach:
+            if math.dist((cx, cy), player.body.center) > reach:
                 continue
-            lines = wrap(words, SIGN_LINE_CHARS)
-            line_h = app.text.measure("Mg", text_size)[1]
-            width = max(app.text.measure(line, text_size)[0] for line in lines)
-            sx, sy = (cx - left) * zoom, (cy - top) * zoom - 4
-            pad = 4
-            box_h = len(lines) * line_h + 2 * pad
-            app.batch.shape(
-                (sx - width / 2 - pad, sy - box_h, width + 2 * pad, box_h),
-                rgba(app.ui.color("button_inner"), 0.7),
-                radius=3,
+            self._draw_sign_text(
+                words, ((cx - left) * zoom, (cy - top) * zoom - 4), text_size
             )
-            for i, line in enumerate(lines):
-                app.text.draw(
-                    app.batch,
-                    line,
-                    (sx, sy - box_h + pad + i * line_h),
-                    TextStyle(
-                        size=text_size,
-                        color=rgba(app.ui.color("text")),
-                        anchor=Anchor.TOP_CENTER,
-                    ),
-                )
+
+    def _draw_sign_text(
+        self, words: str, anchor: tuple[float, float], text_size: int
+    ) -> None:
+        """Draw a sign's text in a box whose bottom middle is `anchor`."""
+        app = self.app
+        lines = wrap(words, SIGN_LINE_CHARS)
+        line_h = app.text.measure("Mg", text_size)[1]
+        width = max(app.text.measure(line, text_size)[0] for line in lines)
+        sx, sy = anchor
+        pad = 4
+        box_h = len(lines) * line_h + 2 * pad
+        app.batch.shape(
+            (sx - width / 2 - pad, sy - box_h, width + 2 * pad, box_h),
+            rgba(app.ui.color("button_inner"), 0.7),
+            radius=3,
+        )
+        style = TextStyle(
+            size=text_size,
+            color=rgba(app.ui.color("text")),
+            anchor=Anchor.TOP_CENTER,
+        )
+        for i, line in enumerate(lines):
+            app.text.draw(
+                app.batch, line, (sx, sy - box_h + pad + i * line_h), style
+            )
 
     def _draw_vitals(self) -> None:
         """Draw health and hunger at the bottom, unless an admin plays."""

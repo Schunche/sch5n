@@ -374,7 +374,13 @@ def test_snapshots_carry_the_mood_and_age_of_creatures() -> None:
     from sch5n.net.protocol import MobState  # ruff: ignore[import-outside-top-level]
 
     state = MobState(
-        kind="wolf", x=10.0, y=20.0, tamed=True, sitting=True, baby=True, love=True
+        kind="wolf",
+        x=10.0,
+        y=20.0,
+        tamed=True,
+        sitting=True,
+        baby=True,
+        love=True,
     )
     mob = ClientWorld._mob(state)  # ruff: ignore[private-member-access]
     assert mob.tamed
@@ -382,7 +388,10 @@ def test_snapshots_carry_the_mood_and_age_of_creatures() -> None:
     assert mob.baby
     assert mob.love
     plain = ClientWorld._mob(MobState(kind="wolf", x=0.0, y=0.0))  # ruff: ignore[private-member-access]
-    assert not (plain.tamed or plain.sitting or plain.baby or plain.love)
+    assert not (plain.tamed)
+    assert not (plain.sitting)
+    assert not (plain.baby)
+    assert not (plain.love)
 
 
 def test_world_clicks_go_through_an_open_inventory() -> None:

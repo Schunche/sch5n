@@ -1511,7 +1511,9 @@ def test_a_door_does_not_shut_on_a_player(
     assert game.tilemap.get(column, row) == open_door
 
 
-def test_a_trapdoor_opens_into_a_hatch(content: Content, server: Server) -> None:
+def test_a_trapdoor_opens_into_a_hatch(
+    content: Content, server: Server
+) -> None:
     """Right clicking a trapdoor swaps it between solid and open."""
     alice = join(server, content)
     game = server.game

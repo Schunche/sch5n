@@ -6,7 +6,12 @@ import pytest
 from sch5n.game.config import GameMode
 from sch5n.game.content import AIR, Content
 from sch5n.game.inventory import ItemStack
-from sch5n.game.mining import mount_variant
+from sch5n.game.mining import (
+    MOUNT_FLOOR,
+    MOUNT_LEFT,
+    MOUNT_RIGHT,
+    mount_variant,
+)
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.math.rect import Rect
 from sch5n.world.tilemap import TileMap
@@ -720,14 +725,18 @@ def test_dirt_and_grass_break_by_hand_slowly(
     assert any(s and s.item.name == "dirt_block" for s in game.inventory)
 
 
-@pytest.mark.parametrize("held", ["apple", "dirt_block", "wheat_seeds", "bone"])
+@pytest.mark.parametrize(
+    "held", ["apple", "dirt_block", "wheat_seeds", "bone"]
+)
 def test_any_held_item_still_digs_by_hand(
     game: Game, content: Content, held: str
 ) -> None:
     """Food, blocks and seeds in hand break soft blocks like bare hands."""
     grass = content.blocks.id_of("grass")
     game.tilemap.set(1, 10, grass)
-    game.inventory.slots[game.inventory.selected] = ItemStack(content.items[held], 3)
+    game.inventory.slots[game.inventory.selected] = ItemStack(
+        content.items[held], 3
+    )
     game.player.vitals.hunger = 5  # an apple would be eaten if nothing else
     for _ in range(1500):
         game.tick(TickInput(use=True, target=(1, 10)))
@@ -940,18 +949,19 @@ def test_better_materials_last_longer(content: Content) -> None:
         content.items[f"{m}_pickaxe"].spec.uses or 0
         for m in ("wooden", "stone", "iron")
     ]
-    assert 0 < uses[0] < uses[1] < uses[2]  # ruff: ignore[magic-value-comparison]
+    assert 0 < uses[0] < uses[1] < uses[2]
 
 
 def test_signs_hold_text_until_broken(game: Game, content: Content) -> None:
-    """Writing goes to the nearest sign in reach; breaking it wipes the text."""
+    """Writing goes to the nearest sign in reach; breaking it wipes it."""
     sign = content.blocks.id_of("sign")
     px, py = game.player.body.center
     column, row = int(px // 32), int(py // 32)
     assert game.sign_text((column + 1, row)) is None
     assert not game.write_sign(game.player, "hello")
     game.tilemap.set(column + 1, row, sign)
-    assert game.sign_text((column + 1, row)) == ""
+    # A blank sign, not "no sign" (`None`).
+    assert game.sign_text((column + 1, row)) == ""  # ruff: ignore[compare-to-empty-string]
     assert game.write_sign(game.player, "  Welcome home  ")
     assert game.sign_text((column + 1, row)) == "Welcome home"
     assert game.sign_texts() == {(column + 1, row): "Welcome home"}
@@ -959,7 +969,9 @@ def test_signs_hold_text_until_broken(game: Game, content: Content) -> None:
     assert (column + 1, row) not in game.signs
 
 
-def test_a_large_chest_holds_twice_as_much(game: Game, content: Content) -> None:
+def test_a_large_chest_holds_twice_as_much(
+    game: Game, content: Content
+) -> None:
     """The storage of a large chest has 54 slots, a chest 27."""
     game.tilemap.set(1, 9, content.blocks.id_of("chest"))
     game.tilemap.set(3, 9, content.blocks.id_of("large_chest"))
@@ -976,10 +988,12 @@ def test_torches_lean_onto_the_wall_and_fall_without_it(
     dirt = content.blocks.id_of("dirt")
     torch = content.blocks.id_of("torch")
     game.tilemap.set(10, 5, dirt)  # a wall stub with air around it
-    assert mount_variant(game.tilemap, 11, 5) == 1  # wall on the left
-    assert mount_variant(game.tilemap, 9, 5) == 2  # wall on the right
-    assert mount_variant(game.tilemap, 3, 9) == 0  # ground below
-    game.tilemap.set(9, 5, torch, 2)
+    assert mount_variant(game.tilemap, 11, 5) == MOUNT_LEFT  # wall on the left
+    assert (
+        mount_variant(game.tilemap, 9, 5) == MOUNT_RIGHT
+    )  # wall on the right
+    assert mount_variant(game.tilemap, 3, 9) == MOUNT_FLOOR  # ground below
+    game.tilemap.set(9, 5, torch, MOUNT_RIGHT)
     game.tilemap.set(10, 5, AIR)
     game._unmount((10, 5))  # ruff: ignore[private-member-access]
     assert game.tilemap.get(9, 5) == AIR  # nothing holds it any more

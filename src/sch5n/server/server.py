@@ -34,7 +34,6 @@ from sch5n.game.config import MAX_PLAYERS
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
-from sch5n.game.mobs import PetState
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
@@ -84,6 +83,7 @@ if TYPE_CHECKING:
 
     from sch5n.game.content import Content
     from sch5n.game.inventory import Inventory, Slot
+    from sch5n.game.mobs import PetState
     from sch5n.game.player import Player
     from sch5n.net.connection import Connection
     from sch5n.net.protocol import ClientMessage, ServerMessage
@@ -157,9 +157,7 @@ def _kick(client: _Client, reason: str) -> None:
 def _stack_state(slot: Slot) -> StackState | None:
     if slot is None:
         return None
-    return StackState(
-        item=slot.item.name, amount=slot.amount, wear=slot.wear
-    )
+    return StackState(item=slot.item.name, amount=slot.amount, wear=slot.wear)
 
 
 def _click_grid(inventory: Inventory, message: InventoryMessage) -> None:
@@ -879,7 +877,7 @@ class Server:
             )
 
     def _locate(self, client: _Client, argument: str) -> None:
-        """Point to the nearest vault, hut, mine, well, shrine or biome (host)."""
+        """Point to the nearest vault, hut, mine, well, shrine or biome."""
         if not self._host_only(client) or client.player_id is None:
             return
         terrain = self.game.tilemap.terrain

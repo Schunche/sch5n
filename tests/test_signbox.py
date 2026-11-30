@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Schunche
 """The text box of a sign."""
 
 from __future__ import annotations

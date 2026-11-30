@@ -123,10 +123,12 @@ def test_first_pack_wins_and_the_game_fills_the_gaps(
     assert stack.read("textures/tile/stone.png") == b"A"
     assert stack.read("textures/tile/sand.png") == b"B"
     assert stack.origin("textures/tile/stone.png") == "a"
-    assert stack.read("textures/clip/0.png") == (
-        base / "textures/clip/0.png"
-    ).read_bytes()
-    assert stack.origin("textures/clip/0.png") == ""
+    assert (
+        stack.read("textures/clip/0.png")
+        == (base / "textures/clip/0.png").read_bytes()
+    )
+    # "" is the game itself; `None` would mean no file at all.
+    assert stack.origin("textures/clip/0.png") == ""  # ruff: ignore[compare-to-empty-string]
     assert stack.read("textures/nothing.png") is None
     reordered = open_stack(base, packs, ["b", "a"])
     assert reordered.read("textures/tile/stone.png") == b"B"
@@ -188,9 +190,10 @@ def test_discover_lists_folders_and_zips(tmp_path: Path) -> None:
     make_folder(
         tmp_path / "Folder",
         {
-            "pack.json": json.dumps(
-                {"name": "Nice", "description": "d"}
-            ).encode()
+            "pack.json": json.dumps({
+                "name": "Nice",
+                "description": "d",
+            }).encode()
         },
     )
     make_zip(tmp_path / "z.zip", {"textures/a.png": b"1"})
@@ -220,7 +223,7 @@ def test_textures_of_any_size_load_unblurred(
     assert textures.load("tile/sand").shape == (2, 2, 4)
 
 
-def open_stack_entry(folder: Path):  # noqa: ANN201  # ruff: ignore[missing-return-type-undocumented-public-function]
+def open_stack_entry(folder: Path):  # ruff: ignore[missing-return-type-public-function]
     """Open one pack the way the settings do.
 
     Returns:
@@ -244,7 +247,9 @@ def test_animations_come_whole_from_one_pack(
     tmp_path: Path, base: Path
 ) -> None:
     """A pack with another frame count is ignored; frames never mix."""
-    short = make_folder(tmp_path / "short", {"textures/clip/0.png": png((2, 2), BLUE)})
+    short = make_folder(
+        tmp_path / "short", {"textures/clip/0.png": png((2, 2), BLUE)}
+    )
     full = make_folder(
         tmp_path / "full",
         {
@@ -291,10 +296,8 @@ def app(tmp_path: Path) -> Iterator[App]:
     """
     packs = tmp_path / "packs"
     tiles = path.TEXTURES_DIR / "tile"
-    first = sorted(p.name for p in tiles.rglob("*.png"))[0]
-    make_folder(
-        packs / "red", {f"textures/tile/{first}": png((16, 16), RED)}
-    )
+    first = min(p.name for p in tiles.rglob("*.png"))
+    make_folder(packs / "red", {f"textures/tile/{first}": png((16, 16), RED)})
     make_folder(packs / "blue", {f"textures/tile/{first}": png((7, 9), BLUE)})
     make_folder(packs / "bad", {"textures/mob/player/rig.json": b"{}"})
     try:
@@ -333,7 +336,7 @@ def test_packs_can_be_switched_while_running(app: App) -> None:
     assert np.all(app.assets.atlas.size)
 
 
-def test_a_pack_can_replace_the_font(app: App, tmp_path: Path) -> None:
+def test_a_pack_can_replace_the_font(app: App) -> None:
     """Fonts come from the packs, by the file name the game uses."""
     font = app.ui.config.fonts[app.ui.font_name(app.settings.font)]
     assert font.file is not None
@@ -382,7 +385,7 @@ def test_packs_replace_sounds_music_and_variants(
     audio = Audio(resources=stack)
     if not audio.sounds:
         pytest.skip("No audio device, not even a dummy one")
-    assert len(audio.sounds["hit"]) == 2  # noqa: PLR2004
+    assert len(audio.sounds["hit"]) == 2  # ruff: ignore[magic-value-comparison]
     assert len(audio.sounds["break"]) == 1  # the made one, the file is junk
     assert "sounds/hit" in audio.replaced
     assert "sounds/break" not in audio.replaced

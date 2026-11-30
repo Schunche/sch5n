@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 SEEDS = 40
+BONE_MEAL_PER_BONE = 3
+"""Bone meal one bone grinds into."""
 
 
 def make(content: Content) -> Game:
@@ -164,7 +166,9 @@ def test_rain_speeds_up_open_air_plants_only(content: Content) -> None:
     assert game.garden.waiting[8, 9] == start - 10
 
 
-def test_a_hoe_tills_soil_and_crops_grow_faster_on_it(content: Content) -> None:
+def test_a_hoe_tills_soil_and_crops_grow_faster_on_it(
+    content: Content,
+) -> None:
     """A hoe makes farmland of dirt and grass; wheat there ripens sooner."""
     game = make(content)
     tiles = game.tilemap
@@ -262,7 +266,7 @@ def test_bone_meal_comes_from_bones_and_brings_a_crop_on(
 
     assert KINDS["skeleton"].extra_drop == "bone"
     assert any(
-        r.result.item == "bone_meal" and r.result.amount == 3
+        r.result.item == "bone_meal" and r.result.amount == BONE_MEAL_PER_BONE
         for r in content.recipes
     )
     assert content.items["bone_meal"].spec.fertilizes

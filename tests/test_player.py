@@ -5,9 +5,9 @@ import pytest
 
 from sch5n.game.config import GameConfig, GameMode
 from sch5n.game.inventory import Inventory
-from sch5n.game.content import Content
 from sch5n.game.player import WEB_SPEED, Action, Player
 from tests.conftest import floor
+lazy from sch5n.game.content import Content
 lazy from sch5n.world.tilemap import TileMap
 
 CONFIG = GameConfig()
@@ -163,7 +163,12 @@ def test_a_cobweb_holds_a_falling_player(content: Content) -> None:
 
 
 def pool(content: Content, rise: int) -> TileMap:
-    """A pool 4 tiles wide and 5 deep with a bank `rise` tiles above water."""
+    """Build a pool 4 wide and 5 deep, its bank `rise` tiles above the water.
+
+    Returns:
+        TileMap: The pool and the ground around it.
+
+    """
     tiles = TileMap(content.blocks)
     water = content.blocks.id_of("water")
     stone = content.blocks.id_of("stone")
@@ -189,10 +194,12 @@ def test_a_swimmer_can_climb_out_onto_the_bank(
     player = make_player(pos=(-1 * 32, 12 * 32))
     for _ in range(60):
         player.tick(tiles, 0)
+    tap_every, hold_for = 20, 10
     for step in range(400):
-        if not tap and step == 0 or tap and step % 20 == 0:
+        if (not tap and step == 0) or (tap and step % tap_every == 0):
             player.jump()  # the press; holding comes after
-        player.tick(tiles, 1, jump_held=not tap or step % 20 < 10)
+        held = not tap or step % tap_every < hold_for
+        player.tick(tiles, 1, jump_held=held)
     bank = (10 - rise) * 32
     assert player.body.x > 2 * 32
     assert player.body.y + player.body.h <= bank + 1

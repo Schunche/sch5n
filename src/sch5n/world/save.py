@@ -471,7 +471,11 @@ def _signs_from_json(data: Json) -> dict[tuple[int, int], str]:
         return signs
     for key, value in data.items():
         x, _, y = str(key).partition(";")
-        if isinstance(value, str) and x.lstrip("-").isdigit() and y.lstrip("-").isdigit():
+        if (
+            isinstance(value, str)
+            and x.lstrip("-").isdigit()
+            and y.lstrip("-").isdigit()
+        ):
             signs[int(x), int(y)] = value
     return signs
 

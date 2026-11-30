@@ -828,16 +828,18 @@ def test_meat_heals_a_hurt_tamed_wolf(content: Content) -> None:
     size = content.game.tile_size
     wolf = Mob(KINDS["wolf"], (3 * size, 10 * size - KINDS["wolf"].size[1]))
     wolf.tamed = True
-    wolf.health = 2
+    hurt = 2
+    wolf.health = hurt
     game.mobs[1] = wolf
-    game.inventory.slots[3] = ItemStack(content.items["raw_meat"], 3)
+    meat = 3
+    game.inventory.slots[3] = ItemStack(content.items["raw_meat"], meat)
     game.inventory.select(3)
     for _ in range(60):
         game.tick(TickInput(place=True, target=(3, 9)))
-    assert wolf.health == 2 + PET_HEAL
+    assert wolf.health == hurt + PET_HEAL
     held = game.inventory.held
     assert held is not None
-    assert held.amount == 2
+    assert held.amount == meat - 1
 
 
 @pytest.mark.parametrize(
@@ -912,9 +914,10 @@ def test_a_full_herd_does_not_breed(content: Content) -> None:
     game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
     size = content.game.tile_size
     kind = KINDS["sheep"]
+    in_love = 2
     for index in range(HERD_LIMIT):
         sheep = Mob(kind, ((3 + index % 2) * size, 10 * size - kind.size[1]))
-        sheep.love = 100 if index < 2 else 0
+        sheep.love = 100 if index < in_love else 0
         game.mobs[index] = sheep
     game._next_mob = HERD_LIMIT  # ruff: ignore[private-member-access]
     game._tick_breeding()  # ruff: ignore[private-member-access]
@@ -1005,16 +1008,17 @@ def test_a_campfire_mends_those_who_sit_by_it(content: Content) -> None:
     """Near a campfire health returns even when too hungry to regenerate."""
     game = make_game(content)
     player = game.player
-    player.vitals.health = 5
-    player.vitals.hunger = 5
+    low = 5
+    player.vitals.health = low
+    player.vitals.hunger = low
     for _ in range(800):
         game.tick(TickInput())
-    assert player.vitals.health == 5  # nothing mends it away from a fire
+    assert player.vitals.health == low  # nothing mends it away from a fire
     x = int(player.body.center[0] // TILE) + 1
     game.tilemap.set(x, 9, content.blocks.id_of("campfire"))
     for _ in range(800):
         game.tick(TickInput())
-    assert player.vitals.health > 5  # ruff: ignore[magic-value-comparison]
+    assert player.vitals.health > low
 
 
 def test_shorn_sheep_regrow_faster_on_grass(content: Content) -> None:
@@ -1028,8 +1032,9 @@ def test_shorn_sheep_regrow_faster_on_grass(content: Content) -> None:
     game.tilemap.set(8, 10, content.blocks.id_of("dirt"))
     assert game._graze(on_grass) == 1  # ruff: ignore[private-member-access]
     on_grass.fleece = on_dirt.fleece = 100
-    assert game._graze(on_grass) == 2  # ruff: ignore[private-member-access]
-    assert game._graze(on_dirt) == 1  # ruff: ignore[private-member-access]
+    on_dirt_rate = game._graze(on_dirt)  # ruff: ignore[private-member-access]
+    assert on_dirt_rate == 1
+    assert game._graze(on_grass) == 2 * on_dirt_rate  # ruff: ignore[private-member-access]
 
 
 def test_carrots_make_rabbits_breed(content: Content) -> None:
@@ -1059,7 +1064,9 @@ def test_a_tamed_wolf_hunts_nearby_hostiles(content: Content) -> None:
     size = content.game.tile_size
     wolf = Mob(KINDS["wolf"], (2 * size, 10 * size - KINDS["wolf"].size[1]))
     wolf.tamed = True
-    zombie = Mob(KINDS["zombie"], (9 * size, 10 * size - KINDS["zombie"].size[1]))
+    zombie = Mob(
+        KINDS["zombie"], (9 * size, 10 * size - KINDS["zombie"].size[1])
+    )
     sheep = Mob(KINDS["sheep"], (6 * size, 10 * size - KINDS["sheep"].size[1]))
     game.mobs.update({1: wolf, 2: zombie, 3: sheep})
     assert game._pet_foe(wolf) is zombie  # ruff: ignore[private-member-access]
@@ -1104,7 +1111,7 @@ def test_a_bucket_takes_milk_from_a_cow(content: Content) -> None:
     assert not any(s and s.item.name == "milk_bucket" for s in game.inventory)
 
 
-def test_cows_follow_and_breed_on_wheat(content: Content) -> None:
+def test_cows_follow_and_breed_on_wheat() -> None:
     """Cows are lured by wheat and drop meat."""
     kind = KINDS["cow"]
     assert kind.lure == "wheat" == kind.breed_item
@@ -1141,7 +1148,9 @@ def test_chickens_lay_eggs_that_fry_into_a_meal(content: Content) -> None:
         game._lay_egg(hen)  # ruff: ignore[private-member-access]
     assert game.floating_items
     assert all(i.stack.item.name == "egg" for i in game.floating_items)
-    assert content.items["fried_egg"].spec.food > content.items["egg"].spec.food
+    assert (
+        content.items["fried_egg"].spec.food > content.items["egg"].spec.food
+    )
 
 
 def test_spiders_are_hostile_and_drop_string(content: Content) -> None:
@@ -1168,7 +1177,7 @@ def test_biome_creatures_have_art_and_a_place(content: Content) -> None:
         assert art.exists(), kind
 
 
-def test_goats_give_milk_and_leather(content: Content) -> None:
+def test_goats_give_milk_and_leather() -> None:
     """A bucket milks goats like cows, and goats leave leather."""
     from sch5n.game.session import MILKERS  # ruff: ignore[import-outside-top-level]
 

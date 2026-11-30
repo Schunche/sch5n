@@ -296,7 +296,7 @@ class Player:
         self.fall_peak = body.y
 
     def _hop_out(self, tilemap: TileMap, *, jump_held: bool) -> None:
-        """Hop onto a bank from the surface: feet still wet, held against it."""
+        """Hop onto a bank from the surface: feet wet, held against it."""
         body = self.body
         walled = body.collisions.left or body.collisions.right
         if not jump_held or not walled or body.vy < -self.tuning.swim_exit:

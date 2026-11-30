@@ -122,7 +122,8 @@ def test_the_grid_is_saved(content: Content, inventory: Inventory) -> None:
 def fill(inventory: Inventory, content: Content, *rows: str) -> None:
     """Lay out a grid, one row per string.
 
-    L leaf, P planks, S stick, C cobblestone, B stone block, M cloth, F flint, A feather, T string.
+    L leaf, P planks, S stick, C cobblestone, B stone block, M cloth,
+    F flint, A feather, T string.
     """
     names = {
         "L": "leaf",
@@ -589,7 +590,6 @@ def test_hay_bale_unpacks_into_wheat_and_drops_itself(
     assert (result.item.name, result.amount) == ("wheat", 9)
 
 
-
 def test_cloth_packs_into_blocks_and_back(
     content: Content, inventory: Inventory
 ) -> None:
@@ -670,7 +670,9 @@ def test_carrots_and_eggs_cook_into_better_food(content: Content) -> None:
     assert content.smelting["carrot"].result.item == "baked_carrot"
     assert content.smelting["egg"].result.item == "fried_egg"
     for raw, done in (("carrot", "baked_carrot"), ("egg", "fried_egg")):
-        assert content.items[done].spec.food > (content.items[raw].spec.food or 0)
+        assert content.items[done].spec.food > (
+            content.items[raw].spec.food or 0
+        )
 
 
 def test_five_strings_in_an_x_make_two_cobwebs(

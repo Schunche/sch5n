@@ -851,6 +851,14 @@ class SettingsScene(Scene):
                     self.message = f"Packs go in {self.app.packs_dir}"
             case "lan":
                 self._open_to_lan()
+            case "menu" | "discard" | "copy":
+                self._click_world_button(button_id)
+            case _:
+                pass
+
+    def _click_world_button(self, button_id: str) -> None:
+        """Leave the world, with or without saving, or save a copy of it."""
+        match button_id:
             case "menu":
                 self.back.leave()
                 self.app.switch(MainMenu(self.app))

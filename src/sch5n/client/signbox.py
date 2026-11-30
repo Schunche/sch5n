@@ -75,7 +75,7 @@ class SignBox:
                 pass
         return None
 
-    def draw(  # ruff: ignore[too-many-locals]
+    def draw(
         self,
         batch: SpriteBatch,
         text: TextRenderer,

@@ -66,7 +66,7 @@ class ChanceDrop(_Model):
     min_amount: int = Field(default=1, gt=0)
     max_amount: int = Field(default=1, gt=0)
     instead: bool = False
-    """Whether it takes the place of the block's own `drop` when it comes up."""
+    """Whether it replaces the block's own `drop` when it comes up."""
 
 
 class BlockSpec(_Model):
@@ -362,7 +362,10 @@ class BlockRegistry:
                     f"{block.spec.grows_into!r}"
                 )
                 raise ValueError(msg)
-            if block.spec.door is not None and block.spec.door not in self._by_name:
+            if (
+                block.spec.door is not None
+                and block.spec.door not in self._by_name
+            ):
                 msg = f"{block.name}: unknown door {block.spec.door!r}"
                 raise ValueError(msg)
             for key, names in (

@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.game.content import Content
+    from sch5n.net.client import ClientSession
+    from sch5n.server.server import Server
 
 SEED = 11
 NIGHT_TICKS = 1500
@@ -455,6 +457,16 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
     assert tiles.terrain.biome_names(np.array([column]))[0] == "jungle"
 
 
+def exchange(
+    server: Server, sessions: list[ClientSession], steps: int
+) -> None:
+    """Step the server and let every client read what it sent."""
+    for _ in range(steps):
+        server.step()
+        for session in sessions:
+            session.poll()
+
+
 def test_signs_are_written_by_text_box_and_reach_every_client(
     content: Content,
 ) -> None:
@@ -466,15 +478,10 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
 
     server = Server(content, streamed(content), GameSetup(), name="t")
     sessions = [
-        ClientSession(
-            server.connect_local(), content, name, GameMode.SURVIVAL
-        )
+        ClientSession(server.connect_local(), content, name, GameMode.SURVIVAL)
         for name in ("alice", "bob")
     ]
-    for _ in range(3):
-        server.step()
-        for session in sessions:
-            session.poll()
+    exchange(server, sessions, 3)
     alice = next(iter(server.game.players.values()))
     size = content.game.tile_size
     tile = (
@@ -483,16 +490,11 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
     )
     server.game.tilemap.set(*tile, content.blocks.id_of("sign"))
     server.game.new_signs.append((next(iter(server.game.players)), tile))
-    server.step()
-    for session in sessions:
-        session.poll()
+    exchange(server, sessions, 1)
     assert sessions[0].sign_to_edit == tile  # only the placer is asked
     assert sessions[1].sign_to_edit is None
     sessions[0].write_sign(*tile, "Beware of slimes")
-    for _ in range(3):
-        server.step()
-        for session in sessions:
-            session.poll()
+    exchange(server, sessions, 3)
     for session in sessions:
         assert session.world is not None
         assert session.world.signs[tile] == "Beware of slimes"
@@ -500,10 +502,7 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
     server.game._broken(  # ruff: ignore[private-member-access]
         content.blocks.by_name("sign"), tile
     )
-    for _ in range(2):
-        server.step()
-        for session in sessions:
-            session.poll()
+    exchange(server, sessions, 2)
     for session in sessions:
         assert session.world is not None
         assert tile not in session.world.signs
@@ -511,11 +510,9 @@ def test_signs_are_written_by_text_box_and_reach_every_client(
     late = ClientSession(
         server.connect_local(), content, "carol", GameMode.SURVIVAL
     )
-    server.game.signs[(1, 1)] = "old"
+    server.game.signs[1, 1] = "old"
     server.game.tilemap.set(1, 1, content.blocks.id_of("sign"))
-    for _ in range(3):
-        server.step()
-        late.poll()
+    exchange(server, [late], 3)
     assert late.world is not None
     assert late.world.signs.get((1, 1)) == "old"  # sent with the welcome
     sessions[0].connection.send(ChatSend(text="/sign hi"))  # still works

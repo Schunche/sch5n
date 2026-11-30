@@ -235,18 +235,26 @@ def can_place(
     )
 
 
+MOUNT_FLOOR = 0
+"""Texture variant of a mounted block standing or hanging upright."""
+MOUNT_LEFT = 1
+"""Texture variant of a mounted block held by a wall on its left."""
+MOUNT_RIGHT = 2
+"""Texture variant of a mounted block held by a wall on its right."""
+
+
 def mount_variant(tilemap: TileMap, x: int, y: int) -> int:
-    """The texture a mounted block (a torch) gets: 0 floor, 1 left, 2 right.
+    """Pick the texture variant of a mounted block, like a torch.
 
     Returns:
         int: The variant, by what it rests on.
 
     """
     if _supports(tilemap, x, y + 1) or _supports(tilemap, x, y - 1):
-        return 0
+        return MOUNT_FLOOR
     if _supports(tilemap, x - 1, y):
-        return 1
-    return 2 if _supports(tilemap, x + 1, y) else 0
+        return MOUNT_LEFT
+    return MOUNT_RIGHT if _supports(tilemap, x + 1, y) else MOUNT_FLOOR
 
 
 def mount_held(tilemap: TileMap, x: int, y: int) -> bool:

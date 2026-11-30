@@ -39,7 +39,9 @@ def _fits(wanted: frozenset[str] | None, offered: str | None) -> bool:
     return offered is None if wanted is None else offered in wanted
 
 
-def _same(wanted: Sequence[Sequence[frozenset[str] | None]], shape: Shape[str]) -> bool:
+def _same(
+    wanted: Sequence[Sequence[frozenset[str] | None]], shape: Shape[str]
+) -> bool:
     return len(wanted) == len(shape) and all(
         len(want) == len(have) and all(map(_fits, want, have, strict=True))
         for want, have in zip(wanted, shape, strict=True)
@@ -133,9 +135,7 @@ def _repair(inventory: Inventory) -> ItemStack | None:
     ):
         return None
     left = (
-        (uses - first.wear)
-        + (uses - second.wear)
-        + round(uses * REPAIR_BONUS)
+        (uses - first.wear) + (uses - second.wear) + round(uses * REPAIR_BONUS)
     )
     return ItemStack(first.item, 1, max(0, uses - min(uses, left)))
 

@@ -158,7 +158,7 @@ class TextRenderer:
         ] = OrderedDict()
 
     def _source(self) -> str | BytesIO | None:
-        """What to open the font from; a new reader each time.
+        """Give what to open the font from; a new reader each time.
 
         Returns:
             str | BytesIO | None: A file name, or the font's data to read.

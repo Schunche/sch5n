@@ -52,7 +52,12 @@ class TextureSource:
         return f"{self.prefix}/{name}" if self.prefix else name
 
     def exists(self, key: str) -> bool:
-        """Whether any pack or the game has a texture."""
+        """Whether any pack or the game has a texture.
+
+        Returns:
+            bool: Whether the texture exists.
+
+        """
         return self.stack.exists(self._path(key))
 
     def read(self, key: str, suffix: str = ".png") -> bytes | None:
@@ -109,7 +114,7 @@ class TextureSource:
         except Exception:
             origin = self.stack.origin(self._path(key)) or "the game"
             LOGGER.warning("Cannot decode %r from %s", key, origin)
-            if origin == "" or origin == "the game":
+            if origin == "the game":
                 raise
             # A broken picture in a pack: use the game's own.
             fallback = self.stack.base.read(self._path(key))
@@ -153,6 +158,11 @@ class TextureSource:
 
 
 def _numbered(names: list[str]) -> list[str]:
-    """Stems of PNG files with numeric names, in numeric order."""
+    """Stems of PNG files with numeric names, in numeric order.
+
+    Returns:
+        list[str]: The stems, like `["0", "1", "10"]`.
+
+    """
     stems = [name[:-4] for name in names if name.lower().endswith(".png")]
     return sorted((s for s in stems if s.isdigit()), key=int)

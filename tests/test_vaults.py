@@ -37,7 +37,10 @@ def find_chest(content: Content, tiles: TileMap) -> tuple[int, int]:
 
 
 def test_vaults_are_buried_with_a_chest_and_walls(content: Content) -> None:
-    """A vault is a stone brick (sandstone in deserts, ice in tundra) room with a chest and light inside."""
+    """A vault is a room with a chest and light inside.
+
+    Its walls are stone brick, sandstone in deserts and ice in tundra.
+    """
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 4)
     x, y = find_chest(content, tiles)
@@ -195,8 +198,6 @@ def test_gravel_pockets_hide_in_the_stone(content: Content) -> None:
     tiles.terrain = Terrain(content.blocks, 4)
     tiles.ensure_area(-200, 0, 200, 150)
     found = sum(
-        tiles.get(x, y) == gravel
-        for x in range(-200, 200)
-        for y in range(0, 150)
+        tiles.get(x, y) == gravel for x in range(-200, 200) for y in range(150)
     )
     assert found > 0
