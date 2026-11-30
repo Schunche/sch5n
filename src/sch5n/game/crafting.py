@@ -168,6 +168,7 @@ def craft(inventory: Inventory, content: Content) -> bool:
     else:
         return False
     _use_ingredients(inventory)
+    inventory.crafted.add(result.item.name)
     return True
 
 
@@ -187,6 +188,7 @@ def craft_all(inventory: Inventory, content: Content) -> None:
     ):
         _use_ingredients(inventory)
         inventory.add(result)
+        inventory.crafted.add(result.item.name)
         result = crafted(inventory, content)
 
 

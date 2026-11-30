@@ -1,0 +1,29 @@
+{
+    "achievements": [
+        {"id": "getting_wood", "title": "Getting Wood", "description": "Get a log from a tree.", "icon": "oak_log", "trigger": {"kind": "obtain", "target": ["oak_log", "birch_log", "pine_log", "jungle_log"]}},
+        {"id": "benchwork", "title": "Benchwork", "description": "Craft a crafting bench.", "icon": "crafting_bench", "trigger": {"kind": "craft", "target": "crafting_bench"}},
+        {"id": "stone_age", "title": "Stone Age", "description": "Mine some stone.", "icon": "cobblestone", "trigger": {"kind": "obtain", "target": "cobblestone"}},
+        {"id": "hot_stuff", "title": "Hot Stuff", "description": "Craft a furnace.", "icon": "furnace", "trigger": {"kind": "craft", "target": "furnace"}},
+        {"id": "iron_will", "title": "Iron Will", "description": "Smelt an iron ingot.", "icon": "iron_ingot", "trigger": {"kind": "obtain", "target": "iron_ingot"}},
+        {"id": "shiny", "title": "Shiny", "description": "Find some gold.", "icon": "gold_ingot", "trigger": {"kind": "obtain", "target": ["gold_ore", "gold_ingot"]}},
+        {"id": "into_the_deep", "title": "Into the Deep", "description": "Dig 60 tiles below the surface.", "icon": "iron_pickaxe", "trigger": {"kind": "depth", "amount": 60}},
+        {"id": "crystal_clear", "title": "Crystal Clear", "description": "Find a glowing crystal underground.", "icon": "glow_crystal", "trigger": {"kind": "obtain", "target": "glow_crystal"}},
+        {"id": "treasure_hunter", "title": "Treasure Hunter", "description": "Break open a treasure chest.", "icon": "chest", "trigger": {"kind": "break", "target": "treasure_chest"}},
+        {"id": "bright_idea", "title": "Bright Idea", "description": "Put up a torch.", "icon": "torch", "trigger": {"kind": "place", "target": "torch"}},
+        {"id": "camp_out", "title": "Camp Out", "description": "Light a campfire.", "icon": "campfire", "trigger": {"kind": "place", "target": "campfire"}},
+        {"id": "home_sweet_home", "title": "Home Sweet Home", "description": "Put a bed down.", "icon": "bed", "trigger": {"kind": "place", "target": "bed"}},
+        {"id": "sweet_dreams", "title": "Sweet Dreams", "description": "Lie down in a bed at night.", "icon": "bed", "trigger": {"kind": "sleep"}},
+        {"id": "armed_and_ready", "title": "Armed and Ready", "description": "Craft a sword.", "icon": "stone_sword", "trigger": {"kind": "craft", "target": ["wooden_sword", "stone_sword", "copper_sword", "tin_sword", "iron_sword", "lead_sword", "silver_sword", "tungsten_sword", "gold_sword", "platinum_sword"]}},
+        {"id": "archer", "title": "Archer", "description": "Craft a bow.", "icon": "bow", "trigger": {"kind": "craft", "target": "bow"}},
+        {"id": "suit_up", "title": "Suit Up", "description": "Craft a piece of leather, cloth, copper or iron armor.", "icon": "leather_tunic", "trigger": {"kind": "craft", "target": ["leather_cap", "leather_tunic", "leather_pants", "leather_boots", "cloth_cap", "cloth_tunic", "cloth_pants", "cloth_boots", "copper_helmet", "copper_chestplate", "copper_leggings", "copper_boots", "iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots"]}},
+        {"id": "slime_time", "title": "Slime Time", "description": "Defeat a slime.", "icon": "slime_ball", "trigger": {"kind": "kill", "target": "slime"}},
+        {"id": "monster_hunter", "title": "Monster Hunter", "description": "Defeat a creature of the night.", "icon": "iron_sword", "trigger": {"kind": "kill", "target": ["zombie", "skeleton", "spider", "scorpion", "husk", "stray", "bat", "magma_slime"]}},
+        {"id": "king_of_slimes", "title": "King of Slimes", "description": "Defeat the King Slime.", "icon": "gold_helmet", "trigger": {"kind": "kill_boss"}},
+        {"id": "good_dog", "title": "Good Dog", "description": "Tame a wolf.", "icon": "bone", "trigger": {"kind": "tame"}},
+        {"id": "green_thumb", "title": "Green Thumb", "description": "Harvest a ripe crop.", "icon": "wheat", "trigger": {"kind": "break", "target": ["wheat_ripe", "carrot_ripe", "potato_ripe"]}},
+        {"id": "fisherman", "title": "Fisherman", "description": "Catch a fish.", "icon": "fishing_rod", "trigger": {"kind": "obtain", "target": "raw_fish"}},
+        {"id": "chef", "title": "Chef", "description": "Cook some food.", "icon": "cooked_meat", "trigger": {"kind": "obtain", "target": ["cooked_meat", "cooked_fish", "baked_potato", "baked_carrot", "fried_egg", "baked_apple"]}},
+        {"id": "bon_appetit", "title": "Bon Appetit", "description": "Eat something.", "icon": "bread", "trigger": {"kind": "eat"}},
+        {"id": "oops", "title": "Oops", "description": "Die for the first time.", "icon": "bone_block", "trigger": {"kind": "die"}}
+    ]
+}

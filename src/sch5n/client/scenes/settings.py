@@ -49,6 +49,7 @@ from sch5n.game.config import (
     Settings,
 )
 from sch5n.math.rect import Rect
+lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 
@@ -488,6 +489,8 @@ class SettingsScene(Scene):
         self.panel = Rect(0, 0, 0, 0)
         self.table = TableLayout.placed(0, 0, 0, 0)
         self.sidebar: list[Button] = []
+        self.shortcuts: list[Button] = []
+        """Buttons under the pages that open other screens of the game."""
         self.buttons: list[Button] = []
         self.show_page(page)
 
@@ -575,6 +578,18 @@ class SettingsScene(Scene):
             ROW_HEIGHT,
         )
         self.scroll = self.table.clamp_scroll(self.scroll)
+        self.shortcuts = []
+        if self.in_game and isinstance(self.back, PlayScene):
+            self.shortcuts.append(
+                Button(
+                    "achievements",
+                    "Achievements",
+                    aligned_rect(
+                        (left, top + (len(Page) + 0.5) * SIDEBAR_SPACING),
+                        (SIDEBAR_WIDTH, SIDEBAR_BUTTON_HEIGHT),
+                    ),
+                )
+            )
 
         entries = [
             ("reset", "Reset Page"),
@@ -853,7 +868,9 @@ class SettingsScene(Scene):
         self.scroll, self.message = self.table.clamp_scroll(scroll), message
 
     def _click_button(self, pos: tuple[float, float]) -> None:
-        button_id = hit_button(self.sidebar + self.buttons, pos)
+        button_id = hit_button(
+            self.sidebar + self.shortcuts + self.buttons, pos
+        )
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
@@ -872,13 +889,13 @@ class SettingsScene(Scene):
                 self._open_to_lan()
             case "invite" | "friends" if isinstance(self.back, PlayScene):
                 self._click_friends_button(button_id, self.back)
-            case "menu" | "discard" | "copy":
+            case "menu" | "discard" | "copy" | "achievements":
                 self._click_world_button(button_id)
             case _:
                 pass
 
     def _click_world_button(self, button_id: str) -> None:
-        """Leave the world, with or without saving, or save a copy of it."""
+        """Leave the world, save a copy of it, or open its achievements."""
         match button_id:
             case "menu":
                 self.back.leave()
@@ -886,6 +903,8 @@ class SettingsScene(Scene):
             case "discard":
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
+            case "achievements" if isinstance(self.back, PlayScene):
+                self.app.switch(AchievementsScene(self.app, self, self.back))
             case "copy" if isinstance(self.back, PlayScene):
                 name = self.back.save_copy()
                 self.message = f"Saved a copy as {name!r}, under Singleplayer"
@@ -1130,6 +1149,9 @@ class SettingsScene(Scene):
             button.draw(
                 app.batch, app.text, style, mouse, selected=page is self.page
             )
+
+        for button in self.shortcuts:
+            button.draw(app.batch, app.text, style, mouse)
 
         for index, row in enumerate(self.rows):
             if self.table.is_visible(index, self.scroll):

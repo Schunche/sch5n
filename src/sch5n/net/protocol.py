@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 23
+PROTOCOL_VERSION = 24
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -380,6 +380,19 @@ class ChestState(_Message):
     """For a furnace: percent of the current item smelted."""
 
 
+class AchievementState(_Message):
+    """The client's own achievements.
+
+    Sent on joining, and again whenever it unlocks some, with `fresh` set.
+    """
+
+    type: Literal["achievement_state"] = "achievement_state"
+    unlocked: list[str] = []
+    """Ids of every achievement the player has."""
+    fresh: list[str] = []
+    """Ids that were just unlocked, for the client to celebrate."""
+
+
 class ChatMessage(_Message):
     """A line of chat, sent to everyone it concerns."""
 
@@ -411,6 +424,7 @@ type ServerMessage = Annotated[
     | InventoryState
     | ChestState
     | SignEdit
+    | AchievementState
     | ChatMessage
     | Goodbye,
     Field(discriminator="type"),

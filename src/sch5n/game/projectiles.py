@@ -38,6 +38,8 @@ class Projectile:
     hostile: bool
     """Shot by a creature: it hurts players. Otherwise it hurts creatures."""
     age: int = 0
+    shooter: Player | None = None
+    """The player who shot it, who gets the credit for what it kills."""
 
     @property
     def angle(self) -> float:

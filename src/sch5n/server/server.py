@@ -43,6 +43,7 @@ from sch5n.net.discovery import Announcer
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,
+    AchievementState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -77,7 +78,7 @@ from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from sch5n.game.content import Content
@@ -448,9 +449,39 @@ class Server:
         LOGGER.info(
             "%s joined from %s", client.name, client.connection.address
         )
+        client.connection.send(self._achievement_state(client))
         for line in self.chat_log:
             client.connection.send(line)
         self.broadcast(ChatMessage(kind=ChatKind.JOIN, sender=client.name))
+
+    def _achievement_state(
+        self, client: _Client, fresh: Sequence[str] = ()
+    ) -> AchievementState:
+        """Describe the achievements of a joined client.
+
+        Returns:
+            AchievementState: Every id it has that the game lists, in the
+            game's order, and the `fresh` ones among them.
+
+        """
+        if client.player_id is None:
+            return AchievementState()
+        have = self.game.players[client.player_id].inventory.achievements
+        return AchievementState(
+            unlocked=[a.id for a in self.content.achievements if a.id in have],
+            fresh=list(fresh),
+        )
+
+    def _send_unlocks(self) -> None:
+        """Tell players about the achievements they just unlocked."""
+        for client in self.clients:
+            if client.player_id is None or client.ended:
+                continue
+            player = self.game.players[client.player_id]
+            fresh = [a.id for who, a in self.game.unlocks if who is player]
+            if fresh:
+                client.connection.send(self._achievement_state(client, fresh))
+        self.game.unlocks.clear()
 
     def attach_chat_log(self, path: Path, world_file: Path) -> None:
         """Keep the chat in a file next to the saved world.
@@ -1334,6 +1365,7 @@ class Server:
         for text in self.game.announcements:
             self.say(text)
         self.game.announcements.clear()
+        self._send_unlocks()
         self._offer_signs()
 
         snapshot = self._snapshot()

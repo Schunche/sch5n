@@ -42,6 +42,7 @@ from sch5n.net.connection import SocketConnection
 from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
+    AchievementState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -541,6 +542,10 @@ class ClientSession:
         self.chat: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Chat lines received, oldest first."""
         self.chat_count = 0
+        self.achievements: set[str] = set()
+        """Ids of the achievements the player has unlocked."""
+        self.new_achievements: list[str] = []
+        """Ids unlocked since the screen last looked, to celebrate."""
         self.sign_to_edit: tuple[int, int] | None = None
         """A sign the player just put up, whose text box should open."""
         """Lines received so far; tells the screen something new came."""
@@ -571,6 +576,9 @@ class ClientSession:
                 self.world.apply_chest(message)
             case SignEdit():
                 self.sign_to_edit = (message.x, message.y)
+            case AchievementState():
+                self.achievements = set(message.unlocked)
+                self.new_achievements.extend(message.fresh)
             case ChatMessage() if self.world is not None:
                 self.chat.append(message)
                 self.chat_count += 1

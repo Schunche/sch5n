@@ -1,0 +1,145 @@
+# Copyright (c) 2026 Schunche
+"""Achievement toasts and icons: what the player sees when one unlocks."""
+
+from __future__ import annotations
+
+from collections import deque
+from typing import TYPE_CHECKING
+
+from sch5n.client.render.batch import WHITE, rgba
+from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.ui import PANEL_PAD
+
+if TYPE_CHECKING:
+    from sch5n.client.assets import ClientAssets
+    from sch5n.client.render.batch import RGBA, SpriteBatch
+    from sch5n.client.render.text import TextRenderer
+    from sch5n.client.style import Style
+    from sch5n.game.achievements import AchievementDef
+    from sch5n.game.content import ItemRegistry
+
+TOAST_SECONDS = 5.0
+"""How long a toast stays on screen."""
+FADE_SECONDS = 0.4
+"""How long a toast takes to fade in, and again to fade out."""
+TOAST_WIDTH = 320
+TOAST_ICON = 48
+"""Size in pixels of the icon in a toast and in the list."""
+TOAST_HEADING_SIZE = 12
+TOAST_TITLE_SIZE = 18
+LOCKED_TINT: RGBA = (0.3, 0.3, 0.3, 1.0)
+"""Multiplied into the icon of an achievement that is not unlocked yet."""
+
+
+class ToastQueue:
+    """Achievements waiting to be shown, one toast at a time."""
+
+    def __init__(self, tick_rate: int) -> None:
+        """Make an empty queue for a game running at `tick_rate`."""
+        self._rate = tick_rate
+        self._waiting: deque[str] = deque()
+        self._age = 0
+        """Ticks the toast on show has been there."""
+
+    def push(self, achievement_id: str) -> None:
+        """Queue a toast for an achievement."""
+        self._waiting.append(achievement_id)
+
+    def tick(self) -> None:
+        """Let time pass; the next toast comes when the last one is done."""
+        if not self._waiting:
+            return
+        self._age += 1
+        if self._age >= TOAST_SECONDS * self._rate:
+            self._waiting.popleft()
+            self._age = 0
+
+    @property
+    def current(self) -> tuple[str, float] | None:
+        """The toast on show: the achievement and its opacity, 0 to 1."""
+        if not self._waiting:
+            return None
+        seconds = self._age / self._rate
+        opacity = min(
+            1.0,
+            seconds / FADE_SECONDS,
+            (TOAST_SECONDS - seconds) / FADE_SECONDS,
+        )
+        return self._waiting[0], max(0.0, opacity)
+
+
+def draw_icon(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    items: ItemRegistry,
+    achievement: AchievementDef,
+    center: tuple[float, float],
+    tint: RGBA = WHITE,
+) -> None:
+    """Draw the picture of an achievement, `TOAST_ICON` pixels big."""
+    region = assets.slot_icon(items[achievement.icon], TOAST_ICON)
+    w, h = region.width, region.height
+    batch.sprite(
+        assets.atlas,
+        (round(center[0] - w / 2), round(center[1] - h / 2), w, h),
+        region,
+        tint,
+    )
+
+
+def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    batch: SpriteBatch,
+    text: TextRenderer,
+    style: Style,
+    assets: ClientAssets,
+    items: ItemRegistry,
+    achievement: AchievementDef,
+    corner: tuple[float, float],
+    opacity: float,
+) -> None:
+    """Draw the toast with its top right at `corner`, `opacity` seen through.
+
+    It is narrower than `TOAST_WIDTH` where the window is.
+    """
+    pad = style.outer_padding
+    height = TOAST_ICON + 2 * PANEL_PAD
+    left = max(float(pad), corner[0] - TOAST_WIDTH)
+    top = corner[1]
+    box = (left, top, corner[0] - left, height)
+    batch.shape(
+        box,
+        rgba(style.color("button_inner"), 0.9 * opacity),
+        radius=style.button.border_radius,
+    )
+    batch.shape(
+        box,
+        rgba(style.color("accent"), opacity),
+        radius=style.button.border_radius,
+        border=style.button.border_width,
+    )
+    icon = (left + PANEL_PAD + TOAST_ICON / 2, top + height / 2)
+    draw_icon(
+        batch, assets, items, achievement, icon, (1.0, 1.0, 1.0, opacity)
+    )
+    text_x = left + 2 * PANEL_PAD + TOAST_ICON
+    middle = top + height / 2
+    text.draw(
+        batch,
+        "Achievement unlocked",
+        (text_x, middle - TOAST_HEADING_SIZE),
+        TextStyle(
+            TOAST_HEADING_SIZE,
+            rgba(style.color("text_dim"), opacity),
+            Anchor.MIDDLE_LEFT,
+        ),
+    )
+    text.draw(
+        batch,
+        achievement.title,
+        (text_x, middle + TOAST_HEADING_SIZE / 2),
+        TextStyle(
+            TOAST_TITLE_SIZE,
+            rgba(style.color("accent"), opacity),
+            Anchor.MIDDLE_LEFT,
+        ),
+    )
