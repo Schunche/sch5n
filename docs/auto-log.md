@@ -1374,3 +1374,10 @@ Todo: nothing left from this list.
 - F3 also shows the ping and the snapshot buffer (held, aim, late).
 - Tests: `tests/test_jitter.py`, two in `tests/test_render.py`.
 - Playtest (two processes over TCP, both with `SCH5N_LAG=60,30`, a headless client walking and jumping for 20 s): 1 prediction correction in 1200 ticks, ping about 200 ms, the snapshot buffer settled at 2 held back after 5 late ticks. Remote players arrive every tick through the buffer, so no extra interpolation is needed.
+
+## A full hand is never worse than an empty one
+
+- Bug class (reported: flowers would not break with flowers in hand): what bare hands do only worked with nothing held. Now `Game._work_by_hand` picks plants (`hand_pickup`) or breaks soft blocks whatever is held: blocks, flowers, food (`_hand_can_break` now counts plants), potions (they drink only when the cursor is not on such a block), and tools that do not suit the block (`_hit_by_hand` after a `WRONG_TOOL` hit, so a pickaxe takes leaves and flowers like a hand). Items that shoot or throw a hook still do that instead.
+- Bare hands, and anything held that is no weapon, now punch: clicking a creature in reach hits it for `HAND_DAMAGE` (1) with knockback, every `HAND_USE_TICKS` (`Game._punch_creature`). Weapons and tools with damage keep hurting with their swing. No punch animation yet.
+- `test_the_lopper_is_the_sapling_tool` became `test_a_sapling_comes_off_with_a_lopper_or_like_by_hand`: an axe now picks a sapling up like a hand would.
+- Tests: `tests/test_full_hand.py`.

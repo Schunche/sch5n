@@ -516,15 +516,15 @@ def test_an_empty_hand_picks_up_nothing_else(game: Game) -> None:
     assert game.inventory.held is None
 
 
-@pytest.mark.parametrize(("slot", "breaks"), [(3, True), (1, False)])
-def test_the_lopper_is_the_sapling_tool(
-    game: Game, content: Content, slot: int, *, breaks: bool
+@pytest.mark.parametrize("slot", [3, 1])
+def test_a_sapling_comes_off_with_a_lopper_or_like_by_hand(
+    game: Game, content: Content, slot: int
 ) -> None:
-    """A lopper cuts a sapling; an axe does not."""
+    """A lopper cuts a sapling; an axe, no use on it, picks it like a hand."""
     game.tilemap.set(3, 9, content.blocks.id_of("oak_sapling"))
     game.inventory.select(slot)
     run(game, 60, use=True, target=(3, 9))
-    assert (game.tilemap.get(3, 9) == AIR) is breaks
+    assert game.tilemap.get(3, 9) == AIR
 
 
 GRASS_TICKS = 6 * 400

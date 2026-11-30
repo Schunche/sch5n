@@ -342,6 +342,8 @@ ITEM_LIFETIME = 600
 COOK_TICKS = 30
 """Ticks between two things cooked on a campfire."""
 HAND_USE_TICKS = 24
+HAND_DAMAGE = 1
+"""Damage of a punch: a bare hand, or anything held that is no weapon."""
 ACHIEVEMENT_EVERY = 10
 """Ticks between looks at what players carry and how deep they are."""
 """Ticks between punches of an empty hand."""
@@ -1159,14 +1161,46 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._throw_hook(player, held.item, inp, pressed=pressed)
         elif held is not None and held.item.spec.ammo is not None:
             self._shoot(player, held.item, inp)
+        elif self._punch_creature(player, inp):
+            return
         elif not self._cook(player, inp):
             self._use_tool_or_food(player, inp)
+
+    def _punch_creature(self, player: Player, inp: TickInput) -> bool:
+        """Hit the creature under the cursor when no weapon is in hand.
+
+        Weapons and tools with damage hurt creatures with their swing
+        instead (`_tick_swings`).
+
+        Returns:
+            bool: Whether a creature was punched.
+
+        """
+        held = player.inventory.held
+        if not inp.use or inp.target is None:
+            return False
+        if held is not None and held.item.spec.damage > 0:
+            return False
+        if player.use_cooldown < HAND_USE_TICKS or not player.can_reach(
+            inp.target
+        ):
+            return False
+        size = self.config.tile_size
+        spot = Rect(inp.target[0] * size, inp.target[1] * size, size, size)
+        for mob_id, mob in list(self.mobs.items()):
+            if mob.tamed or not mob.body.rect.collides(spot):
+                continue
+            player.use_cooldown = 0
+            if mob.hit(HAND_DAMAGE, player.body.center[0]):
+                self._mob_died(mob_id, player)
+            return True
+        return False
 
     def _use_plain_item(
         self, player: Player, item: ItemDef, inp: TickInput
     ) -> None:
         """Punch with a held item that is no tool, or build with it."""
-        self._punch(player, inp)
+        self._work_by_hand(player, inp)
         if item.spec.fishes:
             self._fish(player, item, inp)
             return
@@ -1246,7 +1280,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
         if held is not None and held.item.spec.effect is not None:
-            self._drink(player, held, inp)
+            if self._hand_can_break(player, inp):
+                self._work_by_hand(player, inp)
+            else:
+                self._drink(player, held, inp)
             return
         if (
             held is not None
@@ -1283,6 +1320,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self._hammer(player, item, target)
                 return
             hit = hit_tile(self.tilemap, x, y, item)
+            if hit.result is HitResult.WRONG_TOOL:
+                self._hit_by_hand(player, inp)
+                return
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
                 self.achieve(player, TriggerKind.BREAK, hit.block.name)
@@ -1351,7 +1391,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         elif self._tame_or_breed(player, held.item, inp):
             return
         elif self._hand_can_break(player, inp):
-            self._punch(player, inp)  # a full hand still breaks soft blocks
+            self._work_by_hand(player, inp)  # a full hand still picks too
         elif (
             inp.use
             and player.use_cooldown >= held.item.spec.use_time
@@ -1840,9 +1880,35 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if block is None:
             return False
         trim = block.spec.trim
-        return block.spec.hand_power > 0 or (
-            trim is not None and trim.hand_power > 0
+        return (
+            block.spec.hand_power > 0
+            or (trim is not None and trim.hand_power > 0)
+            or (block.spec.hand_pickup and block.spec.drop is not None)
         )
+
+    def _work_by_hand(self, player: Player, inp: TickInput) -> None:
+        """Do what an empty hand would do to the tile under the cursor.
+
+        Whatever is held, picking flowers and breaking soft blocks still
+        works: holding something never makes the hand worse.
+        """
+        if not self._pick_by_hand(player, inp):
+            self._punch(player, inp)
+
+    def _hit_by_hand(self, player: Player, inp: TickInput) -> None:
+        """Let a tool that does not suit the block work like a bare hand.
+
+        The swing has already started, so the hand's own wait is skipped.
+        """
+        if self._pick_by_hand(player, inp) or inp.target is None:
+            return
+        x, y = inp.target
+        hit = hand_hit(self.tilemap, x, y)
+        if hit.result is HitResult.BROKEN and hit.block is not None:
+            self._broken(hit.block, (x, y))
+            self.achieve(player, TriggerKind.BREAK, hit.block.name)
+        elif hit.result is HitResult.TRIMMED and hit.block is not None:
+            self._drop_extras(hit.block, (x, y))
 
     def _punch(self, player: Player, inp: TickInput) -> None:
         """Break a soft block, like leaves, with an empty hand."""
@@ -1863,10 +1929,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
         elif hit.result is HitResult.TRIMMED:
             self._drop_extras(hit.block, (x, y))
 
-    def _pick_by_hand(self, player: Player, inp: TickInput) -> None:
-        """Take a block that an empty hand picks up whole, like a sapling."""
+    def _pick_by_hand(self, player: Player, inp: TickInput) -> bool:
+        """Take a block that a hand picks up whole, like a sapling.
+
+        Returns:
+            bool: Whether one was taken.
+
+        """
         if not inp.use or inp.target is None:
-            return
+            return False
         block = self.content.blocks.get(self.tilemap.get(*inp.target))
         if (
             block is None
@@ -1874,10 +1945,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             or block.spec.drop is None
             or not self._can_use(player, inp.target)
         ):
-            return
+            return False
         self.tilemap.set(*inp.target, AIR)
         self.drop(ItemStack(self.content.items[block.spec.drop]), inp.target)
         self.achieve(player, TriggerKind.BREAK, block.name)
+        return True
 
     def _replacement(self, block: BlockDef) -> str | None:
         """Roll the chance drops that stand in for a block's own drop.
