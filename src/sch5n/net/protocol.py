@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 30
+PROTOCOL_VERSION = 31
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -296,6 +296,10 @@ class PlayerState(_Message):
     air_time: int = 0
     jump_hold: int = 0
     jump_speed: float = 0.0
+    jump_buffer: int = 0
+    """Ticks a jump pressed in the air still waits for the ground."""
+    hurt_cooldown: int = 0
+    """Ticks left in which creatures cannot hurt the player."""
     wall_slide: bool = False
     sleeping: bool = False
     use_cooldown: int = 0

@@ -13,7 +13,14 @@ from sch5n.client.assets import (
     layer_tiles,
     tile_name,
 )
-from sch5n.client.camera import MAX_ZOOM, Camera
+from sch5n.client.camera import (
+    DEAD_ZONE_Y,
+    LOOK_AHEAD_TICKS,
+    MAX_LEAD,
+    MAX_ZOOM,
+    SHAKE_TICKS,
+    Camera,
+)
 from sch5n.client.hud import LineKind, TooltipLine, item_tooltip, tooltip_rect
 from sch5n.client.render.atlas import (
     AtlasBuilder,
@@ -427,3 +434,49 @@ def test_button_rows_wrap_when_too_wide() -> None:
     assert button_rows([100, 100, 100], 250, 10) == [[0, 1], [2]]
     assert button_rows([300, 100], 250, 10) == [[0], [1]]
     assert button_rows([], 250, 10) == [[]]
+
+
+def test_camera_looks_ahead_of_a_runner_and_back_when_it_stops() -> None:
+    """The view leads in the running direction, then eases back."""
+    cam = Camera()
+    for _ in range(300):
+        cam.track((0, 0), 2.0, 0.05)
+    assert cam.lead_x == pytest.approx(2.0 * LOOK_AHEAD_TICKS, rel=0.05)
+    assert cam.center_x > 0
+    for _ in range(600):
+        cam.track((0, 0), 0.0, 0.05)
+    assert abs(cam.lead_x) < 1
+    assert abs(cam.center_x) < 1
+
+
+def test_camera_lead_is_capped() -> None:
+    """A fast body does not drag the view further than the cap."""
+    cam = Camera()
+    for _ in range(600):
+        cam.track((0, 0), 50.0, 0.05)
+    assert cam.lead_x == pytest.approx(MAX_LEAD, rel=0.01)
+
+
+def test_camera_ignores_small_vertical_moves() -> None:
+    """A one block step or a hop inside the dead zone leaves the view still."""
+    cam = Camera()
+    for height in (0, DEAD_ZONE_Y / 2, -DEAD_ZONE_Y / 2, 0):
+        for _ in range(50):
+            cam.track((0, height), 0.0, 0.1)
+    assert cam.center_y == pytest.approx(0)
+    for _ in range(500):
+        cam.track((0, 400), 0.0, 0.1)
+    assert cam.center_y == pytest.approx(400 - DEAD_ZONE_Y, abs=0.5)
+
+
+def test_camera_shake_fades_and_stops() -> None:
+    """A kick moves the picture a little and then settles at rest."""
+    cam = Camera()
+    screen = (200, 100)
+    rest = cam.offset(screen)
+    cam.kick(4.0)
+    assert cam.shake != (0.0, 0.0)
+    for _ in range(SHAKE_TICKS):
+        cam.settle()
+    assert cam.shake == (0.0, 0.0)
+    assert cam.offset(screen) == rest

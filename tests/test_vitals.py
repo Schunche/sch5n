@@ -120,7 +120,7 @@ def test_starving_in_game_sends_the_player_home(content: Content) -> None:
         game.tick(TickInput())
     assert player.vitals.health == MAX_HEALTH
     assert player.vitals.hunger == MAX_HUNGER
-    assert game.announcements == ["ann starved"]
+    assert game.announcements == ["ann starved", "ann unlocked Oops"]
 
 
 def test_admins_do_not_starve(content: Content) -> None:

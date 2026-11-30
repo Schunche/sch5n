@@ -21,6 +21,11 @@ WATER_DRAG = 0.85
 """Share of the sideways speed an item keeps each tick in water."""
 
 
+MAGNET_EDGE = 0.3
+"""Share of its full strength the magnet pulls with at the edge of its range,
+enough that an item lying there still starts to come."""
+
+
 def magnet_pull(offset: float) -> float:
     """Attraction towards the player along one axis.
 
@@ -30,10 +35,12 @@ def magnet_pull(offset: float) -> float:
 
     Returns:
         float: Acceleration in [-1, 1], pointing towards the player.
-        Strongest halfway, zero at the player and at the edge of range.
+        A gentle tug at the edge of range, strongest halfway, and none
+        right at the player.
 
     """
-    return -(math.sin(math.pi * offset) ** 2) * sign_or_zero(offset)
+    ease = MAGNET_EDGE + (1.0 - MAGNET_EDGE) * math.sin(math.pi * offset) ** 2
+    return -ease * sign_or_zero(offset)
 
 
 class FloatingItem:

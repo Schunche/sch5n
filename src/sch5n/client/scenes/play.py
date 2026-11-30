@@ -32,6 +32,7 @@ from sch5n.client.hud import (
 from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse, acts_on_world
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
+from sch5n.client.pickups import PickupFeed
 from sch5n.client.recipe_book import RecipeBook
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.minimap import (
@@ -125,6 +126,15 @@ SELF_DOT = (250, 240, 120)
 PET_DOT = (110, 190, 255)
 """Minimap colour of a tamed wolf."""
 HURT_FLASH_TICKS = 12
+PICKUP_SIZE = 16
+PICKUP_ICON = 20
+PICKUP_GAP = 4
+"""Text size, icon size and spacing of the pickup popups."""
+PICKUP_TOP = 64
+"""Pixels between the hotbar and the first popup: below the item's name
+and the tips."""
+HURT_SHAKE = 3.0
+"""World pixels the picture shakes at first when the player is hurt."""
 HINT_OFFSET = 48
 """Distance of the tips below the hotbar, clear of the item name."""
 FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
@@ -258,6 +268,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._items_seen = 0
         """Items held a tick ago, to hear pickups."""
         self.hints = Hints(app.tick_rate)
+        self.pickups = PickupFeed(app.tick_rate)
+        """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
         """Achievements just unlocked, shown one at a time."""
         self._achievements = {a.id: a for a in app.content.achievements}
@@ -1293,6 +1305,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._take_achievements()
         self._watch_sleep()
         self._play_sounds()
+        self._tick_pickups()
         self._lay_out_crafting()
         if (
             self.world.chest is not None
@@ -1316,10 +1329,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.death_ticks -= 1
         player = self.player
         if player is not None:
-            self.camera.follow(
+            self.camera.track(
                 player.body.center,
+                player.body.vx,
                 app.content.game.camera.smoothing / app.tick_rate,
             )
+        self.camera.settle()
 
     def _tick_hints(self) -> None:
         """Let the tips follow what the player is doing."""
@@ -1371,6 +1386,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             and player.vitals.health < self._health_seen
         ):
             self.hurt_ticks = HURT_FLASH_TICKS
+            self.camera.kick(HURT_SHAKE)
             self.app.audio.play("hurt", self.app.settings)
         self._deaths_seen = player.deaths
         self._health_seen = player.vitals.health
@@ -1440,23 +1456,41 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _is_water(self, block_id: int) -> bool:
         return bool(self.world.tilemap.blocks.liquid[block_id])
 
+    def _tile_sounds(self, px: float, py: float) -> set[str]:
+        """Find the sounds of the blocks that changed near a point.
+
+        Returns:
+            set[str]: Sound names, each once.
+
+        """
+        size = self.tile_size
+        reach = SOUND_RANGE * size
+        heard: set[str] = set()
+        for x, y, old, new in self.world.tile_changes:
+            if (
+                math.hypot((x + 0.5) * size - px, (y + 0.5) * size - py)
+                > reach
+            ):
+                continue
+            if self._is_water(new) or (self._is_water(old) and new == 0):
+                continue  # running water is silent
+            heard.add(self._tile_sound(old, new))
+        for x, y in self.world.tile_hits:  # a blow that left the block there
+            if (
+                math.hypot((x + 0.5) * size - px, (y + 0.5) * size - py)
+                <= reach
+            ):
+                heard.add("hit")
+        return heard
+
     def _play_sounds(self) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
         if player is None:
             return
         audio, settings = self.app.audio, self.app.settings
-        size = self.tile_size
         px, py = player.body.center
-        heard: set[str] = set()
-        for x, y, old, new in self.world.tile_changes:
-            if math.hypot((x + 0.5) * size - px, (y + 0.5) * size - py) > (
-                SOUND_RANGE * size
-            ):
-                continue
-            if self._is_water(new) or (self._is_water(old) and new == 0):
-                continue  # running water is silent
-            heard.add(self._tile_sound(old, new))
+        heard = self._tile_sounds(px, py)
         for name in sorted(heard):
             audio.play(name, settings)
         if player.in_water and not self._was_wet:
@@ -1470,6 +1504,45 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.session.chat_count > self._chat_sounded:
             audio.play("chat", settings, gain=0.6)
         self._chat_sounded = self.session.chat_count
+
+    def _tick_pickups(self) -> None:
+        """Note what the player gained, as popups."""
+        inventory = self.world.inventory
+        held: dict[str, int] = {}
+        for stack in (*inventory.slots, inventory.cursor):
+            if stack is not None:
+                held[stack.item.name] = (
+                    held.get(stack.item.name, 0) + stack.amount
+                )
+        self.pickups.update(held, moving=self.inventory_open)
+        self.pickups.tick()
+
+    def _draw_pickups(self) -> None:
+        """Draw the "+3 Dirt" lines of what was picked up, under the hotbar."""
+        app = self.app
+        bounds = self.inventory_layout.bounds(hotbar_only=True)
+        step = PICKUP_SIZE + PICKUP_GAP
+        colour = app.ui.color("text")
+        for index, popup in enumerate(reversed(self.pickups.popups)):
+            opacity = self.pickups.opacity(popup)
+            label = self.chat.labels.get(popup.item, popup.item)
+            style = TextStyle(
+                size=PICKUP_SIZE,
+                color=rgba(colour, opacity),
+                anchor=Anchor.BOTTOM_LEFT,
+            )
+            x = bounds.x + PICKUP_ICON + PICKUP_GAP
+            y = bounds.bottom + PICKUP_TOP + (index + 1) * step
+            region = app.assets.slot_icon(
+                app.content.items[popup.item], PICKUP_ICON
+            )
+            app.batch.sprite(
+                app.assets.atlas,
+                (bounds.x, y - PICKUP_ICON, PICKUP_ICON, PICKUP_ICON),
+                region,
+                (1.0, 1.0, 1.0, opacity),
+            )
+            app.text.draw(app.batch, f"+{popup.amount} {label}", (x, y), style)
 
     def _wolf_near(self, player: Player) -> bool:
         """Whether a wolf is within earshot of the player.
@@ -1699,6 +1772,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)
         self._draw_sleep()
+        if not self.inventory_open:
+            self._draw_pickups()
         if self.notice_ticks:
             self._draw_notice()
         self._draw_vitals()

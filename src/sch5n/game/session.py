@@ -57,7 +57,7 @@ from sch5n.game.mobs import (
     PetState,
 )
 from sch5n.game.plants import Garden
-from sch5n.game.player import Player
+from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
@@ -1317,22 +1317,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         target: tuple[int, int],
     ) -> None:
         """Swing a tool at a tile in reach, or place it if it places."""
-        x, y = target
         if swing_tool(player, inp, self.config.tile_size):
-            if HAMMER in item.spec.tool_power:
-                self._hammer(player, item, target)
-                return
-            hit = hit_tile(self.tilemap, x, y, item)
-            if hit.result is HitResult.WRONG_TOOL:
-                self._hit_by_hand(player, inp)
-                return
-            if hit.result is HitResult.BROKEN and hit.block is not None:
-                self._broken(hit.block, (x, y))
-                self.achieve(player, TriggerKind.BREAK, hit.block.name)
-                self._wear_tool(player)
-            elif hit.result is HitResult.TRIMMED and hit.block is not None:
-                self._drop_extras(hit.block, (x, y))
-                self._wear_tool(player)
+            if player.swing is not None:
+                player.swing.target = target  # it lands later in the swing
 
         elif inp.place and item.spec.places is not None:
             self._place_held(player, item, target)
@@ -1909,14 +1896,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if not self._pick_by_hand(player, inp):
             self._punch(player, inp)
 
-    def _hit_by_hand(self, player: Player, inp: TickInput) -> None:
+    def _hit_by_hand(self, player: Player, target: tuple[int, int]) -> None:
         """Let a tool that does not suit the block work like a bare hand.
 
         The swing has already started, so the hand's own wait is skipped.
         """
-        if self._pick_by_hand(player, inp) or inp.target is None:
+        if self._pick_by_hand(player, TickInput(use=True, target=target)):
             return
-        x, y = inp.target
+        x, y = target
         hit = hand_hit(self.tilemap, x, y)
         if hit.result is HitResult.BROKEN and hit.block is not None:
             self._broken(hit.block, (x, y))
@@ -2517,6 +2504,52 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._next_mob += 1
         return True
 
+    def _tick_strikes(self) -> None:
+        """Let tools that have swung far enough land on their tiles.
+
+        The tile is hurt when the tool comes down, not when the swing
+        starts. Putting the tool away, or being out of reach by then,
+        spoils the blow.
+        """
+        for player in self.players.values():
+            swing = player.swing
+            if (
+                swing is None
+                or swing.target is None
+                or swing.progress < STRIKE_AT
+            ):
+                continue
+            target, swing.target = swing.target, None
+            held = player.inventory.held
+            if held is None or held.item is not swing.item:
+                continue
+            if self._can_use(player, target):
+                self._strike(player, swing.item, target)
+
+    def _strike(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Hurt a tile with a tool: it breaks, wears or is trimmed.
+
+        A hammer hits the wall behind instead, and a tool that does not
+        suit the block works on it like a bare hand.
+        """
+        if HAMMER in item.spec.tool_power:
+            self._hammer(player, item, target)
+            return
+        x, y = target
+        hit = hit_tile(self.tilemap, x, y, item)
+        if hit.result is HitResult.WRONG_TOOL:
+            self._hit_by_hand(player, target)
+            return
+        if hit.result is HitResult.BROKEN and hit.block is not None:
+            self._broken(hit.block, (x, y))
+            self.achieve(player, TriggerKind.BREAK, hit.block.name)
+            self._wear_tool(player)
+        elif hit.result is HitResult.TRIMMED and hit.block is not None:
+            self._drop_extras(hit.block, (x, y))
+            self._wear_tool(player)
+
     def _tick_swings(self) -> None:
         """Hurt the creatures that each swung blade touches.
 
@@ -2965,6 +2998,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_furnaces()
         for player in self.players.values():
             self._fit_crafting_grid(player)
+        self._tick_strikes()
         self._tick_swings()
         self._tick_vitals()
         self._tick_achievements()

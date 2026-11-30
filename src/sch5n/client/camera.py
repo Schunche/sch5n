@@ -8,6 +8,17 @@ from sch5n.math.scalar import clamp
 
 MIN_ZOOM = 0.25
 MAX_ZOOM = 4.0
+LOOK_AHEAD_TICKS = 20.0
+"""Ticks of travel the camera looks ahead of a moving body."""
+MAX_LEAD = 56.0
+"""Furthest, in world pixels, the camera moves ahead of the body."""
+LEAD_EASE = 0.04
+"""Share of the way to the wanted lead the camera covers each tick."""
+DEAD_ZONE_Y = 20.0
+"""Pixels the body may rise or sink before the camera follows vertically, so
+one block steps and small hops leave the view still."""
+SHAKE_TICKS = 12
+"""Ticks a shake lasts."""
 
 
 class Camera:
@@ -18,7 +29,13 @@ class Camera:
     depends on the window size takes the screen size.
     """
 
-    __slots__ = ("_zoom", "center_x", "center_y")
+    __slots__ = (
+        "_shake",
+        "_zoom",
+        "center_x",
+        "center_y",
+        "lead_x",
+    )
 
     def __init__(
         self, center: tuple[float, float] = (0.0, 0.0), zoom: float = 1.0
@@ -26,6 +43,10 @@ class Camera:
         """Create a camera looking at `center`."""
         self.center_x, self.center_y = center
         self._zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM)
+        self.lead_x = 0.0
+        """How far ahead of the followed body the camera looks."""
+        self._shake = (0.0, 0)
+        """Strength and ticks left of a shake."""
 
     @classmethod
     def showing_top_left(
@@ -73,6 +94,8 @@ class Camera:
 
         """
         x, y = self.top_left(screen)
+        shake_x, shake_y = self.shake
+        x, y = x + shake_x, y + shake_y
         return (
             round(x * self._zoom) / self._zoom,
             round(y * self._zoom) / self._zoom,
@@ -108,6 +131,41 @@ class Camera:
         """Move a `factor` fraction of the way towards centering `point`."""
         self.center_x += (point[0] - self.center_x) * factor
         self.center_y += (point[1] - self.center_y) * factor
+
+    def track(
+        self, point: tuple[float, float], speed_x: float, factor: float
+    ) -> None:
+        """Follow a moving body, looking ahead of where it runs.
+
+        The look-ahead eases in and out as the body speeds up and stops.
+        Vertically the camera ignores small movements (`DEAD_ZONE_Y`).
+        """
+        wanted = clamp(speed_x * LOOK_AHEAD_TICKS, -MAX_LEAD, MAX_LEAD)
+        self.lead_x += (wanted - self.lead_x) * LEAD_EASE
+        self.center_x += (point[0] + self.lead_x - self.center_x) * factor
+        off = point[1] - self.center_y
+        over = off - clamp(off, -DEAD_ZONE_Y, DEAD_ZONE_Y)
+        self.center_y += over * factor
+
+    @property
+    def shake(self) -> tuple[float, float]:
+        """Offset of the picture from the shake going on, in world pixels."""
+        strength, left = self._shake
+        if left <= 0:
+            return (0.0, 0.0)
+        fade = strength * left / SHAKE_TICKS
+        sign = 1.0 if left % 2 else -1.0
+        return (sign * fade, -sign * fade * 0.5)
+
+    def kick(self, strength: float) -> None:
+        """Start a short shake, `strength` world pixels at first."""
+        self._shake = (strength, SHAKE_TICKS)
+
+    def settle(self) -> None:
+        """Let a shake die down by one tick."""
+        strength, left = self._shake
+        if left > 0:
+            self._shake = (strength, left - 1)
 
     def pan(self, dx: float, dy: float) -> None:
         """Move by world pixels."""

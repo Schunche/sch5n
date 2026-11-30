@@ -15,7 +15,7 @@ from tests.test_session import flat_world
 if TYPE_CHECKING:
     from sch5n.game.content import Content
 
-TICKS = 300
+TICKS = 600
 SIZE = 32
 MOB_ID = 700
 QUICK_TICKS = 600
