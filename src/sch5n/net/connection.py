@@ -34,6 +34,45 @@ LINGER_TIMEOUT = 2.0
 """Seconds a closed connection waits for its peer to hang up too."""
 
 
+def frame(data: bytes) -> bytes:
+    """Put the length header in front of one encoded message.
+
+    Returns:
+        bytes: The header and the message.
+
+    """
+    return len(data).to_bytes(HEADER_SIZE, "big") + data
+
+
+def take_frames[In](
+    buffer: bytearray, decode: Callable[[bytes], In], max_frame: int
+) -> tuple[list[In], str | None]:
+    """Cut every complete frame off the front of `buffer` and parse it.
+
+    An incomplete frame at the end stays in `buffer` for later.
+
+    Returns:
+        tuple: The messages, oldest first, and why the stream is broken,
+        `None` while it is fine.
+
+    """
+    messages: list[In] = []
+    while len(buffer) >= HEADER_SIZE:
+        size = int.from_bytes(buffer[:HEADER_SIZE], "big")
+        if size > max_frame:
+            return messages, "Message too large"
+        end = HEADER_SIZE + size
+        if len(buffer) < end:
+            break
+        data = bytes(buffer[HEADER_SIZE:end])
+        del buffer[:end]
+        try:
+            messages.append(decode(data))
+        except ProtocolError as error:
+            return messages, str(error)
+    return messages, None
+
+
 class Connection[Out: BaseModel, In: BaseModel]:
     """Sends `Out` messages and receives `In` messages."""
 
@@ -176,9 +215,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """Queue a message and try to send it."""
         if self.closed:
             return
-        data = encode(message)
-        self._output += len(data).to_bytes(HEADER_SIZE, "big")
-        self._output += data
+        self._output += frame(encode(message))
         if len(self._output) > MAX_PENDING_OUTPUT:
             self._fail("Too slow to keep up")
             return
@@ -227,23 +264,11 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         if self.closed:
             return []
         ended = self._read()
-        messages: list[In] = []
-        buffer = self._input
-        while len(buffer) >= HEADER_SIZE:
-            size = int.from_bytes(buffer[:HEADER_SIZE], "big")
-            if size > self._max_frame:
-                self._fail("Message too large")
-                break
-            end = HEADER_SIZE + size
-            if len(buffer) < end:
-                break
-            frame = bytes(buffer[HEADER_SIZE:end])
-            del buffer[:end]
-            try:
-                messages.append(self._decode(frame))
-            except ProtocolError as error:
-                self._fail(str(error))
-                break
+        messages, error = take_frames(
+            self._input, self._decode, self._max_frame
+        )
+        if error is not None:
+            self._fail(error)
         if ended is not None and not self.closed:
             self._fail(ended)
         return messages

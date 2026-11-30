@@ -1277,3 +1277,13 @@ Todo: nothing left from this list.
 - Rich presence `status` shows "In the menus" or "Playing" (`Scene.presence`), only sent when it changes; callbacks run once per frame; the status is cleared and Steam shut down when the app closes.
 - Steam needs an app id to start: until sch5n has its own, put a `steam_appid.txt` (480 for testing) in the working directory.
 - Tests: `tests/test_steam.py`, with a fake Steam and a fake `steamworks` module.
+
+## Playing with Steam friends
+
+- Host: pause menu → **Invite Friends** (shown while hosting with Steam running). It makes a friends-only Steam lobby, opens the Steam overlay's invite dialog, and from then on friends also see **Join Game** in their friends list (rich presence `connect` = `+connect_lobby <id>`). Max players come from the Multiplayer settings.
+- Friend: accepting the invite or **Join Game** joins the lobby, reads the host's Steam id from the lobby data (`host`, falling back to the owner), and connects. If the game was closed, Steam launches it with `+connect_lobby <id>`, which the client now accepts. If they are in a game, it is left (saved) first.
+- Traffic goes over `ISteamNetworkingMessages` (`net/steam.py`): Steam does NAT traversal and falls back to Valve relays, so no port forwarding or VPN. Frames are the same length-prefixed JSON as TCP, cut into 64 KiB reliable messages on one channel, each tagged `OPEN`/`DATA`/`BYE` (the goodbye carries the reason). If Steam's send buffer is full the rest waits for the next tick, so the big welcome message just streams.
+- Only lobby members are let in: session requests from anyone else are dropped (after a 10 s grace in case the lobby update arrives late). Protocol and content checks are unchanged.
+- The server takes extra ways in through `Server.add_acceptor` (`SteamListener`); LAN/direct IP play is untouched, and everything is a no-op without Steam.
+- Bindings calls used (all in `steamworks-bindings` 0.1.0): `SteamMatchmaking` lobbies, `ActivateGameOverlayInviteDialog`, `SteamNetworkingMessages` send/receive/accept, callbacks `GameLobbyJoinRequested_t`, `GameRichPresenceJoinRequested_t`, `SteamNetworkingMessagesSessionRequest_t/Failed_t`. Untested against a real Steam client here (no SDK in the cloud box); try with `steam_appid.txt` = 480 on two accounts.
+- Tests: `tests/test_steam_net.py` (fake Steam network: friends play, strangers are ignored, full send buffer, lost connection, rejoining) and new lobby tests in `tests/test_steam.py`.

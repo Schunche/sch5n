@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field, replace
 from itertools import starmap
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
@@ -104,6 +104,18 @@ INPUT_BACKLOG = 4
 MAX_QUEUED_INPUTS = 120
 """Older inputs beyond this are dropped; the client gets corrected."""
 SERVER_SETUP = GameSetup(host_player=False)
+
+
+class Acceptor(Protocol):
+    """A way for players to connect besides TCP, like Steam."""
+
+    def accept(self) -> list[ServerSide]:
+        """Take the players that connected since the last call."""
+        ...
+
+    def close(self) -> None:
+        """Accept nobody new."""
+        ...
 
 
 @dataclass(slots=True)
@@ -312,6 +324,8 @@ class Server:
         """File every chat line is appended to, `None` to keep none."""
         self.listener: Listener | None = None
         self.announcer: Announcer | None = None
+        self.acceptors: list[Acceptor] = []
+        """Other ways in, like Steam. See `add_acceptor`."""
 
     @property
     def port(self) -> int | None:
@@ -347,6 +361,10 @@ class Server:
             self.announcer = Announcer(self.name, self.listener.port)
         return self.listener.port
 
+    def add_acceptor(self, acceptor: Acceptor) -> None:
+        """Accept players through `acceptor` too, until `stop_listening`."""
+        self.acceptors.append(acceptor)
+
     def connect_local(self) -> ClientSide:
         """Connect a client in memory, like the host of a single player game.
 
@@ -365,9 +383,10 @@ class Server:
         return client_end
 
     def _accept(self) -> None:
-        if self.listener is None:
-            return
-        while (sock := self.listener.accept()) is not None:
+        while (
+            self.listener is not None
+            and (sock := self.listener.accept()) is not None
+        ):
             connection: ServerSide = SocketConnection(
                 sock, decode_client_message, MAX_CLIENT_FRAME
             )
@@ -375,6 +394,13 @@ class Server:
             self.clients.append(
                 _Client(connection, self.game.ticks, record=self._record_reply)
             )
+        for acceptor in self.acceptors:
+            for connection in acceptor.accept():
+                self.clients.append(
+                    _Client(
+                        connection, self.game.ticks, record=self._record_reply
+                    )
+                )
 
     def _unique_name(self, wanted: str) -> str:
         name = sanitize(wanted, MAX_NAME_LENGTH) or "Player"
@@ -1366,6 +1392,9 @@ class Server:
         if self.listener is not None:
             self.listener.close()
             self.listener = None
+        for acceptor in self.acceptors:
+            acceptor.close()
+        self.acceptors.clear()
 
     def close(self, reason: str = "The server closed") -> None:
         """Say goodbye to everyone and stop."""

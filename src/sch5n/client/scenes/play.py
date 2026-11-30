@@ -77,6 +77,7 @@ from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.protocol import InventoryAction
+from sch5n.net.steam import SteamListener
 from sch5n.server.server import Server
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.save import World, save_world, unique_name, world_path
@@ -252,6 +253,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.notice_ticks = 0
         self._jump_requested = False
         self._left = False
+        self._steam_listener: SteamListener | None = None
+        """Lets invited Steam friends into the hosted game."""
         self.save_path: Path | None = None
         """Where leaving saves the hosted world."""
         player = self.world.player
@@ -365,6 +368,37 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.show_notice(f"Open to LAN at {address}")
         return address
 
+    @property
+    def can_invite_friends(self) -> bool:
+        """Whether this game hosts and Steam runs, to invite friends."""
+        return self.server is not None and self.app.steam.available
+
+    def invite_friends(self) -> str:
+        """Open the Steam overlay to invite friends into this game.
+
+        Friends join over Steam, without any port forwarding, and see
+        "Join Game" in their friends list from then on.
+
+        Returns:
+            str: What happened, for the player.
+
+        """
+        steam, server = self.app.steam, self.server
+        hub = steam.hub
+        if server is None or hub is None:
+            return "Steam is not running"
+        if not steam.hosting:
+            if self._steam_listener in server.acceptors:
+                server.acceptors.remove(self._steam_listener)
+            settings = self.app.settings
+            server.max_players = settings.max_players
+            self._steam_listener = SteamListener(hub, steam.in_lobby)
+            server.add_acceptor(self._steam_listener)
+            steam.host_lobby(server.name, settings.max_players)
+        if not steam.invite_friends():
+            return "Steam could not open the invite window"
+        return "Pick friends to invite in the Steam overlay"
+
     def show_notice(self, text: str) -> None:
         """Show a message over the game for a while."""
         self.notice = text
@@ -384,6 +418,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.minimap.release()
             self.minimap = None
         self.session.close()
+        self.app.steam.leave_lobby()
         if self.server is not None:
             self.server.close("The host left the game")
             if save:

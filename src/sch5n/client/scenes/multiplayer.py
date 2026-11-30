@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Schunche
-"""Joining a game: games found on the local network, or by address."""
+"""Joining a game: on the local network, by address, or a Steam friend's."""
 
 from __future__ import annotations
 
@@ -23,10 +23,11 @@ from sch5n.client.window import (
     MouseButtonEvent,
 )
 from sch5n.game.config import MAX_NAME_LENGTH
+from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, Dialer, SessionState, parse_address
 from sch5n.net.discovery import Browser
-lazy from sch5n.client.scenes.menu import draw_menu_background
+lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 
 if TYPE_CHECKING:
@@ -83,6 +84,8 @@ class MultiplayerScene(Scene):
         self.message = ""
         self.dialer: Dialer | None = None
         self.session: ClientSession | None = None
+        self.steam_lobby: int | None = None
+        """The Steam lobby being entered, before connecting to its host."""
         self.joining_ticks = 0
         self.ticks = 0
         self.update_layout()
@@ -90,7 +93,11 @@ class MultiplayerScene(Scene):
     @property
     def joining(self) -> bool:
         """Whether a connection is being made."""
-        return self.dialer is not None or self.session is not None
+        return (
+            self.dialer is not None
+            or self.session is not None
+            or self.steam_lobby is not None
+        )
 
     def on_enter(self) -> None:
         """Start looking for games on the network."""
@@ -211,8 +218,47 @@ class MultiplayerScene(Scene):
         self.joining_ticks = 0
         self.layout()
 
+    def join_steam(self, lobby: int) -> None:
+        """Join a Steam friend's game through its lobby."""
+        if self.joining:
+            self.cancel()
+        if not self.app.settings.player_name.strip():
+            name = self.app.steam.player_name() or "Player"
+            self.app.update_settings(player_name=name)
+            self.name.text = name
+        self.message = "Joining your friend through Steam..."
+        self.steam_lobby = lobby
+        self.joining_ticks = 0
+        self.layout()
+        self.app.steam.join_lobby(
+            lobby, lambda host, error: self._lobby_entered(lobby, host, error)
+        )
+
+    def _lobby_entered(self, lobby: int, host: int | None, error: str) -> None:
+        if self.steam_lobby != lobby:
+            if host is not None:
+                self.app.steam.leave_lobby()
+            return
+        self.steam_lobby = None
+        hub = self.app.steam.hub
+        if host is None or hub is None:
+            self.cancel(error or "Steam is not running")
+            return
+        self.session = ClientSession(
+            hub.connect(host),
+            self.app.content,
+            self.app.settings.player_name,
+            self.app.options.game_mode,
+        )
+        self.message = "Joining..."
+        self.joining_ticks = 0
+        self.layout()
+
     def cancel(self, reason: str = "") -> None:
         """Stop joining, showing `reason`."""
+        if self.steam_lobby is not None or self.app.steam.lobby is not None:
+            self.steam_lobby = None
+            self.app.steam.leave_lobby()
         if self.dialer is not None:
             self.dialer.cancel()
             self.dialer = None
@@ -377,3 +423,42 @@ class MultiplayerScene(Scene):
         for button in self.buttons:
             button.draw(app.batch, app.text, style, mouse)
         app.draw_cursor()
+
+
+def _game_behind(scene: Scene) -> PlayScene | None:
+    """Find the game `scene` is, or is shown over, like the pause menu.
+
+    Returns:
+        PlayScene | None: The game, `None` outside of one.
+
+    """
+    if isinstance(scene, PlayScene):
+        return scene
+    back = getattr(scene, "back", None)
+    return back if isinstance(back, PlayScene) else None
+
+
+def follow_steam(app: App, scene: Scene) -> None:
+    """Act on what the player did in Steam, once per frame.
+
+    Accepting an invite, or "Join Game" in the friends list, leaves the
+    current game, saving it, and joins the friend's.
+    """
+    steam = app.steam
+    game = _game_behind(scene)
+    notice = steam.take_notice()
+    if notice:
+        if game is not None:
+            game.show_notice(notice)
+        LOGGER.info("%s", notice)
+    lobby = steam.take_join_request()
+    if lobby is None or lobby == steam.lobby:
+        return
+    if isinstance(scene, MultiplayerScene):
+        scene.join_steam(lobby)
+        return
+    if game is not None:
+        game.leave()
+    join = MultiplayerScene(app, back=MainMenu(app))
+    join.join_steam(lobby)
+    app.switch(join)

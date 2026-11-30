@@ -42,6 +42,7 @@ from sch5n.log.logger import LOGGER
 from sch5n.net.connection import finish_closing
 from sch5n.utility import path
 from sch5n.world.save import user_worlds_dir
+lazy from sch5n.client.scenes.multiplayer import follow_steam
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -69,6 +70,9 @@ class Options:
     """Do not show the window. For automated runs."""
     connect: str | None = None
     """Join the server at this address right away."""
+    steam_lobby: int | None = None
+    """Join this Steam lobby right away, like when Steam starts the game
+    for an invite."""
     settings_file: Path | None = None
     """Where user settings are read and saved. Defaults to the per-user
     config directory."""
@@ -94,6 +98,8 @@ class App:
             enabled=self.settings.steam and not self.options.hidden
         )
         self._use_steam_name()
+        if self.options.steam_lobby is not None:
+            self.steam.request_join(self.options.steam_lobby)
         self.worlds_dir = self.options.worlds_dir or user_worlds_dir()
         self.keybinds = Keybinds(self.settings.keybinds)
         self.ui = Style(load_ui(path.DATA_DIR), self.settings.theme)
@@ -498,6 +504,7 @@ class App:
                 scene = self._apply_scene_switch(scene)
                 self.steam.set_status(scene.presence)
                 self.steam.tick()
+                follow_steam(self, scene)
 
                 self.frame += 1
                 fps_frames += 1

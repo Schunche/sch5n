@@ -116,4 +116,4 @@ script = "uv"
 # pytest is built on plain `assert` statements.
 "tests/**" = ["S101"]
 # Stubs of other packages keep those packages' names.
-"typings/**" = ["N802", "N803", "N815", "PYI021"]
+"typings/**" = ["N801", "N816", "N802", "N803", "N815", "PYI021"]

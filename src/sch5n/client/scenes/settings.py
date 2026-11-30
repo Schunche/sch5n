@@ -617,6 +617,8 @@ class SettingsScene(Scene):
         if back.server is None:
             return [("copy", "Save World Copy"), ("menu", "Main Menu")]
         entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
+        if back.can_invite_friends:
+            entries.append(("invite", "Invite Friends"))
         return [
             *entries,
             ("menu", "Save & Quit"),
@@ -851,6 +853,9 @@ class SettingsScene(Scene):
                     self.message = f"Packs go in {self.app.packs_dir}"
             case "lan":
                 self._open_to_lan()
+            case "invite" if isinstance(self.back, PlayScene):
+                self.message = self.back.invite_friends()
+                self.layout()
             case "menu" | "discard" | "copy":
                 self._click_world_button(button_id)
             case _:

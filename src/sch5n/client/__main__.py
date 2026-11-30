@@ -40,7 +40,7 @@ def _init() -> None:
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Play the game."""
-    parser = argparse.ArgumentParser(prog="sch5n client")
+    parser = argparse.ArgumentParser(prog="sch5n client", prefix_chars="-+")
     parser.add_argument(
         "--map", type=map_file, default=None, help="map name or file"
     )
@@ -58,6 +58,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="join the server at ADDRESS (host or host:port) right away",
     )
+    parser.add_argument(
+        "+connect_lobby",
+        dest="steam_lobby",
+        metavar="LOBBY",
+        type=int,
+        default=None,
+        help="join a Steam friend's lobby (Steam passes this for invites)",
+    )
     add_common_arguments(parser)
     args = parser.parse_args(argv)
 
@@ -68,6 +76,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             game_mode=args.game_mode,
             seed=args.seed,
             connect=args.connect,
+            steam_lobby=args.steam_lobby,
             max_frames=args.frames,
             hidden=args.hidden,
         )
