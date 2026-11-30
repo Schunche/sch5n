@@ -42,6 +42,7 @@ from sch5n.game.player import Action, Player, Swing
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import swing_tool
 from sch5n.net.connection import SocketConnection
+from sch5n.net.notices import describe_connect_error
 from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
@@ -173,9 +174,10 @@ class Dialer:
                 (self.host, self.port), timeout=CONNECT_TIMEOUT
             )
         except OSError as error:
-            message = error.strerror or str(error) or type(error).__name__
             with self._lock:
-                self._error = f"Could not connect: {message}"
+                self._error = describe_connect_error(
+                    error, self.host, self.port
+                )
             return
         with self._lock:
             if self._cancelled:

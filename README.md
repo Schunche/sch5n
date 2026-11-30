@@ -72,8 +72,13 @@ their way and how often a prediction was corrected.
   game pauses while the settings are open; once open to the network it
   keeps running.
 - **Multiplayer** in the main menu lists the games found on your network
-  and joins one, or the address you type (`host` or `host:port`; Ctrl+V
-  pastes).
+  (world, players / most players, version; games of another version or
+  full ones are shown but cannot be joined) and joins one, or the address
+  you type (`host` or `host:port`; Ctrl+V pastes). The servers you joined
+  last are listed under "Recent servers" for one-click rejoining.
+  Connecting shows a cancellable "Connecting to ..." screen that gives up
+  after 10 seconds, and failures say why: refused, no answer, other
+  version, server full, banned, kicked.
 - **`sch5n server`** runs a dedicated server without a window, OpenGL or
   pygame, for example on a headless machine:
 
@@ -84,6 +89,17 @@ their way and how often a prediction was corrected.
   and continued on the next start; `--map` only seeds a new one, and
   `--worlds-dir` saves elsewhere. Port 47315 is the default; players on
   other networks need it forwarded on the server's router.
+
+  Options go in `server.json` in the worlds directory (or `--config
+  FILE`): `{"max_players": 8, "motd": "Welcome!", "whitelist": ["alice",
+  "bob"]}`, all optional. `--max-players`, `--motd` and `--whitelist NAME
+  ...` override it. The message of the day shows in chat to each player
+  who joins (`\n` starts a new line); with a whitelist only those names
+  join. Type `kick`, `ban`, `unban`, `banlist`, `mute`, `unmute`, `say` or
+  `players` in the server's terminal. The host of a game runs
+  `/kick <player> [reason]`, `/ban <player> [reason]`, `/unban <name>` and
+  `/banlist` in chat. Bans are by name, ignoring case, and are kept in
+  `<world>.bans.json` next to the world file.
 
 #### Saving
 

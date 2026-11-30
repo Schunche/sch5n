@@ -5,21 +5,25 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import DEFAULT_PORT, GameMode
+from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, GameMode
 from sch5n.game.content import Content
 from sch5n.game.session import GameSetup
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
 from sch5n.net.connection import finish_closing
+from sch5n.server.config import SERVER_CONFIG_FILE, load_server_config
 from sch5n.server.server import Server
 from sch5n.utility import path
+from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.save import World, load_world, user_worlds_dir, world_path
@@ -80,6 +84,33 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=f"options file (default: {SERVER_CONFIG_FILE} in the worlds"
+        " directory); options given here win",
+    )
+    parser.add_argument(
+        "--max-players",
+        type=int,
+        default=None,
+        choices=range(1, MAX_PLAYERS + 1),
+        metavar=f"1-{MAX_PLAYERS}",
+        help=f"players admitted at once (default: {MAX_PLAYERS})",
+    )
+    parser.add_argument(
+        "--motd",
+        default=None,
+        help="message shown in chat to players who join; \\n starts a line",
+    )
+    parser.add_argument(
+        "--whitelist",
+        nargs="+",
+        default=None,
+        metavar="NAME",
+        help="only these player names may join",
+    )
+    parser.add_argument(
         "--no-lan",
         action="store_true",
         help="do not announce the game on the local network",
@@ -93,21 +124,63 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def read_console(commands: queue.SimpleQueue[str]) -> None:
+    """Pass what the operator types to `commands`, until input ends."""
+    for line in sys.stdin:
+        if line.strip():
+            commands.put(line)
+
+
+def start_console() -> queue.SimpleQueue[str] | None:
+    """Listen for commands typed in the terminal.
+
+    Returns:
+        queue.SimpleQueue[str] | None: Where the lines typed arrive, `None`
+        when the server does not run in a terminal.
+
+    """
+    if not sys.stdin or not sys.stdin.isatty():
+        return None
+    commands: queue.SimpleQueue[str] = queue.SimpleQueue()
+    threading.Thread(
+        target=read_console,
+        args=(commands,),
+        name="sch5n-console",
+        daemon=True,
+    ).start()
+    return commands
+
+
+def run_console(server: Server, commands: queue.SimpleQueue[str]) -> None:
+    """Run the commands the operator typed, and log what they say."""
+    while True:
+        try:
+            line = commands.get_nowait()
+        except queue.Empty:
+            return
+        for reply in server.run_console(line):
+            LOGGER.info("%s", reply)
+
+
 def run(
     server: Server,
     tick_rate: int,
     ticks: int | None = None,
     autosave: Callable[[], None] | None = None,
+    console: queue.SimpleQueue[str] | None = None,
 ) -> None:
     """Step the server at `tick_rate` until interrupted or `ticks` ran.
 
     `autosave` is called every `AUTOSAVE_SECONDS`, so a crash that skips
-    the final save loses little.
+    the final save loses little. Commands arriving in `console` run
+    between ticks.
     """
     period = 1.0 / tick_rate
     deadline = time.perf_counter()
     done = 0
     while ticks is None or done < ticks:
+        if console is not None:
+            run_console(server, console)
         server.step()
         done += 1
         if (
@@ -135,7 +208,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         console.setLevel(logging.INFO)
 
     content = Content.load(path.DATA_DIR)
-    save_path = world_path(args.worlds_dir or user_worlds_dir(), args.name)
+    worlds_dir = args.worlds_dir or user_worlds_dir()
+    config_file = args.config or worlds_dir / SERVER_CONFIG_FILE
+    try:
+        options = load_server_config(config_file)
+    except ParseError as error:
+        LOGGER.error("%s", error)
+        sys.exit(1)
+    save_path = world_path(worlds_dir, args.name)
     if save_path.exists():
         try:
             world = load_world(save_path, content)
@@ -161,6 +241,23 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     server.friends_open = world.friends_open
     server.attach_chat_log(chat_log_path(save_path), save_path)
+    server.attach_bans(bans_path(save_path))
+    server.max_players = args.max_players or options.max_players
+    server.motd = (
+        options.motd if args.motd is None else args.motd.replace("\\n", "\n")
+    )
+    server.set_whitelist(
+        options.whitelist if args.whitelist is None else args.whitelist
+    )
+    LOGGER.info(
+        "Up to %s players%s%s; %s banned",
+        server.max_players,
+        ", whitelist of " + str(len(server.whitelist))
+        if server.whitelist
+        else "",
+        ", with a message of the day" if server.motd else "",
+        len(server.bans.bans),
+    )
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:
@@ -177,6 +274,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             content.game.tick_rate,
             args.ticks,
             lambda: server.save(save_path),
+            start_console(),
         )
     except KeyboardInterrupt:
         # Shutting down takes a moment; another Ctrl+C must not cut it.

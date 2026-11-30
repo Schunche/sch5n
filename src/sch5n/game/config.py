@@ -22,6 +22,8 @@ MAX_NAME_LENGTH = 24
 MIN_PLAYERS = 2
 MAX_PLAYERS = 16
 """Most players one server takes, the host included."""
+MAX_RECENT_SERVERS = 5
+"""Addresses remembered on the multiplayer screen."""
 
 type Color = tuple[int, int, int]
 type Rgba = tuple[int, int, int] | tuple[int, int, int, int]
@@ -236,6 +238,31 @@ class GameConfig(_Model):
     wind_streaks: WindStreakConfig = WindStreakConfig()
 
 
+class RecentServer(_Model):
+    """A server joined before, for joining it again with one click."""
+
+    address: str
+    """`host:port`, as typed to join."""
+    name: str = ""
+    """The server's world name when last joined, empty if unknown."""
+
+
+def remember_server(
+    recent: list[RecentServer], address: str, name: str
+) -> list[RecentServer]:
+    """Put a joined server first in the list of recent ones.
+
+    Returns:
+        list[RecentServer]: The new list, newest first, without repeats
+        and at most `MAX_RECENT_SERVERS` long.
+
+    """
+    others = [entry for entry in recent if entry.address != address]
+    return [RecentServer(address=address, name=name), *others][
+        :MAX_RECENT_SERVERS
+    ]
+
+
 class Settings(_Model):
     """User adjustable settings, `settings.json`."""
 
@@ -280,6 +307,8 @@ class Settings(_Model):
     """Most players in a hosted game, the host included."""
     last_server: str = ""
     """Address typed last on the multiplayer screen."""
+    recent_servers: list[RecentServer] = Field(default_factory=list)
+    """Servers joined lately, newest first."""
     keybinds: dict[str, dict[str, tuple[str, ...]]] = Field(
         default_factory=dict
     )

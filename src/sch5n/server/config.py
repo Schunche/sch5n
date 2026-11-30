@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Schunche
+"""The dedicated server's options file, `server.json`.
+
+All keys are optional: `{"max_players": 8, "motd": "Welcome!",
+"whitelist": ["alice", "bob"]}`. Command line options win over it.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from sch5n.error.exceptions import ParseError
+from sch5n.game.config import MAX_PLAYERS, load_model
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+SERVER_CONFIG_FILE = "server.json"
+MAX_MOTD_LENGTH = 400
+"""Longest message of the day, in characters, all lines together."""
+
+
+class ServerConfig(BaseModel):
+    """Options of a dedicated server."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    max_players: int = Field(default=MAX_PLAYERS, ge=1, le=MAX_PLAYERS)
+    """Players admitted at once."""
+    motd: str = Field(default="", max_length=MAX_MOTD_LENGTH)
+    """Message of the day, shown in chat to each player who joins. A `\\n`
+    starts a new line."""
+    whitelist: list[str] = Field(default_factory=list)
+    """Names allowed to join. Empty lets everybody in."""
+
+
+def load_server_config(path: Path) -> ServerConfig:
+    """Read the options file, if there is one.
+
+    Returns:
+        ServerConfig: The options; the defaults without a file.
+
+    Raises:
+        ParseError: The file cannot be read or holds invalid options.
+
+    """
+    if not path.exists():
+        return ServerConfig()
+    try:
+        return load_model(ServerConfig, path)
+    except (OSError, ValidationError) as error:
+        msg = f"Cannot use {path}: {error}"
+        raise ParseError(msg) from error

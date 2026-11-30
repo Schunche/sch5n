@@ -1,0 +1,91 @@
+# Copyright (c) 2026 Schunche
+"""Words for the player when joining fails or a game ends.
+
+The network layer reports short technical reasons. These turn them into
+sentences that say what happened and what to try.
+"""
+
+from __future__ import annotations
+
+import errno
+import socket
+
+NO_ROUTE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
+"""Error numbers for an address that cannot be reached from here."""
+LOST_PREFIX = "Connection lost"
+"""How `SocketConnection` starts the reason of a broken connection."""
+
+
+def describe_connect_error(error: OSError, host: str, port: int) -> str:
+    """Explain why a server could not be reached.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    target = f"{host}:{port}"
+    if isinstance(error, socket.gaierror):
+        return f"Could not find {host}. Check the address."
+    if isinstance(error, TimeoutError):
+        return (
+            f"{target} did not answer. Check the address, and that the game"
+            " is open to the network there."
+        )
+    if isinstance(error, ConnectionRefusedError):
+        return (
+            f"Nobody is hosting at {target} (connection refused). Check the"
+            " address and the port."
+        )
+    if error.errno in NO_ROUTE:
+        return f"Cannot reach {host} from this network."
+    detail = error.strerror or str(error) or type(error).__name__
+    return f"Could not connect to {target}: {detail}"
+
+
+def describe_timeout(target: str, seconds: int, *, connected: bool) -> str:
+    """Explain that joining took too long.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    if connected:
+        return (
+            f"{target} accepted the connection but did not let you in within"
+            f" {seconds} seconds."
+        )
+    return f"{target} did not answer within {seconds} seconds."
+
+
+def describe_end(reason: str, *, joined: bool) -> str:
+    """Explain why a connection to a server ended.
+
+    Reasons the server wrote itself, like a ban or a full server, are
+    already sentences and stay as they are.
+
+    Args:
+        reason: What the session reports.
+        joined: Whether the player was in the game, not still joining.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    if reason == "Disconnected":
+        return (
+            "Lost connection to the server."
+            if joined
+            else "The server hung up before you could join."
+        )
+    if reason.startswith(LOST_PREFIX):
+        detail = reason.removeprefix(LOST_PREFIX).removeprefix(": ")
+        where = "the server" if joined else "the server while joining"
+        return f"Lost connection to {where}" + (
+            f" ({detail})." if detail else "."
+        )
+    if reason == "The server closed":
+        return "The server was shut down."
+    if reason.startswith(("Kicked", "Banned")):
+        text = f"You were {reason[0].lower()}{reason[1:]}"
+        return text if ":" in text else text + "."
+    return reason

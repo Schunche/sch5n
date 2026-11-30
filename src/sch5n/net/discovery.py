@@ -26,6 +26,7 @@ from zeroconf import (
     Zeroconf,
 )
 
+from sch5n.about import __version__
 from sch5n.log.logger import LOGGER
 from sch5n.net.protocol import PROTOCOL_VERSION
 
@@ -58,13 +59,42 @@ class LanGame:
     """A game announced on the local network."""
 
     name: str
+    """The world's name."""
     host: str
     port: int
+    players: int = 0
+    """Players in the game when it was last announced."""
+    max_players: int = 0
+    """Players the game takes, 0 if the announcement does not say."""
+    protocol: int = PROTOCOL_VERSION
+    """Version of the network protocol the game speaks, 0 if unknown."""
+    version: str = ""
+    """Game version of the host, empty if the announcement does not say."""
 
     @property
     def address(self) -> str:
         """`host:port`, as typed to join."""
         return f"{self.host}:{self.port}"
+
+    @property
+    def compatible(self) -> bool:
+        """Whether this version of the game can join."""
+        return self.protocol == PROTOCOL_VERSION
+
+    @property
+    def full(self) -> bool:
+        """Whether no more players fit."""
+        return 0 < self.max_players <= self.players
+
+
+def _number(text: str | None) -> int:
+    """Read a number of an announcement, 0 if it is missing or invalid.
+
+    Returns:
+        int: A number, never negative.
+
+    """
+    return int(text) if text is not None and text.isdecimal() else 0
 
 
 def _in_background(task: Callable[[], None], name: str) -> None:
@@ -74,12 +104,16 @@ def _in_background(task: Callable[[], None], name: str) -> None:
 class Announcer:
     """Announces a server on the local network until closed."""
 
-    def __init__(self, name: str, port: int) -> None:
+    def __init__(
+        self, name: str, port: int, players: int = 0, max_players: int = 0
+    ) -> None:
         """Start announcing in the background.
 
         Args:
-            name: Server name shown to players.
+            name: Server name shown to players: the world's name.
             port: TCP port the server listens on.
+            players: Players in the game now.
+            max_players: Players the game takes.
 
         """
         self.name = name
@@ -88,7 +122,27 @@ class Announcer:
         self._zeroconf: Zeroconf | None = None
         self._info: ServiceInfo | None = None
         self._closed = False
+        self._counts = (players, max_players)
+        """The player counts to announce."""
+        self._announced = (players, max_players)
+        """The player counts the network was last told."""
+        self._updating = False
+        self._revision = 0
+        """Counts the announcements. Listeners keep the records they have
+        until they expire, and when a count goes back to an earlier value
+        they take the stale record for the news; a new revision makes
+        every announcement different."""
         _in_background(self._register, "sch5n-announce")
+
+    def _properties(self, players: int, max_players: int) -> dict[str, str]:
+        return {
+            "name": self.name,
+            "protocol": str(PROTOCOL_VERSION),
+            "version": __version__,
+            "players": str(players),
+            "max_players": str(max_players),
+            "revision": str(self._revision),
+        }
 
     def _register(self) -> None:
         addresses = lan_addresses()
@@ -96,15 +150,14 @@ class Announcer:
             LOGGER.info("No network to announce the game on")
             return
         label = "".join(c for c in self.name if c.isprintable() and c != ".")
+        with self._lock:
+            counts = self._announced = self._counts
         info = ServiceInfo(
             SERVICE_TYPE,
             f"{label[:_SERVICE_NAME_LIMIT] or "sch5n"}.{SERVICE_TYPE}",
             addresses=[socket.inet_aton(a) for a in addresses],
             port=self.port,
-            properties={
-                "name": self.name,
-                "protocol": str(PROTOCOL_VERSION),
-            },
+            properties=self._properties(*counts),
         )
         try:
             zeroconf = Zeroconf(ip_version=IPVersion.V4Only)
@@ -118,6 +171,54 @@ class Announcer:
                 return
             self._zeroconf, self._info = zeroconf, info
         LOGGER.info("Announcing %r on %s", self.name, ", ".join(addresses))
+        with self._lock:
+            self._updating = True
+        self._send_updates()
+
+    def update(self, players: int, max_players: int) -> None:
+        """Announce new player counts, without waiting for the network."""
+        with self._lock:
+            self._counts = (players, max_players)
+            start = (
+                not self._updating
+                and self._info is not None
+                and self._counts != self._announced
+            )
+            self._updating = self._updating or start
+        if start:
+            _in_background(self._send_updates, "sch5n-announce-update")
+
+    def _send_updates(self) -> None:
+        """Announce the latest counts until the network has them."""
+        while True:
+            with self._lock:
+                zeroconf, info = self._zeroconf, self._info
+                counts = self._counts
+                if (
+                    self._closed
+                    or zeroconf is None
+                    or info is None
+                    or counts == self._announced
+                ):
+                    self._updating = False
+                    return
+                self._announced = counts
+                self._revision += 1
+            fresh = ServiceInfo(
+                SERVICE_TYPE,
+                info.name,
+                addresses=info.addresses,
+                server=info.server,
+                port=self.port,
+                properties=self._properties(*counts),
+            )
+            try:
+                zeroconf.update_service(fresh)
+            except (OSError, ZeroconfError, RuntimeError) as error:
+                LOGGER.debug("Could not update the announcement: %s", error)
+                with self._lock:
+                    self._updating = False
+                return
 
     def close(self) -> None:
         """Stop announcing."""
@@ -149,12 +250,21 @@ class _Listener(ServiceListener):
             if not addresses or info.port is None:
                 return
             properties = info.decoded_properties
-            if properties.get("protocol") != str(PROTOCOL_VERSION):
-                return
             title = properties.get("name") or name.removesuffix(
                 f".{SERVICE_TYPE}"
             )
-            self.browser.found(name, LanGame(title, addresses[0], info.port))
+            self.browser.found(
+                name,
+                LanGame(
+                    title,
+                    addresses[0],
+                    info.port,
+                    players=_number(properties.get("players")),
+                    max_players=_number(properties.get("max_players")),
+                    protocol=_number(properties.get("protocol")),
+                    version=properties.get("version") or "",
+                ),
+            )
 
         _in_background(resolve, "sch5n-resolve")
 

@@ -88,6 +88,7 @@ from sch5n.net.protocol import (
     decode_client_message,
     encode_chunks,
 )
+from sch5n.world.bans import BanList, fold
 from sch5n.world.biomes import BIOMES
 from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
@@ -131,6 +132,8 @@ MAX_GIVE = 1024
 """Most items one `/give` hands over."""
 HELLO_TIMEOUT_TICKS = 600
 """Clients that do not say hello within this many ticks are dropped."""
+MAX_REASON_LENGTH = 80
+"""Longest reason given for a kick or a ban, in characters."""
 MAX_MESSAGES_PER_TICK = 64
 """Clients sending more than this in one tick are flooding."""
 INPUT_BACKLOG = 4
@@ -197,6 +200,18 @@ def _kick(client: _Client, reason: str) -> None:
     client.ended = True
     client.connection.send(Goodbye(reason=reason))
     client.connection.close(reason)
+
+
+def _sent_away(verb: str, actor: str, reason: str) -> str:
+    """Say who sent a player away, and why, for the one sent.
+
+    Returns:
+        str: Like `Kicked by the host: griefing`.
+
+    """
+    by = "the host" if actor else "the server"
+    reason = sanitize(reason, MAX_REASON_LENGTH)
+    return f"{verb} by {by}" + (f": {reason}" if reason else "")
 
 
 def _stack_state(slot: Slot) -> StackState | None:
@@ -421,6 +436,14 @@ class Server:
         self.acceptors: list[Acceptor] = []
         self.friends_open = True
         """Whether Steam friends may join, saved with the world."""
+        self.bans = BanList()
+        """Names that may not join. See `attach_bans`."""
+        self.whitelist: frozenset[str] = frozenset()
+        """Folded names that may join, empty to let everybody in."""
+        self.motd = ""
+        """Shown in chat to each player who joins; `\n` starts a new line."""
+        self._announced = (0, 0)
+        """Player counts the network was last told."""
         """Other ways in, like Steam. See `add_acceptor`."""
 
     @property
@@ -454,8 +477,22 @@ class Server:
         self.listener = Listener(host, port)
         LOGGER.info("%s listening on port %s", self.name, self.listener.port)
         if announce:
-            self.announcer = Announcer(self.name, self.listener.port)
+            self._announced = (self.player_count, self.max_players)
+            self.announcer = Announcer(
+                self.name, self.listener.port, *self._announced
+            )
         return self.listener.port
+
+    def attach_bans(self, path: Path) -> None:
+        """Keep the bans in a file, next to the saved world.
+
+        Bans are saved as soon as they change, not with the world.
+        """
+        self.bans = BanList(path)
+
+    def set_whitelist(self, names: Sequence[str]) -> None:
+        """Let only these players join. No names lets everybody in."""
+        self.whitelist = frozenset(fold(name) for name in names if fold(name))
 
     def add_acceptor(self, acceptor: Acceptor) -> None:
         """Accept players through `acceptor` too, until `stop_listening`."""
@@ -512,8 +549,9 @@ class Server:
         if hello.protocol != PROTOCOL_VERSION:
             _reject(
                 client,
-                f"The server runs protocol {PROTOCOL_VERSION}, "
-                f"you run {hello.protocol}. Use the same game version.",
+                "This server runs another version of the game (network "
+                f"version {PROTOCOL_VERSION}, yours is {hello.protocol}). "
+                "Everyone needs the same version.",
             )
             return
         if hello.content != self.fingerprint:
@@ -521,10 +559,12 @@ class Server:
                 client, "The server has different blocks or items than you."
             )
             return
-        if self.player_count >= self.max_players:
-            _reject(client, "The server is full.")
+        wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"
+        refusal = self._refusal(wanted)
+        if refusal:
+            _reject(client, refusal)
             return
-        client.name = self._unique_name(hello.name)
+        client.name = self._unique_name(wanted)
         client.player_id = self.game.add_player(client.name)
         # Both sides speak this protocol now, so the rest is compressed.
         client.connection.compress()
@@ -548,6 +588,37 @@ class Server:
         for line in self.chat_log:
             client.connection.send(line)
         self.broadcast(ChatMessage(kind=ChatKind.JOIN, sender=client.name))
+        if client.name != wanted:
+            _tell(
+                client,
+                f"{wanted!r} is taken, so you are called {client.name}.",
+            )
+        for line in self.motd.split("\n"):
+            if text := sanitize(line):
+                client.connection.send(
+                    ChatMessage(kind=ChatKind.SYSTEM, text=text)
+                )
+
+    def _refusal(self, name: str) -> str:
+        """Check whether a player may join.
+
+        The host of a game is never refused.
+
+        Returns:
+            str: Why the player may not, empty if they may.
+
+        """
+        if self.host and fold(name) == fold(self.host):
+            return ""
+        ban = self.bans.get(name)
+        if ban is not None:
+            suffix = f": {ban.reason}" if ban.reason else "."
+            return f"You are banned from this server{suffix}"
+        if self.whitelist and fold(name) not in self.whitelist:
+            return "You are not on this server's whitelist."
+        if self.player_count >= self.max_players:
+            return "The server is full."
+        return ""
 
     def _achievement_state(
         self, client: _Client, fresh: Sequence[str] = ()
@@ -650,30 +721,157 @@ class Server:
         LOGGER.info("<%s> %s", client.name, text)
         self.broadcast(ChatMessage(sender=client.name, text=text))
 
-    def _moderate(self, client: _Client, command: str, who: str) -> None:
-        """Kick, mute or unmute a player, if the sender is the host."""
-        if not self.host or client.name != self.host:
-            _tell(client, "Only the host can do that.")
+    def _moderate(self, client: _Client, command: str, argument: str) -> None:
+        """Kick, ban, mute or unmute a player, if the sender is the host."""
+        if self._host_only(client):
+            self.moderate(
+                command,
+                argument,
+                client.name,
+                lambda text: _tell(client, text),
+            )
+
+    def moderate(
+        self,
+        command: str,
+        argument: str,
+        actor: str,
+        reply: Callable[[str], None],
+    ) -> None:
+        """Run a moderation command for the host or the console.
+
+        These are `kick`, `ban`, `unban`, `banlist`, `mute` and `unmute`.
+        The host runs them in chat, the dedicated server's operator in the
+        console. Callers check the permission.
+
+        Args:
+            command: The command, without the slash.
+            argument: What was typed after it: a player, and for kicking
+                and banning a reason.
+            actor: Name of the host, empty for the console.
+            reply: Takes the lines for the one who ran the command.
+
+        """
+        who = " ".join(argument.split())
+        if command == "banlist":
+            reply(self._ban_summary())
             return
-        wanted = " ".join(who.split()).lower()
-        target = next(
-            (
-                c
-                for c in self.clients
-                if c.player_id is not None and c.name.lower() == wanted
-            ),
-            None,
-        )
+        if not who:
+            reply(f"Use {usage(command)}.")
+            return
+        if command == "unban":
+            lifted = self.bans.unban(who)
+            reply(
+                f"{who} is not banned."
+                if lifted is None
+                else f"{lifted.name} may join again."
+            )
+            return
+        target, rest = self._split_player(who)
+        if command == "ban":
+            self._ban(who if target is None else target, rest, actor, reply)
+            return
         if target is None:
-            _tell(client, f"Nobody is called {who!r}.")
-        elif target is client:
-            _tell(client, "You cannot do that to yourself.")
-        elif command == "kick":
-            _kick(target, "Kicked by the host")
+            reply(f"Nobody is called {who!r}.")
+            return
+        if self._protected(target.name, actor, reply):
+            return
+        if command == "kick":
+            _kick(target, _sent_away("Kicked", actor, rest))
+            reply(f"Kicked {target.name}.")
         else:
             target.muted = command == "mute"
             done = "muted" if target.muted else "unmuted"
             self.say(f"{target.name} was {done}")
+
+    def _protected(
+        self, name: str, actor: str, reply: Callable[[str], None]
+    ) -> bool:
+        """Refuse to act on the one who acts, or on the host.
+
+        Returns:
+            bool: Whether the player is protected, after telling `reply`.
+
+        """
+        if actor and fold(name) == fold(actor):
+            reply("You cannot do that to yourself.")
+        elif self.host and fold(name) == fold(self.host):
+            reply("That is the host.")
+        else:
+            return False
+        return True
+
+    def _ban(
+        self,
+        who: str | _Client,
+        rest: str,
+        actor: str,
+        reply: Callable[[str], None],
+    ) -> None:
+        """Ban a player who is here, or a name that is not.
+
+        A banned player here is sent away.
+        """
+        target = who if isinstance(who, _Client) else None
+        name = who.name if isinstance(who, _Client) else who
+        if self._protected(name, actor, reply):
+            return
+        reason = sanitize(rest, MAX_REASON_LENGTH) if target else ""
+        if not self.bans.ban(name, reason):
+            reply(f"{name} is banned already.")
+        elif target is None:
+            reply(f"{name} is banned. They are not online.")
+        else:
+            _kick(target, _sent_away("Banned", actor, reason))
+            self.say(f"{name} was banned")
+
+    def _ban_summary(self) -> str:
+        """Describe the bans in a line.
+
+        Returns:
+            str: Who is banned and why.
+
+        """
+        if not self.bans.bans:
+            return "Nobody is banned."
+        return "Banned: " + ", ".join(
+            f"{ban.name} ({ban.reason})" if ban.reason else ban.name
+            for ban in self.bans.bans
+        )
+
+    def run_console(self, text: str) -> list[str]:
+        """Run a command typed in the dedicated server's console.
+
+        Returns:
+            list[str]: What to show the operator.
+
+        """
+        lines: list[str] = []
+        command, _, argument = text.strip().removeprefix("/").partition(" ")
+        command = ALIASES.get(command.lower(), command.lower())
+        match command:
+            case "kick" | "ban" | "unban" | "banlist" | "mute" | "unmute":
+                self.moderate(command, argument, "", lines.append)
+            case "say":
+                self.say(argument)
+            case "players":
+                names = [
+                    c.name for c in self.clients if c.player_id is not None
+                ]
+                lines.append(
+                    f"{len(names)}/{self.max_players} players: "
+                    + ", ".join(names)
+                    if names
+                    else "Nobody is online."
+                )
+            case "":
+                pass
+            case _:
+                lines.append(
+                    "Commands: kick, ban, unban, banlist, mute, unmute, say, "
+                    "players."
+                )
+        return lines
 
     def _whisper(self, client: _Client, argument: str) -> None:
         """Tell one player something in private: `/msg <player> <text>`."""
@@ -986,6 +1184,9 @@ class Server:
             "kick": lambda: self._moderate(client, command, argument),
             "mute": lambda: self._moderate(client, command, argument),
             "unmute": lambda: self._moderate(client, command, argument),
+            "ban": lambda: self._moderate(client, command, argument),
+            "unban": lambda: self._moderate(client, command, argument),
+            "banlist": lambda: self._moderate(client, command, argument),
             "time": lambda: self._set_time(client, argument),
             "give": lambda: self._give(client, argument),
             "effect": lambda: self._effect(client, argument),
@@ -1489,6 +1690,7 @@ class Server:
         for client in self.clients:
             self._receive(client)
         self._drop_closed()
+        self._refresh_announcement()
 
         self._step_players()
         self.game.tick_world()
@@ -1522,6 +1724,13 @@ class Server:
                 client.connection.send(chest_state)
         for client in self.clients:
             client.connection.flush()
+
+    def _refresh_announcement(self) -> None:
+        """Tell the network how many players there are, when it changes."""
+        counts = (self.player_count, self.max_players)
+        if self.announcer is not None and counts != self._announced:
+            self._announced = counts
+            self.announcer.update(*counts)
 
     def _offer_signs(self) -> None:
         """Open the text box of whoever just put up a sign."""

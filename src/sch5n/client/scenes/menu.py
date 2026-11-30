@@ -13,7 +13,13 @@ from sch5n.client.camera import Camera
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
-from sch5n.client.ui import Button, aligned_rect, draw_panel, hit_button
+from sch5n.client.ui import (
+    Button,
+    aligned_rect,
+    draw_panel,
+    hit_button,
+    wrap_to_width,
+)
 from sch5n.client.window import KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import WorldRenderer, load_start_map
 from sch5n.game.config import MenuBackground
@@ -37,6 +43,9 @@ ENTRIES = (
     ("exit", "Exit"),
 )
 NOTICE_SIZE = 16
+NOTICE_WIDTH = 640
+"""Widest line of the notice under the buttons, in pixels."""
+NOTICE_LINE_GAP = 4
 VERSION_SIZE = 14
 VERSION_ICON_GAP = 6
 
@@ -219,14 +228,23 @@ class MainMenu(Scene):
             button.draw(app.batch, app.text, style, mouse)
 
         if self.notice:
-            app.text.draw(
-                app.batch,
-                self.notice,
-                (w / 2, self.panel.bottom + PANEL_PADDING),
-                TextStyle(
-                    NOTICE_SIZE, rgba(style.color("accent")), Anchor.CENTER
-                ),
+            lines = wrap_to_width(
+                app.text, self.notice, NOTICE_SIZE, min(w, NOTICE_WIDTH)
             )
+            for index, line in enumerate(lines):
+                app.text.draw(
+                    app.batch,
+                    line,
+                    (
+                        w / 2,
+                        self.panel.bottom
+                        + PANEL_PADDING
+                        + index * (NOTICE_SIZE + NOTICE_LINE_GAP),
+                    ),
+                    TextStyle(
+                        NOTICE_SIZE, rgba(style.color("accent")), Anchor.CENTER
+                    ),
+                )
         self._draw_version()
         app.draw_cursor()
 
