@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 39
+PROTOCOL_VERSION = 40
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -115,6 +115,8 @@ class InventoryAction(StrEnum):
     between the hotbar and the rest."""
     ARMOR_CLICK = "armor_click"
     """Wear or take off armor: click slot `index` of the armor slots."""
+    ARMOR_QUICK = "armor_quick"
+    """Shift click armor slot `index`: the piece goes into the inventory."""
     SPREAD = "spread"
     """Share the cursor stack evenly among `slots`. See
     `Inventory.spread`."""
@@ -131,6 +133,9 @@ class InventoryAction(StrEnum):
     TAKE_ITEM = "take_item"
     """Creative only: put a full stack of the message's `item` on the
     cursor."""
+    TAKE_ITEM_QUICK = "take_item_quick"
+    """Creative only: like `TAKE_ITEM`, but the stack goes straight into the
+    inventory."""
     SORT = "sort"
     """Merge and order the backpack. The hotbar stays as it is."""
     SORT_CHEST = "sort_chest"

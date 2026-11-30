@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from sch5n.game.achievements import AchievementDef
     from sch5n.game.content import BlockDef, Content, ItemDef
     from sch5n.game.mobs import MobKind
+    from sch5n.game.physics import Body
     from sch5n.world.tilemap import TileMap
 
 SPAWN_CLEAR_REACH = 16

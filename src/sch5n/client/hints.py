@@ -88,7 +88,7 @@ CLAWS = _Tip(
 )
 AIM = _Tip(
     "aim",
-    "Hold Ctrl to aim at the closest block towards the mouse.",
+    "Hold Ctrl for the smart cursor: it picks what your item works on.",
 )
 RESPAWN = _Tip(
     "respawn",

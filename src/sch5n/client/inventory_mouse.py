@@ -7,8 +7,10 @@ for.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
+from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 import glfw
@@ -25,6 +27,88 @@ if TYPE_CHECKING:
 DOUBLE_CLICK_SECONDS = 0.35
 """Longest pause between the two clicks of a double click."""
 BUTTONS = (glfw.MOUSE_BUTTON_LEFT, glfw.MOUSE_BUTTON_RIGHT)
+TRAIL_STEP = 6.0
+"""Pixels between the points checked along a fast mouse move, so a sweep
+skips no slot."""
+
+
+class SpotKind(Enum):
+    """Where a slot is: what a shift click on it does depends on it."""
+
+    BAG = auto()
+    """The inventory, numbered like `Inventory.locate`; the crafting grid
+    follows it."""
+    CHEST = auto()
+    """The open chest or furnace."""
+    ARMOR = auto()
+    """The armor slots."""
+    PALETTE = auto()
+    """The creative item palette."""
+
+
+@dataclass(frozen=True, slots=True)
+class Spot:
+    """One slot, or palette item, a gesture can pass over."""
+
+    kind: SpotKind
+    key: int | str
+    """Slot number, or the item's name on the palette."""
+
+
+@dataclass(slots=True)
+class QuickSweep:
+    """Shift and drag with the left button: a shift click on every slot passed.
+
+    Each slot is acted on once per sweep, however often the mouse crosses it.
+    """
+
+    act: Callable[[Spot], None]
+    """Does the shift click of a spot."""
+    _seen: set[Spot] | None = field(default=None, init=False)
+    """Spots already moved in the sweep going on, `None` when there is none."""
+    _pos: tuple[float, float] = field(default=(0.0, 0.0), init=False)
+    """Where the mouse was last seen in the sweep."""
+
+    @property
+    def active(self) -> bool:
+        """Whether a sweep is going on."""
+        return self._seen is not None
+
+    def start(self, spot: Spot, pos: tuple[float, float]) -> None:
+        """Begin a sweep on the slot that was pressed at `pos`."""
+        self._seen = set()
+        self._pos = pos
+        self.visit(spot)
+
+    def trail(self, pos: tuple[float, float]) -> list[tuple[float, float]]:
+        """List the points a mouse move to `pos` passed over.
+
+        A quick move can jump over slots between two events, so the line
+        from the last position is sampled every `TRAIL_STEP` pixels.
+
+        Returns:
+            list[tuple[float, float]]: Points ending at `pos`.
+
+        """
+        (x0, y0), (x1, y1) = self._pos, pos
+        self._pos = pos
+        steps = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0) / TRAIL_STEP))
+        return [
+            (x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+            for i in range(1, steps + 1)
+        ]
+
+    def visit(self, spot: Spot | None) -> None:
+        """Shift click a slot the mouse is over, unless it was already."""
+        seen = self._seen
+        if seen is None or spot is None or spot in seen:
+            return
+        seen.add(spot)
+        self.act(spot)
+
+    def stop(self) -> None:
+        """End the sweep."""
+        self._seen = None
 
 
 @dataclass(slots=True)
@@ -65,31 +149,61 @@ class InventoryMouse:
     """
 
     session: ClientSession
+    quick: Callable[[Spot], None] = field(default=lambda _spot: None)
+    """What a shift click does on a spot, for the sweep."""
     clock: Callable[[], float] = time.monotonic
+    sweep: QuickSweep = field(init=False)
     _drag: _Drag | None = field(default=None, init=False)
     _last: tuple[int, float] | None = field(default=None, init=False)
     """Slot and time of the last left click."""
 
+    def __post_init__(self) -> None:
+        """Tie the sweep to `quick`."""
+        self.sweep = QuickSweep(self.quick)
+
     @property
     def dragging(self) -> bool:
-        """Whether a stack is being dragged on the cursor."""
-        return self._drag is not None
+        """Whether a stack is dragged on the cursor or a shift sweep is on."""
+        return self._drag is not None or self.sweep.active
+
+    def begin_sweep(self, spot: Spot, pos: tuple[float, float]) -> None:
+        """Start moving slots with a shift click, dragged over more."""
+        self._drag = self._last = None
+        self.sweep.start(spot, pos)
+
+    def sweep_over(
+        self,
+        pos: tuple[float, float],
+        find: Callable[[tuple[float, float]], Spot | None],
+        *,
+        shift: bool,
+    ) -> None:
+        """Shift click the slots the mouse moved over during a sweep.
+
+        `find` tells the slot at a position. Letting go of Shift ends the
+        sweep.
+        """
+        points = self.sweep.trail(pos)
+        if not shift:
+            self.sweep.stop()
+        for point in points:
+            self.sweep.visit(find(point))
 
     def press(
         self, event: MouseButtonEvent, slot: int, inventory: Inventory
     ) -> None:
         """Handle a button pressed on a slot."""
-        if event.button not in BUTTONS or self._drag is not None:
+        if event.button not in BUTTONS or self.dragging:
             return
         left = event.button == glfw.MOUSE_BUTTON_LEFT
         size = len(inventory)
-        if event.mods & glfw.MOD_SHIFT and slot >= size:
+        shift = event.mods & glfw.MOD_SHIFT
+        if shift and left:
+            self.begin_sweep(Spot(SpotKind.BAG, slot), event.pos)
+            return
+        if shift and slot >= size:
             self._last = None
             self.session.inventory(InventoryAction.STOW_CRAFTING, slot - size)
-            return
-        if event.mods & glfw.MOD_SHIFT and left:
-            self._last = None
-            self.session.inventory(InventoryAction.QUICK_MOVE, slot)
             return
         now = self.clock()
         last, self._last = self._last, (slot, now) if left else None
@@ -117,6 +231,8 @@ class InventoryMouse:
 
     def release(self, button: int, inventory: Inventory) -> None:
         """Finish a drag: spread over its slots, or just click the one."""
+        if button == glfw.MOUSE_BUTTON_LEFT:
+            self.sweep.stop()
         drag = self._drag
         if drag is None or drag.button != button:
             return
@@ -129,6 +245,7 @@ class InventoryMouse:
     def cancel(self) -> None:
         """Forget any gesture, like when the inventory closes."""
         self._drag = self._last = None
+        self.sweep.stop()
 
     def preview(self, inventory: Inventory) -> Inventory:
         """Show what letting go of the button now would give.

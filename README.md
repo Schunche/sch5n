@@ -142,8 +142,8 @@ Default game controls:
 | + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once |
 | M | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
-| Ctrl (held) | Smart cursor: aims at the closest block towards the mouse, within reach, and outlines it |
-| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
+| Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white). A tool looks for the blocks it breaks (an axe for the lowest log of the nearest tree, a pickaxe for ore first), a hoe for ground to till, a bucket or bottle for liquid, seeds and saplings for a spot to plant, a torch for a dark spot on a wall, other blocks for a place to put them. Right click opens the nearest chest, furnace, crafting station, bed, door, trapdoor, fence gate or sign near the mouse (outlined yellow). Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse (left, right, up, down and the diagonals), as wide as the player, so a tunnel can go on in any of them |
+| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
 

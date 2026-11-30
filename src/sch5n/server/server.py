@@ -1389,6 +1389,7 @@ class Server:
             case (
                 InventoryAction.QUICK_MOVE
                 | InventoryAction.ARMOR_CLICK
+                | InventoryAction.ARMOR_QUICK
                 | InventoryAction.SORT
                 | InventoryAction.SORT_CHEST
             ):
@@ -1411,8 +1412,13 @@ class Server:
                 _arrange(inventory, message, self.game.content)
             case InventoryAction.CLOSE:
                 self.game.return_cursor_stack(player)
-            case InventoryAction.TAKE_ITEM:
-                self._take_item(client, inventory, message.item)
+            case InventoryAction.TAKE_ITEM | InventoryAction.TAKE_ITEM_QUICK:
+                self._take_item(
+                    client,
+                    inventory,
+                    message.item,
+                    quick=message.action is InventoryAction.TAKE_ITEM_QUICK,
+                )
             case _:
                 _kick(client, "Invalid inventory slot")
 
@@ -1437,12 +1443,18 @@ class Server:
             chest.tidy(0)
 
     def _take_item(
-        self, client: _Client, inventory: Inventory, name: str
+        self,
+        client: _Client,
+        inventory: Inventory,
+        name: str,
+        *,
+        quick: bool = False,
     ) -> None:
         """Put a full stack of an item on the cursor, in creative worlds.
 
-        Other modes ignore the request, like any click the server finds
-        pointless; a name that is no item sends the client away.
+        With `quick` the stack goes into the inventory instead, as far as
+        it fits. Other modes ignore the request, like any click the server
+        finds pointless; a name that is no item sends the client away.
         """
         if not self.game.creative:
             return
@@ -1451,7 +1463,11 @@ class Server:
             _kick(client, "Unknown item")
             return
         item = items[name]
-        inventory.cursor = ItemStack(item, item.spec.max_stack)
+        stack = ItemStack(item, item.spec.max_stack)
+        if quick:
+            inventory.add(stack)
+        else:
+            inventory.cursor = stack
 
     def _move_or_wear(
         self, client: _Client, inventory: Inventory, message: InventoryMessage
@@ -1464,6 +1480,8 @@ class Server:
             self._tidy(client, inventory, message.action)
         elif message.action is InventoryAction.ARMOR_CLICK:
             inventory.armor_click(message.index)
+        elif message.action is InventoryAction.ARMOR_QUICK:
+            inventory.armor_quick(message.index)
         else:
             chest = self._reachable_chest(client)
             span = None

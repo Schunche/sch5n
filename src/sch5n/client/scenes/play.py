@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, ClassVar
 import glfw
 
 from sch5n.client.achievements import ToastQueue, draw_toast
-from sch5n.client.aim import smart_target
+from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox, ChatLink, LinkKind, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
@@ -31,13 +31,19 @@ from sch5n.client.hud import (
     draw_vitals,
     item_tooltip,
 )
-from sch5n.client.inventory_mouse import BUTTONS, InventoryMouse, acts_on_world
+from sch5n.client.inventory_mouse import (
+    BUTTONS,
+    InventoryMouse,
+    Spot,
+    SpotKind,
+    acts_on_world,
+)
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.recipe_book import RecipeBook
-from sch5n.client.render.batch import rgba
+from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.minimap import (
     MAP_TILES,
     MiniMap,
@@ -134,6 +140,7 @@ ARMOR_LABEL = TextStyle(
     size=14, color=rgba((220, 220, 230)), anchor=Anchor.BOTTOM_RIGHT
 )
 """Style of the text above the armor slots."""
+INTERACT_OUTLINE = (255, 214, 90)
 MOB_DOT = (230, 60, 60)
 PLAYER_DOT = (80, 220, 110)
 SELF_DOT = (250, 240, 120)
@@ -272,7 +279,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.camera = Camera()
         self.renderer = WorldRenderer(app)
         self.inventory_open = False
-        self.mouse = InventoryMouse(session)
+        self.mouse = InventoryMouse(session, quick=self._quick_move)
         self.debug = False
         self.chat = ChatBox()
         self.sign_box = SignBox()
@@ -298,8 +305,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Tick of the last hit sound."""
         self._jabs: dict[int, int] = {}
         """Age of the punch each player was throwing a tick ago, by id."""
+        self.smart = SmartAim()
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
+        self.interact_tile: tuple[int, int] | None = None
+        """The chest, door, station or the like a right click with Ctrl
+        would use, `None` if there is none near the mouse."""
         self.sleep_fade = 0.0
         """0 awake, 1 fully dark: grows while the own player lies in bed."""
         self._sleep_chat = False
@@ -1091,7 +1102,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             palette.focused = True
             return True
         item = palette.item_at(event.pos)
-        if item is not None:
+        if item is None:
+            return True
+        if event.mods & glfw.MOD_SHIFT:
+            self.mouse.begin_sweep(
+                Spot(SpotKind.PALETTE, item.name), event.pos
+            )
+        else:
             self.session.inventory(InventoryAction.TAKE_ITEM, item=item.name)
         return True
 
@@ -1198,7 +1215,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is None or event.button not in BUTTONS:
             return slot is not None
         self.mouse.cancel()
-        self.session.inventory(InventoryAction.ARMOR_CLICK, slot)
+        if (
+            event.mods & glfw.MOD_SHIFT
+            and event.button == glfw.MOUSE_BUTTON_LEFT
+        ):
+            self.mouse.begin_sweep(Spot(SpotKind.ARMOR, slot), event.pos)
+        else:
+            self.session.inventory(InventoryAction.ARMOR_CLICK, slot)
         return True
 
     def _click_chest(self, event: MouseButtonEvent) -> bool:
@@ -1213,15 +1236,71 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return slot is not None
         self.mouse.cancel()
         right = event.button == glfw.MOUSE_BUTTON_RIGHT
-        quick = bool(event.mods & glfw.MOD_SHIFT) and not right
-        self.session.click_chest(slot, right=right, quick=quick)
+        if event.mods & glfw.MOD_SHIFT and not right:
+            self.mouse.begin_sweep(Spot(SpotKind.CHEST, slot), event.pos)
+        else:
+            self.session.click_chest(slot, right=right)
         return True
 
-    def _try_open_chest(self, event: MouseButtonEvent) -> bool:
-        """Open the chest under the mouse, if there is one in reach.
+    def _spot_at(self, pos: tuple[float, float]) -> Spot | None:
+        """Find the slot or palette item of the open inventory at `pos`.
 
         Returns:
-            bool: Whether a chest was opened.
+            Spot | None: What a shift click there would move, if anything.
+
+        """
+        chest = self._chest_slot_at(pos)
+        if chest is not None:
+            return Spot(SpotKind.CHEST, chest)
+        if self._palette_at(pos):
+            item = self.palette.item_at(pos)
+            return None if item is None else Spot(SpotKind.PALETTE, item.name)
+        armor = self.armor_layout.slot_at(pos, hotbar_only=False)
+        if armor is not None:
+            return Spot(SpotKind.ARMOR, armor)
+        slot = self._slot_under(pos)
+        return None if slot is None else Spot(SpotKind.BAG, slot)
+
+    def _sweep_to(self, pos: tuple[float, float]) -> None:
+        """Carry on a shift sweep to a new mouse position."""
+        if self.mouse.sweep.active:
+            shift = bool(self.app.window.held_mods() & glfw.MOD_SHIFT)
+            self.mouse.sweep_over(pos, self._spot_at, shift=shift)
+
+    def _quick_move(self, spot: Spot) -> None:
+        """Shift click a slot: ask the server to move what is in it.
+
+        One action per slot; the server checks it like any other click.
+        """
+        key = spot.key
+        match spot.kind:
+            case SpotKind.BAG if isinstance(key, int):
+                size = len(self.world.inventory)
+                if key >= size:
+                    self.session.inventory(
+                        InventoryAction.STOW_CRAFTING, key - size
+                    )
+                else:
+                    self.session.inventory(InventoryAction.QUICK_MOVE, key)
+            case SpotKind.CHEST if isinstance(key, int):
+                self.session.click_chest(key, quick=True)
+            case SpotKind.ARMOR if isinstance(key, int):
+                self.session.inventory(InventoryAction.ARMOR_QUICK, key)
+            case SpotKind.PALETTE if isinstance(key, str):
+                self.session.inventory(
+                    InventoryAction.TAKE_ITEM_QUICK, item=key
+                )
+            case _:
+                pass
+
+    def _try_open_chest(self, event: MouseButtonEvent) -> bool:
+        """Use the chest, door, bed or sign under the mouse, if in reach.
+
+        With Ctrl held it is the nearest such block, or crafting station,
+        around the mouse that the player can touch (`interactive_pick`).
+
+        Returns:
+            bool: Whether something was used.
 
         """
         player = self.player
@@ -1232,27 +1311,37 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             return False
         wx, wy = self.camera.screen_to_world(event.pos, self.app.screen)
-        tile = (
-            math.floor(wx / self.tile_size),
-            math.floor(wy / self.tile_size),
-        )
-        block = self.world.tilemap.blocks.get(self.world.tilemap.get(*tile))
-        if (
-            block is None
-            or not (
-                block.spec.container
-                or block.spec.bed
-                or block.spec.door is not None
-                or block.spec.sign
-            )
-            or not player.can_reach(tile, self.world.tilemap)
-        ):
+        smart = self._ctrl_held()
+        if smart:
+            aim = Aim(self.world.tilemap, player, (wx, wy), self.tile_size)
+            tile = interactive_pick(aim)
+        else:
+            size = self.tile_size
+            tile = (math.floor(wx / size), math.floor(wy / size))
+        if tile is None or not player.can_reach(tile, self.world.tilemap):
             return False
-        if block.spec.sign:
+        return self._use_block(tile, smart=smart)
+
+    def _use_block(self, tile: tuple[int, int], *, smart: bool) -> bool:
+        """Open or use the block at a tile, as a right click does.
+
+        Returns:
+            bool: Whether it was something to use.
+
+        """
+        block = self.world.tilemap.blocks.get(self.world.tilemap.get(*tile))
+        spec = None if block is None else block.spec
+        if spec is None:
+            return False
+        if spec.sign:
             self.sign_box.start(tile, self.world.signs.get(tile, ""))
-            return True
-        self.session.open_chest(*tile)
-        self.inventory_open = block.spec.container is not None
+        elif spec.container is not None or spec.bed or spec.door is not None:
+            self.session.open_chest(*tile)
+            self.inventory_open = spec.container is not None
+        elif smart and spec.station is not None:
+            self.inventory_open = True  # the stations in reach are crafted at
+        else:
+            return False
         return True
 
     def _slot_under(self, pos: tuple[float, float]) -> int | None:
@@ -1415,6 +1504,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 pass
             case MouseMoveEvent() if self.inventory_open:
                 self.mouse.move(self._slot_under(event.pos))
+                self._sweep_to(event.pos)
             case _:
                 pass
         action = self.app.keybinds[Context.GAME].pressed(event)
@@ -1467,17 +1557,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return None
 
     def _draw_smart_cursor(self) -> None:
-        """Outline the block the smart cursor aims at."""
+        """Outline the block the smart cursor aims at, and the one it uses."""
         if self.inventory_open or self.chat.open or self.sign_box.open:
             return
-        app = self.app
         tile = self.smart_tile
         alpha = 0.9
         if tile is None:
             tile = self._reachable_under_mouse()
             alpha = 0.3
-        if tile is None:
-            return
+        if tile is not None:
+            self._outline(tile, rgba((255, 255, 255), alpha))
+        if self.interact_tile is not None:
+            self._outline(self.interact_tile, rgba(INTERACT_OUTLINE, 0.9))
+
+    def _outline(self, tile: tuple[int, int], color: RGBA) -> None:
+        """Draw a border around a tile of the world."""
+        app = self.app
         size, zoom = self.tile_size, self.camera.zoom
         left, top = self.camera.top_left(app.screen)
         rect = (
@@ -1486,7 +1581,49 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             size * zoom,
             size * zoom,
         )
-        app.batch.shape(rect, rgba((255, 255, 255), alpha), border=2, pixel=0)
+        app.batch.shape(rect, color, border=2, pixel=0)
+
+    def _smart_aim(
+        self, target: tuple[int, int] | None, mouse: tuple[float, float]
+    ) -> None:
+        """Work out what the smart cursor aims at and would use this tick.
+
+        Sets `smart_tile` and `interact_tile`: both stay `None` unless Ctrl
+        is held over the world.
+        """
+        self.smart_tile = self.interact_tile = None
+        player = self.player
+        if target is None or player is None or not self._ctrl_held():
+            self.smart.reset()
+            return
+        keys = self.app.keybinds[Context.GAME]
+        window = self.app.window
+        using = keys.is_held(Action.USE_ITEM, window)
+        placing = keys.is_held(Action.PLACE_BLOCK, window) or not using
+        held = self.world.inventory.held
+        aim = Aim(
+            self.world.tilemap,
+            player,
+            mouse,
+            self.tile_size,
+            None if held is None else held.item,
+            placing=placing,
+        )
+        self.smart_tile = self.smart.target(aim, digging=using)
+        self.interact_tile = interactive_pick(aim)
+        block = (
+            None
+            if self.interact_tile is None
+            else aim.block_at(self.interact_tile)
+        )
+        if (
+            block is not None
+            and block.spec.cooks
+            and held is not None
+            and held.item.spec.food
+            and placing
+        ):
+            self.smart_tile = self.interact_tile  # raw food cooks on it
 
     def _input(self) -> TickInput:
         if self.chat.open or self.sign_box.open:
@@ -1503,19 +1640,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 math.floor(world_y / self.tile_size),
             )
         )
-        self.smart_tile = None
-        if target is not None and self._ctrl_held():
-            player = self.player
-            if player is not None:
-                self.smart_tile = smart_target(
-                    self.world.tilemap,
-                    player,
-                    (world_x, world_y),
-                    self.tile_size,
-                )
-                if self.smart_tile is not None:
-                    target = self.smart_tile
         keys = app.keybinds[Context.GAME]
+        self._smart_aim(target, (world_x, world_y))
+        if self.smart_tile is not None:
+            target = self.smart_tile
         # Clicks on the open inventory move stacks; clicks on the world
         # outside it still place and break blocks.
         acting = acts_on_world(

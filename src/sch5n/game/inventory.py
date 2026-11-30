@@ -252,6 +252,19 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
             return
         self._swap(self.armor, index)
 
+    def armor_quick(self, index: int) -> None:
+        """Take off a piece of armor into the inventory, like a shift click.
+
+        The piece stays on if the inventory has no room for it.
+        """
+        if not 0 <= index < len(self.armor):
+            return
+        piece = self.armor[index]
+        if piece is None:
+            return
+        if self.add(piece) is None:
+            self.armor[index] = None
+
     def locate(self, index: int) -> tuple[list[Slot], int] | None:
         """Find a slot numbered through the inventory, then the grid.
 
