@@ -1373,3 +1373,4 @@ Todo: nothing left from this list.
 - Hold `P` (rebindable, `Action.PLAYER_LIST`) for a panel at the top listing everyone playing, you first, with each client's round trip ("host" for the hosting player). Clients send their measured ping in `InputMessage.ping` (capped at `MAX_PING`), the server passes it on in `PlayerState.ping`, and `ClientWorld.pings` keeps it. Protocol 30.
 - F3 also shows the ping and the snapshot buffer (held, aim, late).
 - Tests: `tests/test_jitter.py`, two in `tests/test_render.py`.
+- Playtest (two processes over TCP, both with `SCH5N_LAG=60,30`, a headless client walking and jumping for 20 s): 1 prediction correction in 1200 ticks, ping about 200 ms, the snapshot buffer settled at 2 held back after 5 late ticks. Remote players arrive every tick through the buffer, so no extra interpolation is needed.
