@@ -72,15 +72,25 @@ def test_admin_can_jump_in_the_air() -> None:
     assert player.jump()
 
 
-def test_wall_slide_and_wall_jump(tilemap: TileMap) -> None:
-    """Sliding down a wall slows the fall; wall jumps push away."""
+def wall_world(tilemap: TileMap) -> None:
+    """Build a tall stone wall in column 3."""
     stone = tilemap.blocks.id_of("stone")
     for y in range(-20, 20):
         tilemap.set(3, y, stone)
-    width = CONFIG.player.size[0]
-    player = make_player(GameMode.ADMIN, pos=(3 * 32 - width - 1, 0))
+
+
+def against_wall(tilemap: TileMap, player: Player) -> None:
+    """Let a player fall along the wall, pushing against it."""
     for _ in range(30):
         player.tick(tilemap, 1)
+
+
+def test_wall_slide_and_wall_jump(tilemap: TileMap) -> None:
+    """Sliding down a wall slows the fall; wall jumps push away (admin)."""
+    wall_world(tilemap)
+    width = CONFIG.player.size[0]
+    player = make_player(GameMode.ADMIN, pos=(3 * 32 - width - 1, 0))
+    against_wall(tilemap, player)
     assert player.wall_slide
     assert player.action is Action.WALL_SLIDE
     assert player.body.vy <= CONFIG.player.wall_slide_speed

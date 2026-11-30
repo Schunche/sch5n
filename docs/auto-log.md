@@ -1433,3 +1433,13 @@ Todo: nothing left from this list.
 ## Rabbits get away
 
 - New `MobKind.flee_speed`: how fast a timid creature runs from a player when that beats its usual pace; a hopper on the run rests only `FLEE_HOP_WAIT` ticks between hops. Rabbits flee at 3.2 px a tick, faster than a sprinting player (2.4). Test: `tests/test_rabbits.py`.
+
+## Climbing claws
+
+- Wall sliding and wall jumping are no longer free. `Player.can_wall_climb` (`game/player.py`) is true for admins or when something worn has `ItemSpec.wall_climb` (`Inventory.wall_climb`); `_choose_action` only sets `wall_slide` then, and `_try_jump` only wall jumps from `wall_slide`. Falls are no longer reset by brushing a wall either. `Player.wall_touch` records a pressed-against-wall tick with or without the grip (used for the tip).
+- Prediction: the check lives in `Player.tick`/`jump` and reads the player's inventory, which the client mirrors from the server, so both sides agree (`tests/test_climbing_claws.py` runs a real server and client through all three states). Remote players still show `PlayerState.wall_slide` as sent. Admin keeps the slide and jump (their multi jump is the same kind of ability).
+- Design call: a new `accessory` part after `feet` in `ARMOR_PARTS` (a fifth slot in the armor row) instead of squeezing the claws into the boots slot, so boots and claws can be worn together and later accessories have a home. `armor` in saves, `InventoryState` and the UI all follow `ARMOR_PARTS`; old saves with four slots load with an empty accessory slot. `PROTOCOL_VERSION` is 32. The armor row (`PlayScene._lay_out_armor`) now keeps clear of the wider crafting grid at a bench. The tooltip shows "Defense" only for items that have some.
+- Item `climbing_claws` (`data/items.json`): two iron ingots and two leather, shapeless (`data/recipes.json`). Sorted last among armor in the recipe book.
+- Tip: `client/hints.py` `CLAWS` ("Walls give no grip. Climbing claws let you slide down and jump off.") shows once, after the early tips, when the player presses against a wall in the air without a grip.
+- README controls line now just says "Jump".
+- Placeholder art: `assets/textures/item/climbing_claws.png` (leather strap with three steel hooks); nothing is drawn on the player, as armor is not either.

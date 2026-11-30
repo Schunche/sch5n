@@ -99,7 +99,7 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
         lines.append(
             TooltipLine(f"Durability {left}/{spec.uses}", LineKind.STAT)
         )
-    if spec.armor:
+    if spec.defense:
         lines.append(TooltipLine(f"Defense {spec.defense}", LineKind.STAT))
     if spec.food:
         lines.append(

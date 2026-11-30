@@ -9,13 +9,14 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sch5n.game import grapple
+from sch5n.game.config import GameMode
 from sch5n.game.effects import FEATHER_FALL_SPEED, EffectKind
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.physics import Body, approach, move_and_collide
 from sch5n.game.swordplay import COMBO_SLACK, next_style
 
 if TYPE_CHECKING:
-    from sch5n.game.config import GameConfig, GameMode
+    from sch5n.game.config import GameConfig
     from sch5n.game.content import ItemDef
     from sch5n.game.inventory import Inventory
     from sch5n.game.physics import Collisions
@@ -84,6 +85,9 @@ class Player:
     """Whether the use button was down on the previous tick."""
     jump_buffer = 0
     """Ticks a jump pressed in the air still waits for the ground."""
+    wall_touch = False
+    """Whether the player pressed against a wall in the air this tick, with
+    or without the means to slide down it."""
 
     def __init__(
         self,
@@ -154,6 +158,15 @@ class Player:
     def vitals(self) -> Vitals:
         """Health and hunger, kept with the inventory."""
         return self.inventory.vitals
+
+    @property
+    def can_wall_climb(self) -> bool:
+        """Whether the player may slide down walls and jump off them.
+
+        That takes worn climbing claws (or any accessory that says so);
+        admins always can.
+        """
+        return self.mode is GameMode.ADMIN or self.inventory.wall_climb
 
     @property
     def is_airborne(self) -> bool:
@@ -503,7 +516,8 @@ class Player:
         A player on the ground next to a ladder walks, unless it is climbing
         up it.
         """
-        self.wall_slide = hits.horizontal and self.is_airborne
+        self.wall_touch = hits.horizontal and self.is_airborne
+        self.wall_slide = self.wall_touch and self.can_wall_climb
         if self.on_ladder and (jump_held or not grounded):
             self._set_action(Action.CLIMB)
         elif self.wall_slide:

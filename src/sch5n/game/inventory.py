@@ -19,7 +19,7 @@ CRAFTING_SIDE = 2
 """Slots along one side of the crafting grid a player carries."""
 MAX_CRAFTING_SIDE = 3
 """The largest grid, like at a crafting bench."""
-ARMOR_PARTS = ("head", "chest", "legs", "feet")
+ARMOR_PARTS = ("head", "chest", "legs", "feet", "accessory")
 """What the armor slots hold, in order."""
 DEFENSE_PERCENT = 6
 """Share of damage each defense point takes away."""
@@ -221,6 +221,11 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
     def defense(self) -> int:
         """Defense points of everything worn."""
         return sum(s.item.spec.defense for s in self.armor if s is not None)
+
+    @property
+    def wall_climb(self) -> bool:
+        """Whether something worn lets the player cling to walls."""
+        return any(s.item.spec.wall_climb for s in self.armor if s is not None)
 
     def soften(self, damage: int) -> int:
         """Take the worn armor into account for a blow.

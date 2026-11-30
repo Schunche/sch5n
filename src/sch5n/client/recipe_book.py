@@ -114,7 +114,7 @@ def smelting_entries(content: Content) -> list[Entry]:
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
 """Groups of the book, in the order they are listed."""
 TOOL_KINDS = ("pickaxe", "axe", "shovel", "hammer", "lopper")
-ARMOR_ORDER = ("head", "chest", "legs", "feet")
+ARMOR_ORDER = ("head", "chest", "legs", "feet", "accessory")
 TIERS = (
     "wooden",
     "stone",

@@ -548,18 +548,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._place_book()
 
     def _lay_out_armor(self) -> None:
-        """Place the armor slots at the right end of the crafting row."""
+        """Place the armor slots at the right end of the crafting row.
+
+        They stay clear of the crafting grid, which is wider at a bench.
+        """
         layout = self.inventory_layout
         step = layout.slot_size + layout.padding
         count = len(self.world.inventory.armor)
+        crafting = self.crafting_layout
+        left = max(
+            layout.origin[0] + (layout.columns - count) * step,
+            crafting.bounds().right + self.app.ui.outer_padding,
+        )
         self.armor_layout = replace(
             layout,
             columns=count,
             slot_count=count,
-            origin=(
-                layout.origin[0] + (layout.columns - count) * step,
-                self.crafting_layout.slot_rect(0).y,
-            ),
+            origin=(left, crafting.slot_rect(0).y),
         )
 
     def _lay_out_chest(self) -> None:
@@ -1387,6 +1392,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._play_sounds()
         self._tick_pickups()
         self._lay_out_crafting()
+        self._lay_out_armor()
         if self.world.chest is None:
             self.chest_scroll = 0
         elif self._chest_layout_now() != self.chest_layout:
@@ -1435,6 +1441,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 armed=armed,
                 empty=not any(self.world.inventory.slots),
                 hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
+                walled=player.wall_touch and not player.can_wall_climb,
             )
         )
 

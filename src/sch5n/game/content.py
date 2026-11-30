@@ -270,8 +270,12 @@ class ItemSpec(_Model):
     hook."""
     hook_speed: float = Field(default=14.0, gt=0)
     """Pixels per tick the hook flies at."""
-    armor: Literal["head", "chest", "legs", "feet"] | None = None
-    """The part of the body it is worn on, if it is armor."""
+    armor: Literal["head", "chest", "legs", "feet", "accessory"] | None = None
+    """The part of the body it is worn on, if it is armor. Accessories have
+    a slot of their own and give an ability instead of (or besides) defense."""
+    wall_climb: bool = False
+    """Whether wearing it lets the player slide down walls and jump off
+    them."""
     defense: int = Field(default=0, ge=0)
     """Defense points it adds while worn."""
 

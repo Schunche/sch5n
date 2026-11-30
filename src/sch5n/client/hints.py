@@ -26,6 +26,9 @@ class Situation:
     """Whether the inventory is empty, like at the start of a new world."""
     hungry: bool = False
     """Whether hunger is so low that sprinting no longer works."""
+    walled: bool = False
+    """Whether the player is pressed against a wall in the air with no way
+    to grip it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,10 @@ START = _Tip(
     "start",
     "Punch leaves for sticks. 4 sticks make planks; planks make a bench.",
 )
+CLAWS = _Tip(
+    "claws",
+    "Walls give no grip. Climbing claws let you slide down and jump off.",
+)
 AIM = _Tip(
     "aim",
     "Hold Ctrl to aim at the closest block towards the mouse.",
@@ -73,6 +80,7 @@ def pick(situation: Situation) -> _Tip | None:
         (bool(situation.deaths), RESPAWN),
         (situation.night and not situation.armed, NIGHT),
         (situation.hungry, HUNGRY),
+        (situation.walled, CLAWS),
         (
             situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,
             START,
