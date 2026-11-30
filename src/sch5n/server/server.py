@@ -342,6 +342,8 @@ def player_state(player_id: int, player: Player) -> PlayerState:
         air_time=player.air_time,
         jump_hold=player.jump_hold,
         jump_speed=player.jump_speed,
+        jump_buffer=player.jump_buffer,
+        hurt_cooldown=player.hurt_cooldown,
         wall_slide=player.wall_slide,
         sleeping=player.sleeping,
         use_cooldown=player.use_cooldown,

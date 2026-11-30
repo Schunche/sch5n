@@ -93,6 +93,10 @@ class PlayerConfig(_Model):
     breath_ticks: int = 900
     """Ticks the head may stay under water before drowning starts."""
     airborne_after_ticks: int = 4
+    coyote_ticks: int = 6
+    """Ticks after leaving the ground in which a jump still works."""
+    jump_buffer_ticks: int = 6
+    """Ticks a jump pressed in the air waits for the ground."""
     reach: float = Field(default=5.0, gt=0)
     """How far, in tiles from the body's middle, blocks can be used."""
     max_jumps: dict[GameMode, int] = Field(

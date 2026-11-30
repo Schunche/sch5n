@@ -203,3 +203,141 @@ def test_a_swimmer_can_climb_out_onto_the_bank(
     bank = (10 - rise) * 32
     assert player.body.x > 2 * 32
     assert player.body.y + player.body.h <= bank + 1
+
+
+def walk_off_ledge(tilemap: TileMap) -> Player:
+    """Walk a player off the right end of a short floor.
+
+    Returns:
+        Player: The player on the first tick with no ground under it.
+
+    """
+    floor(tilemap, 4, -20, 3)
+    player = make_player(pos=(0, 0))
+    settle(player, tilemap)
+    for _ in range(200):
+        player.tick(tilemap, 1)
+        if player.air_time > 1:  # standing still counts a tick now and then
+            return player
+    pytest.fail("never left the ledge")
+
+
+def test_a_jump_just_after_the_ledge_still_works(tilemap: TileMap) -> None:
+    """Coyote time: a late jump press still lifts the player."""
+    player = walk_off_ledge(tilemap)
+    while player.air_time < CONFIG.player.coyote_ticks:
+        player.tick(tilemap, 1)
+    assert player.jump()
+    assert player.body.vy < 0
+
+
+def test_survival_cannot_jump_long_after_the_ledge(tilemap: TileMap) -> None:
+    """Past the grace there is no extra jump in mid air."""
+    player = walk_off_ledge(tilemap)
+    while player.air_time <= CONFIG.player.coyote_ticks:
+        player.tick(tilemap, 1)
+    assert not player.jump()
+
+
+def falling_player(tilemap: TileMap, drop: int) -> Player:
+    """Build a player that fell for a while, `drop` pixels above a floor.
+
+    Returns:
+        Player: The player, far enough into its fall to have no coyote time.
+
+    """
+    floor(tilemap, 40, -100, 100)
+    top = 40 * CONFIG.tile_size - CONFIG.player.size[1]
+    player = make_player(pos=(0, top - 200))
+    while player.body.y < top - drop:
+        player.tick(tilemap, 0)
+    return player
+
+
+def test_a_jump_pressed_early_fires_on_landing(tilemap: TileMap) -> None:
+    """Jump buffering: pressing a few ticks before landing still jumps."""
+    player = falling_player(tilemap, drop=12)
+    assert not player.jump()
+    assert player.jump_buffer == CONFIG.player.jump_buffer_ticks
+    for _ in range(CONFIG.player.jump_buffer_ticks):
+        player.tick(tilemap, 0)
+        if player.body.vy < 0:
+            break
+    assert player.body.vy < 0
+    assert player.jump_buffer == 0
+
+
+def test_a_buffered_jump_expires(tilemap: TileMap) -> None:
+    """A press that long precedes landing is forgotten."""
+    player = falling_player(tilemap, drop=150)
+    assert not player.jump()
+    for _ in range(CONFIG.player.jump_buffer_ticks + 1):
+        player.tick(tilemap, 0)
+    assert player.jump_buffer == 0
+    assert player.body.vy > 0
+
+
+def step_world(tilemap: TileMap, rise: int) -> Player:
+    """Build a floor with a block pile `rise` tiles high at column 3.
+
+    Returns:
+        Player: A player standing on the floor left of the pile.
+
+    """
+    floor(tilemap, 4, -20, 20)
+    for y in range(4 - rise, 4):
+        floor(tilemap, y, 3, 20)
+    player = make_player(pos=(0, 0))
+    settle(player, tilemap)
+    return player
+
+
+def test_walking_steps_up_a_single_block(tilemap: TileMap) -> None:
+    """A one block step is climbed without jumping."""
+    player = step_world(tilemap, 1)
+    for _ in range(90):
+        player.tick(tilemap, 1)
+    assert player.body.x > 3 * CONFIG.tile_size
+    assert player.body.y == 3 * CONFIG.tile_size - CONFIG.player.size[1]
+    assert player.action is not Action.FALL
+
+
+def test_two_blocks_are_a_wall(tilemap: TileMap) -> None:
+    """Higher than one block needs a jump."""
+    player = step_world(tilemap, 2)
+    for _ in range(90):
+        player.tick(tilemap, 1)
+    assert player.body.x < 3 * CONFIG.tile_size
+    assert player.body.collisions.right
+
+
+def test_no_stepping_up_without_room_overhead(tilemap: TileMap) -> None:
+    """A low ceiling over the step blocks it."""
+    player = step_world(tilemap, 1)
+    floor(tilemap, 1, 2, 20)  # leaves a gap of one tile over the step
+    for _ in range(90):
+        player.tick(tilemap, 1)
+    assert player.body.x < 3 * CONFIG.tile_size
+
+
+def test_standing_still_against_a_step_does_not_climb(
+    tilemap: TileMap,
+) -> None:
+    """Only walking into the step climbs it."""
+    player = step_world(tilemap, 1)
+    y = player.body.y
+    for _ in range(30):
+        player.tick(tilemap, 0)
+    assert player.body.y == y
+
+
+def test_stepping_works_to_the_left_too(tilemap: TileMap) -> None:
+    """The step works in both directions."""
+    floor(tilemap, 4, -20, 20)
+    floor(tilemap, 3, -20, -2)
+    player = make_player(pos=(0, 0))
+    settle(player, tilemap)
+    for _ in range(120):
+        player.tick(tilemap, -1)
+    assert player.body.x < -2 * CONFIG.tile_size
+    assert player.body.y == 3 * CONFIG.tile_size - CONFIG.player.size[1]

@@ -33,6 +33,8 @@ SPRINT_SPEED = 1.5
 """How much faster a sprinting player runs."""
 SLICK_GRIP = 0.15
 """Share of its grip a player keeps on slippery ground."""
+STRIKE_AT = 0.6
+"""How far into a tool swing (0 to 1) it lands on the tile it is aimed at."""
 GROUND_REACH = 0.5
 """Pixels below the feet that still count as standing on something."""
 
@@ -63,6 +65,9 @@ class Swing:
     """Which swing of a sword combo this is, see `swordplay.STYLES`."""
     hit: set[int] = field(default_factory=set)
     """Creatures this swing already struck; each is struck once."""
+    target: tuple[int, int] | None = None
+    """The tile this swing is aimed at, hit when the tool lands. Only the
+    server knows it."""
 
     @property
     def progress(self) -> float:
@@ -77,6 +82,8 @@ class Player:
     """The grappling hook this player shot, if one is out."""
     was_using = False
     """Whether the use button was down on the previous tick."""
+    jump_buffer = 0
+    """Ticks a jump pressed in the air still waits for the ground."""
 
     def __init__(
         self,
@@ -167,17 +174,22 @@ class Player:
         Sprinting runs faster on the ground.
         """
         body = self.body
+        if self.jump_buffer > 0:
+            self.jump_buffer -= 1
+            if self._try_jump():
+                self.jump_buffer = 0
         self.sprinting = sprint and move_x != 0 and self._grounded(tilemap)
-        hits = move_and_collide(
-            body,
+        reach = (
             move_x
             * self.tuning.walk_speed
             * self.vitals.effects.speed_factor()
-            + body.vx,
-            body.vy,
-            tilemap,
-            self.config.tile_size,
+            + body.vx
         )
+        hits = move_and_collide(
+            body, reach, body.vy, tilemap, self.config.tile_size
+        )
+        if move_x and self._step_up(hits, reach, move_x, tilemap):
+            hits = body.collisions
         self._walk(move_x, hits, slick=self._on_slippery(tilemap))
         self._fall(hits, jump_held=jump_held)
         self._climb(tilemap, jump_held=jump_held)
@@ -232,6 +244,44 @@ class Player:
         self.since_swing = 0
         self.swing = Swing(item, item.spec.use_time, style=style)
         self.facing_left = toward_x < self.body.center[0]
+
+    def _step_up(
+        self, hits: Collisions, reach: float, move_x: int, tilemap: TileMap
+    ) -> bool:
+        """Climb onto a one block step the player walks into.
+
+        Only a walking player standing on the ground steps up, and only when
+        there is room for the body on top of the step. The whole body moves
+        up at once and then on by what was left of this tick's walk.
+
+        Returns:
+            bool: Whether the body stepped up.
+
+        """
+        blocked = hits.right if move_x > 0 else hits.left
+        if not blocked or self.hook is not None:
+            return False
+        if not (hits.down or self._grounded(tilemap)):
+            return False
+        size = self.config.tile_size
+        body = self.body
+        before = (body.x, body.y)
+        body.y -= size
+        free = not tilemap.any_solid(
+            math.floor(body.x / size),
+            math.floor(body.y / size),
+            math.ceil((body.x + body.w) / size),
+            math.ceil((body.y + body.h) / size),
+        )
+        if free:
+            over = move_and_collide(body, reach, 0.0, tilemap, size)
+            free = not over.horizontal
+        if not free:
+            body.x, body.y = before
+            body.collisions = hits
+            return False
+        body.collisions.down = True
+        return True
 
     def _on_slippery(self, tilemap: TileMap) -> bool:
         """Whether the block under the feet is slippery, like ice.
@@ -477,19 +527,37 @@ class Player:
             bool: Whether a jump happened.
 
         """
-        tuning = self.tuning
         if self.hook is not None and self.hook.state is HookState.LATCHED:
             self.release_hook()
             self.body.vx *= grapple.RELEASE_KEEP
             self.body.vy *= grapple.RELEASE_KEEP
             return True
+        if self._try_jump():
+            return True
+        self.jump_buffer = self.tuning.jump_buffer_ticks
+        return False
+
+    def _try_jump(self) -> bool:
+        """Jump if the ground, a wall or the coyote time allows it.
+
+        Walking off a ledge leaves a short grace (`coyote_ticks`) in which
+        the jump still works, but not an extra jump in mid air. Players
+        with several jumps (admins) can always jump again.
+
+        Returns:
+            bool: Whether a jump happened.
+
+        """
+        tuning = self.tuning
         jump_factor = self.vitals.effects.jump_factor()
         if self.wall_slide:
             push, lift = tuning.wall_jump_velocity
             self.body.vx = push if self.facing_left else -push
             self.jump_speed = lift * jump_factor
             self.jumps = max(0, self.jumps - 1)
-        elif self.jumps:
+        elif self.jumps and (
+            self.max_jumps > 1 or self.air_time <= tuning.coyote_ticks
+        ):
             self.jump_speed = tuning.jump_velocity * jump_factor
             self.jumps -= 1
         else:

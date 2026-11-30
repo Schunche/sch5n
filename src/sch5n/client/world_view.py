@@ -48,10 +48,12 @@ from sch5n.client.render.rain import (
 )
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.game.ambient import CHIP_SHARE
 from sch5n.game.daylight import phase
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
 from sch5n.game.mining import durability_fraction
+from sch5n.game.mobs import CONTACT_COOLDOWN
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
 from sch5n.game.weather import lightning, weather_at
@@ -533,6 +535,24 @@ def place_item(
     )
 
 
+def hurt_tint(cooldown: int) -> RGBA:
+    """Colour for a player with `cooldown` ticks of protection left.
+
+    A fresh hit tints the player red; while the protection lasts it blinks.
+
+    Returns:
+        RGBA: White when nothing is wrong.
+
+    """
+    if cooldown <= 0:
+        return WHITE
+    if CONTACT_COOLDOWN - HURT_FLASH_TICKS < cooldown <= CONTACT_COOLDOWN:
+        return HURT_TINT
+    if cooldown // BLINK_TICKS % 2:
+        return BLINK_TINT
+    return WHITE
+
+
 class PlayerRenderer:
     """Draws the player, including items it swings."""
 
@@ -542,6 +562,8 @@ class PlayerRenderer:
         """Create a renderer. Without `tool_use` swings are not shown."""
         self.assets = assets
         self.tool_use = tool_use if "player" in assets.rigs else None
+        self._tint: RGBA = WHITE
+        """Colour the player being drawn is tinted with."""
 
     def draw(
         self, batch: SpriteBatch, player: Player, animator: Animator
@@ -553,6 +575,7 @@ class PlayerRenderer:
         """
         frame = animator.frame
         body = player.body
+        self._tint = hurt_tint(player.hurt_cooldown)
         if player.sleeping:
             self._draw_lying(batch, player, frame)
             return
@@ -567,6 +590,7 @@ class PlayerRenderer:
             self.assets.atlas,
             (*corner, frame.width, frame.height),
             frame,
+            self._tint,
             transform=Transform(flip_x=player.facing_left),
         )
 
@@ -699,6 +723,7 @@ class PlayerRenderer:
                 self.assets.atlas,
                 (x, y, body.width, body.height),
                 body,
+                self._tint,
                 transform=mirror,
             )
         self._draw_tool(batch, image, front, corner)
@@ -708,6 +733,7 @@ class PlayerRenderer:
                 self.assets.atlas,
                 (x, y, body.width, body.height),
                 body,
+                self._tint,
                 transform=mirror,
             )
 
@@ -726,6 +752,7 @@ class PlayerRenderer:
             self.assets.atlas,
             (x + ax, y + ay, arm.width, arm.height),
             arm,
+            self._tint,
             transform=mirror,
         )
 
@@ -742,6 +769,7 @@ class PlayerRenderer:
             self.assets.atlas,
             (corner[0] + x, corner[1] + y, w, h),
             image,
+            self._tint,
             transform=transform,
         )
 
@@ -840,6 +868,16 @@ def draw_hooks(
 
 
 HURT_TINT = (1.0, 0.45, 0.45, 1.0)
+HURT_FLASH_TICKS = 8
+"""Ticks a player stays red after a hit."""
+BLINK_TICKS = 4
+"""Ticks a protected player is faded, and then shown, in turn."""
+BLINK_TINT = (1.0, 1.0, 1.0, 0.45)
+CHIP_SIZE = 5
+"""World pixels a crumb is drawn at."""
+NUMBER_SIZE = 16
+NUMBER_COLOR = (1.0, 0.92, 0.55)
+NUMBER_SHADOW = (0.0, 0.0, 0.0)
 LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
 """Colour of the sparks over a creature in the mood to breed."""
 LOVE_SPARK = 8
@@ -939,7 +977,8 @@ def draw_mobs(
 def draw_particles(
     batch: SpriteBatch, assets: ClientAssets, ambience: Ambience
 ) -> None:
-    """Queue particles, centered on their position."""
+    """Queue particles and block crumbs, centered on their position."""
+    draw_chips(batch, assets, ambience)
     if not ambience.particles:
         return
     rows = np.zeros(
@@ -955,6 +994,30 @@ def draw_particles(
         )
         row[4:8] = region.uv
         row[8:12] = WHITE
+    batch.extend(assets.atlas, rows)
+
+
+def draw_chips(
+    batch: SpriteBatch, assets: ClientAssets, ambience: Ambience
+) -> None:
+    """Queue block crumbs, each a small piece of the block's picture."""
+    if not ambience.chips:
+        return
+    rows = np.zeros((len(ambience.chips), INSTANCE_FLOATS), dtype=np.float32)
+    for row, chip in zip(rows, ambience.chips, strict=True):
+        variant = min(chip.variant, assets.block_uvs.shape[1] - 1)
+        u0, v0, u1, v1 = assets.block_uvs[chip.block, variant]
+        du, dv = (u1 - u0) * CHIP_SHARE, (v1 - v0) * CHIP_SHARE
+        left, top = u0 + (u1 - u0) * chip.u, v0 + (v1 - v0) * chip.v
+        row[0:4] = (
+            round(chip.x - CHIP_SIZE / 2),
+            round(chip.y - CHIP_SIZE / 2),
+            CHIP_SIZE,
+            CHIP_SIZE,
+        )
+        row[4:8] = (left, top, left + du, top + dv)
+        row[8:11] = 1.0
+        row[11] = chip.fade
     batch.extend(assets.atlas, rows)
 
 
@@ -1411,6 +1474,22 @@ class WorldRenderer:
                 and player.body.vy > -CLIMB_MOVING,
             )
 
+    def _draw_numbers(self, ambience: Ambience) -> None:
+        """Draw the damage figures floating up."""
+        for number in ambience.numbers:
+            pos = (round(number.x), round(number.y))
+            shadow = TextStyle(
+                NUMBER_SIZE,
+                (*NUMBER_SHADOW, number.fade * NAME_TAG_SHADOW[3]),
+                Anchor.BOTTOM_CENTER,
+            )
+            style = TextStyle(
+                NUMBER_SIZE, (*NUMBER_COLOR, number.fade), Anchor.BOTTOM_CENTER
+            )
+            text, batch = self.app.text, self.app.batch
+            text.draw(batch, number.text, (pos[0] + 1, pos[1] + 1), shadow)
+            text.draw(batch, number.text, pos, style)
+
     def _draw_name(self, player: Player) -> None:
         body = player.body
         pos = (body.center[0], body.y - NAME_TAG_GAP)
@@ -1466,6 +1545,7 @@ class WorldRenderer:
                     batch, player, self._animator(player_id, player)
                 )
         draw_particles(batch, app.assets, world.ambience)
+        self._draw_numbers(world.ambience)
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)
         draw_mobs(batch, app.assets, world.mobs)

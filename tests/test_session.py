@@ -262,7 +262,7 @@ def test_chopping_a_log_fells_the_tree_above(content: Content) -> None:
     assert tilemap.get(5, 6) == ids["oak_log"]
     assert tilemap.get(5, 5) == ids["oak_log_leaf"]
     # Every log of the felled part comes down, in one stack.
-    run(game, 300)
+    run(game, 150, move_x=1)  # walk over to what was tossed out of reach
     logs = sum(
         s.amount for s in game.inventory if s and s.item.name == "oak_log"
     )
@@ -281,7 +281,7 @@ def test_leafy_logs_are_logs(content: Content) -> None:
     assert tilemap.get(2, 5) == AIR
     assert tilemap.get(2, 4) == AIR  # The crown above fell.
     assert tilemap.get(2, 6) == ids["oak_log"]  # The trunk below stays.
-    run(game, 300)
+    run(game, 150, move_x=1)  # walk over to what was tossed out of reach
     logs = sum(
         s.amount for s in game.inventory if s and s.item.name == "oak_log"
     )

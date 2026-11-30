@@ -40,6 +40,61 @@ class Particle:
     age: int = 0
 
 
+CHIP_GRAVITY = 0.28
+"""Downward pull on a chip, pixels per tick squared."""
+CHIP_LIFE = (16, 30)
+"""Fewest and most ticks a chip lasts."""
+CHIP_SPEED = (0.6, 2.4)
+"""Slowest and fastest sideways speed of a chip."""
+CHIP_LIFT = (1.0, 3.2)
+"""Weakest and strongest upward toss of a chip."""
+CHIP_SHARE = 0.25
+"""Width and height of a chip, as a share of the tile's picture."""
+NUMBER_LIFE = 38
+"""Ticks a damage number floats up before it is gone."""
+NUMBER_RISE = 0.7
+"""Pixels per tick a damage number rises."""
+MAX_CHIPS = 400
+MAX_NUMBERS = 60
+
+
+@dataclass(slots=True)
+class Chip:
+    """A crumb of a hit or broken block, tossed out and falling."""
+
+    block: int
+    variant: int
+    x: float
+    y: float
+    vx: float
+    vy: float
+    life: int
+    u: float
+    """Where in the block's picture the crumb comes from, 0 to 1 across."""
+    v: float
+    age: int = 0
+
+    @property
+    def fade(self) -> float:
+        """Opacity: full for most of its life, then fading out."""
+        return min(1.0, 2.0 * (1.0 - self.age / self.life))
+
+
+@dataclass(slots=True)
+class Number:
+    """A figure that floats up from where something was hurt."""
+
+    text: str
+    x: float
+    y: float
+    age: int = 0
+
+    @property
+    def fade(self) -> float:
+        """Opacity: full at first, then fading out."""
+        return min(1.0, 2.0 * (1.0 - self.age / NUMBER_LIFE))
+
+
 @dataclass(slots=True)
 class Cloud:
     """A background cloud.
@@ -143,7 +198,64 @@ class Ambience:
         self.wind = Wind(config.wind, rng)
         self.particles: list[Particle] = []
         self.streaks: list[WindStreak] = []
+        self.chips: list[Chip] = []
+        """Crumbs of blocks being hit and broken."""
+        self.numbers: list[Number] = []
+        """Damage figures floating up."""
         self.clouds = self._scatter_clouds(config.clouds)
+
+    def crumble(
+        self,
+        tile: tuple[int, int],
+        block: int,
+        variant: int,
+        tile_size: int,
+        count: int,
+    ) -> None:
+        """Toss `count` crumbs out of a tile that was hit or broken."""
+        rng = self.rng
+        for _ in range(count):
+            if len(self.chips) >= MAX_CHIPS:
+                return
+            self.chips.append(
+                Chip(
+                    block=block,
+                    variant=variant,
+                    x=(tile[0] + 0.2 + 0.6 * float(rng.random())) * tile_size,
+                    y=(tile[1] + 0.2 + 0.6 * float(rng.random())) * tile_size,
+                    vx=float(rng.uniform(-1, 1))
+                    * float(rng.uniform(*CHIP_SPEED)),
+                    vy=-float(rng.uniform(*CHIP_LIFT)),
+                    life=int(rng.integers(CHIP_LIFE[0], CHIP_LIFE[1] + 1)),
+                    u=float(rng.random()) * (1 - CHIP_SHARE),
+                    v=float(rng.random()) * (1 - CHIP_SHARE),
+                )
+            )
+
+    def float_number(self, text: str, pos: tuple[float, float]) -> None:
+        """Let a figure rise from a world position."""
+        if len(self.numbers) < MAX_NUMBERS:
+            self.numbers.append(Number(text, pos[0], pos[1]))
+
+    def _tick_chips(self) -> None:
+        alive: list[Chip] = []
+        for chip in self.chips:
+            chip.age += 1
+            if chip.age >= chip.life:
+                continue
+            chip.vy += CHIP_GRAVITY
+            chip.x += chip.vx
+            chip.y += chip.vy
+            alive.append(chip)
+        self.chips = alive
+        numbers: list[Number] = []
+        for number in self.numbers:
+            number.age += 1
+            if number.age >= NUMBER_LIFE:
+                continue
+            number.y -= NUMBER_RISE
+            numbers.append(number)
+        self.numbers = numbers
 
     def _scatter_clouds(self, config: CloudConfig) -> list[Cloud]:
         rng = self.rng
@@ -289,6 +401,7 @@ class Ambience:
             cloud.x += cloud.speed * self.wind.strength
         self._tick_particles()
         self._tick_streaks()
+        self._tick_chips()
         if view is not None:
             self._spawn_particles(tilemap, view, tile_size)
             self._spawn_streaks(tilemap, view, tile_size)

@@ -28,6 +28,7 @@ import numpy as np
 from sch5n.game.ambient import Ambience
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
 from sch5n.game.config import DEFAULT_PORT, MAX_PORT
+from sch5n.game.content import AIR
 from sch5n.game.effects import Effect, EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.grapple import Hook, HookState
@@ -131,6 +132,10 @@ def parse_address(
 
 MOB_MATCH_DISTANCE = 64.0
 LOVE_SHOWN = 1
+CRUMBS_HIT = 3
+"""Crumbs a block gives off when it is hit but holds."""
+CRUMBS_BROKEN = 9
+"""Crumbs a block bursts into when it breaks."""
 """Ticks of mood a client gives a creature the server says is in love."""
 """Pixels a creature may move in a tick and still be the same one."""
 
@@ -253,6 +258,8 @@ class ClientWorld:
         self.projectiles: dict[int, Projectile] = {}
         self.tile_changes: list[tuple[int, int, int, int]] = []
         """`(x, y, old, new)` blocks of the last snapshot, for sounds."""
+        self.tile_hits: list[tuple[int, int]] = []
+        """Tiles that were hurt but held, in the last snapshot."""
         """Arrows in flight, as of the last snapshot."""
         self.mobs: dict[int, Mob] = {}
         self.inventory = Inventory(self.config.inventory.size)
@@ -304,6 +311,8 @@ class ClientWorld:
         player.air_time = state.air_time
         player.jump_hold = state.jump_hold
         player.jump_speed = state.jump_speed
+        player.jump_buffer = state.jump_buffer
+        player.hurt_cooldown = state.hurt_cooldown
         player.wall_slide = state.wall_slide
         player.sleeping = state.sleeping
         player.use_cooldown = state.use_cooldown
@@ -360,7 +369,10 @@ class ClientWorld:
             if not 0 <= block < known or not 0 <= variant <= MAX_VARIANT:
                 msg = "Unknown block"
                 raise ProtocolError(msg)
-            self.tile_changes.append((x, y, self.tilemap.get(x, y), block))
+            old = self.tilemap.get(x, y)
+            self.tile_changes.append((x, y, old, block))
+            if block == AIR:
+                self._crumble((x, y), old, CRUMBS_BROKEN)
             self.tilemap.set(x, y, block, variant)
         try:
             mobs = {
@@ -370,6 +382,7 @@ class ClientWorld:
         except KeyError as error:
             msg = f"Unknown creature {error}"
             raise ProtocolError(msg) from error
+        self._float_damage(self.mobs, mobs)
         self.mobs = mobs
         self.projectiles = {
             index: Projectile(
@@ -385,12 +398,48 @@ class ClientWorld:
         }
         self.players = players
         self.floating_items = items
-        self.tilemap.damage = {(x, y): left for x, y, left in snapshot.damage}
+        damage = {(x, y): left for x, y, left in snapshot.damage}
+        self._note_hits(damage)
+        self.tilemap.damage = damage
         self.ambience.wind.strength = snapshot.wind
         self.ticks = snapshot.tick
         self.clock = snapshot.clock
         self.weather = snapshot.weather
         self._reconcile(snapshot.ack, predicted)
+
+    def _crumble(self, tile: tuple[int, int], block: int, count: int) -> None:
+        """Toss crumbs out of a solid tile; air, water and plants make none."""
+        blocks = self.tilemap.blocks
+        if block != AIR and blocks.solid[block]:
+            self.ambience.crumble(
+                tile,
+                block,
+                self.tilemap.get_variant(*tile),
+                self.config.tile_size,
+                count,
+            )
+
+    def _note_hits(self, damage: dict[tuple[int, int], float]) -> None:
+        """Find the tiles that took a blow but held, and crumble them."""
+        self.tile_hits = [
+            tile
+            for tile, left in damage.items()
+            if left < self.tilemap.damage.get(tile, left + 1)
+        ]
+        for tile in self.tile_hits:
+            self._crumble(tile, self.tilemap.get(*tile), CRUMBS_HIT)
+
+    def _float_damage(
+        self, before: dict[int, Mob], after: dict[int, Mob]
+    ) -> None:
+        """Let the damage each creature took float up from it."""
+        for mob_id, mob in after.items():
+            old = before.get(mob_id)
+            if old is not None and mob.health < old.health:
+                self.ambience.float_number(
+                    str(old.health - mob.health),
+                    (mob.body.center[0], mob.body.y),
+                )
 
     @staticmethod
     def _mob(state: MobState, before: Mob | None = None) -> Mob:
