@@ -24,15 +24,13 @@ from sch5n.log.logger import LOGGER
 from sch5n.net.connection import (
     MAX_PENDING_OUTPUT,
     Connection,
-    frame,
-    take_frames,
+    Framer,
 )
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     MAX_SERVER_FRAME,
     decode_client_message,
     decode_server_message,
-    encode,
 )
 
 if TYPE_CHECKING:
@@ -106,9 +104,7 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         super().__init__()
         self._hub = hub
         self.peer = peer
-        self._decode = decode
-        self._max_frame = max_frame
-        self._input = bytearray()
+        self._framer: Framer[Out, In] = Framer(decode, max_frame)
         self._output = bytearray()
         self._ended: str | None = None
         """Why the peer ended the connection, once it did."""
@@ -124,11 +120,15 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """Queue a message and try to send it."""
         if self.closed:
             return
-        self._output += frame(encode(message))
+        self._output += self._framer.pack(message)
         if len(self._output) > MAX_PENDING_OUTPUT:
             self._fail("Too slow to keep up")
             return
         self.flush()
+
+    def compress(self) -> None:
+        """Compress every message sent from now on."""
+        self._framer.compress()
 
     def flush(self) -> None:
         """Hand queued data to Steam, as much as it takes right now."""
@@ -150,7 +150,7 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         if self._ended is not None or not data:
             return
         if data[0] == DATA:
-            self._input += data[1:]
+            self._framer.input += data[1:]
         elif data[0] == BYE:
             reason = data[1:].decode("utf-8", "replace")
             self._ended = reason or "Disconnected"
@@ -170,9 +170,7 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         if self.closed:
             return []
         self._hub.poll()
-        messages, error = take_frames(
-            self._input, self._decode, self._max_frame
-        )
+        messages, error = self._framer.take()
         if error is not None:
             self._fail(error)
         elif self._ended is not None:

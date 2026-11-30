@@ -584,6 +584,7 @@ class ClientSession:
             case Welcome() if self.world is None:
                 self.world = ClientWorld(self.content, message, self.mode)
                 self.state = SessionState.PLAYING
+                self.connection.compress()
             case Snapshot() if self.world is not None:
                 self.world.apply_snapshot(message)
             case InventoryState() if self.world is not None:

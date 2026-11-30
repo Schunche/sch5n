@@ -439,6 +439,8 @@ class Server:
             return
         client.name = self._unique_name(hello.name)
         client.player_id = self.game.add_player(client.name)
+        # Both sides speak this protocol now, so the rest is compressed.
+        client.connection.compress()
         client.connection.send(
             Welcome(
                 player_id=client.player_id,

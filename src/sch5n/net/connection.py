@@ -12,6 +12,7 @@ import errno
 import socket
 import threading
 import time
+import zlib
 from collections import deque
 from typing import TYPE_CHECKING
 
@@ -34,43 +35,128 @@ LINGER_TIMEOUT = 2.0
 """Seconds a closed connection waits for its peer to hang up too."""
 
 
-def frame(data: bytes) -> bytes:
+COMPRESSED = 1 << 31
+"""Header bit of a frame whose message is a piece of the compressed
+stream. The rest of the header is the length."""
+
+
+def frame(data: bytes, *, compressed: bool = False) -> bytes:
     """Put the length header in front of one encoded message.
 
     Returns:
         bytes: The header and the message.
 
     """
-    return len(data).to_bytes(HEADER_SIZE, "big") + data
+    header = len(data) | (COMPRESSED if compressed else 0)
+    return header.to_bytes(HEADER_SIZE, "big") + data
 
 
-def take_frames[In](
-    buffer: bytearray, decode: Callable[[bytes], In], max_frame: int
-) -> tuple[list[In], str | None]:
-    """Cut every complete frame off the front of `buffer` and parse it.
+def _deflater() -> Callable[[bytes], bytes]:
+    """Compress messages as one stream, each flushed on its own.
 
-    An incomplete frame at the end stays in `buffer` for later.
+    Consecutive snapshots look much alike, so a stream compresses them far
+    better than compressing each alone.
 
     Returns:
-        tuple: The messages, oldest first, and why the stream is broken,
-        `None` while it is fine.
+        Callable: Compresses one message.
 
     """
-    messages: list[In] = []
-    while len(buffer) >= HEADER_SIZE:
-        size = int.from_bytes(buffer[:HEADER_SIZE], "big")
-        if size > max_frame:
-            return messages, "Message too large"
-        end = HEADER_SIZE + size
-        if len(buffer) < end:
-            break
-        data = bytes(buffer[HEADER_SIZE:end])
-        del buffer[:end]
+    stream = zlib.compressobj()
+
+    def deflate(data: bytes) -> bytes:
+        return stream.compress(data) + stream.flush(zlib.Z_SYNC_FLUSH)
+
+    return deflate
+
+
+def _inflater(max_frame: int) -> Callable[[bytes], bytes]:
+    """Undo `_deflater`, never unpacking more than `max_frame` bytes.
+
+    Returns:
+        Callable: Decompresses one message.
+
+    """
+    stream = zlib.decompressobj()
+
+    def inflate(data: bytes) -> bytes:
         try:
-            messages.append(decode(data))
-        except ProtocolError as error:
-            return messages, str(error)
-    return messages, None
+            out = stream.decompress(data, max_frame + 1)
+        except zlib.error as error:
+            msg = f"Invalid compressed message: {error}"
+            raise ProtocolError(msg) from error
+        if len(out) > max_frame or stream.unconsumed_tail:
+            msg = "Message too large"
+            raise ProtocolError(msg)
+        return out
+
+    return inflate
+
+
+class Framer[Out: BaseModel, In: BaseModel]:
+    """Turns messages into frames and a received byte stream into messages.
+
+    Frames are uncompressed until `compress` is called. Received frames
+    say themselves whether they are compressed, so each side decides only
+    for what it sends.
+    """
+
+    def __init__(self, decode: Callable[[bytes], In], max_frame: int) -> None:
+        """Parse with `decode`; larger frames are a protocol error."""
+        self.input = bytearray()
+        """Received bytes not parsed yet."""
+        self._decode = decode
+        self._max_frame = max_frame
+        self._deflate: Callable[[bytes], bytes] | None = None
+        self._inflate: Callable[[bytes], bytes] | None = None
+
+    def compress(self) -> None:
+        """Compress every frame from now on."""
+        if self._deflate is None:
+            self._deflate = _deflater()
+
+    def pack(self, message: Out) -> bytes:
+        """Encode one message as a frame.
+
+        Returns:
+            bytes: The frame.
+
+        """
+        data = encode(message)
+        if self._deflate is None:
+            return frame(data)
+        return frame(self._deflate(data), compressed=True)
+
+    def take(self) -> tuple[list[In], str | None]:
+        """Cut every complete frame off the input and parse it.
+
+        An incomplete frame at the end stays for later.
+
+        Returns:
+            tuple: The messages, oldest first, and why the stream is
+            broken, `None` while it is fine.
+
+        """
+        buffer = self.input
+        messages: list[In] = []
+        while len(buffer) >= HEADER_SIZE:
+            header = int.from_bytes(buffer[:HEADER_SIZE], "big")
+            size = header & ~COMPRESSED
+            if size > self._max_frame:
+                return messages, "Message too large"
+            end = HEADER_SIZE + size
+            if len(buffer) < end:
+                break
+            data = bytes(buffer[HEADER_SIZE:end])
+            del buffer[:end]
+            try:
+                if header & COMPRESSED:
+                    if self._inflate is None:
+                        self._inflate = _inflater(self._max_frame)
+                    data = self._inflate(data)
+                messages.append(self._decode(data))
+            except ProtocolError as error:
+                return messages, str(error)
+        return messages, None
 
 
 class Connection[Out: BaseModel, In: BaseModel]:
@@ -92,6 +178,12 @@ class Connection[Out: BaseModel, In: BaseModel]:
 
     def flush(self) -> None:
         """Push queued messages out, as far as possible without waiting."""
+
+    def compress(self) -> None:
+        """Compress what is sent from now on, where it travels as bytes.
+
+        Both ends must speak the same protocol version first.
+        """
 
     def close(self, reason: str = "") -> None:
         """Close the connection. Queued messages are still delivered."""
@@ -191,9 +283,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         super().__init__()
         configure_socket(sock)
         self._sock = sock
-        self._decode = decode
-        self._max_frame = max_frame
-        self._input = bytearray()
+        self._framer: Framer[Out, In] = Framer(decode, max_frame)
         self._output = bytearray()
         try:
             peer = sock.getpeername()
@@ -215,11 +305,15 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """Queue a message and try to send it."""
         if self.closed:
             return
-        self._output += frame(encode(message))
+        self._output += self._framer.pack(message)
         if len(self._output) > MAX_PENDING_OUTPUT:
             self._fail("Too slow to keep up")
             return
         self.flush()
+
+    def compress(self) -> None:
+        """Compress every message sent from now on."""
+        self._framer.compress()
 
     def flush(self) -> None:
         """Send as much queued data as the socket takes right now."""
@@ -249,7 +343,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
                 return f"Connection lost: {error.strerror or error}"
             if not data:
                 return "Disconnected"
-            self._input += data
+            self._framer.input += data
 
     def receive(self) -> list[In]:
         """Read and parse every complete frame that arrived.
@@ -264,9 +358,7 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         if self.closed:
             return []
         ended = self._read()
-        messages, error = take_frames(
-            self._input, self._decode, self._max_frame
-        )
+        messages, error = self._framer.take()
         if error is not None:
             self._fail(error)
         if ended is not None and not self.closed:
