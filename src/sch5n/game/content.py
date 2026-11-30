@@ -185,6 +185,9 @@ class WallSpec(_Model):
 
     texture: str
     """Texture drawn behind the blocks."""
+    variants: tuple[str, ...] = ()
+    """More textures of the same wall. Each tile shows one of them, picked
+    from its position, so a wide wall does not repeat."""
     drop: str
     """Item dropped when the wall is broken with a hammer."""
     natural: bool = False

@@ -102,6 +102,10 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import Chunk, TileMap
 
 
+WALL_HASH_X = 73856093
+WALL_HASH_Y = 19349663
+WALL_HASH_MASK = 0x7FFFFFFF
+"""Mix a wall tile's position into which of its variants it shows."""
 WALL_SHADE = 0.6
 """Brightness of the background walls next to the blocks in front of them."""
 PLAYER_LIGHT = 4
@@ -166,9 +170,14 @@ class TileRenderer:
         instances = sprite_instances(self._rects(key, mask), uvs)
         plants = self.assets.plants[chunk.blocks[mask]]
         behind = chunk.walls != 0
+        wall_ids = chunk.walls[behind]
+        tiles_x = self._local_x[behind] + (key[0] << CHUNK_SHIFT)
+        tiles_y = self._local_y[behind] + (key[1] << CHUNK_SHIFT)
+        scatter = (tiles_x * WALL_HASH_X) ^ (tiles_y * WALL_HASH_Y)
+        picks = (scatter & WALL_HASH_MASK) % self.assets.wall_counts[wall_ids]
         walls = sprite_instances(
             self._rects(key, behind),
-            self.assets.wall_uvs[chunk.walls[behind]],
+            self.assets.wall_uvs[wall_ids, picks],
             (WALL_SHADE, WALL_SHADE, WALL_SHADE, 1.0),
         )
         self._cache[key] = (chunk.revision, instances, plants, walls)

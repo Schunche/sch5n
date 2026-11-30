@@ -179,24 +179,26 @@ def add_wall_textures(
     textures_dir: TextureFolder,
     content: Content,
     colorkey: tuple[int, int, int],
-) -> dict[int, Key]:
-    """Pack the texture of every background wall, made to cover a tile.
+) -> dict[int, list[Key]]:
+    """Pack the textures of every background wall, made to cover a tile.
 
     Returns:
-        dict[int, Key]: Where the texture of each wall id was packed.
+        dict[int, list[Key]]: Where the variants of each wall id were
+        packed.
 
     """
     textures = TextureSource.of(textures_dir)
-    keys: dict[int, Key] = {}
+    keys: dict[int, list[Key]] = {}
     for wall in content.blocks.walls:
-        source = textures.load(wall.spec.texture, colorkey)
-        tile = fit_to_tile(source, content.game.tile_size)
-        changed = tile.shape != source.shape
-        keys[wall.id] = (
-            f"{wall.spec.texture}@tile" if changed else wall.spec.texture
-        )
-        if keys[wall.id] not in builder.images:
-            builder.add(keys[wall.id], tile)
+        keys[wall.id] = []
+        for name in (wall.spec.texture, *wall.spec.variants):
+            source = textures.load(name, colorkey)
+            tile = fit_to_tile(source, content.game.tile_size)
+            changed = tile.shape != source.shape
+            key = f"{name}@tile" if changed else name
+            if key not in builder.images:
+                builder.add(key, tile)
+            keys[wall.id].append(key)
     return keys
 
 
@@ -528,12 +530,18 @@ class ClientAssets:
             for variant in range(variants):
                 region = block_regions[min(variant, len(block_regions) - 1)]
                 self.block_uvs[block, variant] = region.uv
+        wall_variants = max((len(v) for v in wall_keys.values()), default=1)
         self.wall_uvs = np.zeros(
-            (content.blocks.wall_count(), 4), dtype=np.float32
+            (content.blocks.wall_count(), wall_variants, 4), dtype=np.float32
         )
-        """`wall_uvs[wall]`: texture coordinates of the background walls."""
-        for wall_id, wall_key in wall_keys.items():
-            self.wall_uvs[wall_id] = regions[wall_key].uv
+        """`wall_uvs[wall, variant]`: texture coordinates of the walls."""
+        self.wall_counts = np.ones(content.blocks.wall_count(), dtype=np.int64)
+        """`wall_counts[wall]`: how many variants a wall has."""
+        for wall_id, keys in wall_keys.items():
+            self.wall_counts[wall_id] = len(keys)
+            for variant in range(wall_variants):
+                key = keys[min(variant, len(keys) - 1)]
+                self.wall_uvs[wall_id, variant] = regions[key].uv
         self.plants = np.zeros(len(content.blocks), dtype=bool)
         """`plants[block]`: grass and leaves, which biomes tint."""
         for block_def in content.blocks:
