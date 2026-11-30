@@ -488,15 +488,20 @@ def _pack(array: np.ndarray) -> str:
 
 
 def _unpack(text: str, dtype: str) -> np.ndarray:
+    limit = _TILES * np.dtype(dtype).itemsize
     try:
-        raw = zlib.decompress(base64.b64decode(text, validate=True))
+        inflater = zlib.decompressobj()
+        # Bounded, so a hostile server cannot inflate a zip bomb.
+        raw = inflater.decompress(
+            base64.b64decode(text, validate=True), limit + 1
+        )
     except (binascii.Error, zlib.error) as error:
         msg = "Corrupt chunk data"
         raise ProtocolError(msg) from error
-    array = np.frombuffer(raw, dtype=dtype)
-    if array.size != _TILES:
+    if len(raw) != limit:
         msg = "Chunk data has the wrong size"
         raise ProtocolError(msg)
+    array = np.frombuffer(raw, dtype=dtype)
     return array.reshape(CHUNK_SIZE, CHUNK_SIZE).copy()
 
 

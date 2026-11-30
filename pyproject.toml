@@ -15,22 +15,22 @@ readme = "README.md"
 license = { file = "LICENCE" }
 
 dependencies = [
-    "glfw",
-    "moderngl",
-    "numpy",
-    "platformdirs",
-    "psutil",
-    "pygame-ce",
-    "pydantic",
-    "zeroconf",
-    "jmespath",
+    "glfw>=2.7,<3",
+    "moderngl>=5.10,<6",
+    "numpy>=2,<3",
+    "platformdirs>=4,<5",
+    "psutil>=6,<8",
+    "pygame-ce>=2.5,<3",
+    "pydantic>=2,<3",
+    "zeroconf>=0.130,<1",
+    "jmespath>=1,<2",
 ]
 
 [project.optional-dependencies]
 
 steam = [
     # Builds against your own Steamworks SDK, see its README.
-    "steamworks-bindings>=0.1.0",
+    "steamworks-bindings>=0.1.0,<0.2",
 ]
 
 [dependency-groups]
@@ -40,7 +40,7 @@ dev = [
     "pyright",
     "pytest",
     "pytest-cov",
-    "ruff>=0.15.22",
+    "ruff>=0.15.22,<0.18",
     "uv",
 ]
 

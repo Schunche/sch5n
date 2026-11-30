@@ -154,8 +154,12 @@ def _pack(array: np.ndarray) -> str:
 
 
 def _unpack(text: str, dtype: str) -> np.ndarray:
+    limit = CHUNK_SIZE * CHUNK_SIZE * np.dtype(dtype).itemsize
     try:
-        raw = zlib.decompress(base64.b64decode(text))
+        # Bounded, so a broken or hostile save cannot inflate without end.
+        raw = zlib.decompressobj().decompress(
+            base64.b64decode(text), limit + 1
+        )
         array = np.frombuffer(raw, dtype=dtype)
     except (binascii.Error, zlib.error, ValueError) as error:
         msg = "Corrupt chunk data"

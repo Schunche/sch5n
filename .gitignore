@@ -9,7 +9,6 @@ __pycache__/
 .mypy_cache/
 *.egg-info/
 
-uv.lock
 .python-version
 __temp*__.py
 *.prof
