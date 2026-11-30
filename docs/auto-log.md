@@ -9,7 +9,7 @@ Work done on the `claude/auto` branch, newest last.
   from the previous window. Fix any failures first, then run only the
   relevant tests for the rest of that window. Failures that cannot be fixed
   at once go under "Failing tests" below, committed.
-- Last full run: all tests passed (after the climbing animation).
+- Last full run: all tests passed (start of the 2026-11-30 evening window).
 
 ### Failing tests
 
