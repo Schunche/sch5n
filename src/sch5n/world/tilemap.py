@@ -94,6 +94,11 @@ class TileMap:
         self.on_generate: Callable[[], None] | None = None
         """Called after `ensure` asked the terrain for a chunk. A loading
         screen counts them for its progress bar, and may raise to stop."""
+        self.on_change: Callable[[int, int], None] | None = None
+        """Called with the tile after `set` turned it into another block, by
+        whatever did it. The game uses it to wake water and loose blocks."""
+        self.on_chunk: Callable[[int, int], None] | None = None
+        """Called with the chunk coordinate after `ensure` made a chunk."""
 
     def __len__(self) -> int:
         """Count non-air tiles.
@@ -151,6 +156,8 @@ class TileMap:
             self.chunks[key] = chunk
             if self.fresh is not None:
                 self.fresh.append(key)
+            if self.on_chunk is not None:
+                self.on_chunk(cx, cy)
         if self.on_generate is not None:
             self.on_generate()
 
@@ -184,6 +191,8 @@ class TileMap:
 
         if chunk.filled == 0 and chunk.walled == 0:
             del self.chunks[key]
+        if previous != block and self.on_change is not None:
+            self.on_change(x, y)
 
     def set_wall(self, x: int, y: int, wall: int) -> None:
         """Put a background wall (or 0, for none) behind a tile."""

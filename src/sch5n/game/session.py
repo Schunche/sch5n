@@ -480,6 +480,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
         self.fluids = Fluids(tilemap, self.rng)
         self._loose: set[tuple[int, int]] = set()
+        self._crushed: dict[tuple[int, int], set[tuple[str, int]]] = {}
+        """Falling blocks by where they are now: who each has hurt."""
+        tilemap.on_change = self._tile_changed
+        tilemap.on_chunk = self.fluids.settle
+        for cx, cy in list(tilemap.chunks):
+            self.fluids.settle(cx, cy)
         self._ungrounded: set[tuple[int, int]] = set()
         """Tiles above a broken block that is no log: a trunk there that
         has nothing left under it comes down. A log cut out of a trunk
@@ -3463,6 +3469,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.drop(ItemStack(self.content.items[plant.spec.drop]), (x, y))
         self._loose.add((x, y - 1))
 
+    def _tile_changed(self, x: int, y: int) -> None:
+        """React to a tile that became another block, however it did.
+
+        Hooked into the tile map, so every path that builds, breaks, grows
+        or swaps a block gets it: water and lava around it are woken (and
+        the surface texture of liquid redone), and the block itself and the
+        one on top of it are looked at in case they must fall.
+        """
+        self.fluids.changed(x, y)
+        self._loose.add((x, y))
+        self._loose.add((x, y - 1))
+
     def _tick_loose(self) -> None:
         """Let loose blocks with nothing below them fall a tile at a time.
 
@@ -3472,11 +3490,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if not self._loose or self.ticks % LOOSE_EVERY:
             return
         blocks = self.content.blocks
-        size = self.config.tile_size
         for x, y in sorted(self._loose, key=lambda tile: -tile[1]):
             self._loose.discard((x, y))
             ungrounded = (x, y) in self._ungrounded
             self._ungrounded.discard((x, y))
+            hits = self._crushed.pop((x, y), None)
             block = blocks.get(self.tilemap.get(x, y))
             if block is None:
                 continue
@@ -3493,17 +3511,78 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             if not block.spec.falls:
                 continue
-            if self.tilemap.get(x, y + 1) != AIR:
+            below = self.tilemap.get(x, y + 1)
+            if below != AIR and not blocks.liquid[below]:
+                if hits is not None:
+                    self._settle_on_bodies(x, y)
                 continue
-            below = Rect(x * size, (y + 1) * size, size, size)
-            if any(p.body.rect.collides(below) for p in self.players.values()):
-                self._loose.add((x, y))
-                continue
+            hits = self._crush(block, (x, y + 1), hits or set())
+            variant = self.tilemap.get_variant(x, y)
             self.tilemap.set(x, y, AIR)
-            self.tilemap.set(x, y + 1, block.id)
+            self.tilemap.set(x, y + 1, block.id, variant)
+            if below != AIR:
+                self.tilemap.set(x, y, below)  # the liquid takes its place
+            self._crushed[x, y + 1] = hits
             self._loose.add((x, y + 1))
-            self._loose.add((x, y - 1))
             self._unmount((x, y))
+
+    def _bodies(self) -> dict[tuple[str, int], Body]:
+        """Collect every player and creature body.
+
+        Returns:
+            dict[tuple[str, int], Body]: The bodies, by a key naming each.
+
+        """
+        bodies = {("player", i): p.body for i, p in self.players.items()}
+        bodies.update({("mob", i): m.body for i, m in self.mobs.items()})
+        return bodies
+
+    def _crush(
+        self,
+        block: BlockDef,
+        tile: tuple[int, int],
+        hits: set[tuple[str, int]],
+    ) -> set[tuple[str, int]]:
+        """Hurt everyone a falling block drops into, once for each fall.
+
+        The block does not stop for them: it falls through.
+
+        Args:
+            block: The falling block.
+            tile: The tile it is moving into.
+            hits: Who this fall has hurt already.
+
+        Returns:
+            set[tuple[str, int]]: `hits` and the ones hurt now.
+
+        """
+        size = self.config.tile_size
+        spot = Rect(tile[0] * size, tile[1] * size, size, size)
+        for key, body in self._bodies().items():
+            if key in hits or not body.rect.collides(spot):
+                continue
+            hits.add(key)
+            kind, ident = key
+            if kind == "player":
+                self.hurt_player(
+                    self.players[ident],
+                    block.spec.crush,
+                    block.spec.crush_cause,
+                )
+            elif ident in self.mobs:
+                mob = self.mobs[ident]
+                if mob.hit(block.spec.crush, spot.x + size / 2):
+                    self._mob_died(ident)
+        return hits
+
+    def _settle_on_bodies(self, x: int, y: int) -> None:
+        """Lift whoever a block landed in onto it, as it comes to rest."""
+        size = self.config.tile_size
+        spot = Rect(x * size, y * size, size, size)
+        for body in self._bodies().values():
+            if body.rect.collides(spot):
+                body.y = y * size - body.h
+                body.vy = 0.0
 
     def _tick_weather(self) -> None:
         """End a weather the host set once it runs out; storms blow harder."""

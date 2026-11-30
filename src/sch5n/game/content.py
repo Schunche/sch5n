@@ -138,7 +138,12 @@ class BlockSpec(_Model):
     )
     """For stations: the crafting grid side of players within reach."""
     falls: bool = False
-    """Loose, like sand: it drops down when nothing holds it up."""
+    """Loose, like sand: it drops down when nothing holds it up. It sinks
+    through liquid and falls through bodies, hurting each by `crush`."""
+    crush: int = Field(default=0, ge=0)
+    """For a loose block: health every body it falls through loses, once."""
+    crush_cause: str = "was crushed by a falling block"
+    """How a player it kills is said to have died."""
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
     flickers: bool = False

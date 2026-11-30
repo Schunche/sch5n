@@ -431,8 +431,10 @@ def test_deep_caves_hold_lava_that_burns(content: Content) -> None:
     assert game.player.vitals.health < health
 
 
-def test_lava_cools_into_rock_where_it_meets_water(content: Content) -> None:
-    """Water running into lava turns the lava to cobblestone."""
+def test_lava_cools_into_obsidian_where_it_meets_water(
+    content: Content,
+) -> None:
+    """Water running into still lava turns the lava to obsidian."""
     tiles = TileMap(content.blocks)
     stone = content.blocks.id_of("stone")
     lava = content.blocks.id_of("lava")
@@ -445,7 +447,7 @@ def test_lava_cools_into_rock_where_it_meets_water(content: Content) -> None:
     game.fluids.wake(1, 9)
     for _ in range(30):
         game.fluids.step()
-    assert tiles.get(0, 9) == content.blocks.id_of("cobblestone")
+    assert tiles.get(0, 9) == content.blocks.id_of("obsidian")
     assert tiles.get(1, 9) == water
 
 

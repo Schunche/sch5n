@@ -2,19 +2,23 @@
 """Water and lava that run downhill into holes dug next to them.
 
 Liquid is conserved: a tile of it moves, it never multiplies. Where lava
-meets water, the lava cools into cobblestone. Only tiles
-near a change are looked at (`wake`), so a quiet lake costs nothing.
+meets water, the lava cools: lava that sits still turns to obsidian, lava
+that is flowing (it ran into the water) to cobblestone. Only tiles near a
+change are looked at (`wake`), so a quiet lake costs nothing. The game calls
+`wake` for every tile that changes, whoever changed it, and `settle` for
+chunks that were just loaded, so no liquid is left hanging in the air.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from sch5n.game.content import AIR
+from sch5n.world.tilemap import CHUNK_SHIFT, CHUNK_SIZE
 
 if TYPE_CHECKING:
-    import numpy as np
-
     from sch5n.math.vector import IntTuple2
     from sch5n.world.tilemap import TileMap
 
@@ -31,7 +35,7 @@ class Fluids:
         self.tilemap = tilemap
         self.rng = rng
         ids: dict[str, int | None] = {}
-        for name in ("water", "lava", "cobblestone"):
+        for name in ("water", "lava", "cobblestone", "obsidian"):
             try:
                 ids[name] = tilemap.blocks.id_of(name)
             except KeyError:
@@ -39,7 +43,17 @@ class Fluids:
         self.water = ids["water"]
         self.lava = ids["lava"]
         self.rock = ids["cobblestone"]
+        self.glass = (
+            ids["obsidian"] if ids["obsidian"] is not None else self.rock
+        )
+        """What still lava cools into; plain rock if there is no obsidian."""
         self.liquids = {i for i in (self.water, self.lava) if i is not None}
+        self.surfaced = {
+            b.id
+            for b in tilemap.blocks
+            if b.id in self.liquids and len(b.spec.textures) > 1
+        }
+        """Liquids with a second texture for the tile at the top."""
         self.soft = {b.id for b in tilemap.blocks if b.spec.washes_away}
         """Blocks, like torches and flowers, that liquid washes away."""
         self.active: set[IntTuple2] = set()
@@ -53,6 +67,42 @@ class Fluids:
             if self.tilemap.get(x + dx, y + dy) in self.liquids:
                 self.active.add((x + dx, y + dy))
 
+    def changed(self, x: int, y: int) -> None:
+        """Take in that a tile became another block: wake liquid, fix tops."""
+        self.wake(x, y)
+        for row in (y, y + 1):
+            block = self.tilemap.get(x, row)
+            if block not in self.surfaced:
+                continue
+            top = int(self.tilemap.get(x, row - 1) == AIR)
+            if self.tilemap.get_variant(x, row) != top:
+                self.tilemap.set(x, row, block, top)
+
+    def settle(self, cx: int, cy: int) -> None:
+        """Wake the liquid of a new chunk that could run somewhere.
+
+        Water over a hole in a saved world, or in freshly made land, has to
+        start running by itself, as nothing will ever touch it.
+        """
+        if not self.liquids:
+            return
+        size = CHUNK_SIZE
+        x0, y0 = cx * size, cy * size
+        area = self.tilemap.region(
+            x0 - 1, y0 - 1, x0 + size + 1, y0 + size + 1
+        )
+        liquid = np.isin(area, list(self.liquids))
+        inner = liquid[1:-1, 1:-1]
+        if not inner.any():
+            return
+        free = np.isin(area, [AIR, *self.soft])
+        below = free[2:, 1:-1] | free[1:-1, :-2] | free[1:-1, 2:]
+        for row, column in zip(*np.nonzero(inner & below), strict=True):
+            x, y = x0 + int(column), y0 + int(row)
+            block = self.tilemap.get(x, y)
+            if self._target(x, y, block) is not None:
+                self.active.add((x, y))
+
     def step(self) -> None:
         """Move each disturbed liquid tile once, if it can go anywhere."""
         if not self.liquids or not self.active:
@@ -65,18 +115,28 @@ class Fluids:
                 continue
             target = self._target(x, y, block)
             if target is None:
-                self._cool(x, y)
+                self._cool(x, y, moving=False)
                 continue
             self.tilemap.set(x, y, AIR)
             self.tilemap.set(*target, block, 0)
-            self._cool(*target)
+            self._cool(*target, moving=True)
             for tile in ((x, y), target):
                 self.wake(*tile)
             self.wake(x, y - 1)
 
-    def _cool(self, x: int, y: int) -> None:
-        """Turn lava that touches water, and the water's lava, to rock."""
-        if self.lava is None or self.water is None or self.rock is None:
+    def _cool(self, x: int, y: int, *, moving: bool) -> None:
+        """Turn lava that touches water to rock, and the water's lava too.
+
+        Lava that sits still becomes obsidian. Lava that is running (it is
+        the tile that just moved) makes cobblestone instead, a thin trickle
+        not being worth the glass.
+        """
+        if (
+            self.lava is None
+            or self.water is None
+            or self.rock is None
+            or self.glass is None
+        ):
             return
         tiles = self.tilemap
         here = tiles.get(x, y)
@@ -85,8 +145,9 @@ class Fluids:
         other = self.water if here == self.lava else self.lava
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             if tiles.get(x + dx, y + dy) == other:
+                running = moving and here == self.lava
                 lava_at = (x, y) if here == self.lava else (x + dx, y + dy)
-                tiles.set(*lava_at, self.rock, 0)
+                tiles.set(*lava_at, self.rock if running else self.glass, 0)
                 self.wake(*lava_at)
                 return
 
@@ -120,4 +181,20 @@ class Fluids:
 
         """
         tile = self.tilemap.get(x, y)
-        return tile == AIR or tile in self.soft
+        return (tile == AIR or tile in self.soft) and self._loaded(x, y)
+
+    def _loaded(self, x: int, y: int) -> bool:
+        """Whether the chunk of a tile is made.
+
+        Liquid never runs out of the land into chunks the terrain has yet to
+        make.
+
+        Returns:
+            bool: `True` if so, always for a map without terrain.
+
+        """
+        tiles = self.tilemap
+        return (
+            tiles.terrain is None
+            or (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT) in tiles.generated
+        )
