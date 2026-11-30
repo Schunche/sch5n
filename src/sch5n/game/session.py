@@ -423,6 +423,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.garden = Garden(tilemap, self.rng, self.config.tick_rate)
         self.fluids = Fluids(tilemap, self.rng)
         self._loose: set[tuple[int, int]] = set()
+        self._ungrounded: set[tuple[int, int]] = set()
+        """Tiles above a broken block that is no log: a trunk there that
+        has nothing left under it comes down. A log cut out of a trunk
+        leaves the ones above standing on purpose."""
         """Tiles of loose blocks that may have lost what held them up."""
         self.sky = Sky()
         self.weather = ""
@@ -2112,6 +2116,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return ladder_held(self.tilemap, x, y)
         return True
 
+    def _look_above(self, block: BlockDef, tile: tuple[int, int]) -> None:
+        """Have what stood on a broken block looked at: it may need to fall.
+
+        A trunk left over a block that was no log is brought down if it has
+        nothing under it; cutting a log out of a trunk spares the ones above.
+        """
+        above = (tile[0], tile[1] - 1)
+        self._loose.add(above)
+        if block.spec.tree is not TreePart.TRUNK:
+            self._ungrounded.add(above)
+
     def _broken(  # ruff: ignore[complex-structure]
         self,
         block: BlockDef,
@@ -2131,7 +2146,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             that did it. Leaves do not count.
 
         """
-        self._loose.add((tile[0], tile[1] - 1))
+        self._look_above(block, tile)
         self.fluids.wake(*tile)
         if block.spec.sign and self.signs.pop(tile, ""):
             self.sign_changes.append((*tile, ""))
@@ -3274,14 +3289,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
         size = self.config.tile_size
         for x, y in sorted(self._loose, key=lambda tile: -tile[1]):
             self._loose.discard((x, y))
+            ungrounded = (x, y) in self._ungrounded
+            self._ungrounded.discard((x, y))
             block = blocks.get(self.tilemap.get(x, y))
             if block is None:
                 continue
             if block.spec.plant_on:
                 self._uproot(block, x, y)
                 continue
-            if block.spec.tree is TreePart.TRUNK and not trunk_held(
-                self.tilemap, x, y
+            if (
+                block.spec.tree is TreePart.TRUNK
+                and ungrounded
+                and not trunk_held(self.tilemap, x, y)
             ):
                 self.tilemap.set(x, y, AIR)
                 self._broken(block, (x, y))  # the whole tree comes down
