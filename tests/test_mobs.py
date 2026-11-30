@@ -796,7 +796,6 @@ def test_rabbits_come_out_by_day_run_away_and_are_harmless(
     content: Content,
 ) -> None:
     """Rabbits spawn on grass in daylight, flee players and hurt nobody."""
-
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 2)
     game = Game(content, tiles, GameSetup(seed=1, spawn=(0, 0)))
@@ -1411,7 +1410,6 @@ def test_creatures_climb_out_of_water_onto_a_bank(
     content: Content, name: str
 ) -> None:
     """A creature chasing the player does not stay stuck in a pool."""
-
     tiles = TileMap(content.blocks)
     water = content.blocks.id_of("water")
     stone = content.blocks.id_of("stone")
