@@ -232,7 +232,10 @@ def soften(level: np.ndarray, reach: int = SKY_BLUR) -> np.ndarray:
 
 
 def night_pixels(
-    light: np.ndarray, shade: float, sky: np.ndarray | None = None
+    light: np.ndarray,
+    shade: float,
+    sky: np.ndarray | None = None,
+    dim: float = 1.0,
 ) -> np.ndarray:
     """Color the night over every tile of a light field.
 
@@ -241,6 +244,7 @@ def night_pixels(
         shade: How opaque the dark is where there is no light.
         sky: Output of `sky_light`; tiles the sun does not reach turn
             nearly black, by day too. `None` for open sky everywhere.
+        dim: Share of the darkness that stays; night vision lowers it.
 
     Returns:
         np.ndarray: `(h, w, 4)` uint8 RGBA, ready to draw over the world.
@@ -258,7 +262,7 @@ def night_pixels(
     else:
         tile_shade = np.full(light.shape, shade, dtype=np.float32)
     rgb = base * (1.0 - mix) + glow * mix
-    alpha = tile_shade * ((1.0 - light) + light * GLOW_ALPHA)
+    alpha = tile_shade * ((1.0 - light) + light * GLOW_ALPHA) * dim
     pixels = np.empty((*light.shape, 4), dtype=np.uint8)
     pixels[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
     pixels[..., 3] = np.clip(alpha * 255, 0, 255).astype(np.uint8)

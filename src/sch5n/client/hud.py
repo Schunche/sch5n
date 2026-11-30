@@ -10,10 +10,13 @@ from typing import TYPE_CHECKING
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
+from sch5n.game.effects import format_duration
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sch5n.client.assets import ClientAssets
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.render.text import TextRenderer
@@ -102,11 +105,31 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
         lines.append(
             TooltipLine(f"Restores {spec.food} hunger", LineKind.STAT)
         )
+    if spec.effect is not None:
+        strength = (
+            f" {spec.effect_strength}" if spec.effect_strength > 1 else ""
+        )
+        lines.append(
+            TooltipLine(
+                f"{spec.effect.label}{strength} for "
+                f"{format_duration(spec.effect_seconds)}",
+                LineKind.STAT,
+            )
+        )
     if item.is_stackable:
         lines.append(
             TooltipLine(f"Stacks up to {spec.max_stack}", LineKind.STAT)
         )
     return lines
+
+
+EFFECT_ICON = 20
+"""Side of an effect icon, in pixels."""
+EFFECT_GAP = 8
+EFFECT_LABEL_WIDTH = 38
+EFFECT_LABEL_SIZE = 12
+EFFECT_LIFT = 6
+"""Pixels between the effect row and the health bar under it."""
 
 
 UNCOUNTABLE = ("gravel",)
@@ -272,6 +295,36 @@ class Hud:
             bx, by = x + size * 0.1, y + size - height
             batch.shape((bx, by, width, height), rgba(WEAR_BACK))
             batch.shape((bx, by, width * left, height), rgba(color))
+
+    def draw_effects(
+        self,
+        batch: SpriteBatch,
+        where: VitalsLook,
+        effects: Sequence[tuple[str, int]],
+    ) -> None:
+        """Draw a row of effect icons above the bars, each with its time left.
+
+        `effects` lists the effect names and the seconds they have left.
+        """
+        step = EFFECT_ICON + EFFECT_LABEL_WIDTH + EFFECT_GAP
+        left = where.center_x - BAR_GAP / 2 - BAR_WIDTH
+        top = where.bottom - BAR_HEIGHT - EFFECT_LIFT - EFFECT_ICON
+        for index, (name, seconds) in enumerate(effects):
+            x = left + index * step
+            region = self.assets.effects[name]
+            batch.sprite(
+                self.assets.atlas, (x, top, EFFECT_ICON, EFFECT_ICON), region
+            )
+            self.text.draw(
+                batch,
+                format_duration(seconds),
+                (x + EFFECT_ICON + 4, top + EFFECT_ICON / 2),
+                TextStyle(
+                    size=EFFECT_LABEL_SIZE,
+                    color=rgba(self.style.color("text")),
+                    anchor=Anchor.MIDDLE_LEFT,
+                ),
+            )
 
     def _draw_amount(
         self, batch: SpriteBatch, amount: str, corner: tuple[float, float]

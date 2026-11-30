@@ -33,6 +33,12 @@ from sch5n.game.commands import (
 from sch5n.game.config import MAX_NAME_LENGTH, MAX_PLAYERS
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
+from sch5n.game.effects import (
+    MAX_EFFECT_SECONDS,
+    POTION_SECONDS,
+    EffectKind,
+    format_duration,
+)
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
@@ -50,6 +56,7 @@ from sch5n.net.protocol import (
     ChestFill,
     ChestOpen,
     ChestState,
+    EffectState,
     Goodbye,
     Hello,
     InputMessage,
@@ -263,6 +270,10 @@ def player_state(player_id: int, player: Player) -> PlayerState:
         use_cooldown=player.use_cooldown,
         health=player.vitals.health,
         hunger=player.vitals.hunger,
+        effects=[
+            EffectState(kind=e.kind.value, ticks=e.ticks, strength=e.strength)
+            for e in player.vitals.effects
+        ],
         deaths=player.deaths,
     )
 
@@ -703,6 +714,36 @@ class Server:
         _tell(client, f"Gave {given} {item.spec.name} to {target.name}.")
         _tell(target, f"You were given {given} {item.spec.name}.")
 
+    def _effect(self, client: _Client, argument: str) -> None:
+        """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
+        if not self._host_only(client):
+            return
+        target, rest = self._split_player(argument)
+        target = target or client
+        words = rest.split()
+        seconds = POTION_SECONDS
+        if len(words) > 1 and words[-1].isdigit():
+            seconds = max(1, min(int(words.pop()), MAX_EFFECT_SECONDS))
+        name = "_".join(words).lower()
+        kinds = {kind.value: kind for kind in EffectKind}
+        if target.player_id is None or (name != "clear" and name not in kinds):
+            _tell(client, f"Use {usage("effect")}.")
+            return
+        effects = self.game.players[target.player_id].vitals.effects
+        if name == "clear":
+            effects.clear()
+            mine, theirs = "Your effects were cleared.", "Effects cleared"
+        else:
+            kind = kinds[name]
+            effects.apply(kind, seconds * self.game.config.tick_rate)
+            mine = f"You have {kind.label} for {format_duration(seconds)}."
+            theirs = f"{kind.label} for {format_duration(seconds)}"
+        if target is client:
+            _tell(client, mine)
+            return
+        _tell(client, f"{target.name}: {theirs}.")
+        _tell(target, mine)
+
     def _teleport(self, client: _Client, argument: str) -> None:
         """Move a player: `/tp <player>` goes there, `/tp <who> <player>`."""
         if not self._host_only(client):
@@ -832,6 +873,7 @@ class Server:
             "unmute": lambda: self._moderate(client, command, argument),
             "time": lambda: self._set_time(client, argument),
             "give": lambda: self._give(client, argument),
+            "effect": lambda: self._effect(client, argument),
             "home": lambda: self._go_home(client, argument),
             "clear": lambda: self._clear(client, argument),
             "sort": lambda: self._sort(client),

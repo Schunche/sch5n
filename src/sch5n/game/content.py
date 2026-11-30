@@ -17,6 +17,7 @@ from sch5n.game.config import (
     UiConfig,
     load_model,
 )
+from sch5n.game.effects import MAX_STRENGTH, POTION_SECONDS, EffectKind
 from sch5n.game.inventory import CRAFTING_SIDE, MAX_CRAFTING_SIDE
 from sch5n.log.logger import LOGGER
 
@@ -206,6 +207,15 @@ class ItemSpec(_Model):
     """Whether using it on a growing plant makes the plant grow at once."""
     scoops_into: dict[str, str] = Field(default_factory=dict)
     """More blocks it picks up, each with the item that results."""
+    sips: bool = False
+    """Whether scooping leaves the block where it is, like a bottle taking
+    a little water from a lake."""
+    effect: EffectKind | None = None
+    """The status effect drinking it gives."""
+    effect_seconds: int = Field(default=POTION_SECONDS, gt=0)
+    """How long that effect lasts."""
+    effect_strength: int = Field(default=1, ge=1, le=MAX_STRENGTH)
+    """How strong that effect is."""
     becomes: str | None = None
     """Item that takes the place of one of these once it scooped or placed."""
     drop_size: int = 16

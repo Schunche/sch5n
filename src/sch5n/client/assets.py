@@ -11,6 +11,7 @@ import numpy as np
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
+from sch5n.game.effects import EffectKind
 from sch5n.game.mobs import KINDS
 from sch5n.log.logger import LOGGER
 
@@ -382,6 +383,9 @@ class ClientAssets:
         )
         cloud_keys = [add(k) for k in textures.frames(animations.clouds)]
         gui_keys = (add(animations.cursor), add(ARROW))
+        effect_keys = {
+            kind.value: add(f"effect/{kind.value}") for kind in EffectKind
+        }
 
         pixels, regions = builder.build()
         LOGGER.debug(
@@ -447,6 +451,10 @@ class ClientAssets:
         )
         """Cloud images, smallest first."""
         self.cursor, self.arrow = (regions[k] for k in gui_keys)
+        self.effects = {
+            name: regions[key] for name, key in effect_keys.items()
+        }
+        """HUD icons of the status effects, by effect name."""
 
         variants = max((len(v) for v in self.blocks.values()), default=1)
         self.block_uvs = np.zeros(

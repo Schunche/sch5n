@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 23
+PROTOCOL_VERSION = 24
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -251,6 +251,14 @@ class SwingState(_Message):
     style: int = 0
 
 
+class EffectState(_Message):
+    """A status effect on a player."""
+
+    kind: str
+    ticks: int
+    strength: int = 1
+
+
 class PlayerState(_Message):
     """Where a player is and what it is doing."""
 
@@ -273,6 +281,7 @@ class PlayerState(_Message):
     use_cooldown: int = 0
     health: int = 20
     hunger: int = 20
+    effects: list[EffectState] = []
     deaths: int = 0
 
 

@@ -49,6 +49,7 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.daylight import phase
+from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.mining import durability_fraction
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
@@ -1243,7 +1244,26 @@ class WorldRenderer:
             (y1 - y0) * size * zoom,
         )
         app.batch.begin(app.screen)
-        self.lightmap.draw(app.batch, night_pixels(field, shade, sky), rect)
+        self.lightmap.draw(
+            app.batch,
+            night_pixels(field, shade, sky, self._night_dim(world, local_id)),
+            rect,
+        )
+
+    @staticmethod
+    def _night_dim(world: WorldView, local_id: int | None) -> float:
+        """Tell how much of the dark the own player sees.
+
+        Returns:
+            float: One, or less with night vision.
+
+        """
+        player = world.players.get(local_id) if local_id is not None else None
+        if player is not None and player.vitals.effects.has(
+            EffectKind.NIGHT_VISION
+        ):
+            return NIGHT_VISION_DIM
+        return 1.0
 
     def _sky_light(
         self, world: WorldView, bounds: tuple[int, int, int, int]
