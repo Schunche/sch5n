@@ -68,7 +68,13 @@ from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.vitals import MAX_HEALTH
 from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
-from sch5n.world.terrain import BASE, BOTTOM, SKY_TOP
+from sch5n.world.terrain import (
+    BASE,
+    BOTTOM,
+    SKY_TOP,
+    SPAWN_ROOM,
+    SPAWN_SHORE,
+)
 from sch5n.world.tilemap import CHUNK_SHIFT
 
 if TYPE_CHECKING:
@@ -80,6 +86,8 @@ if TYPE_CHECKING:
     from sch5n.game.physics import Body
     from sch5n.world.tilemap import TileMap
 
+SPAWN_CLEAR_REACH = 16
+"""How many columns to move a new player's start to get out of a tree."""
 SPAWN_SEARCH_DEPTH = 512
 """How many tiles below the spawn point to look for ground."""
 
@@ -729,6 +737,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if self.tilemap.terrain is not None:
             column = self.tilemap.terrain.dry_column(column)
             self._stream_around(column, 0)
+            column = self._clear_column(column)
             surface = self.tilemap.terrain.surface(column)
             return (
                 column * size + (size - width) / 2,
@@ -751,6 +760,45 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     ground * size - height,
                 )
         return (x, y)
+
+    def _clear_column(self, column: int) -> int:
+        """Find a column with no tree at head height, as near as possible.
+
+        A new player must not start inside a trunk or a crown.
+
+        Returns:
+            int: The column, or one close by on land as high.
+
+        """
+        terrain = self.tilemap.terrain
+        if terrain is None:
+            return column
+        ground = terrain.surface(column)
+        room, shore = (
+            (SPAWN_ROOM, SPAWN_SHORE)
+            if terrain.is_land(column, SPAWN_ROOM, SPAWN_SHORE)
+            else (2, 1)
+        )
+        size = self.config.tile_size
+        height = math.ceil(self.config.player.size[1] / size)
+        for step in range(SPAWN_CLEAR_REACH):
+            for near in (column + step, column - step):
+                top = terrain.surface(near)
+                if abs(top - ground) > 1 or not terrain.is_land(
+                    near, room, shore
+                ):
+                    continue
+                self._stream_around(near, top)
+                if not any(
+                    self._is_tree(near, row)
+                    for row in range(top - height, top)
+                ):
+                    return near
+        return column
+
+    def _is_tree(self, x: int, y: int) -> bool:
+        block = self.content.blocks.get(self.tilemap.get(x, y))
+        return block is not None and block.spec.tree is not None
 
     def _home_point(self, player: Player) -> tuple[float, float] | None:
         """Where a player's bed stands them up, if it is still there.
@@ -2453,7 +2501,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
             bool: True if it fits.
 
         """
-        size = self.config.tile_size
         lit = self.tilemap.region(
             column - LIT_SAFE,
             surface - LIT_SAFE,
@@ -2462,10 +2509,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         if self.tilemap.blocks.light[lit].any():
             return False
-        wide = -(-kind.size[0] // size)
-        high = -(-kind.size[1] // size)
+        return self._body_fits(kind, column, surface - lift)
+
+    def _body_fits(self, kind: MobKind, column: int, bottom: int) -> bool:
+        """Tell whether a creature standing on a column touches no solid.
+
+        It is centred on the column with its feet at the top of row `bottom`.
+
+        Returns:
+            bool: True if the whole body is in free space.
+
+        """
+        size = self.config.tile_size
+        width, height = kind.size
+        left = column * size + (size - width) / 2
+        top = bottom * size - height
         return not self.tilemap.any_solid(
-            column, surface - lift - high, column + wide, surface - lift
+            math.floor(left / size),
+            math.floor(top / size),
+            math.floor((left + width - 1) / size) + 1,
+            bottom,
         )
 
     def _in_caves(self, y: float) -> bool:
@@ -2826,6 +2889,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if near >= ANIMALS_PER_PLAYER:
                 continue
             lift = int(rng.integers(3, 8)) * size if kind.flying else 0
+            if not self._body_fits(kind, column, ground - lift // size):
+                continue
             pos = (
                 column * size + (size - kind.size[0]) / 2,
                 ground * size - kind.size[1] - lift,

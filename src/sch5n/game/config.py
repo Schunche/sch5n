@@ -354,6 +354,8 @@ class Settings(_Model):
     color hides it and draws the cursor image tinted with this color."""
     show_hints: bool = True
     """Whether new players are given short tips."""
+    seen_hints: list[str] = Field(default_factory=list)
+    """Tips that were shown already, in any game, so they do not come back."""
     resource_packs: list[str] = Field(default_factory=list)
     """Names of the resource packs in use, the most important first."""
     master_volume: int = Field(default=100, ge=0, le=100)

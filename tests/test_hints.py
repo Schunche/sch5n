@@ -10,9 +10,12 @@ from sch5n.client.hints import (
     NIGHT,
     RESPAWN,
     SHOW_SECONDS,
+    Controls,
     Hints,
     Situation,
     pick,
+    readable,
+    tip_text,
 )
 
 RATE = 10
@@ -50,14 +53,14 @@ def test_each_tip_shows_once_for_a_while() -> None:
     hints = Hints(RATE)
     early = situation(seconds_played=1.0)
     hints.tick(early)
-    assert hints.text == BASICS.text
+    assert hints.text == tip_text(BASICS)
     for _ in range(SHOW_SECONDS * RATE):
         hints.tick(early)
     assert not hints.text
     hints.tick(early)
     assert not hints.text
     hints.tick(situation(night=True))
-    assert hints.text == NIGHT.text
+    assert hints.text == tip_text(NIGHT)
 
 
 def test_an_empty_handed_player_is_told_where_to_start() -> None:
@@ -75,3 +78,27 @@ def test_a_hungry_player_is_told_to_eat() -> None:
 
     assert pick(situation(hungry=True)) is HUNGRY
     assert pick(situation(hungry=True, night=True)) is NIGHT
+
+
+def test_tips_shown_in_an_earlier_game_do_not_come_back() -> None:
+    """A tip is told once, however many worlds are played."""
+    first = Hints(RATE)
+    assert first.tick(situation(seconds_played=1.0)) == BASICS.key
+    assert first.tick(situation(seconds_played=1.0)) is None
+    second = Hints(RATE, first.shown)
+    assert second.tick(situation(seconds_played=1.0)) is None
+    assert not second.text
+    assert second.tick(situation(night=True)) == NIGHT.key
+
+
+def test_the_controls_tip_names_the_keys_that_are_set() -> None:
+    """Rebound keys and buttons are called by their own names."""
+    assert tip_text(BASICS) == (
+        "A and D move, Space jumps. Left click mines, Right click places."
+    )
+    assert readable("Mouse Left") == "Left click"
+    assert readable("Space") == "Space"
+    keys = Controls(left="Left", right="Right", jump="W", use="Z", place="X")
+    hints = Hints(RATE)
+    hints.tick(situation(seconds_played=1.0, controls=keys))
+    assert hints.text == ("Left and Right move, W jumps. Z mines, X places.")

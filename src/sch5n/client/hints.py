@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 SHOW_SECONDS = 8
 """How long a tip stays on screen."""
@@ -11,6 +15,28 @@ BASICS_SECONDS = 20
 """The controls tip is only useful in this first stretch of play."""
 AIM_SECONDS = 20
 """The smart cursor tip follows the controls tip for this long."""
+
+
+@dataclass(frozen=True, slots=True)
+class Controls:
+    """What the keys and buttons the tips talk about are called now."""
+
+    left: str = "A"
+    right: str = "D"
+    jump: str = "Space"
+    use: str = "Left click"
+    place: str = "Right click"
+
+
+def readable(label: str) -> str:
+    """Write a binding's label the way a person would say it.
+
+    Returns:
+        str: `Left click` for `Mouse Left`; other labels stay as they are.
+
+    """
+    button = label.removeprefix("Mouse ")
+    return f"{button} click" if button != label else label
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +55,8 @@ class Situation:
     walled: bool = False
     """Whether the player is pressed against a wall in the air with no way
     to grip it."""
+    controls: Controls = Controls()
+    """Names of the keys, for tips that mention them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +67,7 @@ class _Tip:
 
 BASICS = _Tip(
     "basics",
-    "A and D move, Space jumps. Left click mines, right click places.",
+    "{left} and {right} move, {jump} jumps. {use} mines, {place} places.",
 )
 NIGHT = _Tip(
     "night",
@@ -51,7 +79,7 @@ HUNGRY = _Tip(
 )
 START = _Tip(
     "start",
-    "Punch leaves for sticks. 4 sticks make planks; planks make a bench.",
+    "Punch leaves for sticks, or chop a log. Planks make a bench.",
 )
 CLAWS = _Tip(
     "claws",
@@ -91,26 +119,46 @@ def pick(situation: Situation) -> _Tip | None:
     return next((tip for when, tip in ordered if when), None)
 
 
-class Hints:
-    """Shows one tip at a time, each only once."""
+def tip_text(tip: _Tip, controls: Controls = Controls()) -> str:
+    """Write a tip with the names of the keys filled in.
 
-    def __init__(self, tick_rate: int) -> None:
-        """Start with nothing shown."""
+    Returns:
+        str: The tip as shown.
+
+    """
+    return tip.text.format_map(asdict(controls))
+
+
+class Hints:
+    """Shows one tip at a time, each only once.
+
+    Tips that were shown before, in any game, are passed in and stay quiet.
+    """
+
+    def __init__(self, tick_rate: int, seen: Iterable[str] = ()) -> None:
+        """Start with nothing shown, besides what `seen` names."""
         self.tick_rate = tick_rate
-        self.shown: set[str] = set()
+        self.shown: set[str] = set(seen)
         self.text = ""
         self.left = 0
         """Ticks the current tip stays."""
 
-    def tick(self, situation: Situation) -> None:
-        """Advance one tick, starting a new tip when the last is done."""
+    def tick(self, situation: Situation) -> str | None:
+        """Advance one tick, starting a new tip when the last is done.
+
+        Returns:
+            str | None: The key of a tip that starts now, if one does.
+
+        """
         if self.left:
             self.left -= 1
             if not self.left:
                 self.text = ""
-            return
+            return None
         tip = pick(situation)
-        if tip is not None and tip.key not in self.shown:
-            self.shown.add(tip.key)
-            self.text = tip.text
-            self.left = SHOW_SECONDS * self.tick_rate
+        if tip is None or tip.key in self.shown:
+            return None
+        self.shown.add(tip.key)
+        self.text = tip_text(tip, situation.controls)
+        self.left = SHOW_SECONDS * self.tick_rate
+        return tip.key

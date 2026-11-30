@@ -20,7 +20,7 @@ from sch5n.client.aim import smart_target
 from sch5n.client.camera import Camera
 from sch5n.client.chat import ChatBox, ChatLink, LinkKind, wrap
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
-from sch5n.client.hints import Hints, Situation
+from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
     VITALS_HEIGHT,
     Hud,
@@ -293,7 +293,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._chat_sounded = 0
         self._items_seen = 0
         """Items held a tick ago, to hear pickups."""
-        self.hints = Hints(app.tick_rate)
+        self.hints = Hints(app.tick_rate, app.settings.seen_hints)
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -1573,7 +1573,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             stack is not None and stack.item.name.endswith("_sword")
             for stack in self.world.inventory.slots
         )
-        self.hints.tick(
+        shown = self.hints.tick(
             Situation(
                 seconds_played=self.ticks / rate,
                 night=daylight(phase(self.world.clock, rate)) < NIGHT_BELOW,
@@ -1582,7 +1582,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 empty=not any(self.world.inventory.slots),
                 hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
                 walled=player.wall_touch and not player.can_wall_climb,
+                controls=self._controls(),
             )
+        )
+        if shown is not None:
+            self.app.update_settings(
+                seen_hints=[*self.app.settings.seen_hints, shown]
+            )
+
+    def _controls(self) -> Controls:
+        """Name the keys the player has set, for the tips.
+
+        Returns:
+            Controls: The first binding of each action, or its usual name.
+
+        """
+        keys = self.app.keybinds[Context.GAME]
+        usual = Controls()
+
+        def name(action: Action, fallback: str) -> str:
+            first = next((b for b in keys.slots(action) if b), None)
+            return readable(first.label) if first else fallback
+
+        return Controls(
+            left=name(Action.MOVE_LEFT, usual.left),
+            right=name(Action.MOVE_RIGHT, usual.right),
+            jump=name(Action.JUMP, usual.jump),
+            use=name(Action.USE_ITEM, usual.use),
+            place=name(Action.PLACE_BLOCK, usual.place),
         )
 
     def _draw_hints(self) -> None:

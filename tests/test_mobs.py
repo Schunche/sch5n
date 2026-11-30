@@ -111,7 +111,7 @@ def test_dying_sends_the_player_home(content: Content) -> None:
     assert player.vitals.hunger == MAX_HUNGER
     assert player.deaths == 1
     assert player.body.x < 400  # ruff: ignore[magic-value-comparison]
-    assert game.announcements == ["ann was slain", "ann unlocked Oops"]
+    assert game.announcements == ["ann was slain", "ann unlocked {achievement:oops}"]
 
 
 def test_admins_cannot_be_hurt(content: Content) -> None:

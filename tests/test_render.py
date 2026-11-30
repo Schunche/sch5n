@@ -302,7 +302,8 @@ def test_item_images_grow_by_whole_factors(app: App) -> None:
         visible = app.assets.icon_content[item.name]
         assert slot.width % min(visible.width, SLOT) == 0
         if item.spec.icon not in app.assets.tiles:
-            assert app.assets.items[item.name].width % source.width == 0
+            drawn = app.assets.items[item.name].width
+            assert drawn % source.width == 0 or source.width % drawn == 0
     assert app.assets.items["iron_axe"].size == (32, 32)
     assert app.assets.items["leaf"].size == (16, 16)
     assert app.assets.items["cobblestone"].size == (16, 16)
@@ -3157,3 +3158,10 @@ def test_an_achievement_in_chat_shows_its_description_on_hover(
     ]
     assert play.link_tooltip(ChatLink(LinkKind.ACHIEVEMENT, "nope")) is None
     play.leave()
+
+
+def test_no_dropped_item_is_drawn_bigger_than_its_drop_size(app: App) -> None:
+    """Walls and the like are not left twice the size of other drops."""
+    for item in app.content.items:
+        shown = app.assets.ground_items[item.name]
+        assert max(shown.width, shown.height) <= item.spec.drop_size, item.name

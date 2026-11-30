@@ -44,6 +44,19 @@ def frame_files(directory: Path) -> list[Path]:
     return sorted(frames, key=lambda p: int(p.stem))
 
 
+def shrink_factor(size: int, length: int) -> int:
+    """How many whole times `length` is more than `size`, at least once.
+
+    Only a picture that is an exact multiple shrinks, so its pixels stay
+    square; any other large picture keeps its size.
+
+    Returns:
+        int: The factor, 1 for pictures that are not larger.
+
+    """
+    return length // size if length > size and length % size == 0 else 1
+
+
 def whole_factor(size: int, length: int) -> int:
     """How many whole times `length` fits in `size`, at least once.
 
@@ -250,8 +263,9 @@ def item_images(
     """Images of items, as packed and as drawn on the ground and in hand.
 
     A block item is drawn as its tile, `drop_size` across. Other images
-    smaller than `drop_size` are enlarged by a whole factor; larger ones
-    keep their size.
+    smaller than `drop_size` are enlarged by a whole factor, and those that
+    are a whole number of times larger (a wall's 32 pixel picture) are
+    reduced by it; other large ones keep their size.
 
     Returns:
         ItemImages: The images by item name.
@@ -271,15 +285,18 @@ def item_images(
             ground[item.name] = drawn[item.name]
             continue
         image = regions[item_keys[item.name]]
-        factor = whole_factor(size, max(image.size))
+        length = max(image.size)
+        factor = whole_factor(size, length)
+        shrink = shrink_factor(size, length)
         icons[item.name] = image
         drawn[item.name] = image.drawn_at(
-            image.width * factor, image.height * factor
+            image.width * factor // shrink, image.height * factor // shrink
         )
         tight = content_region(image, pixels)
         visible[item.name] = tight
         ground[item.name] = tight.drawn_at(
-            tight.width * factor, tight.height * factor
+            max(1, tight.width * factor // shrink),
+            max(1, tight.height * factor // shrink),
         )
     return ItemImages(icons, drawn, visible, ground)
 

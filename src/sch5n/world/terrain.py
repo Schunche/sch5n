@@ -115,6 +115,14 @@ BED_ROWS = 3
 """Rows of sand under and around a lake."""
 WATER_LEVEL = BASE + 9
 """Tile row of the surface of lakes: land lower than this is flooded."""
+SPAWN_ROOM = 8
+"""Columns on each side of a spawn point that must be dry land too."""
+SPAWN_SHORE = 4
+"""How many rows above the water a spawn point's land must stand at least,
+which keeps players off beaches and shoals."""
+SPAWN_REACH = 400
+"""How far from the home column to look for land with room and no beach
+before settling for any dry ground."""
 BOTTOM = 192
 """First row below the world: nothing is generated from here down."""
 SKY_TOP = -80
@@ -1471,18 +1479,40 @@ class Terrain:
         )
         blocks[lake] = ids["water"]
 
-    def dry_column(self, near: int, *, reach: int = 4000) -> int:
-        """Find the closest column that is dry land with dry neighbours.
+    def is_land(self, column: int, room: int, shore: int) -> bool:
+        """Tell whether a column and its neighbours are dry land.
+
+        The column and `room` columns on each side must stand at least
+        `shore` rows above the water.
 
         Returns:
-            int: `near` if it is dry, else the nearest dry column.
+            bool: True for dry land.
 
         """
-        for step in range(reach):
-            for column in (near + step, near - step):
-                heights = [self.surface(column + d) for d in range(-2, 3)]
-                if max(heights) <= WATER_LEVEL - 1:
-                    return column
+        return all(
+            self.surface(column + d) <= WATER_LEVEL - shore
+            for d in range(-room, room + 1)
+        )
+
+    def dry_column(self, near: int, *, reach: int = 4000) -> int:
+        """Find the closest column that is dry land to start on.
+
+        Dry land with room on both sides and no beach is preferred, up to
+        `SPAWN_REACH` columns away; failing that any dry column with dry
+        neighbours will do.
+
+        Returns:
+            int: `near` if it is good land, else the nearest good column.
+
+        """
+        for room, shore, limit in (
+            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH),
+            (2, 1, reach),
+        ):
+            for step in range(limit):
+                for column in (near + step, near - step):
+                    if self.is_land(column, room, shore):
+                        return column
         return near
 
     def _cling_variants(self, chunk: Chunk) -> None:
