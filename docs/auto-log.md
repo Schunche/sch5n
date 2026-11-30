@@ -1268,3 +1268,12 @@ Todo: nothing left from this list.
 ## Fuel values
 
 - Birch and pine logs now burn like oak and jungle logs; saplings, leaves, wooden tools, the bow, fences, gates, signs, doors, ladders, trapdoors, chests and crafting benches can fuel a furnace too (values in `data/items.json`, scaled to logs 30, planks 12, sticks 8). Smelt progress and fuel bars were already in the furnace screen. Bed and spawn point and the recipe book also already exist, so I left them as they are.
+
+## Steam foundation
+
+- Optional Steam layer in `client/steam.py`, built on Schunche's own `steamworks-bindings` (`steamworks-py`), an optional extra: `uv sync --extra steam` builds it against your Steamworks SDK. `steamworkspy` is dropped from the dependencies.
+- Without the bindings, without a running Steam client, with `SCH5N_NO_STEAM` set, in hidden (test) runs or with Settings → Multiplayer → Steam off (takes effect on the next start), everything is a no-op. Any Steam error is logged and turns Steam off; it never stops the game.
+- While the display name is still the default "Player", the Steam name is used instead (cleaned to the game's name rules). A typed name always wins.
+- Rich presence `status` shows "In the menus" or "Playing" (`Scene.presence`), only sent when it changes; callbacks run once per frame; the status is cleared and Steam shut down when the app closes.
+- Steam needs an app id to start: until sch5n has its own, put a `steam_appid.txt` (480 for testing) in the working directory.
+- Tests: `tests/test_steam.py`, with a fake Steam and a fake `steamworks` module.

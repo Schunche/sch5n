@@ -24,6 +24,9 @@ class Scene:
     has_backdrop: ClassVar[bool] = False
     """Whether `draw_backdrop` draws something."""
 
+    presence: ClassVar[str] = "In the menus"
+    """Status shown to Steam friends while the scene is active."""
+
     reloads_packs: ClassVar[bool] = False
     """Whether the scene reloads resource packs on F5 itself; otherwise the
     app does."""

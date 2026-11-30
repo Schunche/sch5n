@@ -269,6 +269,9 @@ class Settings(_Model):
     multiplayer_port: int = Field(default=DEFAULT_PORT, ge=1, le=MAX_PORT)
     """TCP port games opened to the network listen on, and the one joined
     when an address names none."""
+    steam: bool = True
+    """Whether to connect to Steam, when it is running, for the player's
+    name and a status friends can see. Takes effect on the next start."""
     lan_announce: bool = True
     """Whether a hosted game shows up in others' lists of network games."""
     max_players: int = Field(

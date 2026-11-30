@@ -19,6 +19,7 @@ from sch5n.client.render.background import BackgroundRenderer
 from sch5n.client.render.batch import SpriteBatch, rgba
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
+from sch5n.client.steam import Steam
 from sch5n.client.resourcepacks import ResourceStack, open_stack
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
@@ -89,6 +90,10 @@ class App:
             self.options.settings_file or path.user_settings_file()
         )
         self.settings = load_settings(path.DATA_DIR, self.settings_file)
+        self.steam = Steam.start(
+            enabled=self.settings.steam and not self.options.hidden
+        )
+        self._use_steam_name()
         self.worlds_dir = self.options.worlds_dir or user_worlds_dir()
         self.keybinds = Keybinds(self.settings.keybinds)
         self.ui = Style(load_ui(path.DATA_DIR), self.settings.theme)
@@ -252,6 +257,18 @@ class App:
         self.text.release()
         self.text = self._text_renderer()
         return failed
+
+    def _use_steam_name(self) -> None:
+        """Take the Steam name while the player name is still the default.
+
+        A name typed in the game always wins over it.
+        """
+        default = Settings.model_fields["player_name"].default
+        name = self.steam.player_name()
+        if name and self.settings.player_name == default:
+            self.settings = self.settings.model_copy(
+                update={"player_name": name}
+            )
 
     def update_settings(self, **changes: object) -> None:
         """Change settings, apply them to the window and save them.
@@ -480,6 +497,8 @@ class App:
                 self.batch.flush()
                 self.window.swap()
                 scene = self._apply_scene_switch(scene)
+                self.steam.set_status(scene.presence)
+                self.steam.tick()
 
                 self.frame += 1
                 fps_frames += 1
@@ -517,6 +536,7 @@ class App:
         for callback in list(reversed(self._exit_callbacks)):
             callback()
         self._exit_callbacks.clear()
+        self.steam.close()
         finish_closing()
         for texture in self._textures.values():
             texture.release()

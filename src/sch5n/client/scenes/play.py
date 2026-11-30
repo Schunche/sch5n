@@ -11,7 +11,7 @@ import math
 import random
 import time
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import glfw
 
@@ -178,6 +178,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     has_backdrop = True
     _book_taken: tuple[tuple[float, ...], ...] = ()
     """What the recipe book was last placed around."""
+
+    presence: ClassVar[str] = "Playing"
 
     def __init__(  # ruff: ignore[too-many-statements]
         self, app: App, session: ClientSession, server: Server | None = None

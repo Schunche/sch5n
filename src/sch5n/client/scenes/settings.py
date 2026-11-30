@@ -125,6 +125,7 @@ class Option(StrEnum):
     PLAYER_NAME = "Display name"
     PORT = "Port"
     LAN_ANNOUNCE = "Show on network"
+    STEAM = "Steam"
     MAX_PLAYERS = "Max players"
 
 
@@ -153,6 +154,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.PORT,
         Option.LAN_ANNOUNCE,
         Option.MAX_PLAYERS,
+        Option.STEAM,
     ),
 }
 
@@ -173,6 +175,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.PORT: ("multiplayer_port",),
     Option.HINTS: ("show_hints",),
     Option.LAN_ANNOUNCE: ("lan_announce",),
+    Option.STEAM: ("steam",),
     Option.MAX_PLAYERS: ("max_players",),
 }
 """Settings fields behind each option."""
@@ -315,6 +318,7 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
         "On" if app.settings.lan_announce else "Off"
     ),
     Option.MAX_PLAYERS: lambda app: str(app.settings.max_players),
+    Option.STEAM: lambda app: "On" if app.settings.steam else "Off",
 } | {
     option: lambda app, field=field: f"{getattr(app.settings, field)} %"
     for option, field in VOLUMES.items()
@@ -352,6 +356,7 @@ def change_option(app: App, option: Option, step: int) -> None:
             | Option.VSYNC
             | Option.LAN_ANNOUNCE
             | Option.HINTS
+            | Option.STEAM
         ):
             (field,) = OPTION_FIELDS[option]
             app.update_settings(**{field: not getattr(s, field)})

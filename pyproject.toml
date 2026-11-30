@@ -28,9 +28,15 @@ dependencies = [
     "python-steam-api",
     "PyOpenAl",
     "sounddevice",
-    "steamworkspy",
     "zeroconf",
     "jmespath",
+]
+
+[project.optional-dependencies]
+
+steam = [
+    # Builds against your own Steamworks SDK, see its README.
+    "steamworks-bindings>=0.1.0",
 ]
 
 [dependency-groups]
