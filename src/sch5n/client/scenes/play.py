@@ -559,7 +559,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         inventory = app.content.game.inventory
         self.hud = Hud(app.assets, app.text, app.ui, app.settings.gui_size)
         self.inventory_layout = InventoryLayout.create(
-            inventory.columns, inventory.size, app.settings.gui_size, app.ui
+            inventory.columns,
+            inventory.size,
+            app.settings.gui_size,
+            app.ui,
+            round(app.batch.ui_pixel),
         )
         self._lay_out_crafting()
         self._lay_out_armor()
@@ -836,7 +840,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 Align.BOTTOM_RIGHT,
             ),
         ]
-        self._lay_out_chest()
+        # The slots sit on whole UI pixels, whose size follows the height.
+        self._build_hud()
 
     def _over_gui(self, pos: tuple[float, float]) -> bool:
         if (

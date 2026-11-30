@@ -2892,6 +2892,99 @@ def test_big_windows_show_every_chest_row(app: App, block: str) -> None:
     play.leave()
 
 
+GUI_SIZE_CHOICES = (16, 20, 24, 28, 32)
+"""The GUI sizes of the settings."""
+UI_PIXELS = (3, 4, 5, 6)
+"""UI pixel sizes the window heights from 720 to 1440 give."""
+BIG_SCREEN = (1920, 1080)
+
+
+def slot_boxes(
+    play: PlayScene, *, palette: bool
+) -> list[tuple[str, Rect, Rect]]:
+    """Gather the slots of the inventory and the container, or the palette.
+
+    Returns:
+        list[tuple[str, Rect, Rect]]: Grid name, inner and border rectangle.
+
+    """
+    inventory, crafting = play.inventory_layout, play.crafting_layout
+    grids: dict[str, list[Rect]] = {}
+    if palette:
+        grid = play.palette.grid
+        assert grid is not None
+        grids["palette"] = [
+            grid.slot_rect(i) for i in grid.shown(hotbar_only=False)
+        ]
+    else:
+        grids["inventory"] = [
+            inventory.slot_rect(i) for i in range(inventory.slot_count)
+        ]
+        grids["crafting"] = [
+            crafting.slot_rect(i) for i in range(crafting.side**2)
+        ] + [crafting.result_rect]
+        grids["armor"] = [
+            play.armor_layout.slot_rect(i)
+            for i in range(play.armor_layout.slot_count)
+        ]
+        chest = play.chest_layout
+        grids["chest"] = [
+            chest.slot_rect(i) for i in chest.shown(hotbar_only=False)
+        ]
+    return [
+        (name, rect, rect.inflated(inventory.border))
+        for name, rects in grids.items()
+        for rect in rects
+    ]
+
+
+def assert_slots_are_crisp(
+    play: PlayScene, unit: int, *, palette: bool = False
+) -> None:
+    """Check slots sit on whole UI pixels and no two boxes touch."""
+    boxes = slot_boxes(play, palette=palette)
+    for name, inner, box in boxes:
+        for value in (*inner.center, inner.x, inner.y, inner.w, inner.h):
+            assert float(value * 2).is_integer(), name
+        for value in (box.x, box.y, box.w, box.h):
+            assert value % unit == 0, (name, box)
+    for index, (name, _, a) in enumerate(boxes):
+        for other, _, b in boxes[index + 1 :]:
+            apart = (
+                a.right + unit <= b.x
+                or b.right + unit <= a.x
+                or a.bottom + unit <= b.y
+                or b.bottom + unit <= a.y
+            )
+            assert apart, (name, other, a, b)
+
+
+@pytest.mark.parametrize("block", ["chest", "large_chest", "furnace"])
+def test_slot_grids_are_whole_pixels_with_a_gap(app: App, block: str) -> None:
+    """At every GUI size and UI pixel, no slot touches or overlaps another."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    open_container(app, play, block)
+    full, pixel, gui = app.screen, app.batch.ui_pixel, app.settings.gui_size
+    try:
+        app.screen = BIG_SCREEN
+        for unit in UI_PIXELS:
+            app.batch.ui_pixel = unit
+            for size in GUI_SIZE_CHOICES:
+                app.update_settings(gui_size=size)
+                play.layout()
+                play.palette.place(
+                    play.inventory_layout, (700.0, 16.0, 1900.0, 1060.0)
+                )
+                assert_slots_are_crisp(play, unit)
+                assert_slots_are_crisp(play, unit, palette=True)
+    finally:
+        app.screen, app.batch.ui_pixel = full, pixel
+        app.update_settings(gui_size=gui)
+        play.leave()
+
+
 def test_empty_settings_pages_do_not_leave_an_empty_panel(app: App) -> None:
     """A short page's panel ends at its content, and the footer follows."""
     menu = MainMenu(app)

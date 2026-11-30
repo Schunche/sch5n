@@ -31,10 +31,12 @@ vec4 pixel_shape() {
     vec2 cells = floor(v_size / step_size + 0.5);
     vec2 cell = clamp(floor(v_local / step_size), vec2(0.0), cells - 1.0);
     float seed = v_params.w;
-    float noise = hash(cell + seed);
+    // A negative seed asks for a clean shape: no chips, no uneven corners.
+    bool clean = seed < 0.0;
+    float noise = clean ? 0.5 : hash(cell + seed);
     float radius = floor(v_params.y / step_size + 0.5);
     // Corners are a cell rounder or squarer here and there.
-    if (radius > 1.0 && hash(floor(cell / max(cells * 0.5, 1.0)) + seed) < 0.3) {
+    if (!clean && radius > 1.0 && hash(floor(cell / max(cells * 0.5, 1.0)) + seed) < 0.3) {
         radius -= 1.0;
     }
     radius = min(radius, floor(min(cells.x, cells.y) * 0.5));

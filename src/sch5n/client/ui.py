@@ -412,26 +412,53 @@ class InventoryLayout:
     shows them all."""
     scroll: int = 0
     """Rows of a plain grid scrolled past."""
+    unit: float = 1.0
+    """Size of a UI pixel: every slot sits on a whole one."""
 
     @classmethod
     def create(
-        cls, columns: int, slot_count: int, gui_size: int, style: Style
+        cls,
+        columns: int,
+        slot_count: int,
+        gui_size: int,
+        style: Style,
+        unit: float = 1.0,
     ) -> InventoryLayout:
-        """Layout from the GUI settings.
+        """Layout from the GUI settings, in whole UI pixels of `unit`.
+
+        The slots, their borders and the gaps between them are whole
+        pixels, with a gap of at least one pixel, so no two boxes touch
+        and the borders stay crisp at every GUI size and window height.
 
         Returns:
             InventoryLayout: The layout.
 
         """
-        border = style.slot.border_width
+        cells = max(1, round(style.slot.border_width / unit))
+        border = cells * unit
+        step = max(1, round(style.slot.padding / unit))
+        # A gap between the border boxes of at least one pixel.
+        padding = max(step, 2 * cells + 1) * unit
+        slot = max(1, round(gui_size * 1.5 / unit)) * unit
+        origin = round(style.outer_padding / unit) * unit
         return cls(
             columns=columns,
             slot_count=slot_count,
-            slot_size=gui_size * 1.5,
-            padding=style.slot.padding,
+            slot_size=slot,
+            padding=padding,
             border=border,
-            origin=(style.outer_padding, style.outer_padding),
+            origin=(origin, origin),
+            unit=unit,
         )
+
+    def snap(self, value: float) -> float:
+        """Round a position to a whole UI pixel.
+
+        Returns:
+            float: The nearest multiple of `unit`.
+
+        """
+        return round(value / self.unit) * self.unit
 
     @property
     def rows(self) -> int:
@@ -477,8 +504,8 @@ class InventoryLayout:
             else (index % self.columns, index // self.columns - self.scroll)
         )
         return Rect(
-            self.origin[0] + column * step,
-            self.origin[1] + row * step,
+            self.snap(self.origin[0]) + self.snap(column * step),
+            self.snap(self.origin[1]) + self.snap(row * step),
             self.slot_size,
             self.slot_size,
         )
@@ -566,9 +593,11 @@ class CraftingLayout:
         """
         row, column = divmod(index, self.side)
         size = self.inventory.slot_size
+        layout = self.inventory
         return Rect(
-            self.inventory.origin[0] + PANEL_PAD + column * self._step,
-            self._top + row * self._step,
+            layout.snap(layout.origin[0] + PANEL_PAD)
+            + layout.snap(column * self._step),
+            layout.snap(self._top) + layout.snap(row * self._step),
             size,
             size,
         )
@@ -576,12 +605,13 @@ class CraftingLayout:
     @property
     def result_rect(self) -> Rect:
         """Inner rectangle of the result slot."""
-        size = self.inventory.slot_size
+        layout = self.inventory
+        size = layout.slot_size
         return Rect(
-            self.inventory.origin[0]
-            + PANEL_PAD
-            + (self.side + 1) * self._step,
-            self._top + (self.side - 1) * self._step / 2,
+            layout.snap(layout.origin[0] + PANEL_PAD)
+            + layout.snap((self.side + 1) * self._step),
+            layout.snap(self._top)
+            + layout.snap((self.side - 1) * self._step / 2),
             size,
             size,
         )

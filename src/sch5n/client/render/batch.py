@@ -25,6 +25,8 @@ WHITE: RGBA = (1.0, 1.0, 1.0, 1.0)
 _RGBA_LEN = 4
 INSTANCE_FLOATS = 20
 """rect (4) + uv (4) + color (4) + params (4) + transform (4)."""
+CLEAN_SEED = -1.0
+"""Shape seed that asks the shader for no chips and no uneven corners."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +122,7 @@ class SpriteBatch:
         self.draw_calls = 0
         """Draw calls issued. Reset by the application every frame."""
         self.ui_pixel = 1.0
+        self._clean = False
         """Size of one chunky interface pixel, in screen pixels."""
         self._pixel = 0.0
 
@@ -239,7 +242,11 @@ class SpriteBatch:
                 max(1, right - left) * step,
                 max(1, bottom - top) * step,
             )
-            seed = float((left * 7 + top * 13) % 97)
+            seed = (
+                CLEAN_SEED
+                if self._clean
+                else float((left * 7 + top * 13) % 97)
+            )
         self._instances[self._count] = (
             *rect,
             0,
@@ -257,6 +264,23 @@ class SpriteBatch:
             step,
         )
         self._count += 1
+
+    def clean_shape(
+        self,
+        rect: tuple[float, float, float, float],
+        color: RGBA,
+        radius: float = 0.0,
+        border: float = 0.0,
+    ) -> None:
+        """Queue a chunky shape without chips or uneven corners.
+
+        For shapes that must line up, like the boxes of a slot grid.
+        """
+        self._clean = True
+        try:
+            self.shape(rect, color, radius, border)
+        finally:
+            self._clean = False
 
     def extend(self, texture: moderngl.Texture, instances: np.ndarray) -> None:
         """Queue prebuilt instance rows (see `sprite_instances`)."""
