@@ -11,25 +11,51 @@ import math
 import random
 import time
 from dataclasses import replace
+from itertools import starmap
 from typing import TYPE_CHECKING, ClassVar
 
 import glfw
 
-from sch5n.client.achievements import ToastQueue, draw_toast
+from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.camera import Camera
-from sch5n.client.chat import ChatBox, ChatLink, LinkKind, wrap
+from sch5n.client.chat import (
+    ChatBox,
+    ChatFrame,
+    ChatLink,
+    LinkKind,
+    chat_width,
+    wrap,
+)
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
-    VITALS_HEIGHT,
+    BOSS_BAR,
+    BOSS_NAME_GAP,
+    BOSS_NAME_SIZE,
+    MAX_STATION_ROWS,
+    TOOLTIP_PADDING,
     Hud,
     LineKind,
     SlotLook,
     TooltipLine,
-    VitalsLook,
+    draw_boss,
+    draw_breath,
     draw_vitals,
     item_tooltip,
+)
+from sch5n.client.hud_layout import (
+    EFFECT_LABEL,
+    GAP,
+    DebugSpec,
+    FlowItem,
+    HudPlan,
+    HudSpec,
+    column_width,
+    map_scale,
+    plan_hud,
+    reserved_column,
+    scaled,
 )
 from sch5n.client.inventory_mouse import (
     BUTTONS,
@@ -48,9 +74,6 @@ from sch5n.client.render.minimap import (
     MAP_TILES,
     MiniMap,
     block_colors,
-)
-from sch5n.client.render.minimap import (
-    SCALE as MAP_SCALE,
 )
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -116,6 +139,7 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
     from sch5n.game.content import ItemDef
     from sch5n.game.inventory import Inventory
+    from sch5n.game.mobs import Mob
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
     from sch5n.server.server import Server
@@ -137,8 +161,6 @@ LEAVE_BED_SHARE = 0.68
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
-DEATH_TEXT_SHARE = 0.3
-"""Height of the death message, above the player in the middle."""
 ARMOR_LABEL = TextStyle(
     size=14, color=rgba((220, 220, 230)), anchor=Anchor.BOTTOM_RIGHT
 )
@@ -154,20 +176,13 @@ PICKUP_SIZE = 16
 PICKUP_ICON = 20
 PICKUP_GAP = 4
 """Text size, icon size and spacing of the pickup popups."""
-PICKUP_TOP = 64
-"""Pixels between the hotbar and the first popup: below the item's name
-and the tips."""
 HURT_SHAKE = 3.0
 """World pixels the picture shakes at first when the player is hurt."""
-HINT_OFFSET = 48
-"""Distance of the tips below the hotbar, clear of the item name."""
 HINT_PLATE = 6
 """Pixels the dim plate behind a tip reaches past its text."""
 HINT_PLATE_ALPHA = 0.4
 DEBUG_SIZE = 14
 """Font size of the F3 lines."""
-DEBUG_MARGIN = 8
-"""Pixels between the F3 lines and the corner of the window."""
 DEBUG_GAP = 2
 """Pixels between two F3 lines."""
 DEBUG_PLATE = 6
@@ -184,8 +199,6 @@ FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 """Names above the slots of an open furnace."""
 FURNACE_HINTS = ("ore", "fuel", "result")
 """Silhouettes of the furnace slots, see `assets.SLOT_HINTS`."""
-PLAYER_LIST_TOP = 48
-"""Pixels between the top of the screen and the player list."""
 PLAYER_LIST_GAP = 4
 """Pixels between rows of the player list."""
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
@@ -220,16 +233,8 @@ MUSIC_DEPTH = 24
 SOUND_RANGE = 24
 """Tiles from the player within which block changes make sound."""
 HURT_FLASH_ALPHA = 0.3
-BUBBLES = 10
-"""Bubbles shown for a full breath."""
-BUBBLE_SIZE = 12
-BUBBLE_GAP = 4
-BUBBLE_LIFT = 70
-"""Pixels above the bottom edge padding, over the health bar."""
 UNDERWATER_TINT = 0.35
 """Opacity of the blue veil over the screen under water."""
-BOSS_BAR_WIDTH = 360
-BOSS_NAME = TextStyle(size=16, anchor=Anchor.BOTTOM_CENTER)
 MIN_BOOK_WIDTH = 220
 """Narrowest recipe book worth showing."""
 CHEST_COLUMNS = 9
@@ -354,6 +359,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.ticks = 0
         self.notice = ""
         self.notice_ticks = 0
+        self._tip_lines: list[str] = []
+        """The tip, broken into lines that fit under the hotbar."""
+        self._debug_text: list[str] = []
+        """The F3 lines of this frame."""
         self._jump_requested = False
         self._left = False
         self._steam_listener: SteamListener | None = None
@@ -594,13 +603,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Size the HUD from the current GUI settings."""
         app = self.app
         inventory = app.content.game.inventory
-        self.hud = Hud(app.assets, app.text, app.ui, app.settings.gui_size)
         self.inventory_layout = InventoryLayout.create(
             inventory.columns,
             inventory.size,
-            app.settings.gui_size,
             app.ui,
             round(app.batch.ui_pixel),
+        )
+        self.hud = Hud(
+            app.assets, app.text, app.ui, self.inventory_layout.slot_size
         )
         self._lay_out_crafting()
         self._lay_out_armor()
@@ -676,12 +686,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         spots = [
             (bounds.right + 2 * gap, bounds.y),
             (crafting.right + gap, armor_bottom + gap),
-            (bounds.x, crafting.bottom + gap),
+            (bounds.x, max(crafting.bottom, armor_bottom) + gap),
         ]
+        reserved = self._column_reserve()
         wide = [
             spot
             for spot in spots
-            if spot[0] + frame_w <= self.app.screen[0] - gap
+            if spot[0] + frame_w <= self._right_limit(spot[1], reserved, gap)
         ]
         left, top = (wide or spots[-1:])[0]
         if not shape.cells:
@@ -703,8 +714,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         bottom = self.app.screen[1] - self.app.ui.outer_padding
-        if not self._vitals_hidden:
-            bottom -= VITALS_HEIGHT
         step = shape.slot_size + shape.padding
         room = bottom - top - PANEL_TITLE - 2 * (PANEL_PAD + shape.border)
         return max(1, int((room + shape.padding) // step))
@@ -832,6 +841,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             taken.append(self._chest_area())
         return taken
 
+    def _column_reserve(self) -> Rect:
+        """Area of the right column the open panels keep clear of.
+
+        Returns:
+            Rect: The top block with the bars and effects, and the map
+            when it is open.
+
+        """
+        app = self.app
+        return reserved_column(
+            app.screen,
+            round(app.batch.ui_pixel),
+            app.ui.outer_padding,
+            minimap=self.minimap_open,
+        )
+
+    def _right_limit(self, top: float, reserved: Rect, gap: float) -> float:
+        """Find how far right a panel starting at `top` may reach.
+
+        Returns:
+            float: The column's left edge if the panel starts beside it,
+            else the window's right edge less `gap`.
+
+        """
+        if top < reserved.bottom:
+            return reserved.x - scaled(GAP, self._unit)
+        return self.app.screen[0] - gap
+
     def _keep_book_clear(self) -> None:
         """Move the recipe book when a chest, bench or armor change the screen.
 
@@ -839,7 +876,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if not self._is_furnace():
             self.furnace_book.open = False
-        taken = tuple((r.x, r.y, r.w, r.h) for r in self._occupied())
+        taken = tuple(
+            (r.x, r.y, r.w, r.h)
+            for r in (*self._occupied(), self._column_reserve())
+        )
         if taken != self._book_taken:
             self._book_taken = taken
             self._place_book()
@@ -852,16 +892,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         taken = self._occupied()
         gap = self.app.ui.outer_padding
-        row = self.app.settings.gui_size * 1.5 + 8
-        width, height = self.app.screen
+        row = self.inventory_layout.slot_size + 8
+        height = self.app.screen[1]
+        reserved = self._column_reserve()
         inventory = self.inventory_layout.bounds(hotbar_only=False)
-        beside = max(rect.right for rect in taken if rect.y < inventory.bottom)
-        below = max(rect.bottom for rect in taken if rect.x < inventory.right)
+        beside = max(rect.right for rect in taken)
+        below = max(rect.bottom for rect in taken)
         for left, top in (
             (beside + gap, inventory.y),
             (inventory.x, below + gap),
         ):
-            right: float = width - gap
+            right: float = self._right_limit(top, reserved, gap)
             bottom: float = height - gap
             for rect in self.buttons:
                 if rect.rect.right > left and rect.rect.bottom > top:
@@ -883,7 +924,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.palette.frame
             if self.world.mode.creative and self.palette.usable
             else None,
-            self.app.screen,
+            self._right_limit(self.palette.frame.y, reserved, gap),
             gap,
         )
 
@@ -1842,6 +1883,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
                 walled=player.wall_touch and not player.can_wall_climb,
                 controls=self._controls(),
+                survival=not self._vitals_hidden,
             )
         )
         if shown is not None:
@@ -1871,34 +1913,273 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             place=name(Action.PLACE_BLOCK, usual.place),
         )
 
-    def _draw_hints(self) -> None:
+    def panels(self) -> list[Rect]:
+        """List what the open inventory shows, for the HUD to keep clear of.
+
+        Returns:
+            list[Rect]: The panels, the books, the button and the labels
+            beside the slots; none while the inventory is closed.
+
+        """
+        if not self.inventory_open:
+            return []
+        panels = [*self._occupied(), *(b.rect for b in self.buttons)]
+        if self.trash.beside is not None:
+            panels.append(self.trash.beside.bounds(hotbar_only=False))
+        panels.extend(
+            book.rect
+            for book in (self.book, self.furnace_book)
+            if book.open and book.usable
+        )
+        if self._palette_shown and self.palette.usable:
+            panels.append(self.palette.frame)
+        panels.extend(
+            rect
+            for rect in (self._defense_rect(), self._station_rect())
+            if rect is not None
+        )
+        return panels
+
+    def _defense_rect(self) -> Rect:
+        """Area of the "Defense" text above the armor slots.
+
+        Returns:
+            Rect: Screen rectangle.
+
+        """
+        layout = self.armor_layout
+        w, h = self.app.text.measure(self._defense_text(), ARMOR_LABEL.size)
+        right = layout.bounds(hotbar_only=False).right
+        bottom = layout.slot_rect(0).y - layout.border - 2
+        return Rect(right - w, bottom - h, w, h)
+
+    def _defense_text(self) -> str:
+        return f"Defense {self.world.inventory.defense}"
+
+    def _stations_in_reach(self) -> list[ItemDef]:
+        """List the crafting stations in reach, which enlarge the grid.
+
+        Returns:
+            list[ItemDef]: One item for each, by name of the station.
+
+        """
+        reach = self.world.inventory.stations
+        content = self.app.content
+        found: dict[str, ItemDef] = {}
+        for item in content.items:
+            places = item.spec.places
+            if places is None:
+                continue
+            spec = content.blocks.by_name(places).spec
+            if spec.crafting_side is not None and spec.station in reach:
+                found[spec.station or ""] = item
+        return [found[name] for name in sorted(found)]
+
+    def _station_rect(self) -> Rect | None:
+        """Area of the station names beside the crafting result.
+
+        Returns:
+            Rect | None: Screen rectangle, `None` with no station in reach.
+
+        """
+        stations = self._stations_in_reach()[:MAX_STATION_ROWS]
+        if not stations:
+            return None
+        layout = self.crafting_layout
+        x, y = layout.station_pos
+        size = round(layout.inventory.slot_size)
+        font = self.app.ui.button.font_size
+        width = max(
+            self.app.assets.slot_icon(item, size).width
+            + TOOLTIP_PADDING
+            + self.app.text.measure(item.spec.name, font)[0]
+            for item in stations
+        )
+        return Rect(x, y - size / 2, width, len(stations) * size)
+
+    def _wrap_tip(self, width: float) -> list[str]:
+        """Break the tip into lines that fit `width` with its plate.
+
+        Returns:
+            list[str]: The lines; none without a tip.
+
+        """
+        if not self.hints.text:
+            return []
+        text, size = self.app.text, self._notice_size
+        char = max(1, text.measure("M", size)[0])
+        return wrap(
+            self.hints.text, max(8, int((width - 2 * HINT_PLATE) // char))
+        )
+
+    def _flow_width(self) -> float:
+        """Tell how wide the stack under the hotbar may be.
+
+        Returns:
+            float: Pixels, up to the right column.
+
+        """
+        pad = self.app.ui.outer_padding
+        return (
+            self.app.screen[0]
+            - 2 * pad
+            - scaled(GAP, self._unit)
+            - column_width(self._unit)
+        )
+
+    def _flow_items(self, width: float) -> list[FlowItem]:
+        """Measure what goes in the stack under the hotbar.
+
+        That is the notice, the tip, the pickups and the player list.
+
+        Returns:
+            list[FlowItem]: What is on, in the order it is stacked.
+
+        """
         app = self.app
-        if not self.hints.text or self.inventory_open:
-            return
-        hotbar = self.inventory_layout.bounds(hotbar_only=True)
-        center = (app.screen[0] / 2, hotbar.bottom + HINT_OFFSET)
-        # A dim plate keeps the orange text readable over bright sky.
-        width, height = app.text.measure(self.hints.text, NOTICE_SIZE)
-        app.batch.shape(
-            (
-                center[0] - width / 2 - HINT_PLATE,
-                center[1] - height / 2 - HINT_PLATE,
-                width + 2 * HINT_PLATE,
-                height + 2 * HINT_PLATE,
+        unit, size = self._unit, self._notice_size
+        items: list[FlowItem] = []
+        self._tip_lines = []
+        if self._player_list_shown():
+            items.append(self._player_list_flow())
+        if self.notice_ticks:
+            w, h = app.text.measure(self.notice, size)
+            items.append(FlowItem("notice", min(w, width), 0, 1, h))
+        if self.hints.text and not self.sleep_fade:
+            self._tip_lines = self._wrap_tip(width)
+            line = self._line_height(size)
+            w = max(app.text.measure(t, size)[0] for t in self._tip_lines)
+            items.append(
+                FlowItem(
+                    "tip",
+                    w + 2 * HINT_PLATE,
+                    2 * HINT_PLATE,
+                    len(self._tip_lines),
+                    line,
+                    keep=len(self._tip_lines),
+                )
+            )
+        if self.pickups.popups:
+            icon = scaled(PICKUP_ICON, unit)
+            label = scaled(PICKUP_SIZE, unit)
+            w = (
+                icon
+                + scaled(PICKUP_GAP, unit)
+                + max(
+                    app.text.measure(
+                        f"+{p.amount} {self.chat.labels.get(p.item, p.item)}",
+                        label,
+                    )[0]
+                    for p in self.pickups.popups
+                )
+            )
+            items.append(
+                FlowItem(
+                    "pickups",
+                    w,
+                    0,
+                    len(self.pickups.popups),
+                    icon + scaled(PICKUP_GAP, unit),
+                )
+            )
+        return items
+
+    def hud_plan(self) -> HudPlan:
+        """Place every part of the HUD that is on, so none covers another.
+
+        Returns:
+            HudPlan: The rectangles of this frame.
+
+        """
+        app = self.app
+        text, unit = app.text, self._unit
+        held = self.mouse.preview(self.world.inventory)
+        held_stack = held[held.selected]
+        name = text.measure(
+            "Mg" if held_stack is None else held_stack.display_name,
+            scaled(app.ui.button.font_size, unit),
+        )
+        width = chat_width(app.screen[0])
+        player = self.player
+        effects = 0 if player is None else len(player.vitals.effects)
+        bosses = self._bosses()
+        spec = HudSpec(
+            screen=app.screen,
+            unit=unit,
+            pad=app.ui.outer_padding,
+            hotbar=self.inventory_layout.bounds(hotbar_only=True),
+            inventory_open=self.inventory_open,
+            dead=bool(self.death_ticks),
+            panels=self.panels(),
+            name=(0.0 if held_stack is None else name[0], name[1]),
+            vitals=not self._vitals_hidden,
+            breath=self._breath_share() is not None,
+            effects=effects,
+            effect_width=scaled(EFFECT_LABEL, unit),
+            boss=self._boss_size() if bosses else None,
+            minimap=self.minimap_open,
+            toast=toast_height() if self.toasts.current else None,
+            chat_width=width,
+            chat_height=lambda room: self.chat.height(
+                text, width, (self.ticks, app.tick_rate), room
             ),
+            debug=self._debug_spec(),
+            flow=self._flow_items(self._flow_width()),
+            death=self._death_size(),
+        )
+        return plan_hud(spec)
+
+    def _death_size(self) -> tuple[float, float]:
+        """Size of the death message.
+
+        Returns:
+            tuple[float, float]: Width and height.
+
+        """
+        sizes = list(starmap(self.app.text.measure, self._death_lines()))
+        return max(w for w, _ in sizes), sum(h for _, h in sizes)
+
+    def _draw_tip(self, area: Rect, lines: list[str]) -> None:
+        """Draw the tip in `area`.
+
+        A dim plate keeps the orange text readable over bright sky.
+        """
+        app = self.app
+        app.batch.shape(
+            (area.x, area.y, area.w, area.h),
             (0.0, 0.0, 0.0, HINT_PLATE_ALPHA),
             radius=HINT_PLATE,
         )
-        app.text.draw_shadowed(
-            app.batch,
-            self.hints.text,
-            center,
-            TextStyle(
-                size=NOTICE_SIZE,
-                color=rgba(app.ui.color("accent")),
-                anchor=Anchor.CENTER,
-            ),
-        )
+        line_h = self._line_height(self._notice_size)
+        for index, line in enumerate(lines):
+            app.text.draw_shadowed(
+                app.batch,
+                line,
+                (area.x + HINT_PLATE, area.y + HINT_PLATE + index * line_h),
+                TextStyle(
+                    size=self._notice_size,
+                    color=rgba(app.ui.color("accent")),
+                ),
+            )
+
+    @property
+    def _unit(self) -> int:
+        """Screen pixels in one UI pixel."""
+        return round(self.app.batch.ui_pixel)
+
+    @property
+    def _notice_size(self) -> int:
+        """Font size of notices, tips and pickups."""
+        return scaled(NOTICE_SIZE, self._unit)
+
+    def _line_height(self, size: int) -> int:
+        """Height of one line of text.
+
+        Returns:
+            int: Pixels.
+
+        """
+        return self.app.text.measure("Mg", size)[1]
 
     def _watch_deaths(self) -> None:
         """Show the death screen when the server counts another death."""
@@ -1930,33 +2211,37 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             (0, 0, w, h), rgba((200, 0, 0), HURT_FLASH_ALPHA * share)
         )
 
-    def _draw_death(self) -> None:
+    def _death_lines(self) -> list[tuple[str, int]]:
+        """List the lines of the death message.
+
+        Returns:
+            list[tuple[str, int]]: Each line and its font size.
+
+        """
+        return [
+            ("You died", DEATH_SIZE),
+            ("Back at the start, fed and well", self._notice_size),
+        ]
+
+    def _draw_death(self, area: Rect) -> None:
         """Dim the game and say the player died, fading away."""
         app = self.app
         fade = min(1.0, self.death_ticks / app.tick_rate)
         w, h = app.screen
         app.batch.shape((0, 0, w, h), rgba((120, 0, 0), 0.45 * fade))
-        top = h * DEATH_TEXT_SHARE
-        app.text.draw_shadowed(
-            app.batch,
-            "You died",
-            (w / 2, top),
-            TextStyle(
-                size=DEATH_SIZE,
-                color=rgba(app.ui.color("text"), fade),
-                anchor=Anchor.CENTER,
-            ),
-        )
-        app.text.draw_shadowed(
-            app.batch,
-            "Back at the start, fed and well",
-            (w / 2, top + DEATH_SIZE),
-            TextStyle(
-                size=NOTICE_SIZE,
-                color=rgba(app.ui.color("text"), fade),
-                anchor=Anchor.CENTER,
-            ),
-        )
+        y = area.y
+        for text, size in self._death_lines():
+            app.text.draw_shadowed(
+                app.batch,
+                text,
+                (area.center[0], y),
+                TextStyle(
+                    size=size,
+                    color=rgba(app.ui.color("text"), fade),
+                    anchor=Anchor.TOP_CENTER,
+                ),
+            )
+            y += self._line_height(size)
 
     def _tile_sound(self, old: int, new: int) -> str:
         """Pick the sound of a block changing: break, place or hit.
@@ -2082,32 +2367,42 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.pickups.update(held, moving=self.inventory_open)
         self.pickups.tick()
 
-    def _draw_pickups(self) -> None:
-        """Draw the "+3 Dirt" lines of what was picked up, under the hotbar."""
+    def _draw_pickups(self, area: Rect, rows: int) -> None:
+        """Draw the "+3 Dirt" lines of what was picked up, newest first.
+
+        `rows` is how many fit in `area`.
+        """
         app = self.app
-        bounds = self.inventory_layout.bounds(hotbar_only=True)
-        step = PICKUP_SIZE + PICKUP_GAP
+        unit = self._unit
+        icon_size, size = scaled(PICKUP_ICON, unit), scaled(PICKUP_SIZE, unit)
+        step = icon_size + scaled(PICKUP_GAP, unit)
         colour = app.ui.color("text")
-        for index, popup in enumerate(reversed(self.pickups.popups)):
+        for index, popup in enumerate(reversed(self.pickups.popups[-rows:])):
             opacity = self.pickups.opacity(popup)
             label = self.chat.labels.get(popup.item, popup.item)
-            style = TextStyle(
-                size=PICKUP_SIZE,
-                color=rgba(colour, opacity),
-                anchor=Anchor.BOTTOM_LEFT,
-            )
-            x = bounds.x + PICKUP_ICON + PICKUP_GAP
-            y = bounds.bottom + PICKUP_TOP + (index + 1) * step
+            top = area.y + index * step
             region = app.assets.slot_icon(
-                app.content.items[popup.item], PICKUP_ICON
+                app.content.items[popup.item], icon_size
             )
             app.batch.sprite(
                 app.assets.atlas,
-                (bounds.x, y - PICKUP_ICON, PICKUP_ICON, PICKUP_ICON),
+                (area.x, top, icon_size, icon_size),
                 region,
                 (1.0, 1.0, 1.0, opacity),
             )
-            app.text.draw(app.batch, f"+{popup.amount} {label}", (x, y), style)
+            app.text.draw(
+                app.batch,
+                f"+{popup.amount} {label}",
+                (
+                    area.x + icon_size + scaled(PICKUP_GAP, unit),
+                    top + icon_size / 2,
+                ),
+                TextStyle(
+                    size=size,
+                    color=rgba(colour, opacity),
+                    anchor=Anchor.MIDDLE_LEFT,
+                ),
+            )
 
     def _wolf_near(self, player: Player) -> bool:
         """Whether a wolf is within earshot of the player.
@@ -2325,6 +2620,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_underwater()
         self._draw_smart_cursor()
         mouse = app.window.mouse_pos
+        plan = self.hud_plan()
         self.hud.draw_inventory(
             batch,
             self.inventory_layout,
@@ -2332,6 +2628,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             mouse,
             full=self.inventory_open,
         )
+        if plan.name is not None:
+            self.hud.draw_held_name(
+                batch,
+                inventory,
+                (plan.name, scaled(app.ui.button.font_size, self._unit)),
+            )
         if self.inventory_open:
             for button in self.buttons:
                 button.draw(batch, app.text, app.ui, mouse)
@@ -2352,30 +2654,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)
         self._draw_sleep()
-        if not self.inventory_open:
-            self._draw_pickups()
-        if self.notice_ticks:
-            self._draw_notice()
-        self._draw_vitals()
-        self._draw_breath()
-        self._draw_boss()
-        if not self.sleep_fade:
-            self._draw_hints()
-        self._draw_maps()
+        self._draw_hud(plan)
         self._draw_hurt()
-        if self.death_ticks:
-            self._draw_death()
-        self.chat.draw(
-            batch,
-            app.text,
-            app.ui,
-            app.screen,
-            self.ticks,
-            app.tick_rate,
-            caret=(self.ticks // CARET_TICKS) % 2 == 0,
-            bottom_inset=0 if self._vitals_hidden else VITALS_HEIGHT,
-        )
-        self._draw_toast()
+        if plan.death is not None:
+            self._draw_death(plan.death)
+        self._draw_top_layer(plan)
         self._draw_signs()
         self.sign_box.draw(
             batch,
@@ -2385,11 +2668,44 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
         self._draw_link_tooltip()
-        if self._player_list_shown():
-            self.draw_player_list()
-        if self.debug:
-            self._draw_debug()
+        if plan.debug is not None:
+            self._draw_debug(plan.debug, plan.debug_lines)
         app.draw_cursor()
+
+    def _draw_hud(self, plan: HudPlan) -> None:
+        """Draw what the layout placed, under the death screen."""
+        self._draw_vitals(plan)
+        share = self._breath_share()
+        if plan.breath is not None and share is not None:
+            self._draw_breath(plan.breath, share)
+        if plan.boss is not None:
+            self._draw_boss(plan.boss)
+        for key, area in plan.flow.items():
+            if key == "notice":
+                self._draw_notice(area)
+            elif key == "tip":
+                self._draw_tip(area, self._tip_lines)
+            elif key == "pickups":
+                self._draw_pickups(area, plan.flow_rows[key])
+        self._draw_maps(plan)
+
+    def _draw_top_layer(self, plan: HudPlan) -> None:
+        """Draw the chat, the toast and the player list over everything."""
+        app = self.app
+        self.chat.draw(
+            app.batch,
+            app.text,
+            app.ui,
+            ChatFrame(
+                plan.chat or Rect(0, 0, 0, 0), self.ticks, app.tick_rate
+            ),
+            caret=(self.ticks // CARET_TICKS) % 2 == 0,
+        )
+        if plan.toast is not None:
+            self._draw_toast(plan.toast)
+        area = plan.flow.get("players")
+        if area is not None:
+            self.draw_player_list(area, plan.flow_rows["players"])
 
     def _player_list_shown(self) -> bool:
         """Tell whether the player list key is held, outside text boxes.
@@ -2428,52 +2744,72 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             lines.append((player.name, shown))
         return lines
 
-    def draw_player_list(self) -> None:
-        """Show who is playing and their round trips, at the top."""
+    def _player_list_flow(self) -> FlowItem:
+        """Measure the player list, which lists who is playing.
+
+        Returns:
+            FlowItem: Its width, the title strip as the header and a row
+            for each player.
+
+        """
         app = self.app
         size = app.ui.button.font_size
         lines = self.player_list_lines()
-        gap = PLAYER_LIST_GAP
         names = max(app.text.measure(name, size)[0] for name, _ in lines)
         pings = max(app.text.measure(ping, size)[0] for _, ping in lines)
-        row = app.text.measure("Hg", size)[1] + gap
-        width = names + pings + 3 * PANEL_PAD
-        height = PANEL_TITLE + len(lines) * row + 2 * PANEL_PAD
-        left = (app.screen[0] - width) / 2
-        top = PLAYER_LIST_TOP
-        title = f"{self.world.server_name}: {len(lines)} playing"
-        self.hud.draw_panel(app.batch, Rect(left, top, width, height), title)
+        row = app.text.measure("Hg", size)[1] + PLAYER_LIST_GAP
+        title = app.text.measure(self._player_list_title(len(lines)), size)[0]
+        return FlowItem(
+            "players",
+            max(names + pings + 3 * PANEL_PAD, title + 2 * PANEL_PAD),
+            PANEL_TITLE + 2 * PANEL_PAD,
+            len(lines),
+            row,
+            keep=1,
+        )
+
+    def _player_list_title(self, players: int) -> str:
+        return f"{self.world.server_name}: {players} playing"
+
+    def draw_player_list(self, area: Rect, rows: int) -> None:
+        """Show who is playing and their round trips, in `area`.
+
+        `rows` is how many players fit; the others are left out.
+        """
+        app = self.app
+        size = app.ui.button.font_size
+        lines = self.player_list_lines()
+        row = app.text.measure("Hg", size)[1] + PLAYER_LIST_GAP
+        title = self._player_list_title(len(lines))
+        self.hud.draw_panel(
+            app.batch,
+            area,
+            app.text.fit(title, size, area.w - 2 * PANEL_PAD),
+        )
         color = rgba(app.ui.color("text"))
-        y = top + PANEL_TITLE + PANEL_PAD
-        for name, ping in lines:
+        y = area.y + PANEL_TITLE + PANEL_PAD
+        for name, ping in lines[:rows]:
             app.text.draw(
                 app.batch,
                 name,
-                (left + PANEL_PAD, y),
+                (area.x + PANEL_PAD, y),
                 TextStyle(size=size, color=color),
             )
             app.text.draw(
                 app.batch,
                 ping,
-                (left + width - PANEL_PAD, y),
+                (area.right - PANEL_PAD, y),
                 TextStyle(size=size, color=color, anchor=Anchor.TOP_RIGHT),
             )
             y += row
 
-    def _draw_toast(self) -> None:
-        """Show the achievement just unlocked, in the top right corner.
-
-        It makes way for the map when that is open.
-        """
+    def _draw_toast(self, area: Rect) -> None:
+        """Show the achievement just unlocked, in `area`."""
         shown = self.toasts.current
         if shown is None:
             return
         name, opacity = shown
         app = self.app
-        pad = app.ui.outer_padding
-        top = pad + (
-            MAP_TILES[1] * MAP_SCALE + pad if self.minimap_open else 0
-        )
         draw_toast(
             app.batch,
             app.text,
@@ -2481,8 +2817,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.assets,
             app.content.items,
             self._achievements[name],
-            (app.screen[0] - pad, top),
+            (area.right, area.y),
             opacity,
+            area.w,
         )
 
     def _draw_signs(self) -> None:
@@ -2533,57 +2870,59 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether there are no health and hunger bars: nothing can hurt."""
         return self.player is None or self.world.mode.invulnerable
 
-    def _draw_vitals(self) -> None:
-        """Draw health and hunger at the bottom, unless nothing can hurt.
+    def _draw_vitals(self, plan: HudPlan) -> None:
+        """Draw health and hunger, unless nothing can hurt.
 
-        The status effects are shown above them either way.
+        The status effects show under them either way.
         """
-        player = self.player
-        if player is None or self._vitals_hidden:
-            return
-        app = self.app
-        vitals = player.vitals
-        look = VitalsLook(
-            app.screen[0] / 2, app.screen[1] - app.ui.outer_padding
-        )
-        self.hud.draw_effects(
-            app.batch,
-            look,
-            [
-                (effect.kind.value, math.ceil(effect.ticks / app.tick_rate))
-                for effect in vitals.effects
-            ],
-        )
-        draw_vitals(
-            app.batch,
-            app.text,
-            app.ui,
-            look,
-            (vitals.health, MAX_HEALTH),
-            (vitals.hunger, MAX_HUNGER),
-        )
-
-    def _draw_breath(self) -> None:
-        """Show a row of bubbles while the air runs out under water."""
         player = self.player
         if player is None:
             return
-        full = player.tuning.breath_ticks
-        if player.breath >= full:
-            return
         app = self.app
-        bubbles = math.ceil(BUBBLES * player.breath / full)
-        step = BUBBLE_SIZE + BUBBLE_GAP
-        left = app.screen[0] / 2 - BUBBLES * step / 2
-        top = app.screen[1] - app.ui.outer_padding - BUBBLE_LIFT
-        for index in range(BUBBLES):
-            lit = index < bubbles
-            app.batch.shape(
-                (left + index * step, top, BUBBLE_SIZE, BUBBLE_SIZE),
-                rgba((170, 215, 250), 0.9 if lit else 0.15),
-                radius=BUBBLE_SIZE / 2,
-                pixel=0,
+        vitals = player.vitals
+        unit = self._unit
+        if plan.vitals is not None:
+            draw_vitals(
+                app.batch,
+                app.text,
+                app.ui,
+                plan.vitals,
+                (vitals.health, MAX_HEALTH),
+                (vitals.hunger, MAX_HUNGER),
+                unit,
             )
+        self.hud.draw_effects(
+            app.batch,
+            [
+                (
+                    area,
+                    effect.kind.value,
+                    math.ceil(effect.ticks / app.tick_rate),
+                )
+                for area, effect in zip(
+                    plan.effects, vitals.effects, strict=False
+                )
+            ],
+            unit,
+        )
+
+    def _breath_share(self) -> float | None:
+        """Tell how much air is left, if the meter is on.
+
+        Returns:
+            float | None: The share left while it runs out under water;
+            `None` when it is full or when nothing can hurt the player.
+
+        """
+        player = self.player
+        if player is None or self._vitals_hidden:
+            return None
+        full = player.tuning.breath_ticks
+        return None if player.breath >= full else player.breath / full
+
+    def _draw_breath(self, area: Rect, share: float) -> None:
+        """Show a row of bubbles while the air runs out under water."""
+        draw_breath(self.app.batch, area, share, self._unit)
 
     def _draw_armor(self, mouse: tuple[float, float]) -> None:
         """Draw the worn armor, and what is defended."""
@@ -2599,10 +2938,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 SlotLook(hovered=index == hovered, hint=ARMOR_PARTS[index]),
             )
         first = layout.slot_rect(0)
-        defense = self.world.inventory.defense
         self.app.text.draw_shadowed(
             self.app.batch,
-            f"Defense {defense}",
+            self._defense_text(),
             (
                 layout.bounds(hotbar_only=False).right,
                 first.y - layout.border - 2,
@@ -2610,19 +2948,24 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ARMOR_LABEL,
         )
 
-    def _draw_maps(self) -> None:
+    def _draw_maps(self, plan: HudPlan) -> None:
         """Draw the world map, or else the corner map and the pings."""
         if self.world_map.open:
             self.world_map.draw(self.ticks)
             return
-        if self.minimap_open:
-            self._draw_minimap()
+        if plan.minimap is not None:
+            self._draw_minimap(plan.minimap)
         self.world_map.draw_world_pings(
-            self.camera.top_left(self.app.screen), self.camera.zoom
+            self.camera.top_left(self.app.screen),
+            self.camera.zoom,
+            [
+                self.inventory_layout.bounds(hotbar_only=True),
+                *plan.rects().values(),
+            ],
         )
 
-    def _draw_minimap(self) -> None:
-        """Draw the map of the surroundings in the top right corner."""
+    def _draw_minimap(self, area: Rect) -> None:
+        """Draw the map of the surroundings in `area` of the right column."""
         player = self.player
         if player is None:
             return
@@ -2645,12 +2988,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         size = self.tile_size
         cx, cy = (int(v // size) for v in player.body.center)
-        pad = app.ui.outer_padding
+        scale = self.minimap.scale = map_scale(self._unit)
         x, y, _w, _h = self.minimap.draw(
             app.batch,
             self.world.tilemap,
             (cx, cy),
-            (app.screen[0] - pad, pad),
+            (area.right, area.y),
             sky_top=math.floor(self.world.horizon / size) - 1,
         )
         half_w, half_h = MAP_TILES[0] // 2, MAP_TILES[1] // 2
@@ -2669,7 +3012,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 if secret and minimap.hidden((tx, ty)):
                     return
                 app.batch.shape(
-                    (x + tx * MAP_SCALE - 1, y + ty * MAP_SCALE - 1, 4, 4),
+                    (
+                        x + (tx - 0.5) * scale,
+                        y + (ty - 0.5) * scale,
+                        2 * scale,
+                        2 * scale,
+                    ),
                     rgba(color),
                 )
 
@@ -2680,17 +3028,37 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 dot(other.body.center, PLAYER_DOT)
         dot(player.body.center, SELF_DOT, secret=False)
 
-    def _draw_boss(self) -> None:
-        """Show the health of the boss that is around, at the top.
+    def _bosses(self) -> list[Mob]:
+        """List the bosses that are around.
+
+        Returns:
+            list[Mob]: The bosses and their heirs.
+
+        """
+        return [m for m in self.world.mobs.values() if m.kind.boss]
+
+    def _boss_size(self) -> tuple[float, float]:
+        """Size of the boss bar with its name: as wide as the right column.
+
+        Returns:
+            tuple[float, float]: Width and height.
+
+        """
+        unit = self._unit
+        name = self.app.text.measure(
+            KINDS[BOSS].display_name, scaled(BOSS_NAME_SIZE, unit)
+        )[1]
+        return (
+            column_width(unit),
+            name + scaled(BOSS_NAME_GAP, unit) + scaled(BOSS_BAR, unit) + 4,
+        )
+
+    def _draw_boss(self, area: Rect) -> None:
+        """Show the health of the boss that is around.
 
         Its heirs share the bar: it shows what is left of all of them.
         """
-        bosses = [m for m in self.world.mobs.values() if m.kind.boss]
-        if not bosses:
-            return
-        app = self.app
-        width = min(BOSS_BAR_WIDTH, app.screen[0] * 0.6)
-        x, y = (app.screen[0] - width) / 2, app.ui.outer_padding + 70
+        bosses = self._bosses()
         whole = max(
             1,
             round(
@@ -2701,14 +3069,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ),
         )
         share = max(0.0, min(1.0, sum(m.health for m in bosses) / whole))
-        app.text.draw(
-            app.batch,
-            KINDS[BOSS].display_name,
-            (app.screen[0] / 2, y - 4),
-            BOSS_NAME,
+        draw_boss(
+            self.app.batch,
+            self.app.text,
+            (area, self._unit),
+            (KINDS[BOSS].display_name, share),
         )
-        app.batch.shape((x - 2, y - 2, width + 4, 16), rgba((0, 0, 0), 0.7))
-        app.batch.shape((x, y, width * share, 12), rgba((200, 50, 60), 1.0))
 
     def _draw_chest(self, mouse: tuple[float, float]) -> None:
         """Draw the slots of the open chest."""
@@ -2787,22 +3153,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_station(self) -> None:
         """Name the crafting stations in reach, which enlarge the grid."""
-        reach = self.world.inventory.stations
-        content = self.app.content
-        found: dict[str, ItemDef] = {}
-        for item in content.items:
-            places = item.spec.places
-            if places is None:
-                continue
-            spec = content.blocks.by_name(places).spec
-            if spec.crafting_side is not None and spec.station in reach:
-                found[spec.station or ""] = item
+        found = self._stations_in_reach()
         if found:
-            self.hud.draw_station(
-                self.app.batch,
-                self.crafting_layout,
-                [found[name] for name in sorted(found)],
-            )
+            self.hud.draw_station(self.app.batch, self.crafting_layout, found)
 
     def hovered_stack(self, mouse: tuple[float, float]) -> ItemStack | None:
         """Find the stack under the mouse in the open inventory.
@@ -2928,20 +3281,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.app.screen,
             )
 
-    def _draw_notice(self) -> None:
+    def _draw_notice(self, area: Rect) -> None:
         app = self.app
-        layout = (
-            self.crafting_layout.bounds()
-            if self.inventory_open
-            else self.inventory_layout.bounds(hotbar_only=True)
-        )
         fade = min(1.0, self.notice_ticks / app.tick_rate)
         app.text.draw_shadowed(
             app.batch,
-            self.notice,
-            (layout.x, layout.bottom + 32),
+            app.text.fit(self.notice, self._notice_size, area.w),
+            (area.x, area.y),
             TextStyle(
-                size=NOTICE_SIZE, color=rgba(app.ui.color("accent"), fade)
+                size=self._notice_size,
+                color=rgba(app.ui.color("accent"), fade),
             ),
         )
 
@@ -3009,35 +3358,48 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ping = self.session.ping_meter.ping
         return "unknown" if ping is None else f"{ping:.0f} ms"
 
-    def _draw_debug(self) -> None:
-        """Draw the F3 lines in the top right corner.
+    def _debug_spec(self) -> DebugSpec | None:
+        """Measure the F3 lines, if they are on.
+
+        Returns:
+            DebugSpec | None: Their size, or `None` while F3 is off.
+
+        """
+        if not self.debug:
+            return None
+        text = self.app.text
+        self._debug_text = self.debug_lines()
+        sizes = [text.measure(line, DEBUG_SIZE) for line in self._debug_text]
+        return DebugSpec(
+            width=max((w for w, _ in sizes), default=0),
+            lines=len(sizes),
+            pitch=max((h for _, h in sizes), default=0) + DEBUG_GAP,
+            plate=DEBUG_PLATE,
+        )
+
+    def _draw_debug(self, area: Rect, lines: int) -> None:
+        """Draw the first `lines` F3 lines in `area`, bottom right.
 
         A translucent dark plate and a shadow keep them readable over a
         bright day sky.
         """
         app = self.app
-        right, top = app.screen[0] - DEBUG_MARGIN, DEBUG_MARGIN
         color = rgba(app.ui.color("text"))
-        lines = self.debug_lines()
-        sizes = [app.text.measure(line, DEBUG_SIZE) for line in lines]
-        width = max((w for w, _ in sizes), default=0)
-        height = sum(h + DEBUG_GAP for _, h in sizes) - DEBUG_GAP
         app.batch.shape(
-            (
-                right - width - DEBUG_PLATE,
-                top - DEBUG_PLATE,
-                width + 2 * DEBUG_PLATE,
-                height + 2 * DEBUG_PLATE,
-            ),
+            (area.x, area.y, area.w, area.h),
             (0.0, 0.0, 0.0, DEBUG_PLATE_ALPHA),
             radius=DEBUG_PLATE,
         )
-        y = top
-        for line, (w, h) in zip(lines, sizes, strict=True):
+        y = area.y + DEBUG_PLATE
+        room = area.w - 2 * DEBUG_PLATE
+        pitch = (area.h - 2 * DEBUG_PLATE) / max(1, lines)
+        for line in self._debug_text[:lines]:
+            shown = app.text.fit(line, DEBUG_SIZE, room)
+            w, _ = app.text.measure(shown, DEBUG_SIZE)
             app.text.draw_shadowed(
                 app.batch,
-                line,
-                (right - w, y),
+                shown,
+                (area.right - DEBUG_PLATE - w, y),
                 TextStyle(size=DEBUG_SIZE, color=color),
             )
-            y += h + DEBUG_GAP
+            y += pitch

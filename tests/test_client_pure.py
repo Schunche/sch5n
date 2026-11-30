@@ -34,6 +34,7 @@ from sch5n.client.render.image import apply_colorkey, load_rgba
 from sch5n.client.render.text import Anchor, anchored
 from sch5n.client.style import Style
 from sch5n.client.ui import (
+    SLOT_PIXELS,
     Align,
     GridLayout,
     InventoryLayout,
@@ -226,10 +227,10 @@ def test_buttons(ui: Style) -> None:
 
 def test_inventory_layout(ui: Style) -> None:
     """Slots are laid out in rows, and hit tests respect the hotbar mode."""
-    columns, gui_size = 10, 24
-    layout = InventoryLayout.create(columns, 50, gui_size, ui)
+    columns, unit = 10, 3
+    layout = InventoryLayout.create(columns, 50, ui, unit)
     first, below = layout.slot_rect(0), layout.slot_rect(columns)
-    assert first.w == pytest.approx(gui_size * 1.5)
+    assert first.w == pytest.approx(SLOT_PIXELS * unit)
     assert below.x == first.x
     assert below.y == first.y + first.h + ui.slot.padding
     assert layout.slot_at(below.center, hotbar_only=False) == columns
@@ -243,7 +244,7 @@ def test_inventory_layout(ui: Style) -> None:
 def test_scrolled_inventory_layout(ui: Style) -> None:
     """A scrolling grid shows whole rows, moving the others out of reach."""
     columns, count, shown = 9, 54, 3
-    full = InventoryLayout.create(columns, count, 24, ui)
+    full = InventoryLayout.create(columns, count, ui, 3)
     assert full.max_scroll == 0
     assert len(full.shown(hotbar_only=False)) == count
     layout = replace(full, rows_shown=shown)

@@ -127,6 +127,8 @@ class MiniMap:
         self.texture: moderngl.Texture | None = None
         self.pixels: np.ndarray | None = None
         """The colors drawn last, to tell what is hidden."""
+        self.scale = SCALE
+        """Screen pixels per tile."""
 
     def draw(
         self,
@@ -150,7 +152,7 @@ class MiniMap:
             self.texture = create_texture(self.ctx, pixels)
         else:
             self.texture.write(np.ascontiguousarray(pixels).tobytes())
-        w, h = width * SCALE, height * SCALE
+        w, h = width * self.scale, height * self.scale
         rect = (corner[0] - w, corner[1], float(w), float(h))
         batch.shape(rect, rgba(BACKDROP))
         batch.sprite(self.texture, rect)

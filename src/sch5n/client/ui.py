@@ -618,6 +618,10 @@ class TextField(TextEdit):
         return first, shown
 
 
+SLOT_PIXELS = 12
+"""Width of a slot's inside, in UI pixels."""
+
+
 @dataclass(frozen=True, slots=True)
 class InventoryLayout:
     """Where each inventory slot is drawn on screen."""
@@ -647,15 +651,15 @@ class InventoryLayout:
         cls,
         columns: int,
         slot_count: int,
-        gui_size: int,
         style: Style,
         unit: float = 1.0,
     ) -> InventoryLayout:
-        """Layout from the GUI settings, in whole UI pixels of `unit`.
+        """Layout for the GUI scale, in whole UI pixels of `unit`.
 
-        The slots, their borders and the gaps between them are whole
-        pixels, with a gap of at least one pixel, so no two boxes touch
-        and the borders stay crisp at every GUI size and window height.
+        A slot is `SLOT_PIXELS` UI pixels wide. The slots, their borders
+        and the gaps between them are whole pixels, with a gap of at least
+        one pixel, so no two boxes touch and the borders stay crisp at
+        every GUI scale and window height.
 
         Returns:
             InventoryLayout: The layout.
@@ -666,7 +670,7 @@ class InventoryLayout:
         step = max(1, round(style.slot.padding / unit))
         # A gap between the border boxes of at least one pixel.
         padding = max(step, 2 * cells + 1) * unit
-        slot = max(1, round(gui_size * 1.5 / unit)) * unit
+        slot = SLOT_PIXELS * unit
         origin = round(style.outer_padding / unit) * unit
         return cls(
             columns=columns,

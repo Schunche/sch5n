@@ -8,6 +8,7 @@ import json
 import math
 import socket
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from sch5n.client import world_map
 from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
+from sch5n.client.pickups import Popup
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
@@ -30,7 +32,7 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.play import (
-    DEBUG_MARGIN,
+    DEATH_TICKS,
     DEBUG_PLATE,
     SPLASH_GAIN,
     SPLASH_GAP,
@@ -43,12 +45,14 @@ from sch5n.client.scenes.settings import (
     OptionRow,
     Page,
     SettingsScene,
+    option_value,
 )
 from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.ui import (
     BUTTON_PADDING,
     FOOTER_MARGIN,
     GAP,
+    SLOT_PIXELS,
     Button,
     TextField,
 )
@@ -75,6 +79,7 @@ from sch5n.game.config import (
     Difficulty,
     GameMode,
     Settings,
+    gui_scale_of,
 )
 from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.effects import EffectKind
@@ -102,6 +107,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.client.camera import Camera
+    from sch5n.client.hints import Situation
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
@@ -945,18 +951,35 @@ def test_background_shader_animates(app: App) -> None:
     assert (first != later).any()
 
 
-def test_gui_size_applies_when_returning_to_game(app: App) -> None:
-    """The game picks up a new GUI size when the settings close."""
+def test_gui_scale_applies_when_returning_to_game(app: App) -> None:
+    """The game picks up a new GUI scale when the settings close."""
     play = PlayScene.singleplayer(app)
+    before = play.inventory_layout.slot_size
     settings = SettingsScene(app, back=play, in_game=True, page=Page.INTERFACE)
-    click_value(settings, Option.GUI_SIZE)
+    assert option_value(app, Option.GUI_SCALE).startswith("Auto")
+    click_value(settings, Option.GUI_SCALE)
+    assert app.settings.gui_scale == gui_scale_of(app.gui_pixels()[0])
     settings.on_event(press(glfw.KEY_ESCAPE))
     assert app.pending_scene is play
     play.on_enter()
-    assert play.inventory_layout.slot_size == pytest.approx(
-        app.settings.gui_size * 1.5
-    )
-    app.update_settings(gui_size=Settings().gui_size)
+    assert play.inventory_layout.slot_size == SLOT_PIXELS * app.batch.ui_pixel
+    assert play.inventory_layout.slot_size != before
+    app.update_settings(gui_scale=Settings().gui_scale)
+
+
+def test_gui_scale_previews_in_the_settings(app: App) -> None:
+    """The interface page shows a hotbar that follows the scale at once."""
+    menu = MainMenu(app)
+    settings = SettingsScene(app, back=menu, page=Page.INTERFACE)
+    settings.layout()
+    shots = []
+    try:
+        for scale in (gui_scale_of(app.gui_pixels()[0]), None):
+            app.update_settings(gui_scale=scale)
+            shots.append(draw(app, settings))
+    finally:
+        app.update_settings(gui_scale=Settings().gui_scale)
+    assert (shots[0] != shots[1]).any()
 
 
 def test_main_menu_runs_the_world(app: App) -> None:
@@ -2134,13 +2157,12 @@ def test_debug_lines_sit_on_a_dark_plate(app: App) -> None:
     before = draw(app, play).astype(int)
     play.debug = True
     after = draw(app, play).astype(int)
-    width = app.screen[0]
+    plate = play.hud_plan().debug
+    assert plate is not None
     # The strip between the text and the plate's edge holds no text.
     strip = (
-        slice(DEBUG_MARGIN, DEBUG_MARGIN + DEBUG_PLATE),
-        slice(
-            width - DEBUG_MARGIN + 1, width - DEBUG_MARGIN + DEBUG_PLATE - 1
-        ),
+        slice(int(plate.y) + DEBUG_PLATE, int(plate.y) + 2 * DEBUG_PLATE),
+        slice(int(plate.right) - DEBUG_PLATE + 1, int(plate.right) - 1),
     )
     assert after[strip].mean() < before[strip].mean() * PLATE_DARKENS
     play.leave()
@@ -2155,7 +2177,7 @@ def test_the_player_list_names_the_host(app: App) -> None:
     assert player is not None
     assert play.player_list_lines() == [(player.name, "host")]
     before = draw(app, play)
-    play.draw_player_list()
+    play.draw_player_list(Rect(100, 200, 240, 120), 1)
     app.batch.flush()
     assert (read_pixels(app) != before).any()
     play.leave()
@@ -3488,10 +3510,8 @@ def test_big_windows_show_every_chest_row(app: App, block: str) -> None:
     play.leave()
 
 
-GUI_SIZE_CHOICES = (16, 20, 24, 28, 32)
-"""The GUI sizes of the settings."""
-UI_PIXELS = (3, 4, 5, 6)
-"""UI pixel sizes the window heights from 720 to 1440 give."""
+UI_PIXELS = (2, 3, 4, 5, 6)
+"""UI pixel sizes the GUI scales and the window heights give."""
 BIG_SCREEN = (1920, 1080)
 
 
@@ -3562,22 +3582,19 @@ def test_slot_grids_are_whole_pixels_with_a_gap(app: App, block: str) -> None:
     for _ in range(WARMUP_TICKS):
         play.tick()
     open_container(app, play, block)
-    full, pixel, gui = app.screen, app.batch.ui_pixel, app.settings.gui_size
+    full, pixel = app.screen, app.batch.ui_pixel
     try:
         app.screen = BIG_SCREEN
         for unit in UI_PIXELS:
             app.batch.ui_pixel = unit
-            for size in GUI_SIZE_CHOICES:
-                app.update_settings(gui_size=size)
-                play.layout()
-                play.palette.place(
-                    play.inventory_layout, (700.0, 16.0, 1900.0, 1060.0)
-                )
-                assert_slots_are_crisp(play, unit)
-                assert_slots_are_crisp(play, unit, palette=True)
+            play.layout()
+            play.palette.place(
+                play.inventory_layout, (700.0, 16.0, 1900.0, 1060.0)
+            )
+            assert_slots_are_crisp(play, unit)
+            assert_slots_are_crisp(play, unit, palette=True)
     finally:
         app.screen, app.batch.ui_pixel = full, pixel
-        app.update_settings(gui_size=gui)
         play.leave()
 
 
@@ -3864,6 +3881,195 @@ def test_no_dropped_item_is_drawn_bigger_than_its_drop_size(app: App) -> None:
     for item in app.content.items:
         shown = app.assets.ground_items[item.name]
         assert max(shown.width, shown.height) <= item.spec.drop_size, item.name
+
+
+LAYOUT_WINDOWS = (
+    (800, 600),
+    (1024, 768),
+    (1280, 720),
+    (1920, 1080),
+    (2560, 1440),
+)
+"""Window sizes the HUD must lay out in without overlaps."""
+LAYOUT_STATES = (
+    "plain",
+    "busy",
+    "chat",
+    "players",
+    "death",
+    "inventory",
+    "book",
+    "chest",
+    "large_chest",
+    "furnace",
+    "creative",
+)
+"""What is on screen in each layout check."""
+PANEL_STATES = {
+    "inventory",
+    "book",
+    "chest",
+    "large_chest",
+    "furnace",
+    "creative",
+}
+
+
+def open_panels(app: App, play: PlayScene, state: str) -> None:
+    """Open the inventory, with a container or the recipe book, for a state."""
+    if state in {"chest", "large_chest", "furnace"}:
+        open_container(app, play, state)
+        play.book.open = True
+    elif state in PANEL_STATES:
+        play.inventory_open = True
+    play.book.open = play.book.open or state == "book"
+
+
+def fill_hud(
+    app: App, play: PlayScene, state: str, patch: pytest.MonkeyPatch
+) -> None:
+    """Switch on everything the HUD can show in a state."""
+    player = play.player
+    server = play.server
+    assert player is not None
+    assert server is not None
+    if state == "plain":
+        return
+    open_panels(app, play, state)
+    ground = player.body.y + player.body.h
+    server.game.mobs[1] = Mob(
+        KINDS["slime_baron"], (player.body.x + 140, ground - 96)
+    )
+    play.tick()
+    for kind in EffectKind:
+        player.vitals.effects.apply(kind, POTION_TICKS)
+    player.breath = player.tuning.breath_ticks // 2
+    play.show_notice("Saved the world, and a very long note about it besides")
+    play.hints.text = (
+        "Walls give no grip. Climbing claws let you slide down and jump off."
+    )
+    play.hints.left = POTION_TICKS
+    for name in ("cobblestone", "stick", "leaf", "iron_axe", "apple"):
+        play.pickups.popups.append(Popup(name, 3))
+    play.toasts.push(app.content.achievements[0].id)
+    for _ in range(20):
+        play.toasts.tick()
+    play.minimap_open = True
+    play.debug = True
+    for number in range(8):
+        play.chat.add(
+            ChatMessage(
+                kind=ChatKind.CHAT, sender="Ann", text=f"line {number}"
+            ),
+            play.ticks,
+        )
+    if state == "chat":
+        play.chat.start("/")
+    if state == "players":
+        patch.setattr(
+            play,
+            "player_list_lines",
+            lambda: [(f"Player {n}", "12 ms") for n in range(6)],
+        )
+        patch.setattr(play, "_player_list_shown", lambda: True)
+    if state == "death":
+        play.death_ticks = DEATH_TICKS
+
+
+def hud_rects(play: PlayScene) -> dict[str, Rect]:
+    """Gather the rectangles of everything the HUD draws.
+
+    Returns:
+        dict[str, Rect]: Plan, hotbar and panels, by name.
+
+    """
+    plan = play.hud_plan()
+    rects = dict(plan.rects())
+    if not play.inventory_open:
+        rects["hotbar"] = play.inventory_layout.bounds(hotbar_only=True)
+    for index, rect in enumerate(play.panels()):
+        rects[f"panel {index}"] = rect
+    return rects
+
+
+def assert_no_overlaps(
+    rects: dict[str, Rect], screen: tuple[int, int]
+) -> None:
+    """Check every rectangle is on screen and none covers another."""
+    for name, rect in rects.items():
+        assert rect.x >= 0, name
+        assert rect.y >= 0, name
+        assert rect.right <= screen[0], (name, rect)
+        assert rect.bottom <= screen[1], (name, rect)
+    names = list(rects)
+    for index, first in enumerate(names):
+        for second in names[index + 1 :]:
+            assert not rects[first].collides(rects[second]), (
+                first,
+                second,
+                rects[first],
+                rects[second],
+            )
+
+
+@pytest.mark.parametrize("state", LAYOUT_STATES)
+def test_the_hud_never_overlaps_itself(
+    app: App, state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing covers anything else, from 800x600 to 2560x1440.
+
+    Every scale that fits is tried, with the hotbar, bars, effects, map,
+    toast, boss, tips, pickups, chat, player list, F3, death message and
+    every open panel.
+    """
+    full, pixel = app.screen, app.batch.ui_pixel
+    mode = GameMode.CREATIVE if state == "creative" else GameMode.SURVIVAL
+    app.options = replace(app.options, game_mode=mode)
+    try:
+        for window in LAYOUT_WINDOWS:
+            app.screen = window
+            for unit in [None, *app.gui_pixels()]:
+                app.batch.ui_pixel = app.gui_pixel() if unit is None else unit
+                play = PlayScene.singleplayer(app)
+                for _ in range(WARMUP_TICKS):
+                    play.tick()
+                play.layout()
+                fill_hud(app, play, state, monkeypatch)
+                play.layout()
+                assert_no_overlaps(hud_rects(play), window)
+                play.leave(save=False)
+    finally:
+        app.screen, app.batch.ui_pixel = full, pixel
+        app.options = replace(app.options, game_mode=GameMode.SURVIVAL)
+
+
+@pytest.mark.parametrize("creative", [False, True])
+def test_creative_hides_the_survival_meters(
+    app: App, monkeypatch: pytest.MonkeyPatch, *, creative: bool
+) -> None:
+    """Bars, breath and the survival tips are for survival worlds only."""
+    mode = GameMode.CREATIVE if creative else GameMode.SURVIVAL
+    app.options = replace(app.options, game_mode=mode)
+    try:
+        play = PlayScene.singleplayer(app)
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        player = play.player
+        assert player is not None
+        player.breath = player.tuning.breath_ticks // 2
+        player.vitals.effects.apply(EffectKind.SWIFTNESS, POTION_TICKS)
+        plan = play.hud_plan()
+        assert (plan.vitals is None) is creative
+        assert (plan.breath is None) is creative
+        assert len(plan.effects) == 1
+        seen: list[Situation] = []
+        monkeypatch.setattr(play.hints, "tick", seen.append)
+        play.tick()
+        assert seen[-1].survival is not creative
+        assert draw(app, play).any()
+        play.leave(save=False)
+    finally:
+        app.options = replace(app.options, game_mode=GameMode.SURVIVAL)
 
 
 WORLD_ROW = 400.0

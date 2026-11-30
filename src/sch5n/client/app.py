@@ -13,6 +13,7 @@ import moderngl
 
 from sch5n.client.assets import ClientAssets
 from sch5n.client.audio import Audio
+from sch5n.client.hud_layout import effective_pixel, fitting_pixels
 from sch5n.client.keybinds import Keybinds
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.background import BackgroundRenderer
@@ -33,6 +34,7 @@ from sch5n.game.config import (
     GameMode,
     Rgba,
     Settings,
+    gui_pixel,
 )
 from sch5n.game.content import (
     Content,
@@ -56,8 +58,6 @@ if TYPE_CHECKING:
 MAX_TICKS_PER_FRAME = 5
 """Ticks are dropped beyond this, so a slow frame does not snowball."""
 WINDOW_ICON_SIZE = 64
-UI_PIXEL_DIVISOR = 240
-"""Window height per chunky interface pixel: 720 pixels tall gives 3."""
 
 
 def _display(settings: Settings) -> tuple[object, ...]:
@@ -315,6 +315,8 @@ class App:
         self._apply_video(previous)
         self.ui.set_theme(self.settings.theme)
         self._apply_cursor(previous)
+        if previous.gui_scale != self.settings.gui_scale:
+            self._update_viewport()
         if previous.resource_packs != self.settings.resource_packs:
             self.reload_resources()
         if previous.font != self.settings.font:
@@ -372,7 +374,38 @@ class App:
         self.screen = self.window.size
         fb_w, fb_h = self.window.framebuffer_size
         self.ctx.viewport = (0, 0, fb_w, fb_h)
-        self.batch.ui_pixel = max(3, round(self.screen[1] / UI_PIXEL_DIVISOR))
+        self.batch.ui_pixel = self.gui_pixel()
+
+    def gui_pixel(self) -> int:
+        """Size the UI pixel for the GUI scale and the window.
+
+        Returns:
+            int: Screen pixels per UI pixel: what the scale asks for, or
+            for the window height when it is automatic, and never more than
+            the window has room for.
+
+        """
+        scale = self.settings.gui_scale
+        return effective_pixel(
+            None if scale is None else gui_pixel(scale),
+            self.screen,
+            self._inventory_shape,
+            self.ui,
+        )
+
+    def gui_pixels(self) -> list[int]:
+        """List the UI pixel sizes this window has room for.
+
+        Returns:
+            list[int]: Screen pixels per UI pixel, smallest first.
+
+        """
+        return fitting_pixels(self.screen, self._inventory_shape, self.ui)
+
+    @property
+    def _inventory_shape(self) -> tuple[int, int]:
+        inventory = self.content.game.inventory
+        return inventory.columns, inventory.size
 
     @property
     def pending_scene(self) -> Scene | None:

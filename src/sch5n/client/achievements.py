@@ -91,6 +91,16 @@ def draw_icon(  # ruff: ignore[too-many-arguments, too-many-positional-arguments
     )
 
 
+def toast_height() -> int:
+    """Tell how tall a toast is.
+
+    Returns:
+        int: Pixels.
+
+    """
+    return TOAST_ICON + 2 * PANEL_PAD
+
+
 def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     text: TextRenderer,
@@ -100,14 +110,15 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     achievement: AchievementDef,
     corner: tuple[float, float],
     opacity: float,
+    width: float = TOAST_WIDTH,
 ) -> None:
     """Draw the toast with its top right at `corner`, `opacity` seen through.
 
-    It is narrower than `TOAST_WIDTH` where the window is.
+    It is `width` wide, or narrower where the window is.
     """
     pad = style.outer_padding
-    height = TOAST_ICON + 2 * PANEL_PAD
-    left = max(float(pad), corner[0] - TOAST_WIDTH)
+    height = toast_height()
+    left = max(float(pad), corner[0] - width)
     top = corner[1]
     box = (left, top, corner[0] - left, height)
     batch.shape(
@@ -139,7 +150,11 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     )
     text.draw(
         batch,
-        achievement.title,
+        text.fit(
+            achievement.title,
+            TOAST_TITLE_SIZE,
+            corner[0] - PANEL_PAD - text_x,
+        ),
         (text_x, middle + TOAST_HEADING_SIZE / 2),
         TextStyle(
             TOAST_TITLE_SIZE,

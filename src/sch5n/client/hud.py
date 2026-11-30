@@ -3,11 +3,20 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sch5n.client.assets import whole_factor
+from sch5n.client.hud_layout import (
+    BUBBLE_GAP,
+    BUBBLE_SIZE,
+    BUBBLES,
+    EFFECT_SPACE,
+    GAP,
+    scaled,
+)
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import GAME_PANEL_ALPHA, PANEL_PAD, PANEL_TITLE
@@ -126,13 +135,10 @@ def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
     return lines
 
 
-EFFECT_ICON = 20
-"""Side of an effect icon, in pixels."""
-EFFECT_GAP = 8
-EFFECT_LABEL_WIDTH = 38
+EFFECT_PLATE_ALPHA = 0.35
+"""Opacity of the dark plate behind an effect, for reading it on the sky."""
 EFFECT_LABEL_SIZE = 12
-EFFECT_LIFT = 6
-"""Pixels between the effect row and the health bar under it."""
+"""Font size of an effect's time left, at the 100% scale."""
 
 
 UNCOUNTABLE = ("gravel",)
@@ -165,61 +171,120 @@ def tooltip_rect(
     return Rect(max(0.0, x), max(0.0, y), w, h)
 
 
-@dataclass(frozen=True, slots=True)
-class VitalsLook:
-    """Where and how the health and hunger bars are drawn."""
-
-    center_x: float
-    bottom: float
-
-
 VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
-BAR_WIDTH = 150
-BAR_HEIGHT = 14
-BAR_GAP = 16
-VITALS_HEIGHT = BAR_HEIGHT + BAR_GAP / 2
-"""Height the bars take at the bottom, with the space above them."""
+BAR_NUMBER_SIZE = 12
+"""Font size of the number on a bar, at the 100% scale."""
+BAR_RADIUS = 3
+BREATH_COLOR = (170, 215, 250)
+BOSS_COLOR = (200, 50, 60)
+BOSS_NAME_SIZE = 16
+BOSS_BAR = 12
+"""Height of the boss bar's fill at the 100% scale."""
+BOSS_FRAME = 2
+BOSS_NAME_GAP = 4
 
 
 def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     text: TextRenderer,
     style: Style,
-    where: VitalsLook,
+    area: Rect,
     health: tuple[int, int],
     hunger: tuple[int, int],
+    unit: float,
 ) -> None:
-    """Draw two bars, health left and hunger right, with their numbers.
+    """Draw two bars side by side in `area`, health left and hunger right.
 
-    `health` and `hunger` are current and maximum values.
+    `health` and `hunger` are current and maximum values; each bar shows
+    its number.
     """
-    bars = (("health", health), ("hunger", hunger))
-    left = where.center_x - BAR_GAP / 2 - BAR_WIDTH
-    for index, (name, (value, top)) in enumerate(bars):
-        x = left + index * (BAR_WIDTH + BAR_GAP)
-        y = where.bottom - BAR_HEIGHT
-        box = (x, y, BAR_WIDTH, BAR_HEIGHT)
-        batch.shape(box, rgba(style.color("button_inner"), 0.8), radius=3)
-        fill = BAR_WIDTH * max(0, min(value, top)) / max(1, top)
+    gap = scaled(GAP, unit)
+    width = (area.w - gap) / 2
+    for index, (name, (value, top)) in enumerate((
+        ("health", health),
+        ("hunger", hunger),
+    )):
+        x = area.x + index * (width + gap)
+        box = (x, area.y, width, area.h)
+        batch.shape(
+            box, rgba(style.color("button_inner"), 0.8), radius=BAR_RADIUS
+        )
+        fill = width * max(0, min(value, top)) / max(1, top)
         if fill > 0:
             batch.shape(
-                (x, y, fill, BAR_HEIGHT),
+                (x, area.y, fill, area.h),
                 rgba(VITAL_COLORS[name]),
-                radius=3,
+                radius=BAR_RADIUS,
             )
         batch.shape(
-            box, rgba(style.color("button_border")), radius=3, border=1.5
+            box,
+            rgba(style.color("button_border")),
+            radius=BAR_RADIUS,
+            border=1.5,
         )
         text.draw(
             batch,
             f"{value}",
-            (x + BAR_WIDTH / 2, y + BAR_HEIGHT / 2),
+            (x + width / 2, area.y + area.h / 2),
             TextStyle(
-                size=12,
+                size=scaled(BAR_NUMBER_SIZE, unit),
                 color=rgba(style.color("text")),
                 anchor=Anchor.CENTER,
             ),
         )
+
+
+def draw_breath(
+    batch: SpriteBatch, area: Rect, share: float, unit: float
+) -> None:
+    """Draw a row of bubbles, a `share` of them lit, in `area`."""
+    lit = math.ceil(BUBBLES * share)
+    size = scaled(BUBBLE_SIZE, unit)
+    step = size + scaled(BUBBLE_GAP, unit)
+    for index in range(BUBBLES):
+        batch.shape(
+            (area.x + index * step, area.y, size, size),
+            rgba(BREATH_COLOR, 0.9 if index < lit else 0.15),
+            radius=size / 2,
+            pixel=0,
+        )
+
+
+def draw_boss(
+    batch: SpriteBatch,
+    text: TextRenderer,
+    placed: tuple[Rect, float],
+    boss: tuple[str, float],
+) -> None:
+    """Draw the boss's name with its health bar under it.
+
+    `placed` is the area and the UI pixel, `boss` the name and the share of
+    its health left.
+    """
+    area, unit = placed
+    name, share = boss
+    bar = scaled(BOSS_BAR, unit)
+    top = area.bottom - bar - 2 * BOSS_FRAME
+    text.draw(
+        batch,
+        name,
+        (area.center[0], top - scaled(BOSS_NAME_GAP, unit)),
+        TextStyle(
+            size=scaled(BOSS_NAME_SIZE, unit), anchor=Anchor.BOTTOM_CENTER
+        ),
+    )
+    batch.shape(
+        (area.x, top, area.w, bar + 2 * BOSS_FRAME), rgba((0, 0, 0), 0.7)
+    )
+    batch.shape(
+        (
+            area.x + BOSS_FRAME,
+            top + BOSS_FRAME,
+            (area.w - 2 * BOSS_FRAME) * share,
+            bar,
+        ),
+        rgba(BOSS_COLOR),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,21 +339,21 @@ class Hud:
         assets: ClientAssets,
         text: TextRenderer,
         style: Style,
-        gui_size: int,
+        slot: float,
     ) -> None:
-        """Create the HUD renderer."""
+        """Create the HUD renderer for slots `slot` pixels wide."""
         self.assets = assets
         self.text = text
         self.style = style
-        self.gui_size = gui_size
+        self.slot = slot
 
     def draw_stack(
         self, batch: SpriteBatch, stack: ItemStack, center: tuple[float, float]
     ) -> None:
         """Draw an item icon with its amount, centered at `center`."""
-        size = self.gui_size
+        size = self.slot * 2 / 3
         x, y = round(center[0] - size / 2), round(center[1] - size / 2)
-        region = self.assets.slot_icon(stack.item, size * 3 // 2)
+        region = self.assets.slot_icon(stack.item, round(self.slot))
         w, h = region.width, region.height
         batch.sprite(
             self.assets.atlas,
@@ -309,28 +374,34 @@ class Hud:
     def draw_effects(
         self,
         batch: SpriteBatch,
-        where: VitalsLook,
-        effects: Sequence[tuple[str, int]],
+        chips: Sequence[tuple[Rect, str, int]],
+        unit: float,
     ) -> None:
-        """Draw a row of effect icons above the bars, each with its time left.
+        """Draw effect icons, each with its time left beside it.
 
-        `effects` lists the effect names and the seconds they have left.
+        `chips` lists where each goes, the effect's name and the seconds it
+        has left.
         """
-        step = EFFECT_ICON + EFFECT_LABEL_WIDTH + EFFECT_GAP
-        left = where.center_x - BAR_GAP / 2 - BAR_WIDTH
-        top = where.bottom - BAR_HEIGHT - EFFECT_LIFT - EFFECT_ICON
-        for index, (name, seconds) in enumerate(effects):
-            x = left + index * step
-            region = self.assets.effects[name]
+        for area, name, seconds in chips:
+            batch.shape(
+                (area.x - 2, area.y - 1, area.w + 4, area.h + 2),
+                (0.0, 0.0, 0.0, EFFECT_PLATE_ALPHA),
+                radius=3,
+            )
             batch.sprite(
-                self.assets.atlas, (x, top, EFFECT_ICON, EFFECT_ICON), region
+                self.assets.atlas,
+                (area.x, area.y, area.h, area.h),
+                self.assets.effects[name],
             )
             self.text.draw(
                 batch,
                 format_duration(seconds),
-                (x + EFFECT_ICON + 4, top + EFFECT_ICON / 2),
+                (
+                    area.x + area.h + scaled(EFFECT_SPACE, unit),
+                    area.y + area.h / 2,
+                ),
                 TextStyle(
-                    size=EFFECT_LABEL_SIZE,
+                    size=scaled(EFFECT_LABEL_SIZE, unit),
                     color=rgba(self.style.color("text")),
                     anchor=Anchor.MIDDLE_LEFT,
                 ),
@@ -387,19 +458,25 @@ class Hud:
                 SlotLook(index == hovered, index == inventory.selected, alpha),
             )
 
-        if not full:
-            held = inventory[inventory.selected]
-            if held is not None:
-                bounds = layout.bounds(hotbar_only=True)
-                self.text.draw_shadowed(
-                    batch,
-                    held.display_name,
-                    (bounds.x, bounds.bottom + 6),
-                    TextStyle(
-                        size=style.button.font_size,
-                        color=rgba(style.color("text")),
-                    ),
-                )
+    def draw_held_name(
+        self,
+        batch: SpriteBatch,
+        inventory: Inventory,
+        where: tuple[Rect, int],
+    ) -> None:
+        """Write the name of the held item under the hotbar.
+
+        `where` is the area and the font size.
+        """
+        held = inventory[inventory.selected]
+        if held is not None:
+            area, size = where
+            self.text.draw_shadowed(
+                batch,
+                held.display_name,
+                (area.x, area.y),
+                TextStyle(size=size, color=rgba(self.style.color("text"))),
+            )
 
     def draw_slot(
         self,
@@ -438,7 +515,7 @@ class Hud:
     ) -> None:
         """Draw the faint silhouette of what belongs in an empty slot."""
         region = self.assets.slot_hints[hint]
-        factor = whole_factor(self.gui_size * 3 // 2, region.width)
+        factor = whole_factor(round(self.slot), region.width)
         w, h = region.width * factor, region.height * factor
         batch.sprite(
             self.assets.atlas,

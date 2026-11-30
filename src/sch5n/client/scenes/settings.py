@@ -3,13 +3,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import glfw
 import pygame
 
+from sch5n.client.hud import Hud, SlotLook, draw_vitals
+from sch5n.client.hud_layout import BAR_HEIGHT, scaled
+from sch5n.client.hud_layout import GAP as HUD_GAP
 from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
@@ -29,6 +32,7 @@ from sch5n.client.ui import (
     TABLE_WIDTH,
     Button,
     ButtonSpec,
+    InventoryLayout,
     RowArea,
     StackArea,
     TableLayout,
@@ -57,6 +61,7 @@ from sch5n.client.window import (
     ScrollEvent,
 )
 from sch5n.game.config import (
+    GUI_PIXELS_AT_ONE,
     MAX_NAME_LENGTH,
     MAX_PLAYERS,
     MAX_PORT,
@@ -65,7 +70,11 @@ from sch5n.game.config import (
     DisplayMode,
     MenuBackground,
     Settings,
+    gui_pixel,
+    gui_scale_of,
 )
+from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
+from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.math.rect import Rect
 lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
@@ -79,7 +88,8 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.window import Event
 
-GUI_SIZES = (16, 20, 24, 28, 32)
+PREVIEW_ITEMS = ("wooden_pickaxe", "wooden_axe", "wooden_hoe", "stone_pickaxe")
+"""What the hotbar preview of the GUI scale holds."""
 CURSOR_LABELS = {
     CursorStyle.GAME: "Game",
     CursorStyle.SYSTEM: "System",
@@ -136,7 +146,7 @@ class Option(StrEnum):
     EFFECTS_VOLUME = "Effects volume"
     THEME = "Theme"
     MENU_BACKGROUND = "Menu background"
-    GUI_SIZE = "GUI size"
+    GUI_SCALE = "GUI scale"
     FONT = "Font"
     CURSOR = "Cursor"
     HINTS = "Tips"
@@ -163,7 +173,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
     Page.INTERFACE: (
         Option.THEME,
         Option.MENU_BACKGROUND,
-        Option.GUI_SIZE,
+        Option.GUI_SCALE,
         Option.FONT,
         Option.CURSOR,
         Option.HINTS,
@@ -192,7 +202,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.EFFECTS_VOLUME: ("effects_volume",),
     Option.THEME: ("theme",),
     Option.MENU_BACKGROUND: ("menu_background",),
-    Option.GUI_SIZE: ("gui_size",),
+    Option.GUI_SCALE: ("gui_scale",),
     Option.FONT: ("font",),
     Option.CURSOR: ("cursor",),
     Option.PLAYER_NAME: ("player_name",),
@@ -339,6 +349,63 @@ def _fps_text(settings: Settings) -> str:
     return f"{text} (VSync on)" if settings.vsync else text
 
 
+def percent(pixel: float) -> int:
+    """Write a UI pixel size as a GUI scale in percent.
+
+    Returns:
+        int: 100 for the pixel of the 100% scale.
+
+    """
+    return round(pixel * 100 / GUI_PIXELS_AT_ONE)
+
+
+def gui_scale_choices(app: App) -> list[float | None]:
+    """List the GUI scales this window has room for.
+
+    Returns:
+        list[float | None]: Automatic first, then the scales that keep UI
+        pixels whole, smallest first.
+
+    """
+    return [None, *(gui_scale_of(pixel) for pixel in app.gui_pixels())]
+
+
+def next_gui_scale(app: App, step: int) -> float | None:
+    """Move the GUI scale `step` places along the ones that fit.
+
+    A scale that no longer fits the window counts as the closest one.
+
+    Returns:
+        float | None: The scale to set, `None` for automatic.
+
+    """
+    choices = gui_scale_choices(app)
+    current = app.settings.gui_scale
+    if current in choices:
+        index = choices.index(current)
+    else:
+        index = min(
+            range(1, len(choices)),
+            key=lambda i: abs((choices[i] or 0.0) - (current or 0.0)),
+        )
+    return choices[(index + step) % len(choices)]
+
+
+def gui_scale_text(app: App) -> str:
+    """Describe the GUI scale, and what a window too small for it gets.
+
+    Returns:
+        str: Like `Auto (133%)`, `100%` or `200% (133% fits)`.
+
+    """
+    scale = app.settings.gui_scale
+    now = percent(app.batch.ui_pixel)
+    if scale is None:
+        return f"Auto ({now}%)"
+    wanted = percent(gui_pixel(scale))
+    return f"{wanted}%" if wanted == now else f"{wanted}% ({now}% fits)"
+
+
 _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     Option.DISPLAY_MODE: lambda app: app.settings.display_mode.label,
     Option.WINDOW_SIZE: lambda app: (
@@ -356,7 +423,7 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     Option.MENU_BACKGROUND: lambda app: MENU_BACKGROUND_LABELS[
         app.settings.menu_background
     ],
-    Option.GUI_SIZE: lambda app: f"{app.settings.gui_size} px",
+    Option.GUI_SCALE: gui_scale_text,
     Option.FONT: lambda app: (
         app.ui.config.fonts[app.ui.font_name(app.settings.font)].label
     ),
@@ -470,8 +537,8 @@ def change_option(app: App, option: Option, step: int) -> None:
             app.update_settings(
                 menu_background=cycle(choices, s.menu_background, step)
             )
-        case Option.GUI_SIZE:
-            app.update_settings(gui_size=cycle(GUI_SIZES, s.gui_size, step))
+        case Option.GUI_SCALE:
+            app.update_settings(gui_scale=next_gui_scale(app, step))
         case Option.FONT:
             current = app.ui.font_name(s.font)
             app.update_settings(font=cycle(app.ui.font_names, current, step))
@@ -1395,4 +1462,55 @@ class SettingsScene(Scene):
             )
         for button in self.buttons:
             button.draw(app.batch, app.text, style, mouse)
+        if self.page is Page.INTERFACE:
+            self._draw_preview()
         app.draw_cursor()
+
+    def _draw_preview(self) -> None:
+        """Show a hotbar with the health bars at the GUI scale now in use.
+
+        It sits under the footer, and is left out where there is no room.
+        """
+        app = self.app
+        unit = round(app.batch.ui_pixel)
+        inventory = app.content.game.inventory
+        layout = InventoryLayout.create(
+            inventory.columns, inventory.size, app.ui, unit
+        )
+        gap = scaled(HUD_GAP, unit)
+        hotbar = layout.bounds(hotbar_only=True)
+        bars = scaled(BAR_HEIGHT, unit)
+        top = max(b.rect.bottom for b in self.buttons) + 2 * GAP
+        width, height = hotbar.w, hotbar.h + gap + bars
+        left = (app.screen[0] - width) / 2
+        if top + height + app.ui.outer_padding > app.screen[1]:
+            return
+        layout = replace(
+            layout,
+            origin=(
+                left + layout.border,
+                top + layout.border,
+            ),
+        )
+        hud = Hud(app.assets, app.text, app.ui, layout.slot_size)
+        for index in range(HOTBAR_SIZE):
+            name = PREVIEW_ITEMS[index] if index < len(PREVIEW_ITEMS) else None
+            stack = (
+                None if name is None else ItemStack(app.content.items[name])
+            )
+            hud.draw_slot(
+                app.batch,
+                layout.slot_rect(index),
+                stack,
+                layout.border,
+                SlotLook(selected=index == 0),
+            )
+        draw_vitals(
+            app.batch,
+            app.text,
+            app.ui,
+            Rect(left, top + hotbar.h + gap, hotbar.w, bars),
+            (MAX_HEALTH, MAX_HEALTH),
+            (MAX_HUNGER, MAX_HUNGER),
+            unit,
+        )

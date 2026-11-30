@@ -33,8 +33,11 @@ from sch5n.game.worldmap import (
     PING_SECONDS,
     Waypoint,
 )
+from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import moderngl
 
     from sch5n.client.app import App
@@ -106,6 +109,50 @@ def clamp_to_screen(
     x = min(max(point[0], margin), screen[0] - margin)
     y = min(max(point[1], margin), screen[1] - margin)
     return (x, y), (x, y) != point
+
+
+MARKER_WIDTH = 120.0
+"""Width of the room an edge marker and its name take."""
+
+
+def clear_of(
+    point: Point, screen: tuple[float, float], keep_out: Sequence[Rect]
+) -> Point:
+    """Slide an edge marker along its edge until it is off every area.
+
+    Args:
+        point: Where the marker sits, on an edge of the screen.
+        screen: Window size.
+        keep_out: Areas of the HUD that must stay uncovered.
+
+    Returns:
+        Point: The marker's place, which is `point` if nothing is in the way.
+
+    """
+    x, y = point
+    on_side = x in {EDGE_MARGIN, screen[0] - EDGE_MARGIN}
+    for _ in range(len(keep_out) + 1):
+        box = Rect(
+            x - MARKER_WIDTH / 2,
+            y - EDGE_MARGIN,
+            MARKER_WIDTH,
+            2 * EDGE_MARGIN,
+        )
+        hit = next((r for r in keep_out if r.collides(box)), None)
+        if hit is None:
+            break
+        if on_side:
+            y = hit.bottom + EDGE_MARGIN
+            if y > screen[1] - EDGE_MARGIN:
+                y = hit.y - EDGE_MARGIN
+        else:
+            x = hit.x - MARKER_WIDTH / 2
+            if x < EDGE_MARGIN:
+                x = hit.right + MARKER_WIDTH / 2
+    return (
+        min(max(x, EDGE_MARGIN), screen[0] - EDGE_MARGIN),
+        min(max(y, EDGE_MARGIN), screen[1] - EDGE_MARGIN),
+    )
 
 
 class MapView:
@@ -699,14 +746,21 @@ class WorldMap:
             batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
         )
 
-    def draw_world_pings(self, top_left: Point, zoom: float) -> None:
+    def draw_world_pings(
+        self,
+        top_left: Point,
+        zoom: float,
+        keep_out: Sequence[Rect] = (),
+    ) -> None:
         """Queue the pings on the game's own screen.
 
-        One that is off screen shows as a marker at the edge nearest to it.
+        One that is off screen shows as a marker at the edge nearest to it,
+        slid along the edge off the HUD areas in `keep_out`.
 
         Args:
             top_left: World pixels at the top left of the screen.
             zoom: Screen pixels per world pixel.
+            keep_out: Parts of the HUD an edge marker must not cover.
 
         """
         screen = self._screen()
@@ -717,4 +771,6 @@ class WorldMap:
                 ((ping.y + 0.5) * size - top_left[1]) * zoom,
             )
             at, outside = clamp_to_screen(point, screen, EDGE_MARGIN)
+            if outside:
+                at = clear_of(at, screen, keep_out)
             self.draw_ping(at, ping, age, edge=outside)

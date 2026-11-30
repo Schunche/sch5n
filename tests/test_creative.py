@@ -49,7 +49,7 @@ BREAK_TICKS = 60
 WALK_TICKS = 30
 FALL_TILES = 20
 PALETTE_AREA = (400.0, 20.0, 900.0, 700.0)
-GUI_SIZE = 32
+UI_PIXEL = 4
 ROCK = (1, GROUND // TILE - 1)
 """A tile above the ground of the flat world."""
 
@@ -277,7 +277,7 @@ def test_the_palette_lists_every_item_and_searches(content: Content) -> None:
     palette = ItemPalette(content)
     assert len(palette.items) == len(list(content.items))
     palette.place(
-        InventoryLayout.create(10, 40, GUI_SIZE, style), PALETTE_AREA
+        InventoryLayout.create(10, 40, style, UI_PIXEL), PALETTE_AREA
     )
     assert palette.grid is not None
     assert palette.frame.right <= PALETTE_AREA[2]

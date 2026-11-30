@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
     from sch5n.client.window import Event
+    from sch5n.math.rect import Rect
     from sch5n.net.protocol import ChatMessage
 
 TEXT_SIZE = 16
@@ -37,13 +39,47 @@ SHOW_SECONDS = 10
 """How long a new line stays on screen while the box is closed."""
 FADE_SECONDS = 1.5
 MAX_WIDTH = 520
-WIDTH_SHARE = 0.5
+WIDTH_SHARE = 0.45
 """Largest share of the window the chat takes."""
 MAX_SENT_HISTORY = 50
 HINT_WORDS = 8
 """Suggestions listed above the box."""
 PAGE_LINES = 4
 """Lines the page keys scroll."""
+
+
+@dataclass(frozen=True, slots=True)
+class ChatShape:
+    """What the chat shows in the room it has."""
+
+    lines: list[tuple[str, ChatKind, float]]
+    """Screen lines with their kind and opacity, oldest first."""
+    rows: int
+    """Suggestions listed above the box."""
+    hint: bool
+    """Whether the usage line shows above the box."""
+    height: float
+    line_height: float
+    char_width: int
+
+
+@dataclass(frozen=True, slots=True)
+class ChatFrame:
+    """Where the chat is drawn, and the time that fades its old lines."""
+
+    area: Rect
+    tick: int
+    tick_rate: int
+
+
+def chat_width(screen_width: float) -> int:
+    """Tell how wide the chat is in a window.
+
+    Returns:
+        int: Pixels.
+
+    """
+    return min(MAX_WIDTH, int(screen_width * WIDTH_SHARE))
 
 
 ITEM_LINK = re.compile(r"\{item:([a-z0-9_]+)\}")
@@ -631,52 +667,134 @@ class ChatBox:
             for entry in self.entries
         )
 
-    def draw(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    def shape(
+        self,
+        text: TextRenderer,
+        width: float,
+        clock: tuple[int, int],
+        room: float = math.inf,
+    ) -> ChatShape | None:
+        """Work out what the chat shows in a width and height.
+
+        The lines go first when there is little room, then the list of
+        suggestions above the box, so the box itself stays.
+
+        Args:
+            text: To measure the lines.
+            width: Width of the chat.
+            clock: The tick and the tick rate, which fade old lines.
+            room: Height there is for it.
+
+        Returns:
+            ChatShape | None: What is shown, or `None` when nothing is, or
+            when even the box alone does not fit in `room`.
+
+        """
+        char_w = max(1, text.measure("M", TEXT_SIZE)[0])
+        fits = max(8, int((width - 2 * PADDING) // char_w))
+        lines = self._wrapped(clock[0], clock[1], fits)
+        end = len(lines) - self.scroll
+        line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
+        if not self.open:
+            shown = lines[max(0, end - RECENT_LINES) : max(0, end)]
+            shown = shown[len(shown) - min(len(shown), int(room // line_h)) :]
+            if not shown:
+                return None
+            return ChatShape(
+                lines=shown,
+                rows=0,
+                hint=False,
+                height=len(shown) * line_h,
+                line_height=line_h,
+                char_width=char_w,
+            )
+        field = line_h + 2 * PADDING
+        count = min(SHOWN_LINES, max(0, end))
+        found = self.suggest.options()
+        rows = min(len(found), HINT_WORDS)
+        hint = not found and bool(self.hint())
+        base = 3 * PADDING + field
+
+        def tall() -> float:
+            above = rows or int(hint)
+            return base + (count + above) * line_h
+
+        while tall() > room and count > 1:
+            count -= 1
+        while tall() > room and (rows or hint):
+            rows = max(0, rows - 1)
+            hint = hint and rows > 0
+        while tall() > room and count > 0:
+            count -= 1
+        if tall() > room:
+            return None
+        shown = lines[max(0, end - count) : max(0, end)]
+        return ChatShape(
+            lines=shown,
+            rows=rows,
+            hint=hint,
+            height=tall(),
+            line_height=line_h,
+            char_width=char_w,
+        )
+
+    def height(
+        self,
+        text: TextRenderer,
+        width: float,
+        clock: tuple[int, int],
+        room: float,
+    ) -> float:
+        """Tell how tall the chat is in `room`.
+
+        Returns:
+            float: Pixels, 0 if it shows nothing.
+
+        """
+        shape = self.shape(text, width, clock, room)
+        return 0.0 if shape is None else shape.height
+
+    def draw(
         self,
         batch: SpriteBatch,
         text: TextRenderer,
         style: Style,
-        screen: tuple[int, int],
-        tick: int,
-        tick_rate: int,
+        frame: ChatFrame,
         *,
         caret: bool,
-        bottom_inset: float = 0,
     ) -> None:
-        """Queue the chat in the lower left corner.
+        """Queue the chat in `area`, which the layout found for it.
 
-        `bottom_inset` keeps it that far above the bottom margin, clear of
-        the health and hunger bars.
+        The area ends at the bottom of the box, or of the last line while
+        the box is closed.
         """
-        width = min(MAX_WIDTH, int(screen[0] * WIDTH_SHARE))
-        char_w = max(1, text.measure("M", TEXT_SIZE)[0])
-        fits = max(8, (width - 2 * PADDING) // char_w)
         self.link_rects = []
-        lines = self._wrapped(tick, tick_rate, fits)
-        count = SHOWN_LINES if self.open else RECENT_LINES
-        end = len(lines) - self.scroll
-        visible = lines[max(0, end - count) : max(0, end)]
-        if not visible and not self.open:
+        area = frame.area
+        shape = self.shape(text, area.w, (frame.tick, frame.tick_rate), area.h)
+        if shape is None:
             return
-        line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
-        margin = style.outer_padding
+        width, char_w, line_h = area.w, shape.char_width, shape.line_height
+        margin = area.x
         field_h = line_h + 2 * PADDING
-        bottom = screen[1] - margin - bottom_inset
         if self.open:
-            bottom -= field_h + PADDING
-        top = bottom - len(visible) * line_h
+            panel = area.bottom - (
+                3 * PADDING + field_h + len(shape.lines) * line_h
+            )
+            top = panel + PADDING
+        else:
+            top = area.bottom - len(shape.lines) * line_h
         if self.open:
             batch.shape(
                 (
                     margin,
                     top - PADDING,
                     width,
-                    bottom - top + 2 * PADDING + field_h + PADDING,
+                    area.bottom - top + PADDING,
                 ),
                 rgba(style.color("button_inner"), 0.75),
                 radius=6,
             )
-        for i, (line, kind, alpha) in enumerate(visible):
+        for i, (line, kind, alpha) in enumerate(shape.lines):
             name = "text" if kind is ChatKind.CHAT else "text_dim"
             if kind is ChatKind.SYSTEM:
                 name = "accent"
@@ -694,16 +812,20 @@ class ChatBox:
                 (name, alpha, char_w),
             )
         if self.open:
-            found = self.suggest.options()
-            if found:
+            if shape.rows:
                 self._draw_popup(
-                    batch, text, style, found, (margin, top - PADDING), width
+                    batch,
+                    text,
+                    style,
+                    self.suggest.options(),
+                    (margin, top - PADDING),
+                    (width, shape.rows),
                 )
-            else:
+            elif shape.hint:
                 self._draw_hint(
                     batch, text, style, (margin, top - PADDING - line_h), width
                 )
-            field_y = bottom + PADDING
+            field_y = area.bottom - PADDING - field_h
             batch.shape(
                 (margin + PADDING // 2, field_y, width - PADDING, field_h),
                 rgba(style.color("accent")),
@@ -904,17 +1026,19 @@ class ChatBox:
         style: Style,
         found: list[str],
         origin: tuple[float, float],
-        width: float,
+        size: tuple[float, int],
     ) -> None:
         """Queue the list of suggestions, the chosen one lit, above the box.
 
-        `origin` is the bottom left corner of the list.
+        `origin` is the bottom left corner of the list, `size` its width and
+        how many suggestions it shows.
         """
+        width, rows = size
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
         height = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         choice = self.suggest.choice
-        first = max(0, min(choice - HINT_WORDS // 2, len(found) - HINT_WORDS))
-        shown = found[first : first + HINT_WORDS]
+        first = max(0, min(choice - rows // 2, len(found) - rows))
+        shown = found[first : first + rows]
         x, bottom = origin
         top = bottom - len(shown) * height
         batch.shape(

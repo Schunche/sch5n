@@ -57,6 +57,9 @@ class Situation:
     to grip it."""
     controls: Controls = Controls()
     """Names of the keys, for tips that mention them."""
+    survival: bool = True
+    """Whether the player can be hurt and goes hungry. Tips about night
+    creatures and hunger do not apply when nothing can."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +110,11 @@ def pick(situation: Situation) -> _Tip | None:
     aiming = situation.seconds_played < BASICS_SECONDS + AIM_SECONDS
     ordered = (
         (bool(situation.deaths), RESPAWN),
-        (situation.night and not situation.armed, NIGHT),
-        (situation.hungry, HUNGRY),
+        (
+            situation.survival and situation.night and not situation.armed,
+            NIGHT,
+        ),
+        (situation.survival and situation.hungry, HUNGRY),
         (situation.walled, CLAWS),
         (
             situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,

@@ -25,6 +25,38 @@ MAX_PLAYERS = 16
 MAX_RECENT_SERVERS = 5
 """Addresses remembered on the multiplayer screen."""
 
+GUI_PIXELS_AT_ONE = 3
+"""Screen pixels in one UI pixel at the 100% GUI scale."""
+MIN_GUI_PIXEL = 2
+MAX_GUI_PIXEL = 12
+OLD_GUI_SIZE_DEFAULT = 24
+"""The GUI size (a slot's width over 1.5, in pixels) older settings had."""
+OLD_GUI_SIZE_PER_PIXEL = 8
+"""Old GUI size per UI pixel: a slot was 12 UI pixels wide, 1.5 per size."""
+
+
+def gui_pixel(scale: float) -> int:
+    """Turn a GUI scale into the size of one UI pixel on the screen.
+
+    Returns:
+        int: Whole screen pixels, so every UI box stays on the pixel grid.
+
+    """
+    return min(
+        MAX_GUI_PIXEL, max(MIN_GUI_PIXEL, round(scale * GUI_PIXELS_AT_ONE))
+    )
+
+
+def gui_scale_of(pixel: int) -> float:
+    """Name the GUI scale that makes a UI pixel `pixel` screen pixels.
+
+    Returns:
+        float: The scale, 1.0 for the 100% look.
+
+    """
+    return round(pixel / GUI_PIXELS_AT_ONE, 2)
+
+
 type Color = tuple[int, int, int]
 type Rgba = tuple[int, int, int] | tuple[int, int, int, int]
 
@@ -467,7 +499,10 @@ class Settings(_Model):
     fullscreen_refresh: int = Field(default=0, ge=0)
     """Video mode of exclusive fullscreen. 0 is the monitor's desktop
     mode."""
-    gui_size: int = 24
+    gui_scale: float | None = None
+    """Size of the interface, 1.0 being 100%. Only the scales that make a UI
+    pixel a whole number of screen pixels exist. `None` follows the height
+    of the window."""
     theme: str = "dusk"
     """Name of a theme in `ui.json`."""
     menu_background: MenuBackground = MenuBackground.WORLD
@@ -511,6 +546,43 @@ class Settings(_Model):
     )
     """Context (`game`, `editor`, `viewer`) to action to bindings like
     `key:SPACE`. Missing entries use the defaults."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_gui_size(cls, data: object) -> object:
+        """Turn the old pixel `gui_size` into the nearest GUI scale.
+
+        The old default is the new automatic scale.
+
+        Returns:
+            object: The settings with `gui_scale` in place of `gui_size`.
+
+        """
+        if not isinstance(data, dict) or "gui_size" not in data:
+            return data
+        old = dict(data)
+        size = old.pop("gui_size")
+        if (
+            "gui_scale" not in old
+            and isinstance(size, int)
+            and size != OLD_GUI_SIZE_DEFAULT
+        ):
+            nearest = int(size / OLD_GUI_SIZE_PER_PIXEL + 0.5)
+            old["gui_scale"] = gui_scale_of(
+                min(MAX_GUI_PIXEL, max(MIN_GUI_PIXEL, nearest))
+            )
+        return old
+
+    @field_validator("gui_scale")
+    @classmethod
+    def _whole_gui_scale(cls, value: float | None) -> float | None:
+        """Snap the scale to one that keeps UI pixels whole.
+
+        Returns:
+            float | None: The nearest valid scale, or `None`.
+
+        """
+        return None if value is None else gui_scale_of(gui_pixel(value))
 
     @model_validator(mode="before")
     @classmethod

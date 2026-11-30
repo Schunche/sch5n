@@ -74,18 +74,19 @@ class TrashSlots:
         self,
         base: InventoryLayout,
         frame: Rect | None,
-        screen: tuple[float, float],
+        right: float,
         gap: float,
     ) -> None:
         """Put the slot right of the palette's frame, if there is room.
 
-        `frame` is `None` while the palette is not shown.
+        `frame` is `None` while the palette is not shown; `right` is how far
+        right a slot may reach, clear of the HUD's right column.
         """
         self.beside = None
         if frame is None:
             return
         layout = _single(base, (frame.right + gap + base.border, frame.y))
-        if layout.bounds(hotbar_only=False).right <= screen[0] - gap:
+        if layout.bounds(hotbar_only=False).right <= right:
             self.beside = layout
 
     @property
