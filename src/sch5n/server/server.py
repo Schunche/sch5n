@@ -40,6 +40,7 @@ from sch5n.game.effects import (
     format_duration,
 )
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.mobs import KINDS as MOB_KINDS
 from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
@@ -85,7 +86,7 @@ from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from sch5n.game.content import Content
@@ -98,6 +99,20 @@ if TYPE_CHECKING:
 
     type ServerSide = Connection[ServerMessage, ClientMessage]
     type ClientSide = Connection[ClientMessage, ServerMessage]
+
+SEND_REACH_X = 128 * 32
+"""Pixels left and right of a player within which creatures, items and
+projectiles are sent to it: the widest view, a 4K screen zoomed out."""
+SEND_REACH_Y = 72 * 32
+"""Pixels up and down, likewise."""
+
+
+class _Placed(Protocol):
+    @property
+    def x(self) -> float: ...
+    @property
+    def y(self) -> float: ...
+
 
 MAX_RAIN_LOOKAHEAD = 10
 """Days `/weather` looks ahead."""
@@ -216,6 +231,39 @@ def _arrange(
         case _:
             single = message.action is InventoryAction.SPREAD_SINGLE
             inventory.spread(message.slots, single=single)
+
+
+def _near[T: _Placed](x: float, y: float, things: Sequence[T]) -> list[T]:
+    return [
+        thing
+        for thing in things
+        if abs(thing.x - x) <= SEND_REACH_X
+        and abs(thing.y - y) <= SEND_REACH_Y
+    ]
+
+
+def nearby(snapshot: Snapshot, x: float, y: float) -> Snapshot:
+    """Leave out creatures, items and projectiles far from `x`, `y`.
+
+    Bosses are always sent: their health bar shows from anywhere.
+
+    Returns:
+        Snapshot: What a player standing there gets.
+
+    """
+    mobs = [
+        mob
+        for mob in snapshot.mobs
+        if MOB_KINDS[mob.kind].boss
+        or (abs(mob.x - x) <= SEND_REACH_X and abs(mob.y - y) <= SEND_REACH_Y)
+    ]
+    return snapshot.model_copy(
+        update={
+            "mobs": mobs,
+            "items": _near(x, y, snapshot.items),
+            "projectiles": _near(x, y, snapshot.projectiles),
+        }
+    )
 
 
 def inventory_state(inventory: Inventory) -> InventoryState:
@@ -1342,6 +1390,7 @@ class Server:
             ],
             mobs=[
                 MobState(
+                    id=mob_id,
                     kind=mob.kind.name,
                     x=mob.body.x,
                     y=mob.body.y,
@@ -1354,7 +1403,7 @@ class Server:
                     sitting=mob.sitting,
                     love=mob.love > 0,
                 )
-                for mob in game.mobs.values()
+                for mob_id, mob in game.mobs.items()
             ],
             projectiles=[
                 ProjectileState(
@@ -1391,8 +1440,11 @@ class Server:
         for client in self.clients:
             if client.player_id is None:
                 continue
+            body = self.game.players[client.player_id].body
             client.connection.send(
-                snapshot.model_copy(update={"ack": client.ack})
+                nearby(snapshot, body.x, body.y).model_copy(
+                    update={"ack": client.ack}
+                )
             )
             state = inventory_state(
                 self.game.players[client.player_id].inventory

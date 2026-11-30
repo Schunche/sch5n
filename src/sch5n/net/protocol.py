@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 26
+PROTOCOL_VERSION = 27
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -308,8 +308,10 @@ class ItemState(_Message):
 
 
 class MobState(_Message):
-    """A hostile creature."""
+    """A creature."""
 
+    id: int = 0
+    """Stays the same for as long as the creature lives."""
     kind: str
     x: float
     y: float

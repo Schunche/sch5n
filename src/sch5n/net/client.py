@@ -363,8 +363,8 @@ class ClientWorld:
             self.tilemap.set(x, y, block, variant)
         try:
             mobs = {
-                index: self._mob(state, self.mobs.get(index))
-                for index, state in enumerate(snapshot.mobs)
+                state.id: self._mob(state, self.mobs.get(state.id))
+                for state in snapshot.mobs
             }
         except KeyError as error:
             msg = f"Unknown creature {error}"

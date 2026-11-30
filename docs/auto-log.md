@@ -1319,3 +1319,9 @@ Todo: nothing left from this list.
 - Side effect: `/e` now completes to `/effect`, so `test_chat_opens_over_the_open_inventory` types `z` instead of `e`.
 - Placeholder art: `dev/make_potions.py` draws the bottle and potion icons (`assets/textures/item/`) and 10x10 effect icons (`assets/textures/effect/`). `dev/` is gitignored, so the script is added with `git add -f`.
 - Tests: `tests/test_effects.py` plus a render smoke test in `tests/test_render.py`.
+
+## Only nearby things are sent
+
+- Each player's snapshot leaves out creatures, dropped items and projectiles farther than `SEND_REACH_X`/`SEND_REACH_Y` (128 by 72 tiles, the widest view: a 4K screen zoomed out) from it (`server.nearby`). Bosses are always sent, for the health bar. Players, tiles and cracks are still sent to everyone. On big worlds with players far apart this keeps each snapshot to what its player can see.
+- Creatures carry a stable `MobState.id` (the server's key), and the client keys `ClientWorld.mobs` by it, so a creature keeps its age and motion across snapshots even as others come into or leave view. Protocol 27.
+- Tests: `tests/test_interest.py`.
