@@ -15,15 +15,19 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     FIELD_HEIGHT,
     FIELD_LABEL_GAP,
-    FOOTER_WIDTH,
     GAP,
     PANEL_PADDING,
     PANEL_WIDTH,
     Button,
+    ButtonSpec,
+    RowArea,
     TextField,
-    aligned_rect,
+    block_height,
+    button_row,
     draw_panel,
+    footer_buttons,
     hit_button,
+    specs,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_start import (
@@ -57,6 +61,8 @@ CARET_BLINK_TICKS = 30
 MAX_SEED_LENGTH = 24
 SEED_RANGE = 2**32
 """Seeds are 32 bit numbers."""
+TERRAINS = ("Generated", "Start map")
+MODES = (GameMode.SURVIVAL, GameMode.CREATIVE)
 
 
 def seed_from_text(text: str) -> int | None:
@@ -115,65 +121,69 @@ class NewWorldScene(Scene):
     def _player(self) -> str:
         return " ".join(self.app.settings.player_name.split()) or "Player"
 
+    def _toggles(self) -> list[ButtonSpec]:
+        """Make the buttons that change a choice.
+
+        Each is wide enough for all of its values, so none resizes.
+
+        Returns:
+            list[ButtonSpec]: Terrain, mode, difficulty and cheats.
+
+        """
+        terrain = TERRAINS[0] if self.generated else TERRAINS[1]
+        return [
+            ButtonSpec(
+                "terrain",
+                f"Terrain: {terrain}",
+                tuple(f"Terrain: {name}" for name in TERRAINS),
+            ),
+            ButtonSpec(
+                "mode",
+                f"Mode: {self.mode.label}",
+                tuple(f"Mode: {mode.label}" for mode in MODES),
+            ),
+            ButtonSpec(
+                "difficulty",
+                f"Difficulty: {self.difficulty.label}",
+                tuple(f"Difficulty: {d.label}" for d in Difficulty),
+            ),
+            ButtonSpec(
+                "cheats",
+                f"Cheats: {"On" if self.cheats else "Off"}",
+                ("Cheats: On", "Cheats: Off"),
+            ),
+        ]
+
     def layout(self) -> None:
         """Place everything for the window size."""
         w, h = self.app.screen
-        button_height = self.app.ui.button.height
-        height = 2 * PANEL_PADDING + 2 * (FIELD_LABEL_GAP + FIELD_HEIGHT)
-        height += 2 * (GAP + button_height) + MESSAGE_ROOM
-        self.panel = Rect(
-            (w - PANEL_WIDTH) / 2, TITLE_Y + 40, PANEL_WIDTH, height
-        )
-        left = self.panel.x + PANEL_PADDING
+        text, style = self.app.text, self.app.ui
+        left = (w - PANEL_WIDTH) / 2 + PANEL_PADDING
         inner = PANEL_WIDTH - 2 * PANEL_PADDING
-        y = self.panel.y + PANEL_PADDING + FIELD_LABEL_GAP
+        top = TITLE_Y + 40
+        y = top + PANEL_PADDING + FIELD_LABEL_GAP
         self.world_name.rect = Rect(left, y, inner, FIELD_HEIGHT)
         y += FIELD_HEIGHT + FIELD_LABEL_GAP
         self.seed_field.rect = Rect(left, y, inner, FIELD_HEIGHT)
         y += FIELD_HEIGHT + GAP
-        # The four options sit in two columns of two rows.
-        half = (inner - GAP) / 2
-        labels = (
-            (
-                "terrain",
-                f"Terrain: {"Generated" if self.generated else "Start map"}",
-            ),
-            ("mode", f"Mode: {self.mode.label}"),
-            ("difficulty", f"Difficulty: {self.difficulty.label}"),
-            ("cheats", f"Cheats: {"On" if self.cheats else "Off"}"),
+        toggles = button_row(
+            self._toggles(), text, style, RowArea(left, y, inner)
         )
-        options = [
-            Button(
-                button_id,
-                label,
-                Rect(
-                    left + (index % 2) * (half + GAP),
-                    y + (index // 2) * (button_height + GAP),
-                    half,
-                    button_height,
-                ),
-            )
-            for index, (button_id, label) in enumerate(labels)
-        ]
+        y += block_height(toggles)
+        height = y + MESSAGE_ROOM + PANEL_PADDING - top
+        self.panel = Rect((w - PANEL_WIDTH) / 2, top, PANEL_WIDTH, height)
         footer_y = min(
-            self.panel.bottom + PANEL_PADDING, h - button_height - GAP
+            self.panel.bottom + PANEL_PADDING,
+            h - style.button.height - GAP,
         )
-        create = Button(
-            "create",
-            "Create",
-            aligned_rect(
-                (w / 2 - FOOTER_WIDTH - GAP / 2, footer_y),
-                (FOOTER_WIDTH, button_height),
-            ),
+        footer = footer_buttons(
+            specs([("create", "Create"), ("back", "Back")]),
+            text,
+            style,
+            w,
+            footer_y,
         )
-        back = Button(
-            "back",
-            "Back",
-            aligned_rect(
-                (w / 2 + GAP / 2, footer_y), (FOOTER_WIDTH, button_height)
-            ),
-        )
-        self.buttons = [*options, create, back]
+        self.buttons = [*toggles, *footer]
 
     def options(self) -> WorldOptions:
         """Gather what the screen has been set to.

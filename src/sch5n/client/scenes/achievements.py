@@ -20,12 +20,12 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.menu import draw_menu_background
 from sch5n.client.ui import (
     FOOTER_MARGIN,
-    FOOTER_WIDTH,
     GAP,
     PANEL_PADDING,
     Button,
-    aligned_rect,
+    ButtonSpec,
     draw_panel,
+    footer_buttons,
     hit_button,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
@@ -116,16 +116,12 @@ class AchievementsScene(Scene):
             self.panel.w - 2 * PANEL_PADDING,
             list_height,
         )
-        self.back_button = Button(
-            "back",
-            "Back",
-            aligned_rect(
-                (
-                    (w - FOOTER_WIDTH) / 2,
-                    self.panel.bottom + FOOTER_MARGIN,
-                ),
-                (FOOTER_WIDTH, height),
-            ),
+        (self.back_button,) = footer_buttons(
+            [ButtonSpec("back", "Back")],
+            self.app.text,
+            self.app.ui,
+            w,
+            self.panel.bottom + FOOTER_MARGIN,
         )
         self.scroll = self.clamp_scroll(self.scroll)
 

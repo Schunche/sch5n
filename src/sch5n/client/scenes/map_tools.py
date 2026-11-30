@@ -18,12 +18,14 @@ from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.ui import (
     GAP,
     PANEL_PADDING,
-    Align,
     Button,
     GridLayout,
-    aligned_rect,
+    StackArea,
+    button_stack,
     draw_panel,
+    group_width,
     hit_button,
+    specs,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
 from sch5n.client.world_view import TileRenderer
@@ -302,15 +304,9 @@ class MapScene(Scene):
             self.palette_scroll
         )
         app = self.app
-        style = app.ui.button
-        width = max(
-            style.width,
-            *(
-                app.text.measure(label, style.font_size)[0] + PANEL_PADDING
-                for _, label in PROMPT_ENTRIES
-            ),
-        )
-        step = style.height + GAP
+        group = specs(PROMPT_ENTRIES)
+        width = group_width(app.text, group, app.ui)
+        step = app.ui.button.height + GAP
         title = PROMPT_TITLE_SIZE + PANEL_PADDING
         w, h = app.screen
         height = title + len(PROMPT_ENTRIES) * step - GAP
@@ -320,19 +316,16 @@ class MapScene(Scene):
             width + 2 * PANEL_PADDING,
             height + 2 * PANEL_PADDING,
         )
-        top = self.panel.y + PANEL_PADDING + title
-        self.buttons = [
-            Button(
-                button_id,
-                label,
-                aligned_rect(
-                    (w / 2, top + i * step + style.height / 2),
-                    (width, style.height),
-                    Align.CENTER,
-                ),
-            )
-            for i, (button_id, label) in enumerate(PROMPT_ENTRIES)
-        ]
+        self.buttons = button_stack(
+            group,
+            app.text,
+            app.ui,
+            StackArea(
+                self.panel.x + PANEL_PADDING,
+                self.panel.y + PANEL_PADDING + title,
+                width=width,
+            ),
+        )
 
     def on_action(self, action: Action) -> None:
         """Handle a pressed binding."""

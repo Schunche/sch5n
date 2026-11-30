@@ -100,6 +100,26 @@ def fold_mods(mods: int, *, macos: bool = IS_MACOS) -> int:
     return mods
 
 
+@dataclass(frozen=True, slots=True)
+class VideoMode:
+    """A resolution and refresh rate a monitor can be set to."""
+
+    width: int
+    height: int
+    refresh: int
+    """Hertz."""
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """Width and height in pixels."""
+        return (self.width, self.height)
+
+    @property
+    def label(self) -> str:
+        """Text for lists, like `1920 x 1080 @ 60 Hz`."""
+        return f"{self.width} x {self.height} @ {self.refresh} Hz"
+
+
 type Event = (
     KeyEvent
     | MouseButtonEvent
@@ -118,6 +138,62 @@ _create_cursor: Callable[..., Any] = glfw.create_cursor
 _set_window_icon: Callable[..., None] = glfw.set_window_icon
 _set_window_monitor: Callable[..., None] = glfw.set_window_monitor
 _set_cursor: Callable[..., None] = glfw.set_cursor
+
+
+WINDOWED_ORIGIN = (100, 100)
+"""Where a window that never was windowed first appears."""
+
+
+def _on_wayland() -> bool:
+    """Check whether glfw runs on Wayland, where windows cannot be placed.
+
+    Returns:
+        bool: True on Wayland.
+
+    """
+    return (
+        glfw.get_version() >= (3, 4)
+        and glfw.get_platform() == glfw.PLATFORM_WAYLAND
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Monitor:
+    """A monitor, as far as the display modes need it."""
+
+    handle: Any
+    """glfw's monitor pointer, whose type its stubs only name privately."""
+
+    def desktop(self) -> VideoMode:
+        """Read the mode the monitor runs at now.
+
+        Returns:
+            VideoMode: Its size and refresh rate.
+
+        """
+        mode = glfw.get_video_mode(self.handle)
+        return VideoMode(mode.size.width, mode.size.height, mode.refresh_rate)
+
+    def modes(self) -> set[VideoMode]:
+        """Read every mode the monitor offers, with duplicates merged.
+
+        Returns:
+            set[VideoMode]: The modes; glfw lists one for each color depth.
+
+        """
+        return {
+            VideoMode(m.size.width, m.size.height, m.refresh_rate)
+            for m in glfw.get_video_modes(self.handle)
+        }
+
+    def origin(self) -> tuple[int, int]:
+        """Read where the monitor's top left corner is on the desktop.
+
+        Returns:
+            tuple[int, int]: Desktop coordinates.
+
+        """
+        return glfw.get_monitor_pos(self.handle)
 
 
 class Cursor:
@@ -171,6 +247,164 @@ class WindowError(RuntimeError):
     """The window or its OpenGL context could not be created."""
 
 
+class Display:
+    """How a window covers the screen: windowed, borderless or exclusive.
+
+    The window comes back where it was, at the size it had, when it goes
+    back to windowed.
+    """
+
+    def __init__(self, window: Window) -> None:
+        """Control the display mode of a window."""
+        self._window = window.handle
+        self._windowed: tuple[int, int, int, int] | None = None
+        """Position and size to come back to, while covering a monitor."""
+        self._borderless = False
+
+    @property
+    def is_fullscreen(self) -> bool:
+        """Whether the window covers a monitor, borderless or exclusive."""
+        return self._borderless or bool(glfw.get_window_monitor(self._window))
+
+    def resize_windowed(self, size: tuple[int, int]) -> None:
+        """Give the window `size`, now, or when it goes back to windowed."""
+        if not self.is_fullscreen:
+            glfw.set_window_size(self._window, *size)
+        elif self._windowed is not None:
+            self._windowed = (*self._windowed[:2], *size)
+
+    def _monitor(self) -> _Monitor | None:
+        """Find the monitor the window is mostly on.
+
+        Returns:
+            _Monitor | None: The monitor; `None` if glfw knows none.
+
+        """
+        covered = glfw.get_window_monitor(self._window)
+        if covered:
+            return _Monitor(covered)
+        x, y = glfw.get_window_pos(self._window)
+        width, height = glfw.get_window_size(self._window)
+        best, most = glfw.get_primary_monitor(), 0
+        for handle in glfw.get_monitors():
+            monitor = _Monitor(handle)
+            mode = monitor.desktop()
+            left, top = monitor.origin()
+            across = min(x + width, left + mode.width) - max(x, left)
+            down = min(y + height, top + mode.height) - max(y, top)
+            if across > 0 and down > 0 and across * down > most:
+                best, most = handle, across * down
+        return _Monitor(best) if best else None
+
+    def desktop_mode(self) -> VideoMode | None:
+        """Get the mode the monitor the window is on runs at now.
+
+        Returns:
+            VideoMode | None: The mode, `None` without a monitor.
+
+        """
+        monitor = self._monitor()
+        return monitor.desktop() if monitor else None
+
+    def video_modes(self) -> list[VideoMode]:
+        """List the modes the monitor the window is on offers.
+
+        Returns:
+            list[VideoMode]: Each once, the largest and fastest first.
+
+        """
+        monitor = self._monitor()
+        if monitor is None:
+            return []
+        return sorted(
+            monitor.modes(),
+            key=lambda m: (m.width * m.height, m.width, m.refresh),
+            reverse=True,
+        )
+
+    def _remember_windowed(self) -> None:
+        """Note where the window is, so that leaving fullscreen puts it back.
+
+        Only the first change from the window counts; going from one
+        fullscreen mode to another keeps it.
+        """
+        if self.is_fullscreen or self._windowed is not None:
+            return
+        x, y = glfw.get_window_pos(self._window)
+        width, height = glfw.get_window_size(self._window)
+        self._windowed = (x, y, width, height)
+
+    def _windowed_rect(
+        self, size: tuple[int, int]
+    ) -> tuple[int, int, int, int]:
+        """Find where the window goes when it is not fullscreen.
+
+        Returns:
+            tuple[int, int, int, int]: Position and size; at the usual
+            place, `size` big, if the window never was windowed.
+
+        """
+        return self._windowed or (*WINDOWED_ORIGIN, *size)
+
+    def _release_monitor(self, size: tuple[int, int]) -> None:
+        """Stop owning the monitor; the window stays where it was."""
+        if glfw.get_window_monitor(self._window):
+            x, y, width, height = self._windowed_rect(size)
+            _set_window_monitor(self._window, None, x, y, width, height, 0)
+
+    def leave_fullscreen(self, size: tuple[int, int]) -> None:
+        """Go back to a decorated window where it was; `size` if unknown."""
+        if not self.is_fullscreen:
+            return
+        self._release_monitor(size)
+        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.TRUE)
+        if self._borderless:
+            x, y, width, height = self._windowed_rect(size)
+            glfw.set_window_size(self._window, width, height)
+            glfw.set_window_pos(self._window, x, y)
+        self._borderless = False
+        self._windowed = None
+
+    def enter_exclusive(self, mode: VideoMode) -> None:
+        """Take the monitor over, set to `mode`."""
+        monitor = self._monitor()
+        if monitor is None:
+            return
+        self._remember_windowed()
+        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.TRUE)
+        self._borderless = False
+        glfw.set_window_monitor(
+            self._window,
+            monitor.handle,
+            0,
+            0,
+            mode.width,
+            mode.height,
+            mode.refresh,
+        )
+
+    def enter_borderless(self) -> None:
+        """Cover the monitor with an undecorated window at its desktop mode.
+
+        Wayland cannot place windows, so there it is fullscreen at the
+        desktop mode, which that system does without taking the monitor.
+        """
+        monitor = self._monitor()
+        if monitor is None:
+            return
+        self._remember_windowed()
+        mode = monitor.desktop()
+        if _on_wayland():
+            self.enter_exclusive(mode)
+            return
+        self._release_monitor(mode.size)
+        left, top = monitor.origin()
+        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.FALSE)
+        glfw.set_window_pos(self._window, left, top)
+        glfw.set_window_size(self._window, mode.width, mode.height)
+        self._borderless = True
+
+
 class Window:
     """Owns the glfw window. Input arrives as `Event`s via `poll`."""
 
@@ -216,6 +450,7 @@ class Window:
 
         self._events: list[Event] = []
         self.cursor = Cursor(self)
+        self.display = Display(self)
         glfw.set_key_callback(self.handle, self._on_key)
         glfw.set_mouse_button_callback(self.handle, self._on_mouse_button)
         glfw.set_cursor_pos_callback(self.handle, self._on_mouse_move)
@@ -333,12 +568,7 @@ class Window:
         on Wayland, where windows cannot set their icon; it comes from the
         desktop entry instead (`install-desktop.sh`).
         """
-        if IS_MACOS:
-            return
-        if (
-            glfw.get_version() >= (3, 4)
-            and glfw.get_platform() == glfw.PLATFORM_WAYLAND
-        ):
+        if IS_MACOS or _on_wayland():
             return
         height, width = pixels.shape[:2]
         _set_window_icon(self.handle, 1, [(width, height, pixels)])
@@ -346,37 +576,11 @@ class Window:
     @property
     def is_fullscreen(self) -> bool:
         """Whether the window covers a monitor."""
-        return bool(glfw.get_window_monitor(self.handle))
+        return self.display.is_fullscreen
 
     def set_size(self, size: tuple[int, int]) -> None:
-        """Resize a windowed window."""
-        if not self.is_fullscreen:
-            glfw.set_window_size(self.handle, *size)
-
-    def set_fullscreen(
-        self, *, fullscreen: bool, size: tuple[int, int]
-    ) -> None:
-        """Switch to fullscreen on the primary monitor, or back to `size`."""
-        if fullscreen == self.is_fullscreen:
-            return
-        if fullscreen:
-            monitor = glfw.get_primary_monitor()
-            if not monitor:
-                return
-            mode = glfw.get_video_mode(monitor)
-            glfw.set_window_monitor(
-                self.handle,
-                monitor,
-                0,
-                0,
-                mode.size.width,
-                mode.size.height,
-                mode.refresh_rate,
-            )
-        else:
-            _set_window_monitor(
-                self.handle, None, 100, 100, size[0], size[1], 0
-            )
+        """Resize the window; a fullscreen one gets it on return."""
+        self.display.resize_windowed(size)
 
     @staticmethod
     def set_vsync(*, vsync: bool) -> None:

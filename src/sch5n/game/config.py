@@ -103,6 +103,32 @@ class CursorStyle(StrEnum):
     """The operating system's normal pointer."""
 
 
+class DisplayMode(StrEnum):
+    """How the game window covers the screen."""
+
+    WINDOWED = "windowed"
+    BORDERLESS = "borderless"
+    """An undecorated window over the whole monitor, at the desktop mode:
+    switching to other programs is instant."""
+    EXCLUSIVE = "exclusive"
+    """The window owns the monitor and sets its resolution and refresh
+    rate."""
+
+    @property
+    def fullscreen(self) -> bool:
+        """Whether the window covers the monitor."""
+        return self is not DisplayMode.WINDOWED
+
+    @property
+    def label(self) -> str:
+        """Name shown to players."""
+        return {
+            DisplayMode.WINDOWED: "Windowed",
+            DisplayMode.BORDERLESS: "Borderless fullscreen",
+            DisplayMode.EXCLUSIVE: "Exclusive fullscreen",
+        }[self]
+
+
 class MenuBackground(StrEnum):
     """What menus show behind them."""
 
@@ -400,7 +426,14 @@ class Settings(_Model):
     vsync: bool = True
     fps_limit: int = 0
     """Frame cap when vsync is off. 0 means unlimited."""
-    fullscreen: bool = False
+    display_mode: DisplayMode = DisplayMode.WINDOWED
+    fullscreen_kind: DisplayMode = DisplayMode.BORDERLESS
+    """The fullscreen display mode F11 switches to, the last one chosen."""
+    fullscreen_width: int = Field(default=0, ge=0)
+    fullscreen_height: int = Field(default=0, ge=0)
+    fullscreen_refresh: int = Field(default=0, ge=0)
+    """Video mode of exclusive fullscreen. 0 is the monitor's desktop
+    mode."""
     gui_size: int = 24
     theme: str = "dusk"
     """Name of a theme in `ui.json`."""
@@ -445,6 +478,40 @@ class Settings(_Model):
     )
     """Context (`game`, `editor`, `viewer`) to action to bindings like
     `key:SPACE`. Missing entries use the defaults."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_fullscreen(cls, data: object) -> object:
+        """Accept the old `fullscreen` flag.
+
+        It put the window on the monitor at the desktop mode through the
+        window system's fullscreen, which is what exclusive is now.
+
+        Returns:
+            object: Settings with a display mode instead of the flag.
+
+        """
+        if not isinstance(data, dict) or "fullscreen" not in data:
+            return data
+        old = dict(data)
+        if old.pop("fullscreen") and "display_mode" not in old:
+            old["display_mode"] = DisplayMode.EXCLUSIVE
+            old.setdefault("fullscreen_kind", DisplayMode.EXCLUSIVE)
+        return old
+
+    @model_validator(mode="after")
+    def _fullscreen_kind_covers_the_screen(self) -> Settings:
+        """Keep `fullscreen_kind` a fullscreen mode.
+
+        Returns:
+            Settings: This, or a copy with the default kind.
+
+        """
+        if self.fullscreen_kind.fullscreen:
+            return self
+        return self.model_copy(
+            update={"fullscreen_kind": DisplayMode.BORDERLESS}
+        )
 
     @field_validator("keybinds", mode="before")
     @classmethod

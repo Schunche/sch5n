@@ -24,10 +24,12 @@ from sch5n.client.resourcepacks import ResourceStack, open_stack
 from sch5n.client.steam import Steam
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
+from sch5n.client.video import apply_display
 from sch5n.client.window import KeyEvent, ResizeEvent, Window
 from sch5n.game.config import (
     BackgroundKind,
     CursorStyle,
+    DisplayMode,
     GameMode,
     Rgba,
     Settings,
@@ -49,12 +51,31 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sch5n.client.scenes.base import Scene
+    from sch5n.client.window import Event
 
 MAX_TICKS_PER_FRAME = 5
 """Ticks are dropped beyond this, so a slow frame does not snowball."""
 WINDOW_ICON_SIZE = 64
 UI_PIXEL_DIVISOR = 240
 """Window height per chunky interface pixel: 720 pixels tall gives 3."""
+
+
+def _display(settings: Settings) -> tuple[object, ...]:
+    """Pick out what decides how the window covers the screen.
+
+    Returns:
+        tuple[object, ...]: Equal for settings that look the same. The
+        resolution only counts in exclusive fullscreen.
+
+    """
+    if settings.display_mode is not DisplayMode.EXCLUSIVE:
+        return (settings.display_mode,)
+    return (
+        settings.display_mode,
+        settings.fullscreen_width,
+        settings.fullscreen_height,
+        settings.fullscreen_refresh,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +304,9 @@ class App:
         The current keybinds are always included.
         """
         previous = self.settings
+        mode = changes.get("display_mode")
+        if isinstance(mode, DisplayMode) and mode.fullscreen:
+            changes.setdefault("fullscreen_kind", mode)
         self.settings = Settings.model_validate({
             **previous.model_dump(),
             **changes,
@@ -302,14 +326,25 @@ class App:
     def _apply_video(self, previous: Settings | None) -> None:
         s = self.settings
         size = (s.window_width, s.window_height)
-        if previous is None or previous.fullscreen != s.fullscreen:
-            self.window.set_fullscreen(fullscreen=s.fullscreen, size=size)
         if previous is not None and (
             (previous.window_width, previous.window_height) != size
         ):
             self.window.set_size(size)
+        if previous is None or _display(previous) != _display(s):
+            apply_display(self.window.display, s)
         if previous is None or previous.vsync != s.vsync:
             Window.set_vsync(vsync=s.vsync)
+
+    def toggle_fullscreen(self) -> None:
+        """Switch between the window and the last fullscreen mode chosen."""
+        s = self.settings
+        self.update_settings(
+            display_mode=(
+                DisplayMode.WINDOWED
+                if s.display_mode.fullscreen
+                else s.fullscreen_kind
+            )
+        )
 
     def switch(self, scene: Scene) -> None:
         """Make `scene` active at the end of the current frame."""
@@ -482,14 +517,7 @@ class App:
                 for event in self.window.poll():
                     if isinstance(event, ResizeEvent):
                         self._update_viewport()
-                    if (
-                        isinstance(event, KeyEvent)
-                        and event.pressed
-                        and event.key == glfw.KEY_F5
-                        and not scene.reloads_packs
-                    ):
-                        self.reload_resources()
-                        scene.layout()
+                    if self.function_key(event, scene):
                         continue
                     scene.update_layout()
                     scene.on_event(event)
@@ -529,6 +557,27 @@ class App:
         finally:
             scene.on_exit()
             self.release()
+
+    def function_key(self, event: Event, scene: Scene) -> bool:
+        """Handle the keys that work on every screen.
+
+        F11 switches between the window and fullscreen, F5 reloads the
+        resource packs, unless the screen does that itself.
+
+        Returns:
+            bool: True if the key was used.
+
+        """
+        if not isinstance(event, KeyEvent) or not event.pressed:
+            return False
+        if event.key == glfw.KEY_F11:
+            self.toggle_fullscreen()
+            return True
+        if event.key == glfw.KEY_F5 and not scene.reloads_packs:
+            self.reload_resources()
+            scene.layout()
+            return True
+        return False
 
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""

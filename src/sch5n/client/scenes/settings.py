@@ -24,19 +24,31 @@ from sch5n.client.resourcepacks import (
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     FOOTER_MARGIN,
-    FOOTER_WIDTH,
     GAP,
     PANEL_PADDING,
     TABLE_WIDTH,
     Button,
+    ButtonSpec,
+    RowArea,
+    StackArea,
     TableLayout,
     TextField,
-    aligned_rect,
-    button_rows,
+    block_height,
+    button_row,
+    button_stack,
     draw_panel,
+    fitted_width,
     hit_button,
+    specs,
 )
-from sch5n.client.video import FPS_LIMITS, WINDOW_SIZES, cycle, fps_label
+from sch5n.client.video import (
+    FPS_LIMITS,
+    WINDOW_SIZES,
+    cycle,
+    fps_label,
+    resolution_choices,
+    resolution_text,
+)
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -50,6 +62,7 @@ from sch5n.game.config import (
     MAX_PORT,
     MIN_PLAYERS,
     CursorStyle,
+    DisplayMode,
     MenuBackground,
     Settings,
 )
@@ -80,7 +93,6 @@ MAX_VOLUME = 100
 PLAYER_LIMITS = tuple(range(MIN_PLAYERS, MAX_PLAYERS + 1))
 CARET_BLINK_TICKS = 30
 
-SIDEBAR_WIDTH = 200
 SHORTCUT_GAP = 0.5
 """Extra space, in rows, between the pages and the buttons under them."""
 TITLE_Y = 44
@@ -116,6 +128,7 @@ class Option(StrEnum):
 
     DISPLAY_MODE = "Display mode"
     WINDOW_SIZE = "Window size"
+    RESOLUTION = "Resolution"
     VSYNC = "VSync"
     FPS_LIMIT = "Frame rate limit"
     MASTER_VOLUME = "Master volume"
@@ -138,6 +151,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
     Page.VIDEO: (
         Option.DISPLAY_MODE,
         Option.WINDOW_SIZE,
+        Option.RESOLUTION,
         Option.VSYNC,
         Option.FPS_LIMIT,
     ),
@@ -164,8 +178,13 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
 }
 
 OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
-    Option.DISPLAY_MODE: ("fullscreen",),
+    Option.DISPLAY_MODE: ("display_mode", "fullscreen_kind"),
     Option.WINDOW_SIZE: ("window_width", "window_height"),
+    Option.RESOLUTION: (
+        "fullscreen_width",
+        "fullscreen_height",
+        "fullscreen_refresh",
+    ),
     Option.VSYNC: ("vsync",),
     Option.FPS_LIMIT: ("fps_limit",),
     Option.MASTER_VOLUME: ("master_volume",),
@@ -290,7 +309,29 @@ def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
         ]
     if page is Page.RESOURCES:
         return list(pack_rows(app))
-    return [OptionRow(option) for option in PAGE_OPTIONS[page]]
+    return [
+        OptionRow(option)
+        for option in PAGE_OPTIONS[page]
+        if option_applies(app.settings, option)
+    ]
+
+
+def option_applies(settings: Settings, option: Option) -> bool:
+    """Whether an option does anything with the other settings as they are.
+
+    The window size is for the window, the resolution for exclusive
+    fullscreen only.
+
+    Returns:
+        bool: False for options that are left out of the page.
+
+    """
+    mode = settings.display_mode
+    if option is Option.WINDOW_SIZE:
+        return not mode.fullscreen
+    if option is Option.RESOLUTION:
+        return mode is DisplayMode.EXCLUSIVE
+    return True
 
 
 def _fps_text(settings: Settings) -> str:
@@ -299,11 +340,15 @@ def _fps_text(settings: Settings) -> str:
 
 
 _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
-    Option.DISPLAY_MODE: lambda app: (
-        "Fullscreen" if app.settings.fullscreen else "Windowed"
-    ),
+    Option.DISPLAY_MODE: lambda app: app.settings.display_mode.label,
     Option.WINDOW_SIZE: lambda app: (
         f"{app.settings.window_width} x {app.settings.window_height}"
+    ),
+    Option.RESOLUTION: lambda app: resolution_text(
+        app.window.display,
+        app.settings.fullscreen_width,
+        app.settings.fullscreen_height,
+        app.settings.fullscreen_refresh,
     ),
     Option.VSYNC: lambda app: "On" if app.settings.vsync else "Off",
     Option.FPS_LIMIT: lambda app: _fps_text(app.settings),
@@ -340,6 +385,36 @@ def option_value(app: App, option: Option) -> str:
     return _VALUE_TEXT[option](app)
 
 
+_CHOICES: dict[Option, Callable[[App], list[str]]] = {
+    Option.DISPLAY_MODE: lambda _: [mode.label for mode in DisplayMode],
+    Option.WINDOW_SIZE: lambda _: [f"{w} x {h}" for w, h in WINDOW_SIZES],
+    Option.RESOLUTION: lambda app: [
+        resolution_text(app.window.display, *choice)
+        for choice in resolution_choices(app.window.display)
+    ],
+    Option.FPS_LIMIT: lambda app: [
+        _fps_text(app.settings.model_copy(update={"fps_limit": limit}))
+        for limit in FPS_LIMITS
+    ],
+    Option.THEME: lambda app: [t.label for t in app.ui.config.themes.values()],
+    Option.FONT: lambda app: [f.label for f in app.ui.config.fonts.values()],
+    Option.MENU_BACKGROUND: lambda _: list(MENU_BACKGROUND_LABELS.values()),
+    Option.CURSOR: lambda _: list(CURSOR_LABELS.values()),
+}
+
+
+def option_choices(app: App, option: Option) -> list[str]:
+    """Everything an option's value can read, to size its button for.
+
+    Returns:
+        list[str]: Every value of an option that cycles through a few,
+        else just the current one.
+
+    """
+    choices = _CHOICES.get(option)
+    return choices(app) if choices else [option_value(app, option)]
+
+
 def _change_number(app: App, option: Option, step: int) -> None:
     """Move the player limit or a volume."""
     s = app.settings
@@ -352,19 +427,34 @@ def _change_number(app: App, option: Option, step: int) -> None:
     app.update_settings(**{field: min(max(value, 0), MAX_VOLUME)})
 
 
+def _change_display(app: App, option: Option, step: int) -> None:
+    """Move the display mode, or the resolution of exclusive fullscreen."""
+    s = app.settings
+    if option is Option.DISPLAY_MODE:
+        modes = list(DisplayMode)
+        app.update_settings(display_mode=cycle(modes, s.display_mode, step))
+        return
+    width, height, refresh = cycle(
+        resolution_choices(app.window.display),
+        (s.fullscreen_width, s.fullscreen_height, s.fullscreen_refresh),
+        step,
+    )
+    app.update_settings(
+        fullscreen_width=width,
+        fullscreen_height=height,
+        fullscreen_refresh=refresh,
+    )
+
+
 def change_option(app: App, option: Option, step: int) -> None:
     """Move an option `step` values forward (or back), apply and save."""
     s = app.settings
     match option:
-        case (
-            Option.DISPLAY_MODE
-            | Option.VSYNC
-            | Option.LAN_ANNOUNCE
-            | Option.HINTS
-            | Option.STEAM
-        ):
+        case Option.VSYNC | Option.LAN_ANNOUNCE | Option.HINTS | Option.STEAM:
             (field,) = OPTION_FIELDS[option]
             app.update_settings(**{field: not getattr(s, field)})
+        case Option.DISPLAY_MODE | Option.RESOLUTION:
+            _change_display(app, option, step)
         case Option.WINDOW_SIZE:
             width, height = cycle(
                 WINDOW_SIZES, (s.window_width, s.window_height), step
@@ -492,6 +582,8 @@ class SettingsScene(Scene):
         self.ticks = 0
         self.panel = Rect(0, 0, 0, 0)
         self.table = TableLayout.placed(0, Rect(0, 0, 0, 0))
+        self.value_width = 0.0
+        """Width of the buttons that show an option's value."""
         self.gutter = PANEL_PADDING
         self.sidebar: list[Button] = []
         self.shortcuts: list[Button] = []
@@ -562,35 +654,21 @@ class SettingsScene(Scene):
         rows.
         """
         w, _ = self.app.screen
-        edge = self.app.ui.outer_padding
-        entries = self._footer_entries()
-        font = self.app.ui.button.font_size
-        widths = [
-            max(FOOTER_WIDTH, self.app.text.measure(label, font)[0] + 32)
-            for _, label in entries
-        ]
-        rows = button_rows(widths, w - 2 * edge, GAP)
-        height = self.app.ui.button.height
-        block = len(rows) * height + (len(rows) - 1) * GAP
+        text, style = self.app.text, self.app.ui
+        if self.page is Page.VIDEO:
+            self.rows = page_rows(self.app, self.page, self.controls)
+        footer = specs(self._footer_entries())
+        area = RowArea(style.outer_padding, 0, w - 2 * style.outer_padding)
+        block = block_height(button_row(footer, text, style, area))
         margin = block + 2 * FOOTER_MARGIN
         self._place_panel(margin)
-
-        y = self.panel.bottom + FOOTER_MARGIN
-        self.buttons = []
-        for row in rows:
-            row_widths = [widths[i] for i in row]
-            x = (w - sum(row_widths) - (len(row) - 1) * GAP) / 2
-            for i, width in zip(row, row_widths, strict=True):
-                button_id, label = entries[i]
-                self.buttons.append(
-                    Button(
-                        button_id,
-                        label,
-                        aligned_rect((x, y), (width, height)),
-                    )
-                )
-                x += width + GAP
-            y += height + GAP
+        top = self.panel.bottom + FOOTER_MARGIN
+        self.buttons = button_row(
+            footer,
+            text,
+            style,
+            RowArea(area.left, top, area.width),
+        )
 
     def _content_height(self, pitch: float, height: float) -> float:
         """Height the panel's content needs: the sidebar or the page.
@@ -615,7 +693,8 @@ class SettingsScene(Scene):
         edge = self.app.ui.outer_padding
         height = self.app.ui.button.height
         pitch = height + GAP
-        ideal = SIDEBAR_WIDTH + TABLE_WIDTH + 3 * PANEL_PADDING
+        sidebar_width = self._sidebar_width()
+        ideal = sidebar_width + TABLE_WIDTH + 3 * PANEL_PADDING
         width = min(ideal, w - 2 * edge)
         self.gutter = PANEL_PADDING if width == ideal else edge
         room = max(h - PANEL_TOP - bottom_margin, 0)
@@ -623,15 +702,13 @@ class SettingsScene(Scene):
         self.panel = Rect((w - width) / 2, PANEL_TOP, width, min(wanted, room))
         left = self.panel.x + self.gutter
         top = self.panel.y + self.gutter
-        self.sidebar = [
-            Button(
-                f"page:{page}",
-                page,
-                aligned_rect((left, top + i * pitch), (SIDEBAR_WIDTH, height)),
-            )
-            for i, page in enumerate(Page)
-        ]
-        table_left = left + SIDEBAR_WIDTH + self.gutter
+        self.sidebar = button_stack(
+            specs((f"page:{page}", page) for page in Page),
+            self.app.text,
+            self.app.ui,
+            StackArea(left, top, width=sidebar_width),
+        )
+        table_left = left + sidebar_width + self.gutter
         self.table = TableLayout.placed(
             len(self.rows),
             Rect(
@@ -642,19 +719,63 @@ class SettingsScene(Scene):
             ),
             pitch,
         )
+        self.value_width = self._value_width()
         self.scroll = self.table.clamp_scroll(self.scroll)
         self.shortcuts = []
         if self.in_game and isinstance(self.back, PlayScene):
-            self.shortcuts.append(
-                Button(
-                    "achievements",
-                    "Achievements",
-                    aligned_rect(
-                        (left, top + (len(Page) + SHORTCUT_GAP) * pitch),
-                        (SIDEBAR_WIDTH, height),
-                    ),
-                )
+            self.shortcuts = button_stack(
+                [ButtonSpec("achievements", "Achievements")],
+                self.app.text,
+                self.app.ui,
+                StackArea(
+                    left,
+                    top + (len(Page) + SHORTCUT_GAP) * pitch,
+                    width=sidebar_width,
+                ),
             )
+
+    def _sidebar_width(self) -> float:
+        """Fit the page buttons to the longest page name.
+
+        The Achievements button under them is as wide.
+
+        Returns:
+            float: Pixels.
+
+        """
+        names = [*Page, "Achievements"]
+        return fitted_width(self.app.text, names, self.app.ui)
+
+    def _value_width(self) -> float:
+        """Width of the value buttons of the page, all alike.
+
+        Wide enough for the longest value any of them can show, so they
+        line up and keep their size while the values change; no wider than
+        the table has room for.
+
+        Returns:
+            float: Pixels.
+
+        """
+        labels = [
+            label
+            for row in self.rows
+            if isinstance(row, OptionRow) and row.option not in VOLUMES
+            for label in option_choices(self.app, row.option)
+        ]
+        wide = fitted_width(self.app.text, labels, self.app.ui)
+        room = self.table.cell_width * self.table.columns + self.table.gap
+        return min(wide, room)
+
+    def value_rect(self, index: int) -> Rect:
+        """Button of the value in an option row.
+
+        Returns:
+            Rect: Screen rectangle, at the left of the row's buttons.
+
+        """
+        span = self.table.span_rect(index, self.scroll)
+        return Rect(span.x, span.y, min(self.value_width, span.w), span.h)
 
     def _footer_entries(self) -> list[tuple[str, str]]:
         """Footer buttons of the page, left to right.
@@ -861,6 +982,7 @@ class SettingsScene(Scene):
             return False
         self.editing = None
         self.message = f"{option}: {option_value(self.app, option)}"
+        self.layout()
         return True
 
     def _on_typing(self, event: KeyEvent) -> None:
@@ -894,8 +1016,7 @@ class SettingsScene(Scene):
         if option in VOLUMES:
             self._grab_slider(index, option, event)
             return
-        span = self.table.span_rect(index, self.scroll)
-        if not span.contains_point(*event.pos):
+        if not self.value_rect(index).contains_point(*event.pos):
             return
         if option in TEXT_OPTIONS:
             if event.button == glfw.MOUSE_BUTTON_LEFT:
@@ -904,9 +1025,9 @@ class SettingsScene(Scene):
         step = 1 if event.button == glfw.MOUSE_BUTTON_LEFT else -1
         change_option(self.app, option, step)
         self.message = f"{option}: {option_value(self.app, option)}"
-        if option in {Option.WINDOW_SIZE, Option.FONT}:
-            # New sizes: the window's, or the text's on the buttons.
-            self.layout()
+        # New sizes: the window's, the text's on the buttons, the options
+        # the display mode leaves out, or the room the longest value needs.
+        self.layout()
 
     def _click_binding(self, row: BindRow, event: MouseButtonEvent) -> None:
         cell = self.table.cell_at(event.pos, self.scroll)
@@ -1054,6 +1175,11 @@ class SettingsScene(Scene):
     def tick(self) -> None:
         """Let the scene behind the settings keep moving, if it wants to."""
         self.ticks += 1
+        if self.page is Page.VIDEO and self.rows != page_rows(
+            self.app, self.page, self.controls
+        ):
+            # F11 changed the display mode, and with it the options.
+            self.layout()
         self.back.tick_backdrop()
 
     # Drawing
@@ -1125,7 +1251,7 @@ class SettingsScene(Scene):
         match row:
             case OptionRow(option):
                 self._text(self._label(option, table), anchor, label_style)
-                rect = table.span_rect(index, self.scroll)
+                rect = self.value_rect(index)
                 if option in VOLUMES:
                     rect = self.slider_rect(index)
                     self._draw_slider(rect, option)
@@ -1138,7 +1264,7 @@ class SettingsScene(Scene):
                         value,
                     )
                 elif option is self.editing:
-                    self.field.rect = rect
+                    self.field.rect = table.span_rect(index, self.scroll)
                     self.field.track_mouse(mouse)
                     self.field.draw(
                         app.batch,

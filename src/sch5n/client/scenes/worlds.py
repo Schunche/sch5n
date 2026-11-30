@@ -15,16 +15,20 @@ from sch5n.client.ui import (
     BUTTON_PADDING,
     FIELD_HEIGHT,
     FIELD_LABEL_GAP,
-    FOOTER_WIDTH,
     GAP,
     LIST_ROW_HEIGHT,
     PANEL_PADDING,
     PANEL_WIDTH,
     SIDE_BUTTON_WIDTH,
     Button,
+    ButtonSpec,
+    RowArea,
     TextField,
-    aligned_rect,
+    button_row,
     draw_panel,
+    fitted_width,
+    footer_buttons,
+    group_width,
     hit_button,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
@@ -46,6 +50,11 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
     from sch5n.world.save import WorldInfo
 
+SIDE_SPECS = [
+    ButtonSpec("fav", "Fav", ("Unfav",)),
+    ButtonSpec("del", "Delete", ("Sure?",)),
+]
+"""The buttons beside each world, sized for every label they show."""
 TITLE_Y = 60
 MAX_LISTED_WORLDS = 6
 DIM = 0.55
@@ -138,6 +147,7 @@ class WorldsScene(Scene):
     def layout(self) -> None:
         """Place everything for the window size."""
         w, h = self.app.screen
+        text, style = self.app.text, self.app.ui
         listed = min(len(self.worlds), MAX_LISTED_WORLDS)
         # An empty list is a line of text.
         list_height = (
@@ -151,20 +161,33 @@ class WorldsScene(Scene):
         left = self.panel.x + PANEL_PADDING
         inner = PANEL_WIDTH - 2 * PANEL_PADDING
         y = self.panel.y + PANEL_PADDING + FIELD_LABEL_GAP
-        self.player_name.rect = Rect(left, y, (inner - GAP) / 2, FIELD_HEIGHT)
+        new_width = fitted_width(text, ["New world"], style)
+        self.player_name.rect = Rect(
+            left, y, inner - new_width - GAP, FIELD_HEIGHT
+        )
         new = Button(
             "new",
             "New world",
-            Rect(
-                left + (inner + GAP) / 2,
-                y,
-                (inner - GAP) / 2,
-                FIELD_HEIGHT,
-            ),
+            Rect(left + inner - new_width, y, new_width, FIELD_HEIGHT),
         )
         self.list_top = y + FIELD_HEIGHT + FIELD_LABEL_GAP
+        side = group_width(text, SIDE_SPECS, style, SIDE_BUTTON_WIDTH)
+        self._place_worlds(left, inner - 2 * side - 2 * GAP, side)
+        footer_y = min(
+            self.panel.bottom + PANEL_PADDING, h - style.button.height - GAP
+        )
+        self.buttons = [
+            new,
+            *footer_buttons(
+                [ButtonSpec("back", "Back")], text, style, w, footer_y
+            ),
+        ]
+
+    def _place_worlds(
+        self, left: float, row_width: float, side: float
+    ) -> None:
+        """Place a button for each world, with its favorite and delete ones."""
         now = time.time()
-        row_width = inner - 2 * SIDE_BUTTON_WIDTH - 2 * GAP
         self.world_buttons = []
         self.side_buttons = []
         for index, world in enumerate(self.worlds[:MAX_LISTED_WORLDS]):
@@ -176,42 +199,24 @@ class WorldsScene(Scene):
                     Rect(left, row_y, row_width, LIST_ROW_HEIGHT),
                 )
             )
-            fav_x = left + row_width + GAP
-            self.side_buttons.append(
-                Button(
-                    f"fav:{index}",
-                    "Unfav" if world.favorite else "Fav",
-                    Rect(fav_x, row_y, SIDE_BUTTON_WIDTH, LIST_ROW_HEIGHT),
-                )
-            )
-            self.side_buttons.append(
-                Button(
-                    f"del:{index}",
-                    "Sure?" if self.confirming == index else "Delete",
-                    Rect(
-                        fav_x + SIDE_BUTTON_WIDTH + GAP,
-                        row_y,
-                        SIDE_BUTTON_WIDTH,
-                        LIST_ROW_HEIGHT,
-                    ),
-                )
-            )
-        button_height = self.app.ui.button.height
-        back = Button(
-            "back",
-            "Back",
-            aligned_rect(
-                (
-                    (w - FOOTER_WIDTH) / 2,
-                    min(
-                        self.panel.bottom + PANEL_PADDING,
-                        h - button_height - GAP,
-                    ),
+            favorite = "Unfav" if world.favorite else "Fav"
+            delete = "Sure?" if self.confirming == index else "Delete"
+            self.side_buttons += button_row(
+                [
+                    ButtonSpec(f"fav:{index}", favorite),
+                    ButtonSpec(f"del:{index}", delete),
+                ],
+                self.app.text,
+                self.app.ui,
+                RowArea(
+                    left + row_width + GAP,
+                    row_y,
+                    2 * side + GAP,
+                    stretch=True,
+                    minimum=SIDE_BUTTON_WIDTH,
+                    height=LIST_ROW_HEIGHT,
                 ),
-                (FOOTER_WIDTH, button_height),
-            ),
-        )
-        self.buttons = [new, back]
+            )
 
     def world_label(
         self, world: WorldInfo, now: float, row_width: float

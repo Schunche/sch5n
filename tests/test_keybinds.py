@@ -27,7 +27,7 @@ from sch5n.client.window import (
     ScrollEvent,
     fold_mods,
 )
-from sch5n.game.config import Settings
+from sch5n.game.config import DisplayMode, Settings
 from sch5n.game.content import load_settings, save_settings
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.utility import path
@@ -331,7 +331,7 @@ def test_settings_file(tmp_path: Path) -> None:
     user = tmp_path / "cfg" / "settings.json"
     bundled = load_settings(path.DATA_DIR, user)
     assert bundled.keybinds == {}
-    assert not bundled.fullscreen
+    assert bundled.display_mode is DisplayMode.WINDOWED
 
     changed = Settings.model_validate({
         **bundled.model_dump(),

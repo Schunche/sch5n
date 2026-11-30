@@ -1,0 +1,415 @@
+# Copyright (c) 2026 Schunche
+"""Menu buttons sized to their labels, and the display mode options."""
+
+from __future__ import annotations
+
+import time
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
+import pytest
+
+from sch5n.client.app import App, Options
+from sch5n.client.scenes.achievements import AchievementsScene
+from sch5n.client.scenes.map_tools import MapScene
+from sch5n.client.scenes.menu import MainMenu
+from sch5n.client.scenes.multiplayer import MultiplayerScene
+from sch5n.client.scenes.newworld import NewWorldScene
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import (
+    Option,
+    OptionRow,
+    Page,
+    SettingsScene,
+)
+from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.ui import (
+    BUTTON_LABEL_PADDING,
+    MENU_BUTTON_MINIMUM,
+    SIDE_BUTTON_WIDTH,
+    Button,
+)
+from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
+from sch5n.game.config import Difficulty, DisplayMode, Settings
+from sch5n.world.save import WorldInfo
+from tests.test_display import DESKTOP_MODE, MODES, FakeDisplay
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+
+SCREENS = [(800, 600), (1280, 720)]
+"""The window sizes the menus are checked at."""
+ROUNDING = 1
+"""Pixels of slack for sizes that are not whole."""
+RESTORED_SIZE = (640, 480)
+FULLSCREEN = (1920, 1080)
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with its own settings file.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+@pytest.fixture(params=SCREENS, ids=lambda s: f"{s[0]}x{s[1]}")
+def screen(
+    app: App, request: pytest.FixtureRequest
+) -> Iterator[tuple[int, int]]:
+    """Lay scenes out for a window size, without resizing the real one.
+
+    Yields:
+        tuple[int, int]: The size.
+
+    """
+    real = app.screen
+    app.screen = request.param
+    yield request.param
+    app.screen = real
+
+
+def press(key: int) -> KeyEvent:
+    """Create a key press event.
+
+    Returns:
+        KeyEvent: The event.
+
+    """
+    return KeyEvent(key, glfw.PRESS, 0)
+
+
+def click(pos: tuple[float, float]) -> MouseButtonEvent:
+    """Create a left click event.
+
+    Returns:
+        MouseButtonEvent: The event.
+
+    """
+    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos)
+
+
+def assert_sized_to_labels(
+    app: App,
+    buttons: list[Button],
+    *,
+    labels: list[str] | None = None,
+    minimum: float | None = None,
+) -> None:
+    """Check that a group of buttons are alike and fit their labels closely.
+
+    `labels` are every label the group can show, if more than it shows now;
+    `minimum` the least width the group is meant to have.
+    """
+    font = app.ui.button.font_size
+    shown = labels or [b.label for b in buttons]
+    needed = max(app.text.measure(label, font)[0] for label in shown)
+    needed += 2 * BUTTON_LABEL_PADDING
+    floor = app.ui.button.width if minimum is None else minimum
+    widest = max(floor, needed)
+    for button in buttons:
+        assert button.rect.w <= widest + ROUNDING, button.id
+        assert button.rect.w >= needed - ROUNDING, button.id
+    assert len({round(b.rect.w) for b in buttons}) == 1, [
+        b.id for b in buttons
+    ]
+
+
+def by_id(buttons: list[Button], *ids: str) -> list[Button]:
+    """Pick buttons by their ids.
+
+    Returns:
+        list[Button]: The buttons, in the order of `buttons`.
+
+    """
+    return [b for b in buttons if b.id in ids]
+
+
+def test_main_menu_buttons_fit_their_labels(
+    app: App, screen: tuple[int, int]
+) -> None:
+    """The title screen's buttons are no wider than its longest label."""
+    assert screen == app.screen
+    menu = MainMenu(app)
+    assert_sized_to_labels(app, menu.buttons, minimum=MENU_BUTTON_MINIMUM)
+
+
+def test_world_screens_fit_their_labels(
+    app: App, screen: tuple[int, int], tmp_path: Path
+) -> None:
+    """Worlds, new world and multiplayer: small buttons, equal in a group."""
+    assert screen == app.screen
+    menu = MainMenu(app)
+    now = time.time()
+    worlds = WorldsScene(app, back=menu)
+    worlds.worlds = [
+        WorldInfo("One", tmp_path / "a.json", now, favorite=True),
+        WorldInfo("Two", tmp_path / "b.json", now),
+    ]
+    worlds.layout()
+    assert_sized_to_labels(app, by_id(worlds.buttons, "back"))
+    assert_sized_to_labels(app, by_id(worlds.buttons, "new"))
+    assert_sized_to_labels(
+        app,
+        worlds.side_buttons,
+        labels=["Fav", "Unfav", "Delete", "Sure?"],
+        minimum=SIDE_BUTTON_WIDTH,
+    )
+
+    new = NewWorldScene(app, worlds, menu)
+    both = [
+        "Terrain: Generated",
+        "Terrain: Start map",
+        "Mode: Survival",
+        "Mode: Creative",
+        *(f"Difficulty: {d.label}" for d in Difficulty),
+        "Cheats: On",
+        "Cheats: Off",
+    ]
+    names = ("terrain", "mode", "difficulty", "cheats")
+    assert_sized_to_labels(app, by_id(new.buttons, *names), labels=both)
+    assert_sized_to_labels(app, by_id(new.buttons, "create", "back"))
+    toggles = by_id(new.buttons, *names)
+    assert len({b.rect.y for b in toggles}) <= len(names) // 2
+
+    online = MultiplayerScene(app, back=menu)
+    online.layout()
+    assert_sized_to_labels(app, by_id(online.buttons, "join"))
+    assert_sized_to_labels(app, by_id(online.buttons, "back"))
+
+
+def test_the_toggles_keep_their_size_when_they_change(
+    app: App, screen: tuple[int, int]
+) -> None:
+    """Clicking a toggle changes its label, not the layout."""
+    assert screen == app.screen
+    menu = MainMenu(app)
+    new = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+    before = [b.rect for b in new.buttons]
+    for button_id in ("terrain", "mode", "difficulty", "cheats"):
+        button = by_id(new.buttons, button_id)[0]
+        new.on_event(click(button.rect.center))
+    assert [b.rect for b in new.buttons] == before
+    assert by_id(new.buttons, "terrain")[0].label == "Terrain: Start map"
+
+
+def test_settings_buttons_fit_their_labels(
+    app: App, screen: tuple[int, int]
+) -> None:
+    """Pages, footer and every option's value button are alike."""
+    assert screen == app.screen
+    play = PlayScene.singleplayer(app)
+    for in_game in (False, True):
+        for page in Page:
+            settings = SettingsScene(
+                app,
+                back=play if in_game else MainMenu(app),
+                in_game=in_game,
+                page=page,
+            )
+            assert_sized_to_labels(app, settings.sidebar + settings.shortcuts)
+            assert_sized_to_labels(app, settings.buttons)
+            values = [
+                settings.value_rect(i)
+                for i, row in enumerate(settings.rows)
+                if isinstance(row, OptionRow) and page is not Page.AUDIO
+            ]
+            assert len({round(r.w) for r in values}) <= 1
+    play.leave()
+
+
+def test_other_screens_fit_their_labels(
+    app: App, screen: tuple[int, int], tmp_path: Path
+) -> None:
+    """Achievements Back, and the map editor's question."""
+    assert screen == app.screen
+    play = PlayScene.singleplayer(app)
+    achievements = AchievementsScene(app, back=play, game=play)
+    assert_sized_to_labels(app, [achievements.back_button])
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    editor.layout()
+    assert_sized_to_labels(app, editor.buttons)
+    play.leave()
+
+
+# Display modes in the settings
+
+
+@pytest.fixture
+def display(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[FakeDisplay]:
+    """Give the window a stand-in display, and restore the settings after.
+
+    Yields:
+        FakeDisplay: Records what the app asks of the window.
+
+    """
+    fake = FakeDisplay()
+    monkeypatch.setattr(app.window, "display", fake)
+    yield fake
+    defaults = Settings()
+    app.update_settings(
+        display_mode=DisplayMode.WINDOWED,
+        fullscreen_kind=defaults.fullscreen_kind,
+        fullscreen_width=0,
+        fullscreen_height=0,
+        fullscreen_refresh=0,
+    )
+
+
+def click_option(settings: SettingsScene, option: Option) -> None:
+    """Click the value of an option."""
+    index = settings.row_index(OptionRow(option))
+    settings.on_event(click(settings.value_rect(index).center))
+
+
+def test_the_video_page_has_the_display_mode_and_what_goes_with_it(
+    app: App, display: FakeDisplay
+) -> None:
+    """Window size for the window, resolution for exclusive fullscreen."""
+    settings = SettingsScene(app, back=MainMenu(app))
+
+    def options() -> list[Option]:
+        return [r.option for r in settings.rows if isinstance(r, OptionRow)]
+
+    assert options()[0] is Option.DISPLAY_MODE
+    assert Option.WINDOW_SIZE in options()
+    assert Option.RESOLUTION not in options()
+    click_option(settings, Option.DISPLAY_MODE)
+    assert app.settings.display_mode is DisplayMode.BORDERLESS
+    assert display.calls[-1] == ("borderless",)
+    assert Option.WINDOW_SIZE not in options()
+    assert Option.RESOLUTION not in options()
+    click_option(settings, Option.DISPLAY_MODE)
+    assert app.settings.display_mode is DisplayMode.EXCLUSIVE
+    assert display.calls[-1] == ("exclusive", DESKTOP_MODE)
+    assert Option.RESOLUTION in options()
+    assert Option.WINDOW_SIZE not in options()
+    click_option(settings, Option.DISPLAY_MODE)
+    assert app.settings.display_mode is DisplayMode.WINDOWED
+    assert display.calls[-1] == (
+        "windowed",
+        (app.settings.window_width, app.settings.window_height),
+    )
+    assert Option.WINDOW_SIZE in options()
+
+
+def test_the_resolution_steps_through_the_monitors_modes(
+    app: App, display: FakeDisplay
+) -> None:
+    """Starting at the desktop mode, each click sets the next mode."""
+    app.update_settings(display_mode=DisplayMode.EXCLUSIVE)
+    settings = SettingsScene(app, back=MainMenu(app))
+    assert settings.rows[1] == OptionRow(Option.RESOLUTION)
+    start = len(display.calls)
+    for mode in MODES:
+        click_option(settings, Option.RESOLUTION)
+        assert display.calls[-1] == ("exclusive", mode)
+    assert len(display.calls) == start + len(MODES)
+    saved = app.settings
+    assert (saved.fullscreen_width, saved.fullscreen_height) == MODES[-1].size
+    assert saved.fullscreen_refresh == MODES[-1].refresh
+    click_option(settings, Option.RESOLUTION)
+    assert app.settings.fullscreen_width == 0, "back to the desktop mode"
+
+
+def test_f11_switches_between_the_window_and_the_last_fullscreen_kind(
+    app: App, display: FakeDisplay
+) -> None:
+    """F11 remembers borderless or exclusive, whichever was chosen last."""
+    scene = MainMenu(app)
+    assert app.settings.display_mode is DisplayMode.WINDOWED
+    assert app.function_key(press(glfw.KEY_F11), scene)
+    assert app.settings.display_mode is DisplayMode.BORDERLESS
+    assert app.function_key(press(glfw.KEY_F11), scene)
+    assert app.settings.display_mode is DisplayMode.WINDOWED
+    app.update_settings(display_mode=DisplayMode.EXCLUSIVE)
+    app.function_key(press(glfw.KEY_F11), scene)
+    assert app.settings.display_mode is DisplayMode.WINDOWED
+    assert app.settings.fullscreen_kind is DisplayMode.EXCLUSIVE
+    app.function_key(press(glfw.KEY_F11), scene)
+    assert app.settings.display_mode is DisplayMode.EXCLUSIVE
+    assert [c[0] for c in display.calls[-3:]] == [
+        "exclusive",
+        "windowed",
+        "exclusive",
+    ]
+
+
+@pytest.mark.usefixtures("display")
+def test_the_video_page_follows_f11(app: App) -> None:
+    """Opened settings drop the window size when F11 goes fullscreen."""
+    settings = SettingsScene(app, back=MainMenu(app))
+    assert OptionRow(Option.WINDOW_SIZE) in settings.rows
+    app.toggle_fullscreen()
+    settings.tick()
+    assert OptionRow(Option.WINDOW_SIZE) not in settings.rows
+    app.toggle_fullscreen()
+    settings.tick()
+    assert OptionRow(Option.WINDOW_SIZE) in settings.rows
+
+
+def test_reset_page_restores_the_window(
+    app: App, display: FakeDisplay
+) -> None:
+    """The reset button of the video page goes back to windowed."""
+    app.update_settings(display_mode=DisplayMode.EXCLUSIVE)
+    settings = SettingsScene(app, back=MainMenu(app))
+    reset = next(b for b in settings.buttons if b.id == "reset")
+    settings.on_event(click(reset.rect.center))
+    assert app.settings.display_mode is DisplayMode.WINDOWED
+    assert display.calls[-1][0] == "windowed"
+    assert OptionRow(Option.WINDOW_SIZE) in settings.rows
+
+
+@pytest.mark.usefixtures("display")
+def test_the_layout_follows_the_new_window_size(app: App) -> None:
+    """A scene is laid out again when going fullscreen resizes the window."""
+    menu = MainMenu(app)
+    menu.update_layout()
+    before = menu.buttons[0].rect.center
+    real = app.screen
+    try:
+        app.screen = (FULLSCREEN[0], FULLSCREEN[1])
+        menu.update_layout()
+        after = menu.buttons[0].rect.center
+    finally:
+        app.screen = real
+        menu.update_layout()
+    assert after != before
+
+
+def test_the_real_window_goes_borderless_and_back(app: App) -> None:
+    """Borderless covers the monitor; leaving puts the window back."""
+    window = app.window
+    window.set_size(RESTORED_SIZE)
+    window.poll()
+    size = window.size
+    window.display.enter_borderless()
+    window.poll()
+    assert window.is_fullscreen
+    assert window.size != size
+    window.display.leave_fullscreen(size)
+    window.poll()
+    assert not window.is_fullscreen
+    assert window.size == size

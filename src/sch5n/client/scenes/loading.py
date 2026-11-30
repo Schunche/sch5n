@@ -20,13 +20,14 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
-    FOOTER_WIDTH,
     GAP,
     PANEL_PADDING,
     PANEL_WIDTH,
     Button,
+    ButtonSpec,
     aligned_rect,
     draw_panel,
+    footer_buttons,
     hit_button,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, Window
@@ -120,15 +121,13 @@ class LoadingScene[T](Scene):
             ((w - PANEL_WIDTH) / 2, PANEL_TOP), (PANEL_WIDTH, PANEL_HEIGHT)
         )
         footer_y = min(self.panel.bottom + PANEL_PADDING, h - height - GAP)
-        self.buttons = [
-            Button(
-                "cancel",
-                "Cancel",
-                aligned_rect(
-                    ((w - FOOTER_WIDTH) / 2, footer_y), (FOOTER_WIDTH, height)
-                ),
-            )
-        ]
+        self.buttons = footer_buttons(
+            [ButtonSpec("cancel", "Cancel")],
+            self.app.text,
+            self.app.ui,
+            w,
+            footer_y,
+        )
 
     def cancel(self) -> None:
         """Stop the job and go back to the screen it came from."""

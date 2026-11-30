@@ -148,6 +148,7 @@ Default game controls:
 | Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
+| F11 | Switch between the window and fullscreen (the kind chosen last in Settings; borderless at first) |
 
 The map viewer pans with WASD and zooms with the wheel. With `--edit`,
 left/right mouse place/erase and Ctrl+S saves; a message says whether it
@@ -178,7 +179,13 @@ Each save that changes it first copies the previous version to
 The settings screen (main menu, Esc in game, F1 in the map tools) has a page
 per topic:
 
-- **Video**: windowed or fullscreen, window size, VSync, frame rate limit.
+- **Video**: display mode, window size, VSync, frame rate limit. The display
+  mode is windowed, borderless fullscreen (an undecorated window over the
+  monitor at its desktop mode, quick to switch away from) or exclusive
+  fullscreen (the game owns the monitor and sets the resolution and refresh
+  rate picked under Resolution; the desktop mode unless chosen otherwise).
+  Going back to windowed restores the window's size and position. Settings
+  files from before this have `fullscreen`, which becomes exclusive.
 - **Audio**: master, music and effects volume, on sliders you click or
   drag. There is no sound yet; the values are stored for later.
 - **Interface**: theme, menu background, GUI size, font and cursor. The

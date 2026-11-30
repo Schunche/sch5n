@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from itertools import starmap
+from typing import TYPE_CHECKING, Protocol
 
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
@@ -14,7 +16,7 @@ from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.render.text import TextRenderer
@@ -45,6 +47,10 @@ GAME_PANEL_ALPHA = 0.92
 readable on any background."""
 BUTTON_PADDING = 4
 """Pixels kept free between a button's edge and its label."""
+MENU_BUTTON_MINIMUM = 160
+"""Least width of the buttons of the main menu, which are its focus."""
+BUTTON_LABEL_PADDING = 12
+"""Pixels beside a label in a button sized to it, each side."""
 PANEL_PADDING = 24
 """Pixels between a menu panel's frame and what is inside."""
 FOOTER_MARGIN = 16
@@ -224,6 +230,227 @@ def button_rows(
         rows[-1].append(index)
         used += needed
     return rows
+
+
+class Measures(Protocol):
+    """Anything that can measure text, like a `TextRenderer`."""
+
+    def measure(self, text: str, size: int) -> tuple[int, int]:
+        """Measure rendered text.
+
+        Returns:
+            tuple[int, int]: Width and height in pixels.
+
+        """
+        ...
+
+
+class Justify(StrEnum):
+    """Where a row of buttons sits in the room it has."""
+
+    START = "start"
+    CENTER = "center"
+    END = "end"
+
+
+@dataclass(frozen=True, slots=True)
+class ButtonSpec:
+    """A button to be placed by `button_row` or `button_stack`."""
+
+    id: str
+    label: str
+    others: tuple[str, ...] = ()
+    """Other labels the button will show, like a toggle's other value, so
+    it is made wide enough for all of them and never changes size."""
+
+
+def specs(entries: Iterable[tuple[str, str]]) -> list[ButtonSpec]:
+    """Make plain specs from `(id, label)` pairs.
+
+    Returns:
+        list[ButtonSpec]: One spec for each pair.
+
+    """
+    return list(starmap(ButtonSpec, entries))
+
+
+def fitted_width(
+    text: Measures,
+    labels: Iterable[str],
+    style: Style,
+    minimum: float | None = None,
+) -> float:
+    """Width of a button that shows the widest of `labels`, with padding.
+
+    `minimum` defaults to the standard button width: labels that are
+    shorter do not make buttons narrower than that.
+
+    Returns:
+        float: Whole pixels.
+
+    """
+    floor = style.button.width if minimum is None else minimum
+    widest = max(
+        (text.measure(label, style.button.font_size)[0] for label in labels),
+        default=0,
+    )
+    return max(floor, math.ceil(widest + 2 * BUTTON_LABEL_PADDING))
+
+
+def group_width(
+    text: Measures,
+    group: Sequence[ButtonSpec],
+    style: Style,
+    minimum: float | None = None,
+) -> float:
+    """Width that fits every button of a group, so they all line up.
+
+    Returns:
+        float: Whole pixels.
+
+    """
+    labels = [x for spec in group for x in (spec.label, *spec.others)]
+    return fitted_width(text, labels, style, minimum)
+
+
+@dataclass(frozen=True, slots=True)
+class RowArea:
+    """Room for a row of buttons, and how to fill it."""
+
+    left: float
+    top: float
+    width: float
+    justify: Justify = Justify.CENTER
+    stretch: bool = False
+    """Grow the buttons to fill each row, for a layout that wants that."""
+    gap: float = GAP
+    minimum: float | None = None
+    """Least button width; the standard width if `None`."""
+    height: float | None = None
+    """Button height; the standard one if `None`."""
+
+
+def button_row(
+    group: Sequence[ButtonSpec],
+    text: Measures,
+    style: Style,
+    area: RowArea,
+) -> list[Button]:
+    """Place buttons side by side in `area`.
+
+    The buttons are as wide as the widest label needs, all alike. Those
+    that do not fit in one row go on further rows, as evenly as possible.
+
+    Returns:
+        list[Button]: The buttons, in order.
+
+    """
+    count = len(group)
+    if not count:
+        return []
+    high = style.button.height if area.height is None else area.height
+    each = min(group_width(text, group, style, area.minimum), area.width)
+    first = len(button_rows([each] * count, area.width, area.gap)[0])
+    rows = math.ceil(count / first)
+    per_row = math.ceil(count / rows)
+    buttons: list[Button] = []
+    for row in range(rows):
+        chunk = group[row * per_row : (row + 1) * per_row]
+        gaps = (len(chunk) - 1) * area.gap
+        size = (area.width - gaps) / len(chunk) if area.stretch else each
+        free = area.width - (len(chunk) * size + gaps)
+        x = (
+            area.left
+            + {
+                Justify.START: 0,
+                Justify.CENTER: free / 2,
+                Justify.END: free,
+            }[area.justify]
+        )
+        y = area.top + row * (high + area.gap)
+        for spec in chunk:
+            rect = aligned_rect((x, y), (size, high))
+            buttons.append(Button(spec.id, spec.label, rect))
+            x += size + area.gap
+    return buttons
+
+
+@dataclass(frozen=True, slots=True)
+class StackArea:
+    """Where a column of buttons starts, and how far apart they are."""
+
+    left: float
+    top: float
+    width: float | None = None
+    """Button width; as wide as the widest label needs if `None`."""
+    spacing: float | None = None
+    """Distance from one button's top to the next's; the button height and
+    a gap if `None`."""
+    minimum: float | None = None
+    """Least button width; the standard width if `None`."""
+    height: float | None = None
+    """Button height; the standard one if `None`."""
+
+
+def button_stack(
+    group: Sequence[ButtonSpec],
+    text: Measures,
+    style: Style,
+    area: StackArea,
+) -> list[Button]:
+    """Place buttons one above the other, all alike.
+
+    Returns:
+        list[Button]: The buttons, top to bottom.
+
+    """
+    high = style.button.height if area.height is None else area.height
+    each = (
+        group_width(text, group, style, area.minimum)
+        if area.width is None
+        else area.width
+    )
+    step = high + GAP if area.spacing is None else area.spacing
+    return [
+        Button(
+            spec.id,
+            spec.label,
+            aligned_rect((area.left, area.top + i * step), (each, high)),
+        )
+        for i, spec in enumerate(group)
+    ]
+
+
+def footer_buttons(
+    group: Sequence[ButtonSpec],
+    text: Measures,
+    style: Style,
+    screen_width: float,
+    top: float,
+) -> list[Button]:
+    """Place the buttons under a panel: a centered row, alike in width.
+
+    They wrap onto further rows in a window too narrow for one.
+
+    Returns:
+        list[Button]: The buttons, in order.
+
+    """
+    edge = style.outer_padding
+    area = RowArea(edge, top, screen_width - 2 * edge)
+    return button_row(group, text, style, area)
+
+
+def block_height(buttons: Sequence[Button]) -> float:
+    """Height of the area some buttons cover.
+
+    Returns:
+        float: Pixels, 0 without buttons.
+
+    """
+    if not buttons:
+        return 0.0
+    return max(b.rect.bottom for b in buttons) - min(b.rect.y for b in buttons)
 
 
 def hit_button(buttons: list[Button], pos: tuple[float, float]) -> str | None:

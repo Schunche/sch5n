@@ -463,8 +463,8 @@ def test_video_options_apply_and_save(app: App) -> None:
     def click_option(option: Option, *, right: bool = False) -> None:
         """Click the value of a video option."""
         index = show_row(settings, OptionRow(option))
-        span = settings.table.span_rect(index, settings.scroll)
-        settings.on_event(click(span.center, right=right))
+        value = settings.value_rect(index)
+        settings.on_event(click(value.center, right=right))
 
     before = (app.settings.window_width, app.settings.window_height)
     # Step down, to a size that fits even small (CI) screens.
@@ -737,8 +737,8 @@ def click_value(
 ) -> None:
     """Click an option's value, `fraction` of the way along it."""
     index = show_row(settings, OptionRow(option))
-    span = settings.table.span_rect(index, settings.scroll)
-    settings.on_event(click((span.x + span.w * fraction, span.center[1])))
+    value = settings.value_rect(index)
+    settings.on_event(click((value.x + value.w * fraction, value.center[1])))
 
 
 def test_sidebar_switches_pages(app: App) -> None:

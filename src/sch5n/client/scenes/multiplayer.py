@@ -14,9 +14,11 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     Button,
+    ButtonSpec,
     TextField,
-    aligned_rect,
     draw_panel,
+    fitted_width,
+    footer_buttons,
     hit_button,
     wrap_to_width,
 )
@@ -46,14 +48,12 @@ PANEL_TOP = 76
 FIELD_HEIGHT = 36
 FIELD_GAP = 30
 """Space above a field, for its label."""
-JOIN_WIDTH = 120
 ROW_HEIGHT = 32
 ROW_GAP = 6
 ROW_PADDING = 12
 """Space between a row's edge and its text."""
 MAX_LISTED_GAMES = 4
 MAX_LISTED_RECENT = 3
-FOOTER_WIDTH = 160
 DIM = 0.55
 HEADER_SIZE = 16
 ROW_SIZE = 16
@@ -197,8 +197,7 @@ class MultiplayerScene(Scene):
 
     def layout(self) -> None:
         """Place everything for the window size."""
-        w, h = self.app.screen
-        button_height = self.app.ui.button.height
+        w, _ = self.app.screen
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
         row = ROW_HEIGHT + ROW_GAP
@@ -220,27 +219,37 @@ class MultiplayerScene(Scene):
         y = self.panel.y + PADDING + FIELD_GAP
         self.name.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
         y += FIELD_HEIGHT + FIELD_GAP
+        join_width = fitted_width(self.app.text, ["Join"], self.app.ui)
         self.address.rect = Rect(
-            left, y, inner - JOIN_WIDTH - PADDING / 2, FIELD_HEIGHT
+            left, y, inner - join_width - PADDING / 2, FIELD_HEIGHT
         )
         join = Button(
             "join",
             "Join",
-            Rect(left + inner - JOIN_WIDTH, y, JOIN_WIDTH, FIELD_HEIGHT),
+            Rect(left + inner - join_width, y, join_width, FIELD_HEIGHT),
         )
         self.games_top = y + FIELD_HEIGHT + FIELD_GAP
         self.recent_top = self.games_top + games * row + FIELD_GAP
-        footer_y = min(self.panel.bottom + PADDING, h - button_height - 8)
-        footer_rect = aligned_rect(
-            ((w - FOOTER_WIDTH) / 2, footer_y), (FOOTER_WIDTH, button_height)
-        )
-        footer = (
-            Button("cancel", "Cancel", footer_rect)
-            if self.joining
-            else Button("back", "Back", footer_rect)
-        )
-        self.buttons = [footer] if self.joining else [join, footer]
+        footer = self._footer()
+        self.buttons = footer if self.joining else [join, *footer]
         self._place_rows()
+
+    def _footer(self) -> list[Button]:
+        """Place the button under the panel: back, or cancel while joining.
+
+        Returns:
+            list[Button]: The one button.
+
+        """
+        w, h = self.app.screen
+        style = self.app.ui
+        spec = (
+            ButtonSpec("cancel", "Cancel")
+            if self.joining
+            else ButtonSpec("back", "Back")
+        )
+        top = min(self.panel.bottom + PADDING, h - style.button.height - 8)
+        return footer_buttons([spec], self.app.text, style, w, top)
 
     def _row_rect(self, top: float, index: int) -> Rect:
         return Rect(

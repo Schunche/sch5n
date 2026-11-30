@@ -14,11 +14,15 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
+    MENU_BUTTON_MINIMUM,
     PANEL_PADDING,
     Button,
-    aligned_rect,
+    StackArea,
+    button_stack,
     draw_panel,
+    fitted_width,
     hit_button,
+    specs,
     wrap_to_width,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent
@@ -34,7 +38,7 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.window import Event
 
-MENU_BUTTON_SIZE = (220, 40)
+MENU_BUTTON_HEIGHT = 40
 TITLE_SIZE = 56
 ENTRIES = (
     ("singleplayer", "Singleplayer"),
@@ -146,7 +150,14 @@ class MainMenu(Scene):
         """Place the panel and buttons for the window size."""
         w, h = self.app.screen
         spacing = self.app.ui.main_menu.button_spacing
-        bw, bh = MENU_BUTTON_SIZE
+        group = specs(ENTRIES)
+        bw = fitted_width(
+            self.app.text,
+            [spec.label for spec in group],
+            self.app.ui,
+            MENU_BUTTON_MINIMUM,
+        )
+        bh = MENU_BUTTON_HEIGHT
         height = (len(ENTRIES) - 1) * spacing + bh + 2 * PANEL_PADDING
         self.panel = Rect(
             (w - bw) / 2 - PANEL_PADDING,
@@ -154,18 +165,18 @@ class MainMenu(Scene):
             bw + 2 * PANEL_PADDING,
             height,
         )
-        top = self.panel.y + PANEL_PADDING
-        self.buttons = [
-            Button(
-                button_id,
-                label,
-                aligned_rect(
-                    (self.panel.x + PANEL_PADDING, top + i * spacing),
-                    MENU_BUTTON_SIZE,
-                ),
-            )
-            for i, (button_id, label) in enumerate(ENTRIES)
-        ]
+        self.buttons = button_stack(
+            group,
+            self.app.text,
+            self.app.ui,
+            StackArea(
+                self.panel.x + PANEL_PADDING,
+                self.panel.y + PANEL_PADDING,
+                width=bw,
+                spacing=spacing,
+                height=bh,
+            ),
+        )
 
     def on_event(self, event: Event) -> None:
         """Handle clicks and escape."""
