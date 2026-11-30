@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 TICKS = 300
 SIZE = 32
 MOB_ID = 700
+QUICK_TICKS = 600
+"""Ten seconds: far too short to chop a log by hand."""
+LOG_TICKS = 3000
 
 
 def game_holding(content: Content, item: str | None) -> Game:
@@ -109,3 +112,19 @@ def test_a_creature_can_be_punched(content: Content, held: str | None) -> None:
         if mob.health < health:
             break
     assert mob.health == health - HAND_DAMAGE
+
+
+def test_bare_hands_chop_a_log_very_slowly(content: Content) -> None:
+    """A log gives way to bare hands, but only after many blows."""
+    game = game_holding(content, None)
+    tile = beside(game)
+    log = content.blocks.id_of("oak_log")
+    game.tilemap.set(*tile, log)
+    for _ in range(QUICK_TICKS):
+        game.tick(TickInput(use=True, target=tile))
+    assert game.tilemap.get(*tile) == log
+    for _ in range(LOG_TICKS):
+        game.tick(TickInput(use=True, target=tile))
+        if game.tilemap.get(*tile) != log:
+            break
+    assert game.tilemap.get(*tile) != log

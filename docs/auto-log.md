@@ -1381,3 +1381,4 @@ Todo: nothing left from this list.
 - Bare hands, and anything held that is no weapon, now punch: clicking a creature in reach hits it for `HAND_DAMAGE` (1) with knockback, every `HAND_USE_TICKS` (`Game._punch_creature`). Weapons and tools with damage keep hurting with their swing. No punch animation yet.
 - `test_the_lopper_is_the_sapling_tool` became `test_a_sapling_comes_off_with_a_lopper_or_like_by_hand`: an axe now picks a sapling up like a hand would.
 - Tests: `tests/test_full_hand.py`.
+- Bare hands chop logs, very slowly: every log and leafy log has `hand_power` 5 (60 blows, about 24 s, against 10 with a wooden axe). Leafy logs lose their leaves to the hand first. Test: `test_bare_hands_chop_a_log_very_slowly`.
