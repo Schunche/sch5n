@@ -1019,3 +1019,56 @@ def test_placing_a_sign_asks_for_its_text_and_writing_is_reach_checked(
     far = (25, 9)
     game.tilemap.set(*far, content.blocks.id_of("sign"))
     assert not game.write_sign_at(game.player, far, "x")  # out of reach
+
+
+def test_felling_a_tree_wears_the_axe_once_per_log(content: Content) -> None:
+    """A tall tree costs more uses than one log; leaves are free."""
+    game, _ = planted(content)
+    axe = game.inventory.held
+    assert axe is not None
+    assert axe.wear == 0
+    chop = TickInput(use=True, target=(2, 7))
+    while game.tilemap.get(2, 7) != AIR:
+        game.tick(chop)
+    assert axe.wear == LOGS_ABOVE_AND_CHOPPED
+
+
+def test_a_lone_log_wears_the_axe_once(content: Content) -> None:
+    """The top log has only leaves above it: one use, as before."""
+    game, _ = planted(content)
+    axe = game.inventory.held
+    assert axe is not None
+    chop = TickInput(use=True, target=(2, 5))
+    while game.tilemap.get(2, 5) != AIR:
+        game.tick(chop)
+    assert game.tilemap.get(2, 4) == AIR  # The leaves fell for free.
+    assert axe.wear == 1
+
+
+def test_a_tool_that_runs_out_mid_tree_still_fells_it(
+    content: Content,
+) -> None:
+    """The tree comes down, then the axe breaks."""
+    game, _ = planted(content)
+    axe = game.inventory.held
+    assert axe is not None
+    assert axe.item.spec.uses is not None
+    axe.wear = axe.item.spec.uses - 2  # two uses left, three logs fall
+    chop = TickInput(use=True, target=(2, 7))
+    while game.tilemap.get(2, 7) != AIR:
+        game.tick(chop)
+    assert all(game.tilemap.get(2, y) == AIR for y in range(4, 7))
+    assert game.inventory.slots[game.inventory.selected] is None
+    assert any("broke" in line for line in game.announcements)
+
+
+def test_felling_does_not_wear_a_creative_axe(content: Content) -> None:
+    """Creative players never wear tools, whatever falls."""
+    game, _ = planted(content)
+    game.inventory.endless = True
+    axe = game.inventory.held
+    assert axe is not None
+    chop = TickInput(use=True, target=(2, 7))
+    while game.tilemap.get(2, 7) != AIR:
+        game.tick(chop)
+    assert axe.wear == 0

@@ -400,9 +400,13 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
 
         return stack
 
-    def tidy(self) -> None:
-        """Merge and order the stacks outside the hotbar, by item name."""
-        rest = [s for s in self.slots[HOTBAR_SIZE:] if s is not None]
+    def tidy(self, first: int = HOTBAR_SIZE) -> None:
+        """Merge and order the stacks from slot `first` on, by item name.
+
+        The backpack is sorted without the hotbar, which is the default.
+        Pass 0 for storage that has none.
+        """
+        rest = [s for s in self.slots[first:] if s is not None]
         merged: list[ItemStack] = []
         for stack in sorted(rest, key=lambda s: s.item.name):
             same = next((m for m in merged if m.can_merge(stack)), None)
@@ -415,8 +419,8 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
                 )
             if stack.amount:
                 merged.append(ItemStack(stack.item, stack.amount, stack.wear))
-        for index in range(HOTBAR_SIZE, len(self.slots)):
-            position = index - HOTBAR_SIZE
+        for index in range(first, len(self.slots)):
+            position = index - first
             self.slots[index] = (
                 merged[position] if position < len(merged) else None
             )

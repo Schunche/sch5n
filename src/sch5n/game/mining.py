@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING
@@ -13,6 +14,10 @@ from sch5n.game.plants import can_stand
 if TYPE_CHECKING:
     from sch5n.game.content import BlockDef, BlockRegistry, ItemDef
     from sch5n.world.tilemap import TileMap
+
+
+HAND_USE_TICKS = 24
+"""Ticks between the blows of an empty hand."""
 
 
 class HitResult(Enum):
@@ -59,6 +64,29 @@ def tool_power(tool: ItemDef | None, block: BlockDef) -> int:
     return int(slower * spec.slower_tool_power)
 
 
+def as_fast_as_hand(
+    power: int, hand_power: int, durability: int, swing: int
+) -> int:
+    """Raise a blow's power so it never breaks a block slower than a fist.
+
+    A tool swings every `swing` ticks, a bare hand every `HAND_USE_TICKS`,
+    so a slow tool with little power would lose to the hand on a soft block
+    (a wooden axe on a cactus). The first blow lands at once, so what counts
+    is the wait between the first blow and the last: the tool may need at
+    most as many blows as fit in the time the hand takes. A tool that is
+    stronger than that, which is every tool on a hard block, keeps its power.
+
+    Returns:
+        int: `power`, or the least power that is as fast as the hand.
+
+    """
+    if hand_power <= 0:
+        return power
+    hand_blows = math.ceil(durability / hand_power)
+    blows = 1 + (hand_blows - 1) * HAND_USE_TICKS // max(swing, 1)
+    return max(power, math.ceil(durability / blows))
+
+
 def durability_fraction(tilemap: TileMap, x: int, y: int) -> float:
     """Remaining durability of a tile, 1.0 when undamaged.
 
@@ -92,17 +120,28 @@ def hit_tile(tilemap: TileMap, x: int, y: int, tool: ItemDef | None) -> Hit:
 
     trim = block.spec.trim
     if trim is not None and (power := tool.spec.tool_power.get(trim.tool, 0)):
+        power = as_fast_as_hand(
+            power, trim.hand_power, trim.durability, tool.spec.use_time
+        )
         return _trim(tilemap, x, y, block, power)
 
     power = tool_power(tool, block)
     if power <= 0:
         return Hit(HitResult.WRONG_TOOL, block)
-
+    power = as_fast_as_hand(
+        power, block.spec.hand_power, block.durability, tool.spec.use_time
+    )
     return _wear(tilemap, x, y, block, power)
 
 
-def hand_hit(tilemap: TileMap, x: int, y: int) -> Hit:
+def hand_hit(
+    tilemap: TileMap, x: int, y: int, swing: int = HAND_USE_TICKS
+) -> Hit:
     """Hit a tile with an empty hand, which only breaks soft blocks.
+
+    A tool that does not suit the block works like a hand too, but swings
+    every `swing` ticks, so its blows are made as strong as the hand's
+    would be over the same time (see `as_fast_as_hand`).
 
     Returns:
         Hit: The outcome; `WRONG_TOOL` for blocks hands cannot break.
@@ -113,10 +152,15 @@ def hand_hit(tilemap: TileMap, x: int, y: int) -> Hit:
         return Hit(HitResult.WRONG_TOOL, block)
     trim = block.spec.trim
     if trim is not None and trim.hand_power > 0:
-        return _trim(tilemap, x, y, block, trim.hand_power)
-    if block.spec.hand_power <= 0:
+        power = as_fast_as_hand(
+            trim.hand_power, trim.hand_power, trim.durability, swing
+        )
+        return _trim(tilemap, x, y, block, power)
+    hand = block.spec.hand_power
+    if hand <= 0:
         return Hit(HitResult.WRONG_TOOL, block)
-    return _wear(tilemap, x, y, block, block.spec.hand_power)
+    power = as_fast_as_hand(hand, hand, block.durability, swing)
+    return _wear(tilemap, x, y, block, power)
 
 
 def _trim(
@@ -155,18 +199,71 @@ def _wear(
     return Hit(HitResult.BROKEN, block)
 
 
-CROWN_REACH = 3
-"""Leaves this many tiles beside a trunk fall with its tree."""
+CROWN_REACH = 4
+"""Leaves this many tiles beside a trunk fall with its tree: half the width
+of the widest crown that is grown (jungle and acacia, nine tiles)."""
+TREE_HEIGHT = 16
+"""Rows under a crown block in which the trunk that holds it is looked for,
+a little more than the tallest tree."""
+MAX_FELLED = 200
+"""Most blocks one felling brings down, a limit for the flood fill."""
+
+
+def _trunk_beside(tilemap: TileMap, column: int, y: int) -> bool:
+    """Whether a trunk stands in a column, at or below a row.
+
+    Only a tree's height below the row is searched.
+
+    Returns:
+        bool: `True` if a trunk block is found.
+
+    """
+    blocks = tilemap.blocks
+    for row in range(y, y + TREE_HEIGHT):
+        block = blocks.get(tilemap.get(column, row))
+        if block is not None and block.spec.tree is TreePart.TRUNK:
+            return True
+    return False
+
+
+def _belongs_elsewhere(
+    tilemap: TileMap, x: int, tile: tuple[int, int]
+) -> bool:
+    """Whether a crown block is held by another tree.
+
+    That is so if it is nearer to the other tree's trunk than to the trunk
+    in column `x`, like the leaves where two crowns meet.
+
+    Returns:
+        bool: `True` if it is held by the other tree.
+
+    """
+    tx, ty = tile
+    gap = abs(tx - x)
+    return any(
+        _trunk_beside(tilemap, column, ty)
+        for column in range(tx - gap + 1, tx + gap)
+        if column != x
+    )
 
 
 def fell_tree(
-    tilemap: TileMap, x: int, y: int
+    tilemap: TileMap, x: int, y: int, *, precise: bool = False
 ) -> list[tuple[BlockDef, tuple[int, int]]]:
     """Bring down the tree above a trunk tile that was just broken.
 
-    The rest of the trunk above, in the same column, and the leaves joined
-    to it within `CROWN_REACH` tiles beside it are removed. Other trees'
-    trunks stay, and so do their crowns beyond that reach.
+    The rest of the trunk above, in the same column, comes down, and so
+    does every crown block joined to it through other crown blocks, however
+    wide the crown (within `CROWN_REACH` of the trunk). Other trees' trunks
+    stay, and so do the crown blocks that are nearer to them, where two
+    crowns meet. Nothing at or below the cut falls.
+
+    Args:
+        tilemap: The world.
+        x: Column of the broken trunk tile.
+        y: Row of the broken trunk tile.
+        precise: Break only that log: nothing falls, as if it was broken
+            from the side.
 
     Returns:
         list[tuple[BlockDef, tuple[int, int]]]: The removed blocks and
@@ -175,9 +272,11 @@ def fell_tree(
     """
     blocks = tilemap.blocks
     removed: list[tuple[BlockDef, tuple[int, int]]] = []
+    if precise:
+        return removed
     seen = {(x, y)}
     todo = [(x, y - 1)]
-    while todo:
+    while todo and len(removed) < MAX_FELLED:
         tx, ty = todo.pop()
         if (tx, ty) in seen or ty >= y:
             continue
@@ -187,11 +286,13 @@ def fell_tree(
             continue
         if block.spec.tree is TreePart.TRUNK and tx != x:
             continue
-        if abs(tx - x) > CROWN_REACH:
+        if abs(tx - x) > CROWN_REACH or _belongs_elsewhere(
+            tilemap, x, (tx, ty)
+        ):
             continue
         removed.append((block, (tx, ty)))
         tilemap.set(tx, ty, AIR)
-        todo += [(tx, ty - 1), (tx - 1, ty), (tx + 1, ty)]
+        todo += [(tx, ty - 1), (tx - 1, ty), (tx + 1, ty), (tx, ty + 1)]
     return removed
 
 

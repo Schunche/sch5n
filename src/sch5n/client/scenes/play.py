@@ -876,6 +876,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.CHAT:
                 self.chat.start()
                 self._skip_char = True
+            case Action.SORT:
+                self._sort_at(self.app.window.mouse_pos)
             case Action.DROP_ITEM if not self.inventory_open:
                 inventory(InventoryAction.DROP, 0 if self._ctrl_held() else 1)
             case Action.HOTBAR_NEXT if not self.inventory_open:
@@ -886,6 +888,41 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 inventory(InventoryAction.SELECT, action.hotbar_slot)
             case _:
                 pass
+
+    def _sort_click(self, event: MouseButtonEvent) -> bool:
+        """Sort with a click bound to `Action.SORT`, middle click by default.
+
+        Returns:
+            bool: Whether the click sorted something.
+
+        """
+        binds = self.app.keybinds[Context.GAME]
+        return binds.pressed(event) is Action.SORT and self._sort_at(event.pos)
+
+    def _sort_at(self, pos: tuple[float, float]) -> bool:
+        """Sort what the mouse is over: the open chest or the backpack.
+
+        The chest is sorted whole, the inventory without its hotbar. A
+        furnace is not storage and is left alone.
+
+        Returns:
+            bool: Whether there was something there to sort.
+
+        """
+        if not self.inventory_open:
+            return False
+        if self.world.chest is not None and self._chest_area().contains_point(
+            *pos
+        ):
+            if not self._is_furnace():
+                self.session.sort_chest()
+            return True
+        if self.inventory_layout.bounds(hotbar_only=False).contains_point(
+            *pos
+        ):
+            self.session.inventory(InventoryAction.SORT)
+            return True
+        return False
 
     def _arrow_rect(self) -> Rect:
         """Find the crafting arrow, which opens the recipe book.
@@ -955,7 +992,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             bool: Whether the click hit the GUI.
 
         """
-        if self._link_item(event):
+        if self._link_item(event) or self._sort_click(event):
             return True
         if not self.inventory_open:
             slot = self.inventory_layout.slot_at(event.pos, hotbar_only=True)
@@ -1473,6 +1510,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             use=acting and keys.is_held(Action.USE_ITEM, window),
             place=acting and keys.is_held(Action.PLACE_BLOCK, window),
             target=target,
+            precise=self._ctrl_held(),
             view=self.camera.view(self.app.screen),
         )
 

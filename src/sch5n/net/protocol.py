@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 34
+PROTOCOL_VERSION = 36
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -80,6 +80,9 @@ class InputMessage(_Message):
     use: bool = False
     place: bool = False
     target: tuple[int, int] | None = None
+    precise: bool = False
+    """The smart cursor key is held. A log broken then does not fell the
+    tree above it."""
     view: tuple[int, int] | None = Field(default=None)
     ping: int | None = Field(default=None, ge=0, le=MAX_PING)
     """The client's round trip in milliseconds, for the player list."""
@@ -128,6 +131,10 @@ class InventoryAction(StrEnum):
     TAKE_ITEM = "take_item"
     """Creative only: put a full stack of the message's `item` on the
     cursor."""
+    SORT = "sort"
+    """Merge and order the backpack. The hotbar stays as it is."""
+    SORT_CHEST = "sort_chest"
+    """Merge and order the open storage block, if it is in reach."""
 
 
 class InventoryMessage(_Message):

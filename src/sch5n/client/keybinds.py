@@ -73,6 +73,7 @@ class Action(StrEnum):
     MINIMAP = "minimap"
     PLAYER_LIST = "player_list"
     DROP_ITEM = "drop_item"
+    SORT = "sort"
     HOTBAR_NEXT = "hotbar_next"
     HOTBAR_PREVIOUS = "hotbar_previous"
     HOTBAR_1 = "hotbar_1"
@@ -352,6 +353,7 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.MINIMAP: ("key:M",),
         Action.PLAYER_LIST: ("key:P",),
         Action.DROP_ITEM: ("key:Q",),
+        Action.SORT: ("mouse:MIDDLE",),
         Action.ZOOM_IN: ("key:EQUAL", "key:KP_ADD", "ctrl+wheel:UP"),
         Action.ZOOM_OUT: ("key:MINUS", "key:KP_SUBTRACT", "ctrl+wheel:DOWN"),
         Action.HOTBAR_NEXT: ("wheel:DOWN",),

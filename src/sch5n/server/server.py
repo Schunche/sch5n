@@ -1355,7 +1355,12 @@ class Server:
                 inventory.right_click(index)
             case InventoryAction.DROP:
                 self.game.throw_held(player, whole=index == 0)
-            case InventoryAction.QUICK_MOVE | InventoryAction.ARMOR_CLICK:
+            case (
+                InventoryAction.QUICK_MOVE
+                | InventoryAction.ARMOR_CLICK
+                | InventoryAction.SORT
+                | InventoryAction.SORT_CHEST
+            ):
                 self._move_or_wear(client, inventory, message)
             case (
                 InventoryAction.CRAFTING_LEFT_CLICK
@@ -1380,6 +1385,26 @@ class Server:
             case _:
                 _kick(client, "Invalid inventory slot")
 
+    def _tidy(
+        self,
+        client: _Client,
+        inventory: Inventory,
+        action: InventoryAction,
+    ) -> None:
+        """Sort the backpack (not the hotbar) or the storage block open.
+
+        A chest is only sorted if it is the one the player has open and it
+        is in reach; otherwise the request is ignored, like any click the
+        server finds pointless. A furnace is not storage: its slots mean
+        something, so it stays as it is.
+        """
+        if action is InventoryAction.SORT:
+            inventory.tidy()
+            return
+        chest = self._reachable_chest(client)
+        if chest is not None and not self._smelter_open(client):
+            chest.tidy(0)
+
     def _take_item(
         self, client: _Client, inventory: Inventory, name: str
     ) -> None:
@@ -1400,8 +1425,13 @@ class Server:
     def _move_or_wear(
         self, client: _Client, inventory: Inventory, message: InventoryMessage
     ) -> None:
-        """Shift click a slot, or click an armor slot."""
-        if message.action is InventoryAction.ARMOR_CLICK:
+        """Shift click a slot, click an armor slot, or sort."""
+        if message.action in {
+            InventoryAction.SORT,
+            InventoryAction.SORT_CHEST,
+        }:
+            self._tidy(client, inventory, message.action)
+        elif message.action is InventoryAction.ARMOR_CLICK:
             inventory.armor_click(message.index)
         else:
             chest = self._reachable_chest(client)
@@ -1646,6 +1676,7 @@ class Server:
                         use=message.use,
                         place=message.place,
                         target=message.target,
+                        precise=message.precise,
                     ),
                 )
                 if message.view is not None:

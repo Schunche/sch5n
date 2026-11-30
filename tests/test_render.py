@@ -70,7 +70,7 @@ from sch5n.game.config import (
 )
 from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.effects import EffectKind
-from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.inventory import HOTBAR_SIZE, MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.player import Action as PlayerAction
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
@@ -3069,3 +3069,58 @@ def test_a_creative_world_shows_the_item_palette(app: App) -> None:
         assert play.world.inventory.cursor.item is play.palette.shown[0]
     finally:
         play.leave()
+
+
+def test_middle_click_sorts_the_chest_and_the_backpack(app: App) -> None:
+    """Middle click sorts the open chest, or the backpack without hotbar."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("chest"))
+    for _ in range(3):
+        play.tick()
+    play.session.open_chest(*tile)
+    play.inventory_open = True
+    for _ in range(3):
+        play.tick()
+    play.update_layout()
+    stick = app.content.items["stick"]
+    chest = server.game.chest_at(*tile)
+    assert chest is not None
+    chest.slots[5] = ItemStack(stick, 3)
+    chest.slots[9] = ItemStack(stick, 4)
+    mine = next(iter(server.game.players.values())).inventory
+    mine.slots[0] = ItemStack(stick, 1)
+    mine.slots[HOTBAR_SIZE + 3] = ItemStack(stick, 2)
+    mine.slots[HOTBAR_SIZE + 6] = ItemStack(stick, 5)
+    for _ in range(3):
+        play.tick()
+    assert play.world.chest is not None
+
+    def middle(pos: tuple[float, float]) -> None:
+        play.on_event(
+            MouseButtonEvent(glfw.MOUSE_BUTTON_MIDDLE, glfw.PRESS, 0, pos)
+        )
+        for _ in range(3):
+            play.tick()
+
+    middle(play.chest_layout.slot_rect(20).center)
+    assert [s.amount if s else 0 for s in chest.slots[:2]] == [7, 0]
+    middle(play.inventory_layout.slot_rect(HOTBAR_SIZE + 12).center)
+    assert [s.amount if s else 0 for s in mine.slots[HOTBAR_SIZE:][:2]] == [
+        7,
+        0,
+    ]
+    assert mine.slots[0] is not None
+    assert mine.slots[0].amount == 1
+    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.leave()

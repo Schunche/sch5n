@@ -28,6 +28,7 @@ from sch5n.game.loot import treasure
 from sch5n.game.mining import (
     CLING_STANDING,
     HAMMER,
+    HAND_USE_TICKS,
     HitResult,
     can_place,
     can_place_wall,
@@ -103,6 +104,9 @@ class TickInput:
     """Run faster while walking; it makes hunger come sooner."""
     target: tuple[int, int] | None = None
     """Tile under the cursor, `None` when the cursor is over the GUI."""
+    precise: bool = False
+    """The smart cursor key is held: a trunk log that breaks does not fell
+    the tree above it."""
     view: Rect | None = None
     """Visible world area, in pixels. Particles only spawn inside it."""
 
@@ -344,14 +348,12 @@ ITEM_LIFETIME = 600
 """Seconds a dropped item lies about before it is gone."""
 COOK_TICKS = 30
 """Ticks between two things cooked on a campfire."""
-HAND_USE_TICKS = 24
 HAND_DAMAGE = 1
 """Damage of a punch: a bare hand, or anything held that is no weapon."""
 SMASH_TICKS = 6
 """Ticks between two blocks a creative hand breaks."""
 ACHIEVEMENT_EVERY = 10
 """Ticks between looks at what players carry and how deep they are."""
-"""Ticks between punches of an empty hand."""
 SAFE_FALL = 7
 """Tiles a player may fall without harm."""
 FALL_DAMAGE = 1
@@ -1328,6 +1330,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if swing_tool(player, inp, self.config.tile_size):
             if player.swing is not None:
                 player.swing.target = target  # it lands later in the swing
+                player.swing.precise = inp.precise
 
         elif inp.place and item.spec.places is not None:
             self._place_held(player, item, target)
@@ -1859,13 +1862,16 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self.achieve(player, TriggerKind.PLACE, left.name)
 
-    def _wear_tool(self, player: Player) -> None:
-        """Use up one use of the held tool; it breaks when they run out."""
+    def _wear_tool(self, player: Player, uses: int = 1) -> None:
+        """Use up `uses` uses of the held tool; it breaks when they run out.
+
+        Creative players never wear a tool.
+        """
         inventory = player.inventory
         stack = inventory.held
         if inventory.endless or stack is None or stack.item.spec.uses is None:
             return
-        stack.wear += 1
+        stack.wear += uses
         if stack.wear >= stack.item.spec.uses:
             if inventory.cursor is stack:
                 inventory.cursor = None
@@ -1904,17 +1910,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if not self._pick_by_hand(player, inp):
             self._punch(player, inp)
 
-    def _hit_by_hand(self, player: Player, target: tuple[int, int]) -> None:
+    def _hit_by_hand(
+        self,
+        player: Player,
+        target: tuple[int, int],
+        swing: int,
+        *,
+        precise: bool = False,
+    ) -> None:
         """Let a tool that does not suit the block work like a bare hand.
 
         The swing has already started, so the hand's own wait is skipped.
+        The tool's slower swing (`swing` ticks) is made up for by stronger
+        blows, so it is never slower than punching.
         """
         if self._pick_by_hand(player, TickInput(use=True, target=target)):
             return
         x, y = target
-        hit = hand_hit(self.tilemap, x, y)
+        hit = hand_hit(self.tilemap, x, y, swing)
         if hit.result is HitResult.BROKEN and hit.block is not None:
-            self._broken(hit.block, (x, y))
+            self._broken(hit.block, (x, y), precise=precise)
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
         elif hit.result is HitResult.TRIMMED and hit.block is not None:
             self._drop_extras(hit.block, (x, y))
@@ -1954,7 +1969,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         player.use_cooldown = 0
         if hit.result is HitResult.BROKEN:
-            self._broken(hit.block, (x, y))
+            self._broken(hit.block, (x, y), precise=inp.precise)
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
         elif hit.result is HitResult.TRIMMED:
             self._drop_extras(hit.block, (x, y))
@@ -2025,12 +2040,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 )
 
     def _broken(  # ruff: ignore[complex-structure]
-        self, block: BlockDef, tile: tuple[int, int]
-    ) -> None:
+        self,
+        block: BlockDef,
+        tile: tuple[int, int],
+        *,
+        precise: bool = False,
+    ) -> int:
         """Drop what a broken block leaves, and fell a tree above it.
 
         Every felled log drops where it was, so the whole tree comes down.
-        Felled leaves and leafy logs roll their chance drops there too.
+        Felled leaves and leafy logs roll their chance drops there too. A
+        `precise` blow, struck with the smart cursor key held, breaks just
+        the one block and fells nothing.
+
+        Returns:
+            int: How many more logs came down with it, which wear the tool
+            that did it. Leaves do not count.
+
         """
         self._loose.add((tile[0], tile[1] - 1))
         self.fluids.wake(*tile)
@@ -2060,12 +2086,19 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap.get(*tile) != AIR
             or block.spec.tree is not TreePart.TRUNK
         ):
-            return
-        for felled, where in fell_tree(self.tilemap, *tile):
+            return 0
+        logs = 0
+        for felled, where in fell_tree(self.tilemap, *tile, precise=precise):
             drop = log_of(self.tilemap.blocks, felled)
             if drop is not None:
                 self.drop(ItemStack(self.content.items[drop]), where)
             self._drop_extras(felled, where)
+            logs += felled.spec.tree is TreePart.TRUNK
+        return logs
+
+    def _plant_lost(self, block: BlockDef, tile: tuple[int, int]) -> None:
+        """Drop what a plant leaves when it loses its ground."""
+        self._broken(block, tile)
 
     def _nearest_player(self, pos: tuple[float, float]) -> Player | None:
         return min(
@@ -2553,10 +2586,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if held is None or held.item is not swing.item:
                 continue
             if self._can_use(player, target):
-                self._strike(player, swing.item, target)
+                self._strike(player, swing.item, target, precise=swing.precise)
 
     def _strike(
-        self, player: Player, item: ItemDef, target: tuple[int, int]
+        self,
+        player: Player,
+        item: ItemDef,
+        target: tuple[int, int],
+        *,
+        precise: bool = False,
     ) -> None:
         """Hurt a tile with a tool: it breaks, wears or is trimmed.
 
@@ -2571,12 +2609,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         x, y = target
         hit = hit_tile(self.tilemap, x, y, item)
         if hit.result is HitResult.WRONG_TOOL:
-            self._hit_by_hand(player, target)
+            self._hit_by_hand(
+                player, target, item.spec.use_time, precise=precise
+            )
             return
         if hit.result is HitResult.BROKEN and hit.block is not None:
-            self._broken(hit.block, (x, y))
+            felled = self._broken(hit.block, (x, y), precise=precise)
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
-            self._wear_tool(player)
+            self._wear_tool(player, 1 + felled)
         elif hit.result is HitResult.TRIMMED and hit.block is not None:
             self._drop_extras(hit.block, (x, y))
             self._wear_tool(player)
@@ -3034,7 +3074,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Advance everything but the players by one tick."""
         self._stream_terrain()
         self.garden.tick(
-            self._broken,
+            self._plant_lost,
             raining=self.sky.now(self.clock, self.config.tick_rate).rain > 0,
         )
         self._tick_loose()

@@ -726,6 +726,7 @@ class ClientSession:
                 use=inp.use,
                 place=inp.place,
                 target=inp.target,
+                precise=inp.precise,
                 view=(
                     None
                     if inp.view is None
@@ -760,6 +761,10 @@ class ClientSession:
                     action=action, index=index, slots=slots, item=item
                 )
             )
+
+    def sort_chest(self) -> None:
+        """Ask to sort the open chest."""
+        self.inventory(InventoryAction.SORT_CHEST)
 
     def open_chest(self, x: int, y: int) -> None:
         """Ask to open the storage block at a tile."""
