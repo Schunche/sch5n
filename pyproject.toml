@@ -114,3 +114,5 @@ script = "uv"
 [tool.ruff.lint.per-file-ignores]
 # pytest is built on plain `assert` statements.
 "tests/**" = ["S101"]
+# Stubs of other packages keep those packages' names.
+"typings/**" = ["N802", "N803", "N815", "PYI021"]

@@ -12,10 +12,13 @@ so they never stop the game.
 from __future__ import annotations
 
 import os
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from sch5n.game.config import MAX_NAME_LENGTH
 from sch5n.log.logger import LOGGER
+
+if TYPE_CHECKING:
+    import steamworks
 
 DISABLE_ENV = "SCH5N_NO_STEAM"
 """Set this environment variable to keep Steam off, like in tests."""
@@ -62,8 +65,8 @@ class SteamworksBackend:
 
     def __init__(self) -> None:
         """Load the Steamworks bindings. Raises if they cannot be loaded."""
-        # Optional extra (`--extra steam`), so it may be missing here.
-        import steamworks  # ruff: ignore[import-outside-top-level]  # pyright: ignore[reportMissingImports]
+        # Optional extra (`--extra steam`); `typings/steamworks` stubs it.
+        import steamworks  # ruff: ignore[import-outside-top-level]
 
         self._sw = steamworks
 
@@ -75,16 +78,23 @@ class SteamworksBackend:
         return True
 
     def persona_name(self) -> str:  # ruff: ignore[undocumented-public-method]
-        return str(self._sw.SteamFriends().GetPersonaName())
+        return str(self._friends().GetPersonaName())
 
     def set_presence(self, key: str, value: str) -> None:  # ruff: ignore[undocumented-public-method]
-        self._sw.SteamFriends().SetRichPresence(key, value)
+        self._friends().SetRichPresence(key, value)
 
     def clear_presence(self) -> None:  # ruff: ignore[undocumented-public-method]
-        self._sw.SteamFriends().ClearRichPresence()
+        self._friends().ClearRichPresence()
 
     def run_callbacks(self) -> None:  # ruff: ignore[undocumented-public-method]
         self._sw.SteamAPI_RunCallbacks()
+
+    def _friends(self) -> steamworks.ISteamFriends:
+        friends = self._sw.SteamFriends()
+        if friends is None:
+            msg = "Steam friends are not available"
+            raise RuntimeError(msg)
+        return friends
 
     def shutdown(self) -> None:  # ruff: ignore[undocumented-public-method]
         self._sw.SteamAPI_Shutdown()
