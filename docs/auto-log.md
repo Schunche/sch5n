@@ -9,7 +9,7 @@ Work done on the `claude/auto` branch, newest last.
   from the previous window. Fix any failures first, then run only the
   relevant tests for the rest of that window. Failures that cannot be fixed
   at once go under "Failing tests" below, committed.
-- Last full run: all tests passed (start of the 2026-11-30 evening window).
+- Last full run: 3243 passed, 0 skipped, 0 failed (2026-11-30 23:40 UTC, after the night session; twice in a row). ruff, ruff format and pyright clean; launcher smoke runs (game, dedicated server, map editor) pass.
 
 ### Failing tests
 
@@ -1823,3 +1823,15 @@ Todo: nothing left from this list.
 - Player list (hold P, `client/player_list.py`): rows now show the name in its colour, a "host" mark (`PlayerState.host`), the biome with cave or surface (`PlayerState.biome`, `cave`, looked up by `Game.place_of` at most every 30 ticks per player) and the ping. `PlayScene.player_list_lines` returns `PlayerRow`s.
 - Protocol 44 (one bump; the helper doing the soak test may bump too, so the coordinator should keep a single bump when merging). Tests: `tests/test_coop.py` (colours, tag planning, fades, hiding, typing gate and server limits, chat marks and stamps, death lines and causes, respawn shield, rally banner rules, save and map, player list), whisper and player list cases in `tests/test_server.py` and `tests/test_render.py` (tags render; `MAX_GAME_DRAW_CALLS` is 11 because the join line in the chat now draws the coloured name as its own text). `test_mobs.py::test_sheep_graze_by_day_harmlessly_and_drop_cloth` already fails on the branch before this change.
 - Placeholder art: `assets/textures/tile/rally_banner/0.png`, 16x16 (one art pixel density): a crossbar on a post with a teal cloth banner and a pale arrow emblem. The generator is in `dev/rally_banner.py` (not committed).
+
+## Summary of the 2026-11-30 session
+
+Everything below is on `claude/auto`. Work was done by helpers, then reviewed, merged and tested by the coordinator.
+
+- Copyright: removed borrowed art (ore textures, a downloaded menu background, other-game tool images), renamed borrowed names (Slime Baron, Dune Shambler, Frostbone, original achievement titles), redrew every flagged texture and the clouds and leaf particles as original art, redesigned the Slime Baron's look and fight, and added `NOTICE`.
+- Art: one pixel density everywhere (enforced by `tests/test_art_style.py`), redrawn tiles, built blocks, walls, items, creatures, player, scenery, particles; 3-4 seamless variants for natural and built blocks; eleven-variant tree trunks; acacia wood; rounded leaf crowns; connected block rendering with rims and blends; real snow under snowy grass.
+- Gameplay: a full hand never does worse than an empty one, punches with a jab (also underwater), tools never slower than hands, felling by tree size with whole crowns, Ctrl for single logs, plants and crystals that need support, falling sand that sinks and crushes, obsidian, fluids that always flow, line of sight for every interaction, crafting stations (smithy, loom, alembic, cooking pot, mason's table), climbing claws, step-up off (kept as a future ability), creative mode, opt-in cheats and a difficulty setting, an unbreakable world floor, a trash slot and trash can, secret and hidden achievements, rabbits that outrun you, smarter creature movement.
+- Interface: HUD planned as one layout (vitals by the minimap, nothing overlaps from 800x600 to 2560x1440), GUI scale, a loading screen instead of freezes, world map on M with pings and waypoints and minimap on N, shift-drag, tool-aware smart cursor, middle-click sorting, slot silhouettes, compact menu buttons, windowed/borderless/exclusive fullscreen, readable F3.
+- Multiplayer: compressed stream, per-player interest area, jitter buffer and ping, player list, fake lag for testing, join flow with LAN details and bans, two lagged soak tests (no crashes or desyncs; hook prediction fixed), name tags with health and typing bubbles, chat colours, rally banner.
+- Sound and speed: generated footsteps, ambience and sounds for every new feature with an Ambience slider; the per-frame Python cost roughly halved.
+- Known open items (from the coordinator's playtest, not started): dashed-looking UI borders, translucent hotbar slots and menu panels, labels without plates, stray dots at menu screen edges, pause-menu footer layout, faint breaking cracks, the player not facing its target, the claws tip on 1-block steps, daylight darkness right under the surface, the cobblestone rock decoration, scenery/sky shader fill cost in software GL, hotbar switching ahead of queued inputs while hooked.
