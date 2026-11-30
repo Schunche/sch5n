@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
+from sch5n.client.render.connect import ConnectTable, overlay_images
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
 from sch5n.game.effects import EffectKind
@@ -171,7 +172,21 @@ def add_block_textures(
             changed = len(tiles) == 1 and tile.shape != sources[0].shape
             keys[name] = f"{name}@tile" if changed else name
             builder.add(keys[name], tile)
+        if block.spec.ends is not None:
+            for name in (block.spec.ends.root, block.spec.ends.top):
+                source = textures.load(name, colorkey)
+                tile = fit_to_tile(source, content.game.tile_size)
+                keys[name] = (
+                    f"{name}@tile" if tile.shape != source.shape else name
+                )
+                builder.add(keys[name], tile)
     return keys
+
+
+def add_overlays(builder: AtlasBuilder[Key], tile_size: int) -> None:
+    """Pack the images that join tiles to their neighbours."""
+    for name, image in overlay_images(tile_size).items():
+        builder.add(name, image)
 
 
 def add_wall_textures(
@@ -220,6 +235,27 @@ def tile_regions(
         for block in content.blocks
     }
     return tiles, blocks
+
+
+def trunk_ends(
+    content: Content, tiles: Mapping[Key, Region]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Find the root and top textures of the blocks that have them.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Which blocks have them, and their
+        texture coordinates, shaped `(blocks, 2, 4)`.
+
+    """
+    has = np.zeros(len(content.blocks), dtype=np.bool_)
+    uvs = np.zeros((len(content.blocks), 2, 4), dtype=np.float32)
+    for block in content.blocks:
+        ends = block.spec.ends
+        if ends is not None:
+            has[block.id] = True
+            uvs[block.id, 0] = tiles[ends.root].uv
+            uvs[block.id, 1] = tiles[ends.top].uv
+    return has, uvs
 
 
 def content_region(region: Region, pixels: np.ndarray) -> Region:
@@ -407,6 +443,7 @@ class ClientAssets:
         wall_keys = add_wall_textures(
             builder, textures, content, self.colorkey
         )
+        add_overlays(builder, content.game.tile_size)
         item_keys = {item.name: add(item.spec.icon) for item in content.items}
         sprite_keys = {name: add(f"mob/{name}") for name in KINDS}
         shot_keys = {
@@ -457,6 +494,10 @@ class ClientAssets:
         )
 
         self.tiles, self.blocks = tile_regions(content, regions, tile_keys)
+        self.connect = ConnectTable.build(
+            content.blocks, pixels, self.blocks, regions
+        )
+        """How tiles join their neighbours, see `render.connect`."""
         images = item_images(content, regions, self.tiles, item_keys, pixels)
         self.icons, self.items = images.icons, images.drawn
         self.icon_content, self.ground_items = images.content, images.ground
@@ -530,6 +571,9 @@ class ClientAssets:
             for variant in range(variants):
                 region = block_regions[min(variant, len(block_regions) - 1)]
                 self.block_uvs[block, variant] = region.uv
+        self.has_ends, self.end_uvs = trunk_ends(content, self.tiles)
+        """Whether a block has root and top textures, and their texture
+        coordinates: `end_uvs[block, 0 or 1]`."""
         wall_variants = max((len(v) for v in wall_keys.values()), default=1)
         self.wall_uvs = np.zeros(
             (content.blocks.wall_count(), wall_variants, 4), dtype=np.float32

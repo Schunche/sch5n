@@ -33,7 +33,7 @@ class Biome:
 BIOMES = {
     "plains": Biome("plains", "grass", "dirt", 0, ("oak", "birch"), 0.35),
     "desert": Biome("desert", "sand", "sand", 6, (), 0.0, "sandstone"),
-    "tundra": Biome("tundra", "snow", "dirt", 0, ("pine",), 0.3),
+    "tundra": Biome("tundra", "snowy_grass", "dirt", 0, ("pine",), 0.3),
     "forest": Biome("forest", "grass", "dirt", 0, ("oak", "birch"), 0.95),
     "jungle": Biome("jungle", "jungle_grass", "dirt", 0, ("jungle",), 0.7),
     "swamp": Biome("swamp", "mud", "mud", 4, ("oak",), 0.3),

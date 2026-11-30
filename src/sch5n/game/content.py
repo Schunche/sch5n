@@ -75,6 +75,15 @@ class ChanceDrop(_Model):
     """Whether it replaces the block's own `drop` when it comes up."""
 
 
+class TrunkEnds(_Model):
+    """Textures for the two ends of a vertical stack of one block."""
+
+    root: str
+    """Shown by the lowest block of a stack: the trunk flares into roots."""
+    top: str
+    """Shown by the highest block of a stack, where the crown starts."""
+
+
 class BlockSpec(_Model):
     """A block as written in `blocks.json`."""
 
@@ -173,9 +182,55 @@ class BlockSpec(_Model):
     hurt_cause: str = "was hurt"
     """How the player is said to have died of it."""
     slippery: bool = False
+    outline: bool | None = None
+    """Whether the renderer shades its edges where it meets air or another
+    material. `None` decides by the block: solid full blocks are shaded,
+    stations, doors, beds and the like are not."""
+    joins: tuple[str, ...] = ()
+    """Blocks that count as the same material as this one for edges: no
+    edge is drawn between them (ores in stone, leafy logs in logs)."""
+    blends: tuple[str, ...] = ()
+    """Blocks this one fades into: along an edge shared with one of them, a
+    ragged fringe of the other block's colour creeps into this block."""
+    overhang: bool = False
+    """For capped soil like grass: where a side is open, the cap creeps
+    down that side."""
+    ends: TrunkEnds | None = None
+    """For trunks: the renderer shows these instead of the textures at the
+    bottom and top of a stack of the same block, so a tree has roots and a
+    crown while the plain textures chain seamlessly in between."""
     sticky: bool = False
     """Whether a body in it is held back, like in a cobweb."""
     """Bodies standing on it speed up and slow down slowly, like on ice."""
+
+
+_UNSHADED = (
+    "door",
+    "bed_partner",
+    "container",
+    "station",
+    "sign",
+)
+
+
+def shaded(spec: BlockSpec) -> bool:
+    """Whether the renderer shades the edges of a block.
+
+    Returns:
+        bool: `spec.outline` when it is set; else true for solid blocks
+        that are no door, bed, station, chest, sign or hanging thing.
+
+    """
+    if spec.outline is not None:
+        return spec.outline
+    return spec.solid and not (
+        spec.stands
+        or spec.mounts
+        or spec.clings
+        or spec.bed
+        or spec.smelter
+        or any(getattr(spec, name) for name in _UNSHADED)
+    )
 
 
 class WallSpec(_Model):
@@ -452,6 +507,8 @@ class BlockRegistry:
             for key, names in (
                 ("plant_on", block.spec.plant_on),
                 ("spreads_onto", block.spec.spreads_onto),
+                ("joins", block.spec.joins),
+                ("blends", block.spec.blends),
             ):
                 for name in names:
                     if name not in self._by_name:

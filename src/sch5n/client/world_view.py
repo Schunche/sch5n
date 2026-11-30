@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -25,6 +25,7 @@ from sch5n.client.render.biome_sky import (
     tint_sky,
     wood_share,
 )
+from sch5n.client.render.connect import chunk_overlays
 from sch5n.client.render.daynight import (
     darkness,
     draw_stars_and_moon,
@@ -124,6 +125,35 @@ CLIMB_MOVING = 0.5
 and the player hangs still on the ladder."""
 
 
+@dataclass(slots=True)
+class ChunkDraw:
+    """What is drawn for one chunk, kept until the chunk changes."""
+
+    revision: int
+    blocks: np.ndarray
+    """Instance rows of the blocks."""
+    plants: np.ndarray
+    """Which of the blocks are plants."""
+    walls: np.ndarray
+    """Instance rows of the background walls, already dimmed."""
+    placed: np.ndarray | None = None
+    """`blocks` with the root and top textures of trunks put in, which look
+    at the tiles above and below; `None` until the edges were made."""
+    stamp: tuple[int, ...] = ()
+    """Revisions of the chunk and its eight neighbours the edges were made
+    for: an edge depends on the tiles across the chunk border."""
+    edges: np.ndarray = field(
+        default_factory=lambda: np.zeros(
+            (0, INSTANCE_FLOATS), dtype=np.float32
+        )
+    )
+    """Instance rows of the edge overlays, see `render.connect`."""
+    caps: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.bool_)
+    )
+    """Which of the edge rows are caps of grass, which biomes tint."""
+
+
 class TileRenderer:
     """Draws tiles, caching the instance data of each chunk."""
 
@@ -131,9 +161,7 @@ class TileRenderer:
         """Create a renderer for one atlas and tile size."""
         self.assets = assets
         self.tile_size = tile_size
-        self._cache: dict[
-            IntTuple2, tuple[int, np.ndarray, np.ndarray, np.ndarray]
-        ] = {}
+        self._cache: dict[IntTuple2, ChunkDraw] = {}
         self._generation = assets.generation
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
@@ -146,15 +174,12 @@ class TileRenderer:
             [xs, ys, np.full_like(xs, size), np.full_like(xs, size)], axis=1
         )
 
-    def _chunk_instances(
-        self, key: IntTuple2, chunk: Chunk
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _chunk_instances(self, key: IntTuple2, chunk: Chunk) -> ChunkDraw:
         """Make the instance rows of a chunk, cached by its revision.
 
         Returns:
-            tuple[np.ndarray, np.ndarray, np.ndarray]: Rows of the blocks,
-            which of those are plants, and rows of the background walls,
-            already dimmed.
+            ChunkDraw: Rows of the blocks, which of those are plants, and
+            rows of the background walls, already dimmed.
 
         """
         if self._generation != self.assets.generation:
@@ -162,8 +187,8 @@ class TileRenderer:
             self._cache.clear()
             self._generation = self.assets.generation
         cached = self._cache.get(key)
-        if cached is not None and cached[0] == chunk.revision:
-            return cached[1], cached[2], cached[3]
+        if cached is not None and cached.revision == chunk.revision:
+            return cached
 
         mask = chunk.blocks != 0
         variants = np.minimum(
@@ -183,8 +208,66 @@ class TileRenderer:
             self.assets.wall_uvs[wall_ids, picks],
             (WALL_SHADE, WALL_SHADE, WALL_SHADE, 1.0),
         )
-        self._cache[key] = (chunk.revision, instances, plants, walls)
-        return instances, plants, walls
+        drawn = ChunkDraw(chunk.revision, instances, plants, walls)
+        self._cache[key] = drawn
+        return drawn
+
+    def _chunk_edges(
+        self, key: IntTuple2, chunk: Chunk, tilemap: TileMap
+    ) -> ChunkDraw:
+        """Make the chunk's rows, with edge overlays that are up to date.
+
+        Edges look at the tiles around the chunk too, so they are made
+        again when any chunk next to it changes.
+
+        Returns:
+            ChunkDraw: The chunk's rows.
+
+        """
+        drawn = self._chunk_instances(key, chunk)
+        stamp = tuple(
+            -1
+            if (near := tilemap.chunks.get((key[0] + dx, key[1] + dy))) is None
+            else near.revision
+            for dy in (-1, 0, 1)
+            for dx in (-1, 0, 1)
+        )
+        if drawn.stamp != stamp:
+            x0, y0 = key[0] << CHUNK_SHIFT, key[1] << CHUNK_SHIFT
+            ids = tilemap.region(
+                x0 - 1, y0 - 1, x0 + CHUNK_SIZE + 1, y0 + CHUNK_SIZE + 1
+            )
+            drawn.edges, drawn.caps = chunk_overlays(
+                self.assets.connect, ids, (x0, y0), self.tile_size
+            )
+            drawn.placed = self._with_ends(drawn.blocks, chunk, ids)
+            drawn.stamp = stamp
+        return drawn
+
+    def _with_ends(
+        self, blocks: np.ndarray, chunk: Chunk, ids: np.ndarray
+    ) -> np.ndarray:
+        """Put the root and top textures into the rows of the trunks.
+
+        Returns:
+            np.ndarray: `blocks`, or a copy of it where a trunk ends.
+
+        """
+        centre = ids[1:-1, 1:-1]
+        ends = self.assets.has_ends[centre]
+        if not ends.any():
+            return blocks
+        above, below = ids[:-2, 1:-1], ids[2:, 1:-1]
+        order = (np.cumsum(chunk.blocks != 0) - 1).reshape(centre.shape)
+        placed = blocks.copy()
+        for which, ending in (
+            (0, ends & (above == centre) & (below != centre)),
+            (1, ends & (below == centre) & (above != centre)),
+        ):
+            placed[order[ending], 4:8] = self.assets.end_uvs[
+                centre[ending], which
+            ]
+        return placed
 
     def draw(  # ruff: ignore[too-many-arguments]
         self,
@@ -198,7 +281,9 @@ class TileRenderer:
     ) -> None:
         """Queue every tile overlapping `view`, tinting grass and leaves.
 
-        Background walls go first, dimmed, so the blocks cover them.
+        Background walls go first, dimmed, so the blocks cover them. The
+        shaded edges where blocks meet air or other materials go over the
+        blocks.
         """
         span = self.tile_size * CHUNK_SIZE
         cx0, cy0 = math.floor(view.left / span), math.floor(view.top / span)
@@ -208,26 +293,36 @@ class TileRenderer:
         )
 
         parts = [
-            self._chunk_instances((cx, cy), chunk)
+            self._chunk_edges((cx, cy), chunk, tilemap)
             for cy in range(cy0, cy1 + 1)
             for cx in range(cx0, cx1 + 1)
             if (chunk := tilemap.chunks.get((cx, cy))) is not None
         ]
         if parts:
-            walls = np.concatenate([p[2] for p in parts])
+            walls = np.concatenate([p.walls for p in parts])
             if color != WHITE:
                 walls = walls.copy()
                 walls[:, 8:11] *= color[:3]
             batch.extend(self.assets.atlas, walls)
-            instances = np.concatenate([p[0] for p in parts])
+            instances = np.concatenate([
+                p.blocks if p.placed is None else p.placed for p in parts
+            ])
+            edges = np.concatenate([p.edges for p in parts])
             if color != WHITE:
                 instances = instances.copy()
                 instances[:, 8:12] = color
+                edges = edges.copy()
+                edges[:, 8:11] *= color[:3]
+                edges[:, 11] *= color[3]
             elif plant_tint != (1.0, 1.0, 1.0):
-                plants = np.concatenate([p[1] for p in parts])
+                plants = np.concatenate([p.plants for p in parts])
                 instances = instances.copy()
                 instances[plants, 8:11] = plant_tint
+                caps = np.concatenate([p.caps for p in parts])
+                edges = edges.copy()
+                edges[caps, 8:11] *= plant_tint
             batch.extend(self.assets.atlas, instances)
+            batch.extend(self.assets.atlas, edges)
 
         # Drop cache entries of chunks that no longer exist.
         if len(self._cache) > len(tilemap.chunks):
@@ -1455,7 +1550,8 @@ class WorldRenderer:
         if surface is None:
             return False
         block = world.tilemap.get(column, surface)
-        return block == self.app.content.blocks.id_of("snow")
+        blocks = self.app.content.blocks
+        return block in {blocks.id_of("snow"), blocks.id_of("snowy_grass")}
 
     def draw_rain(self, world: WorldView, camera: Camera) -> None:
         """Draw the weather over the world: rain, snow, fog, flashes.

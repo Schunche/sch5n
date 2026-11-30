@@ -5,6 +5,12 @@ The format is the one of the original game: a JSON object mapping
 `"x;y"` to `{"block": name, "variant": int}`. A tile may also name a
 background wall, `"wall": name`; a tile with only a wall has no `"block"`.
 Maps without walls are the same as ever.
+
+Block names are what is saved, so a rename needs a migration. In blocks
+format 1 `snow` was a grass block with a snow cap; in format 2 `snow` is a
+block of solid snow and the old one is `snowy_grass`. Worlds say which
+format they use with `blocks_format`, a map file with the extra key
+`#blocks`; when they say nothing it is format 1.
 """
 
 from __future__ import annotations
@@ -28,8 +34,31 @@ from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from sch5n.game.content import BlockRegistry
     from sch5n.vendor.json import Json
+
+
+BLOCKS_FORMAT = 2
+"""Version of the block names in saves, see the module docstring."""
+LEGACY_BLOCKS: dict[str, str] = {"snow": "snowy_grass"}
+"""Blocks of format 1 that are called something else now."""
+MAP_FORMAT_KEY = "#blocks"
+"""Key of a map file that holds its `BLOCKS_FORMAT`."""
+
+
+def renames_for(blocks_format: object) -> dict[str, str]:
+    """Names that blocks had in a save of the given blocks format.
+
+    Returns:
+        dict[str, str]: Old name to current name; empty for the current
+        format.
+
+    """
+    if isinstance(blocks_format, int) and blocks_format >= BLOCKS_FORMAT:
+        return {}
+    return LEGACY_BLOCKS
 
 
 DEFAULT_MAP = "map1"
@@ -109,8 +138,14 @@ def _set_wall(tilemap: TileMap, x: int, y: int, wall: Json) -> None:
         raise ParseError(str(e)) from None
 
 
-def tilemap_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
+def tilemap_from_json(
+    data: Json,
+    blocks: BlockRegistry,
+    renames: Mapping[str, str] | None = None,
+) -> TileMap:
     """Build a tilemap from decoded JSON.
+
+    `renames` maps names saved by older versions to current ones.
 
     Returns:
         TileMap: The map.
@@ -125,6 +160,8 @@ def tilemap_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
 
     tilemap = TileMap(blocks)
     for key, tile in data.items():
+        if key == MAP_FORMAT_KEY:
+            continue
         x, y = _parse_key(key)
         if not isinstance(tile, dict):
             msg = f"Invalid tile at {key!r}: {tile!r}"
@@ -141,7 +178,7 @@ def tilemap_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
             msg = f"Invalid variant at {key!r}: {variant!r}"
             raise ParseError(msg)
         try:
-            block = blocks.id_of(name)
+            block = blocks.id_of((renames or {}).get(name, name))
         except KeyError as e:
             raise ParseError(str(e)) from None
         tilemap.set(x, y, block, variant)
@@ -230,8 +267,39 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
     return result
 
 
-def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
+def _block_lookup(
+    palette: list[Json], blocks: BlockRegistry, renames: Mapping[str, str]
+) -> np.ndarray:
+    """Map the palette indices of a save to block ids.
+
+    Returns:
+        np.ndarray: The id of each palette entry, shifted by one so that
+        index 0 stays air; unknown names are air.
+
+    """
+    known = {block.name: block.id for block in blocks}
+    for old, new in renames.items():
+        known[old] = known[new]
+    return np.array(
+        [
+            0,
+            *(
+                known.get(name, 0) if isinstance(name, str) else 0
+                for name in palette
+            ),
+        ],
+        dtype=np.uint16,
+    )
+
+
+def terrain_from_json(
+    data: Json,
+    blocks: BlockRegistry,
+    renames: Mapping[str, str] | None = None,
+) -> TileMap:
     """Rebuild a streamed world.
+
+    `renames` maps names saved by older versions to current ones.
 
     Returns:
         TileMap: The map, with its terrain ready to make more.
@@ -249,19 +317,9 @@ def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
     ):
         msg = "Invalid terrain data"
         raise ParseError(msg)
-    known = {block.name: block.id for block in blocks}
-    lookup = np.array(
-        [
-            0,
-            *(
-                known.get(name, 0) if isinstance(name, str) else 0
-                for name in palette
-            ),
-        ],
-        dtype=np.uint16,
-    )
-    known_walls = {wall.name: wall.id for wall in blocks.walls}
+    lookup = _block_lookup(palette, blocks, renames or {})
     wall_palette = data.get("wall_palette")  # Saves before walls have none.
+    known_walls = {wall.name: wall.id for wall in blocks.walls}
     wall_lookup = np.array(
         [
             0,
@@ -317,9 +375,9 @@ def load_tilemap(path: Path, blocks: BlockRegistry) -> TileMap:
         TileMap: The map.
 
     """
-    return tilemap_from_json(
-        json.loads(path.read_text(encoding="utf-8")), blocks
-    )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    format_ = data.get(MAP_FORMAT_KEY) if isinstance(data, dict) else None
+    return tilemap_from_json(data, blocks, renames_for(format_))
 
 
 def save_tilemap(path: Path, tilemap: TileMap) -> None:
@@ -337,7 +395,10 @@ def save_tilemap(path: Path, tilemap: TileMap) -> None:
         raise PermissionError(
             errno.EACCES, "the default map is read-only", str(path)
         )
-    text = json.dumps(tilemap_to_json(tilemap), separators=(",", ":"))
+    text = json.dumps(
+        {MAP_FORMAT_KEY: BLOCKS_FORMAT, **tilemap_to_json(tilemap)},
+        separators=(",", ":"),
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     if (
         is_protected(path)

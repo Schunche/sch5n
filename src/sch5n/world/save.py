@@ -31,6 +31,8 @@ from sch5n.utility.path import user_dirs
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import (
+    BLOCKS_FORMAT,
+    renames_for,
     terrain_from_json,
     terrain_to_json,
     tilemap_from_json,
@@ -424,6 +426,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     """
     data = {
         "format": WORLD_FORMAT,
+        "blocks_format": BLOCKS_FORMAT,
         "name": clean_name(name),
         "owner": owner,
         "clock": clock,
@@ -477,12 +480,13 @@ def load_world(path: Path, content: Content) -> World:
         msg = "Inventories must be an object"
         raise ParseError(msg)
     size = content.game.inventory.size
+    renames = renames_for(data.get("blocks_format"))
     return World(
         name=clean_name(str(data.get("name", path.stem))),
         tilemap=(
-            terrain_from_json(data["terrain"], content.blocks)
+            terrain_from_json(data["terrain"], content.blocks, renames)
             if "terrain" in data
-            else tilemap_from_json(data.get("map"), content.blocks)
+            else tilemap_from_json(data.get("map"), content.blocks, renames)
         ),
         inventories={
             str(player): inventory_from_json(inventory, content.items, size)

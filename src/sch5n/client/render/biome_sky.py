@@ -24,6 +24,7 @@ GROUND_BIOMES: dict[str, str] = {
     "sand": "desert",
     "red_sand": "badlands",
     "snow": "tundra",
+    "snowy_grass": "tundra",
     "ice": "tundra",
     "stone": "mountains",
 }

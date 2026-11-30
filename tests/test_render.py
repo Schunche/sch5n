@@ -91,7 +91,7 @@ from sch5n.server.server import Server
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
 from sch5n.world.save import World, WorldInfo, list_worlds, load_world
 from sch5n.world.terrain import Terrain
-from sch5n.world.tilemap import TileMap
+from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -109,6 +109,9 @@ MIN_BACKGROUND_STD = 10
 MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
 MAX_GAME_DRAW_CALLS = 9
+EDGE_DRAW_CALLS = 2
+"""Walls, blocks and edges share the atlas, so they draw in one call."""
+JOINED_RIMS = 2
 MIN_GRADIENT = 20
 MIN_LAND = 0.5
 """Share of land in view above which the scenery is drawn."""
@@ -2770,11 +2773,91 @@ def test_walls_are_drawn_first_and_dimmed(app: App) -> None:
         Rect(0, 0, 4 * size, 4 * size),
         breakage=False,
     )
-    walls, blocks = recorder.queued
+    walls, blocks, _edges = recorder.queued
     assert len(walls) == WALL_TILES
     assert len(blocks) == 1
     assert (walls[:, 8:11] == WALL_SHADE).all()
     assert (blocks[:, 8:12] == WHITE).all()
+
+
+def queued_rows(
+    app: App, tilemap: TileMap, renderer: TileRenderer | None = None
+) -> list[np.ndarray]:
+    """Draw some tiles into a recorder.
+
+    Returns:
+        list[np.ndarray]: Walls, blocks and edge overlays, as queued.
+
+    """
+    size = app.content.game.tile_size
+    recorder = Recorder()
+    (renderer or TileRenderer(app.assets, size)).draw(
+        cast("SpriteBatch", recorder),
+        tilemap,
+        Rect(-size, -size, 70 * size, 8 * size),
+        breakage=False,
+    )
+    return recorder.queued
+
+
+def test_edges_follow_neighbours_even_across_chunks(app: App) -> None:
+    """Joining two stones takes their rims away, also over a chunk border."""
+    blocks = app.content.blocks
+    stone = blocks.id_of("stone")
+    renderer = TileRenderer(app.assets, app.content.game.tile_size)
+    tilemap = TileMap(blocks)
+    last = CHUNK_SIZE - 1
+    tilemap.set(last, 1, stone)
+    (_, _, alone) = queued_rows(app, tilemap, renderer)
+    assert len(alone) == 1
+    tilemap.set(CHUNK_SIZE, 1, stone)
+    (_, _, joined) = queued_rows(app, tilemap, renderer)
+    assert len(joined) == JOINED_RIMS
+    # The first stone's rim lost its east side though its chunk is unchanged.
+    first = joined[joined[:, 0] == last * app.content.game.tile_size]
+    assert first[0, 4:8].tolist() != alone[0, 4:8].tolist()
+    tilemap.set(CHUNK_SIZE, 1, 0)
+    (_, _, apart) = queued_rows(app, tilemap, renderer)
+    assert np.array_equal(apart, alone)
+
+
+def test_trunks_show_roots_and_a_top(app: App) -> None:
+    """The lowest log of a stack has the root texture, the highest the top."""
+    blocks = app.content.blocks
+    log = blocks.id_of("oak_log")
+    tilemap = TileMap(blocks)
+    for y in range(1, 5):
+        tilemap.set(2, y, log, 3)
+    (_, rows, _) = queued_rows(app, tilemap)
+    size = app.content.game.tile_size
+    uvs = {int(row[1] // size): row[4:8].tolist() for row in rows}
+    root, top = app.assets.end_uvs[log]
+    assert uvs[4] == root.tolist()
+    assert uvs[1] == top.tolist()
+    assert uvs[2] == uvs[3] == app.assets.block_uvs[log, 3].tolist()
+    tilemap.set(2, 5, log, 3)
+    (_, rows, _) = queued_rows(app, tilemap)
+    uvs = {int(row[1] // size): row[4:8].tolist() for row in rows}
+    assert uvs[4] == app.assets.block_uvs[log, 3].tolist()
+    assert uvs[5] == root.tolist()
+
+
+def test_a_busy_landscape_stays_within_the_draw_budget(app: App) -> None:
+    """Edges are part of the same batch: no extra draw calls."""
+    blocks = app.content.blocks
+    tilemap = TileMap(blocks)
+    names = ("stone", "dirt", "sand", "grass", "snow", "copper")
+    for x in range(-5, 40):
+        for y in range(3, 12):
+            tilemap.set(x, y, blocks.id_of(names[(x // 4 + y // 3) % 6]))
+    size = app.content.game.tile_size
+    app.batch.draw_calls = 0
+    app.batch.begin(app.screen, (0.0, 0.0), 1.0)
+    TileRenderer(app.assets, size).draw(
+        app.batch, tilemap, Rect(0, 0, 40 * size, 12 * size), breakage=False
+    )
+    app.batch.flush()
+    assert app.batch.draw_calls <= EDGE_DRAW_CALLS
 
 
 def test_a_game_with_walls_renders(app: App) -> None:

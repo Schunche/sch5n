@@ -56,7 +56,7 @@ def test_worlds_have_deserts_snow_and_trees(content: Content) -> None:
     names = Counter(block_name(content, b) for *_, b, _ in world.iter_tiles())
     assert names["sand"] > 0
     assert names["sandstone"] > 0  # under the desert sand
-    assert names["snow"] > 0
+    assert names["snowy_grass"] > 0
     assert names["grass"] > 0
     woods = {n for n in names if n.endswith("_log")}
     assert len(woods) >= 2  # ruff: ignore[magic-value-comparison]

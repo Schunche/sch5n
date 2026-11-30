@@ -26,6 +26,7 @@ NATURAL = (
     "grass",
     "jungle_grass",
     "snow",
+    "snowy_grass",
     "sand",
     "red_sand",
     "gravel",
@@ -58,13 +59,22 @@ NATURAL = (
 )
 """Blocks of the land and its trees: all have variants."""
 MIN_VARIANTS = 3
-CAPPED = ("grass", "jungle_grass", "snow")
+LOGS = ("oak_log", "birch_log", "pine_log", "jungle_log", "acacia_log")
+"""Trunks: they only chain vertically, bark runs on from tile to tile."""
+BARK_ROWS = 2
+"""Rows at both ends of a trunk texture that every variant shares."""
+TRUNK_VARIANTS = 8
+MIN_TRUNK_DIFFERENCE = 0.02
+"""Share of the pixels in which two trunk variants differ at least."""
+"""Trunks have many looks so a tall one does not repeat."""
+CAPPED = ("grass", "jungle_grass", "snowy_grass")
 """Soils with a covering on top: they only join side by side."""
 FOLDERS = (
     "dirt",
     "grass",
     "jungle_grass",
     "snow",
+    "snowy_grass",
     "sand",
     "red_sand",
     "gravel",
@@ -227,7 +237,7 @@ def test_natural_blocks_have_variants(content: Content, name: str) -> None:
 def test_variants_tile_with_each_other(content: Content, name: str) -> None:
     """Any two variants (and a variant with itself) fit side by side."""
     tiles = textures_of(content, name)
-    axes = (1,) if name in CAPPED else (0, 1)
+    axes = (1,) if name in CAPPED else (0,) if name in LOGS else (0, 1)
     for first, second in product(tiles, repeat=2):
         for axis in axes:
             assert fits(first, second, axis), (name, axis)
@@ -248,8 +258,10 @@ def test_leafy_logs_layer_matching_variants(content: Content) -> None:
         layered = content.blocks.by_name(f"{wood}_log_leaf").spec.textures
         logs = content.blocks.by_name(f"{wood}_log").spec.textures
         leaves = content.blocks.by_name(f"{wood}_leaf").spec.textures
-        assert len(layered) == len(logs) == len(leaves)
-        for pair, log, leaf in zip(layered, logs, leaves, strict=True):
+        assert len(layered) == len(leaves) <= len(logs)
+        for pair, log, leaf in zip(
+            layered, logs[: len(layered)], leaves, strict=True
+        ):
             assert tuple(pair) == (log, leaf)
 
 
@@ -288,3 +300,47 @@ def test_no_tile_texture_shows_the_colour_key() -> None:
             .all(axis=1)
             .any()
         ), file
+
+
+@pytest.mark.parametrize("name", LOGS)
+def test_trunk_bark_runs_on_between_tiles(content: Content, name: str) -> None:
+    """Every trunk variant starts and ends with the same bark.
+
+    So any variant may sit on any other and the plates run on unbroken.
+    """
+    tiles = textures_of(content, name)
+    assert len(tiles) >= TRUNK_VARIANTS
+    for tile in tiles:
+        assert np.array_equal(tile[:BARK_ROWS], tiles[0][:BARK_ROWS]), name
+        assert np.array_equal(tile[-BARK_ROWS:], tiles[0][-BARK_ROWS:]), name
+    assert np.array_equal(tiles[0][0], tiles[0][-1]), name
+
+
+@pytest.mark.parametrize("name", LOGS)
+def test_trunk_variants_differ_clearly(content: Content, name: str) -> None:
+    """Trunk variants are not near copies of each other.
+
+    Each differs from every other in a good share of its pixels (knots,
+    scars, cracks, moss).
+    """
+    tiles = textures_of(content, name)
+    for first, second in product(range(len(tiles)), repeat=2):
+        if first < second:
+            changed = (tiles[first] != tiles[second]).any(axis=2).mean()
+            assert changed > MIN_TRUNK_DIFFERENCE, (name, first, second)
+
+
+@pytest.mark.parametrize("name", LOGS)
+def test_trunk_ends_exist(content: Content, name: str) -> None:
+    """A trunk has a root and a top texture that join the plain bark."""
+    ends = content.blocks.by_name(name).spec.ends
+    assert ends is not None
+    plain = textures_of(content, name)[0]
+    for texture, rows in (
+        (ends.root, slice(None, BARK_ROWS)),
+        (ends.top, slice(-BARK_ROWS, None)),
+    ):
+        path = TILES.parent / f"{texture}.png"
+        pixels = load(path)[::ART_PIXEL, ::ART_PIXEL]
+        assert pixels.shape == plain.shape
+        assert np.array_equal(pixels[rows], plain[rows]), texture

@@ -38,10 +38,26 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 3
+TERRAIN_VERSION = 4
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
-Version 3 adds the background walls underground."""
+Version 3 adds the background walls underground. Version 4 lays real snow
+under the snowy grass of the tundra and on mountain peaks, and piles drifts
+of it on top."""
+SNOW_VERSION = 4
+"""First terrain version with snow blocks and drifts."""
+SNOW_ROWS = (2, 4)
+"""Fewest and most rows of snow blocks under the surface of snowy ground
+(terrain version 4)."""
+SNOW_WAVE = 14.0
+"""Wavelength of the noise that varies the depth of the snow layer."""
+DRIFT_WAVE = 9.0
+DRIFT_LEVEL = 0.3
+"""Noise level above which a snow drift lies on the ground, and the one
+`DRIFT_TALL` above which it is two blocks high (terrain version 4)."""
+DRIFT_TALL = 0.7
+DRIFT_BIOMES = ("tundra",)
+"""Biomes whose ground has drifts; mountain peaks have them too."""
 WALL_DEPTH = 3
 """Rows under the surface before the background walls start (version 3)."""
 STONE_WALL_DEPTH = 10
@@ -393,6 +409,8 @@ _FEATURES = {
         "grove",
         "meadow",
         "stalactite",
+        "snow_depth",
+        "drift",
     ))
 }
 
@@ -1689,17 +1707,44 @@ class Terrain:
             ):
                 top = "sand"
                 out[(column >= 0) & (column < 2), index] = ids["sand"]  # ruff: ignore[magic-value-comparison]
-            if (
-                name == "mountains"
-                and self.version >= 2  # ruff: ignore[magic-value-comparison]
-                and int(heights[index]) <= BASE - SNOW_LINE
-            ):
+            if self._snowy_peak(name, int(heights[index])):
                 top = "snow"
             out[column == 0, index] = ids[top]
+        if self.version >= SNOW_VERSION:
+            self._lay_snow(out, depth, columns, heights, names)
         self._carve(out, grid_x, grid_y, depth)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._line_caves(out, names, grid_x, grid_y, depth)
         return out
+
+    def _snowy_peak(self, biome: str, height: int) -> bool:
+        """Tell whether a column of a biome is a mountain top under snow.
+
+        Returns:
+            bool: True above the snow line of the mountains.
+
+        """
+        return (
+            biome == "mountains"
+            and self.version >= 2  # ruff: ignore[magic-value-comparison]
+            and height <= BASE - SNOW_LINE
+        )
+
+    def _lay_snow(
+        self,
+        out: np.ndarray,
+        depth: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+    ) -> None:
+        """Put snow blocks under the surface of the tundra and snowy peaks."""
+        rows = self._snow_rows(columns)
+        snow = self._ids["snow"]
+        for index, name in enumerate(names):
+            if name == "tundra" or self._snowy_peak(name, int(heights[index])):
+                column = depth[:, index]
+                out[(column >= 1) & (column < rows[index]), index] = snow
 
     def _line_caves(
         self,
@@ -1845,6 +1890,7 @@ class Terrain:
             ):
                 spots.append((index, name, ground, row, wet))
         if not spots:
+            self._drifts(blocks, columns, heights, names, y0)
             return
         rest = self._resting(blocks, columns, heights, names, y0)
         for index, name, ground, row, wet in spots:
@@ -1863,6 +1909,7 @@ class Terrain:
                     if 0 <= ly < CHUNK_SIZE:
                         blocks[ly, index] = block
                 break
+        self._drifts(blocks, columns, heights, names, y0)
 
     def _trees(
         self, blocks: np.ndarray, built: set[int], x0: int, y0: int
@@ -1890,6 +1937,56 @@ class Terrain:
                 ):
                     blocks[ly, lx] = block
         return taken
+
+    def _snow_rows(self, columns: np.ndarray) -> np.ndarray:
+        """Find how many rows of snow lie under the surface of each column.
+
+        Returns:
+            np.ndarray: Whole numbers within `SNOW_ROWS`.
+
+        """
+        low, high = SNOW_ROWS
+        swing = noise1(self._salts["snow_depth"], columns, SNOW_WAVE)
+        return np.round((low + high) / 2 + (high - low) / 2 * swing).astype(
+            np.int64
+        )
+
+    def _drifts(
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+        y0: int,
+    ) -> None:
+        """Pile snow on the ground of the tundra and on snowy peaks.
+
+        Drifts are runs of columns one or two blocks high that only fill
+        free air, so trees and plants keep their place.
+        """
+        if self.version < SNOW_VERSION:
+            return
+        snow = self._ids["snow"]
+        swell = noise1(self._salts["drift"], columns, DRIFT_WAVE)
+        for index, name in enumerate(names):
+            ground = int(heights[index])
+            if name not in DRIFT_BIOMES and not (
+                name == "mountains" and ground <= BASE - SNOW_LINE
+            ):
+                continue
+            if self.ravine_at(int(columns[index])):
+                continue
+            height = (
+                2
+                if swell[index] > DRIFT_TALL
+                else int(swell[index] > DRIFT_LEVEL)
+            )
+            for lift in range(1, height + 1):
+                ly = ground - lift - y0
+                if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
+                    blocks[ly, index] = snow
+                else:
+                    break
 
     def _resting(
         self,
