@@ -537,6 +537,8 @@ class Mob:
         self.facing_left = False
         self.hurt = 0
         """Ticks left of the flash after a hit."""
+        self.punch_free_at = 0
+        """Game tick from which a bare hand may hit it again."""
         self.knock = 0.0
         """Horizontal push from a hit, fading away."""
         self.age = 0

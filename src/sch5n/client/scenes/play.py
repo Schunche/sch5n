@@ -152,6 +152,15 @@ HINT_OFFSET = 48
 HINT_PLATE = 6
 """Pixels the dim plate behind a tip reaches past its text."""
 HINT_PLATE_ALPHA = 0.4
+DEBUG_SIZE = 14
+"""Font size of the F3 lines."""
+DEBUG_MARGIN = 8
+"""Pixels between the F3 lines and the corner of the window."""
+DEBUG_GAP = 2
+"""Pixels between two F3 lines."""
+DEBUG_PLATE = 6
+"""Pixels the dark plate behind the F3 lines reaches past them."""
+DEBUG_PLATE_ALPHA = 0.55
 FURNACE_CELLS = ((0.0, 0.0), (0.0, 2.0), (2.5, 1.0))
 """Ore above fuel, with the flame between, and the result at the far end."""
 FURNACE_LABELS_BESIDE = 2
@@ -2707,12 +2716,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return "unknown" if ping is None else f"{ping:.0f} ms"
 
     def _draw_debug(self) -> None:
+        """Draw the F3 lines in the top right corner.
+
+        A translucent dark plate and a shadow keep them readable over a
+        bright day sky.
+        """
         app = self.app
-        x, y = app.screen[0] - 8, 8
+        right, top = app.screen[0] - DEBUG_MARGIN, DEBUG_MARGIN
         color = rgba(app.ui.color("text"))
-        for line in self.debug_lines():
-            w, h = app.text.measure(line, 14)
-            app.text.draw(
-                app.batch, line, (x - w, y), TextStyle(size=14, color=color)
+        lines = self.debug_lines()
+        sizes = [app.text.measure(line, DEBUG_SIZE) for line in lines]
+        width = max((w for w, _ in sizes), default=0)
+        height = sum(h + DEBUG_GAP for _, h in sizes) - DEBUG_GAP
+        app.batch.shape(
+            (
+                right - width - DEBUG_PLATE,
+                top - DEBUG_PLATE,
+                width + 2 * DEBUG_PLATE,
+                height + 2 * DEBUG_PLATE,
+            ),
+            (0.0, 0.0, 0.0, DEBUG_PLATE_ALPHA),
+            radius=DEBUG_PLATE,
+        )
+        y = top
+        for line, (w, h) in zip(lines, sizes, strict=True):
+            app.text.draw_shadowed(
+                app.batch,
+                line,
+                (right - w, y),
+                TextStyle(size=DEBUG_SIZE, color=color),
             )
-            y += h + 2
+            y += h + DEBUG_GAP

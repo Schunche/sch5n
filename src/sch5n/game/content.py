@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 AIR = 0
 """Block id of empty space."""
+SWORD = "sword"
+"""Tool power of swords. It only picks their swing; it breaks no block."""
 
 
 type Layers = Annotated[tuple[str, ...], Field(min_length=1)]
@@ -402,8 +404,23 @@ class ItemDef:
 
     @property
     def is_tool(self) -> bool:
-        """Whether it can break blocks."""
+        """Whether it is swung like a tool.
+
+        Weapons are, but they never break blocks: see `is_weapon`.
+        """
         return bool(self.spec.tool_power)
+
+    @property
+    def is_weapon(self) -> bool:
+        """Whether it only hurts creatures: swords, bows and slings.
+
+        A pure weapon never breaks, picks or smashes a block. Tools that
+        happen to do damage (pickaxes, axes, hammers) are not weapons.
+        """
+        spec = self.spec
+        if any(kind != SWORD for kind in spec.tool_power):
+            return False
+        return spec.damage > 0 or spec.ammo is not None
 
 
 class BlockRegistry:

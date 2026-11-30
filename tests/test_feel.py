@@ -55,7 +55,7 @@ def server(content: Content) -> Server:
 def test_prediction_matches_the_server_over_steps_and_buffered_jumps(
     server: Server, content: Content
 ) -> None:
-    """Stepping up and buffered jumps run in `Player.tick`.
+    """Walking into a step and buffered jumps run in `Player.tick`.
 
     So the client's prediction never differs from the server's player.
     """

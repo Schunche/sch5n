@@ -28,6 +28,8 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.play import (
+    DEBUG_MARGIN,
+    DEBUG_PLATE,
     SPLASH_GAIN,
     SPLASH_GAP,
     SPLASH_OUT_GAIN,
@@ -118,6 +120,8 @@ HILLS_BAND = 150
 """Rows of pixels above the middle of the screen, where hills stand."""
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
+PLATE_DARKENS = 0.7
+"""Largest share of its brightness the F3 plate leaves under the text."""
 SPLASH_BUDGET = 2
 """Splash sounds that bobbing in and out of water may make: one in, one out."""
 JOIN_TIMEOUT = 10.0
@@ -1997,6 +2001,27 @@ def test_debug_lines_show_the_time_of_day(app: App) -> None:
     assert any(line.startswith("ping ") for line in lines)
     play.debug = True
     play.render()
+    play.leave()
+
+
+def test_debug_lines_sit_on_a_dark_plate(app: App) -> None:
+    """F3 text sits on a dim plate, so a bright sky cannot wash it out."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.world.clock = 0  # morning of the first day: a bright sky
+    before = draw(app, play).astype(int)
+    play.debug = True
+    after = draw(app, play).astype(int)
+    width = app.screen[0]
+    # The strip between the text and the plate's edge holds no text.
+    strip = (
+        slice(DEBUG_MARGIN, DEBUG_MARGIN + DEBUG_PLATE),
+        slice(
+            width - DEBUG_MARGIN + 1, width - DEBUG_MARGIN + DEBUG_PLATE - 1
+        ),
+    )
+    assert after[strip].mean() < before[strip].mean() * PLATE_DARKENS
     play.leave()
 
 

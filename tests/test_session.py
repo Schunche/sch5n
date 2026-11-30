@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Schunche
 """A whole game session, with the real game data."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import pytest
 
 from sch5n.game.config import GameMode
@@ -16,8 +20,22 @@ from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.math.rect import Rect
 from sch5n.world.tilemap import TileMap
 
+if TYPE_CHECKING:
+    from sch5n.game.floating_item import FloatingItem
+    from sch5n.game.player import Player
+
 PLACE_TICKS = 40
 """Long enough to place one block."""
+TORCHES = 5
+PAIR = 2
+ASIDE = 48.0
+"""Pixels from the player: in magnet range, out of touch."""
+FAR = 3000.0
+"""Pixels away from the first player."""
+RETURN_TICKS = 120
+"""Long enough for a thrown item to fall back and be pulled in."""
+MERGE_TICKS = 40
+"""Long enough for two stacks to settle and be folded together."""
 LEAF_LOOT = {"stick", "leaf", "bird_nest", "oak_sapling", "apple"}
 
 
@@ -781,6 +799,85 @@ def test_thrown_items_fly_out_and_wait_before_pickup(content: Content) -> None:
     assert game.floating_items[-1].stack.amount == 4  # ruff: ignore[magic-value-comparison]
     game.throw_held(game.player)
     assert len(game.floating_items) == 2  # ruff: ignore[magic-value-comparison]
+
+
+def count_of(player: Player, name: str) -> int:
+    """Count one item across a player's inventory slots.
+
+    Returns:
+        int: Total amount held.
+
+    """
+    return sum(
+        slot.amount
+        for slot in player.inventory.slots
+        if slot is not None and slot.item.name == name
+    )
+
+
+def lay_beside(game: Game, floating: FloatingItem) -> None:
+    """Rest an item on the ground a little way from the first player."""
+    floating.body.x = game.player.body.center[0] + ASIDE
+    floating.body.y = game.player.body.y + game.player.body.h - floating.size
+    floating.body.vx = floating.body.vy = 0.0
+
+
+def test_a_thrown_item_ignores_its_thrower_for_a_while(
+    content: Content,
+) -> None:
+    """The thrower's magnet and touch wait; another player's do not."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    other = game.players[game.add_player("other")]
+    other.body.x += FAR
+    delay = content.game.floating_item.owner_delay
+    game.inventory.slots[2] = ItemStack(content.items["torch"], TORCHES)
+    game.inventory.select(2)
+    game.throw_held(game.player)
+    floating = game.floating_items[0]
+    assert delay > content.game.floating_item.pickup_delay
+    for _ in range(delay - 1):
+        lay_beside(game, floating)
+        game.tick(TickInput())
+        assert floating in game.floating_items
+        assert floating.body.vx == pytest.approx(0.0)  # not pulled
+    assert count_of(game.player, "torch") == TORCHES - 1
+    # Someone else may take it at once.
+    other.body.x, other.body.y = floating.body.x, floating.body.y
+    game.tick(TickInput())
+    assert floating not in game.floating_items
+    assert count_of(other, "torch") == 1
+
+
+def test_a_thrown_item_comes_back_after_the_delay(content: Content) -> None:
+    """Once the delay is over the thrower's magnet pulls it as before."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.inventory.slots[2] = ItemStack(content.items["torch"], TORCHES)
+    game.inventory.select(2)
+    game.throw_held(game.player)
+    floating = game.floating_items[0]
+    delay = content.game.floating_item.owner_delay
+    for _ in range(delay):
+        lay_beside(game, floating)
+        game.tick(TickInput())
+    for _ in range(RETURN_TICKS):
+        game.tick(TickInput())
+    assert floating not in game.floating_items
+    assert count_of(game.player, "torch") == TORCHES
+
+
+def test_items_thrown_together_still_merge(content: Content) -> None:
+    """The thrower's delay does not stop stacks from merging."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    game.inventory.slots[2] = ItemStack(content.items["torch"], TORCHES)
+    game.inventory.select(2)
+    game.throw_held(game.player)
+    game.throw_held(game.player)
+    for _ in range(MERGE_TICKS):
+        for floating in game.floating_items:
+            lay_beside(game, floating)
+        game.tick(TickInput())
+    assert len(game.floating_items) == 1
+    assert game.floating_items[0].stack.amount == PAIR
 
 
 def test_sprinting_runs_faster_and_costs_hunger(content: Content) -> None:

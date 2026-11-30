@@ -1,20 +1,28 @@
 # Copyright (c) 2026 Schunche
-"""Grass: tall grass drops, planting, and dying under blocks."""
+"""Grass: what it drops, tall grass planting, and dying under blocks."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from sch5n.game.config import GameMode
+from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mining import can_place
 from sch5n.game.plants import RAIN_GROWTH, SMOTHER_SECONDS
-from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.session import SMASH_TICKS, Game, GameSetup, TickInput
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
-    from sch5n.game.content import Content
+    from sch5n.game.content import BlockDef, Content
 
 SEEDS = 40
+EMPTY = 8
+"""A hotbar slot with nothing in it."""
+BREAKS = 40
+SPOT = (1, 9)
+"""A tile in reach above the ground of the flat world."""
+SOILS = ("dirt_block", "mud_block")
 BONE_MEAL_PER_BONE = 3
 """Bone meal one bone grinds into."""
 
@@ -43,12 +51,45 @@ def test_tall_grass_grows_on_dirt_and_grass_only(content: Content) -> None:
     assert not can_place(tiles, 7, 9, plant)
 
 
-def test_breaking_grass_sometimes_drops_tall_grass(content: Content) -> None:
-    """The grass block lists tall grass as a chance drop."""
-    grass = content.blocks.by_name("grass")
-    drops = {d.item: d.chance for d in grass.spec.extra_drops}
-    assert 0 < drops["tall_grass"] < 1
-    assert "tall_grass" in content.items
+def grass_blocks(content: Content) -> list[BlockDef]:
+    """Find the grass-type blocks: solid ones that spread over dirt.
+
+    Returns:
+        list[BlockDef]: Grass and jungle grass.
+
+    """
+    return [b for b in content.blocks if b.spec.spreads_onto and b.spec.solid]
+
+
+def test_grass_blocks_drop_their_soil_and_no_plant(content: Content) -> None:
+    """Every grass-type block gives dirt or mud, never a grass plant."""
+    grasses = grass_blocks(content)
+    assert {b.name for b in grasses} >= {"grass", "jungle_grass"}
+    for block in grasses:
+        assert block.spec.drop in SOILS
+        assert not block.spec.extra_drops
+    assert content.blocks.by_name("tall_grass").spec.drop == "tall_grass"
+    assert content.blocks.by_name("fern").spec.drop == "fern"
+
+
+def test_breaking_grass_in_play_drops_only_soil(content: Content) -> None:
+    """Smashing many grass blocks never turns up a plant."""
+    game = Game(
+        content,
+        flat_world(content),
+        GameSetup(seed=1, spawn=(0, 0), mode=GameMode.CREATIVE),
+    )
+    game.inventory.select(EMPTY)
+    dropped: set[str] = set()
+    for block in grass_blocks(content):
+        for _ in range(BREAKS):
+            game.tilemap.set(*SPOT, block.id)
+            for _ in range(SMASH_TICKS + 1):
+                game.tick(TickInput(use=True, target=SPOT))
+            assert game.tilemap.get(*SPOT) == AIR
+            dropped |= {f.stack.item.name for f in game.floating_items}
+            game.floating_items.clear()
+    assert dropped == {"dirt_block"}
 
 
 def test_grass_under_a_placed_block_turns_to_dirt(content: Content) -> None:

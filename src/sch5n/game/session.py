@@ -195,6 +195,17 @@ def can_see(
     return False
 
 
+def wields_weapon(player: Player) -> bool:
+    """Whether the held item is a pure weapon, which breaks no block.
+
+    Returns:
+        bool: True for swords, bows and slings in hand.
+
+    """
+    held = player.inventory.held
+    return held is not None and held.item.is_weapon
+
+
 def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
     """Swing the held tool at the target if the input asks and it is ready.
 
@@ -1098,8 +1109,16 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """The first player's inventory."""
         return self.player.inventory
 
-    def drop(self, stack: ItemStack, tile: tuple[int, int]) -> FloatingItem:
+    def drop(
+        self,
+        stack: ItemStack,
+        tile: tuple[int, int],
+        owner: Player | None = None,
+    ) -> FloatingItem:
         """Pop an item out of a tile with a little random toss.
+
+        `owner` is the player who dropped it, if one did: their magnet
+        leaves it alone for a moment.
 
         Returns:
             FloatingItem: The dropped item.
@@ -1112,6 +1131,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 size * (tile[0] + 0.5) - stack.item.spec.drop_size / 2,
                 size * tile[1],
             ),
+            owner,
         )
         floating.body.vx = float(self.rng.uniform(-2, 2))
         floating.body.vy = -0.3 - float(self.rng.random()) * 0.2
@@ -1122,7 +1142,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Throw one item, or the whole stack, of the selected slot.
 
         The item flies in front of the player and cannot be picked up
-        again at once.
+        again at once; the thrower's magnet ignores it for a while.
         """
         inventory = player.inventory
         slot = inventory.slots[inventory.selected]
@@ -1139,6 +1159,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         floating = FloatingItem(
             stack,
             (body.center[0] - size / 2, body.y + body.h / 4),
+            player,
         )
         floating.body.vx = direction * THROW_SPEED
         floating.body.vy = -THROW_LIFT
@@ -1166,6 +1187,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.drop(
                     leftover,
                     (int(body.center[0] // size), int(body.y // size)),
+                    player,
                 )
 
     def _stations_near(self, player: Player) -> tuple[int, frozenset[str]]:
@@ -1290,13 +1312,19 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._use_tool_or_food(player, inp)
 
     def _punch_creature(self, player: Player, inp: TickInput) -> bool:
-        """Hit the creature under the cursor when no weapon is in hand.
+        """Hit the creature under the cursor with a bare hand or a plain item.
 
         Weapons and tools with damage hurt creatures with their swing
-        instead (`_tick_swings`).
+        instead (`_tick_swings`). A creature under the cursor takes the
+        blow whatever the game mode, hostile or not, and the wait between
+        blows is the player's one `use_cooldown` (`punch_seconds`), so nothing
+        else the hand does in the meantime (smashing blocks in creative)
+        costs a blow. A punched creature also shrugs off every further
+        punch for `punch_grace_seconds`.
 
         Returns:
-            bool: Whether a creature was punched.
+            bool: Whether a creature is under the cursor, so the use is
+            spent on it and not on a block.
 
         """
         held = player.inventory.held
@@ -1304,18 +1332,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if held is not None and held.item.spec.damage > 0:
             return False
-        if player.use_cooldown < HAND_USE_TICKS or not player.can_reach(
-            inp.target
-        ):
+        if not player.can_reach(inp.target):
             return False
         size = self.config.tile_size
         spot = Rect(inp.target[0] * size, inp.target[1] * size, size, size)
         for mob_id, mob in list(self.mobs.items()):
             if mob.tamed or not mob.body.rect.collides(spot):
                 continue
-            player.use_cooldown = 0
-            if mob.hit(HAND_DAMAGE, player.body.center[0]):
-                self._mob_died(mob_id, player)
+            tuning = self.config.player
+            rate = self.config.tick_rate
+            if (
+                player.use_cooldown >= round(tuning.punch_seconds * rate)
+                and self.ticks >= mob.punch_free_at
+            ):
+                player.use_cooldown = 0
+                mob.punch_free_at = self.ticks + round(
+                    tuning.punch_grace_seconds * rate
+                )
+                if mob.hit(HAND_DAMAGE, player.body.center[0]):
+                    self._mob_died(mob_id, player)
             return True
         return False
 
@@ -1886,6 +1921,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     int(player.body.center[0] // size),
                     int(player.body.center[1] // size),
                 ),
+                player,
             )
 
     def _placed_variant(self, block: BlockDef, x: int, y: int) -> int:
@@ -2068,16 +2104,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return True
 
     def _punch(self, player: Player, inp: TickInput) -> None:
-        """Break a soft block, like leaves, with an empty hand."""
-        if not inp.use or inp.target is None:
+        """Break a soft block, like leaves, with an empty hand.
+
+        Whoever wields a weapon breaks nothing.
+        """
+        if not inp.use or inp.target is None or wields_weapon(player):
             return
         wait = SMASH_TICKS if self.creative else HAND_USE_TICKS
         if player.use_cooldown < wait:
             return
         if not self._can_use(player, inp.target):
             return
+        before = self.tilemap.get(*inp.target)
         if self._smash(player, inp.target):
-            player.use_cooldown = 0
+            if self.tilemap.get(*inp.target) != before:
+                player.use_cooldown = 0  # only a smashed block costs the wait
             return
         x, y = inp.target
         hit = hand_hit(self.tilemap, x, y)
@@ -2097,7 +2138,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             bool: Whether one was taken.
 
         """
-        if not inp.use or inp.target is None:
+        if not inp.use or inp.target is None or wields_weapon(player):
             return False
         block = self.content.blocks.get(self.tilemap.get(*inp.target))
         if (
@@ -2243,9 +2284,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Drop what a plant leaves when it loses its ground."""
         self._broken(block, tile)
 
-    def _nearest_player(self, pos: tuple[float, float]) -> Player | None:
+    def _nearest_player(
+        self,
+        pos: tuple[float, float],
+        floating: FloatingItem | None = None,
+    ) -> Player | None:
+        """Find the player closest to a spot.
+
+        Returns:
+            Player | None: The player, leaving out the one an item keeps
+            clear of when `floating` is given. None with nobody there.
+
+        """
+        delay = self.config.floating_item.owner_delay
         return min(
-            self.players.values(),
+            (
+                p
+                for p in self.players.values()
+                if floating is None or not floating.ignores(p, delay)
+            ),
             key=lambda p: math.dist(p.body.center, pos),
             default=None,
         )
@@ -2253,7 +2310,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _tick_floating_items(self) -> None:
         remaining: list[FloatingItem] = []
         for floating in self.floating_items:
-            nearest = self._nearest_player(floating.body.center)
+            nearest = self._nearest_player(floating.body.center, floating)
             ready = floating.age >= self.config.floating_item.pickup_delay
             floating.tick(
                 self.tilemap,
@@ -2353,9 +2410,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if floating.age < self.config.floating_item.pickup_delay:
             return False
         rect = floating.body.rect
+        delay = self.config.floating_item.owner_delay
         for player in self.players.values():
             if (
-                rect.collides(player.body.rect)
+                not floating.ignores(player, delay)
+                and rect.collides(player.body.rect)
                 and player.inventory.add(floating.stack) is None
             ):
                 return True
@@ -2758,8 +2817,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
         A hammer hits the wall behind instead, and a tool that does not
         suit the block (a hammer with no wall to break included) works on it
-        like a bare hand.
+        like a bare hand. A weapon's swing hurts creatures only.
         """
+        if item.is_weapon:
+            return
         if HAMMER in item.spec.tool_power and self._hammer(
             player, item, target
         ):

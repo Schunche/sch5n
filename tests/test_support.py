@@ -6,20 +6,19 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import zlib
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 import sch5n
+from sch5n import about
 from sch5n.client.map import Map
 from sch5n.log.formatter import JsonFormatter
 from sch5n.log.logger import archive_latest, default_config, ensure_config
 from sch5n.utility import path
 from sch5n.world.save import user_worlds_dir
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 RED = (255, 0, 0)
 KEPT = 3
@@ -180,3 +179,26 @@ def test_old_logging_config_is_replaced(tmp_path: Path) -> None:
     data = json.loads(config.read_text(encoding="utf-8"))
     filename = data["handlers"]["file_jsonl"]["filename"]
     assert filename.endswith(path.LATEST_LOG)
+
+
+def test_version_matches_pyproject() -> None:
+    """The package version is the one the project declares."""
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version = "([^"]+)"', text, re.MULTILINE)
+    assert match is not None
+    assert sch5n.__version__ == match.group(1)
+
+
+def test_build_suffix_in_a_git_checkout(tmp_path: Path) -> None:
+    """A checkout shows the dev build and short commit, others plain."""
+    commit = "0123456789abcdef0123456789abcdef01234567"
+    assert not about.build_suffix(tmp_path)
+    git = tmp_path / ".git"
+    (git / "refs" / "heads").mkdir(parents=True)
+    (git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    assert not about.build_suffix(tmp_path)
+    (git / "refs" / "heads" / "main").write_text(commit, encoding="utf-8")
+    assert about.build_suffix(tmp_path) == "-dev (0123456)"
+    (git / "HEAD").write_text(commit, encoding="utf-8")
+    assert about.build_suffix(tmp_path) == "-dev (0123456)"

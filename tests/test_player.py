@@ -302,9 +302,22 @@ def step_world(tilemap: TileMap, rise: int) -> Player:
     return player
 
 
-def test_walking_steps_up_a_single_block(tilemap: TileMap) -> None:
+def test_a_plain_player_does_not_step_up(tilemap: TileMap) -> None:
+    """Without the ability a one block step is a wall."""
+    player = step_world(tilemap, 1)
+    assert not player.can_step_up
+    for _ in range(90):
+        player.tick(tilemap, 1)
+    assert player.body.x < 3 * CONFIG.tile_size
+    assert player.body.collisions.right
+
+
+def test_walking_steps_up_a_single_block_with_the_ability(
+    tilemap: TileMap,
+) -> None:
     """A one block step is climbed without jumping."""
     player = step_world(tilemap, 1)
+    player.can_step_up = True
     for _ in range(90):
         player.tick(tilemap, 1)
     assert player.body.x > 3 * CONFIG.tile_size
@@ -324,6 +337,7 @@ def test_two_blocks_are_a_wall(tilemap: TileMap) -> None:
 def test_no_stepping_up_without_room_overhead(tilemap: TileMap) -> None:
     """A low ceiling over the step blocks it."""
     player = step_world(tilemap, 1)
+    player.can_step_up = True
     floor(tilemap, 1, 2, 20)  # leaves a gap of one tile over the step
     for _ in range(90):
         player.tick(tilemap, 1)
@@ -335,6 +349,7 @@ def test_standing_still_against_a_step_does_not_climb(
 ) -> None:
     """Only walking into the step climbs it."""
     player = step_world(tilemap, 1)
+    player.can_step_up = True
     y = player.body.y
     for _ in range(30):
         player.tick(tilemap, 0)
@@ -346,6 +361,7 @@ def test_stepping_works_to_the_left_too(tilemap: TileMap) -> None:
     floor(tilemap, 4, -20, 20)
     floor(tilemap, 3, -20, -2)
     player = make_player(pos=(0, 0))
+    player.can_step_up = True
     settle(player, tilemap)
     for _ in range(120):
         player.tick(tilemap, -1)

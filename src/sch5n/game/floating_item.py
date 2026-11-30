@@ -13,6 +13,7 @@ from sch5n.math.scalar import clamp, sign_or_zero
 if TYPE_CHECKING:
     from sch5n.game.config import FloatingItemConfig
     from sch5n.game.inventory import ItemStack
+    from sch5n.game.player import Player
     from sch5n.world.tilemap import TileMap
 
 WATER_SINK = 0.7
@@ -49,9 +50,19 @@ class FloatingItem:
     The collision box is the middle half of the drawn sprite.
     """
 
-    def __init__(self, stack: ItemStack, pos: tuple[float, float]) -> None:
-        """Drop `stack` with its sprite's top left corner at `pos`."""
+    def __init__(
+        self,
+        stack: ItemStack,
+        pos: tuple[float, float],
+        owner: Player | None = None,
+    ) -> None:
+        """Drop `stack` with its sprite's top left corner at `pos`.
+
+        `owner` is the player who dropped or threw it, if one did.
+        """
         self.stack = stack
+        self.owner = owner
+        """The player who dropped it; the item leaves them alone at first."""
         size = stack.item.spec.drop_size
         self.size = size
         self.age = 0
@@ -59,6 +70,16 @@ class FloatingItem:
         self.body = Body(
             pos[0] + size / 4, pos[1] + size / 4, size / 2, size / 2
         )
+
+    def ignores(self, player: Player, delay: int) -> bool:
+        """Whether the item still keeps clear of a player.
+
+        Returns:
+            bool: True for the player who dropped it, until it is `delay`
+            ticks old.
+
+        """
+        return player is self.owner and self.age < delay
 
     @property
     def sprite_rect(self) -> Rect:

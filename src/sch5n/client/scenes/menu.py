@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import glfw
 
-from sch5n.about import __version__
+from sch5n.about import __full_version__
 from sch5n.client.camera import Camera
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
@@ -253,7 +253,7 @@ class MainMenu(Scene):
         app = self.app
         style = app.ui
         w, h = app.screen
-        text = f"v{__version__}"
+        text = f"v{__full_version__}"
         right = w - style.outer_padding
         bottom = h - style.outer_padding
         app.text.draw(

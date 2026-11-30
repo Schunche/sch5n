@@ -118,6 +118,11 @@ class PlayerConfig(_Model):
     """Ticks a jump pressed in the air waits for the ground."""
     reach: float = Field(default=5.0, gt=0)
     """How far, in tiles from the body's middle, blocks can be used."""
+    punch_seconds: float = Field(default=0.5, gt=0)
+    """Wait between two punches of a bare hand or a plain item at a
+    creature: two a second."""
+    punch_grace_seconds: float = Field(default=0.5, ge=0)
+    """How long a punched creature shrugs off further punches, from anyone."""
     max_jumps: dict[GameMode, int] = Field(
         default_factory=lambda: {
             GameMode.SURVIVAL: 1,
@@ -145,6 +150,10 @@ class FloatingItemConfig(_Model):
     air_resistance: float = 0.03
     pickup_delay: int = 20
     """Ticks after dropping before a player can pick an item up."""
+    owner_delay: int = 105
+    """Ticks after a player drops or throws an item before that player's
+    magnet pulls it and their touch picks it up again. Others are not held
+    back."""
 
 
 class StartingItem(_Model):

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game import grapple
 from sch5n.game.config import GameMode
+from sch5n.game.content import SWORD
 from sch5n.game.effects import FEATHER_FALL_SPEED, EffectKind
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.physics import Body, approach, move_and_collide
@@ -93,6 +94,9 @@ class Player:
     wall_touch = False
     """Whether the player pressed against a wall in the air this tick, with
     or without the means to slide down it."""
+
+    can_step_up = False
+    """Ability to walk up one block steps. Nothing grants it yet."""
 
     def __init__(
         self,
@@ -206,7 +210,11 @@ class Player:
         hits = move_and_collide(
             body, reach, body.vy, tilemap, self.config.tile_size
         )
-        if move_x and self._step_up(hits, reach, move_x, tilemap):
+        if (
+            move_x
+            and self.can_step_up
+            and self._step_up(hits, reach, move_x, tilemap)
+        ):
             hits = body.collisions
         self._walk(move_x, hits, slick=self._on_slippery(tilemap))
         self._fall(hits, jump_held=jump_held)
@@ -253,7 +261,7 @@ class Player:
         style = 0
         if (
             item.spec.damage > 0
-            and next(iter(item.spec.tool_power), None) == "sword"
+            and next(iter(item.spec.tool_power), None) == SWORD
         ):
             style = next_style(
                 self.combo, self.since_swing, item.spec.use_time + COMBO_SLACK
@@ -268,9 +276,10 @@ class Player:
     ) -> bool:
         """Climb onto a one block step the player walks into.
 
-        Only a walking player standing on the ground steps up, and only when
-        there is room for the body on top of the step. The whole body moves
-        up at once and then on by what was left of this tick's walk.
+        Part of the step-up ability (`can_step_up`). Only a walking player
+        standing on the ground steps up, and only when there is room for the
+        body on top of the step. The whole body moves up at once and then on
+        by what was left of this tick's walk.
 
         Returns:
             bool: Whether the body stepped up.

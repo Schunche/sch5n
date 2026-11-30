@@ -6,7 +6,7 @@ build-backend = "uv_build"
 [project]
 
 name = "sch5n"
-version = "0.0.1"
+version = "0.2.0"
 requires-python = ">=3.15"
 authors = [{name = "Schunche", email = "schunche.w@gmail.com"}]
 maintainers = [{name = "Schunche", email = "schunche.w@gmail.com"}]
