@@ -169,7 +169,9 @@ def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
     return open_lit | (solid & (_spread(open_lit.astype(np.int16)) > 0))
 
 
-def sky_light(solid: np.ndarray) -> np.ndarray:
+def sky_light(
+    solid: np.ndarray, walled: np.ndarray | None = None
+) -> np.ndarray:
     """Spread the sun's light down from the sky into open space.
 
     Row 0 of `solid` must be open sky. Air with no solid block above it is
@@ -177,15 +179,21 @@ def sky_light(solid: np.ndarray) -> np.ndarray:
     `SKY_FADE` a tile; solid blocks catch the light of the air beside them
     but pass none on, so buried blocks stay black.
 
+    A background wall does not stop light seeping sideways, but the sun no
+    longer falls straight down past it: a room with walls behind it, like
+    a cave, only gets the light that seeps in from outside.
+
     Args:
         solid: Whether each tile blocks light, `(rows, columns)`.
+        walled: Whether each tile has a background wall, if any.
 
     Returns:
         np.ndarray: Float array of the same shape, 0 (dark) to 1 (lit).
 
     """
-    covered = np.cumsum(solid, axis=0) - solid
-    level = np.where(~solid & (covered == 0), SKY_STEPS, 0).astype(np.int16)
+    shaded = solid if walled is None else solid | walled
+    covered = np.cumsum(shaded, axis=0) - shaded
+    level = np.where(~shaded & (covered == 0), SKY_STEPS, 0).astype(np.int16)
     for _ in range(SKY_STEPS // SKY_FADE + 1):
         padded = np.pad(level, 1)
         near = np.maximum(

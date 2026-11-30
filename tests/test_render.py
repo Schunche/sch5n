@@ -8,7 +8,7 @@ import json
 import math
 import socket
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import glfw
 import moderngl
@@ -18,7 +18,7 @@ import pytest
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action, Binding, Context, Mod
 from sch5n.client.render.atlas import Region
-from sch5n.client.render.batch import Transform
+from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
@@ -41,7 +41,7 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
-from sch5n.client.world_view import load_start_map
+from sch5n.client.world_view import WALL_SHADE, TileRenderer, load_start_map
 from sch5n.game.config import (
     DEFAULT_PORT,
     MIN_PLAYERS,
@@ -50,15 +50,18 @@ from sch5n.game.config import (
 )
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.server.server import Server
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
 from sch5n.world.save import list_worlds, load_world
+from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from sch5n.client.camera import Camera
+    from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
     from sch5n.client.ui import Button
@@ -77,6 +80,7 @@ JOIN_TIMEOUT = 10.0
 """Seconds a join over the network may take."""
 
 SLOT = 36
+WALL_TILES = 2
 
 POTION_TICKS = 9000
 """Ticks of an effect: long enough to last the test."""
@@ -2433,4 +2437,61 @@ def test_effect_icons_and_night_vision_draw(app: App) -> None:
     player.vitals.effects.apply(EffectKind.NIGHT_VISION, POTION_TICKS)
     player.vitals.effects.apply(EffectKind.SWIFTNESS, POTION_TICKS)
     assert (draw(app, play) != before).any()
+
+
+class Recorder:
+    """Stands in for a sprite batch and keeps what is queued."""
+
+    def __init__(self) -> None:
+        """Start with nothing queued."""
+        self.queued: list[np.ndarray] = []
+
+    def extend(self, _texture: object, instances: np.ndarray) -> None:
+        """Remember a block of instances."""
+        self.queued.append(instances)
+
+
+def test_walls_are_drawn_first_and_dimmed(app: App) -> None:
+    """Background walls go in before the blocks, darker than them."""
+    content = app.content
+    tilemap = TileMap(content.blocks)
+    tilemap.set(1, 1, content.blocks.id_of("stone"))
+    wall = content.blocks.wall_id_of("dirt_backwall")
+    tilemap.set_wall(1, 1, wall)
+    tilemap.set_wall(2, 1, wall)
+    assert app.assets.wall_uvs[wall].any()
+    size = content.game.tile_size
+    recorder = Recorder()
+    TileRenderer(app.assets, size).draw(
+        cast("SpriteBatch", recorder),
+        tilemap,
+        Rect(0, 0, 4 * size, 4 * size),
+        breakage=False,
+    )
+    walls, blocks = recorder.queued
+    assert len(walls) == WALL_TILES
+    assert len(blocks) == 1
+    assert (walls[:, 8:11] == WALL_SHADE).all()
+    assert (blocks[:, 8:12] == WHITE).all()
+
+
+def test_a_game_with_walls_renders(app: App) -> None:
+    """The night, the sun and the tiles cope with walls on screen."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = next(iter(server.game.players.values()))
+    size = app.content.game.tile_size
+    column = int(player.body.center[0] // size)
+    row = int(player.body.center[1] // size)
+    wall = app.content.blocks.wall_id_of("plank_backwall")
+    for dx in range(-3, 4):
+        for dy in range(-3, 2):
+            server.game.tilemap.set_wall(column + dx, row + dy, wall)
+    for _ in range(3):
+        play.tick()
+    assert play.world.tilemap.get_wall(column, row) == wall
+    play.render()
     play.leave()

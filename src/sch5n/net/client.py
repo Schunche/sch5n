@@ -362,6 +362,12 @@ class ClientWorld:
                 raise ProtocolError(msg)
             self.tile_changes.append((x, y, self.tilemap.get(x, y), block))
             self.tilemap.set(x, y, block, variant)
+        known_walls = self.content.blocks.wall_count()
+        for x, y, wall in snapshot.walls:
+            if not 0 <= wall < known_walls:
+                msg = "Unknown wall"
+                raise ProtocolError(msg)
+            self.tilemap.set_wall(x, y, wall)
         try:
             mobs = {
                 state.id: self._mob(state, self.mobs.get(state.id))

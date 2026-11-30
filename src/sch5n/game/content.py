@@ -170,11 +170,33 @@ class BlockSpec(_Model):
     """Bodies standing on it speed up and slow down slowly, like on ice."""
 
 
+class WallSpec(_Model):
+    """A background wall as written in `blocks.json`.
+
+    Walls sit in a layer behind the blocks and are drawn darker. They never
+    block movement.
+    """
+
+    texture: str
+    """Texture drawn behind the blocks."""
+    drop: str
+    """Item dropped when the wall is broken with a hammer."""
+    natural: bool = False
+    """Made by world generation. Creatures also spawn in front of natural
+    walls, but keep away from the ones players build."""
+
+
+MAX_WALLS = 255
+"""Most wall kinds: wall ids are stored in one byte, 0 meaning no wall."""
+
+
 class BlocksFile(_Model):
     """`blocks.json`."""
 
     default_durability: int = 100
     blocks: dict[str, BlockSpec]
+    walls: dict[str, WallSpec] = Field(default_factory=dict)
+    """Background walls by name."""
 
 
 class ItemSpec(_Model):
@@ -192,6 +214,8 @@ class ItemSpec(_Model):
     knockback: int = 0
     places: str | None = None
     """Block id placed by this item."""
+    places_wall: str | None = None
+    """Name of the background wall placed by this item."""
     scoops: str | None = None
     """Block this item picks up when used on it, like a bucket on water."""
     milks: str | None = None
@@ -343,6 +367,15 @@ class BlockDef:
 
 
 @dataclass(frozen=True, slots=True)
+class WallDef:
+    """A registered background wall."""
+
+    id: int
+    name: str
+    spec: WallSpec
+
+
+@dataclass(frozen=True, slots=True)
 class ItemDef:
     """A registered item."""
 
@@ -429,6 +462,7 @@ class BlockRegistry:
                 raise ValueError(msg)
 
         self._check_references()
+        self._register_walls(data)
 
         count = len(self._blocks)
         self.solid = np.zeros(count, dtype=np.bool_)
@@ -459,6 +493,27 @@ class BlockRegistry:
             self.hurts[block.id] = block.spec.hurts
             self.flickers[block.id] = block.spec.flickers
             self.particle[block.id] = block.spec.particle is not None
+
+    def _register_walls(self, data: BlocksFile) -> None:
+        """Register the background walls. Id 0 means no wall.
+
+        Raises:
+            ValueError: There are too many walls.
+
+        """
+        if len(data.walls) > MAX_WALLS:
+            msg = f"At most {MAX_WALLS} walls fit"
+            raise ValueError(msg)
+        self._walls: list[WallDef | None] = [None]
+        self._walls_by_name: dict[str, WallDef] = {}
+        for name, spec in data.walls.items():
+            wall = WallDef(len(self._walls), name, spec)
+            self._walls.append(wall)
+            self._walls_by_name[name] = wall
+        self.wall_natural = np.zeros(len(self._walls), dtype=np.bool_)
+        """`wall_natural[wall_id]` lookup table."""
+        for wall in self._walls_by_name.values():
+            self.wall_natural[wall.id] = wall.spec.natural
 
     def __len__(self) -> int:
         """Count block ids, air included.
@@ -512,6 +567,50 @@ class BlockRegistry:
         """
         return self.by_name(name).id
 
+    @property
+    def walls(self) -> Iterator[WallDef]:
+        """Iterate over the registered walls.
+
+        Returns:
+            Iterator: The iterator.
+
+        """
+        return iter(self._walls_by_name.values())
+
+    def wall(self, wall_id: int) -> WallDef | None:
+        """Wall for an id. `None` for no wall.
+
+        Returns:
+            WallDef | None: The wall.
+
+        """
+        return self._walls[wall_id]
+
+    def wall_id_of(self, name: str) -> int:
+        """Id for a wall name.
+
+        Returns:
+            int: The wall id.
+
+        Raises:
+            KeyError: Unknown wall.
+
+        """
+        wall = self._walls_by_name.get(name)
+        if wall is None:
+            msg = f"Unknown wall: {name!r}"
+            raise KeyError(msg)
+        return wall.id
+
+    def wall_count(self) -> int:
+        """Count wall ids, no wall included.
+
+        Returns:
+            int: Number of ids.
+
+        """
+        return len(self._walls)
+
 
 class ItemRegistry:
     """All known items by name."""
@@ -554,6 +653,7 @@ class ItemRegistry:
                 msg = f"{item.name}: max_stack must be positive"
                 raise ValueError(msg)
 
+        self._check_walls(blocks)
         for block in blocks:
             if block.spec.drop is not None and block.spec.drop not in self:
                 msg = f"{block.name}: unknown drop {block.spec.drop!r}"
@@ -565,6 +665,21 @@ class ItemRegistry:
                 if extra.min_amount > extra.max_amount:
                     msg = f"{block.name}: min_amount above max_amount"
                     raise ValueError(msg)
+
+    def _check_walls(self, blocks: BlockRegistry) -> None:
+        """Check the walls that items place and the items walls drop.
+
+        Raises:
+            ValueError: An item places, or a wall drops, something unknown.
+
+        """
+        for item in self._items.values():
+            if item.spec.places_wall is not None:
+                blocks.wall_id_of(item.spec.places_wall)
+        for wall in blocks.walls:
+            if wall.spec.drop not in self:
+                msg = f"{wall.name}: unknown drop {wall.spec.drop!r}"
+                raise ValueError(msg)
 
     def __contains__(self, name: object) -> bool:
         """Check whether an item exists, by name or legacy alias.

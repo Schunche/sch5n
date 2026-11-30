@@ -2,7 +2,9 @@
 """Reading and writing tilemaps.
 
 The format is the one of the original game: a JSON object mapping
-`"x;y"` to `{"block": name, "variant": int}`.
+`"x;y"` to `{"block": name, "variant": int}`. A tile may also name a
+background wall, `"wall": name`; a tile with only a wall has no `"block"`.
+Maps without walls are the same as ever.
 """
 
 from __future__ import annotations
@@ -97,6 +99,16 @@ def _parse_key(key: str) -> tuple[int, int]:
         raise ParseError(msg) from None
 
 
+def _set_wall(tilemap: TileMap, x: int, y: int, wall: Json) -> None:
+    if not isinstance(wall, str):
+        msg = f"Invalid wall at {x};{y}: {wall!r}"
+        raise ParseError(msg)
+    try:
+        tilemap.set_wall(x, y, tilemap.blocks.wall_id_of(wall))
+    except KeyError as e:
+        raise ParseError(str(e)) from None
+
+
 def tilemap_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
     """Build a tilemap from decoded JSON.
 
@@ -114,9 +126,14 @@ def tilemap_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
     tilemap = TileMap(blocks)
     for key, tile in data.items():
         x, y = _parse_key(key)
-        if not isinstance(tile, dict) or not isinstance(
-            name := tile.get("block"), str
-        ):
+        if not isinstance(tile, dict):
+            msg = f"Invalid tile at {key!r}: {tile!r}"
+            raise ParseError(msg)
+        if (wall := tile.get("wall")) is not None:
+            _set_wall(tilemap, x, y, wall)
+            if "block" not in tile:
+                continue
+        if not isinstance(name := tile.get("block"), str):
             msg = f"Invalid tile at {key!r}: {tile!r}"
             raise ParseError(msg)
         variant = tile.get("variant", 0)
@@ -138,15 +155,19 @@ def tilemap_to_json(tilemap: TileMap) -> dict[str, dict[str, str | int]]:
         dict[str, dict[str, str | int]]: The encoded map.
 
     """
-    out: dict[str, dict[str, str | int]] = {}
-    for x, y, block, variant in sorted(
-        tilemap.iter_tiles(), key=operator.itemgetter(1, 0)
-    ):
+    tiles: dict[tuple[int, int], dict[str, str | int]] = {}
+    for x, y, block, variant in tilemap.iter_tiles():
         definition = tilemap.blocks.get(block)
-        if definition is None:
-            continue
-        out[f"{x};{y}"] = {"block": definition.name, "variant": variant}
-    return out
+        if definition is not None:
+            tiles[x, y] = {"block": definition.name, "variant": variant}
+    for x, y, wall in tilemap.iter_walls():
+        definition = tilemap.blocks.wall(wall)
+        if definition is not None:
+            tiles.setdefault((x, y), {})["wall"] = definition.name
+    return {
+        f"{x};{y}": tiles[x, y]
+        for x, y in sorted(tiles, key=operator.itemgetter(1, 0))
+    }
 
 
 def _pack(array: np.ndarray) -> str:
@@ -188,16 +209,20 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
     lookup = np.zeros(max(ids, default=0) + 1, dtype="<u2")
     for block_id, index in ids.items():
         lookup[block_id] = index
-    chunks: dict[str, Json] = {
-        f"{cx};{cy}": {
+    chunks: dict[str, Json] = {}
+    for (cx, cy), chunk in sorted(tilemap.chunks.items()):
+        saved: dict[str, Json] = {
             "blocks": _pack(lookup[chunk.blocks]),
             "variants": _pack(chunk.variants),
         }
-        for (cx, cy), chunk in sorted(tilemap.chunks.items())
-    }
+        if chunk.walled:
+            # Wall ids are palette indices: `wall_palette[id - 1]` names it.
+            saved["walls"] = _pack(chunk.walls)
+        chunks[f"{cx};{cy}"] = saved
     result: dict[str, Json] = {"seed": terrain.seed}
     result["terrain_version"] = terrain.version
     result["palette"] = list(names)
+    result["wall_palette"] = [wall.name for wall in tilemap.blocks.walls]
     result["generated"] = [
         f"{cx};{cy}" for cx, cy in sorted(tilemap.generated)
     ]
@@ -235,6 +260,20 @@ def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
         ],
         dtype=np.uint16,
     )
+    known_walls = {wall.name: wall.id for wall in blocks.walls}
+    wall_palette = data.get("wall_palette")  # Saves before walls have none.
+    wall_lookup = np.array(
+        [
+            0,
+            *(
+                known_walls.get(name, 0) if isinstance(name, str) else 0
+                for name in (
+                    wall_palette if isinstance(wall_palette, list) else ()
+                )
+            ),
+        ],
+        dtype=np.uint8,
+    )
     tilemap = TileMap(blocks)
     version = data.get("terrain_version", 1)  # Saves before biomes say none.
     tilemap.terrain = Terrain(
@@ -251,10 +290,23 @@ def terrain_from_json(data: Json, blocks: BlockRegistry) -> TileMap:
             raise ParseError(msg)
         ids = lookup[indices]
         filled = int(np.count_nonzero(ids))
-        if filled:
-            tilemap.chunks[_parse_key(key)] = Chunk(
+        walls = None
+        if "walls" in packed:  # Saves before walls have none.
+            saved = _unpack(str(packed["walls"]), "u1")
+            if int(saved.max()) >= len(wall_lookup):
+                msg = f"Chunk {key!r} has unknown walls"
+                raise ParseError(msg)
+            walls = wall_lookup[saved]
+            if not walls.any():
+                walls = None
+        if filled or walls is not None:
+            chunk = Chunk(
                 ids, _unpack(str(packed.get("variants")), "u1"), filled
             )
+            if walls is not None:
+                chunk.walls = walls
+                chunk.count_walls()
+            tilemap.chunks[_parse_key(key)] = chunk
     return tilemap
 
 

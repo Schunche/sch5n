@@ -36,9 +36,14 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 2
+TERRAIN_VERSION = 3
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
-world remembers the version it was made with (1 when it says nothing)."""
+world remembers the version it was made with (1 when it says nothing).
+Version 3 adds the background walls underground."""
+WALL_DEPTH = 3
+"""Rows under the surface before the background walls start (version 3)."""
+STONE_WALL_DEPTH = 10
+"""Rows under the surface where dirt walls give way to stone walls."""
 LAVA = (170.0, 5.0, 60.0)
 """Row, swing in rows and wavelength in columns of the level below which
 the caves hold lava."""
@@ -516,6 +521,7 @@ class Terrain:
         self._textures = np.ones(max(self._ids.values()) + 1, dtype=np.int64)
         for block in blocks:
             self._textures[block.id] = max(1, len(block.spec.textures))
+        self._walls = {wall.name: wall.id for wall in blocks.walls}
         self._shapes: dict[str, list[tuple[int, int, int]]] = {}
         self._heights: dict[tuple[int, int], np.ndarray] = {}
 
@@ -845,15 +851,47 @@ class Terrain:
             if self.version >= 2:  # ruff: ignore[magic-value-comparison]
                 self._shrines(blocks, x0, y0)
             self._wells(blocks, x0, y0)
-        if not blocks.any():
+        walls = self._backwalls(rows, heights)
+        if not blocks.any() and walls is None:
             return None
         chunk = Chunk()
         chunk.blocks = blocks
         chunk.filled = int(np.count_nonzero(blocks))
+        if walls is not None:
+            chunk.walls = walls
+            chunk.count_walls()
         chunk.variants = np.zeros_like(chunk.variants)
         self._variants(chunk, x0, y0)
         self._water_surface(chunk, rows)
         return chunk
+
+    def _backwalls(
+        self, rows: np.ndarray, heights: np.ndarray
+    ) -> np.ndarray | None:
+        """Lay dirt and stone walls behind everything underground.
+
+        Caves then show a darker backdrop instead of sky. Only terrain
+        version 3 has them.
+
+        Returns:
+            np.ndarray | None: Wall ids of the chunk's tiles, `None` when it
+            has none.
+
+        """
+        if self.version < 3 or not {"dirt_backwall", "stone_backwall"} <= (  # ruff: ignore[magic-value-comparison]
+            self._walls.keys()
+        ):
+            return None
+        depth = rows[:, None] - heights[None, :]
+        walled = (depth >= WALL_DEPTH) & (rows[:, None] < BOTTOM)
+        if not walled.any():
+            return None
+        walls = np.zeros(depth.shape, dtype=np.uint8)
+        walls[walled] = self._walls["stone_backwall"]
+        walls[walled & (depth < STONE_WALL_DEPTH)] = self._walls[
+            "dirt_backwall"
+        ]
+        return walls
 
     def _water_surface(self, chunk: Chunk, rows: np.ndarray) -> None:
         """Give the top tile of every body of water its surface texture."""

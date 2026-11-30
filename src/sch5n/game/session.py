@@ -26,9 +26,12 @@ from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
 from sch5n.game.loot import treasure
 from sch5n.game.mining import (
+    HAMMER,
     HitResult,
     can_place,
+    can_place_wall,
     fell_tree,
+    hammer_hit,
     hand_hit,
     hit_tile,
     log_of,
@@ -350,6 +353,9 @@ CUSHION_DIVISOR = 4
 """Health lost for each tile fallen beyond that."""
 LIT_SAFE = 8
 """Creatures do not appear this many tiles from a light."""
+WALLED_ROWS = 2
+"""Rows above the ground that must be free of built walls for a creature to
+appear there."""
 
 
 class Game:  # ruff: ignore[too-many-public-methods]
@@ -1186,6 +1192,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             pass
         elif spec.scoops is not None or spec.scoops_into:
             self._scoop(player, item, target)
+        elif spec.places_wall is not None:
+            self._place_wall(player, item, target)
         elif spec.places is not None:
             self._place_held(player, item, target)
 
@@ -1271,6 +1279,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Swing a tool at a tile in reach, or place it if it places."""
         x, y = target
         if swing_tool(player, inp, self.config.tile_size):
+            if HAMMER in item.spec.tool_power:
+                self._hammer(player, item, target)
+                return
             hit = hit_tile(self.tilemap, x, y, item)
             if hit.result is HitResult.BROKEN and hit.block is not None:
                 self._broken(hit.block, (x, y))
@@ -1282,6 +1293,34 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
         elif inp.place and item.spec.places is not None:
             self._place_held(player, item, target)
+
+    def _hammer(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Break the wall behind a tile with a hammer; it drops its item."""
+        wall = self.tilemap.blocks.wall(
+            hammer_hit(self.tilemap, *target, item)
+        )
+        if wall is None:
+            return
+        self.drop(ItemStack(self.content.items[wall.spec.drop]), target)
+        self._wear_tool(player)
+
+    def _place_wall(
+        self, player: Player, item: ItemDef, target: tuple[int, int]
+    ) -> None:
+        """Put the held item's wall behind a tile, if it can go there."""
+        if item.spec.places_wall is None:
+            return
+        x, y = target
+        if not can_place_wall(self.tilemap, x, y):
+            return
+        wall = self.tilemap.blocks.wall_id_of(item.spec.places_wall)
+        self.tilemap.set_wall(x, y, wall)
+        player.start_swing(item, (x + 0.5) * self.config.tile_size)
+        player.inventory.consume_held()
+        player.use_cooldown = 0
+        self._hand_over(player, item.spec.becomes)
 
     def _tame_or_breed(
         self, player: Player, item: ItemDef, inp: TickInput
@@ -2297,6 +2336,22 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     return True
         return False
 
+    def walled_in(self, column: int, surface: int) -> bool:
+        """Whether a spawn spot has a wall that players built behind it.
+
+        Natural walls, like the dirt behind a cave, do not count.
+
+        Returns:
+            bool: `True` if a built wall is behind the creature's tiles.
+
+        """
+        blocks = self.tilemap.blocks
+        return any(
+            (wall := self.tilemap.get_wall(column, row)) != 0
+            and not blocks.wall_natural[wall]
+            for row in range(surface - WALLED_ROWS, surface)
+        )
+
     def _spawn_spot(
         self, player_id: int, player: Player
     ) -> tuple[int, int] | None:
@@ -2352,8 +2407,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         column, surface = spot
         size = self.config.tile_size
-        if kind is None and self._lit_up(column, surface):
-            return False  # lamps keep the dark things away
+        if kind is None and (
+            self._lit_up(column, surface) or self.walled_in(column, surface)
+        ):
+            return False  # lamps and built walls keep the dark things away
         kind = kind or self._pick_kind(
             surface, self._biome_at(column), self._floor_name(column, surface)
         )

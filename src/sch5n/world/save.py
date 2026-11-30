@@ -390,11 +390,12 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
             f"{x};{y}": inventory_to_json(chest)
             for (x, y), chest in (chests or {}).items()
         },
-        "map": tilemap_to_json(tilemap),
     }
     if (terrain := terrain_to_json(tilemap)) is not None:
         data["map"] = {}
         data["terrain"] = terrain
+    else:
+        data["map"] = tilemap_to_json(tilemap)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")

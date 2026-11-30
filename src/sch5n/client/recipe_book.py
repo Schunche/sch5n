@@ -112,7 +112,7 @@ def smelting_entries(content: Content) -> list[Entry]:
 
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
 """Groups of the book, in the order they are listed."""
-TOOL_KINDS = ("pickaxe", "axe", "shovel", "lopper")
+TOOL_KINDS = ("pickaxe", "axe", "shovel", "hammer", "lopper")
 ARMOR_ORDER = ("head", "chest", "legs", "feet")
 TIERS = (
     "wooden",
@@ -147,7 +147,7 @@ def category_of(item: ItemDef) -> str:
         return "weapons"
     if spec.food:
         return "food"
-    return "blocks" if spec.places else "misc"
+    return "blocks" if spec.places or spec.places_wall else "misc"
 
 
 def sort_key(entry: Entry) -> tuple[int, int, int, str]:

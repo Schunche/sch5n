@@ -388,6 +388,7 @@ class Server:
         self.max_players = MAX_PLAYERS
         """Players admitted; later ones are told the server is full."""
         tilemap.changes = []
+        tilemap.wall_changes = []
         tilemap.fresh = []
         self.game = Game(
             content,
@@ -1426,6 +1427,8 @@ class Server:
         tilemap = game.tilemap
         changes = tilemap.changes or []
         tilemap.changes = []
+        wall_changes = tilemap.wall_changes or []
+        tilemap.wall_changes = []
         fresh = tilemap.fresh or []
         tilemap.fresh = []
         signs = game.sign_changes
@@ -1474,6 +1477,7 @@ class Server:
                 for arrow in game.projectiles.values()
             ],
             tiles=changes,
+            walls=wall_changes,
             signs=signs,
             damage=[(x, y, left) for (x, y), left in tilemap.damage.items()],
             chunks=encode_chunks(tilemap, fresh),

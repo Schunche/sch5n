@@ -41,6 +41,18 @@ class Chunk:
     """Number of non-air tiles."""
     revision: int = 0
     """Incremented on every change. Lets renderers cache chunk meshes."""
+    walls: np.ndarray = field(
+        default_factory=lambda: np.zeros(
+            (CHUNK_SIZE, CHUNK_SIZE), dtype=np.uint8
+        )
+    )
+    """Background wall ids, 0 for none."""
+    walled: int = 0
+    """Number of tiles with a wall."""
+
+    def count_walls(self) -> None:
+        """Count the walls again after `walls` was replaced."""
+        self.walled = int(np.count_nonzero(self.walls))
 
 
 def chunk_of(x: int, y: int) -> IntTuple2:
@@ -69,6 +81,8 @@ class TileMap:
         self.changes: list[tuple[int, int, int, int]] | None = None
         """When a list, `set` records every change in it as
         `(x, y, block, variant)`. Servers use it to tell clients."""
+        self.wall_changes: list[tuple[int, int, int]] | None = None
+        """Like `changes` for walls: `set_wall` records `(x, y, wall)`."""
         self.terrain: Terrain | None = None
         """Makes chunks nobody has visited yet. `None` for a fixed map."""
         self.generated: set[IntTuple2] = set()
@@ -111,6 +125,18 @@ class TileMap:
             return 0
         return int(chunk.variants[y & _CHUNK_MASK, x & _CHUNK_MASK])
 
+    def get_wall(self, x: int, y: int) -> int:
+        """Background wall id at a tile. No wall (0) outside of chunks.
+
+        Returns:
+            int: Wall id.
+
+        """
+        chunk = self.chunks.get((x >> CHUNK_SHIFT, y >> CHUNK_SHIFT))
+        if chunk is None:
+            return 0
+        return int(chunk.walls[y & _CHUNK_MASK, x & _CHUNK_MASK])
+
     def ensure(self, cx: int, cy: int) -> None:
         """Make a chunk from the terrain if it never existed."""
         key = (cx, cy)
@@ -152,7 +178,30 @@ class TileMap:
         chunk.revision += 1
         self.damage.pop((x, y), None)
 
-        if chunk.filled == 0:
+        if chunk.filled == 0 and chunk.walled == 0:
+            del self.chunks[key]
+
+    def set_wall(self, x: int, y: int, wall: int) -> None:
+        """Put a background wall (or 0, for none) behind a tile."""
+        key = (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)
+        self.ensure(*key)
+        chunk = self.chunks.get(key)
+        if chunk is None:
+            if wall == 0:
+                return
+            chunk = self.chunks[key] = Chunk()
+
+        ly, lx = y & _CHUNK_MASK, x & _CHUNK_MASK
+        previous = int(chunk.walls[ly, lx])
+        if previous == wall:
+            return
+        if self.wall_changes is not None:
+            self.wall_changes.append((x, y, wall))
+        chunk.walls[ly, lx] = wall
+        chunk.walled += (wall != 0) - (previous != 0)
+        chunk.revision += 1
+
+        if chunk.filled == 0 and chunk.walled == 0:
             del self.chunks[key]
 
     def is_solid(self, x: int, y: int) -> bool:
@@ -171,8 +220,23 @@ class TileMap:
             np.ndarray: uint16 array with shape `(y1 - y0, x1 - x0)`.
 
         """
+        return self._layer((x0, y0, x1, y1), walls=False)
+
+    def wall_region(self, x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
+        """Wall ids of the half-open tile rectangle `[x0, x1) x [y0, y1)`.
+
+        Returns:
+            np.ndarray: uint8 array with shape `(y1 - y0, x1 - x0)`.
+
+        """
+        return self._layer((x0, y0, x1, y1), walls=True)
+
+    def _layer(
+        self, rect: tuple[int, int, int, int], *, walls: bool
+    ) -> np.ndarray:
+        x0, y0, x1, y1 = rect
         width, height = max(x1 - x0, 0), max(y1 - y0, 0)
-        out = np.zeros((height, width), dtype=np.uint16)
+        out = np.zeros((height, width), dtype=np.uint8 if walls else np.uint16)
         if width == 0 or height == 0:
             return out
 
@@ -185,7 +249,8 @@ class TileMap:
                 sx0, sy0 = max(x0, ox), max(y0, oy)
                 sx1 = min(x1, ox + CHUNK_SIZE)
                 sy1 = min(y1, oy + CHUNK_SIZE)
-                out[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = chunk.blocks[
+                source = chunk.walls if walls else chunk.blocks
+                out[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = source[
                     sy0 - oy : sy1 - oy, sx0 - ox : sx1 - ox
                 ]
         return out
@@ -234,6 +299,8 @@ class TileMap:
 
         """
         for (cx, cy), chunk in self.chunks.items():
+            if chunk.filled == 0:
+                continue
             ys, xs = np.nonzero(chunk.blocks)
             for ly, lx in zip(ys.tolist(), xs.tolist(), strict=True):
                 yield (
@@ -241,6 +308,24 @@ class TileMap:
                     (cy << CHUNK_SHIFT) + ly,
                     int(chunk.blocks[ly, lx]),
                     int(chunk.variants[ly, lx]),
+                )
+
+    def iter_walls(self) -> Iterator[tuple[int, int, int]]:
+        """Iterate over tiles with a wall as `(x, y, wall)`.
+
+        Yields:
+            tuple[int, int, int]: A wall.
+
+        """
+        for (cx, cy), chunk in self.chunks.items():
+            if chunk.walled == 0:
+                continue
+            ys, xs = np.nonzero(chunk.walls)
+            for ly, lx in zip(ys.tolist(), xs.tolist(), strict=True):
+                yield (
+                    (cx << CHUNK_SHIFT) + lx,
+                    (cy << CHUNK_SHIFT) + ly,
+                    int(chunk.walls[ly, lx]),
                 )
 
     def bounds(self) -> tuple[int, int, int, int] | None:
@@ -252,6 +337,8 @@ class TileMap:
         """
         boxes: list[tuple[int, int, int, int]] = []
         for (cx, cy), chunk in self.chunks.items():
+            if chunk.filled == 0:
+                continue  # only walls
             ys, xs = np.nonzero(chunk.blocks)
             ox, oy = cx << CHUNK_SHIFT, cy << CHUNK_SHIFT
             boxes.append((

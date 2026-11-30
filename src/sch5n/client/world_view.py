@@ -97,6 +97,8 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import Chunk, TileMap
 
 
+WALL_SHADE = 0.6
+"""Brightness of the background walls next to the blocks in front of them."""
 PLAYER_LIGHT = 4
 """Radius of the faint light around the own player, so a dark cave still shows
 where you stand."""
@@ -117,37 +119,55 @@ class TileRenderer:
         """Create a renderer for one atlas and tile size."""
         self.assets = assets
         self.tile_size = tile_size
-        self._cache: dict[IntTuple2, tuple[int, np.ndarray, np.ndarray]] = {}
+        self._cache: dict[
+            IntTuple2, tuple[int, np.ndarray, np.ndarray, np.ndarray]
+        ] = {}
         self._generation = assets.generation
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
+    def _rects(self, key: IntTuple2, mask: np.ndarray) -> np.ndarray:
+        size = self.tile_size
+        xs = (self._local_x[mask] + (key[0] << CHUNK_SHIFT)) * size
+        ys = (self._local_y[mask] + (key[1] << CHUNK_SHIFT)) * size
+        return np.stack(
+            [xs, ys, np.full_like(xs, size), np.full_like(xs, size)], axis=1
+        )
+
     def _chunk_instances(
         self, key: IntTuple2, chunk: Chunk
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Make the instance rows of a chunk, cached by its revision.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray, np.ndarray]: Rows of the blocks,
+            which of those are plants, and rows of the background walls,
+            already dimmed.
+
+        """
         if self._generation != self.assets.generation:
             # Other textures were loaded: the atlas coordinates changed.
             self._cache.clear()
             self._generation = self.assets.generation
         cached = self._cache.get(key)
         if cached is not None and cached[0] == chunk.revision:
-            return cached[1], cached[2]
+            return cached[1], cached[2], cached[3]
 
         mask = chunk.blocks != 0
-        size = self.tile_size
-        xs = (self._local_x[mask] + (key[0] << CHUNK_SHIFT)) * size
-        ys = (self._local_y[mask] + (key[1] << CHUNK_SHIFT)) * size
-        rects = np.stack(
-            [xs, ys, np.full_like(xs, size), np.full_like(xs, size)], axis=1
-        )
         variants = np.minimum(
             chunk.variants[mask], self.assets.block_uvs.shape[1] - 1
         )
         uvs = self.assets.block_uvs[chunk.blocks[mask], variants]
-        instances = sprite_instances(rects, uvs)
+        instances = sprite_instances(self._rects(key, mask), uvs)
         plants = self.assets.plants[chunk.blocks[mask]]
-        self._cache[key] = (chunk.revision, instances, plants)
-        return instances, plants
+        behind = chunk.walls != 0
+        walls = sprite_instances(
+            self._rects(key, behind),
+            self.assets.wall_uvs[chunk.walls[behind]],
+            (WALL_SHADE, WALL_SHADE, WALL_SHADE, 1.0),
+        )
+        self._cache[key] = (chunk.revision, instances, plants, walls)
+        return instances, plants, walls
 
     def draw(  # ruff: ignore[too-many-arguments]
         self,
@@ -159,7 +179,10 @@ class TileRenderer:
         color: RGBA = WHITE,
         plant_tint: tuple[float, float, float] = (1.0, 1.0, 1.0),
     ) -> None:
-        """Queue every tile overlapping `view`, tinting grass and leaves."""
+        """Queue every tile overlapping `view`, tinting grass and leaves.
+
+        Background walls go first, dimmed, so the blocks cover them.
+        """
         span = self.tile_size * CHUNK_SIZE
         cx0, cy0 = math.floor(view.left / span), math.floor(view.top / span)
         cx1, cy1 = (
@@ -174,20 +197,17 @@ class TileRenderer:
             if (chunk := tilemap.chunks.get((cx, cy))) is not None
         ]
         if parts:
-            instances = (
-                np.concatenate([p[0] for p in parts])
-                if len(parts) > 1
-                else parts[0][0]
-            )
+            walls = np.concatenate([p[2] for p in parts])
+            if color != WHITE:
+                walls = walls.copy()
+                walls[:, 8:11] *= color[:3]
+            batch.extend(self.assets.atlas, walls)
+            instances = np.concatenate([p[0] for p in parts])
             if color != WHITE:
                 instances = instances.copy()
                 instances[:, 8:12] = color
             elif plant_tint != (1.0, 1.0, 1.0):
-                plants = (
-                    np.concatenate([p[1] for p in parts])
-                    if len(parts) > 1
-                    else parts[0][1]
-                )
+                plants = np.concatenate([p[1] for p in parts])
                 instances = instances.copy()
                 instances[plants, 8:11] = plant_tint
             batch.extend(self.assets.atlas, instances)
@@ -1341,12 +1361,9 @@ class WorldRenderer:
         sky_top = min(
             y0, math.floor(world.horizon / self.app.content.game.tile_size) - 1
         )
-        solid = tilemap.blocks.solid[
-            tilemap.region(
-                x0 - SKY_REACH, sky_top, x1 + SKY_REACH, y1 + SKY_REACH
-            )
-        ]
-        sky = sky_light(solid)
+        area = (x0 - SKY_REACH, sky_top, x1 + SKY_REACH, y1 + SKY_REACH)
+        solid = tilemap.blocks.solid[tilemap.region(*area)]
+        sky = sky_light(solid, tilemap.wall_region(*area) != 0)
         return sky[y0 - sky_top : y1 - sky_top, SKY_REACH:-SKY_REACH]
 
     def _torch_light(

@@ -235,6 +235,52 @@ def can_place(
     )
 
 
+def can_place_wall(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether a background wall may be put behind a tile.
+
+    The tile needs no wall yet and no solid block in front, and must touch
+    another wall or a block, so nothing is built in thin air.
+
+    Returns:
+        bool: True if a wall may go there.
+
+    """
+    if tilemap.get_wall(x, y) != 0 or tilemap.is_solid(x, y):
+        return False
+    blocks = tilemap.blocks
+    return any(
+        tilemap.get_wall(x + dx, y + dy) != 0
+        or (
+            (here := tilemap.get(x + dx, y + dy)) != AIR
+            and not blocks.liquid[here]
+        )
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
+    )
+
+
+HAMMER = "hammer"
+"""Tool kind that breaks walls instead of blocks."""
+
+
+def hammer_hit(tilemap: TileMap, x: int, y: int, tool: ItemDef | None) -> int:
+    """Break the background wall behind a tile with a hammer.
+
+    A wall behind a solid block cannot be reached, and only hammers work.
+    One blow takes the wall away.
+
+    Returns:
+        int: Id of the wall that was broken, 0 if nothing was.
+
+    """
+    if tool is None or tool.spec.tool_power.get(HAMMER, 0) <= 0:
+        return 0
+    wall = tilemap.get_wall(x, y)
+    if wall == 0 or tilemap.is_solid(x, y):
+        return 0
+    tilemap.set_wall(x, y, 0)
+    return wall
+
+
 MOUNT_FLOOR = 0
 """Texture variant of a mounted block standing or hanging upright."""
 MOUNT_LEFT = 1

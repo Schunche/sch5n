@@ -42,7 +42,7 @@
         "lantern": {"washes_away": true, "textures": ["tile/lantern/0"], "durability": 20, "tool": "pickaxe", "drop": "lantern", "hand_pickup": true, "light": 12},
         "campfire": {"washes_away": true, "flickers": true, "cooks": true, "textures": ["tile/campfire/0"], "durability": 20, "tool": "axe", "drop": "campfire", "hand_pickup": true, "light": 9},
         "torch": {"flickers": true, "washes_away": true, "mounts": true, "textures": ["tile/torch/0", "tile/torch/1", "tile/torch/2"], "durability": 10, "tool": "axe", "drop": "torch", "hand_pickup": true, "light": 7},
-        "crafting_bench": {"textures": ["tile/craftingBench/0", "tile/craftingBench/1"], "durability": 200, "tool": "axe", "drop": "crafting_bench", "crafting_side": 3},
+        "crafting_bench": {"textures": ["tile/craftingBench/0", "tile/craftingBench/1"], "durability": 200, "tool": "axe", "drop": "crafting_bench", "station": "bench", "crafting_side": 3},
         "birch_log": {"textures": ["tile/birchLog/0"], "durability": 300, "tool": "axe", "drop": "birch_log", "tree": "trunk"},
         "birch_leaf": {"textures": ["tile/birchLeaf/0"], "durability": 50, "hand_power": 10, "tool": "lopper", "slower_tools": ["axe"], "tree": "crown", "extra_drops": [{"item": "stick", "chance": 0.75, "min_amount": 1, "max_amount": 3}, {"item": "leaf", "chance": 0.7, "min_amount": 1, "max_amount": 2}, {"item": "bird_nest", "chance": 0.03}, {"item": "birch_sapling", "chance": 0.08}], "particle": "birch_leaf"},
         "birch_log_leaf": {"textures": [["tile/birchLog/0", "tile/birchLeaf/0"]], "durability": 300, "tool": "axe", "tree": "trunk", "drop": "birch_log", "trim": {"tool": "lopper", "hand_power": 10, "into": "birch_log", "durability": 50}, "extra_drops": [{"item": "stick", "chance": 0.75, "min_amount": 1, "max_amount": 3}, {"item": "leaf", "chance": 0.7, "min_amount": 1, "max_amount": 2}, {"item": "bird_nest", "chance": 0.03}, {"item": "birch_sapling", "chance": 0.08}], "particle": "birch_leaf"},
@@ -101,5 +101,12 @@
         "cattail": {"washes_away": true, "textures": ["tile/cattail/0"], "durability": 5, "tool": "lopper", "drop": "cattail", "extra_drops": [{"item": "stick", "chance": 0.4}], "plant_on": ["dirt", "grass", "jungle_grass", "mud"], "hand_pickup": true},
         "lily_pad": {"washes_away": true, "textures": ["tile/lily_pad/0"], "durability": 5, "tool": "lopper", "drop": "lily_pad", "plant_on": ["water"], "hand_pickup": true},
         "tall_grass": {"washes_away": true, "textures": ["tile/tall_grass/0", "tile/tall_grass/1", "tile/tall_grass/2", "tile/tall_grass/3"], "durability": 5, "tool": "lopper", "drop": "tall_grass", "extra_drops": [{"item": "wheat_seeds", "chance": 0.3}, {"item": "carrot_seeds", "chance": 0.08}, {"item": "potato", "chance": 0.05}], "plant_on": ["dirt", "grass", "jungle_grass", "mud"], "hand_pickup": true}
+    },
+    "walls": {
+        "dirt_backwall": {"texture": "wall/dirt_backwall/0", "drop": "dirt_backwall", "natural": true},
+        "stone_backwall": {"texture": "wall/stone_backwall/0", "drop": "stone_backwall", "natural": true},
+        "plank_backwall": {"texture": "wall/plank_backwall/0", "drop": "plank_backwall"},
+        "stone_brick_backwall": {"texture": "wall/stone_brick_backwall/0", "drop": "stone_brick_backwall"},
+        "glass_backwall": {"texture": "wall/glass_backwall/0", "drop": "glass_backwall"}
     }
 }

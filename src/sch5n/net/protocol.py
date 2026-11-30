@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 28
+PROTOCOL_VERSION = 29
 """Raised whenever messages change incompatibly."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
@@ -217,6 +217,9 @@ class ChunkData(_Message):
     """Little endian uint16 block ids, row by row."""
     variants: str
     """uint8 texture variants, row by row."""
+    walls: str = ""
+    """uint8 background wall ids, row by row. Empty when the chunk has no
+    walls."""
 
 
 class Welcome(_Message):
@@ -361,6 +364,8 @@ class Snapshot(_Message):
     projectiles: list[ProjectileState] = []
     tiles: list[tuple[int, int, int, int]] = []
     """Tiles changed since the last snapshot: `(x, y, block, variant)`."""
+    walls: list[tuple[int, int, int]] = []
+    """Walls changed since the last snapshot: `(x, y, wall)`, 0 for none."""
     damage: list[tuple[int, int, float]] = []
     """Every partially broken tile: `(x, y, remaining durability)`."""
     chunks: list[ChunkData] = []
@@ -511,13 +516,14 @@ def content_fingerprint(content: Content) -> str:
 
     """
     blocks = sorted((block.id, block.name) for block in content.blocks)
+    walls = sorted((wall.id, wall.name) for wall in content.blocks.walls)
     items = sorted(item.name for item in content.items)
     recipes = [recipe.model_dump() for recipe in content.recipes]
     smelting = [
         content.smelting[name].model_dump()
         for name in sorted(content.smelting)
     ]
-    data = json.dumps([blocks, items, recipes, smelting]).encode()
+    data = json.dumps([blocks, walls, items, recipes, smelting]).encode()
     return hashlib.sha256(data).hexdigest()[:16]
 
 
@@ -558,6 +564,7 @@ def encode_chunks(
             y=cy,
             blocks=_pack(chunk.blocks.astype("<u2")),
             variants=_pack(chunk.variants),
+            walls=_pack(chunk.walls) if chunk.walled else "",
         )
         for (cx, cy), chunk in (
             tilemap.chunks.items()
@@ -579,13 +586,20 @@ def decode_chunks(chunks: list[ChunkData], tilemap: TileMap) -> None:
 
     """
     known = len(tilemap.blocks)
+    known_walls = tilemap.blocks.wall_count()
     for data in chunks:
         blocks = _unpack(data.blocks, "<u2").astype(np.uint16)
         if blocks.size and int(blocks.max()) >= known:
             msg = "Chunk has unknown blocks"
             raise ProtocolError(msg)
+        walls = _unpack(data.walls, "u1") if data.walls else None
+        if walls is not None and int(walls.max()) >= known_walls:
+            msg = "Chunk has unknown walls"
+            raise ProtocolError(msg)
         filled = int(np.count_nonzero(blocks))
-        if filled:
-            tilemap.chunks[data.x, data.y] = Chunk(
-                blocks, _unpack(data.variants, "u1"), filled
-            )
+        if filled or walls is not None:
+            chunk = Chunk(blocks, _unpack(data.variants, "u1"), filled)
+            if walls is not None:
+                chunk.walls = walls
+                chunk.count_walls()
+            tilemap.chunks[data.x, data.y] = chunk

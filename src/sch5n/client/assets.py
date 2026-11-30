@@ -149,6 +149,32 @@ def add_block_textures(
     return keys
 
 
+def add_wall_textures(
+    builder: AtlasBuilder[Key],
+    textures_dir: TextureFolder,
+    content: Content,
+    colorkey: tuple[int, int, int],
+) -> dict[int, Key]:
+    """Pack the texture of every background wall, made to cover a tile.
+
+    Returns:
+        dict[int, Key]: Where the texture of each wall id was packed.
+
+    """
+    textures = TextureSource.of(textures_dir)
+    keys: dict[int, Key] = {}
+    for wall in content.blocks.walls:
+        source = textures.load(wall.spec.texture, colorkey)
+        tile = fit_to_tile(source, content.game.tile_size)
+        changed = tile.shape != source.shape
+        keys[wall.id] = (
+            f"{wall.spec.texture}@tile" if changed else wall.spec.texture
+        )
+        if keys[wall.id] not in builder.images:
+            builder.add(keys[wall.id], tile)
+    return keys
+
+
 def tile_regions(
     content: Content,
     regions: Mapping[Key, Region],
@@ -347,6 +373,9 @@ class ClientAssets:
         tile_keys = add_block_textures(
             builder, textures, content, self.colorkey
         )
+        wall_keys = add_wall_textures(
+            builder, textures, content, self.colorkey
+        )
         item_keys = {item.name: add(item.spec.icon) for item in content.items}
         sprite_keys = {name: add(f"mob/{name}") for name in KINDS}
         shot_keys = {
@@ -465,6 +494,12 @@ class ClientAssets:
             for variant in range(variants):
                 region = block_regions[min(variant, len(block_regions) - 1)]
                 self.block_uvs[block, variant] = region.uv
+        self.wall_uvs = np.zeros(
+            (content.blocks.wall_count(), 4), dtype=np.float32
+        )
+        """`wall_uvs[wall]`: texture coordinates of the background walls."""
+        for wall_id, wall_key in wall_keys.items():
+            self.wall_uvs[wall_id] = regions[wall_key].uv
         self.plants = np.zeros(len(content.blocks), dtype=bool)
         """`plants[block]`: grass and leaves, which biomes tint."""
         for block_def in content.blocks:
