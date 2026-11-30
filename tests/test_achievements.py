@@ -21,7 +21,11 @@ from sch5n.client.achievements import (
     ToastQueue,
 )
 from sch5n.client.app import App, Options
-from sch5n.client.scenes.achievements import ROW_HEIGHT, AchievementsScene
+from sch5n.client.scenes.achievements import (
+    HIDDEN_NOTE,
+    ROW_HEIGHT,
+    AchievementsScene,
+)
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.window import (
@@ -32,8 +36,11 @@ from sch5n.client.window import (
 )
 from sch5n.game.achievements import (
     AchievementDef,
+    Secrecy,
     TriggerKind,
+    any_hidden,
     load_achievements,
+    visible,
 )
 from sch5n.game.chat import ChatKind
 from sch5n.game.crafting import craft, craft_all, fill_recipe
@@ -42,6 +49,7 @@ from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import ACHIEVEMENT_EVERY, Game, GameSetup, TickInput
 from sch5n.net.client import ClientSession, SessionState
+from sch5n.net.connection import LocalConnection
 from sch5n.net.protocol import (
     PROTOCOL_VERSION,
     AchievementState,
@@ -56,19 +64,23 @@ from sch5n.world.save import (
     save_world,
     world_path,
 )
+from sch5n.world.terrain import BASE, BOTTOM, FLOOR_ROWS
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from pydantic import BaseModel
+
     from sch5n.game.content import Content
 
 FIRST_VERSION = 24
 """The protocol version that brought achievements."""
 MIN_ACHIEVEMENTS = 20
-MIN_SECRETS = 4
-MAX_ACHIEVEMENTS = 26
+MIN_SECRETS = 3
+MIN_HIDDEN = 5
+MAX_ACHIEVEMENTS = 30
 TILE = 32
 GROUND = 10 * TILE
 """World y of the top of `flat_world`."""
@@ -83,8 +95,24 @@ MOB_ID = 100
 """Apart from the ids the game gives the creatures it spawns."""
 NIGHT_TICKS = 6000
 WARMUP_TICKS = 30
-DEEP = 100
+DEEP = 200
 """Tiles below the surface, deeper than any achievement asks for."""
+LONG_FALL = 20
+"""Tiles, a fall that hurts a lot but can be lived through."""
+DEADLY_FALL = 40
+"""Tiles, a fall nobody lives through."""
+FALL_TICKS = 150
+"""Enough ticks to fall that far and land."""
+HIDDEN_EVENTS = (
+    (TriggerKind.DIE, ""),
+    (TriggerKind.KILL_BOSS, ""),
+    (TriggerKind.DEPTH, ""),
+    (TriggerKind.OBTAIN, "obsidian"),
+    (TriggerKind.FALL, ""),
+    (TriggerKind.KILL, "rabbit"),
+)
+"""Events that unlock every hidden achievement, as `Game.achieve` takes
+them: the kind and the subject."""
 STARVING = 1
 SIZE = (800, 600)
 
@@ -161,6 +189,31 @@ def test_the_data_file_is_valid(content: Content) -> None:
     assert {a.trigger.kind for a in found} == set(TriggerKind)
 
 
+def test_secrecy_is_in_the_data(content: Content) -> None:
+    """Some are secret, some hidden, and most say everything."""
+    levels = {
+        level: {a.id for a in content.achievements if a.secrecy is level}
+        for level in Secrecy
+    }
+    assert len(levels[Secrecy.VEILED]) >= MIN_SECRETS
+    assert len(levels[Secrecy.HIDDEN]) >= MIN_HIDDEN
+    assert len(levels[Secrecy.OPEN]) > len(levels[Secrecy.HIDDEN])
+    assert {"treasure_hunter", "lights_out", "good_dog"} <= levels[
+        Secrecy.VEILED
+    ]
+    assert {"hats_off", "oops"} <= levels[Secrecy.HIDDEN]
+
+
+def test_the_floor_of_the_world_can_be_reached(content: Content) -> None:
+    """The deepest depth asked for is where the lowest floor row stands."""
+    deepest = max(
+        a.trigger.amount
+        for a in content.achievements
+        if a.trigger.kind is TriggerKind.DEPTH
+    )
+    assert deepest <= BOTTOM - FLOOR_ROWS[1] - BASE
+
+
 def test_what_is_asked_for_can_be_done(content: Content) -> None:
     """Crafted items have recipes, placed blocks have items and so on."""
     results = {recipe.result.item for recipe in content.recipes}
@@ -217,7 +270,10 @@ def entry(
         entry({"kind": "obtain", "target": "stick"}, icon="no_such_item"),
         entry({"kind": "obtain"}),
         entry({"kind": "depth"}),
+        entry({"kind": "fall"}),
         entry({"kind": "nonsense"}),
+        {**entry({"kind": "die"}), "secrecy": "very"},
+        {**entry({"kind": "die"}), "secret": True},
     ],
 )
 def test_bad_data_is_refused(
@@ -228,6 +284,44 @@ def test_bad_data_is_refused(
         load_achievements(
             write(tmp_path / "a.json", bad), content.blocks, content.items
         )
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        ({}, Secrecy.OPEN),
+        ({"secrecy": "none"}, Secrecy.OPEN),
+        ({"secrecy": "secret"}, Secrecy.VEILED),
+        ({"secrecy": "hidden"}, Secrecy.HIDDEN),
+    ],
+)
+def test_secrecy_defaults_to_none(
+    written: dict[str, object],
+    expected: Secrecy,
+    content: Content,
+    tmp_path: Path,
+) -> None:
+    """A missing `secrecy` is the same as `none`; the other levels load."""
+    path = write(tmp_path / "a.json", {**entry({"kind": "die"}), **written})
+    (found,) = load_achievements(path, content.blocks, content.items)
+    assert found.secrecy is expected
+
+
+def test_only_unlocked_hidden_ones_are_listed(content: Content) -> None:
+    """Hidden ones join the list once the player has them."""
+    found = content.achievements
+    hidden = {a.id for a in found if a.secrecy is Secrecy.HIDDEN}
+    assert any_hidden(found, set())
+    assert {a.id for a in visible(found, set())} == {
+        a.id for a in found
+    } - hidden
+    some = {min(hidden)}
+    assert {a.id for a in visible(found, some)} == {
+        a.id for a in visible(found, set())
+    } | some
+    assert any_hidden(found, some)
+    assert not any_hidden(found, hidden)
+    assert [a.id for a in visible(found, hidden)] == [a.id for a in found]
 
 
 def test_duplicate_ids_are_refused(content: Content, tmp_path: Path) -> None:
@@ -527,6 +621,42 @@ def test_tame_fires_when_a_wolf_is_won_over(content: Content) -> None:
     run(game, 60, TickInput(place=True, target=(3, 9)))
     assert wolf.tamed
     assert have(game) == {"test_0"}
+
+
+def drop_from(game: Game, tiles: int) -> None:
+    """Hang the player in the air above the ground and let go."""
+    body = game.player.body
+    body.y = GROUND - body.h - tiles * TILE
+    body.vy = 0.0
+
+
+def test_fall_fires_for_a_long_fall_that_is_lived_through(
+    content: Content,
+) -> None:
+    """A short fall does not count; a long one does, and it hurts."""
+    game = make_game(
+        with_achievements(content, {"kind": "fall", "amount": LONG_FALL})
+    )
+    drop_from(game, LONG_FALL // 2)
+    run(game, FALL_TICKS)
+    assert not have(game)
+    health = game.player.vitals.health
+    drop_from(game, LONG_FALL + 2)
+    run(game, FALL_TICKS)
+    assert have(game) == {"test_0"}
+    assert game.player.vitals.health < health
+
+
+def test_a_fall_that_kills_is_not_survived(content: Content) -> None:
+    """Dying of it counts as dying, and as nothing else."""
+    game = make_game(
+        with_achievements(
+            content, {"kind": "fall", "amount": LONG_FALL}, {"kind": "die"}
+        )
+    )
+    drop_from(game, DEADLY_FALL)
+    run(game, FALL_TICKS)
+    assert have(game) == {"test_1"}
 
 
 # Unlocking.
@@ -871,7 +1001,7 @@ def test_the_screen_counts_and_greys_out(app: App) -> None:
         for _ in range(WARMUP_TICKS):
             play.tick()
         screen = open_screen(app, play)
-        total = len(app.content.achievements)
+        total = len(screen.listed)
         assert screen.count == (0, total)
         before = draw(app, screen)
         assert play.server is not None
@@ -906,7 +1036,7 @@ def test_the_list_scrolls_and_follows_the_window(app: App) -> None:
     try:
         screen = open_screen(app, play)
         assert screen.max_scroll > 0
-        last = len(app.content.achievements) - 1
+        last = len(screen.listed) - 1
         assert not screen.is_visible(last)
         screen.on_event(ScrollEvent(0, -100))
         assert screen.scroll == screen.max_scroll
@@ -960,42 +1090,179 @@ def test_a_toast_appears_and_plays_a_sound(app: App) -> None:
         play.leave()
 
 
+def shown_text(app: App, screen: AchievementsScene) -> list[str]:
+    """Collect every text the screen draws in one frame.
+
+    Returns:
+        list[str]: The texts.
+
+    """
+    with patch.object(app.text, "draw", wraps=app.text.draw) as spy:
+        draw(app, screen)
+    return [str(call.args[1]) for call in spy.call_args_list]
+
+
 def test_a_secret_stays_hidden_until_it_is_unlocked(
     app: App, content: Content
 ) -> None:
     """A locked secret shows "???" and a hint; unlocked, it is shown fully."""
-    secret = next(a for a in content.achievements if a.id == "oops")
-    index = content.achievements.index(secret)
-    assert sum(a.secret for a in content.achievements) >= MIN_SECRETS
+    secret = next(a for a in content.achievements if a.id == "good_dog")
+    assert secret.secrecy is Secrecy.VEILED
     play = PlayScene.singleplayer(app)
     try:
         for _ in range(WARMUP_TICKS):
             play.tick()
         screen = open_screen(app, play)
+        index = screen.listed.index(secret)
         screen.scroll = screen.clamp_scroll(index * ROW_HEIGHT)
         assert screen.is_visible(index)
-
-        def shown() -> list[str]:
-            with patch.object(app.text, "draw", wraps=app.text.draw) as spy:
-                draw(app, screen)
-            return [str(call.args[1]) for call in spy.call_args_list]
-
-        locked = shown()
+        locked = shown_text(app, screen)
         assert HIDDEN_TITLE in locked
         assert HIDDEN_HINT in locked
         assert secret.title not in locked
         assert secret.description not in locked
-        assert screen.count == (0, len(content.achievements))
+        total = len(screen.listed)
+        assert screen.count == (0, total)
         assert play.server is not None
         ann = play.server.game.players[play.world.local_id]
-        play.server.game.achieve(ann, TriggerKind.DIE)
+        play.server.game.achieve(ann, TriggerKind.TAME, "wolf")
         for _ in range(LOOK_TICKS):
             play.tick()
         assert secret.id in screen.unlocked
-        assert screen.count == (1, len(content.achievements))
-        opened = shown()
+        assert screen.count == (1, total)
+        opened = shown_text(app, screen)
         assert secret.title in opened
         assert secret.description in opened
         assert opened.count(HIDDEN_TITLE) == locked.count(HIDDEN_TITLE) - 1
     finally:
         play.leave()
+
+
+def test_hidden_achievements_are_not_on_the_screen(
+    app: App, content: Content
+) -> None:
+    """A locked hidden one is not listed, counted or drawn.
+
+    A line says that there are some, and it goes with the last one.
+    """
+    hidden = [a for a in content.achievements if a.secrecy is Secrecy.HIDDEN]
+    play = PlayScene.singleplayer(app)
+    try:
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        screen = open_screen(app, play)
+        total = len(content.achievements) - len(hidden)
+        assert len(screen.listed) == total
+        assert screen.count == (0, total)
+        assert screen.has_hidden
+        assert not any(a in screen.listed for a in hidden)
+        screen.scroll = screen.max_scroll
+        for offset in (0.0, screen.max_scroll):
+            screen.scroll = offset
+            texts = shown_text(app, screen)
+            assert HIDDEN_NOTE in texts
+            assert f"0/{total} unlocked" in texts
+            for achievement in hidden:
+                assert achievement.title not in texts
+                assert achievement.description not in texts
+        assert play.server is not None
+        game = play.server.game
+        ann = game.players[play.world.local_id]
+        for number, (kind, subject) in enumerate(HIDDEN_EVENTS, start=1):
+            game.achieve(ann, kind, subject, amount=DEEP)
+            for _ in range(LOOK_TICKS):
+                play.tick()
+            draw(app, screen)
+            assert len(screen.listed) == total + number
+            unlocked, listed = screen.count
+            assert listed == total + number
+            assert unlocked >= number
+            assert screen.panel.bottom <= app.screen[1]
+        assert {a.id for a in hidden} <= screen.unlocked
+        assert not screen.has_hidden
+        assert screen.count[1] == len(content.achievements)
+        screen.scroll = screen.max_scroll
+        texts = shown_text(app, screen)
+        assert HIDDEN_NOTE not in texts
+        assert hidden[-1].title in texts
+        assert hidden[-1].description in texts
+    finally:
+        play.leave()
+
+
+def test_chat_completion_does_not_offer_hidden_ones(
+    app: App, content: Content
+) -> None:
+    """Typing the start of a hidden id or title completes to nothing."""
+    hidden = [a for a in content.achievements if a.secrecy is Secrecy.HIDDEN]
+    play = PlayScene.singleplayer(app)
+    try:
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        names = {a.id for a in hidden} | {a.title for a in hidden}
+        for name in sorted(names):
+            for line in ("", "/", "/give ", "{achievement:", "say "):
+                for start in (name[:1], name[:3], name):
+                    found = play.chat.complete(line + start.lower())
+                    assert names.isdisjoint(found)
+    finally:
+        play.leave()
+
+
+@pytest.fixture
+def heard() -> Iterator[list[bytes]]:
+    """Record every message received over an in-memory connection.
+
+    Yields:
+        list[bytes]: The messages as the server would send them, encoded.
+
+    """
+    seen: list[bytes] = []
+    receive = LocalConnection.receive
+
+    def spy(
+        connection: LocalConnection[BaseModel, BaseModel],
+    ) -> list[BaseModel]:
+        got = receive(connection)
+        seen.extend(encode(message) for message in got)
+        return got
+
+    with patch.object(LocalConnection, "receive", spy):
+        yield seen
+
+
+def test_locked_hidden_ones_never_reach_a_client(
+    content: Content, heard: list[bytes]
+) -> None:
+    """Not their ids, titles or descriptions go out while locked.
+
+    Once a player unlocks one, only its id goes to them, and to chat.
+    """
+    hidden = [a for a in content.achievements if a.secrecy is Secrecy.HIDDEN]
+    server = Server(content, flat_world(content), SETUP, name="test")
+    alice, bob = join(server, content, "alice"), join(server, content, "bob")
+    step(server, [alice, bob], LOOK_TICKS)
+    assert heard
+    assert alice.achievements == set()
+    wire = b"\n".join(heard).decode()
+    for achievement in hidden:
+        assert achievement.id not in wire
+        assert achievement.title not in wire
+        assert achievement.description not in wire
+    ann = next(p for p in server.game.players.values() if p.name == "alice")
+    server.game.achieve(ann, TriggerKind.FALL, amount=LONG_FALL)
+    step(server, [alice, bob], 2)
+    assert alice.achievements == {"hard_landing"}
+    assert alice.new_achievements == ["hard_landing"]
+    assert not bob.achievements
+    assert not bob.new_achievements
+    for session in (alice, bob):
+        said = [m.text for m in session.chat if m.kind is ChatKind.SYSTEM]
+        assert said == ["alice unlocked {achievement:hard_landing}"]
+    wire = b"\n".join(heard).decode()
+    assert "hard_landing" in wire
+    for achievement in hidden:
+        assert achievement.title not in wire
+        assert achievement.description not in wire
+        if achievement.id != "hard_landing":
+            assert achievement.id not in wire

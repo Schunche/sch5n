@@ -29,12 +29,14 @@ from sch5n.client.ui import (
     hit_button,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
+from sch5n.game.achievements import Secrecy, any_hidden, visible
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.scenes.play import PlayScene
     from sch5n.client.window import Event
+    from sch5n.game.achievements import AchievementDef
 
 LIST_WIDTH = 560
 TITLE_Y = 44
@@ -45,13 +47,20 @@ BACKDROP_DIM = 0.55
 """Opacity of the theme color over the backdrop."""
 COUNT_HEIGHT = 28
 """Room for the "n/N unlocked" line at the top of the panel."""
+HIDDEN_NOTE = "and some hidden ones"
+"""Said after the count while a hidden achievement is still locked: that
+there are some, never how many."""
+NOTE_GAP = 8
+"""Pixels between the count and the note."""
+NOTE_ALPHA = 0.55
 
 
 class AchievementsScene(Scene):
     """Lists every achievement with its title and description.
 
-    Unlocked ones are lit, locked ones greyed. The wheel scrolls; Escape
-    or Back returns to the screen it was opened from.
+    Unlocked ones are lit, locked ones greyed. Hidden ones are left out
+    until they are unlocked. The wheel scrolls; Escape or Back returns to
+    the screen it was opened from.
     """
 
     def __init__(self, app: App, back: Scene, game: PlayScene) -> None:
@@ -69,6 +78,8 @@ class AchievementsScene(Scene):
         self.game = game
         self.controls = back.controls
         self.scroll = 0.0
+        self._rows = 0
+        """How many rows the layout was made for."""
         self.panel = Rect(0, 0, 0, 0)
         self.area = Rect(0, 0, 0, 0)
         """Where the rows are, between the count and the panel's bottom."""
@@ -81,16 +92,29 @@ class AchievementsScene(Scene):
         return self.game.session.achievements
 
     @property
+    def listed(self) -> tuple[AchievementDef, ...]:
+        """The achievements on the list, in order.
+
+        Hidden ones the player has not unlocked are left out.
+        """
+        return visible(self.app.content.achievements, self.unlocked)
+
+    @property
+    def has_hidden(self) -> bool:
+        """Whether a hidden achievement is still waiting."""
+        return any_hidden(self.app.content.achievements, self.unlocked)
+
+    @property
     def count(self) -> tuple[int, int]:
         """How many achievements are unlocked, and how many there are.
 
         Returns:
-            tuple[int, int]: Unlocked, total. Only achievements the game
-            lists count.
+            tuple[int, int]: Unlocked, total. Only achievements on the list
+            count, so a locked hidden one gives nothing away.
 
         """
-        listed = self.app.content.achievements
-        return sum(a.id in self.unlocked for a in listed), len(listed)
+        found = self.listed
+        return sum(a.id in self.unlocked for a in found), len(found)
 
     # Layout
 
@@ -104,7 +128,7 @@ class AchievementsScene(Scene):
         room = h - PANEL_TOP - height - 2 * FOOTER_MARGIN
         width = min(LIST_WIDTH + 2 * PANEL_PADDING, w - 2 * PANEL_PADDING)
         chrome = 2 * PANEL_PADDING + COUNT_HEIGHT
-        total = len(self.app.content.achievements)
+        total = self._rows = len(self.listed)
         shown = max(1, min(total, int((room - chrome + GAP) // ROW_HEIGHT)))
         list_height = shown * ROW_HEIGHT - GAP
         self.panel = Rect(
@@ -128,8 +152,7 @@ class AchievementsScene(Scene):
     @property
     def max_scroll(self) -> float:
         """Largest useful scroll offset."""
-        rows = len(self.app.content.achievements)
-        return max(0.0, rows * ROW_HEIGHT - GAP - self.area.h)
+        return max(0.0, self._rows * ROW_HEIGHT - GAP - self.area.h)
 
     def clamp_scroll(self, scroll: float) -> float:
         """Limit a scroll offset to the list.
@@ -184,16 +207,24 @@ class AchievementsScene(Scene):
             case _:
                 pass
 
+    def _follow_rows(self) -> None:
+        """Lay the screen out again if the list has grown."""
+        if len(self.listed) != self._rows:
+            self.layout()
+
     def tick(self) -> None:
-        """Keep the game behind running, as the settings do."""
+        """Keep the game behind running, as the settings do.
+
+        A hidden achievement unlocked meanwhile joins the list.
+        """
         self.back.tick()
+        self._follow_rows()
 
     # Drawing
 
-    def _draw_row(self, index: int) -> None:
+    def _draw_row(self, index: int, achievement: AchievementDef) -> None:
         app = self.app
         style = app.ui
-        achievement = app.content.achievements[index]
         have = achievement.id in self.unlocked
         row = self.row_rect(index)
         box = (row.x, row.y, row.w, row.h)
@@ -208,7 +239,7 @@ class AchievementsScene(Scene):
             radius=style.button.border_radius,
             border=style.button.border_width / 2,
         )
-        hidden = achievement.secret and not have
+        hidden = achievement.secrecy is Secrecy.VEILED and not have
         if not hidden:
             draw_icon(
                 app.batch,
@@ -242,7 +273,7 @@ class AchievementsScene(Scene):
 
     def _draw_scrollbar(self) -> None:
         area = self.area
-        content = len(self.app.content.achievements) * ROW_HEIGHT - GAP
+        content = self._rows * ROW_HEIGHT - GAP
         height = area.h * area.h / content
         top = area.y + (area.h - height) * (self.scroll / self.max_scroll)
         self.app.batch.shape(
@@ -253,6 +284,7 @@ class AchievementsScene(Scene):
 
     def render(self) -> None:
         """Draw the screen."""
+        self._follow_rows()
         app = self.app
         style = app.ui
         w = app.screen[0]
@@ -267,15 +299,31 @@ class AchievementsScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         unlocked, total = self.count
+        count = f"{unlocked}/{total} unlocked"
+        line = self.panel.y + PANEL_PADDING + COUNT_HEIGHT / 2 - 4
         app.text.draw(
             app.batch,
-            f"{unlocked}/{total} unlocked",
-            (self.area.x, self.panel.y + PANEL_PADDING + COUNT_HEIGHT / 2 - 4),
+            count,
+            (self.area.x, line),
             TextStyle(16, rgba(style.color("text_dim")), Anchor.MIDDLE_LEFT),
         )
-        for index in range(len(app.content.achievements)):
+        if self.has_hidden:
+            app.text.draw(
+                app.batch,
+                HIDDEN_NOTE,
+                (
+                    self.area.x + app.text.measure(count, 16)[0] + NOTE_GAP,
+                    line,
+                ),
+                TextStyle(
+                    14,
+                    rgba(style.color("text_dim"), NOTE_ALPHA),
+                    Anchor.MIDDLE_LEFT,
+                ),
+            )
+        for index, achievement in enumerate(self.listed):
             if self.is_visible(index):
-                self._draw_row(index)
+                self._draw_row(index, achievement)
         if self.max_scroll > 0:
             self._draw_scrollbar()
         self.back_button.draw(app.batch, app.text, style, mouse)

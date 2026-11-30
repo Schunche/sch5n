@@ -23,6 +23,7 @@ from sch5n.game.config import load_model
 from sch5n.game.mobs import KINDS
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
     from pathlib import Path
 
     from sch5n.game.content import BlockRegistry, ItemRegistry
@@ -50,6 +51,8 @@ class TriggerKind(StrEnum):
     """Lying down in a bed."""
     DEPTH = "depth"
     """Being `amount` tiles below the surface."""
+    FALL = "fall"
+    """Landing from a fall of `amount` tiles or more, and living."""
     DIE = "die"
     TAME = "tame"
     """Taming a wolf."""
@@ -64,6 +67,9 @@ NAMED = frozenset({
 })
 """Kinds that must say which item, block or creature counts."""
 
+MEASURED = frozenset({TriggerKind.DEPTH, TriggerKind.FALL})
+"""Kinds that must say how far."""
+
 
 def _listed(value: object) -> object:
     """Let a single name stand for a list of one.
@@ -75,6 +81,17 @@ def _listed(value: object) -> object:
     return (value,) if isinstance(value, str) else value
 
 
+class Secrecy(StrEnum):
+    """How much the achievements screen tells before one is unlocked."""
+
+    OPEN = "none"
+    """Title and description are shown."""
+    VEILED = "secret"
+    """The title is shown, the way to get it is not."""
+    HIDDEN = "hidden"
+    """Nothing is shown: it is not even listed."""
+
+
 class Trigger(BaseModel):
     """What has to happen for an achievement."""
 
@@ -84,15 +101,15 @@ class Trigger(BaseModel):
     target: Annotated[tuple[str, ...], BeforeValidator(_listed)] = ()
     """Any of these items, blocks or creatures counts. Empty: anything."""
     amount: int = Field(default=0, ge=0)
-    """Tiles below the surface, for `depth`."""
+    """Tiles below the surface for `depth`, tiles fallen for `fall`."""
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
         if self.kind in NAMED and not self.target:
             msg = f"A {self.kind} trigger needs a target"
             raise ValueError(msg)
-        if self.kind is TriggerKind.DEPTH and self.amount < 1:
-            msg = "A depth trigger needs an amount"
+        if self.kind in MEASURED and self.amount < 1:
+            msg = f"A {self.kind} trigger needs an amount"
             raise ValueError(msg)
         return self
 
@@ -101,10 +118,10 @@ class Trigger(BaseModel):
 
         Returns:
             bool: True when nothing is asked for, or `subject` is asked for;
-            for `depth`, when `amount` is far enough.
+            for `depth` and `fall`, when `amount` is far enough.
 
         """
-        if self.kind is TriggerKind.DEPTH:
+        if self.kind in MEASURED:
             return amount >= self.amount
         return not self.target or subject in self.target
 
@@ -119,8 +136,8 @@ class AchievementDef(BaseModel):
     description: str
     icon: str
     """Item whose picture stands for it."""
-    secret: bool = False
-    """A surprise: the achievements list hides it until it is unlocked."""
+    secrecy: Secrecy = Secrecy.OPEN
+    """What the achievements list shows of it until it is unlocked."""
     trigger: Trigger
 
 
@@ -130,6 +147,39 @@ class AchievementsFile(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     achievements: tuple[AchievementDef, ...]
+
+
+def visible(
+    achievements: Iterable[AchievementDef], unlocked: Collection[str]
+) -> tuple[AchievementDef, ...]:
+    """Pick the achievements a player may be shown.
+
+    All but the hidden ones they have not unlocked.
+
+    Returns:
+        tuple[AchievementDef, ...]: The visible ones, in the order given.
+
+    """
+    return tuple(
+        a
+        for a in achievements
+        if a.secrecy is not Secrecy.HIDDEN or a.id in unlocked
+    )
+
+
+def any_hidden(
+    achievements: Iterable[AchievementDef], unlocked: Collection[str]
+) -> bool:
+    """Whether some hidden achievement is still locked.
+
+    Returns:
+        bool: True if there is one the player has not unlocked.
+
+    """
+    return any(
+        a.secrecy is Secrecy.HIDDEN and a.id not in unlocked
+        for a in achievements
+    )
 
 
 _ITEM_KINDS = frozenset({

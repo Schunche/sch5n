@@ -2590,7 +2590,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
             if self._cushioned(player):
                 hurt //= CUSHION_DIVISOR
-            self.hurt_player(player, hurt, "fell from a high place")
+            if not self.hurt_player(player, hurt, "fell from a high place"):
+                self.achieve(
+                    player, TriggerKind.FALL, amount=player.landed_from
+                )
 
     def _tick_vitals(self) -> None:
         """Let players get hungry; one who starves is back at spawn."""
@@ -2692,13 +2695,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
         shift = (day_phase - now) % 1.0
         self.time_offset += round(shift * DAY_SECONDS * rate)
 
-    def hurt_player(self, player: Player, damage: int, cause: str) -> None:
+    def hurt_player(self, player: Player, damage: int, cause: str) -> bool:
         """Take health from a player. At zero it respawns, fed.
 
         Admins and creative players cannot be hurt.
+
+        Returns:
+            bool: True if the player died of it.
+
         """
         if self.setup.mode.invulnerable:
-            return
+            return False
         player.vitals.health -= player.inventory.soften(damage)
         self.wake(player)
         if player.vitals.health <= 0:
@@ -2707,6 +2714,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._respawn(player)
             self.announcements.append(f"{player.name or "A player"} {cause}")
             self.achieve(player, TriggerKind.DIE)
+            return True
+        return False
 
     def _biome_at(self, column: int) -> str | None:
         """Name the biome of a column, if the world has biomes.

@@ -3699,7 +3699,7 @@ def test_achievements_list_ends_on_a_whole_row(app: App) -> None:
     """No half row at the bottom of the panel; the footer follows it."""
     play = PlayScene.singleplayer(app)
     screen = AchievementsScene(app, back=play, game=play)
-    rows = len(app.content.achievements)
+    rows = len(screen.listed)
     assert screen.area.h > 0
     assert (screen.area.h + GAP) % ROW_HEIGHT == 0
     assert screen.is_visible(round((screen.area.h + GAP) / ROW_HEIGHT) - 1)
