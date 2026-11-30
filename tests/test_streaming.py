@@ -228,7 +228,7 @@ def test_locate_command_finds_a_real_vault_chest(content: Content) -> None:
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     tiles = streamed(content)
-    server = Server(content, tiles, GameSetup(), name="t")
+    server = Server(content, tiles, GameSetup(cheats=True), name="t")
     server.host = "alice"
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()
@@ -259,7 +259,7 @@ def test_locate_command_finds_a_real_hut_chest(content: Content) -> None:
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     tiles = streamed(content)
-    server = Server(content, tiles, GameSetup(), name="t")
+    server = Server(content, tiles, GameSetup(cheats=True), name="t")
     server.host = "alice"
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()
@@ -290,7 +290,7 @@ def test_locate_command_finds_a_real_mine_chest(content: Content) -> None:
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     tiles = streamed(content)
-    server = Server(content, tiles, GameSetup(), name="t")
+    server = Server(content, tiles, GameSetup(cheats=True), name="t")
     server.host = "alice"
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()
@@ -320,7 +320,7 @@ def test_sort_command_tidies_the_backpack(content: Content) -> None:
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     tiles = streamed(content)
-    server = Server(content, tiles, GameSetup(), name="t")
+    server = Server(content, tiles, GameSetup(cheats=True), name="t")
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()
@@ -391,7 +391,7 @@ def test_locate_command_finds_shrines_and_biomes(content: Content) -> None:
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
     tiles = streamed(content)
-    server = Server(content, tiles, GameSetup(), name="t")
+    server = Server(content, tiles, GameSetup(cheats=True), name="t")
     server.host = "alice"
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()

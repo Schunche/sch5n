@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import GameMode
+from sch5n.game.config import Difficulty, GameMode
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import (
     ARMOR_PARTS,
@@ -121,6 +121,21 @@ class WorldInfo:
     """Last save, as a timestamp."""
     favorite: bool = False
     mode: GameMode = GameMode.SURVIVAL
+    difficulty: Difficulty = Difficulty.NORMAL
+    cheats: bool = False
+
+
+def _difficulty_from_json(value: Json) -> Difficulty:
+    """Read a saved difficulty; worlds saved without one are normal.
+
+    Returns:
+        Difficulty: The difficulty; normal if it is missing or unknown.
+
+    """
+    try:
+        return Difficulty(value)
+    except ValueError:
+        return Difficulty.NORMAL
 
 
 def _mode_from_json(value: Json) -> GameMode:
@@ -209,6 +224,8 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
                     modified,
                     file.name in favorites,
                     _mode_from_json(data.get("mode")),
+                    _difficulty_from_json(data.get("difficulty")),
+                    data.get("cheats") is True,
                 )
             )
     return sorted(worlds, key=lambda w: (not w.favorite, -w.modified))
@@ -373,6 +390,10 @@ class World:
     last chose."""
     mode: GameMode = GameMode.SURVIVAL
     """How the world is played, chosen when it was made."""
+    difficulty: Difficulty = Difficulty.NORMAL
+    """How hard the creatures and hunger are, as the host last set it."""
+    cheats: bool = False
+    """Whether the host may use cheat commands, chosen when it was made."""
 
     def play_mode(self, override: GameMode) -> GameMode:
         """Tell the mode to play in, with the command line's say.
@@ -417,12 +438,15 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     *,
     friends_open: bool = True,
     mode: GameMode = GameMode.SURVIVAL,
+    difficulty: Difficulty = Difficulty.NORMAL,
+    cheats: bool = False,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
     `owner` is the player whose single player world it is, if any.
     `friends_open` is whether Steam friends may join it, `mode` how it is
-    played.
+    played, `difficulty` how hard it is and `cheats` whether cheat commands
+    work in it.
     """
     data = {
         "format": WORLD_FORMAT,
@@ -436,6 +460,8 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
         "friends_open": friends_open,
         "mode": mode.value,
+        "difficulty": difficulty.value,
+        "cheats": cheats,
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -501,6 +527,8 @@ def load_world(path: Path, content: Content) -> World:
         signs=_signs_from_json(data.get("signs")),
         friends_open=data.get("friends_open") is not False,
         mode=_mode_from_json(data.get("mode")),
+        difficulty=_difficulty_from_json(data.get("difficulty")),
+        cheats=data.get("cheats") is True,
     )
 
 

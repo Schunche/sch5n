@@ -21,7 +21,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from sch5n.game.chat import ChatKind
-from sch5n.game.config import MAX_NAME_LENGTH, GameMode
+from sch5n.game.config import MAX_NAME_LENGTH, Difficulty, GameMode
 from sch5n.world.tilemap import CHUNK_SIZE, Chunk
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 40
+PROTOCOL_VERSION = 41
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -262,6 +262,10 @@ class Welcome(_Message):
     mode: GameMode = GameMode.SURVIVAL
     """How forgiving the game is, for how players move and what the screen
     shows."""
+    difficulty: Difficulty = Difficulty.NORMAL
+    """How hard the creatures and hunger are, for showing to players."""
+    cheats: bool = False
+    """Whether the host may use cheat commands, for the command hints."""
 
 
 class Reject(_Message):
@@ -409,6 +413,8 @@ class Snapshot(_Message):
     wind: float
     weather: str = ""
     """Kind of weather the host set, empty for natural weather."""
+    difficulty: Difficulty = Difficulty.NORMAL
+    """The world's difficulty now, which its host may change."""
     players: list[PlayerState]
     items: list[ItemState]
     mobs: list[MobState] = []

@@ -29,7 +29,7 @@ from sch5n.game.commands import (
     run_command,
     usage,
 )
-from sch5n.game.config import MAX_NAME_LENGTH, MAX_PLAYERS
+from sch5n.game.config import MAX_NAME_LENGTH, MAX_PLAYERS, Difficulty
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.effects import (
@@ -130,6 +130,8 @@ class _Placed(Protocol):
 
 MAX_RAIN_LOOKAHEAD = 10
 """Days `/weather` looks ahead."""
+CHEATS_OFF = "Cheats are off in this world"
+"""What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
 HELLO_TIMEOUT_TICKS = 600
@@ -620,6 +622,8 @@ class Server:
                     for tile, text in self.game.sign_texts().items()
                 ],
                 mode=self.game.setup.mode,
+                difficulty=self.game.difficulty,
+                cheats=self.game.setup.cheats,
             )
         )
         LOGGER.info(
@@ -893,6 +897,12 @@ class Server:
         match command:
             case "kick" | "ban" | "unban" | "banlist" | "mute" | "unmute":
                 self.moderate(command, argument, "", lines.append)
+            case "difficulty" if argument.strip():
+                self.set_difficulty(argument.strip().lower(), lines.append)
+            case "difficulty":
+                lines.append(
+                    f"The difficulty is {self.game.difficulty.label}."
+                )
             case "say":
                 self.say(argument)
             case "players":
@@ -910,7 +920,7 @@ class Server:
             case _:
                 lines.append(
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
-                    "players."
+                    "players, difficulty."
                 )
         return lines
 
@@ -947,13 +957,14 @@ class Server:
         """Change the time, if the sender is the host.
 
         `/time set|add|speed|query`; a bare moment such as `/time day` is not
-        accepted, it needs `set`.
+        accepted, it needs `set`. Only `query` works without cheats.
         """
-        if not self.host or client.name != self.host:
-            _tell(client, "Only the host can do that.")
-            return
         word, _, rest = argument.strip().lower().partition(" ")
         rest = rest.strip()
+        if word in {"set", "add", "speed"} and not self._cheating(client):
+            return
+        if not self._host_only(client):
+            return
         if not word:
             word = "query"
         action = {
@@ -1019,6 +1030,18 @@ class Server:
         _tell(client, "Only the host can do that.")
         return False
 
+    def _cheating(self, client: _Client) -> bool:
+        """Check the world has cheats on, telling the sender if not.
+
+        Returns:
+            bool: Whether the cheat may go on.
+
+        """
+        if self.game.setup.cheats:
+            return True
+        _tell(client, CHEATS_OFF)
+        return False
+
     def _split_player(self, argument: str) -> tuple[_Client | None, str]:
         """Take a leading player name off an argument.
 
@@ -1044,7 +1067,7 @@ class Server:
 
     def _give(self, client: _Client, argument: str) -> None:
         """Give items: `/give [player] <item> [amount]`, to oneself if none."""
-        if not self._host_only(client):
+        if not self._cheating(client) or not self._host_only(client):
             return
         target, rest = self._split_player(argument)
         target = target or client
@@ -1070,7 +1093,7 @@ class Server:
 
     def _effect(self, client: _Client, argument: str) -> None:
         """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
-        if not self._host_only(client):
+        if not self._cheating(client) or not self._host_only(client):
             return
         target, rest = self._split_player(argument)
         target = target or client
@@ -1100,7 +1123,7 @@ class Server:
 
     def _teleport(self, client: _Client, argument: str) -> None:
         """Move a player: `/tp <player>` goes there, `/tp <who> <player>`."""
-        if not self._host_only(client):
+        if not self._cheating(client) or not self._host_only(client):
             return
         first, rest = self._split_player(argument)
         second, extra = self._split_player(rest) if rest else (None, "")
@@ -1119,11 +1142,16 @@ class Server:
             _tell(client, f"Sent {who.name} to {target.name}.")
 
     def _clear(self, client: _Client, argument: str = "") -> None:
-        """Empty an inventory: `/clear [player]`, one's own if none."""
-        if not self._host_only(client):
-            return
+        """Empty an inventory: `/clear [player]`, one's own if none.
+
+        Emptying somebody else's is a cheat.
+        """
         target, rest = self._split_player(argument)
         target = target or client
+        if target is not client and not self._cheating(client):
+            return
+        if not self._host_only(client):
+            return
         if rest or target.player_id is None:
             _tell(client, f"Use {usage("clear")}.")
             return
@@ -1151,8 +1179,7 @@ class Server:
         """
         word = argument.strip().lower()
         if word:
-            if not self.host or client.name != self.host:
-                _tell(client, "Only the host can do that.")
+            if not self._cheating(client) or not self._host_only(client):
                 return
             if word not in {*KINDS, "auto"}:
                 _tell(client, f"Use {usage("weather")}.")
@@ -1195,14 +1222,45 @@ class Server:
             "is coming soon.",
         )
 
+    def _difficulty(self, client: _Client, argument: str) -> None:
+        """Say how hard the world is, or, for the host, change it.
+
+        Changing it is no cheat: it is a choice the host made when making
+        the world, and may make again.
+        """
+        word = argument.strip().lower()
+        if not word:
+            _tell(client, f"The difficulty is {self.game.difficulty.label}.")
+            return
+        if not self._host_only(client):
+            return
+        self.set_difficulty(word, lambda text: _tell(client, text))
+
+    def set_difficulty(self, word: str, reply: Callable[[str], None]) -> None:
+        """Change how hard the world is, for the host or the console.
+
+        Callers check the permission. `reply` hears of a word that names no
+        difficulty; everybody hears of the change.
+        """
+        try:
+            difficulty = Difficulty(word)
+        except ValueError:
+            reply(f"Use {usage("difficulty")}.")
+            return
+        self.game.difficulty = difficulty
+        self.say(f"The difficulty is now {difficulty.label}")
+
     def _rate(self) -> tuple[int, int]:
         return self.game.clock, self.game.config.tick_rate
 
     def _go_home(self, client: _Client, argument: str = "") -> None:
-        """Send a player to their spawn: `/home`, or `/home <player>`."""
+        """Send a player to their spawn: `/home`, or `/home <player>`.
+
+        Sending somebody else is a cheat.
+        """
         target = client
         if argument.strip():
-            if not self._host_only(client):
+            if not self._cheating(client) or not self._host_only(client):
                 return
             found, rest = self._split_player(argument)
             if found is None or rest:
@@ -1236,6 +1294,7 @@ class Server:
             "sort": lambda: self._sort(client),
             "tp": lambda: self._teleport(client, argument),
             "weather": lambda: self._weather(client, argument),
+            "difficulty": lambda: self._difficulty(client, argument),
             "msg": lambda: self._whisper(client, argument),
             "seed": lambda: self._seed(client),
             "pos": lambda: self._position(client),
@@ -1249,7 +1308,13 @@ class Server:
             handler()
             return
         names = [c.name for c in self.clients if c.player_id is not None]
-        result = run_command(text, client.name, names, self.content)
+        result = run_command(
+            text,
+            client.name,
+            names,
+            self.content,
+            cheats=self.game.setup.cheats,
+        )
         for line in result.private:
             self._record_reply(line)
             client.connection.send(
@@ -1308,7 +1373,9 @@ class Server:
 
     def _locate(self, client: _Client, argument: str) -> None:
         """Point to the nearest vault, hut, mine, well, shrine or biome."""
-        if not self._host_only(client) or client.player_id is None:
+        if not self._cheating(client) or not self._host_only(client):
+            return
+        if client.player_id is None:
             return
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
@@ -1760,6 +1827,7 @@ class Server:
             clock=game.clock,
             wind=game.ambience.wind.strength,
             weather=game.sky.override,
+            difficulty=game.difficulty,
             players=[
                 player_state(player_id, player, pings.get(player_id))
                 for player_id, player in game.players.items()
@@ -1897,6 +1965,8 @@ class Server:
             self.game.sign_texts(),
             friends_open=self.friends_open,
             mode=self.saved_mode,
+            difficulty=self.game.difficulty,
+            cheats=self.game.setup.cheats,
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

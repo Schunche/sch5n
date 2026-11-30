@@ -14,13 +14,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, GameMode
+from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, Difficulty, GameMode
 from sch5n.game.content import Content
 from sch5n.game.session import GameSetup
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
 from sch5n.net.connection import finish_closing
-from sch5n.server.config import SERVER_CONFIG_FILE, load_server_config
+from sch5n.server.config import (
+    SERVER_CONFIG_FILE,
+    ServerConfig,
+    load_server_config,
+)
 from sch5n.server.server import Server
 from sch5n.utility import path
 from sch5n.world.bans import bans_path
@@ -83,6 +87,21 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=GameMode.SURVIVAL,
         help="mode of a new world; a saved world keeps its own unless this"
         " names another",
+    )
+    parser.add_argument(
+        "--difficulty",
+        type=Difficulty,
+        choices=list(Difficulty),
+        default=None,
+        help="how hard the world is (default: the world's own, normal for a"
+        " new one); it is saved with the world",
+    )
+    parser.add_argument(
+        "--cheats",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="allow or forbid cheat commands (default: the world's own, off"
+        " for a new one); it is saved with the world",
     )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument(
@@ -230,6 +249,24 @@ def open_world(
     )
 
 
+def apply_options(
+    world: World, args: argparse.Namespace, options: ServerConfig
+) -> None:
+    """Set the difficulty and cheats the operator asked for on the world.
+
+    The command line wins over the options file, which wins over what the
+    world was saved with.
+    """
+    for choice in (args.difficulty, options.difficulty):
+        if choice is not None:
+            world.difficulty = choice
+            break
+    for choice in (args.cheats, options.cheats):
+        if choice is not None:
+            world.cheats = choice
+            break
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the dedicated server until Ctrl+C."""
     args = parse_arguments(argv)
@@ -248,10 +285,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         sys.exit(1)
     save_path = world_path(worlds_dir, args.name)
     world = open_world(args, content, save_path)
+    apply_options(world, args, options)
     server = Server(
         content,
         world.tilemap,
-        GameSetup(mode=world.play_mode(args.game_mode), seed=args.seed),
+        GameSetup(
+            mode=world.play_mode(args.game_mode),
+            seed=args.seed,
+            cheats=world.cheats,
+            difficulty=world.difficulty,
+        ),
         name=args.name,
         inventories=world.inventories,
         chests=world.chests,

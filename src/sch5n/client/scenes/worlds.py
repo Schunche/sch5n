@@ -172,7 +172,7 @@ class WorldsScene(Scene):
             self.world_buttons.append(
                 Button(
                     f"world:{index}",
-                    self._world_label(world, now, row_width),
+                    self.world_label(world, now, row_width),
                     Rect(left, row_y, row_width, LIST_ROW_HEIGHT),
                 )
             )
@@ -213,10 +213,13 @@ class WorldsScene(Scene):
         )
         self.buttons = [new, back]
 
-    def _world_label(
+    def world_label(
         self, world: WorldInfo, now: float, row_width: float
     ) -> str:
-        """Name, mode if not survival and last played time, name shortened.
+        """Name, difficulty, mode, cheats and last played time, name shortened.
+
+        The mode is left out for survival and cheats when off. The time goes
+        first when the row is too narrow for the whole name.
 
         Room is kept for the favorite heart on either side, so the label
         stays centered.
@@ -225,15 +228,20 @@ class WorldsScene(Scene):
             str: The label.
 
         """
-        played = last_played(world.modified, now)
+        parts = [world.difficulty.label]
         if world.mode is not GameMode.SURVIVAL:
-            played = f"{world.mode.label}, {played}"
-        suffix = f"  ({played})"
+            parts.insert(0, world.mode.label)
+        if world.cheats:
+            parts.append("Cheats")
         font = self.app.ui.button.font_size
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
         heart = len(HEART_ROWS[0]) * cell
         room = row_width - 2 * (BUTTON_PADDING + HEART_GAP + heart)
-        room -= self.app.text.measure(suffix, font)[0]
+        measure = self.app.text.measure
+        suffix = f"  ({", ".join([*parts, last_played(world.modified, now)])})"
+        if measure(world.name, font)[0] > room - measure(suffix, font)[0]:
+            suffix = f"  ({", ".join(parts)})"  # no room for the time
+        room -= measure(suffix, font)[0]
         return self.app.text.fit(world.name, font, room) + suffix
 
     def play(self, world: WorldInfo) -> None:

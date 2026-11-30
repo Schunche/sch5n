@@ -248,6 +248,9 @@ class ClientWorld:
         self.config = content.game
         self.mode = welcome.mode
         """Game mode of the server, as its welcome said."""
+        # Difficulty is kept up to date by the snapshots; cheats never change.
+        self.difficulty = welcome.difficulty
+        self.cheats = welcome.cheats
         self.local_id = welcome.player_id
         self.server_name = welcome.server_name
         self.tilemap = TileMap(content.blocks)
@@ -435,6 +438,7 @@ class ClientWorld:
         self.ticks = snapshot.tick
         self.clock = snapshot.clock
         self.weather = snapshot.weather
+        self.difficulty = snapshot.difficulty
         self._reconcile(snapshot.ack, predicted)
 
     def _crumble(self, tile: tuple[int, int], block: int, count: int) -> None:

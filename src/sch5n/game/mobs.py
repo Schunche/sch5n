@@ -132,6 +132,11 @@ class MobKind:
         return biome in self.biome
 
     @property
+    def hostile(self) -> bool:
+        """Whether a touch of it hurts a player."""
+        return self.damage > 0
+
+    @property
     def peaceful(self) -> bool:
         """Whether it keeps to its own business: fish and timid animals."""
         return self.swims or self.timid
@@ -534,6 +539,9 @@ class Mob:
         self.kind = kind
         self.body = Body(pos[0], pos[1], *kind.size)
         self.health = kind.health
+        self.max_health = kind.health
+        """Health it came with: a boss on another difficulty has more or
+        less than its kind."""
         self.facing_left = False
         self.hurt = 0
         """Ticks left of the flash after a hit."""
@@ -947,7 +955,7 @@ class Mob:
         if (
             self.kind.splits_into is not None
             and self.act != ACT_SPLIT
-            and self.health <= self.kind.health * SPLIT_SHARE
+            and self.health <= self.max_health * SPLIT_SHARE
         ):
             self.act, self.act_ticks = ACT_SPLIT, SPLIT_TICKS
 

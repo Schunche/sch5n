@@ -26,6 +26,7 @@ from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.window import KeyEvent, WindowError
 from sch5n.client.world_start import (
     NewWorld,
+    WorldOptions,
     WorldPlan,
     generated_source,
     launch,
@@ -296,7 +297,7 @@ def plan(content: Content) -> WorldPlan:
         WorldPlan: The plan.
 
     """
-    spec = NewWorld("Test", 99, GameMode.SURVIVAL, "Sam")
+    spec = NewWorld("Test", 99, WorldOptions(), "Sam")
     return WorldPlan(
         content=content,
         name="Test",

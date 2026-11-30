@@ -71,6 +71,7 @@ from sch5n.game.config import (
     DEFAULT_PORT,
     MIN_PLAYERS,
     CursorStyle,
+    Difficulty,
     GameMode,
     Settings,
 )
@@ -3521,3 +3522,147 @@ def test_no_dropped_item_is_drawn_bigger_than_its_drop_size(app: App) -> None:
     for item in app.content.items:
         shown = app.assets.ground_items[item.name]
         assert max(shown.width, shown.height) <= item.spec.drop_size, item.name
+
+
+WORLD_ROW = 400.0
+"""A fair width for a row of the worlds list, in pixels."""
+
+
+def option_button(scene: NewWorldScene, button_id: str) -> Button:
+    """Find one of the option buttons of the new world screen.
+
+    Returns:
+        Button: The button.
+
+    """
+    return next(b for b in scene.buttons if b.id == button_id)
+
+
+def test_the_new_world_options_sit_in_a_tidy_grid(app: App) -> None:
+    """Four options in two columns of two rows, inside the panel."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    grid = [
+        option_button(scene, name)
+        for name in ("terrain", "mode", "difficulty", "cheats")
+    ]
+    left, right, below_left, below_right = (b.rect for b in grid)
+    assert left.y == right.y < below_left.y == below_right.y
+    assert left.x == below_left.x
+    assert right.x == below_right.x > left.right
+    assert left.w == right.w == below_left.w == below_right.w
+    for button in scene.buttons:
+        assert scene.panel.x <= button.rect.x
+        assert button.rect.right <= scene.panel.right
+        assert button.rect.bottom <= app.screen[1]
+    assert below_right.bottom < scene.panel.bottom
+    draw(app, scene)
+
+
+def test_the_new_world_screen_starts_normal_with_cheats_off(app: App) -> None:
+    """Both new options have a safe default, shown on their buttons."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    assert scene.difficulty is Difficulty.NORMAL
+    assert not scene.cheats
+    assert option_button(scene, "difficulty").label == "Difficulty: Normal"
+    assert option_button(scene, "cheats").label == "Cheats: Off"
+
+
+def test_the_new_world_buttons_change_difficulty_and_cheats(app: App) -> None:
+    """Clicks step the difficulty round and flip cheats."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    seen = []
+    for _ in range(len(Difficulty)):
+        scene.on_event(click(option_button(scene, "difficulty").rect.center))
+        seen.append(option_button(scene, "difficulty").label)
+    assert seen == [
+        "Difficulty: Hard",
+        "Difficulty: Peaceful",
+        "Difficulty: Easy",
+        "Difficulty: Normal",
+    ]
+    scene.on_event(click(option_button(scene, "cheats").rect.center))
+    assert scene.cheats
+    assert option_button(scene, "cheats").label == "Cheats: On"
+    scene.on_event(click(option_button(scene, "cheats").rect.center))
+    assert option_button(scene, "cheats").label == "Cheats: Off"
+    draw(app, scene)
+
+
+@pytest.mark.parametrize("terrain", ["generated", "start map"])
+def test_a_new_world_is_made_with_the_chosen_options(
+    app: App, terrain: str
+) -> None:
+    """Difficulty and cheats reach the game, and the saved world."""
+    app.update_settings(player_name="Chooser")
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    scene.world_name.text = f"Options {terrain}"
+    scene.generated = terrain == "generated"
+    scene.difficulty = Difficulty.HARD
+    scene.cheats = True
+    scene.create()
+    play = started(app)
+    assert isinstance(play, PlayScene)
+    assert play.server is not None
+    assert play.server.game.difficulty is Difficulty.HARD
+    assert play.server.game.setup.cheats
+    assert play.world.difficulty is Difficulty.HARD
+    assert play.world.cheats
+    play.leave()
+    saved = next(w for w in list_worlds(app.worlds_dir) if "Options" in w.name)
+    assert saved.difficulty is Difficulty.HARD
+    assert saved.cheats
+    assert load_world(saved.path, app.content).cheats
+    app.update_settings(player_name=Settings().player_name)
+
+
+def test_the_worlds_list_shows_difficulty_and_cheats(
+    app: App, tmp_path: Path
+) -> None:
+    """Each row tells its difficulty, and cheats if they are on."""
+    worlds = WorldsScene(app, back=MainMenu(app))
+    now = time.time()
+    plain = WorldInfo("plain", tmp_path / "a.json", now)
+    hard = WorldInfo(
+        "hard",
+        tmp_path / "b.json",
+        now,
+        difficulty=Difficulty.HARD,
+        cheats=True,
+    )
+    creative = WorldInfo(
+        "art", tmp_path / "c.json", now, mode=GameMode.CREATIVE
+    )
+    row = WORLD_ROW
+    assert "(Normal, " in worlds.world_label(plain, now, row)
+    assert "Cheats" not in worlds.world_label(plain, now, row)
+    assert "(Hard, Cheats, " in worlds.world_label(hard, now, row)
+    assert "(Creative, Normal, " in worlds.world_label(creative, now, row)
+
+
+def test_the_pause_menu_lets_the_host_change_the_difficulty(app: App) -> None:
+    """The button shows it and steps it for everybody in the world."""
+    play = PlayScene.singleplayer(app)
+    assert play.server is not None
+    settings = SettingsScene(app, back=play, in_game=True)
+    button = footer_button(settings, "difficulty")
+    assert button.label == "Difficulty: Normal"
+    settings.on_event(click(button.rect.center))
+    assert play.server.game.difficulty is Difficulty.HARD
+    assert footer_button(settings, "difficulty").label == "Difficulty: Hard"
+    play.leave(save=False)
+
+
+def test_a_joined_game_has_no_difficulty_button(app: App) -> None:
+    """Only a host changes the difficulty."""
+    play = PlayScene.singleplayer(app)
+    assert play.server is not None
+    server = play.server
+    play.server = None
+    settings = SettingsScene(app, back=play, in_game=True)
+    assert not any(b.id == "difficulty" for b in settings.buttons)
+    play.server = server
+    play.leave(save=False)

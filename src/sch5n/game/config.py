@@ -57,6 +57,43 @@ class GameMode(StrEnum):
         return self.value.capitalize()
 
 
+class Difficulty(StrEnum):
+    """How hard the creatures and hunger are on the players."""
+
+    PEACEFUL = "peaceful"
+    EASY = "easy"
+    NORMAL = "normal"
+    HARD = "hard"
+
+    @property
+    def label(self) -> str:
+        """Name shown to players."""
+        return self.value.capitalize()
+
+    @property
+    def next(self) -> Difficulty:
+        """The next harder difficulty, the easiest after the hardest."""
+        order = list(Difficulty)
+        return order[(order.index(self) + 1) % len(order)]
+
+
+class DifficultyRules(_Model):
+    """What a difficulty changes. The defaults are the normal game."""
+
+    spawns: float = Field(default=1.0, ge=0)
+    """Share of the usual number of hostile creatures that come, and how
+    often. Zero lets none come and sends the ones around away."""
+    damage: float = Field(default=1.0, ge=0)
+    """Share of the usual health that touches, arrows and globs of
+    creatures take."""
+    hunger: float = Field(default=1.0, ge=0)
+    """Share of the usual speed at which players get hungry."""
+    starves: bool = True
+    """Whether a player with no food left loses health."""
+    boss_health: float = Field(default=1.0, gt=0)
+    """Share of its usual health a boss comes with."""
+
+
 class CursorStyle(StrEnum):
     """Which mouse cursor is shown."""
 
@@ -317,6 +354,17 @@ class GameConfig(_Model):
     clouds: CloudConfig = CloudConfig()
     wind: WindConfig = WindConfig()
     wind_streaks: WindStreakConfig = WindStreakConfig()
+    difficulty: dict[Difficulty, DifficultyRules] = Field(default_factory=dict)
+    """What each difficulty changes; one left out plays like normal."""
+
+    def rules(self, difficulty: Difficulty) -> DifficultyRules:
+        """Tell what a difficulty changes.
+
+        Returns:
+            DifficultyRules: Its rules, the normal ones if it has none.
+
+        """
+        return self.difficulty.get(difficulty, DifficultyRules())
 
 
 class RecentServer(_Model):

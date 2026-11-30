@@ -28,11 +28,12 @@ from sch5n.client.ui import (
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_start import (
     NewWorld,
+    WorldOptions,
     generated_source,
     plan_for,
     start_map_source,
 )
-from sch5n.game.config import GameMode
+from sch5n.game.config import Difficulty, GameMode
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     MAX_NAME_LENGTH,
@@ -74,7 +75,7 @@ def seed_from_text(text: str) -> int | None:
 
 
 class NewWorldScene(Scene):
-    """Name, seed, terrain and mode of a world about to be created."""
+    """Name, seed, terrain, mode, difficulty and cheats of a new world."""
 
     def __init__(self, app: App, back: Scene, backdrop: Scene) -> None:
         """Create the screen.
@@ -101,6 +102,10 @@ class NewWorldScene(Scene):
         loaded from the start map."""
         self.mode = GameMode.SURVIVAL
         """How the world is played: survival or creative."""
+        self.difficulty = Difficulty.NORMAL
+        """How hard the creatures and hunger are."""
+        self.cheats = False
+        """Whether the host may use cheat commands: opt in."""
         self.panel = Rect(0, 0, 0, 0)
         self.buttons: list[Button] = []
         self.message = ""
@@ -126,17 +131,30 @@ class NewWorldScene(Scene):
         y += FIELD_HEIGHT + FIELD_LABEL_GAP
         self.seed_field.rect = Rect(left, y, inner, FIELD_HEIGHT)
         y += FIELD_HEIGHT + GAP
-        terrain = Button(
-            "terrain",
-            f"Terrain: {"Generated" if self.generated else "Start map"}",
-            Rect(left, y, inner, button_height),
+        # The four options sit in two columns of two rows.
+        half = (inner - GAP) / 2
+        labels = (
+            (
+                "terrain",
+                f"Terrain: {"Generated" if self.generated else "Start map"}",
+            ),
+            ("mode", f"Mode: {self.mode.label}"),
+            ("difficulty", f"Difficulty: {self.difficulty.label}"),
+            ("cheats", f"Cheats: {"On" if self.cheats else "Off"}"),
         )
-        y += button_height + GAP
-        mode = Button(
-            "mode",
-            f"Mode: {self.mode.label}",
-            Rect(left, y, inner, button_height),
-        )
+        options = [
+            Button(
+                button_id,
+                label,
+                Rect(
+                    left + (index % 2) * (half + GAP),
+                    y + (index // 2) * (button_height + GAP),
+                    half,
+                    button_height,
+                ),
+            )
+            for index, (button_id, label) in enumerate(labels)
+        ]
         footer_y = min(
             self.panel.bottom + PANEL_PADDING, h - button_height - GAP
         )
@@ -155,7 +173,16 @@ class NewWorldScene(Scene):
                 (w / 2 + GAP / 2, footer_y), (FOOTER_WIDTH, button_height)
             ),
         )
-        self.buttons = [terrain, mode, create, back]
+        self.buttons = [*options, create, back]
+
+    def options(self) -> WorldOptions:
+        """Gather what the screen has been set to.
+
+        Returns:
+            WorldOptions: Mode, difficulty and cheats of the new world.
+
+        """
+        return WorldOptions(self.mode, self.difficulty, self.cheats)
 
     def create(self) -> None:
         """Start the world, named as typed."""
@@ -171,14 +198,14 @@ class NewWorldScene(Scene):
                 NewWorld(
                     name,
                     secrets.randbelow(SEED_RANGE) if seed is None else seed,
-                    self.mode,
+                    self.options(),
                     app.settings.player_name,
                 ),
                 app.content,
             )
         else:
             source = start_map_source(
-                name, self.mode, app.options.map_path, app.content
+                name, self.options(), app.options.map_path, app.content
             )
         plan = plan_for(app, name, source, world_path(directory, name))
         app.switch(
@@ -231,6 +258,12 @@ class NewWorldScene(Scene):
                     if self.mode is GameMode.SURVIVAL
                     else GameMode.SURVIVAL
                 )
+                self.layout()
+            case "difficulty":
+                self.difficulty = self.difficulty.next
+                self.layout()
+            case "cheats":
+                self.cheats = not self.cheats
                 self.layout()
             case "back":
                 self.app.switch(self.back)

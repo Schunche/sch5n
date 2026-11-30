@@ -2,7 +2,8 @@
 """The dedicated server's options file, `server.json`.
 
 All keys are optional: `{"max_players": 8, "motd": "Welcome!",
-"whitelist": ["alice", "bob"]}`. Command line options win over it.
+"whitelist": ["alice", "bob"], "difficulty": "hard", "cheats": false}`.
+Command line options win over it.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import MAX_PLAYERS, load_model
+from sch5n.game.config import MAX_PLAYERS, Difficulty, load_model
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,6 +35,11 @@ class ServerConfig(BaseModel):
     starts a new line."""
     whitelist: list[str] = Field(default_factory=list)
     """Names allowed to join. Empty lets everybody in."""
+    difficulty: Difficulty | None = None
+    """How hard the world is, saved with it. `None` keeps the world's own."""
+    cheats: bool | None = None
+    """Whether cheat commands work, saved with the world. `None` keeps the
+    world's own, off for a new one."""
 
 
 def load_server_config(path: Path) -> ServerConfig:

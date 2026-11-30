@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.loading import Progress
 from sch5n.client.world_view import read_start_map
+from sch5n.game.config import Difficulty, GameMode
 from sch5n.game.inventory import Inventory
 from sch5n.game.session import STREAM_RADIUS, GameSetup
 from sch5n.net.client import ClientSession
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.client.app import App
-    from sch5n.game.config import GameMode
     from sch5n.game.content import Content
 
 SPAWN_CHUNKS = (2 * STREAM_RADIUS[0] + 1) * (2 * STREAM_RADIUS[1] + 1)
@@ -129,20 +129,40 @@ def read_source(path: Path, content: Content) -> Callable[[Progress], World]:
     return partial(_read_world, path, content)
 
 
+@dataclass(frozen=True, slots=True)
+class WorldOptions:
+    """What a new world is set up with, saved with it."""
+
+    mode: GameMode = GameMode.SURVIVAL
+    difficulty: Difficulty = Difficulty.NORMAL
+    cheats: bool = False
+    """Whether the host may use cheat commands. Off unless asked for."""
+
+
 def _start_map(
     name: str,
-    mode: GameMode,
+    options: WorldOptions,
     map_path: Path | None,
     content: Content,
     progress: Progress,
 ) -> World:
     progress.advance("Reading the map", 0.0)
     tilemap = read_start_map(map_path, content)
-    return World(name, tilemap, {}, mode=mode)
+    return World(
+        name,
+        tilemap,
+        {},
+        mode=options.mode,
+        difficulty=options.difficulty,
+        cheats=options.cheats,
+    )
 
 
 def start_map_source(
-    name: str, mode: GameMode, map_path: Path | None, content: Content
+    name: str,
+    options: WorldOptions,
+    map_path: Path | None,
+    content: Content,
 ) -> Callable[[Progress], World]:
     """Read the map from the command line, or the default one.
 
@@ -150,7 +170,7 @@ def start_map_source(
         Callable[[Progress], World]: The world, once called.
 
     """
-    return partial(_start_map, name, mode, map_path, content)
+    return partial(_start_map, name, options, map_path, content)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +179,7 @@ class NewWorld:
 
     name: str
     seed: int
-    mode: GameMode
+    options: WorldOptions
     player: str
     """Whose inventory starts empty."""
 
@@ -171,7 +191,14 @@ def _new_world(spec: NewWorld, content: Content, progress: Progress) -> World:
     # Generated worlds start from nothing; only the start map keeps the
     # starting items.
     inventories = {spec.player: Inventory(content.game.inventory.size)}
-    return World(spec.name, tilemap, inventories, mode=spec.mode)
+    return World(
+        spec.name,
+        tilemap,
+        inventories,
+        mode=spec.options.mode,
+        difficulty=spec.options.difficulty,
+        cheats=spec.options.cheats,
+    )
 
 
 def generated_source(
@@ -227,7 +254,12 @@ def launch(plan: WorldPlan, progress: Progress | None = None) -> Launch:
     server = Server(
         plan.content,
         world.tilemap,
-        GameSetup(mode=world.play_mode(plan.game_mode), seed=plan.seed),
+        GameSetup(
+            mode=world.play_mode(plan.game_mode),
+            seed=plan.seed,
+            cheats=world.cheats,
+            difficulty=world.difficulty,
+        ),
         name=world.name,
         inventories=world.inventories,
         chests=world.chests,

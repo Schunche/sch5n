@@ -12,7 +12,7 @@ import numpy as np
 from sch5n.game import grapple
 from sch5n.game.achievements import TriggerKind
 from sch5n.game.ambient import Ambience
-from sch5n.game.config import GameMode
+from sch5n.game.config import Difficulty, DifficultyRules, GameMode
 from sch5n.game.content import AIR, TreePart
 from sch5n.game.daylight import (
     DAY_SECONDS,
@@ -141,6 +141,10 @@ class GameSetup:
     host_player: bool = True
     """Start with a player. Servers start empty and add players as they
     join."""
+    cheats: bool = False
+    """Whether the world allows the host's cheat commands."""
+    difficulty: Difficulty = Difficulty.NORMAL
+    """How hard the world starts out; the host may change it later."""
 
 
 DEFAULT_SETUP = GameSetup()
@@ -596,6 +600,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         has nothing left under it comes down. A log cut out of a trunk
         leaves the ones above standing on purpose."""
         """Tiles of loose blocks that may have lost what held them up."""
+        self.difficulty = setup.difficulty
+        """How hard creatures and hunger are now; see `rules`."""
         self.sky = Sky()
         self.weather = ""
         """Kind of weather the host set, empty when it is natural."""
@@ -668,6 +674,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 for start in self.config.inventory.starting_items
             ),
         )
+
+    @property
+    def rules(self) -> DifficultyRules:
+        """What the current difficulty changes."""
+        return self.config.rules(self.difficulty)
 
     @property
     def creative(self) -> bool:
@@ -2548,6 +2559,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _tick_vitals(self) -> None:
         """Let players get hungry; one who starves is back at spawn."""
         immune = self.setup.mode.invulnerable
+        rules = self.rules
         for player in self.players.values():
             if player.breath <= 0 and not self.ticks % self.config.tick_rate:
                 self.hurt_player(player, DROWN_DAMAGE, "drowned")
@@ -2559,7 +2571,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     )
             if not self.ticks % (FIRE_HEAL_SECONDS * self.config.tick_rate):
                 self._warm_by_fire(player)
-            if player.vitals.tick(self.config.tick_rate, immune=immune):
+            if player.vitals.tick(
+                self.config.tick_rate,
+                immune=immune,
+                hunger_rate=rules.hunger,
+                starves=rules.starves,
+            ):
                 player.vitals.restore()
                 player.deaths += 1
                 self._respawn(player)
@@ -2870,6 +2887,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
         top = ((surface - lift) * size) - kind.size[1]
         mob = Mob(kind, (column * size + (size - kind.size[0]) / 2, top))
+        self._toughen(mob)
         if self._seen_by_anyone(mob):
             return False
         if not self._room_for(kind, column, surface, lift):
@@ -3051,7 +3069,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         heir = KINDS[boss.kind.splits_into]
         del self.mobs[mob_id]
         body = boss.body
-        share = min(heir.health, max(1, math.ceil(boss.health / 2)))
+        whole = max(1, round(heir.health * self.rules.boss_health))
+        share = min(whole, max(1, math.ceil(boss.health / 2)))
         for side in (-1, 1):
             child = Mob(
                 heir,
@@ -3061,6 +3080,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ),
             )
             child.health = share
+            child.max_health = whole
             child.facing_left = side < 0
             child.knock = side * SPLIT_KNOCK
             child.body.vy = -SPLIT_HOP
@@ -3223,9 +3243,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._spawn_fish()
         if not self.ticks % ANIMAL_EVERY and light >= NIGHT_LIGHT:
             self._spawn_animal()
-        wanted = min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players))
+        spawns = self.rules.spawns
+        if spawns <= 0:
+            return
+        wanted = round(
+            min(MAX_MOBS, MOBS_PER_PLAYER * len(self.players)) * spawns
+        )
         crowd = sum(not mob.kind.peaceful for mob in self.mobs.values())
-        if crowd >= wanted or self.ticks % SPAWN_EVERY:
+        if crowd >= wanted or self.ticks % round(SPAWN_EVERY / spawns):
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
 
@@ -3233,9 +3258,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Spawn at night, move, touch players and fade with the day."""
         rate = self.config.tick_rate
         light = daylight(phase(self.clock, rate))
+        if self.rules.spawns <= 0:
+            self._send_hostiles_away()
         self._spawn_wave(light)
         if (
             light < NIGHT_LIGHT
+            and self.rules.spawns > 0
             and self._boss_due()
             and self._spawn_mob(KINDS[BOSS])
         ):
@@ -3299,6 +3327,35 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
 
+    def _toughen(self, mob: Mob) -> None:
+        """Give a boss the health its difficulty asks for."""
+        if mob.kind.boss:
+            mob.max_health = max(
+                1, round(mob.kind.health * self.rules.boss_health)
+            )
+            mob.health = mob.max_health
+
+    def _send_hostiles_away(self) -> None:
+        """Make every wild hostile creature and what it shot go away."""
+        for mob_id, mob in list(self.mobs.items()):
+            if mob.kind.hostile and not mob.tamed:
+                del self.mobs[mob_id]
+        for arrow_id, arrow in list(self.projectiles.items()):
+            if arrow.hostile:
+                del self.projectiles[arrow_id]
+
+    def _creature_damage(self, damage: int) -> int:
+        """Scale the health a creature takes by the difficulty.
+
+        Returns:
+            int: At least one point for any harm, none for none.
+
+        """
+        if damage <= 0:
+            return 0
+        scaled = round(damage * self.rules.damage)
+        return max(1, scaled) if self.rules.damage > 0 else 0
+
     def ignores(self, mob: Mob, player: Player | None) -> bool:
         """Whether a hostile creature leaves a player alone.
 
@@ -3326,7 +3383,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             away = 1.0 if player.body.center[0] >= mob.body.center[0] else -1.0
             player.body.vx = away * PLAYER_KNOCK
             player.body.vy = -PLAYER_KNOCK
-            self.hurt_player(player, mob.kind.damage, "was slain")
+            self.hurt_player(
+                player, self._creature_damage(mob.kind.damage), "was slain"
+            )
 
     def _pet_foe(self, pet: Mob) -> Mob | None:
         """Find the hostile creature a tamed wolf goes for, if one is near.
@@ -3457,7 +3516,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.hurt_cooldown > 0:
             return
         player.hurt_cooldown = CONTACT_COOLDOWN // 2
-        self.hurt_player(player, arrow.damage, "was shot")
+        self.hurt_player(
+            player, self._creature_damage(arrow.damage), "was shot"
+        )
 
     def _tick_projectiles(self) -> None:
         advance(

@@ -95,8 +95,10 @@ their way and how often a prediction was corrected.
   "bob"]}`, all optional. `--max-players`, `--motd` and `--whitelist NAME
   ...` override it. The message of the day shows in chat to each player
   who joins (`\n` starts a new line); with a whitelist only those names
-  join. Type `kick`, `ban`, `unban`, `banlist`, `mute`, `unmute`, `say` or
-  `players` in the server's terminal. The host of a game runs
+  join. `"difficulty"` and `"cheats"` (or `--difficulty` and
+  `--cheats`/`--no-cheats`) set those for the world and are saved with it.
+  Type `kick`, `ban`, `unban`, `banlist`, `mute`, `unmute`, `say`,
+  `players` or `difficulty [name]` in the server's terminal. The host of a game runs
   `/kick <player> [reason]`, `/ban <player> [reason]`, `/unban <name>` and
   `/banlist` in chat. Bans are by name, ignoring case, and are kept in
   `<world>.bans.json` next to the world file.
@@ -368,10 +370,12 @@ The suite runs on every push (`.github/workflows/tests.yml`).
 
 Every line, command and reply is also appended with a timestamp to `<world>.chat.log` next to the world file (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
 
+New worlds are set up on the New World screen: terrain, mode, difficulty (Peaceful, Easy, Normal, Hard; the host can change it later from the pause menu or with `/difficulty`) and cheats. Cheats are off unless you turn them on, and are saved with the world. Without them the cheat commands are refused, hidden from `/help` and from completion. Cheats do not affect achievements.
+
 `T`, Enter or `/` opens the chat (`/` prefills it). Lines starting with `/` are commands (`/help`
 lists them); typing `/` pops up a live list of commands (with usage), then players and
 items; Up/Down/Shift+Tab move the highlight, Tab or Enter takes it, Esc hides
-it, and grey ghost text previews the completion. The host has `/time set <day|night|ticks>`, `/time add <ticks>`,
+it, and grey ghost text previews the completion. With cheats on, the host has `/time set <day|night|ticks>`, `/time add <ticks>`,
 `/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
 Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
 and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click

@@ -2,8 +2,9 @@
 """Chat commands that need no knowledge of the connections.
 
 These are `/help`, `/players`, `/recipes` and `/me`. The server itself
-handles the host's `/kick`, `/ban`, `/unban`, `/banlist`, `/mute` and
-`/unmute`.
+handles the host's `/kick`, `/ban`, `/unban`, `/banlist`, `/mute`,
+`/unmute` and `/difficulty`, and the cheat commands that work only in a
+world with cheats on.
 
 Commands run on the server. Each returns the lines to show only to the
 one who typed it, or a line to tell everyone.
@@ -15,6 +16,7 @@ import difflib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
 
@@ -63,6 +65,7 @@ COMMANDS = {
     "give": "[player] <item> [amount]",
     "effect": "[player] <name|clear> [seconds]",
     "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
+    "difficulty": "[peaceful|easy|normal|hard]",
 }
 """Commands and how they are used; the last few are for the host."""
 MAX_ARGS_SHOWN = 18
@@ -93,8 +96,14 @@ NOTES = {
     "give": "Give items, to you by default (host)",
     "effect": "Give a status effect or clear them (host)",
     "time": "Look at or change the time (host)",
+    "difficulty": "Look at or change how hard the world is (host)",
 }
 """One line on what each command does, shown beside its suggestion."""
+CHEAT_COMMANDS = frozenset({"give", "effect", "tp", "locate"})
+"""Commands that do nothing unless the world has cheats on."""
+PLAIN_USAGE = {"time": "query", "weather": "", "home": "", "clear": ""}
+"""What the commands that are only partly cheats take without cheats: the
+rest of their use needs them."""
 ALIASES = {
     "?": "help",
     "list": "players",
@@ -185,25 +194,48 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
     return tuple(shown)
 
 
-def usage(command: str) -> str:
+def usage(command: str, *, cheats: bool = True) -> str:
     """How a command is used.
 
     Returns:
-        str: Like `/give <item> [amount]`.
+        str: Like `/give <item> [amount]`; without `cheats` only what works
+        without them.
 
     """
-    return f"/{command} {COMMANDS[command]}".strip()
+    args = COMMANDS[command]
+    if not cheats:
+        args = PLAIN_USAGE.get(command, args)
+    return f"/{command} {args}".strip()
+
+
+def listed(*, cheats: bool) -> list[str]:
+    """Name the commands to show, hiding the cheat ones when they are off.
+
+    Returns:
+        list[str]: The commands, in their usual order.
+
+    """
+    return [
+        command
+        for command in COMMANDS
+        if cheats or command not in CHEAT_COMMANDS
+    ]
 
 
 def completions(
-    text: str, players: Iterable[str], items: Iterable[str]
+    text: str,
+    players: Iterable[str],
+    items: Iterable[str],
+    *,
+    cheats: bool = True,
 ) -> list[str]:
     """Words that could finish the last word of a chat line.
 
     Only lines that start with a slash complete. What is offered follows the
     command's arguments: only values valid at that position, none once the
     command is complete, and never a word already typed. Names with spaces
-    are skipped for players; items use underscores.
+    are skipped for players; items use underscores. Without `cheats` the
+    cheat commands and their cheat arguments are left out.
 
     Returns:
         list[str]: Sorted candidates for the word being typed.
@@ -214,13 +246,15 @@ def completions(
     words = text[1:].split(" ")
     prefix = words[-1].lower()
     if len(words) == 1:
-        pool: Iterable[str] = COMMANDS
+        pool: Iterable[str] = listed(cheats=cheats)
     else:
         command = ALIASES.get(words[0].lower(), words[0].lower())
         typed = [word.lower() for word in words[1:-1]]
         pool = [
             word
-            for word in _arguments(command, typed, players, items)
+            for word in _arguments(
+                command, typed, players, items, cheats=cheats
+            )
             if word.lower() not in typed
         ]
     return sorted(w for w in set(pool) if w.lower().startswith(prefix))
@@ -260,6 +294,8 @@ def _arguments(
     typed: list[str],
     players: Iterable[str],
     items: Iterable[str],
+    *,
+    cheats: bool,
 ) -> Iterable[str]:
     """Find what may come after the arguments already `typed` (lowercase).
 
@@ -270,7 +306,11 @@ def _arguments(
     names = _names(players)
     first = not typed
     pool: Iterable[str] = ()
+    if not cheats and (command in CHEAT_COMMANDS or command in PLAIN_USAGE):
+        return _plain_arguments(command, typed)
     match command:
+        case "difficulty" if first:
+            pool = [difficulty.value for difficulty in Difficulty]
         case "time":
             pool = _time_arguments(typed)
         case "weather" if first:
@@ -288,6 +328,16 @@ def _arguments(
     return pool
 
 
+def _plain_arguments(command: str, typed: list[str]) -> Iterable[str]:
+    """Find what may come after `typed` in a world without cheats.
+
+    Returns:
+        Iterable[str]: Only `query` after `/time`, else nothing.
+
+    """
+    return ("query",) if command == "time" and not typed else ()
+
+
 def _names(players: Iterable[str]) -> list[str]:
     return [name for name in players if " " not in name]
 
@@ -296,7 +346,7 @@ def _lower(players: Iterable[str]) -> set[str]:
     return {name.lower() for name in players}
 
 
-def suggestion_note(before: str, word: str) -> str:
+def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     """Say what a suggested word is, if it is a command.
 
     Returns:
@@ -305,13 +355,13 @@ def suggestion_note(before: str, word: str) -> str:
     """
     if " " in before or word not in COMMANDS:
         return ""
-    args = COMMANDS[word]
+    args = usage(word, cheats=cheats).removeprefix(f"/{word}").strip()
     note = NOTES.get(word, "")
     short = args if len(args) <= MAX_ARGS_SHOWN else ""
     return f"{short}  {note}".strip()
 
 
-def usage_line(text: str) -> str:
+def usage_line(text: str, *, cheats: bool = True) -> str:
     """Find the usage of the command being typed, for a hint.
 
     Returns:
@@ -322,48 +372,59 @@ def usage_line(text: str) -> str:
         return ""
     name = text[1:].split(" ", maxsplit=1)[0].lower()
     name = ALIASES.get(name, name)
-    return usage(name) if name in COMMANDS else ""
+    return usage(name, cheats=cheats) if name in COMMANDS else ""
 
 
-def help_lines(topic: str) -> tuple[str, ...]:
+def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
     """Explain all commands, or the usage of one.
 
     Returns:
-        tuple[str, ...]: Lines to show.
+        tuple[str, ...]: Lines to show. A cheat command is left out when
+        `cheats` is off, as if it did not exist.
 
     """
     name = topic.strip().lstrip("/").lower()
     name = ALIASES.get(name, name)
-    if name in COMMANDS:
-        return (usage(name),)
+    shown = listed(cheats=cheats)
+    if name in shown:
+        return (usage(name, cheats=cheats),)
     if name:
-        return (unknown_command(name),)
+        return (unknown_command(name, cheats=cheats),)
     return (
         *HELP,
         *(
-            f"{usage(name)}  {NOTES[name]}"
-            for name in COMMANDS
+            f"{usage(name, cheats=cheats)}  {NOTES[name]}"
+            for name in shown
             if name in NOTES
         ),
     )
 
 
-def unknown_command(command: str) -> str:
+def unknown_command(command: str, *, cheats: bool = True) -> str:
     """Tell that a command does not exist, suggesting a close one.
 
     Returns:
         str: The message.
 
     """
-    close = difflib.get_close_matches(command.lower(), COMMANDS, n=1)
+    close = difflib.get_close_matches(
+        command.lower(), listed(cheats=cheats), n=1
+    )
     hint = f" Did you mean /{close[0]}?" if close else " Try /help."
     return f"Unknown command /{command}.{hint}"
 
 
 def run_command(
-    text: str, sender: str, players: list[str], content: Content
+    text: str,
+    sender: str,
+    players: list[str],
+    content: Content,
+    *,
+    cheats: bool = True,
 ) -> CommandResult:
     """Run a chat line that starts with a slash.
+
+    `cheats` is whether the world has cheats on, which `/help` tells of.
 
     Returns:
         CommandResult: What to show.
@@ -373,7 +434,7 @@ def run_command(
     argument = argument.strip()
     match command.lower():
         case "help" | "?":
-            return CommandResult(help_lines(argument))
+            return CommandResult(help_lines(argument, cheats=cheats))
         case "players" | "list":
             return CommandResult((
                 f"{len(players)} online: {", ".join(players)}",
@@ -383,4 +444,4 @@ def run_command(
         case "me" if argument:
             return CommandResult(public=f"* {sender} {argument}")
         case _:
-            return CommandResult((unknown_command(command),))
+            return CommandResult((unknown_command(command, cheats=cheats),))

@@ -75,6 +75,7 @@ from sch5n.client.window import (
 )
 from sch5n.client.world_start import (
     Launch,
+    WorldOptions,
     given_source,
     launch,
     plan_for,
@@ -82,7 +83,6 @@ from sch5n.client.world_start import (
 )
 from sch5n.client.world_view import WorldRenderer
 from sch5n.game.commands import completions
-from sch5n.game.config import GameMode
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ARMOR_PARTS, ItemStack
@@ -284,6 +284,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.chat = ChatBox()
         self.sign_box = SignBox()
         self.chat.complete = self._complete_chat
+        self.chat.cheats = self.world.cheats
         self.chat.draw_icon = self._draw_chat_icon
         self.chat.labels = {
             item.name: ItemStack(item, 1).display_name
@@ -379,7 +380,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if world is None:
             name = f"{settings.player_name}'s world"
             source = start_map_source(
-                name, GameMode.SURVIVAL, app.options.map_path, app.content
+                name, WorldOptions(), app.options.map_path, app.content
             )
         else:
             name = world.name
@@ -1380,7 +1381,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         players = [p.name for p in self.world.players.values() if p.name]
         return completions(
-            text, players, [item.name for item in self.app.content.items]
+            text,
+            players,
+            [item.name for item in self.app.content.items],
+            cheats=self.world.cheats,
         )
 
     def _on_sign_event(self, event: Event) -> None:
@@ -2567,7 +2571,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         width = min(BOSS_BAR_WIDTH, app.screen[0] * 0.6)
         x, y = (app.screen[0] - width) / 2, app.ui.outer_padding + 70
-        whole = KINDS[BOSS].health
+        whole = max(
+            1,
+            round(
+                KINDS[BOSS].health
+                * self.app.content.game.rules(
+                    self.world.difficulty
+                ).boss_health
+            ),
+        )
         share = max(0.0, min(1.0, sum(m.health for m in bosses) / whole))
         app.text.draw(
             app.batch,
@@ -2852,6 +2864,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             f"wind {world.ambience.wind.strength:+.2f}",
             self._clock_line(),
             f"{len(world.mobs)} creatures",
+            (
+                f"{world.difficulty.label} difficulty, cheats "
+                f"{"on" if world.cheats else "off"}"
+            ),
             f"{world.server_name}: {len(world.players)} players",
             (
                 f"{len(world.pending)} inputs ahead of the server "

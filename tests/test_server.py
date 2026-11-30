@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from sch5n.game.player import Player
     from sch5n.net.protocol import ClientMessage, ServerMessage
 
-SETUP = GameSetup(seed=1, spawn=(0, 0))
+SETUP = GameSetup(seed=1, spawn=(0, 0), cheats=True)
 MINE_TICKS = 200
 TCP_TIMEOUT = 5.0
 KEPT_SLOT = 5

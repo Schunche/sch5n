@@ -427,6 +427,9 @@ class ChatBox:
         """Lines scrolled back from the newest."""
         self.complete: Callable[[str], list[str]] = lambda _text: []
         """Words that could finish the text before the caret."""
+        self.cheats = True
+        """Whether the world has cheats on: the hints leave out what only
+        works with them when not."""
         self.labels: dict[str, str] = {}
         """Display name of every item by item name, for item links."""
         self.draw_icon: Callable[
@@ -892,7 +895,7 @@ class ChatBox:
         """
         if self.suggest.options():
             return ""
-        return usage_line(self.edit.text)
+        return usage_line(self.edit.text, cheats=self.cheats)
 
     def _draw_popup(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, too-many-locals]
         self,
@@ -931,7 +934,7 @@ class ChatBox:
                     rgba(style.color("accent"), 0.35),
                 )
             line = f"/{word}" if " " not in before else word
-            note = suggestion_note(before, word)
+            note = suggestion_note(before, word, cheats=self.cheats)
             lead = len(line) + 2
             pad = max(0, word_w + (1 if " " not in before else 0) - len(line))
             point = x + PADDING

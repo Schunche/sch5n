@@ -688,6 +688,10 @@ class SettingsScene(Scene):
         if back.server is None:
             return [("copy", "Save World Copy"), ("menu", "Main Menu")]
         entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
+        entries.append((
+            "difficulty",
+            f"Difficulty: {back.server.game.difficulty.label}",
+        ))
         if back.can_invite_friends:
             friends = (
                 "Close to Friends" if back.friends_open else "Open to Friends"
@@ -720,6 +724,18 @@ class SettingsScene(Scene):
             if address is None
             else f"Others on your network can join at {address}"
         )
+        self.layout()
+
+    def _change_difficulty(self, game: PlayScene) -> None:
+        """Make the hosted world one step harder, easy again after hard."""
+        if game.server is None:
+            return
+        server = game.server
+        server.set_difficulty(
+            server.game.difficulty.next.value,
+            lambda text: setattr(self, "message", text),
+        )
+        self.message = f"The difficulty is now {server.game.difficulty.label}"
         self.layout()
 
     def _click_friends_button(self, button_id: str, game: PlayScene) -> None:
@@ -941,18 +957,29 @@ class SettingsScene(Scene):
             case "folder":
                 if not open_folder(self.app.packs_dir):
                     self.message = f"Packs go in {self.app.packs_dir}"
-            case "lan":
-                self._open_to_lan()
-            case "invite" | "friends" if isinstance(self.back, PlayScene):
-                self._click_friends_button(button_id, self.back)
-            case "menu" | "discard" | "copy" | "achievements":
+            case (
+                "lan"
+                | "difficulty"
+                | "invite"
+                | "friends"
+                | "menu"
+                | "discard"
+                | "copy"
+                | "achievements"
+            ):
                 self._click_world_button(button_id)
             case _:
                 pass
 
     def _click_world_button(self, button_id: str) -> None:
-        """Leave the world, save a copy of it, or open its achievements."""
+        """Do what a button of the game behind asks."""
         match button_id:
+            case "lan":
+                self._open_to_lan()
+            case "difficulty" if isinstance(self.back, PlayScene):
+                self._change_difficulty(self.back)
+            case "invite" | "friends" if isinstance(self.back, PlayScene):
+                self._click_friends_button(button_id, self.back)
             case "menu":
                 self.back.leave()
                 self.app.switch(MainMenu(self.app))

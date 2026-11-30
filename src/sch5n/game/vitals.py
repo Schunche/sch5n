@@ -25,7 +25,7 @@ class Vitals:
 
     health: int = MAX_HEALTH
     hunger: int = MAX_HUNGER
-    _hunger_ticks: int = 0
+    _hunger_ticks: float = 0.0
     _health_ticks: int = 0
     effects: StatusEffects = field(default_factory=StatusEffects)
     """Potion effects and the like; they run down in `tick`."""
@@ -72,8 +72,18 @@ class Vitals:
             self._mend_ticks = 0
             self.health = min(MAX_HEALTH, self.health + 1)
 
-    def tick(self, tick_rate: int, *, immune: bool = False) -> bool:
+    def tick(
+        self,
+        tick_rate: int,
+        *,
+        immune: bool = False,
+        hunger_rate: float = 1.0,
+        starves: bool = True,
+    ) -> bool:
         """Advance one tick.
+
+        `hunger_rate` is how fast hunger comes compared with the normal
+        game; with `starves` false an empty stomach costs no health.
 
         Returns:
             bool: Whether the player died of hunger.
@@ -84,7 +94,7 @@ class Vitals:
         if immune:
             self._refill()
             return False
-        self._hunger_ticks += 1
+        self._hunger_ticks += hunger_rate
         if self._hunger_ticks >= HUNGER_SECONDS * tick_rate:
             self._hunger_ticks = 0
             self.hunger = max(0, self.hunger - 1)
@@ -92,7 +102,7 @@ class Vitals:
         if self.hunger == 0:
             if self._health_ticks >= STARVE_SECONDS * tick_rate:
                 self._health_ticks = 0
-                self.health -= 1
+                self.health -= 1 if starves else 0
         elif self.hunger >= WELL_FED and self.health < MAX_HEALTH:
             if self._health_ticks >= REGEN_SECONDS * tick_rate:
                 self._health_ticks = 0
