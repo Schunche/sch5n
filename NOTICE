@@ -24,6 +24,22 @@ the font. It must be kept with the font whenever the font is shipped.
 Arial is not shipped. The "Arial" font choice uses a font installed on the
 player's computer.
 
+Game art (assets/textures)
+--------------------------
+
+The pictures in `assets/textures` are made for this project and are not
+third party material. The following were redrawn from scratch as original
+placeholder art, with their own shapes and palettes, and no pixel of any
+older picture was kept: the tiles grass, dirt, stone, cobblestone, iron,
+oak planks, crafting bench (both pictures) and oak log; the pickaxes,
+shovels and hoes, and every axe except `tool/copper_axe.png` (which the
+author drew by hand, and which the other axes follow); the items apple and
+oak sapling; and the crack pictures in `assets/textures/tileBreakage`.
+Everything derived from them (jungle grass, snow, farmland, mud, sand,
+terracotta, the sandstones, stone bricks, furnace, door, the other planks
+and logs, the other saplings, the baked apple and the background walls)
+was made again from the new art.
+
 Shader code
 -----------
 
