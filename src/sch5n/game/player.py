@@ -14,6 +14,7 @@ from sch5n.game.content import SWORD
 from sch5n.game.effects import FEATHER_FALL_SPEED, EffectKind
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.physics import Body, approach, move_and_collide
+from sch5n.game.sight import eye_of, line_of_sight
 from sch5n.game.swordplay import COMBO_SLACK, next_style
 
 if TYPE_CHECKING:
@@ -236,21 +237,32 @@ class Player:
             if self.swing.age > self.swing.duration:
                 self.swing = None
 
-    def can_reach(self, tile: tuple[int, int]) -> bool:
-        """Whether a tile is close enough to use or build on.
+    @property
+    def eye(self) -> tuple[float, float]:
+        """Where the player looks from, in world pixels."""
+        return eye_of(self.body)
+
+    def can_reach(self, tile: tuple[int, int], tilemap: TileMap) -> bool:
+        """Whether a tile is close enough to use or build on, and in sight.
+
+        The one rule behind every interaction: the tile's middle is within
+        `reach` tiles of the body's, and no solid block lies between the
+        eye and the tile (see `sight.line_of_sight`). Server and predicting
+        clients both ask this.
 
         Returns:
-            bool: The tile's middle is within `reach` tiles of the body's.
+            bool: `True` if the player can touch the tile from here.
 
         """
         size = self.config.tile_size
         cx, cy = self.body.center
-        return (
+        near = (
             math.hypot(
                 (tile[0] + 0.5) * size - cx, (tile[1] + 0.5) * size - cy
             )
             <= self.tuning.reach * size
         )
+        return near and line_of_sight(tilemap, self.eye, tile, size)
 
     def start_swing(self, item: ItemDef, toward_x: float) -> None:
         """Swing `item` once, turning to face `toward_x` (world pixels).

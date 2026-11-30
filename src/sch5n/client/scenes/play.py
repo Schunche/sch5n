@@ -82,7 +82,6 @@ from sch5n.game.session import (
     MIN_SPRINT_HUNGER,
     GameSetup,
     TickInput,
-    can_see,
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
@@ -1247,7 +1246,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 or block.spec.door is not None
                 or block.spec.sign
             )
-            or not player.can_reach(tile)
+            or not player.can_reach(tile, self.world.tilemap)
         ):
             return False
         if block.spec.sign:
@@ -1464,9 +1463,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         x, y = self.camera.screen_to_world(mouse, app.screen)
         size = self.tile_size
         tile = (math.floor(x / size), math.floor(y / size))
-        if player.can_reach(tile) and can_see(
-            self.world.tilemap, player.body, tile, size
-        ):
+        if player.can_reach(tile, self.world.tilemap):
             return tile
         return None
 
@@ -1513,10 +1510,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if player is not None:
                 self.smart_tile = smart_target(
                     self.world.tilemap,
-                    player.body.center,
+                    player,
                     (world_x, world_y),
                     self.tile_size,
-                    player.tuning.reach,
                 )
                 if self.smart_tile is not None:
                     target = self.smart_tile

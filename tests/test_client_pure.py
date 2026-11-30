@@ -42,9 +42,10 @@ from sch5n.client.ui import (
     button_rows,
     hit_button,
 )
-from sch5n.game.config import AnimationClip, GameConfig, load_model
+from sch5n.game.config import AnimationClip, GameConfig, GameMode, load_model
 from sch5n.game.content import Content, load_animations, load_ui
-from sch5n.game.inventory import ItemStack
+from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.game.player import Player
 from sch5n.utility import path
 
 ATLAS_WIDTH = 256
@@ -402,11 +403,17 @@ def test_smart_cursor_aims_at_the_first_block_towards_the_mouse(
     dirt = content.blocks.id_of("dirt")
     for x in (3, 4, 5):
         tiles.set(x, 0, dirt)
-    origin = (16.0, 16.0)
-    assert smart_target(tiles, origin, (400.0, 16.0), 32, 6.0) == (3, 0)
-    assert smart_target(tiles, origin, (-400.0, 16.0), 32, 6.0) is None
-    assert smart_target(tiles, origin, (400.0, 16.0), 32, 2.0) is None
-    assert smart_target(tiles, origin, origin, 32, 6.0) is None
+    player = Player(GameConfig(), Inventory(10), (0.0, 4.5), GameMode.SURVIVAL)
+    eye = player.eye
+    assert smart_target(tiles, player, (eye[0] + 400.0, eye[1]), 32) == (3, 0)
+    assert smart_target(tiles, player, (eye[0] - 400.0, eye[1]), 32) is None
+    assert smart_target(tiles, player, eye, 32) is None
+    tiles.set(3, 0, 0)
+    tiles.set(8, 0, dirt)
+    assert smart_target(tiles, player, (eye[0] + 400.0, eye[1]), 32) == (4, 0)
+    tiles.set(4, 0, 0)
+    tiles.set(5, 0, 0)
+    assert smart_target(tiles, player, (eye[0] + 400.0, eye[1]), 32) is None
 
 
 def test_snapshots_carry_the_mood_and_age_of_creatures() -> None:

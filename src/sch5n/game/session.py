@@ -68,6 +68,7 @@ from sch5n.game.mobs import (
 from sch5n.game.plants import Garden, can_stand
 from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
+from sch5n.game.sight import rect_in_sight
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.vitals import MAX_HEALTH
@@ -88,7 +89,6 @@ if TYPE_CHECKING:
     from sch5n.game.achievements import AchievementDef
     from sch5n.game.content import BlockDef, Content, ItemDef
     from sch5n.game.mobs import MobKind
-    from sch5n.game.physics import Body
     from sch5n.world.tilemap import TileMap
 
 SPAWN_CLEAR_REACH = 16
@@ -154,47 +154,6 @@ def teleport(player: Player, to: Player) -> None:
     player.hurt_cooldown = RESPAWN_SAFE_TICKS
 
 
-LINE_STEPS = 4
-"""Samples along a line of sight for every tile it is long."""
-AIM_POINTS = ((0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4))
-"""Where in a tile a line of sight may end, from its middle."""
-EYE_LEVEL = 0.25
-"""How far down the body, from the top, the second line of sight starts."""
-
-
-def can_see(
-    tilemap: TileMap, body: Body, tile: tuple[int, int], tile_size: int
-) -> bool:
-    """Tell whether no solid block lies between a body and a tile.
-
-    Lines run from the middle of the body and from near its top to the
-    middle of the tile and to the middle of each of its sides; one clear
-    line is enough, so any face that can be seen counts. The tile itself
-    does not count as being in the way.
-
-    Returns:
-        bool: `True` if the tile can be seen.
-
-    """
-    cx, cy = body.center
-    starts = (cy, body.y + body.h * EYE_LEVEL)
-    for dx, dy in AIM_POINTS:
-        tx = (tile[0] + 0.5 + dx) * tile_size
-        ty = (tile[1] + 0.5 + dy) * tile_size
-        for start_y in starts:
-            length = math.hypot(tx - cx, ty - start_y) / tile_size
-            steps = max(1, math.ceil(length * LINE_STEPS))
-            for step in range(steps):
-                share = step / steps
-                x = math.floor((cx + (tx - cx) * share) / tile_size)
-                y = math.floor((start_y + (ty - start_y) * share) / tile_size)
-                if (x, y) != tile and tilemap.is_solid(x, y):
-                    break
-            else:
-                return True
-    return False
-
-
 def wields_weapon(player: Player) -> bool:
     """Whether the held item is a pure weapon, which breaks no block.
 
@@ -206,12 +165,14 @@ def wields_weapon(player: Player) -> bool:
     return held is not None and held.item.is_weapon
 
 
-def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
+def swing_tool(
+    player: Player, inp: TickInput, tilemap: TileMap, tile_size: int
+) -> bool:
     """Swing the held tool at the target if the input asks and it is ready.
 
     Tools swing whether or not they hit anything, like in the air, but only
-    at tiles within reach. Shared
-    by the game and by clients predicting their own player.
+    at tiles within reach and in sight. Shared by the game and by clients
+    predicting their own player.
 
     Returns:
         bool: Whether a swing started.
@@ -222,7 +183,7 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
         return False
     if not held.item.is_tool or player.use_cooldown < held.item.spec.use_time:
         return False
-    if not player.can_reach(inp.target):
+    if not player.can_reach(inp.target, tilemap):
         return False
     player.start_swing(held.item, (inp.target[0] + 0.5) * tile_size)
     player.use_cooldown = 0
@@ -768,7 +729,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             (math.dist((x, y), (x0, y0)), (x, y))
             for x in range(x0 - reach, x0 + reach + 1)
             for y in range(y0 - reach, y0 + reach + 1)
-            if self.sign_text((x, y)) is not None and player.can_reach((x, y))
+            if self.sign_text((x, y)) is not None
+            and player.can_reach((x, y), self.tilemap)
         ]
         if not found:
             return False
@@ -783,7 +745,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             bool: Whether the text was written.
 
         """
-        if self.sign_text(tile) is None or not player.can_reach(tile):
+        if self.sign_text(tile) is None or not player.can_reach(
+            tile, self.tilemap
+        ):
             return False
         text = " ".join(text.split())[:MAX_SIGN]
         self.signs[tile] = text
@@ -939,7 +903,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if (
             here is None
             or here.spec.door is None
-            or not player.can_reach(tile)
+            or not player.can_reach(tile, self.tilemap)
         ):
             return False
         top = y
@@ -978,7 +942,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
         """
         block = self.content.blocks.get(self.tilemap.get(*tile))
-        if block is None or not block.spec.bed or not player.can_reach(tile):
+        if block is None or not block.spec.bed:
+            return False
+        if not player.can_reach(tile, self.tilemap):
             return False
         player.inventory.home = tile
         if player.sleeping or not self._can_sleep(player):
@@ -1212,7 +1178,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             ys, xs = np.nonzero(near == block.id)
             if any(
-                player.can_reach((cx - around + x, cy - around + y))
+                player.can_reach(
+                    (cx - around + x, cy - around + y), self.tilemap
+                )
                 for x, y in zip(xs.tolist(), ys.tolist(), strict=True)
             ):
                 side = max(side, grid or side)
@@ -1276,15 +1244,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _can_use(self, player: Player, tile: tuple[int, int]) -> bool:
         """Whether a player may break or build at a tile.
 
-        The tile must be in reach and not hidden behind other blocks.
+        The tile must be in reach and in sight, not hidden behind blocks.
 
         Returns:
             bool: `True` if so.
 
         """
-        return player.can_reach(tile) and can_see(
-            self.tilemap, player.body, tile, self.config.tile_size
-        )
+        return player.can_reach(tile, self.tilemap)
 
     def _tick_hooks(self) -> None:
         """Fly the hooks."""
@@ -1332,7 +1298,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         if held is not None and held.item.spec.damage > 0:
             return False
-        if not player.can_reach(inp.target):
+        if not self._can_use(player, inp.target):
             return False
         size = self.config.tile_size
         spot = Rect(inp.target[0] * size, inp.target[1] * size, size, size)
@@ -1472,7 +1438,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         target: tuple[int, int],
     ) -> None:
         """Swing a tool at a tile in reach, or place it if it places."""
-        if swing_tool(player, inp, self.config.tile_size):
+        if swing_tool(player, inp, self.tilemap, self.config.tile_size):
             if player.swing is not None:
                 player.swing.target = target  # it lands later in the swing
                 player.swing.precise = inp.precise
@@ -2867,6 +2833,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
                         progress=(before, now),
                         tile_size=size,
                         target=mob.body.rect,
+                    )
+                    or not rect_in_sight(
+                        self.tilemap, player.eye, mob.body.rect, size
                     )
                 ):
                     continue

@@ -536,7 +536,7 @@ class ClientWorld:
         if held is not None and held.item.spec.hook_range > 0:
             throw_hook(player, held.item, inp, size, pressed=pressed)
         else:
-            swing_tool(player, inp, size)
+            swing_tool(player, inp, self.tilemap, size)
         player.tick(
             self.tilemap,
             inp.move_x,

@@ -1512,7 +1512,7 @@ class Server:
         if client.player_id is None or client.chest is None:
             return None
         player = self.game.players[client.player_id]
-        if not player.can_reach(client.chest):
+        if not player.can_reach(client.chest, self.game.tilemap):
             return None
         return self.game.chest_at(*client.chest)
 
