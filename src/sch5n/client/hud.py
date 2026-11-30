@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from sch5n.client.assets import whole_factor
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import GAME_PANEL_ALPHA, PANEL_PAD, PANEL_TITLE
@@ -227,9 +228,14 @@ class SlotLook:
     selected: bool = False
     alpha: float = 1.0
     """Opacity of its fill."""
+    hint: str | None = None
+    """Name of a silhouette (`assets.SLOT_HINTS`) shown dimmed while the slot
+    is empty, saying what belongs there."""
 
 
 PLAIN_SLOT = SlotLook()
+HINT_ALPHA = 0.18
+"""Opacity of the silhouette in an empty slot."""
 
 
 WEAR_COLORS = (
@@ -422,6 +428,22 @@ class Hud:
         )
         if stack is not None:
             self.draw_stack(batch, stack, inner.center)
+        elif look.hint is not None:
+            self._draw_hint(batch, look.hint, inner.center)
+
+    def _draw_hint(
+        self, batch: SpriteBatch, hint: str, center: tuple[float, float]
+    ) -> None:
+        """Draw the faint silhouette of what belongs in an empty slot."""
+        region = self.assets.slot_hints[hint]
+        factor = whole_factor(self.gui_size * 3 // 2, region.width)
+        w, h = region.width * factor, region.height * factor
+        batch.sprite(
+            self.assets.atlas,
+            (round(center[0] - w / 2), round(center[1] - h / 2), w, h),
+            region,
+            rgba(self.style.color("text"), HINT_ALPHA),
+        )
 
     def draw_panel(self, batch: SpriteBatch, rect: Rect, title: str) -> None:
         """Frame an area on its own, with a title strip on top."""
@@ -486,7 +508,7 @@ class Hud:
             layout.result_rect,
             result,
             border,
-            SlotLook(hovered=layout.on_result(mouse)),
+            SlotLook(hovered=layout.on_result(mouse), hint="result"),
         )
 
     def draw_station(

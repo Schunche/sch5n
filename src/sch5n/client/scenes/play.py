@@ -74,7 +74,7 @@ from sch5n.client.world_view import (
 from sch5n.game.commands import completions
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
-from sch5n.game.inventory import ItemStack
+from sch5n.game.inventory import ARMOR_PARTS, ItemStack
 from sch5n.game.mobs import KINDS
 from sch5n.game.player import HEAD_OFFSET
 from sch5n.game.session import (
@@ -161,6 +161,8 @@ FURNACE_LABEL_MARGIN = 6
 """Free space between a furnace label and the frame."""
 FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 """Names above the slots of an open furnace."""
+FURNACE_HINTS = ("ore", "fuel", "result")
+"""Silhouettes of the furnace slots, see `assets.SLOT_HINTS`."""
 PLAYER_LIST_TOP = 48
 """Pixels between the top of the screen and the player list."""
 PLAYER_LIST_GAP = 4
@@ -2319,7 +2321,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 layout.slot_rect(index),
                 stack,
                 layout.border,
-                SlotLook(hovered=index == hovered, selected=False, alpha=1.0),
+                SlotLook(hovered=index == hovered, hint=ARMOR_PARTS[index]),
             )
         first = layout.slot_rect(0)
         defense = self.world.inventory.defense
@@ -2427,13 +2429,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.hud.draw_panel(
                 self.app.batch, self._chest_area(), self._chest_title()
             )
+        furnace = self._is_furnace()
         for index in layout.shown(hotbar_only=False):
+            hint = FURNACE_HINTS[index] if furnace else None
             self.hud.draw_slot(
                 self.app.batch,
                 layout.slot_rect(index),
                 chest[index],
                 layout.border,
-                SlotLook(hovered=index == hovered, selected=False, alpha=1.0),
+                SlotLook(hovered=index == hovered, hint=hint),
             )
         if layout.max_scroll > 0:
             self._draw_chest_scrollbar(layout)

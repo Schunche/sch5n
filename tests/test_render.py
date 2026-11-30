@@ -72,7 +72,12 @@ from sch5n.game.config import (
 )
 from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.effects import EffectKind
-from sch5n.game.inventory import HOTBAR_SIZE, MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.inventory import (
+    ARMOR_PARTS,
+    HOTBAR_SIZE,
+    MAX_CRAFTING_SIDE,
+    ItemStack,
+)
 from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
@@ -1241,6 +1246,42 @@ def test_guests_save_a_copy(app: App) -> None:
     assert app.settings.player_name in world.inventories
     guest.leave()
     host.close()
+
+
+MIN_HINT_CONTRAST = 16
+"""Colour spread above which a slot shows more than its flat fill."""
+
+
+def slot_contrast(pixels: np.ndarray, rect: Rect) -> int:
+    """How much the middle of a slot varies; little for an empty, plain one.
+
+    Returns:
+        int: Greatest spread of any colour channel.
+
+    """
+    inset = rect.w / 4
+    middle = pixels[
+        int(rect.y + inset) : int(rect.bottom - inset),
+        int(rect.x + inset) : int(rect.right - inset),
+    ]
+    return int(np.ptp(middle.reshape(-1, 3).astype(int), axis=0).max())
+
+
+def test_empty_special_slots_show_a_silhouette(app: App) -> None:
+    """Empty armor slots and the crafting result hint at what goes there."""
+    play = PlayScene.singleplayer(app)
+    play.inventory_open = True
+    pixels = draw(app, play)
+    plain = slot_contrast(pixels, play.inventory_layout.slot_rect(20))
+    assert plain < MIN_HINT_CONTRAST
+    for index in range(len(ARMOR_PARTS)):
+        rect = play.armor_layout.slot_rect(index)
+        assert slot_contrast(pixels, rect) > MIN_HINT_CONTRAST, ARMOR_PARTS[
+            index
+        ]
+    result = play.crafting_layout.result_rect
+    assert slot_contrast(pixels, result) > MIN_HINT_CONTRAST
+    play.leave()
 
 
 def test_hovered_items_show_a_tooltip(app: App) -> None:

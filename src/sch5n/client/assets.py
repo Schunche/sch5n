@@ -31,6 +31,18 @@ type Key = str
 
 ARROW: Key = "gui/arrow"
 """White arrow pointing right, tinted when drawn."""
+SLOT_HINTS = (
+    "head",
+    "chest",
+    "legs",
+    "feet",
+    "accessory",
+    "result",
+    "ore",
+    "fuel",
+)
+"""Silhouettes faintly shown in an empty slot with a use of its own, as
+`gui/slot_<name>`: white, tinted and dimmed when drawn."""
 
 
 def frame_files(directory: Path) -> list[Path]:
@@ -432,6 +444,7 @@ class ClientAssets:
         effect_keys = {
             kind.value: add(f"effect/{kind.value}") for kind in EffectKind
         }
+        hint_keys = {name: add(f"gui/slot_{name}") for name in SLOT_HINTS}
 
         pixels, regions = builder.build()
         LOGGER.debug(
@@ -501,6 +514,10 @@ class ClientAssets:
             name: regions[key] for name, key in effect_keys.items()
         }
         """HUD icons of the status effects, by effect name."""
+        self.slot_hints = {
+            name: regions[key] for name, key in hint_keys.items()
+        }
+        """Silhouettes for empty slots, by `SLOT_HINTS` name."""
 
         variants = max((len(v) for v in self.blocks.values()), default=1)
         self.block_uvs = np.zeros(

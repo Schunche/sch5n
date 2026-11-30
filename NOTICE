@@ -40,6 +40,13 @@ terracotta, the sandstones, stone bricks, furnace, door, the other planks
 and logs, the other saplings, the baked apple and the background walls)
 was made again from the new art.
 
+The item icons (`assets/textures/item`, except the apple, baked apple and
+the oak and jungle saplings above), the hammers, the iron lopper's metal,
+the status effect icons and the empty-slot silhouettes in
+`assets/textures/gui` were drawn again as original placeholder art in one
+shared style: 16 by 16 grids, three or four tones per material, light from
+the top left and one outline rule.
+
 Shader code
 -----------
 
