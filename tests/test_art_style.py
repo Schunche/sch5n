@@ -15,53 +15,68 @@ if TYPE_CHECKING:
 
 TEXTURES = Path(__file__).resolve().parent.parent / "assets/textures"
 
-BUILT_TILES = [
-    "bed",
-    "bed_right",
-    "birchPlanks",
-    "blue_cloth_block",
-    "bone_block",
-    "campfire",
-    "chest",
-    "cloth_block",
-    "cobweb",
-    "craftingBench",
-    "door",
-    "fence",
-    "fence_gate",
-    "furnace",
-    "glass",
-    "hay_bale",
-    "junglePlanks",
-    "ladder",
-    "lantern",
-    "large_chest",
-    "mud_bricks",
-    "oakPlanks",
-    "pinePlanks",
-    "red_cloth_block",
-    "sign",
-    "stone_bricks",
-    "stone_wall",
-    "torch",
-    "trapdoor",
-    "treasure_chest",
-    "white_cloth_block",
-    "yellow_cloth_block",
-]
-"""Crafted and built tiles; other textures join as their art is redrawn."""
-CHECKED = (
-    *(f"tile/{name}/*.png" for name in BUILT_TILES),
-    "wall/*/*.png",
-    "tileBreakage/*.png",
+WORLD_FOLDERS = (
+    "tile",
+    "wall",
+    "tileBreakage",
+    "mob",
+    "particle",
+    "projectile",
+    "cloud",
 )
-"""Textures that must follow the density rule."""
+"""Folders of pictures drawn in the world, each of which follows the rule."""
+HELD_TOOL_PARTS = ("tool/*_front.png", "tool/*_back.png")
+"""Halves of a tool drawn in the player's hand (the world, too)."""
+NOT_IN_THE_WORLD = {
+    "gui": "interface pictures, drawn by the interface",
+    "icon": "window and cursor pictures, not drawn in the world",
+    "effect": "status effect icons in the interface",
+    "item": "inventory icons, 16x16 grids the interface scales",
+    "tool": "inventory icons of tools (the _front and _back halves are held)",
+    "background": "scenery bands drawn at twice their size (SceneryConfig."
+    "scale), so each texel is already 2x2; tests/test_surroundings_art.py "
+    "checks them",
+}
+"""Folders that are not world art, with the reason. Every top-level folder of
+the textures must be here or in `WORLD_FOLDERS`, so a new one is a decision."""
 GUI_ALLOWED: tuple[str, ...] = ()
-"""Images not drawn in the world, which may carry single-pixel detail."""
+"""Single files that are not drawn in the world but live in a world folder."""
+BEING_REDRAWN = ("mob/slime_baron",)
+"""Pictures that do not follow the rule yet and are marked as expected
+failures: the Slime Baron frames are still to be redrawn at one pixel
+density."""
+MIN_FILES = 500
+"""Far fewer than the world pictures there are."""
 ART_PIXEL = 2
 """Size of one art pixel in world pixels."""
-TILE_ART_GRID = 16
-"""Art pixels across a 32 pixel tile."""
+ART_GRID_LIMIT = 16
+"""A picture of this size or less is a 16 pixel art grid, drawn at twice its
+size; anything larger is drawn as it is and must be made of 2x2 blocks."""
+
+
+def relative(file: Path) -> str:
+    """Name a texture the way the rules do.
+
+    Returns:
+        str: The path below the textures folder, with slashes.
+
+    """
+    return file.relative_to(TEXTURES).as_posix()
+
+
+def is_world_art(file: Path) -> bool:
+    """Decide whether a texture is drawn in the world.
+
+    Returns:
+        bool: Whether the density rule applies.
+
+    """
+    name = relative(file)
+    if name in GUI_ALLOWED:
+        return False
+    if name.split("/")[0] in WORLD_FOLDERS:
+        return True
+    return any(file.match(pattern) for pattern in HELD_TOOL_PARTS)
 
 
 def checked_files() -> list[Path]:
@@ -71,13 +86,7 @@ def checked_files() -> list[Path]:
         list[Path]: The files, sorted.
 
     """
-    files = {
-        file
-        for pattern in CHECKED
-        for file in TEXTURES.glob(pattern)
-        if file.relative_to(TEXTURES).as_posix() not in GUI_ALLOWED
-    }
-    return sorted(files)
+    return sorted(f for f in TEXTURES.rglob("*.png") if is_world_art(f))
 
 
 def pixels(file: Path) -> np.ndarray:
@@ -93,22 +102,54 @@ def pixels(file: Path) -> np.ndarray:
     return np.frombuffer(data, np.uint8).reshape(height, width, 4)
 
 
+def test_every_folder_is_world_art_or_explained() -> None:
+    """A new top-level folder must be listed, so nothing escapes the rule."""
+    folders = {p.name for p in TEXTURES.iterdir() if p.is_dir()}
+    assert folders == set(WORLD_FOLDERS) | set(NOT_IN_THE_WORLD)
+
+
 def test_the_rule_covers_files() -> None:
-    """The patterns match something, so a typo cannot hide every file."""
-    assert len(checked_files()) > len(BUILT_TILES)
+    """The rule matches many files, held tool halves included."""
+    names = {relative(f) for f in checked_files()}
+    assert len(names) > MIN_FILES
+    assert "tool/copper_lopper_front.png" in names
+    assert "mob/skeleton/walk/0.png" in names
+    assert "cloud/6.png" in names
+
+
+def pending(file: Path) -> bool:
+    """Tell whether a picture is still to be redrawn.
+
+    Returns:
+        bool: Whether it is on the expected-failure list.
+
+    """
+    return relative(file).startswith(BEING_REDRAWN)
 
 
 @pytest.mark.parametrize(
-    "file", checked_files(), ids=lambda f: f.relative_to(TEXTURES).as_posix()
+    "file",
+    [
+        pytest.param(
+            f,
+            marks=(
+                pytest.mark.xfail(strict=False, reason="being redrawn")
+                if pending(f)
+                else ()
+            ),
+            id=relative(f),
+        )
+        for f in checked_files()
+    ],
 )
 def test_one_art_pixel_is_two_by_two_world_pixels(file: Path) -> None:
-    """A 32 pixel texture is made of exact 2x2 blocks, or is a 16 pixel grid.
+    """A big picture is made of exact 2x2 blocks; a 16 pixel one is a grid.
 
     A 16x16 file is drawn at twice its size, so it follows the rule already.
     """
     a = pixels(file)
     height, width = a.shape[:2]
-    if width <= TILE_ART_GRID and height <= TILE_ART_GRID:
+    if width <= ART_GRID_LIMIT and height <= ART_GRID_LIMIT:
         return
     assert width % ART_PIXEL == 0
     assert height % ART_PIXEL == 0
