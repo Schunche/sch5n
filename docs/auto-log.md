@@ -1367,3 +1367,9 @@ Todo: nothing left from this list.
 - The client no longer applies snapshots the moment they arrive. `net/jitter.SnapshotBuffer` hands out one per tick and, each time a tick finds none (the network fell behind), holds one more back from then on (at most `MAX_HELD` = 6, 100 ms); after `CALM_TICKS` (5 s) without a late one it holds one fewer. Bursts are spread over the following ticks instead of jumping, and every snapshot is still applied (they carry tile changes). In single player nothing is ever late, so nothing is held back and nothing changes.
 - `net/jitter.PingMeter` times each input until a snapshot acknowledges it (smoothed); `ClientSession.ping_meter.ping` is the round trip in milliseconds.
 - Tests: `tests/test_jitter.py`.
+
+## Player list and ping
+
+- Hold `P` (rebindable, `Action.PLAYER_LIST`) for a panel at the top listing everyone playing, you first, with each client's round trip ("host" for the hosting player). Clients send their measured ping in `InputMessage.ping` (capped at `MAX_PING`), the server passes it on in `PlayerState.ping`, and `ClientWorld.pings` keeps it. Protocol 30.
+- F3 also shows the ping and the snapshot buffer (held, aim, late).
+- Tests: `tests/test_jitter.py`, two in `tests/test_render.py`.

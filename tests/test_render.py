@@ -1892,8 +1892,24 @@ def test_debug_lines_show_the_time_of_day(app: App) -> None:
         line.startswith("tile ") and ", chunk " in line for line in lines
     )
     assert any(line.endswith("creatures") for line in lines)
+    assert any(line.startswith("ping ") for line in lines)
     play.debug = True
     play.render()
+    play.leave()
+
+
+def test_the_player_list_names_the_host(app: App) -> None:
+    """Holding the player list key shows who plays; the host is marked."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(3):
+        play.tick()
+    player = play.player
+    assert player is not None
+    assert play.player_list_lines() == [(player.name, "host")]
+    before = draw(app, play)
+    play.draw_player_list()
+    app.batch.flush()
+    assert (read_pixels(app) != before).any()
     play.leave()
 
 

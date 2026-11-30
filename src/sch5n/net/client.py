@@ -44,6 +44,7 @@ from sch5n.game.session import swing_tool
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.protocol import (
+    MAX_PING,
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
     AchievementState,
@@ -276,6 +277,8 @@ class ClientWorld:
             (x, y): text for x, y, text in welcome.signs if text
         }
         """The writing on signs, by tile."""
+        self.pings: dict[int, int | None] = {}
+        """Round trip of each player's client, in milliseconds, by id."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
 
@@ -391,6 +394,7 @@ class ClientWorld:
             for index, state in enumerate(snapshot.projectiles)
         }
         self.players = players
+        self.pings = {state.id: state.ping for state in snapshot.players}
         self.floating_items = items
         self.tilemap.damage = {(x, y): left for x, y, left in snapshot.damage}
         self.ambience.wind.strength = snapshot.wind
@@ -671,6 +675,11 @@ class ClientSession:
                     None
                     if inp.view is None
                     else (round(inp.view.w), round(inp.view.h))
+                ),
+                ping=(
+                    None
+                    if self.ping_meter.ping is None
+                    else min(MAX_PING, round(self.ping_meter.ping))
                 ),
             )
         )

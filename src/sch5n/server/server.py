@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from itertools import starmap
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -175,6 +174,8 @@ class _Client:
     chat_limit: RateLimit = field(default_factory=RateLimit)
     ended: bool = False
     """The client left, or the server sent it away."""
+    ping: int | None = None
+    """Round trip the client last reported, in milliseconds."""
     record: Callable[[str], None] | None = None
     """Writes what the server tells this client to the chat log."""
 
@@ -310,7 +311,9 @@ def inventory_state(inventory: Inventory) -> InventoryState:
     )
 
 
-def player_state(player_id: int, player: Player) -> PlayerState:
+def player_state(
+    player_id: int, player: Player, ping: int | None = None
+) -> PlayerState:
     """Describe a player for everyone.
 
     Returns:
@@ -322,6 +325,7 @@ def player_state(player_id: int, player: Player) -> PlayerState:
     hook = player.hook
     return PlayerState(
         id=player_id,
+        ping=ping,
         name=player.name,
         x=body.x,
         y=body.y,
@@ -1420,6 +1424,8 @@ class Server:
                 )
                 if message.view is not None:
                     self.game.views[client.player_id] = message.view
+                if message.ping is not None:
+                    client.ping = message.ping
                 client.ack = message.seq
 
     def _snapshot(self) -> Snapshot:
@@ -1433,12 +1439,20 @@ class Server:
         tilemap.fresh = []
         signs = game.sign_changes
         game.sign_changes = []
+        pings = {
+            client.player_id: client.ping
+            for client in self.clients
+            if client.player_id is not None
+        }
         return Snapshot(
             tick=game.ticks,
             clock=game.clock,
             wind=game.ambience.wind.strength,
             weather=game.sky.override,
-            players=list(starmap(player_state, game.players.items())),
+            players=[
+                player_state(player_id, player, pings.get(player_id))
+                for player_id, player in game.players.items()
+            ],
             items=[
                 ItemState(
                     item=floating.stack.item.name,

@@ -3,10 +3,22 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from sch5n.game.config import GameMode
+from sch5n.game.session import TickInput
+from sch5n.net.client import ClientSession
 from sch5n.net.jitter import CALM_TICKS, MAX_HELD, PingMeter, SnapshotBuffer
 from sch5n.net.protocol import Snapshot
+from sch5n.server.server import Server
+from tests.test_server import SETUP, step
+from tests.test_session import flat_world
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
 
 BURST = 3
+REPORTED_PING = 87
 
 
 def snapshot(tick: int) -> Snapshot:
@@ -89,3 +101,24 @@ def test_ping_is_the_time_until_an_input_is_acknowledged() -> None:
     assert meter.ping >= 0
     meter.acked(1)
     assert meter.ping >= 0
+
+
+def test_pings_reach_every_player(content: Content) -> None:
+    """A client's reported round trip shows up for everyone."""
+    server = Server(content, flat_world(content), SETUP, name="test")
+    alice = ClientSession(
+        server.connect_local(), content, "alice", GameMode.SURVIVAL
+    )
+    bob = ClientSession(
+        server.connect_local(), content, "bob", GameMode.SURVIVAL
+    )
+    step(server, [alice, bob])
+    alice.ping_meter.ping = REPORTED_PING
+    alice.send_input(TickInput())
+    step(server, [alice, bob], 2)
+    world = bob.world
+    assert world is not None
+    alice_id = next(
+        pid for pid, player in world.players.items() if player.name == "alice"
+    )
+    assert world.pings[alice_id] == REPORTED_PING

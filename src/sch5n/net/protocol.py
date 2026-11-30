@@ -30,8 +30,10 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 29
+PROTOCOL_VERSION = 30
 """Raised whenever messages change incompatibly."""
+MAX_PING = 60_000
+"""Largest round trip a client may report, in milliseconds."""
 MAX_CLIENT_FRAME = 4096
 """Largest message a client may send, in bytes."""
 MAX_SPREAD = 128
@@ -77,6 +79,8 @@ class InputMessage(_Message):
     place: bool = False
     target: tuple[int, int] | None = None
     view: tuple[int, int] | None = Field(default=None)
+    ping: int | None = Field(default=None, ge=0, le=MAX_PING)
+    """The client's round trip in milliseconds, for the player list."""
     """Width and height in world pixels of what the player can see. The
     server never spawns creatures inside it."""
 
@@ -282,6 +286,8 @@ class PlayerState(_Message):
     y: float
     vx: float
     vy: float
+    ping: int | None = None
+    """Round trip in milliseconds the player's client reports."""
     facing_left: bool
     action: str
     action_age: int = 0

@@ -136,6 +136,10 @@ FURNACE_LABEL_MARGIN = 6
 """Free space between a furnace label and the frame."""
 FURNACE_SLOTS = ("Ore", "Fuel", "Result")
 """Names above the slots of an open furnace."""
+PLAYER_LIST_TOP = 48
+"""Pixels between the top of the screen and the player list."""
+PLAYER_LIST_GAP = 4
+"""Pixels between rows of the player list."""
 ZOOM_LEVELS = (0.5, 1.0, 2.0, 3.0)
 """World zoom steps: whole numbers or halves, so pixels stay sharp."""
 NIGHT_BELOW = 0.35
@@ -1727,9 +1731,80 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
         self._draw_link_tooltip()
+        if self._player_list_shown():
+            self.draw_player_list()
         if self.debug:
             self._draw_debug()
         app.draw_cursor()
+
+    def _player_list_shown(self) -> bool:
+        """Tell whether the player list key is held, outside text boxes.
+
+        Returns:
+            bool: True while it is.
+
+        """
+        if self.chat.open or self.sign_box.open:
+            return False
+        keys = self.app.keybinds[Context.GAME]
+        return keys.is_held(Action.PLAYER_LIST, self.app.window)
+
+    def player_list_lines(self) -> list[tuple[str, str]]:
+        """Describe who is playing, for the player list.
+
+        Returns:
+            list[tuple[str, str]]: Name and round trip of each player,
+            this one first, then by name.
+
+        """
+        world = self.world
+        rows = sorted(
+            world.players.items(),
+            key=lambda entry: (entry[0] != world.local_id, entry[1].name),
+        )
+        lines: list[tuple[str, str]] = []
+        for player_id, player in rows:
+            ping = world.pings.get(player_id)
+            if player_id == world.local_id and self.server is not None:
+                shown = "host"
+            elif ping is None:
+                shown = "..."
+            else:
+                shown = f"{ping} ms"
+            lines.append((player.name, shown))
+        return lines
+
+    def draw_player_list(self) -> None:
+        """Show who is playing and their round trips, at the top."""
+        app = self.app
+        size = app.ui.button.font_size
+        lines = self.player_list_lines()
+        gap = PLAYER_LIST_GAP
+        names = max(app.text.measure(name, size)[0] for name, _ in lines)
+        pings = max(app.text.measure(ping, size)[0] for _, ping in lines)
+        row = app.text.measure("Hg", size)[1] + gap
+        width = names + pings + 3 * PANEL_PAD
+        height = PANEL_TITLE + len(lines) * row + 2 * PANEL_PAD
+        left = (app.screen[0] - width) / 2
+        top = PLAYER_LIST_TOP
+        title = f"{self.world.server_name}: {len(lines)} playing"
+        self.hud.draw_panel(app.batch, Rect(left, top, width, height), title)
+        color = rgba(app.ui.color("text"))
+        y = top + PANEL_TITLE + PANEL_PAD
+        for name, ping in lines:
+            app.text.draw(
+                app.batch,
+                name,
+                (left + PANEL_PAD, y),
+                TextStyle(size=size, color=color),
+            )
+            app.text.draw(
+                app.batch,
+                ping,
+                (left + width - PANEL_PAD, y),
+                TextStyle(size=size, color=color, anchor=Anchor.TOP_RIGHT),
+            )
+            y += row
 
     def _draw_toast(self) -> None:
         """Show the achievement just unlocked, in the top right corner.
@@ -2201,10 +2276,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 f"(~{len(world.pending) * 1000 // app.tick_rate} ms), "
                 f"{world.corrections} corrections"
             ),
+            (
+                f"ping {self._ping_text()}, "
+                f"{len(self.session.snapshots.queue)} snapshots held "
+                f"(aim {self.session.snapshots.target}), "
+                f"{self.session.snapshots.late} late"
+            ),
         ]
         if self.lan_address is not None:
             lines.append(f"open to LAN at {self.lan_address}")
         return lines
+
+    def _ping_text(self) -> str:
+        ping = self.session.ping_meter.ping
+        return "unknown" if ping is None else f"{ping:.0f} ms"
 
     def _draw_debug(self) -> None:
         app = self.app
