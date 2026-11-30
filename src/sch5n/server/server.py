@@ -113,6 +113,8 @@ and projectiles are sent to it: the widest view, a 4K screen zoomed out.
 Closer for smaller views, see `send_reach`."""
 SEND_REACH_Y = 72 * 32
 """Pixels up and down, likewise."""
+SEND_TILE = 32
+"""Pixels in a tile, for the reaches below."""
 SEND_MARGIN = 12 * 32
 """Pixels beyond the edge of a player's view within which things are still
 sent, so they do not pop in at the edge."""
@@ -131,6 +133,10 @@ MAX_GIVE = 1024
 """Most items one `/give` hands over."""
 HELLO_TIMEOUT_TICKS = 600
 """Clients that do not say hello within this many ticks are dropped."""
+IDLE_TIMEOUT_TICKS = 1800
+"""Players whose client sends nothing for this many ticks are dropped. A
+client sends input every tick, so silence means the connection died
+without a goodbye, as when a laptop loses its network."""
 MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 MAX_MESSAGES_PER_TICK = 64
@@ -161,6 +167,8 @@ class _Client:
     connection: ServerSide
     connected_at: int
     """Server tick of the connection."""
+    silent: int = 0
+    """Ticks since a message of the client last arrived."""
     player_id: int | None = None
     name: str = ""
     inputs: deque[InputMessage] = field(default_factory=deque)
@@ -286,9 +294,17 @@ def send_reach(view: tuple[int, int]) -> tuple[float, float]:
 
 
 def nearby(
-    snapshot: Snapshot, x: float, y: float, reach: tuple[float, float]
+    snapshot: Snapshot,
+    x: float,
+    y: float,
+    reach: tuple[float, float],
+    tile_size: int = SEND_TILE,
 ) -> Snapshot:
-    """Leave out creatures, items and projectiles beyond `reach` of `x`, `y`.
+    """Leave out what is beyond `reach` of `x`, `y`, in pixels.
+
+    That is creatures, items and projectiles, and the cracks of tiles that
+    were hurt but never finished: they stay in the world for good, so
+    telling them all to everyone every tick would grow without end.
 
     Bosses are always sent: their health bar shows from anywhere.
 
@@ -305,6 +321,12 @@ def nearby(
             ],
             "items": _near(x, y, reach, snapshot.items),
             "projectiles": _near(x, y, reach, snapshot.projectiles),
+            "damage": [
+                crack
+                for crack in snapshot.damage
+                if abs((crack[0] + 0.5) * tile_size - x) <= reach[0]
+                and abs((crack[1] + 0.5) * tile_size - y) <= reach[1]
+            ],
         }
     )
 
@@ -376,7 +398,13 @@ def player_state(
         hook=None
         if hook is None
         else HookInfo(
-            x=hook.x, y=hook.y, state=hook.state.value, angle=hook.angle
+            x=hook.x,
+            y=hook.y,
+            state=hook.state.value,
+            vx=hook.vx,
+            vy=hook.vy,
+            left=hook.left,
+            tile=hook.tile,
         ),
     )
 
@@ -1619,6 +1647,7 @@ class Server:
     def _receive(self, client: _Client) -> None:
         connection = client.connection
         messages = connection.receive()
+        client.silent = 0 if messages else client.silent + 1
         if len(messages) > MAX_MESSAGES_PER_TICK:
             _kick(client, "Too many messages")
             return
@@ -1629,6 +1658,10 @@ class Server:
         waited = self.game.ticks - client.connected_at
         if client.player_id is None and waited > HELLO_TIMEOUT_TICKS:
             _kick(client, "Did not say hello")
+        elif (
+            client.player_id is not None and client.silent > IDLE_TIMEOUT_TICKS
+        ):
+            _kick(client, "Connection timed out")
 
     def _drop_closed(self) -> None:
         remaining: list[_Client] = []
@@ -1757,7 +1790,12 @@ class Server:
     def step(self) -> None:
         """Accept, read input, advance the game one tick, send the result."""
         self._accept()
-        for client in self.clients:
+        # Players who left go before new ones are welcomed, so a player who
+        # comes straight back is not told their name is taken.
+        for client in [c for c in self.clients if c.player_id is not None]:
+            self._receive(client)
+        self._drop_closed()
+        for client in [c for c in self.clients if c.player_id is None]:
             self._receive(client)
         self._drop_closed()
         self._refresh_announcement()
@@ -1779,9 +1817,13 @@ class Server:
                 self.game.views.get(client.player_id, DEFAULT_VIEW)
             )
             client.connection.send(
-                nearby(snapshot, body.x, body.y, reach).model_copy(
-                    update={"ack": client.ack}
-                )
+                nearby(
+                    snapshot,
+                    body.x,
+                    body.y,
+                    reach,
+                    self.content.game.tile_size,
+                ).model_copy(update={"ack": client.ack})
             )
             state = inventory_state(
                 self.game.players[client.player_id].inventory

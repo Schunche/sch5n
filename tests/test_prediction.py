@@ -1,0 +1,88 @@
+# Copyright (c) 2026 Schunche
+"""A client's guess of where its own player goes must match the server."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from sch5n.game.inventory import ItemStack
+from sch5n.game.session import MIN_SPRINT_HUNGER, GameSetup, TickInput
+from sch5n.net.protocol import InventoryAction
+from sch5n.server.server import Server
+from tests.test_server import LAG_TICKS, lagged, own_player, play, step
+from tests.test_session import flat_world
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+
+SETUP = GameSetup(seed=1, spawn=(0, 0))
+WALK_TICKS = 120
+HOOK_TICKS = 40
+HOOK_SLOT = 5
+SURFACE = 10
+
+
+@pytest.fixture
+def server(content: Content) -> Server:
+    """Run a server on a flat world.
+
+    Returns:
+        Server: The server.
+
+    """
+    return Server(content, flat_world(content), SETUP, name="test")
+
+
+def test_sprinting_while_hungry_is_not_predicted(
+    server: Server, content: Content
+) -> None:
+    """Too hungry to run, the client walks like the server instead."""
+    session = lagged(server, content)
+    world = session.world
+    assert world is not None
+    player = own_player(session)
+    on_server = server.game.players[world.local_id]
+    on_server.vitals.hunger = MIN_SPRINT_HUNGER
+    step(server, [session], 3 * LAG_TICKS)
+    assert player.vitals.hunger == MIN_SPRINT_HUNGER
+    before = world.corrections
+    play(server, session, WALK_TICKS, TickInput(move_x=1, sprint=True))
+    step(server, [session], 3 * LAG_TICKS)
+    assert world.corrections == before
+    assert (player.body.x, player.body.y) == (
+        on_server.body.x,
+        on_server.body.y,
+    )
+
+
+def test_grappling_hook_is_predicted(server: Server, content: Content) -> None:
+    """The hook flies and pulls on the client as it does on the server."""
+    server.game.tilemap.set(2, 4, content.blocks.id_of("stone"))
+    session = lagged(server, content)
+    world = session.world
+    assert world is not None
+    player = own_player(session)
+    on_server = server.game.players[world.local_id]
+    on_server.inventory.slots[HOOK_SLOT] = ItemStack(
+        content.items["grappling_hook"], 1
+    )
+    session.inventory(InventoryAction.SELECT, HOOK_SLOT)
+    step(server, [session], 3 * LAG_TICKS)
+    assert world.inventory.selected == HOOK_SLOT
+    play(server, session, HOOK_TICKS, TickInput())  # the hook gets ready
+    before = world.corrections
+    aim = (2, 4)
+    play(server, session, 1, TickInput(use=True, target=aim))
+    play(server, session, HOOK_TICKS, TickInput(target=aim))
+    assert player.hook is not None  # shown at once, not a round trip later
+    play(server, session, 1, TickInput(jump=True, target=aim))
+    play(server, session, HOOK_TICKS, TickInput(move_x=-1))
+    step(server, [session], 3 * LAG_TICKS)
+    assert on_server.body.y < SURFACE * 32  # it pulled the player up
+    assert world.corrections == before
+    assert (player.body.x, player.body.y) == (
+        on_server.body.x,
+        on_server.body.y,
+    )

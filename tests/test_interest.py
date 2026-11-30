@@ -57,6 +57,15 @@ def test_far_things_are_left_out_but_bosses_stay() -> None:
     assert [item.x for item in near.items] == [-5]
 
 
+def test_cracks_far_away_are_left_out() -> None:
+    """Half broken tiles stay for good, so only the near ones are sent."""
+    cracked = snapshot().model_copy(
+        update={"damage": [(1, 1, 3.0), (SEND_REACH_X // 32 + 2, 0, 3.0)]}
+    )
+    near = nearby(cracked, 0, 0, (SEND_REACH_X, SEND_REACH_Y))
+    assert near.damage == [(1, 1, 3.0)]
+
+
 def test_the_reach_follows_the_view() -> None:
     """A small view gets things a margin beyond its edge, a huge one less."""
     small = send_reach((640, 480))

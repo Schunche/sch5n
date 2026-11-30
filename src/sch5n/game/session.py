@@ -213,6 +213,72 @@ def swing_tool(player: Player, inp: TickInput, tile_size: int) -> bool:
     return True
 
 
+def can_sprint(player: Player, inp: TickInput) -> bool:
+    """Whether a player runs this tick: it asked to and is not too hungry.
+
+    Shared by the game and by clients predicting their own player.
+
+    Returns:
+        bool: True when the player sprints.
+
+    """
+    return inp.sprint and player.vitals.hunger > MIN_SPRINT_HUNGER
+
+
+def throw_hook(
+    player: Player,
+    item: ItemDef,
+    inp: TickInput,
+    tile_size: int,
+    *,
+    pressed: bool,
+) -> None:
+    """Shoot the grappling hook at the target, or let go of it.
+
+    Acts once per press: a hook that is out is taken back, otherwise a new
+    one flies to the cursor. Shared by the game and by clients predicting
+    their own player.
+    """
+    if not pressed:
+        return
+    if player.hook is not None:
+        player.release_hook()
+        return
+    spec = item.spec
+    if inp.target is None or player.use_cooldown < spec.use_time:
+        return
+    aim_at = (
+        (inp.target[0] + 0.5) * tile_size,
+        (inp.target[1] + 0.5) * tile_size,
+    )
+    player.hook = grapple.launch(
+        player.body.center,
+        aim_at,
+        spec.hook_speed,
+        spec.hook_range * tile_size,
+    )
+    player.use_cooldown = 0
+
+
+def fly_hook(player: Player, tilemap: TileMap, tile_size: int) -> None:
+    """Fly a player's hook a tick.
+
+    It loses its hold when its tile breaks, and goes when its owner puts
+    the grappling hook away. Shared by the game and by clients predicting
+    their own player.
+    """
+    hook = player.hook
+    if hook is None:
+        return
+    held = player.inventory.held
+    if (
+        held is None
+        or held.item.spec.hook_range <= 0
+        or not grapple.advance(hook, player.body.center, tilemap, tile_size)
+    ):
+        player.release_hook()
+
+
 SPAWN_MARGIN = 3
 FIRE_HEAL_SECONDS = 6
 """Seconds between the points of health a campfire mends."""
@@ -1177,56 +1243,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap, player.body, tile, self.config.tile_size
         )
 
-    def _throw_hook(
-        self, player: Player, item: ItemDef, inp: TickInput, *, pressed: bool
-    ) -> None:
-        """Shoot the grappling hook at the target, or let go of it.
-
-        Acts once per press: a hook that is out is taken back, otherwise a
-        new one flies to the cursor.
-        """
-        if not pressed:
-            return
-        if player.hook is not None:
-            player.release_hook()
-            return
-        spec = item.spec
-        if inp.target is None or player.use_cooldown < spec.use_time:
-            return
-        size = self.config.tile_size
-        aim_at = ((inp.target[0] + 0.5) * size, (inp.target[1] + 0.5) * size)
-        player.hook = grapple.launch(
-            player.body.center, aim_at, spec.hook_speed, spec.hook_range * size
-        )
-        player.use_cooldown = 0
-
     def _tick_hooks(self) -> None:
-        """Fly the hooks.
-
-        One that is out loses its hold when its tile breaks, and goes when
-        its owner puts the grappling hook away.
-        """
+        """Fly the hooks."""
         size = self.config.tile_size
         for player in self.players.values():
-            hook = player.hook
-            if hook is None:
-                continue
-            held = player.inventory.held
-            if (
-                held is None
-                or held.item.spec.hook_range <= 0
-                or not grapple.advance(
-                    hook, player.body.center, self.tilemap, size
-                )
-            ):
-                player.release_hook()
+            fly_hook(player, self.tilemap, size)
 
     def _use_held_item(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
         pressed = inp.use and not player.was_using
         player.was_using = inp.use
         if held is not None and held.item.spec.hook_range > 0:
-            self._throw_hook(player, held.item, inp, pressed=pressed)
+            throw_hook(
+                player,
+                held.item,
+                inp,
+                self.config.tile_size,
+                pressed=pressed,
+            )
         elif held is not None and held.item.spec.ammo is not None:
             self._shoot(player, held.item, inp)
         elif self._punch_creature(player, inp):
@@ -2324,7 +2358,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap,
             inp.move_x,
             jump_held=inp.jump_held,
-            sprint=inp.sprint and player.vitals.hunger > MIN_SPRINT_HUNGER,
+            sprint=can_sprint(player, inp),
         )
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)

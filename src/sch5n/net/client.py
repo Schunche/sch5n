@@ -16,7 +16,6 @@ where the server will put it, so lag delays only what others do.
 
 from __future__ import annotations
 
-import math
 import socket
 import threading
 from collections import deque
@@ -42,7 +41,12 @@ from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action, Player, Swing
 from sch5n.game.player_particles import PlayerParticles
 from sch5n.game.projectiles import Projectile
-from sch5n.game.session import swing_tool
+from sch5n.game.session import (
+    can_sprint,
+    fly_hook,
+    swing_tool,
+    throw_hook,
+)
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.notices import describe_connect_error
@@ -147,16 +151,17 @@ def _hook(info: HookInfo) -> Hook:
     """Rebuild a hook from what the server says of it.
 
     Returns:
-        Hook: The hook, with its tip turned the way it was.
+        Hook: The hook, flying the way it was.
 
     """
-    angle = info.angle
     return Hook(
         info.x,
         info.y,
-        math.cos(angle),
-        math.sin(angle),
+        info.vx,
+        info.vy,
         HookState(info.state),
+        info.left,
+        info.tile,
     )
 
 
@@ -518,13 +523,21 @@ class ClientWorld:
             return
         if inp.jump:
             player.jump()
-        swing_tool(player, inp, self.config.tile_size)
+        size = self.config.tile_size
+        held = player.inventory.held
+        pressed = inp.use and not player.was_using
+        player.was_using = inp.use
+        if held is not None and held.item.spec.hook_range > 0:
+            throw_hook(player, held.item, inp, size, pressed=pressed)
+        else:
+            swing_tool(player, inp, size)
         player.tick(
             self.tilemap,
             inp.move_x,
             jump_held=inp.jump_held,
-            sprint=inp.sprint,
+            sprint=can_sprint(player, inp),
         )
+        fly_hook(player, self.tilemap, size)
 
     def predict(self, seq: int, inp: TickInput) -> None:
         """Apply an input to the own player now, before the server does."""

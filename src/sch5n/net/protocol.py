@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 36
+PROTOCOL_VERSION = 37
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -282,8 +282,14 @@ class HookInfo(_Message):
     y: float
     state: str
     """A `grapple.HookState` value."""
-    angle: float = 0.0
-    """Direction the tip points in, in radians."""
+    vx: float = 0.0
+    """Pixels per tick the hook moves, sideways. Its direction is the
+    way the tip points."""
+    vy: float = 0.0
+    left: float = 0.0
+    """Pixels it may still fly before it turns back."""
+    tile: tuple[int, int] | None = None
+    """The solid tile a latched hook is stuck in."""
 
 
 class EffectState(_Message):
