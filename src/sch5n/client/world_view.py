@@ -53,8 +53,9 @@ from sch5n.game.ambient import CHIP_SHARE
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
+from sch5n.game.jelly import PUDDLE_FADE
 from sch5n.game.mining import durability_fraction
-from sch5n.game.mobs import CONTACT_COOLDOWN
+from sch5n.game.mobs import ACT_PUFF, ACT_SPLIT, ACT_WOBBLE, CONTACT_COOLDOWN
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
 from sch5n.game.weather import lightning, weather_at
@@ -92,6 +93,7 @@ if TYPE_CHECKING:
     )
     from sch5n.game.content import ItemDef
     from sch5n.game.floating_item import FloatingItem
+    from sch5n.game.jelly import Puddle
     from sch5n.game.mobs import Mob
     from sch5n.game.player import Player, Swing
     from sch5n.game.projectiles import Projectile
@@ -828,6 +830,27 @@ def draw_floating_items(
         )
 
 
+PUDDLE_TINT = 0.55
+"""Opacity of a puddle that is about to dry up, which grows to one."""
+
+
+def draw_puddles(
+    batch: SpriteBatch, assets: ClientAssets, puddles: Sequence[Puddle]
+) -> None:
+    """Queue puddles of sticky jelly, fading as they dry up."""
+    region = assets.particles["puddle"].frame(0)
+    w, h = region.width, region.height
+    for puddle in puddles:
+        dry = min(1.0, puddle.ticks / PUDDLE_FADE)
+        batch.sprite(
+            assets.atlas,
+            (round(puddle.x - w / 2), round(puddle.y - h), w, h),
+            region,
+            (1.0, 1.0, 1.0, PUDDLE_TINT + (1 - PUDDLE_TINT) * dry),
+            Transform(),
+        )
+
+
 def draw_projectiles(
     batch: SpriteBatch, assets: ClientAssets, arrows: Mapping[int, Projectile]
 ) -> None:
@@ -929,11 +952,16 @@ AIR_SPEED = 0.5
 """Vertical pixels per tick above which a creature is jumping or falling."""
 
 
+WARNINGS = {ACT_WOBBLE: "wobble", ACT_PUFF: "puff", ACT_SPLIT: "wobble"}
+"""Animation a boss plays while it warns of what it does next."""
+
+
 def mob_action(mob: Mob) -> str:
     """Choose the animation a creature plays from how it moves.
 
     Returns:
-        str: `fly`, `hang`, `jump`, `fall`, `walk` or `idle`.
+        str: `fly`, `hang`, `jump`, `fall`, `walk`, `idle`, or `wobble` or
+        `puff` for a boss that warns of a move.
 
     """
     vx, vy = mob.body.vx, mob.body.vy
@@ -942,7 +970,9 @@ def mob_action(mob: Mob) -> str:
             return "hang" if mob.roosting else "fly"
         case "bird":
             return "fly"
-        case "slime" | "slime_baron" | "frog":
+        case "slime" | "slime_baron" | "slime_baronet" | "frog":
+            if mob.act in WARNINGS:
+                return WARNINGS[mob.act]
             if vy < -AIR_SPEED:
                 return "jump"
             return "fall" if vy > AIR_SPEED else "idle"
@@ -1193,6 +1223,11 @@ class WorldView(Protocol):
     @property
     def projectiles(self) -> Mapping[int, Projectile]:
         """Arrows in flight."""
+        ...
+
+    @property
+    def puddles(self) -> Sequence[Puddle]:
+        """Puddles of sticky jelly."""
         ...
 
     @property
@@ -1617,6 +1652,7 @@ class WorldRenderer:
             camera.view(app.screen),
             plant_tint=plant_tint(self.biome_sky.tint()),
         )
+        draw_puddles(batch, app.assets, world.puddles)
         if show_players:
             for player_id, player in world.players.items():
                 self.player_renderer.draw(

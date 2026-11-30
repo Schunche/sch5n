@@ -75,8 +75,15 @@ from sch5n.game.commands import completions
 from sch5n.game.crafting import crafted
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
+from sch5n.game.mobs import KINDS
 from sch5n.game.player import HEAD_OFFSET
-from sch5n.game.session import MIN_SPRINT_HUNGER, GameSetup, TickInput, can_see
+from sch5n.game.session import (
+    BOSS,
+    MIN_SPRINT_HUNGER,
+    GameSetup,
+    TickInput,
+    can_see,
+)
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
@@ -2386,17 +2393,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         dot(player.body.center, SELF_DOT, secret=False)
 
     def _draw_boss(self) -> None:
-        """Show the health of a boss that is around, at the top."""
-        boss = next((m for m in self.world.mobs.values() if m.kind.boss), None)
-        if boss is None:
+        """Show the health of the boss that is around, at the top.
+
+        Its heirs share the bar: it shows what is left of all of them.
+        """
+        bosses = [m for m in self.world.mobs.values() if m.kind.boss]
+        if not bosses:
             return
         app = self.app
         width = min(BOSS_BAR_WIDTH, app.screen[0] * 0.6)
         x, y = (app.screen[0] - width) / 2, app.ui.outer_padding + 70
-        share = max(0.0, min(1.0, boss.health / boss.kind.health))
+        whole = KINDS[BOSS].health
+        share = max(0.0, min(1.0, sum(m.health for m in bosses) / whole))
         app.text.draw(
             app.batch,
-            boss.kind.display_name,
+            KINDS[BOSS].display_name,
             (app.screen[0] / 2, y - 4),
             BOSS_NAME,
         )

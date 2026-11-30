@@ -22,6 +22,7 @@ from sch5n.game.effects import (
     format_duration,
 )
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, Inventory, ItemStack
+from sch5n.game.jelly import Puddle
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, Vitals
 from sch5n.net.client import ClientSession
@@ -369,6 +370,28 @@ def test_effects_reach_the_client_and_its_prediction(
     mine = alice.world.player
     assert mine is not None
     assert mine.vitals.effects.has(EffectKind.SWIFTNESS)
+    for _ in range(WALK_TICKS):
+        alice.send_input(TickInput(move_x=1))
+        step(server, [alice])
+    assert (mine.body.x, mine.body.y) == (player.body.x, player.body.y)
+    assert alice.world.corrections == 0
+
+
+def test_sticky_jelly_reaches_the_client_and_its_prediction(
+    server: Server, content: Content
+) -> None:
+    """A puddle is seen by the client, which predicts its slowdown exactly."""
+    alice = join(server, content)
+    assert alice.world is not None
+    player = next(iter(server.game.players.values()))
+    server.game.puddles.append(
+        Puddle(player.body.center[0], player.body.y + player.body.h)
+    )
+    step(server, [alice])
+    assert len(alice.world.puddles) == 1
+    mine = alice.world.player
+    assert mine is not None
+    assert mine.vitals.effects.has(EffectKind.STICKY)
     for _ in range(WALK_TICKS):
         alice.send_input(TickInput(move_x=1))
         step(server, [alice])

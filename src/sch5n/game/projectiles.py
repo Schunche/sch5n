@@ -40,6 +40,8 @@ class Projectile:
     age: int = 0
     shooter: Player | None = None
     """The player who shot it, who gets the credit for what it kills."""
+    sticky: bool = False
+    """A glob of jelly: it hurts players and leaves a puddle where it lands."""
 
     @property
     def angle(self) -> float:
@@ -83,7 +85,8 @@ class ArrowWorld:
     on_player: Callable[[Player, Projectile], None]
     """Called with a player and the arrow that hit them."""
     on_block: Callable[[Projectile], None] | None = None
-    """Called with an arrow of a player that stuck in a block."""
+    """Called with an arrow of a player, or a glob of jelly, that hit a
+    block."""
 
 
 def advance(arrows: dict[int, Projectile], world: ArrowWorld) -> None:
@@ -116,7 +119,7 @@ def _meets(arrow: Projectile, world: ArrowWorld) -> bool:
     size = world.tile_size
     tile = (math.floor(arrow.x / size), math.floor(arrow.y / size))
     if world.tilemap.is_solid(*tile):
-        if not arrow.hostile and world.on_block is not None:
+        if (not arrow.hostile or arrow.sticky) and world.on_block is not None:
             world.on_block(arrow)
         return True
     if arrow.hostile:

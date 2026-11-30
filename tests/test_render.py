@@ -73,6 +73,8 @@ from sch5n.game.config import (
 from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import HOTBAR_SIZE, MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.jelly import Puddle
+from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
@@ -1798,8 +1800,6 @@ def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
 
 def test_creatures_and_the_death_screen_draw(app: App) -> None:
     """A creature is drawn; dying shows the death screen, which fades."""
-    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
-
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
@@ -1825,6 +1825,35 @@ def test_creatures_and_the_death_screen_draw(app: App) -> None:
     for _ in range(play.death_ticks):
         play.tick()
     assert play.death_ticks == 0
+    play.leave()
+
+
+def test_the_baron_and_its_puddles_draw(app: App) -> None:
+    """The baron has a picture for every warning, and puddles are drawn."""
+    for kind in ("slime_baron", "slime_baronet"):
+        for action in ("idle", "jump", "fall", "wobble"):
+            assert (kind, action) in app.assets.mobs
+    assert ("slime_baron", "puff") in app.assets.mobs
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    before = draw(app, play)
+    ground = player.body.y + player.body.h
+    server.game.puddles.append(Puddle(player.body.center[0] + 60, ground))
+    play.tick()
+    with_puddle = draw(app, play)
+    assert (with_puddle != before).any()
+    boss = Mob(KINDS["slime_baron"], (player.body.x + 140, ground - 96))
+    boss.act, boss.act_ticks = "puff", 100
+    server.game.mobs[1] = boss
+    play.tick()
+    with_boss = draw(app, play)
+    assert (with_boss != with_puddle).any()
+    assert play.world.mobs[1].act == "puff"
     play.leave()
 
 
@@ -2278,7 +2307,6 @@ def test_the_moon_is_blocky_and_has_phases() -> None:
 def test_creatures_animate_from_how_they_move(app: App) -> None:
     """Walkers walk, slimes hop and bats flap; each clip has frames."""
     from sch5n.client.world_view import mob_action, mob_frame  # ruff: ignore[import-outside-top-level]
-    from sch5n.game.mobs import KINDS, Mob  # ruff: ignore[import-outside-top-level]
 
     zombie = Mob(KINDS["zombie"], (0, 0))
     assert mob_action(zombie) == "idle"

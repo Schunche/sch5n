@@ -21,9 +21,11 @@ from sch5n.game.daylight import (
     daylight,
     phase,
 )
+from sch5n.game.effects import EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
+from sch5n.game.jelly import PUDDLE_LIMIT, STICKY_TICKS, Puddle
 from sch5n.game.loot import treasure
 from sch5n.game.mining import (
     CLING_STANDING,
@@ -49,6 +51,9 @@ from sch5n.game.mobs import (
     BREED_REACH,
     BREED_WAIT,
     CONTACT_COOLDOWN,
+    CUE_LAND,
+    CUE_LOB,
+    CUE_SPLIT,
     HERD_LIMIT,
     KINDS,
     LOVE_TICKS,
@@ -350,8 +355,22 @@ BAT_LIFT = (4, 9)
 ARROW_SPEED = 7.0
 """Pixels per tick the arrows of creatures fly at."""
 BOSS = "slime_baron"
-HELPER = "slime"
-"""What a boss calls at half health."""
+SLIME = "slime"
+"""Kind whose kills count towards the boss coming."""
+GLOB_SPEED = 5.5
+"""Pixels per tick a lobbed glob of jelly leaves the boss at."""
+GLOB_SPREAD = (-2.0, 0.0, 2.0)
+"""Tiles to the side of a player at which the three globs are aimed."""
+GLOB_DAMAGE = 2
+"""Health a glob that hits a player takes."""
+GLOB_ITEM = "slime_ball"
+"""Item whose `projectile` picture is a glob of jelly."""
+SPLIT_KNOCK = 4.0
+"""Sideways push the two heirs of a boss get, to part them."""
+SPLIT_HOP = 3.0
+"""Upward speed the two heirs of a boss start with."""
+GLOB_SCAN = 12
+"""Rows below where a glob struck that are searched for the ground."""
 BOSS_CHANCE = 0.04
 """Chance per try, at night, that the boss comes, if none is around."""
 SLIMES_FOR_BOSS = 12
@@ -505,6 +524,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._next_mob = 0
         self.projectiles: dict[int, Projectile] = {}
         """Arrows in flight by id."""
+        self.puddles: list[Puddle] = []
+        """Puddles of sticky jelly, the oldest first."""
         self._next_projectile = 0
         self.chests: dict[tuple[int, int], Inventory] = {}
         self.signs: dict[tuple[int, int], str] = {}
@@ -2796,29 +2817,113 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if died:
                     self._mob_died(mob_id, player)
 
-    def _boss_summons(self, boss: Mob) -> None:
-        """Call slimes to the boss's side once, at half health."""
-        if boss.health > boss.kind.health // 2:
-            return
-        boss.summoned = True
+    def _add_puddle(self, x: float, y: float) -> None:
+        """Let a puddle of sticky jelly lie where something landed."""
+        self.puddles.append(Puddle(x, y))
+        del self.puddles[:-PUDDLE_LIMIT]
+
+    def _tick_puddles(self) -> None:
+        """Dry the puddles up, and stick the players who stand in them."""
+        for puddle in self.puddles:
+            puddle.ticks -= 1
+            for player in self.players.values():
+                if puddle.sticks(player.body):
+                    player.vitals.effects.apply(
+                        EffectKind.STICKY, STICKY_TICKS
+                    )
+        self.puddles = [p for p in self.puddles if p.ticks > 0]
+
+    def _boss_cue(self, mob_id: int, mob: Mob, nearest: Player | None) -> bool:
+        """Do what a boss has just warned of: lob jelly, leave a puddle, split.
+
+        Returns:
+            bool: Whether the boss is gone, replaced by its heirs.
+
+        """
+        cue = mob.cue
+        if cue == CUE_LAND:
+            self._add_puddle(mob.body.center[0], mob.body.y + mob.body.h)
+        elif cue == CUE_LOB and nearest is not None:
+            self._lob(mob, nearest)
+        elif cue == CUE_SPLIT:
+            self._split(mob_id, mob)
+            return True
+        return False
+
+    def _lob(self, boss: Mob, target: Player) -> None:
+        """Spit three globs of jelly in arcs, round about a player."""
         size = self.config.tile_size
-        x, y = boss.body.x, boss.body.y
+        start = (boss.body.center[0], boss.body.y + size / 2)
+        for spread in GLOB_SPREAD:
+            aim_at = (target.body.center[0] + spread * size, target.body.y)
+            vx, vy = aim(start, aim_at, GLOB_SPEED)
+            self._fire(
+                Projectile(
+                    GLOB_ITEM,
+                    *start,
+                    vx,
+                    vy,
+                    GLOB_DAMAGE,
+                    hostile=True,
+                    sticky=True,
+                )
+            )
+
+    def _splat(self, glob: Projectile) -> None:
+        """Let a glob that hit a block make a puddle on the ground below."""
+        size = self.config.tile_size
+        column = math.floor((glob.x - glob.vx) / size)
+        row = math.floor((glob.y - glob.vy) / size)
+        for below in range(row, row + GLOB_SCAN):
+            if self.tilemap.is_solid(column, below):
+                self._add_puddle((column + 0.5) * size, below * size)
+                return
+
+    def _split(self, mob_id: int, boss: Mob) -> None:
+        """Break a badly hurt boss in two, the heirs sharing its health."""
+        if boss.kind.splits_into is None:
+            return
+        heir = KINDS[boss.kind.splits_into]
+        del self.mobs[mob_id]
+        body = boss.body
+        share = min(heir.health, max(1, math.ceil(boss.health / 2)))
         for side in (-1, 1):
-            helper = Mob(KINDS[HELPER], (x + side * 2 * size, y))
-            self.mobs[self._next_mob] = helper
+            child = Mob(
+                heir,
+                (
+                    body.center[0] - heir.size[0] / 2,
+                    body.y + body.h - heir.size[1],
+                ),
+            )
+            child.health = share
+            child.facing_left = side < 0
+            child.knock = side * SPLIT_KNOCK
+            child.body.vy = -SPLIT_HOP
+            self.mobs[self._next_mob] = child
             self._next_mob += 1
-        self.announcements.append("The Slime Baron calls for help")
+        self.announcements.append(
+            f"The {boss.kind.display_name} splits in two!"
+        )
+
+    def _boss_around(self) -> bool:
+        """Tell whether any part of the boss is still alive.
+
+        Returns:
+            bool: True while the boss, or one of its heirs, lives.
+
+        """
+        return any(m.kind.boss for m in self.mobs.values())
 
     def _mob_died(self, mob_id: int, killer: Player | None = None) -> None:
         mob = self.mobs.pop(mob_id)
         if killer is not None:
             self.achieve(killer, TriggerKind.KILL, mob.kind.name)
-            if mob.kind.boss:
+            if mob.kind.boss and not self._boss_around():
                 self.achieve(killer, TriggerKind.KILL_BOSS)
-        if mob.kind.name == HELPER:
+        if mob.kind.name == SLIME:
             self.slime_kills += 1
-        if mob.kind.boss:
-            self.announcements.append(f"The {mob.kind.display_name} fell!")
+        if mob.kind.boss and not self._boss_around():
+            self.announcements.append(f"The {KINDS[BOSS].display_name} fell!")
         if mob.tamed:
             self.announcements.append("A tamed wolf has died")
         if not mob.baby and self.rng.random() < mob.kind.drop_chance:
@@ -2971,6 +3076,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ):
             self.slime_kills = 0
             self.boss_day = self._day_number()
+            self.announcements.append(
+                f"The {KINDS[BOSS].display_name} has come to call"
+            )
         size = self.config.tile_size
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
@@ -2997,8 +3105,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             if mob.kind.ranged and nearest is not None:
                 self._mob_shoots(mob, nearest)
-            if mob.kind.boss and not mob.summoned:
-                self._boss_summons(mob)
+            if self._boss_cue(mob_id, mob, nearest):
+                continue
             if self._scorch(mob_id, mob):
                 continue
             if mob.tamed and not mob.sitting and nearest is not None:
@@ -3137,8 +3245,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _arrow_hit_block(self, arrow: Projectile) -> None:
         """Let an arrow that stuck in a block sometimes be picked up again.
 
-        A thrown egg is lost, but may hatch a chick where it landed.
+        A thrown egg is lost, but may hatch a chick where it landed. A glob
+        of jelly makes a puddle.
         """
+        if arrow.sticky:
+            self._splat(arrow)
+            return
         if arrow.item == "egg":
             self._hatch(arrow)
             return
@@ -3175,6 +3287,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._next_mob += 1
 
     def _arrow_hit_player(self, player: Player, arrow: Projectile) -> None:
+        if arrow.sticky:
+            player.vitals.effects.apply(EffectKind.STICKY, STICKY_TICKS)
         if player.hurt_cooldown > 0:
             return
         player.hurt_cooldown = CONTACT_COOLDOWN // 2
@@ -3233,6 +3347,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_mobs()
         self._tick_breeding()
         self._tick_projectiles()
+        self._tick_puddles()
         self._tick_hooks()
         self._tick_weather()
         self.ambience.tick(self.tilemap, view, self.config.tile_size)

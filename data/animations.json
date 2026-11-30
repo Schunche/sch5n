@@ -48,7 +48,15 @@
         "slime_baron": {
             "idle": {"path": "mob/slime_baron/idle", "frame_ticks": 30, "loop": true},
             "jump": {"path": "mob/slime_baron/jump", "frame_ticks": 8, "loop": true},
-            "fall": {"path": "mob/slime_baron/fall", "frame_ticks": 8, "loop": true}
+            "fall": {"path": "mob/slime_baron/fall", "frame_ticks": 8, "loop": true},
+            "wobble": {"path": "mob/slime_baron/wobble", "frame_ticks": 5, "loop": true},
+            "puff": {"path": "mob/slime_baron/puff", "frame_ticks": 9, "loop": true}
+        },
+        "slime_baronet": {
+            "idle": {"path": "mob/slime_baronet/idle", "frame_ticks": 24, "loop": true},
+            "jump": {"path": "mob/slime_baronet/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/slime_baronet/fall", "frame_ticks": 8, "loop": true},
+            "wobble": {"path": "mob/slime_baronet/wobble", "frame_ticks": 5, "loop": true}
         },
         "frog": {
             "idle": {"path": "mob/frog/idle", "frame_ticks": 30, "loop": true},
@@ -135,7 +143,8 @@
         "campfire_ember": {"path": "particle/ember", "frame_ticks": 24, "loop": false},
         "splash": {"path": "particle/splash", "frame_ticks": 9, "loop": false},
         "dust": {"path": "particle/dust", "frame_ticks": 7, "loop": false},
-        "bubble": {"path": "particle/bubble", "frame_ticks": 45, "loop": true}
+        "bubble": {"path": "particle/bubble", "frame_ticks": 45, "loop": true},
+        "puddle": {"path": "particle/puddle", "frame_ticks": 1, "loop": false}
     },
     "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
     "clouds": "cloud",

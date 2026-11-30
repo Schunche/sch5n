@@ -56,7 +56,8 @@ RENAMED_ACHIEVEMENTS = {
     "suit_up": "well_dressed",
     "monster_hunter": "night_watch",
     "sweet_dreams": "lights_out",
-    "king_of_slimes": "crown_toppled",
+    "king_of_slimes": "hats_off",
+    "crown_toppled": "hats_off",
 }
 """Achievements saved under an old id, by the id they have now."""
 _UNSAFE = re.compile(r"[^\w\- ]+")

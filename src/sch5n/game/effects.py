@@ -25,6 +25,10 @@ LEAP_BONUS = 0.25
 """Share of jump speed leaping adds per point of strength."""
 FEATHER_FALL_SPEED = 2.0
 """Fastest a player falls with featherfall, in pixels per tick."""
+STICKY_SLOW = 0.5
+"""Share of walking speed sticky jelly leaves a player."""
+STICKY_JUMP = 0.8
+"""Share of jump speed sticky jelly leaves a player."""
 NIGHT_VISION_DIM = 0.3
 """Share of the darkness left on a client's screen with night vision."""
 
@@ -42,6 +46,8 @@ class EffectKind(StrEnum):
     """Falls slowly and without harm."""
     NIGHT_VISION = "night_vision"
     """Sees in the dark."""
+    STICKY = "sticky"
+    """Stuck in jelly: walks slowly and jumps low."""
 
     @property
     def label(self) -> str:
@@ -170,16 +176,18 @@ class StatusEffects:
         """How much faster than usual the player walks.
 
         Returns:
-            float: One without swiftness.
+            float: One without swiftness or sticky jelly.
 
         """
-        return 1.0 + SWIFT_BONUS * self.strength(EffectKind.SWIFTNESS)
+        swift = 1.0 + SWIFT_BONUS * self.strength(EffectKind.SWIFTNESS)
+        return swift * (STICKY_SLOW if self.has(EffectKind.STICKY) else 1.0)
 
     def jump_factor(self) -> float:
         """How much stronger than usual a jump is.
 
         Returns:
-            float: One without leaping.
+            float: One without leaping or sticky jelly.
 
         """
-        return 1.0 + LEAP_BONUS * self.strength(EffectKind.LEAPING)
+        leap = 1.0 + LEAP_BONUS * self.strength(EffectKind.LEAPING)
+        return leap * (STICKY_JUMP if self.has(EffectKind.STICKY) else 1.0)

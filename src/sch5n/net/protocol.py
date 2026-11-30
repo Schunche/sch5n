@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 37
+PROTOCOL_VERSION = 38
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -365,6 +365,17 @@ class MobState(_Message):
     """A tamed wolf told to stay put."""
     love: bool = False
     """An adult in the mood to breed."""
+    act: str = ""
+    """The move a boss is making, see `mobs.ACT_WOBBLE`; empty if none."""
+
+
+class PuddleState(_Message):
+    """A puddle of sticky jelly."""
+
+    x: float
+    y: float
+    left: int
+    """Ticks until it has dried up."""
 
 
 class ProjectileState(_Message):
@@ -395,6 +406,7 @@ class Snapshot(_Message):
     items: list[ItemState]
     mobs: list[MobState] = []
     projectiles: list[ProjectileState] = []
+    puddles: list[PuddleState] = []
     tiles: list[tuple[int, int, int, int]] = []
     """Tiles changed since the last snapshot: `(x, y, block, variant)`."""
     walls: list[tuple[int, int, int]] = []

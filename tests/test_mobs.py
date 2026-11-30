@@ -10,9 +10,31 @@ import pytest
 
 from sch5n.game.config import GameMode
 from sch5n.game.daylight import DAY_SECONDS, START, SUNRISE, phase
+from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import ItemStack
-from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, PET_HEAL, Mob
-from sch5n.game.session import SLIMES_FOR_BOSS, Game, GameSetup, TickInput
+from sch5n.game.jelly import PUDDLE_TICKS, STICKY_TICKS, Puddle
+from sch5n.game.mobs import (
+    ACT_BOUNCE,
+    ACT_PUFF,
+    ACT_WOBBLE,
+    CONTACT_COOLDOWN,
+    KINDS,
+    PET_HEAL,
+    PUFF_TICKS,
+    SPLIT_TICKS,
+    WOBBLE_TICKS,
+    Mob,
+)
+from sch5n.game.projectiles import Projectile
+from sch5n.game.session import (
+    BOSS,
+    GLOB_ITEM,
+    GLOB_SPREAD,
+    SLIMES_FOR_BOSS,
+    Game,
+    GameSetup,
+    TickInput,
+)
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from tests.test_session import flat_world
 
@@ -284,8 +306,6 @@ def test_both_kinds_spawn_at_night(content: Content) -> None:
 
 def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
     """At night one slime baron may appear; killing it drops many balls."""
-    from sch5n.game.session import BOSS  # ruff: ignore[import-outside-top-level]
-
     boss = KINDS[BOSS]
     assert boss.boss
     assert boss.weight == 0
@@ -299,6 +319,7 @@ def test_the_boss_comes_once_and_drops_a_lot(content: Content) -> None:
             break
     assert sum(m.kind.boss for m in game.mobs.values()) == 1
     assert game.slime_kills == 0
+    assert any("come to call" in text for text in game.announcements)
     for _ in range(600):
         game.tick(TickInput())
         game.player.vitals.health = MAX_HEALTH
@@ -317,8 +338,6 @@ def test_the_boss_needs_slime_kills_and_comes_once_a_night(
     content: Content,
 ) -> None:
     """No baron before enough slimes die; none twice in one night."""
-    from sch5n.game.session import HELPER  # ruff: ignore[import-outside-top-level]
-
     game = make_game(content)
     game.ticks = MIDNIGHT
     for _ in range(3000):
@@ -326,7 +345,7 @@ def test_the_boss_needs_slime_kills_and_comes_once_a_night(
         game.player.vitals.health = MAX_HEALTH
     assert not any(m.kind.boss for m in game.mobs.values())
     for index in range(SLIMES_FOR_BOSS):
-        game.mobs[900 + index] = Mob(KINDS[HELPER], (0, 0))
+        game.mobs[900 + index] = Mob(SLIME, (0, 0))
         game._mob_died(900 + index)  # ruff: ignore[private-member-access]
     assert game.slime_kills == SLIMES_FOR_BOSS
     for _ in range(12000):
@@ -427,26 +446,214 @@ def test_admins_shrug_off_falls(content: Content) -> None:
     assert drop_from(game, 20) == 0
 
 
-def test_the_boss_calls_slimes_once_at_half_health(content: Content) -> None:
-    """Below half health the slime baron brings two slimes, only once."""
-    from sch5n.game.session import BOSS  # ruff: ignore[import-outside-top-level]
+def add_boss(game: Game, kind: str = BOSS, mob_id: int = 900) -> Mob:
+    """Put a boss on the ground eight tiles to the right of the player.
 
+    Returns:
+        Mob: The boss, ready to start a move at once.
+
+    """
+    spec = KINDS[kind]
+    boss = Mob(spec, (game.player.body.x + 8 * TILE, GROUND - spec.size[1]))
+    boss.rest = 0
+    game.mobs[mob_id] = boss
+    return boss
+
+
+def run_boss(game: Game, ticks: int) -> None:
+    """Advance a night game, keeping the player alive."""
+    for _ in range(ticks):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+
+
+def bosses(game: Game) -> list[Mob]:
+    """Find the boss and its heirs.
+
+    Returns:
+        list[Mob]: Every boss creature in the game.
+
+    """
+    return [m for m in game.mobs.values() if m.kind.boss]
+
+
+def test_the_baron_wobbles_then_bounces_and_leaves_puddles(
+    content: Content,
+) -> None:
+    """The wobble warns for a second, standing still; then it bounces off."""
     game = make_game(content)
-    boss = Mob(KINDS[BOSS], (game.player.body.x + 8 * TILE, GROUND - 100))
-    game.mobs[900] = boss
+    game.ticks = MIDNIGHT
+    boss = add_boss(game)
+    run_boss(game, 6)
+    assert boss.act == ACT_WOBBLE
+    start = boss.body.x
+    for _ in range(WOBBLE_TICKS - 12):
+        run_boss(game, 1)
+        assert boss.act == ACT_WOBBLE
+        assert boss.body.x == pytest.approx(start, abs=1)
+    airborne = False
+    for _ in range(400):
+        run_boss(game, 1)
+        airborne = airborne or (boss.act == ACT_BOUNCE and boss.body.vy != 0)
+        if not boss.act and airborne:
+            break
+    assert airborne
+    assert not boss.act
+    assert boss.body.x < start - 4 * TILE  # it went towards the player
+    assert len(game.puddles) == boss.kind.bounces  # one per landing
+    assert all(p.y == GROUND for p in game.puddles)
+    assert boss.rest > 0  # then it rests, which is the time to strike
+
+
+def test_the_baron_rebounds_off_walls(content: Content) -> None:
+    """A wall in the way turns the bounce round."""
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    dirt = content.blocks.id_of("dirt")
+    for row in range(10 - 8, 10):
+        game.tilemap.set(-3, row, dirt)
+    boss = add_boss(game)
+    turned = False
+    for _ in range(500):
+        run_boss(game, 1)
+        if boss.act == ACT_BOUNCE and boss.bounce_dir > 0:
+            turned = True
+            break
+    assert turned
+
+
+def test_the_baron_puffs_up_then_lobs_three_globs(content: Content) -> None:
+    """Every second move is a lob: a warning, then three sticky globs."""
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    boss = add_boss(game)
+    boss.turn = 1
+    run_boss(game, 4)
+    assert boss.act == ACT_PUFF
+    for _ in range(PUFF_TICKS - 8):
+        run_boss(game, 1)
+        assert boss.act == ACT_PUFF
+        assert not game.projectiles
+    run_boss(game, 8)
+    globs = [p for p in game.projectiles.values() if p.sticky]
+    assert len(globs) == len(GLOB_SPREAD)
+    assert all(p.hostile and p.item == GLOB_ITEM for p in globs)
+    assert not boss.act
+
+
+def test_a_glob_that_lands_leaves_a_puddle(content: Content) -> None:
+    """The ground below where a glob struck gets a puddle; none for arrows."""
+    game = make_game(content)
+    game.projectiles[0] = Projectile(
+        GLOB_ITEM, 100, GROUND - 40, 0, 6, 2, hostile=True, sticky=True
+    )
+    game.projectiles[1] = Projectile(
+        "arrow", 300, GROUND - 40, 0, 6, 2, hostile=True
+    )
+    for _ in range(30):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+    assert not game.projectiles
+    assert [(p.x, p.y) for p in game.puddles] == [(112, GROUND)]
+
+
+def test_puddles_slow_players_for_a_while_and_dry_up(content: Content) -> None:
+    """Standing in jelly sticks a player; it wears off after leaving."""
+    game = make_game(content)
+    player = game.player
+    effects = player.vitals.effects
     game.tick(TickInput())
-    assert len(game.mobs) == 1
+    puddle = Puddle(player.body.center[0], player.body.y + player.body.h, 30)
+    game.puddles.append(puddle)
+    game.tick(TickInput())
+    assert effects.has(EffectKind.STICKY)
+    assert effects.speed_factor() < 1.0
+    assert effects.jump_factor() < 1.0
+    for _ in range(40):
+        game.tick(TickInput())
+    assert not game.puddles
+    assert effects.has(EffectKind.STICKY)  # it lingers a little
+    for _ in range(STICKY_TICKS + 2):
+        game.tick(TickInput())
+    assert not effects.has(EffectKind.STICKY)
+    assert PUDDLE_TICKS > STICKY_TICKS
+
+
+def test_a_player_walks_slower_in_jelly(content: Content) -> None:
+    """The slowdown is real movement, not just a label."""
+
+    def distance(*, sticky: bool) -> float:
+        game = make_game(content)
+        player = game.player
+        game.tick(TickInput())
+        start = player.body.x
+        for _ in range(60):
+            if sticky:
+                player.vitals.effects.apply(EffectKind.STICKY, 10)
+            game.tick(TickInput(move_x=1))
+        return player.body.x - start
+
+    assert distance(sticky=True) < distance(sticky=False) * 0.7
+
+
+def test_the_baron_splits_when_badly_hurt_and_does_not_summon(
+    content: Content,
+) -> None:
+    """Below a third of its health it quivers, then becomes two heirs."""
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    boss = add_boss(game)
+    boss.rest = 10**6
     boss.health = boss.kind.health // 2
+    run_boss(game, 120)
+    assert bosses(game) == [boss]  # half health calls for nothing
+    assert not any(m.kind is SLIME for m in game.mobs.values())
+    game.announcements.clear()
+    boss.health = boss.kind.health // 3
+    run_boss(game, 6)
+    assert boss.act == "split"
+    run_boss(game, SPLIT_TICKS)
+    heirs = bosses(game)
+    assert boss not in heirs
+    assert [m.kind.name for m in heirs] == ["slime_baronet"] * 2
+    assert sum(m.health for m in heirs) <= boss.kind.health // 3
+    assert all(m.health < m.kind.health + 1 for m in heirs)
+    assert any("splits in two" in text for text in game.announcements)
+    assert heirs[0].body.x != heirs[1].body.x
+
+
+def shoot_dead(game: Game, mob: Mob) -> None:
+    """Kill a creature with a player's arrow, the way a bow would."""
+    x, y = mob.body.center
+    game.projectiles[len(game.projectiles) + 500] = Projectile(
+        "arrow", x, y, 0, 0, 99, hostile=False
+    )
     game.tick(TickInput())
-    assert sorted(m.kind.name for m in game.mobs.values()) == [
-        "slime",
-        "slime",
-        "slime_baron",
-    ]
-    game.mobs = {900: boss}
-    game.tick(TickInput())
-    assert len(game.mobs) == 1
-    assert any("calls for help" in text for text in game.announcements)
+
+
+def test_the_heirs_bounce_and_the_boss_falls_with_the_last(
+    content: Content,
+) -> None:
+    """A baronet only bounces; the baron has fallen when both are dead."""
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    one = add_boss(game, "slime_baronet", 901)
+    two = add_boss(game, "slime_baronet", 902)
+    two.body.x += 3 * TILE
+    run_boss(game, 6)
+    assert one.act == ACT_WOBBLE
+    assert KINDS["slime_baronet"].moves == ("bounce",)
+    assert KINDS["slime_baronet"].health < KINDS[BOSS].health // 2
+    game.announcements.clear()
+    shoot_dead(game, one)
+    assert not any("fell" in text for text in game.announcements)
+    assert any(
+        f.stack.item.name == "slime_ball"
+        and f.stack.amount == KINDS["slime_baronet"].drop_amount
+        for f in game.floating_items
+    )
+    shoot_dead(game, two)
+    assert any("Slime Baron fell" in text for text in game.announcements)
 
 
 def test_sleeping_in_a_bed_is_not_instant(content: Content) -> None:

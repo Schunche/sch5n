@@ -643,7 +643,7 @@ def test_achievements_saved_under_old_ids_keep_their_unlock(
     assert loaded.achievements == {
         "rock_collector",
         "first_log",
-        "crown_toppled",
+        "hats_off",
         "oops",
     }
     assert loaded.achievements <= {a.id for a in content.achievements}

@@ -37,6 +37,7 @@ from sch5n.game.inventory import (
     Inventory,
     ItemStack,
 )
+from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action, Player, Swing
 from sch5n.game.player_particles import PlayerParticles
@@ -267,6 +268,7 @@ class ClientWorld:
         self.players: dict[int, Player] = {}
         self.floating_items: list[FloatingItem] = []
         self.projectiles: dict[int, Projectile] = {}
+        self.puddles: list[Puddle] = []
         self.tile_changes: list[tuple[int, int, int, int]] = []
         """`(x, y, old, new)` blocks of the last snapshot, for sounds."""
         self.tile_hits: list[tuple[int, int]] = []
@@ -416,6 +418,9 @@ class ClientWorld:
             )
             for index, state in enumerate(snapshot.projectiles)
         }
+        self.puddles = [
+            Puddle(state.x, state.y, state.left) for state in snapshot.puddles
+        ]
         self.players = players
         self.pings = {state.id: state.ping for state in snapshot.players}
         self.floating_items = items
@@ -486,6 +491,7 @@ class ClientWorld:
         mob.tamed = state.tamed
         mob.sitting = state.sitting
         mob.love = LOVE_SHOWN if state.love else 0
+        mob.act = state.act
         if state.baby:
             mob.baby = 1
             mob.body.w, mob.body.h = (size // 2 for size in mob.kind.size)

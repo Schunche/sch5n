@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.net.client import ClientSession
-from sch5n.net.protocol import ItemState, MobState, Snapshot
+from sch5n.net.protocol import ItemState, MobState, PuddleState, Snapshot
 from sch5n.server.server import (
     SEND_MARGIN,
     SEND_REACH_X,
@@ -47,6 +47,10 @@ def snapshot() -> Snapshot:
             ItemState(item="dirt", amount=1, x=-5, y=0),
             ItemState(item="dirt", amount=1, x=-FAR, y=0),
         ],
+        puddles=[
+            PuddleState(x=20, y=0, left=100),
+            PuddleState(x=FAR, y=0, left=100),
+        ],
     )
 
 
@@ -55,6 +59,7 @@ def test_far_things_are_left_out_but_bosses_stay() -> None:
     near = nearby(snapshot(), 0, 0, (SEND_REACH_X, SEND_REACH_Y))
     assert [mob.id for mob in near.mobs] == [1, 4]
     assert [item.x for item in near.items] == [-5]
+    assert [puddle.x for puddle in near.puddles] == [20]
 
 
 def test_cracks_far_away_are_left_out() -> None:

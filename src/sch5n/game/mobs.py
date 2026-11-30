@@ -110,6 +110,13 @@ class MobKind:
     hops: bool = False
     """It moves in jumps: it waits on the ground, and only travels while
     it is in the air."""
+    moves: tuple[str, ...] = ()
+    """Moves a boss works through, one after the other: `bounce` or
+    `lob`."""
+    bounces: int = 0
+    """Hops in one of its `bounce` moves."""
+    splits_into: str | None = None
+    """Kind of the two creatures it breaks into when badly hurt."""
 
     def lives_in(self, biome: str | None) -> bool:
         """Whether it appears in a biome.
@@ -408,7 +415,7 @@ KINDS = {
     "slime_baron": MobKind(
         name="slime_baron",
         hops=True,
-        size=(96, 72),
+        size=(72, 96),
         health=120,
         speed=0.35,
         jump=5.2,
@@ -419,6 +426,28 @@ KINDS = {
         weight=0,
         drop_amount=10,
         boss=True,
+        art_scale=2,
+        moves=("bounce", "lob"),
+        bounces=3,
+        splits_into="slime_baronet",
+    ),
+    "slime_baronet": MobKind(
+        name="slime_baronet",
+        hops=True,
+        size=(48, 64),
+        health=20,
+        speed=0.45,
+        jump=4.6,
+        damage=3,
+        sight=40.0,
+        drop="slime_ball",
+        drop_chance=1.0,
+        weight=0,
+        drop_amount=5,
+        boss=True,
+        art_scale=2,
+        moves=("bounce",),
+        bounces=2,
     ),
 }
 """Every kind by name; each has a texture `mob/<name>.png`."""
@@ -445,6 +474,8 @@ WATER_HOP = 6.0
 """Upward speed of the hop that gets a creature out onto a bank."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
+KNOCK_STOP = 0.05
+"""Push below which a creature stops sliding."""
 HOP_WAIT = (25, 55)
 """Fewest and most ticks a hopping creature rests between jumps."""
 FLEE_HOP_WAIT = 2
@@ -463,6 +494,36 @@ HOP_BOOST = 1.5
 """How much higher a hop goes than a hop over a step."""
 CONTACT_COOLDOWN = 70
 """Ticks a player is safe after being touched."""
+ACT_WOBBLE = "wobble"
+"""A boss shudders on the spot before a long bounce."""
+ACT_BOUNCE = "bounce"
+"""A boss bounces towards where a player stood, off any wall it meets."""
+ACT_PUFF = "puff"
+"""A boss swells up before it lobs jelly."""
+ACT_SPLIT = "split"
+"""A badly hurt boss quivers before it breaks in two."""
+CUE_LAND = "land"
+"""A bouncing boss touched down: it leaves a puddle."""
+CUE_LOB = "lob"
+"""A boss that swelled up spits its globs now."""
+CUE_SPLIT = "split"
+"""A boss has quivered long enough and breaks in two now."""
+WOBBLE_TICKS = 50
+PUFF_TICKS = 55
+SPLIT_TICKS = 40
+"""Ticks each warning lasts, which is how long a player has to react."""
+BOUNCE_LIFT = 8.0
+"""Upward speed of a hop of the long bounce."""
+BOUNCE_SPEED = 3.2
+"""Sideways pixels per tick in a long bounce; a sprinting player is slower."""
+BOUNCE_LIMIT = 300
+"""Ticks after which a bounce that has not finished is given up."""
+MOVE_REST = 150
+"""Ticks a boss only hops between two moves; the time to hit it."""
+MOVE_REACH = 14.0
+"""Tiles within which a player draws a boss into its moves."""
+SPLIT_SHARE = 1 / 3
+"""Share of its health at or below which a boss splits in two."""
 
 
 class Mob:
@@ -480,8 +541,9 @@ class Mob:
         """Horizontal push from a hit, fading away."""
         self.age = 0
         self.shoot_wait = SHOOT_EVERY // 2
-        self.summoned = False
+        """Ticks until a ranged creature may shoot again."""
         self.hop_wait = HOP_WAIT[0]
+        """Ticks a hopping creature still rests."""
         self.fleece = 0
         """Ticks until a shorn creature has grown its wool back."""
         self.baby = 0
@@ -500,9 +562,21 @@ class Mob:
         """Whether a bat is hanging from a block."""
         self.hop_speed = 0.0
         """Horizontal speed of the hop in progress."""
-        """Ticks a hopping creature still rests."""
-        """Whether a boss has already called its helpers."""
-        """Ticks until a ranged creature may shoot again."""
+        self.act = ""
+        """The move a boss is making, one of the `ACT_` names; empty when it
+        only hops about."""
+        self.act_ticks = 0
+        """Ticks left of the move's warning, or of a bounce."""
+        self.rest = MOVE_REST // 2
+        """Ticks until a boss may start its next move."""
+        self.turn = 0
+        """How many moves a boss has made, to pick the next."""
+        self.bounces_left = 0
+        """Hops left in a bounce."""
+        self.bounce_dir = 1.0
+        """Way a bounce goes, 1 to the right."""
+        self.cue = ""
+        """Something the game must do for a boss this tick, a `CUE_` name."""
 
     def make_baby(self) -> None:
         """Turn into a baby: half the size, until it has grown up."""
@@ -764,6 +838,149 @@ class Mob:
         right = math.floor((body.x + body.w - 1) / tile_size)
         return tilemap.any_liquid(left, row, right + 1, row + 1)
 
+    def _fade_hit(self) -> None:
+        """Let the push and the flash of a hit die down."""
+        self.knock *= KNOCK_DECAY
+        if abs(self.knock) < KNOCK_STOP:
+            self.knock = 0.0
+        if self.hurt:
+            self.hurt -= 1
+
+    def _stand(
+        self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
+    ) -> None:
+        """Stay put on the ground, shuddering; only a hit moves a boss."""
+        body = self.body
+        body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+        hits = move_and_collide(body, self.knock, body.vy, tilemap, tile_size)
+        if hits.down or hits.up:
+            body.vy = 0.0
+        self._fade_hit()
+
+    def _launch(self, target: tuple[float, float] | None) -> None:
+        """Leap into a long bounce towards where the target stands."""
+        body = self.body
+        if target is not None:
+            self.bounce_dir = 1.0 if target[0] >= body.center[0] else -1.0
+        self.facing_left = self.bounce_dir < 0
+        self.act = ACT_BOUNCE
+        self.act_ticks = BOUNCE_LIMIT
+        self.bounces_left = self.kind.bounces
+        body.vy = -BOUNCE_LIFT
+
+    def _bounce(
+        self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
+    ) -> None:
+        """Fly one tick of a long bounce.
+
+        It rebounds off walls, hops again on landing, and rests after the
+        last hop.
+        """
+        body = self.body
+        body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+        hits = move_and_collide(
+            body,
+            self.bounce_dir * BOUNCE_SPEED + self.knock,
+            body.vy,
+            tilemap,
+            tile_size,
+        )
+        self.act_ticks -= 1
+        if hits.horizontal:
+            self.bounce_dir = -self.bounce_dir
+            self.facing_left = self.bounce_dir < 0
+        if hits.up:
+            body.vy = 0.0
+        if hits.down:
+            body.vy = 0.0
+            self.cue = CUE_LAND
+            self.bounces_left -= 1
+            if self.bounces_left > 0 and self.act_ticks > 0:
+                body.vy = -BOUNCE_LIFT
+            else:
+                self.act = ""
+                self.rest = MOVE_REST
+        elif self.act_ticks <= 0:
+            self.act = ""
+            self.rest = MOVE_REST
+        self._fade_hit()
+
+    def _begin_move(
+        self, target: tuple[float, float] | None, tile_size: int
+    ) -> None:
+        """Start the next move, with its warning, if a target is near."""
+        body = self.body
+        reach = MOVE_REACH * tile_size
+        if (
+            target is None
+            or not body.collisions.down
+            or abs(target[0] - body.center[0]) > reach
+            or abs(target[1] - body.center[1]) > reach
+        ):
+            return
+        move = self.kind.moves[self.turn % len(self.kind.moves)]
+        self.turn += 1
+        self.facing_left = target[0] < body.center[0]
+        if move == ACT_BOUNCE:
+            self.act, self.act_ticks = ACT_WOBBLE, WOBBLE_TICKS
+        else:
+            self.act, self.act_ticks = ACT_PUFF, PUFF_TICKS
+
+    def _warn(self, target: tuple[float, float] | None) -> None:
+        """Count a move's warning down, and carry the move out at its end."""
+        self.act_ticks -= 1
+        if self.act_ticks > 0:
+            return
+        if self.act == ACT_WOBBLE:
+            self._launch(target)
+        elif self.act == ACT_PUFF:
+            self.cue = CUE_LOB
+            self.act = ""
+            self.rest = MOVE_REST
+        elif self.act == ACT_SPLIT:
+            self.cue = CUE_SPLIT
+
+    def _check_split(self) -> None:
+        """Start quivering once too hurt to go on in one piece."""
+        if (
+            self.kind.splits_into is not None
+            and self.act != ACT_SPLIT
+            and self.health <= self.kind.health * SPLIT_SHARE
+        ):
+            self.act, self.act_ticks = ACT_SPLIT, SPLIT_TICKS
+
+    def _brawl(
+        self,
+        tilemap: TileMap,
+        physics: PhysicsConfig,
+        tile_size: int,
+        target: tuple[float, float] | None,
+    ) -> bool:
+        """Work through a boss's moves: a warning, then the move itself.
+
+        Between moves the boss hops about like a slime. Badly hurt, it
+        quivers and then breaks in two, if it has heirs.
+
+        Returns:
+            bool: Whether a move moved the boss this tick, so that it does
+            not hop as well.
+
+        """
+        self.cue = ""
+        self._check_split()
+        if self.act == ACT_BOUNCE:
+            self._bounce(tilemap, physics, tile_size)
+            return True
+        if self.act:
+            self._stand(tilemap, physics, tile_size)
+            self._warn(target)
+            return True
+        if self.rest > 0:
+            self.rest -= 1
+            return False
+        self._begin_move(target, tile_size)
+        return False
+
     def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
@@ -784,6 +1001,10 @@ class Mob:
             return
         if self.kind.flying:
             self._flutter(tilemap, tile_size, target, lured=lured)
+            return
+        if self.kind.moves and self._brawl(
+            tilemap, physics, tile_size, target
+        ):
             return
         walk = 0.0
         fleeing = False
@@ -818,8 +1039,4 @@ class Mob:
             body.vy = (
                 -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
             )
-        self.knock *= KNOCK_DECAY
-        if abs(self.knock) < 0.05:  # ruff: ignore[magic-value-comparison]
-            self.knock = 0.0
-        if self.hurt:
-            self.hurt -= 1
+        self._fade_hit()

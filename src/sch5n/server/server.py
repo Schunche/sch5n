@@ -76,6 +76,7 @@ from sch5n.net.protocol import (
     MobState,
     PlayerState,
     ProjectileState,
+    PuddleState,
     Reject,
     SignEdit,
     SignWrite,
@@ -302,9 +303,9 @@ def nearby(
 ) -> Snapshot:
     """Leave out what is beyond `reach` of `x`, `y`, in pixels.
 
-    That is creatures, items and projectiles, and the cracks of tiles that
-    were hurt but never finished: they stay in the world for good, so
-    telling them all to everyone every tick would grow without end.
+    That is creatures, items, projectiles and puddles, and the cracks of
+    tiles that were hurt but never finished: they stay in the world for
+    good, so telling them all to everyone every tick would grow without end.
 
     Bosses are always sent: their health bar shows from anywhere.
 
@@ -327,6 +328,7 @@ def nearby(
                 if abs((crack[0] + 0.5) * tile_size - x) <= reach[0]
                 and abs((crack[1] + 0.5) * tile_size - y) <= reach[1]
             ],
+            "puddles": _near(x, y, reach, snapshot.puddles),
         }
     )
 
@@ -1766,6 +1768,7 @@ class Server:
                     baby=mob.baby > 0,
                     sitting=mob.sitting,
                     love=mob.love > 0,
+                    act=mob.act,
                 )
                 for mob_id, mob in game.mobs.items()
             ],
@@ -1779,6 +1782,10 @@ class Server:
                     hostile=arrow.hostile,
                 )
                 for arrow in game.projectiles.values()
+            ],
+            puddles=[
+                PuddleState(x=puddle.x, y=puddle.y, left=puddle.ticks)
+                for puddle in game.puddles
             ],
             tiles=changes,
             walls=wall_changes,

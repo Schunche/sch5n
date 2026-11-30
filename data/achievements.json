@@ -18,7 +18,7 @@
         {"id": "well_dressed", "title": "Well Dressed", "description": "Craft a piece of leather, cloth, copper or iron armor.", "icon": "leather_tunic", "trigger": {"kind": "craft", "target": ["leather_cap", "leather_tunic", "leather_pants", "leather_boots", "cloth_cap", "cloth_tunic", "cloth_pants", "cloth_boots", "copper_helmet", "copper_chestplate", "copper_leggings", "copper_boots", "iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots"]}},
         {"id": "slime_time", "title": "Slime Time", "description": "Defeat a slime.", "icon": "slime_ball", "trigger": {"kind": "kill", "target": "slime"}},
         {"id": "night_watch", "title": "Night Watch", "description": "Defeat a creature of the night.", "icon": "iron_sword", "trigger": {"kind": "kill", "target": ["zombie", "skeleton", "spider", "scorpion", "dune_shambler", "frostbone", "bat", "magma_slime"]}},
-        {"id": "crown_toppled", "title": "Crown Toppled", "description": "Defeat the Slime Baron.", "icon": "gold_helmet", "secret": true, "trigger": {"kind": "kill_boss"}},
+        {"id": "hats_off", "title": "Hats Off", "description": "Defeat the Slime Baron.", "icon": "gold_helmet", "secret": true, "trigger": {"kind": "kill_boss"}},
         {"id": "good_dog", "title": "Good Dog", "description": "Tame a wolf.", "icon": "bone", "secret": true, "trigger": {"kind": "tame"}},
         {"id": "green_thumb", "title": "Green Thumb", "description": "Harvest a ripe crop.", "icon": "wheat", "trigger": {"kind": "break", "target": ["wheat_ripe", "carrot_ripe", "potato_ripe"]}},
         {"id": "fisherman", "title": "Fisherman", "description": "Catch a fish.", "icon": "fishing_rod", "trigger": {"kind": "obtain", "target": "raw_fish"}},
