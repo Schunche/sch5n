@@ -299,6 +299,9 @@ class World:
     """Tamed wolves: position and health of each."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
     """Text written on the sign blocks, by tile."""
+    friends_open: bool = True
+    """Whether Steam friends may join while it is hosted, as the host
+    last chose."""
 
     def hand_over(self, player: str) -> None:
         """Make `player` the owner, taking over the owner's inventory.
@@ -330,10 +333,13 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     boss_day: int = -1,
     pets: list[PetState] | None = None,
     signs: dict[tuple[int, int], str] | None = None,
+    *,
+    friends_open: bool = True,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
     `owner` is the player whose single player world it is, if any.
+    `friends_open` is whether Steam friends may join it.
     """
     data = {
         "format": WORLD_FORMAT,
@@ -344,6 +350,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "boss_day": boss_day,
         "pets": [asdict(pet) for pet in pets or []],
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
+        "friends_open": friends_open,
         "inventories": {
             player: inventory_to_json(inventory)
             for player, inventory in inventories.items()
@@ -405,6 +412,7 @@ def load_world(path: Path, content: Content) -> World:
         boss_day=_whole(data.get("boss_day"), -1),
         pets=_pets_from_json(data.get("pets")),
         signs=_signs_from_json(data.get("signs")),
+        friends_open=data.get("friends_open") is not False,
     )
 
 

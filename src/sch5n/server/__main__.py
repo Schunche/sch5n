@@ -159,6 +159,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         pets=world.pets,
         signs=world.signs,
     )
+    server.friends_open = world.friends_open
     server.attach_chat_log(chat_log_path(save_path), save_path)
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)

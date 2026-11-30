@@ -325,6 +325,8 @@ class Server:
         self.listener: Listener | None = None
         self.announcer: Announcer | None = None
         self.acceptors: list[Acceptor] = []
+        self.friends_open = True
+        """Whether Steam friends may join, saved with the world."""
         """Other ways in, like Steam. See `add_acceptor`."""
 
     @property
@@ -1378,6 +1380,7 @@ class Server:
             self.game.boss_day,
             self.game.pets(),
             self.game.sign_texts(),
+            friends_open=self.friends_open,
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

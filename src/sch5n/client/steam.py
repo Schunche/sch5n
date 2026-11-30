@@ -452,6 +452,8 @@ class Steam:
         self.hosting = False
         """Whether `lobby` is for this player's own game."""
         self._creating = False
+        self._wanted = False
+        """Whether a lobby being made is still wanted."""
         self._invite_when_ready = False
         self._world_name = ""
         self._joins: list[int] = []
@@ -549,7 +551,10 @@ class Steam:
 
         Friends see "Join Game" in their friends list once it is made.
         """
-        if self._backend is None or self._creating or self.hosting:
+        if self._backend is None:
+            return
+        self._wanted = True
+        if self._creating or self.hosting:
             return
         if self.lobby is not None:
             self.leave_lobby()
@@ -565,6 +570,9 @@ class Steam:
 
     def _lobby_created(self, lobby: int | None) -> None:
         self._creating = False
+        if lobby is not None and not self._wanted:
+            self._call(lambda backend: backend.leave_lobby(lobby))
+            return
         if lobby is None:
             self._invite_when_ready = False
             self.notice = "Steam could not make a lobby for friends"
@@ -660,6 +668,7 @@ class Steam:
     def leave_lobby(self) -> None:
         """Leave the lobby, if in one. Friends can no longer join."""
         self._invite_when_ready = False
+        self._wanted = False
         lobby, self.lobby = self.lobby, None
         if lobby is None:
             return

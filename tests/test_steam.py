@@ -734,3 +734,16 @@ def test_bindings_lobbies_and_networking(
     hub.connect(FRIEND_ID)
     assert f"send {FRIEND_ID} b'\\x00' 8 0" in log
     steam.close()
+
+
+def test_closing_before_the_lobby_is_made() -> None:
+    """A lobby that arrives after closing to friends is left at once."""
+    fake = FakeSteam()
+    steam = Steam(fake)
+    steam.host_lobby("World", 4)
+    steam.leave_lobby()
+    fake.finish()
+    assert steam.lobby is None
+    assert not steam.hosting
+    assert fake.left == [LOBBY]
+    assert CONNECT_KEY not in fake.presence

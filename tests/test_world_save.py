@@ -329,3 +329,18 @@ def test_sign_text_survives_saving(content: Content, tmp_path: Path) -> None:
         (3, 9): "Mine ahead",
         (-4, 2): "Home",
     }
+
+
+def test_friends_choice_is_remembered(
+    tmp_path: Path, content: Content
+) -> None:
+    """Whether Steam friends may join is saved; older worlds are open."""
+    path = world_path(tmp_path, "closed")
+    save_world(path, "closed", flat_world(content), {}, friends_open=False)
+    assert not load_world(path, content).friends_open
+    save_world(path, "closed", flat_world(content), {})
+    assert load_world(path, content).friends_open
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["friends_open"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load_world(path, content).friends_open

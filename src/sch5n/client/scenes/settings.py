@@ -618,7 +618,13 @@ class SettingsScene(Scene):
             return [("copy", "Save World Copy"), ("menu", "Main Menu")]
         entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
         if back.can_invite_friends:
-            entries.append(("invite", "Invite Friends"))
+            friends = (
+                "Close to Friends" if back.friends_open else "Open to Friends"
+            )
+            entries.extend([
+                ("invite", "Invite Friends"),
+                ("friends", friends),
+            ])
         return [
             *entries,
             ("menu", "Save & Quit"),
@@ -643,6 +649,17 @@ class SettingsScene(Scene):
             if address is None
             else f"Others on your network can join at {address}"
         )
+        self.layout()
+
+    def _click_friends_button(self, button_id: str, game: PlayScene) -> None:
+        if button_id == "invite":
+            self.message = game.invite_friends()
+        elif game.friends_open:
+            game.close_to_friends()
+            self.message = "Friends can no longer join (players stay)"
+        else:
+            game.open_to_friends()
+            self.message = "Steam friends can join from their friends list"
         self.layout()
 
     def row_index(self, row: Row) -> int:
@@ -853,9 +870,8 @@ class SettingsScene(Scene):
                     self.message = f"Packs go in {self.app.packs_dir}"
             case "lan":
                 self._open_to_lan()
-            case "invite" if isinstance(self.back, PlayScene):
-                self.message = self.back.invite_friends()
-                self.layout()
+            case "invite" | "friends" if isinstance(self.back, PlayScene):
+                self._click_friends_button(button_id, self.back)
             case "menu" | "discard" | "copy":
                 self._click_world_button(button_id)
             case _:

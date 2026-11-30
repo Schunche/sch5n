@@ -314,8 +314,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         server.step()
         session.poll()
+        server.friends_open = world.friends_open
         scene = cls(app, session, server)
         scene.save_path = save_path
+        if server.friends_open:
+            scene.open_to_friends()
         return scene
 
     @property
@@ -373,20 +376,44 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether this game hosts and Steam runs, to invite friends."""
         return self.server is not None and self.app.steam.available
 
+    @property
+    def friends_open(self) -> bool:
+        """Whether Steam friends may join this hosted game."""
+        return self.server is not None and self.server.friends_open
+
     def invite_friends(self) -> str:
         """Open the Steam overlay to invite friends into this game.
 
-        Friends join over Steam, without any port forwarding, and see
-        "Join Game" in their friends list from then on.
+        Opens the game to friends first, see `open_to_friends`.
 
         Returns:
             str: What happened, for the player.
 
         """
-        steam, server = self.app.steam, self.server
-        hub = steam.hub
-        if server is None or hub is None:
+        if not self.open_to_friends():
             return "Steam is not running"
+        if not self.app.steam.invite_friends():
+            return "Steam could not open the invite window"
+        return "Pick friends to invite in the Steam overlay"
+
+    def open_to_friends(self) -> bool:
+        """Let Steam friends join this hosted game.
+
+        Friends join over Steam, without any port forwarding, and see
+        "Join Game" in their friends list. The choice is saved with the
+        world, so it opens to friends again next time.
+
+        Returns:
+            bool: Whether Steam runs and this game hosts.
+
+        """
+        steam, server = self.app.steam, self.server
+        if server is None:
+            return False
+        server.friends_open = True
+        hub = steam.hub
+        if hub is None:
+            return False
         if not steam.hosting:
             if self._steam_listener in server.acceptors:
                 server.acceptors.remove(self._steam_listener)
@@ -395,9 +422,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._steam_listener = SteamListener(hub, steam.in_lobby)
             server.add_acceptor(self._steam_listener)
             steam.host_lobby(server.name, settings.max_players)
-        if not steam.invite_friends():
-            return "Steam could not open the invite window"
-        return "Pick friends to invite in the Steam overlay"
+        return True
+
+    def close_to_friends(self) -> None:
+        """Let no new Steam friends join. Those playing stay.
+
+        Saved with the world, like `open_to_friends`.
+        """
+        server = self.server
+        if server is None:
+            return
+        server.friends_open = False
+        if self._steam_listener in server.acceptors:
+            server.acceptors.remove(self._steam_listener)
+        self._steam_listener = None
+        self.app.steam.leave_lobby()
 
     def show_notice(self, text: str) -> None:
         """Show a message over the game for a while."""
