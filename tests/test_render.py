@@ -33,6 +33,7 @@ from sch5n.client.scenes.settings import (
     SettingsScene,
 )
 from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.ui import BUTTON_PADDING, Button, TextField
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -54,17 +55,17 @@ from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.server.server import Server
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
-from sch5n.world.save import list_worlds, load_world
+from sch5n.world.save import WorldInfo, list_worlds, load_world
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from sch5n.client.camera import Camera
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
-    from sch5n.client.ui import Button
     from sch5n.game.config import SkyConfig
 
 RED = (255, 0, 0)
@@ -2494,4 +2495,135 @@ def test_a_game_with_walls_renders(app: App) -> None:
         play.tick()
     assert play.world.tilemap.get_wall(column, row) == wall
     play.render()
+    play.leave()
+
+
+SMALL_SCREEN = (800, 600)
+"""A small window; the menus and panels must still fit it."""
+LONG_NAME = "A very long world name that cannot fit any button at all"
+FIELD_ROOM = 100
+
+
+@pytest.fixture
+def small_screen(app: App) -> Iterator[None]:
+    """Lay scenes out for a small window, without resizing the real one."""
+    full = app.screen
+    app.screen = SMALL_SCREEN
+    yield
+    app.screen = full
+
+
+def assert_buttons_fit(app: App, buttons: list[Button]) -> None:
+    """Check that buttons are on screen and show their whole labels."""
+    width, height = app.screen
+    font = app.ui.button.font_size
+    for button in buttons:
+        rect = button.rect
+        assert rect.x >= 0
+        assert rect.y >= 0
+        assert rect.right <= width, button.id
+        assert rect.bottom <= height, button.id
+        shown = button.shown_label(app.text, app.ui)
+        assert shown == button.label
+        assert app.text.measure(shown, font)[0] <= rect.w - 2 * BUTTON_PADDING
+
+
+def test_long_text_is_shortened_to_fit(app: App) -> None:
+    """Text too wide ends in an ellipsis and fits; short text is kept."""
+    fitted = app.text.fit("x" * 80, 16, FIELD_ROOM)
+    assert fitted.endswith("...")
+    assert app.text.measure(fitted, 16)[0] <= FIELD_ROOM
+    assert app.text.fit("ok", 16, FIELD_ROOM) == "ok"
+
+
+def test_text_field_keeps_the_caret_in_view(app: App) -> None:
+    """A field longer than its box scrolls to the end of the text."""
+    field = TextField("f", "", Rect(0, 0, 120, 36), "y" * 60)
+    first, shown = field.visible(app.text, 16, FIELD_ROOM)
+    assert first > 0
+    assert app.text.measure(shown, 16)[0] <= FIELD_ROOM
+    assert first + len(shown) == len(field.text)
+    short = TextField("f", "", Rect(0, 0, 120, 36), "ab")
+    assert short.visible(app.text, 16, FIELD_ROOM) == (0, "ab")
+
+
+@pytest.mark.usefixtures("small_screen")
+@pytest.mark.parametrize("in_game", [False, True])
+def test_settings_fit_a_small_window(app: App, *, in_game: bool) -> None:
+    """Panel, sidebar and every footer button stay on a small screen."""
+    play = PlayScene.singleplayer(app) if in_game else None
+    back = play or MainMenu(app)
+    width, height = app.screen
+    for page in Page:
+        settings = SettingsScene(app, back=back, in_game=in_game, page=page)
+        settings.layout()
+        panel = settings.panel
+        assert panel.x >= 0
+        assert panel.right <= width
+        assert panel.bottom <= height
+        assert_buttons_fit(app, settings.sidebar + settings.buttons)
+        assert settings.table.area.right <= panel.right
+        for button in settings.buttons:
+            assert button.rect.y >= panel.bottom
+        for i, first in enumerate(settings.buttons):
+            for second in settings.buttons[i + 1 :]:
+                assert not first.rect.collides(second.rect)
+    if play is not None:
+        play.leave()
+
+
+@pytest.mark.usefixtures("small_screen")
+def test_long_world_names_stay_inside_their_buttons(
+    app: App, tmp_path: Path
+) -> None:
+    """A world's name is shortened, and its last played time kept."""
+    now = time.time()
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.worlds = [
+        WorldInfo(LONG_NAME, tmp_path / "a.json", now, favorite=True),
+        WorldInfo("Short", tmp_path / "b.json", now),
+    ]
+    worlds.layout()
+    assert_buttons_fit(app, worlds.world_buttons + worlds.side_buttons)
+    first, second = worlds.world_buttons
+    assert first.label.startswith("A very long")
+    assert "..." in first.label
+    assert first.label.endswith(")")
+    assert second.label.startswith("Short")
+    assert "..." not in second.label
+
+
+@pytest.mark.usefixtures("small_screen")
+@pytest.mark.parametrize("block", ["chest", "large_chest", "furnace"])
+def test_container_panels_fit_a_small_window(app: App, block: str) -> None:
+    """An open chest or furnace is framed on screen, clear of the rest."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of(block))
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    assert play.world.chest is not None
+    play.update_layout()
+    area = play._chest_area()  # ruff: ignore[private-member-access]
+    width, height = app.screen
+    assert area.x >= 0
+    assert area.right <= width
+    if block != "large_chest":
+        # Six rows of slots do not fit under the others in 600 pixels.
+        assert area.bottom <= height
+    taken = play._occupied()[:-1]  # ruff: ignore[private-member-access]
+    for rect in taken:
+        assert not area.collides(rect)
     play.leave()

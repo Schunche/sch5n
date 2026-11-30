@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.ui import GAME_PANEL_ALPHA
 from sch5n.game.inventory import ItemStack
 from sch5n.math.rect import Rect
 
@@ -312,8 +313,14 @@ class RecipeBook:
         rect = self.rect
         batch.shape(
             (rect.x, rect.y, rect.w, rect.h),
-            rgba(style.color("button_inner"), 0.85),
+            rgba(style.color("button_inner"), GAME_PANEL_ALPHA),
             radius=6,
+        )
+        batch.shape(
+            (rect.x, rect.y, rect.w, rect.h),
+            rgba(style.color("accent"), 0.6),
+            radius=6,
+            border=2,
         )
         text.draw(
             batch,

@@ -521,8 +521,13 @@ class ChatBox:
         tick_rate: int,
         *,
         caret: bool,
+        bottom_inset: float = 0,
     ) -> None:
-        """Queue the chat in the lower left corner."""
+        """Queue the chat in the lower left corner.
+
+        `bottom_inset` keeps it that far above the bottom margin, clear of
+        the health and hunger bars.
+        """
         width = min(MAX_WIDTH, int(screen[0] * WIDTH_SHARE))
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
         fits = max(8, (width - 2 * PADDING) // char_w)
@@ -536,7 +541,7 @@ class ChatBox:
         line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         margin = style.outer_padding
         field_h = line_h + 2 * PADDING
-        bottom = screen[1] - margin
+        bottom = screen[1] - margin - bottom_inset
         if self.open:
             bottom -= field_h + PADDING
         top = bottom - len(visible) * line_h

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
+from sch5n.client.ui import GAME_PANEL_ALPHA, PANEL_PAD, PANEL_TITLE
 from sch5n.game.effects import format_duration
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
@@ -174,6 +174,8 @@ VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
 BAR_WIDTH = 150
 BAR_HEIGHT = 14
 BAR_GAP = 16
+VITALS_HEIGHT = BAR_HEIGHT + BAR_GAP / 2
+"""Height the bars take at the bottom, with the space above them."""
 
 
 def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
@@ -381,7 +383,7 @@ class Hud:
             held = inventory[inventory.selected]
             if held is not None:
                 bounds = layout.bounds(hotbar_only=True)
-                self.text.draw(
+                self.text.draw_shadowed(
                     batch,
                     held.display_name,
                     (bounds.x, bounds.bottom + 6),
@@ -426,7 +428,7 @@ class Hud:
         style = self.style
         batch.shape(
             (rect.x, rect.y, rect.w, rect.h),
-            rgba(style.color("button_inner"), 0.7),
+            rgba(style.color("button_inner"), GAME_PANEL_ALPHA),
             radius=6,
         )
         batch.shape(
@@ -542,7 +544,11 @@ class Hud:
         )
         rect = tooltip_rect((width, height), mouse, screen)
         box = (rect.x, rect.y, rect.w, rect.h)
-        batch.shape(box, rgba(style.color("panel")), radius=TOOLTIP_RADIUS)
+        batch.shape(
+            box,
+            rgba(style.color("panel"), GAME_PANEL_ALPHA),
+            radius=TOOLTIP_RADIUS,
+        )
         batch.shape(
             box,
             rgba(style.color("button_border")),
