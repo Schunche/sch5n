@@ -86,3 +86,39 @@ def test_grappling_hook_is_predicted(server: Server, content: Content) -> None:
         on_server.body.x,
         on_server.body.y,
     )
+
+
+def test_hook_flies_with_the_players_inputs(
+    server: Server, content: Content
+) -> None:
+    """A hook moves once per input, not once per server tick.
+
+    The client moves the hook with each input it sends; a server that also
+    flew it in ticks without an input (a late or lost packet) would have it
+    somewhere else, and the player is corrected over and over.
+    """
+    server.game.tilemap.set(2, 4, content.blocks.id_of("stone"))
+    session = lagged(server, content)
+    world = session.world
+    assert world is not None
+    player = own_player(session)
+    on_server = server.game.players[world.local_id]
+    on_server.inventory.slots[HOOK_SLOT] = ItemStack(
+        content.items["grappling_hook"], 1
+    )
+    session.inventory(InventoryAction.SELECT, HOOK_SLOT)
+    step(server, [session], 3 * LAG_TICKS)
+    play(server, session, HOOK_TICKS, TickInput())
+    before = world.corrections
+    aim = (2, 4)
+    play(server, session, 1, TickInput(use=True, target=aim))
+    step(server, [session], LAG_TICKS)  # the player's inputs stop
+    play(server, session, HOOK_TICKS, TickInput(target=aim))
+    step(server, [session], 3 * LAG_TICKS)
+    assert player.hook is not None
+    assert on_server.hook is not None
+    assert (player.hook.x, player.hook.y) == (
+        on_server.hook.x,
+        on_server.hook.y,
+    )
+    assert world.corrections == before

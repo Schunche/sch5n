@@ -1417,12 +1417,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         return player.can_reach(tile, self.tilemap)
 
-    def _tick_hooks(self) -> None:
-        """Fly the hooks."""
-        size = self.config.tile_size
-        for player in self.players.values():
-            fly_hook(player, self.tilemap, size)
-
     def _use_held_item(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
         pressed = inp.use and not player.was_using
@@ -2582,6 +2576,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             jump_held=inp.jump_held,
             sprint=can_sprint(player, inp),
         )
+        # With the input, like a predicting client: a tick without one must
+        # not fly the hook the client has not moved.
+        fly_hook(player, self.tilemap, self.config.tile_size)
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)
         if player.body.y > self.void_y:
@@ -3619,7 +3616,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_breeding()
         self._tick_projectiles()
         self._tick_puddles()
-        self._tick_hooks()
         self._tick_weather()
         self.ambience.tick(
             self.tilemap, view, self.config.tile_size, surface=self.surface
