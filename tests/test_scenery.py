@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from sch5n.client.camera import Camera
-from sch5n.client.render.biome_sky import GROUND_BIOMES
+from sch5n.client.render.biome_sky import FOREST, GROUND_BIOMES
 from sch5n.client.render.image import load_rgba
 from sch5n.client.render.scenery import (
     BIOMES,
@@ -54,7 +54,7 @@ def view_at(x: float, y: float) -> SceneryView:
 
 def test_every_biome_with_ground_has_scenery() -> None:
     """The biomes the client can tell apart are all drawn, in real biomes."""
-    assert set(BIOMES) == set(GROUND_BIOMES.values())
+    assert set(BIOMES) == {*GROUND_BIOMES.values(), FOREST}
     assert set(BIOMES) <= set(WORLD_BIOMES)
     assert len(BIOMES) <= MAX_BIOMES
 

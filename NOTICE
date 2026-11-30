@@ -48,7 +48,10 @@ walls and the crack pictures, each with its own shapes and palette.
 Everything derived from them (jungle grass, snow, farmland, mud, sand,
 terracotta, the sandstones, stone bricks, furnace, door, the other planks
 and logs, the other saplings, the baked apple and the background walls)
-was made again from the new art.
+was made again from the new art. The distant scenery, the particles, the
+projectiles, the clouds, the window icon and the mouse cursor were also drawn
+from scratch, with generators written for this project; the window icon and
+the cursor are original and not borrowed from any other game or system.
 
 The item icons (`assets/textures/item`, except the apple, baked apple and
 the oak and jungle saplings above), the hammers, the iron lopper's metal,

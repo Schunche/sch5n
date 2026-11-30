@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from sch5n.client.render.atlas import Region
-from sch5n.client.world_view import cloud_image, cloud_scale, place_cloud
+from sch5n.client.world_view import CLOUD_SCALE, cloud_image, place_cloud
 from sch5n.game.ambient import Ambience, Cloud, Wind
 from sch5n.game.config import WindConfig
 from sch5n.math.rect import Rect
@@ -156,18 +156,20 @@ def test_clouds_stay_above_the_horizon() -> None:
 
 
 def test_far_clouds_are_smaller_fainter_and_lower() -> None:
-    """Distance shows in size, opacity and height."""
+    """Distance shows in the picture, opacity and height, not pixel size."""
     center = (640.0, 0.0)
+    big = Region(0, 0, 1, 1, 110, 30)
     far = place_cloud(make_cloud(0.2), IMAGE, center, 0.0, SCREEN)
-    near = place_cloud(make_cloud(0.9), IMAGE, center, 0.0, SCREEN)
+    near = place_cloud(make_cloud(0.9), big, center, 0.0, SCREEN)
     assert far is not None
     assert near is not None
     (_, far_y, far_w, far_h), far_opacity = far
     (_, near_y, near_w, _), near_opacity = near
+    assert far_w == IMAGE.width * CLOUD_SCALE
+    assert near_w == big.width * CLOUD_SCALE
     assert far_w < near_w
     assert far_opacity < near_opacity
     assert far_y + far_h > near_y
-    assert cloud_scale(0.2) < cloud_scale(0.9)
 
 
 @pytest.mark.parametrize(("size", "index"), [(0.0, 0), (1.0, 2), (0.5, 1)])

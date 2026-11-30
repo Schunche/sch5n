@@ -23,6 +23,7 @@ from sch5n.client.render.biome_sky import (
     dryness,
     plant_tint,
     tint_sky,
+    wood_share,
 )
 from sch5n.client.render.daynight import (
     darkness,
@@ -50,6 +51,7 @@ from sch5n.client.render.scenery import SceneryView, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.ambient import CHIP_SHARE
+from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
@@ -1098,14 +1100,10 @@ def draw_chips(
     batch.extend(assets.atlas, rows)
 
 
-def cloud_scale(depth: float) -> int:
-    """Whole pixel scale of a cloud: near clouds are drawn bigger.
-
-    Returns:
-        int: 2 for the furthest clouds up to 4 for the nearest.
-
-    """
-    return max(1, round(1 + depth * 3))
+CLOUD_SCALE = 2
+"""Screen pixels per art pixel of a cloud, as everywhere in the world.
+Distance shows in which picture a cloud uses (near ones the big ones), its
+opacity and its parallax, not in the size of its pixels."""
 
 
 def cloud_image(regions: Sequence[Region], cloud: Cloud) -> Region:
@@ -1137,7 +1135,7 @@ def place_cloud(
 
     """
     width, height = screen
-    scale = cloud_scale(cloud.depth)
+    scale = CLOUD_SCALE
     w, h = image.width * scale, image.height * scale
     x = (cloud.x - camera_center[0] * cloud.parallax) % (width + w) - w
     horizon_on_screen = (
@@ -1254,6 +1252,8 @@ LAND_DEPTHS = (24, 32, 40)
 """Rows under the surface, one of which must be solid for a column to be
 land: several, as a cave hall may run along any one of them."""
 MIN_LAND_COLUMNS = 3
+TRUNK_HEIGHT = 2
+"""Tiles of trunk on the ground that make a standing tree."""
 SKY_SAMPLES = (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4)
 """Where across the view, as shares of its width, the ground is read."""
 """Sampled columns, of six, that must be land for the biome backdrop."""
@@ -1291,6 +1291,9 @@ class WorldRenderer:
         """Sampled columns of the last look that were land, with no water."""
         self._ground_rows: list[int] = []
         """Surface rows of those columns."""
+        self._woods = 0.0
+        """How much of the grass in view is forest, by its tree trunks."""
+        self._trunk_ids: np.ndarray | None = None
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
@@ -1329,7 +1332,42 @@ class WorldRenderer:
                     rows.append(surface)
         self._land_columns = len(found)
         self._ground_rows = rows
+        self._woods = wood_share(self._trunks_in_view(world, camera, top))
         return found
+
+    def _trunks_in_view(
+        self, world: WorldView, camera: Camera, top: int
+    ) -> int:
+        """Count the tree trunks standing on the ground across the view.
+
+        A trunk is at least two tall, which leaves out fallen logs.
+
+        Returns:
+            int: Columns whose topmost solid tile carries a trunk.
+
+        """
+        app = self.app
+        size = app.content.game.tile_size
+        blocks = app.content.blocks
+        if self._trunk_ids is None:
+            self._trunk_ids = np.zeros(len(blocks.solid), dtype=np.bool_)
+            for block in blocks:
+                self._trunk_ids[block.id] = block.spec.tree == TreePart.TRUNK
+        half = math.ceil(app.screen[0] / camera.zoom / size / 2) + 1
+        column = math.floor(camera.center_x / size)
+        row = math.floor(camera.center_y / size)
+        ids = world.tilemap.region(
+            column - half, top, column + half, row + SNOW_DEPTH
+        )
+        solid = blocks.solid[ids]
+        first = solid.argmax(axis=0)
+        grounded = solid.any(axis=0) & (first >= TRUNK_HEIGHT)
+        trunk = self._trunk_ids[ids]
+        count = 0
+        for x in np.flatnonzero(grounded):
+            above = trunk[first[x] - TRUNK_HEIGHT : first[x], x]
+            count += int(above.all())
+        return count
 
     def _is_land(self, world: WorldView, x: int, surface: int) -> bool:
         """Whether a column is solid ground deep down, not a floating island.
@@ -1354,7 +1392,8 @@ class WorldRenderer:
         """
         now = time.monotonic()
         seconds, self._sky_time = now - self._sky_time, now
-        target = biome_weights(self._ground_in_view(world, camera))
+        ground = self._ground_in_view(world, camera)
+        target = biome_weights(ground, self._woods)
         self.biome_sky.update(
             target, seconds, land=self._land_columns >= MIN_LAND_COLUMNS
         )

@@ -6,10 +6,13 @@ from __future__ import annotations
 import pytest
 
 from sch5n.client.render.biome_sky import (
+    FOREST,
+    FOREST_TRUNKS,
     TINTS,
     BiomeSky,
     biome_weights,
     tint_sky,
+    wood_share,
 )
 from sch5n.game.config import SkyConfig
 from sch5n.world.biomes import BIOMES
@@ -20,6 +23,22 @@ def test_ground_names_the_biome() -> None:
     weights = biome_weights(["sand", "sand", "snow", "air_pocket"])
     assert weights == {"desert": 2 / 3, "tundra": 1 / 3}
     assert biome_weights(["nothing"]) == {}
+
+
+def test_woods_turn_plains_into_forest() -> None:
+    """Many trees on grass make forest scenery, a few leave it plains."""
+    low, high = FOREST_TRUNKS
+    assert wood_share(0) == pytest.approx(0.0)
+    assert wood_share(int(high) + 3) == pytest.approx(1.0)
+    assert 0.0 < wood_share(int(low) + 1) < 1.0
+    ground = ["grass"] * 3 + ["sand"] * 2
+    assert FOREST not in biome_weights(ground)
+    mixed = biome_weights(ground, 0.5)
+    assert mixed[FOREST] == pytest.approx(0.3)
+    assert mixed["plains"] == pytest.approx(0.3)
+    assert sum(mixed.values()) == pytest.approx(1.0)
+    assert biome_weights(["sand"], 1.0) == {"desert": 1.0}
+    assert biome_weights(["grass"], 1.0) == {FOREST: 1.0, "plains": 0.0}
 
 
 def test_every_tinted_biome_exists() -> None:

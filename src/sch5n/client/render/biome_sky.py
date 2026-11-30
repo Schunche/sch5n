@@ -40,6 +40,12 @@ class SkyTint:
 
 
 PLAINS = "plains"
+FOREST = "forest"
+"""Grass thick with trees: there is no block for it, so the client reads it
+off the trunks in view; it has its own scenery but no sky tint."""
+FOREST_TRUNKS = (2.0, 5.0)
+"""Trunks in view, standing on the ground, where woods start to show and
+where the view is all forest."""
 TINTS: dict[str, SkyTint] = {
     "jungle": SkyTint((176, 236, 200), (70, 176, 168), (26, 104, 120)),
     "swamp": SkyTint((190, 224, 200), (110, 176, 176), (60, 112, 140)),
@@ -66,8 +72,26 @@ FADE_SECONDS = 1.5
 """Time a sky takes to mostly settle on a new biome."""
 
 
-def biome_weights(ground: list[str]) -> dict[str, float]:
+def wood_share(trunks: int) -> float:
+    """Tell how much of the grass in view is forest.
+
+    Args:
+        trunks: Tree trunks standing on the ground in view.
+
+    Returns:
+        float: 0 for a few trees, 1 for many, smooth in between.
+
+    """
+    low, high = FOREST_TRUNKS
+    return min(max((trunks - low) / (high - low), 0.0), 1.0)
+
+
+def biome_weights(ground: list[str], woods: float = 0.0) -> dict[str, float]:
     """Turn the surface blocks of some columns into a share per biome.
+
+    Args:
+        ground: Names of the surface blocks.
+        woods: How much of the plains in view are forest, from `wood_share`.
 
     Returns:
         dict[str, float]: Biome name to its share; the shares sum to 1,
@@ -87,7 +111,11 @@ def biome_weights(ground: list[str]) -> dict[str, float]:
     if not kept:
         kept = counts
     whole = sum(kept.values())
-    return {name: count / whole for name, count in kept.items()}
+    shares = {name: count / whole for name, count in kept.items()}
+    if PLAINS in shares and woods > 0.0:
+        shares[FOREST] = shares[PLAINS] * woods
+        shares[PLAINS] *= 1.0 - woods
+    return shares
 
 
 DRY_BIOMES = frozenset({"desert", "badlands"})

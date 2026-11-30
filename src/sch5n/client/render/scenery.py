@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import moderngl
 import numpy as np
 
-from sch5n.client.render.biome_sky import GROUND_BIOMES
+from sch5n.client.render.biome_sky import FOREST, GROUND_BIOMES
 from sch5n.client.render.program import uniform
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from sch5n.client.textures import TextureSource
     from sch5n.game.config import Color, SceneryConfig, SceneryLayer
 
-BIOMES: tuple[str, ...] = tuple(sorted(set(GROUND_BIOMES.values())))
+BIOMES: tuple[str, ...] = tuple(sorted({*GROUND_BIOMES.values(), FOREST}))
 """Biomes with scenery, in the order of the layers of the textures."""
 MAX_BIOMES = 8
 """Most biomes the shader blends; see `scenery.frag`."""
