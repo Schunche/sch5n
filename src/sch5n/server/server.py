@@ -259,6 +259,8 @@ def _arrange(
             inventory.stow_crafting(message.index)
         case InventoryAction.GATHER:
             inventory.gather(message.index)
+        case InventoryAction.TRASH:
+            inventory.cursor = None  # destroyed for good
         case InventoryAction.FILL_RECIPE | InventoryAction.FILL_RECIPE_ALL:
             fill_recipe(
                 inventory,
@@ -622,6 +624,7 @@ class Server:
                     for tile, text in self.game.sign_texts().items()
                 ],
                 mode=self.game.setup.mode,
+                floor=self.game.tilemap.floor,
                 difficulty=self.game.difficulty,
                 cheats=self.game.setup.cheats,
             )
@@ -1475,6 +1478,7 @@ class Server:
                 | InventoryAction.FILL_RECIPE_ALL
                 | InventoryAction.SPREAD
                 | InventoryAction.SPREAD_SINGLE
+                | InventoryAction.TRASH
             ):
                 _arrange(inventory, message, self.game.content)
             case InventoryAction.CLOSE:
@@ -1562,6 +1566,8 @@ class Server:
                 if span is None:
                     return
             inventory.quick_move(message.index, chest, span)
+            if client.chest is not None:
+                self.game.void_chest(client.chest)
 
     def _smelter_open(self, client: _Client) -> bool:
         if client.chest is None:
@@ -1633,6 +1639,8 @@ class Server:
         else:
             chest.left_click(message.index)
         chest.cursor, inventory.cursor = None, chest.cursor
+        if client.chest is not None:
+            self.game.void_chest(client.chest)
 
     def _fill_furnace(self, client: _Client, message: ChestFill) -> None:
         """Put ore from the inventory into the open furnace's ore slot."""

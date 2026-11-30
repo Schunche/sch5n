@@ -41,6 +41,7 @@ SLOT_HINTS = (
     "result",
     "ore",
     "fuel",
+    "trash",
 )
 """Silhouettes faintly shown in an empty slot with a use of its own, as
 `gui/slot_<name>`: white, tinted and dimmed when drawn."""

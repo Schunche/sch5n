@@ -30,7 +30,7 @@ from sch5n.world.biomes import (
     SNOW_LINE,
     TREE_GAP,
 )
-from sch5n.world.tilemap import CHUNK_SIZE, Chunk, TileMap
+from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk, TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -38,14 +38,22 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 4
+TERRAIN_VERSION = 5
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
 under the snowy grass of the tundra and on mountain peaks, and piles drifts
-of it on top."""
+of it on top. Version 5 closes the bottom of the world with a layer of
+unbreakable deep basalt."""
 SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
+FLOOR_VERSION = 5
+"""First terrain version with the layer of deep basalt at the bottom."""
+FLOOR_ROWS = (4, 8)
+"""Fewest and most rows of deep basalt at the bottom of the world; the top
+edge of the layer is ragged, rising and falling between the two."""
+FLOOR_WAVE = 5.0
+"""Wavelength of the noise that roughens the top of the layer."""
 SNOW_ROWS = (2, 4)
 """Fewest and most rows of snow blocks under the surface of snowy ground
 (terrain version 4)."""
@@ -411,6 +419,7 @@ _FEATURES = {
         "stalactite",
         "snow_depth",
         "drift",
+        "floor",
     ))
 }
 
@@ -887,6 +896,8 @@ class Terrain:
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._stalactites(blocks, columns, rows)
         self._freeze(blocks, rows, names)
+        if self.version >= FLOOR_VERSION:
+            self._lay_floor(blocks, columns, rows)
         if self.decorate:
             self._decorate(blocks, columns, heights, names, x0, y0)
             self._huts(blocks, x0, y0)
@@ -907,6 +918,27 @@ class Terrain:
         self._cling_variants(chunk)
         self._water_surface(chunk, rows)
         return chunk
+
+    def _lay_floor(
+        self, blocks: np.ndarray, columns: np.ndarray, rows: np.ndarray
+    ) -> None:
+        """Close the world with unbreakable deep basalt, whatever was there.
+
+        The layer is a few rows thick and its top edge is ragged: each
+        column rises its own number of rows within `FLOOR_ROWS`.
+        """
+        if rows[-1] < BOTTOM - FLOOR_ROWS[1]:
+            return
+        low, high = FLOOR_ROWS
+        swing = noise1(self._salts["floor"], columns, FLOOR_WAVE)
+        jitter = unit(hash2(self._salts["floor"], columns, 1))
+        thick = np.round(
+            low + (high - low) * (0.5 + 0.5 * swing + 0.4 * (jitter - 0.5))
+        ).astype(np.int64)
+        thick = np.clip(thick, low, high)
+        top = BOTTOM - thick
+        layer = (rows[:, None] >= top[None, :]) & (rows[:, None] < BOTTOM)
+        blocks[layer] = self._ids[FLOOR_BLOCK]
 
     def _backwalls(
         self, rows: np.ndarray, heights: np.ndarray

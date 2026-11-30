@@ -56,6 +56,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
+from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
     PANEL_TITLE,
@@ -328,6 +329,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """The smelting recipes, opened from the furnace's arrow."""
         self.palette = ItemPalette(app.content)
         """Every item, in the open inventory of a creative game."""
+        self.trash = TrashSlots()
+        """The slots in the open inventory that destroy what is put in."""
         self._chat_seen = 0
         self._chat_sounded = 0
         self._items_seen = 0
@@ -614,6 +617,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             slot_count=count,
             origin=(left, crafting.slot_rect(0).y),
         )
+        self.trash.place_main(self.armor_layout, layout.padding)
 
     def _lay_out_chest(self) -> None:
         """Place the open chest again, and the recipe book around it."""
@@ -650,12 +654,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 cells=(),
             )
         slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
-        frame_w = slots.w + 2 * PANEL_PAD
+        frame_w = max(slots.w, self._title_width()) + 2 * PANEL_PAD
         crafting = self.crafting_layout.bounds()
         armor = self.armor_layout.bounds(hotbar_only=False)
+        trash = self.trash.main
+        armor_bottom = max(
+            armor.bottom,
+            trash.bounds(hotbar_only=False).bottom
+            if trash is not None
+            else armor.bottom,
+        )
         spots = [
             (bounds.right + 2 * gap, bounds.y),
-            (crafting.right + gap, armor.bottom + gap),
+            (crafting.right + gap, armor_bottom + gap),
             (bounds.x, crafting.bottom + gap),
         ]
         wide = [
@@ -750,6 +761,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         name = info.name.removeprefix("treasure_")
         return name.replace("_", " ").title()
 
+    def _title_width(self) -> float:
+        """Width of the open container's title, which its frame must hold.
+
+        Returns:
+            float: Pixels.
+
+        """
+        size = self.app.ui.button.font_size
+        return self.app.text.measure(self._chest_title(), size)[0]
+
     def _is_furnace(self) -> bool:
         """Check whether the open chest is a furnace.
 
@@ -774,7 +795,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return Rect(
             area.x - pad,
             area.y - pad - PANEL_TITLE,
-            area.w + 2 * pad,
+            max(area.w, self._title_width()) + 2 * pad,
             area.h + 2 * pad + PANEL_TITLE,
         )
 
@@ -796,6 +817,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.crafting_layout.bounds(),
             self.armor_layout.bounds(hotbar_only=False),
         ]
+        if self.trash.main is not None:
+            taken.append(self.trash.main.bounds(hotbar_only=False))
         if self.world.chest is not None:
             taken.append(self._chest_area())
         return taken
@@ -845,7 +868,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if (
                 self.palette if self.world.mode.creative else self.book
             ).usable:
-                return
+                break
+        self.trash.place_beside(
+            self.inventory_layout,
+            self.palette.frame
+            if self.world.mode.creative and self.palette.usable
+            else None,
+            self.app.screen,
+            gap,
+        )
 
     def on_enter(self) -> None:
         """Pick up settings changed while away, like the GUI size."""
@@ -885,6 +916,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or self.book.contains(pos)
             or self.furnace_book.contains(pos)
             or self._palette_at(pos)
+            or self.trash.at(pos)
             or hit_button(self.buttons, pos) is not None
         )
 
@@ -1028,7 +1060,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             bool: Whether the click hit the GUI.
 
         """
-        if self._link_item(event) or self._sort_click(event):
+        if (
+            self._link_item(event)
+            or self._sort_click(event)
+            or self._click_trash(event)
+        ):
             return True
         if not self.inventory_open:
             slot = self.inventory_layout.slot_at(event.pos, hotbar_only=True)
@@ -1204,6 +1240,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.world.chest is None:
             return None
         return self.chest_layout.slot_at(pos, hotbar_only=False)
+
+    def _click_trash(self, event: MouseButtonEvent) -> bool:
+        """Destroy the stack on the cursor with a click on a trash slot.
+
+        Returns:
+            bool: Whether the click hit a trash slot.
+
+        """
+        if not self.inventory_open or not self.trash.at(event.pos):
+            return False
+        self.mouse.cancel()
+        if event.button in BUTTONS and self.world.inventory.cursor is not None:
+            self.session.inventory(InventoryAction.TRASH)
+        return True
 
     def _click_armor(self, event: MouseButtonEvent) -> bool:
         """Wear or take off armor with a click on an armor slot.
@@ -2236,6 +2286,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 or self._arrow_rect().contains_point(*mouse),
             )
             self._draw_armor(mouse)
+            self.trash.draw(self.hud, batch, mouse)
             self._draw_chest(mouse)
             self._draw_books(inventory, mouse)
             self._draw_station()

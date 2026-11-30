@@ -52,7 +52,7 @@ def tool_power(tool: ItemDef | None, block: BlockDef) -> int:
 
     """
     spec = block.spec
-    if tool is None or spec.tool is None:
+    if tool is None or spec.tool is None or spec.unbreakable:
         return 0
     powers = tool.spec.tool_power
     if spec.tool in powers:
@@ -117,6 +117,8 @@ def hit_tile(tilemap: TileMap, x: int, y: int, tool: ItemDef | None) -> Hit:
     block = tilemap.blocks.get(tilemap.get(x, y))
     if block is None or tool is None or not tool.is_tool:
         return Hit(HitResult.NOTHING, block)
+    if block.spec.unbreakable:
+        return Hit(HitResult.WRONG_TOOL, block)
 
     trim = block.spec.trim
     if trim is not None and (power := tool.spec.tool_power.get(trim.tool, 0)):
@@ -148,7 +150,7 @@ def hand_hit(
 
     """
     block = tilemap.blocks.get(tilemap.get(x, y))
-    if block is None:
+    if block is None or block.spec.unbreakable:
         return Hit(HitResult.WRONG_TOOL, block)
     trim = block.spec.trim
     if trim is not None and trim.hand_power > 0:

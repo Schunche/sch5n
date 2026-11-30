@@ -93,6 +93,9 @@ class BlockSpec(_Model):
     durability: int | None = None
     tool: str | None = None
     """Tool type that breaks it best. `None` means unbreakable."""
+    unbreakable: bool = False
+    """Nothing breaks it: no tool, no hand, not even a creative blow. The
+    layer at the bottom of the world is made of it."""
     hand_power: int = Field(default=0, ge=0)
     """Durability an empty hand removes per hit. Zero: hands cannot break
     it."""
@@ -131,6 +134,8 @@ class BlockSpec(_Model):
     """A new one holds treasure, found by chance, instead of being empty."""
     container: int | None = Field(default=None, gt=0, le=256)
     """For chests: how many slots of storage the block holds."""
+    voids: bool = False
+    """For storage: whatever is put into it is destroyed on the spot."""
     station: str | None = None
     """For stations: a name recipes can require, like `furnace`."""
     crafting_side: int | None = Field(

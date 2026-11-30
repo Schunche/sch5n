@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 41
+PROTOCOL_VERSION = 42
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -126,6 +126,8 @@ class InventoryAction(StrEnum):
     """Lay out recipe number `index` in the crafting grid."""
     FILL_RECIPE_ALL = "fill_recipe_all"
     """Like `FILL_RECIPE`, with as many sets as the inventory holds."""
+    TRASH = "trash"
+    """Destroy the stack on the cursor for good, in the trash slot."""
     DROP = "drop"
     """Throw the selected hotbar stack: `index` 1 throws one item, 0 all."""
     GATHER = "gather"
@@ -262,6 +264,9 @@ class Welcome(_Message):
     mode: GameMode = GameMode.SURVIVAL
     """How forgiving the game is, for how players move and what the screen
     shows."""
+    floor: int | None = None
+    """First row of the world's hard floor, `None` if it has none. See
+    `TileMap.floor`; the client's prediction needs it to agree."""
     difficulty: Difficulty = Difficulty.NORMAL
     """How hard the creatures and hunger are, for showing to players."""
     cheats: bool = False

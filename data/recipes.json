@@ -154,6 +154,7 @@
         {"pattern": ["T T", " T ", "T T"], "key": {"T": "string"}, "result": {"item": "cobweb", "amount": 2}, "station": "loom"},
         {"pattern": ["S S", "SSS", "S S"], "key": {"S": "stick"}, "result": {"item": "ladder", "amount": 3}, "station": "bench"},
         {"pattern": ["I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "bucket"}, "station": "smithy"},
+        {"pattern": ["I I", "I I", " I "], "key": {"I": "iron_ingot"}, "result": {"item": "trash_can"}, "station": "smithy"},
         {"pattern": ["G G", " G "], "key": {"G": "glass_block"}, "result": {"item": "glass_bottle", "amount": 3}, "station": "alembic"},
         {"ingredients": ["water_bottle", "mushroom"], "result": {"item": "regeneration_potion"}, "station": "alembic"},
         {"ingredients": ["water_bottle", "carrot"], "result": {"item": "swiftness_potion"}, "station": "alembic"},

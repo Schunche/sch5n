@@ -21,6 +21,8 @@ CHUNK_SHIFT = 5
 CHUNK_SIZE = 1 << CHUNK_SHIFT
 """Width and height of a chunk in tiles."""
 _CHUNK_MASK = CHUNK_SIZE - 1
+FLOOR_BLOCK = "deep_basalt"
+"""The block the world's floor is made of, below its last row."""
 
 
 @dataclass(slots=True)
@@ -99,6 +101,13 @@ class TileMap:
         whatever did it. The game uses it to wake water and loose blocks."""
         self.on_chunk: Callable[[int, int], None] | None = None
         """Called with the chunk coordinate after `ensure` made a chunk."""
+        self.floor: int | None = None
+        """First row of the hard floor, `None` for a map without one. Every
+        tile from this row down reads as the unbreakable floor block and
+        nothing can be set there, whatever the chunks hold: nothing can sink
+        below the world, not even where the layer of rock at its bottom is
+        missing (old worlds, edited maps)."""
+        self._floor_id: int | None = None
 
     def __len__(self) -> int:
         """Count non-air tiles.
@@ -116,10 +125,23 @@ class TileMap:
             int: Block id.
 
         """
+        if self.floor is not None and y >= self.floor:
+            return self._floor_tile()
         chunk = self.chunks.get((x >> CHUNK_SHIFT, y >> CHUNK_SHIFT))
         if chunk is None:
             return AIR
         return int(chunk.blocks[y & _CHUNK_MASK, x & _CHUNK_MASK])
+
+    def _floor_tile(self) -> int:
+        """Find the block the hard floor is made of.
+
+        Returns:
+            int: The id of the unbreakable `FLOOR_BLOCK`.
+
+        """
+        if self._floor_id is None:
+            self._floor_id = self.blocks.id_of(FLOOR_BLOCK)
+        return self._floor_id
 
     def get_variant(self, x: int, y: int) -> int:
         """Texture variant at a tile.
@@ -128,6 +150,8 @@ class TileMap:
             int: Variant index.
 
         """
+        if self.floor is not None and y >= self.floor:
+            return 0
         chunk = self.chunks.get((x >> CHUNK_SHIFT, y >> CHUNK_SHIFT))
         if chunk is None:
             return 0
@@ -140,6 +164,8 @@ class TileMap:
             int: Wall id.
 
         """
+        if self.floor is not None and y >= self.floor:
+            return 0
         chunk = self.chunks.get((x >> CHUNK_SHIFT, y >> CHUNK_SHIFT))
         if chunk is None:
             return 0
@@ -170,7 +196,12 @@ class TileMap:
                 self.ensure(cx, cy)
 
     def set(self, x: int, y: int, block: int, variant: int = 0) -> None:
-        """Place a block (or `AIR`) at a tile. Clears breaking progress."""
+        """Place a block (or `AIR`) at a tile. Clears breaking progress.
+
+        Tiles of the hard floor and below it take nothing.
+        """
+        if self.floor is not None and y >= self.floor:
+            return
         key = (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)
         self.ensure(*key)
         chunk = self.chunks.get(key)
@@ -196,6 +227,8 @@ class TileMap:
 
     def set_wall(self, x: int, y: int, wall: int) -> None:
         """Put a background wall (or 0, for none) behind a tile."""
+        if self.floor is not None and y >= self.floor:
+            return
         key = (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)
         self.ensure(*key)
         chunk = self.chunks.get(key)
@@ -252,6 +285,9 @@ class TileMap:
         out = np.zeros((height, width), dtype=np.uint8 if walls else np.uint16)
         if width == 0 or height == 0:
             return out
+        if self.floor is not None and y0 >= self.floor:
+            out[:] = 0 if walls else self._floor_tile()
+            return out
 
         for cy in range(y0 >> CHUNK_SHIFT, ((y1 - 1) >> CHUNK_SHIFT) + 1):
             for cx in range(x0 >> CHUNK_SHIFT, ((x1 - 1) >> CHUNK_SHIFT) + 1):
@@ -266,6 +302,8 @@ class TileMap:
                 out[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = source[
                     sy0 - oy : sy1 - oy, sx0 - ox : sx1 - ox
                 ]
+        if self.floor is not None and y1 > self.floor:
+            out[max(self.floor - y0, 0) :] = 0 if walls else self._floor_tile()
         return out
 
     def any_solid(self, x0: int, y0: int, x1: int, y1: int) -> bool:

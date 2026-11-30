@@ -51,6 +51,7 @@
         "alembic": {"name": "Alembic", "description": "Stand near it to brew potions and blow glass bottles on a 3x3 grid.", "icon": "tile/alembic/0", "max_stack": 64, "places": "alembic", "drop_size": 16},
         "cooking_pot": {"name": "Cooking Pot", "description": "Stand near it to cook stews, cakes and bread on a 3x3 grid.", "icon": "tile/cooking_pot/0", "max_stack": 64, "places": "cooking_pot", "drop_size": 16},
         "mason_table": {"name": "Mason's Table", "description": "Stand near it to cut stone, bricks, walls and sandstone on a 3x3 grid.", "icon": "tile/mason_table/0", "max_stack": 64, "places": "mason_table", "drop_size": 16},
+        "trash_can": {"name": "Trash Can", "description": "Place it and right click it. Whatever is put inside is destroyed forever.", "icon": "tile/trash_can/0", "max_stack": 64, "places": "trash_can", "drop_size": 16},
         "furnace": {"name": "Furnace", "description": "Stand near it to smelt ore.", "icon": "tile/furnace/0", "max_stack": 64, "places": "furnace", "drop_size": 16},
         "large_chest": {"fuel": 48, "name": "Large Chest", "description": "Two chests side by side hold twice as much. Right click it to store things.", "icon": "tile/large_chest/0", "max_stack": 64, "places": "large_chest", "drop_size": 16},
         "chest": {"fuel": 24, "name": "Chest", "description": "Right click it to store things.", "icon": "tile/chest/0", "max_stack": 64, "places": "chest", "drop_size": 16},

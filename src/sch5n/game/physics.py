@@ -80,7 +80,9 @@ def move_and_collide(
     """Move a body by (dx, dy), stopping at solid tiles.
 
     Movement is resolved one axis at a time, x first. Moves are assumed to
-    be shorter than a tile, which holds for every speed in the game.
+    be shorter than a tile, which holds for every speed in the game. Whatever
+    the tiles hold, a body never goes below the map's hard floor (see
+    `TileMap.floor`): it stands on it.
 
     Returns:
         Collisions: Which sides hit something. Also stored on the body.
@@ -115,6 +117,13 @@ def move_and_collide(
             if _any_solid(tilemap, xs, range(row, row + 1)):
                 body.y = (row + 1) * tile_size
                 hits.up = True
+
+    if (
+        tilemap.floor is not None
+        and body.y + body.h > tilemap.floor * tile_size
+    ):
+        body.y = tilemap.floor * tile_size - body.h
+        hits.down = True
 
     body.collisions = hits
     return hits

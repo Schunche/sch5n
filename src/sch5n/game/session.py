@@ -639,6 +639,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Things everyone should hear, like deaths. Servers send and clear
         them."""
         self.horizon, self.void_y = self._limits(tilemap)
+        if tilemap.terrain is not None and tilemap.floor is None:
+            tilemap.floor = BOTTOM
         """World y of the top of the world, where the sky begins, and the y
         below which things have fallen out of the world."""
         self.surface = (
@@ -797,10 +799,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.announcements.append(f"Day {day + 1} begins")
         self._day = day
 
+    def void_chest(self, tile: tuple[int, int]) -> None:
+        """Destroy what a trash can holds, for good; other storage is left.
+
+        Called when someone put something into the storage at a tile; the
+        tick looks at every one again, so nothing stays in a can.
+        """
+        block = self.content.blocks.get(self.tilemap.get(*tile))
+        chest = self.chests.get(tile)
+        if block is None or chest is None or not block.spec.voids:
+            return
+        chest.slots[:] = [None] * len(chest.slots)
+        chest.cursor = None
+
     def _tick_furnaces(self) -> None:
         rate = self.config.tick_rate
         for tile, slots in list(self.chests.items()):
             block = self.content.blocks.get(self.tilemap.get(*tile))
+            if block is not None and block.spec.voids:
+                self.void_chest(tile)
             if block is None or not block.spec.smelter:
                 continue
             fire = self.furnaces.setdefault(tile, Furnace())
@@ -2198,7 +2215,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if not self.creative:
             return False
         block = self.content.blocks.get(self.tilemap.get(*target))
-        if block is None or block.spec.liquid:
+        if block is None or block.spec.liquid or block.spec.unbreakable:
             return True
         self.tilemap.set(*target, AIR)
         self._broken(block, target)

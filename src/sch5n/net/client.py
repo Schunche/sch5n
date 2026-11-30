@@ -235,6 +235,18 @@ def _stack(content: Content, state: StackState | None) -> Slot:
     return ItemStack(content.items[state.item], state.amount, state.wear)
 
 
+def _world_map(content: Content, welcome: Welcome) -> TileMap:
+    """Make the empty map of a welcome, with the floor the server has.
+
+    Returns:
+        TileMap: The map, ready for the welcome's chunks.
+
+    """
+    tilemap = TileMap(content.blocks)
+    tilemap.floor = welcome.floor
+    return tilemap
+
+
 class ClientWorld:
     """What a client knows of the server's world."""
 
@@ -253,7 +265,7 @@ class ClientWorld:
         self.cheats = welcome.cheats
         self.local_id = welcome.player_id
         self.server_name = welcome.server_name
-        self.tilemap = TileMap(content.blocks)
+        self.tilemap = _world_map(content, welcome)
         decode_chunks(welcome.chunks, self.tilemap)
         bounds = self.tilemap.bounds()
         self.horizon = (

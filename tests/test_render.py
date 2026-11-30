@@ -1274,6 +1274,8 @@ def test_guests_save_a_copy(app: App) -> None:
 
 
 MIN_HINT_CONTRAST = 16
+PANELS_WITH_CHEST = 5
+"""Inventory, crafting, armor, trash slot and an open chest."""
 """Colour spread above which a slot shows more than its flat fill."""
 
 
@@ -1343,6 +1345,100 @@ def test_crafting_in_the_open_inventory(app: App) -> None:
     cursor = play.world.inventory.cursor
     assert cursor is not None
     assert (cursor.item.name, cursor.amount) == ("oak_planks", 4)
+    play.leave()
+
+
+def trash_click(play: PlayScene, rect: Rect) -> None:
+    """Click the middle of a rectangle the way a player does, and wait."""
+    for action in (glfw.PRESS, glfw.RELEASE):
+        play.on_event(
+            MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, action, 0, rect.center)
+        )
+    for _ in range(4):
+        play.tick()
+    play.render()
+
+
+def test_the_trash_slot_shows_a_bin_and_destroys_what_is_dropped(
+    app: App,
+) -> None:
+    """The slot next to the inventory hints at a bin; a click destroys."""
+    play = PlayScene.singleplayer(app)
+    play.inventory_open = True
+    pixels = draw(app, play)
+    main = play.trash.main
+    assert main is not None
+    rect = main.slot_rect(0)
+    assert slot_contrast(pixels, rect) > MIN_HINT_CONTRAST
+    others = [
+        play.inventory_layout.bounds(hotbar_only=False),
+        play.crafting_layout.bounds(),
+        play.armor_layout.bounds(hotbar_only=False),
+        *(b.rect for b in play.buttons),
+    ]
+    assert not any(rect.collides(other) for other in others)
+    assert play.trash.at(rect.center)
+    server = play.server
+    assert server is not None
+    inventory = server.game.players[play.world.local_id].inventory
+    inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
+    play.tick()
+    assert play.world.inventory.cursor is not None
+    trash_click(play, rect)
+    assert play.world.inventory.cursor is None
+    assert inventory.cursor is None
+    assert not any(
+        s is not None and s.item.name == "oak_log" for s in inventory
+    )
+    play.leave()
+
+
+def test_the_trash_slot_is_not_in_the_closed_inventory(app: App) -> None:
+    """With the inventory shut, a click there is not a click on the slot."""
+    play = PlayScene.singleplayer(app)
+    play.inventory_open = False
+    main = play.trash.main
+    assert main is not None
+    server = play.server
+    assert server is not None
+    inventory = server.game.players[play.world.local_id].inventory
+    inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
+    play.tick()
+    trash_click(play, main.slot_rect(0))
+    assert inventory.cursor is not None
+    play.leave()
+
+
+def test_an_open_trash_can_has_one_slot_that_empties_itself(app: App) -> None:
+    """Right clicking a can shows one slot; whatever goes in is gone."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    server = play.server
+    assert server is not None
+    player = play.player
+    assert player is not None
+    size = play.tile_size
+    tile = (
+        int(player.body.center[0] // size) + 1,
+        int((player.body.y + player.body.h) // size) - 1,
+    )
+    server.game.tilemap.set(*tile, app.content.blocks.id_of("trash_can"))
+    play.inventory_open = True
+    play.session.open_chest(*tile)
+    for _ in range(4):
+        play.tick()
+    play.render()
+    chest = play.world.chest
+    assert chest is not None
+    assert len(chest) == 1
+    inventory = server.game.players[play.world.local_id].inventory
+    inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
+    play.tick()
+    trash_click(play, play.chest_layout.slot_rect(0))
+    assert play.world.inventory.cursor is None
+    assert play.world.chest is not None
+    assert play.world.chest[0] is None
     play.leave()
 
 
@@ -1667,7 +1763,7 @@ def test_recipe_book_moves_aside_for_a_chest(
     play.render()
     assert play.world.chest is not None
     taken = play._occupied()  # ruff: ignore[private-member-access]
-    assert len(taken) == 4  # ruff: ignore[magic-value-comparison]
+    assert len(taken) == PANELS_WITH_CHEST
     panels = [*taken, play.book.rect, *(b.rect for b in play.buttons)]
     for i, first in enumerate(panels):
         for second in panels[i + 1 :]:
@@ -3428,6 +3524,16 @@ def test_a_creative_world_shows_the_item_palette(app: App) -> None:
             play.tick()
         assert play.world.inventory.cursor is not None
         assert play.world.inventory.cursor.item is play.palette.shown[0]
+        beside = play.trash.beside
+        assert beside is not None
+        rect = beside.slot_rect(0)
+        assert not rect.collides(play.palette.frame)
+        assert rect.x > play.palette.frame.right
+        assert rect.right < app.screen[0]
+        pixels = draw(app, play)
+        assert slot_contrast(pixels, rect) > MIN_HINT_CONTRAST
+        trash_click(play, rect)
+        assert play.world.inventory.cursor is None
     finally:
         play.leave()
 
