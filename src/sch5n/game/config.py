@@ -231,6 +231,43 @@ class SkyConfig(_Model):
     where it takes over."""
 
 
+class SceneryLayer(_Model):
+    """One band of distant scenery, a texture that repeats sideways."""
+
+    size: tuple[int, int]
+    """Width and height of its textures in texels; other sizes are scaled."""
+    parallax: float
+    """How much it moves with the camera, in (0, 1]: less is further away."""
+    lift: float = 0.0
+    """Screen pixels its foot sits above where the parallax puts it."""
+    haze: float = 0.0
+    """How far it is pulled towards the color of the sky at the horizon."""
+
+
+class SceneryConfig(_Model):
+    """Hills, mountains and trees far behind the world, per biome.
+
+    Textures are `background/<biome>_<layer>`.
+    """
+
+    scale: int = 2
+    """Screen pixels per texel."""
+    far: SceneryLayer = SceneryLayer(
+        size=(768, 160), parallax=0.08, lift=0.0, haze=0.6
+    )
+    mid: SceneryLayer = SceneryLayer(
+        size=(640, 160), parallax=0.18, lift=0.0, haze=0.35
+    )
+    near: SceneryLayer = SceneryLayer(
+        size=(512, 160), parallax=0.32, lift=0.0, haze=0.12
+    )
+    fade: tuple[float, float] = (96.0, 640.0)
+    """World pixels below the ground, where the camera is, at which the
+    layers start to fade and are gone."""
+    night: Color = (60, 72, 130)
+    """What the layers are multiplied by at night, out of 255."""
+
+
 class GameConfig(_Model):
     """Fixed game rules, `game.json`."""
 
@@ -238,6 +275,7 @@ class GameConfig(_Model):
     tick_rate: int = 60
     tile_size: int = 32
     sky: SkyConfig = SkyConfig()
+    scenery: SceneryConfig = SceneryConfig()
     physics: PhysicsConfig = PhysicsConfig()
     player: PlayerConfig = PlayerConfig()
     camera: CameraConfig = CameraConfig()

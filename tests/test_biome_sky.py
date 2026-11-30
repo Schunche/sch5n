@@ -53,29 +53,6 @@ def test_the_sky_fades_between_biomes() -> None:
     assert sky.weights["tundra"] > 0.99  # ruff: ignore[magic-value-comparison]
 
 
-def test_every_biome_has_a_ridge_that_changes_with_the_biome() -> None:
-    """Each biome has distant hills; mountains tower over swamps."""
-    from sch5n.client.render.biome_sky import (  # ruff: ignore[import-outside-top-level]
-        SKYLINES,
-        mixed_ridge,
-        ridge_color,
-        ridge_height,
-    )
-
-    assert set(SKYLINES) == set(BIOMES)
-    xs = range(0, 4000, 25)
-    peak = {
-        n: max(ridge_height(s, x) for x in xs) for n, s in SKYLINES.items()
-    }
-    assert peak["mountains"] > 2 * peak["swamp"]
-    assert all(ridge_height(s, x) >= 0 for s in SKYLINES.values() for x in xs)
-    half = mixed_ridge({"mountains": 0.5, "swamp": 0.5}, 300.0)
-    assert half > 0
-    day = ridge_color({"desert": 1.0}, (184, 226, 246), 1.0, 1)
-    night = ridge_color({"desert": 1.0}, (30, 36, 78), 0.0, 1)
-    assert sum(night) < sum(day)
-
-
 def test_a_stray_patch_does_not_tint_the_sky() -> None:
     """One sandy tile among grass is a beach, not a desert."""
     weights = biome_weights(["grass"] * 5 + ["sand"])

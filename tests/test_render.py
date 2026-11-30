@@ -9,6 +9,7 @@ import math
 import socket
 import time
 from typing import TYPE_CHECKING, cast
+from unittest.mock import patch
 
 import glfw
 import moderngl
@@ -66,6 +67,7 @@ from sch5n.game.config import (
     CursorStyle,
     Settings,
 )
+from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.player import Action as PlayerAction
@@ -73,7 +75,8 @@ from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.server.server import Server
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
-from sch5n.world.save import WorldInfo, list_worlds, load_world
+from sch5n.world.save import World, WorldInfo, list_worlds, load_world
+from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -93,6 +96,15 @@ MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
 MAX_GAME_DRAW_CALLS = 9
 MIN_GRADIENT = 20
+MIN_LAND = 0.5
+"""Share of land in view above which the scenery is drawn."""
+MIN_SCENERY_SHARE = 0.02
+"""Share of the screen the distant hills change at least."""
+SETTLE_SECONDS = 10.0
+DEEP_ROWS = 60
+"""Rows below the surface where no scenery shows."""
+HILLS_BAND = 150
+"""Rows of pixels above the middle of the screen, where hills stand."""
 """Brightness difference between the sky's horizon and zenith."""
 WARMUP_TICKS = 30
 SPLASH_BUDGET = 2
@@ -1819,7 +1831,6 @@ def test_night_sky_has_stars(app: App) -> None:
     for _ in range(WARMUP_TICKS):
         play.tick()
     rate = app.content.game.tick_rate
-    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
 
     def at(day_phase: float) -> np.ndarray:
         play.world.clock = int(((day_phase - START) % 1) * DAY_SECONDS * rate)
@@ -1834,8 +1845,6 @@ def test_night_sky_has_stars(app: App) -> None:
 
 def test_torch_lifts_the_night(app: App) -> None:
     """At midnight the screen is brighter around a torch than far from it."""
-    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
-
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
@@ -1935,7 +1944,6 @@ def test_the_player_list_names_the_host(app: App) -> None:
 
 def test_rain_veils_the_screen_but_not_under_a_roof(app: App) -> None:
     """In a shower the world is grayer; under a roof the rain stays out."""
-    from sch5n.game.daylight import DAY_SECONDS  # ruff: ignore[import-outside-top-level]
     from sch5n.game.weather import rain_amount  # ruff: ignore[import-outside-top-level]
 
     play = PlayScene.singleplayer(app)
@@ -2316,8 +2324,6 @@ DARK_ENOUGH = 0.9
 
 def test_going_to_bed_fades_the_screen_and_opens_chat(app: App) -> None:
     """Lying in a bed darkens the screen, opens chat; leaving undoes it."""
-    from sch5n.game.daylight import DAY_SECONDS, START  # ruff: ignore[import-outside-top-level]
-
     play = PlayScene.singleplayer(app)
     try:
         for _ in range(WARMUP_TICKS):
@@ -2462,6 +2468,77 @@ def test_menu_backdrop_is_not_tinted_by_biomes(app: App) -> None:
     renderer = menu.world.renderer
     assert renderer._land_columns < 3  # ruff: ignore[private-member-access, magic-value-comparison]
     assert sum(renderer.biome_sky.tint().values()) < 0.2  # ruff: ignore[magic-value-comparison]
+
+
+def scenery_scene(app: App) -> tuple[PlayScene, Terrain]:
+    """Start a game on generated land, settled on its home plains.
+
+    Returns:
+        tuple[PlayScene, Terrain]: The scene and its terrain.
+
+    """
+    tiles = TileMap(app.content.blocks)
+    terrain = Terrain(app.content.blocks, 6)
+    tiles.terrain = terrain
+    play = PlayScene.singleplayer(app, World("s", tiles, {}))
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    return play, terrain
+
+
+def place_on_land(play: PlayScene, terrain: Terrain, rows_down: int) -> None:
+    """Put the player on the ground by home, or `rows_down` rows into it."""
+    assert play.server is not None
+    size = play.tile_size
+    body = next(iter(play.server.game.players.values())).body
+    for _ in range(WARMUP_TICKS):
+        body.x = 0.0
+        body.y = (terrain.surface(0) - 3 + rows_down) * size
+        body.vy = 0
+        play.tick()
+    play.camera.center_on((body.x, body.y))
+    # Skip the time the sky takes to settle on the land in view.
+    play.renderer.biome_sky.update({"plains": 1.0}, SETTLE_SECONDS)
+
+
+def test_scenery_shows_on_the_surface_and_not_underground(app: App) -> None:
+    """Distant hills and trees are one draw call: on, then gone below."""
+    play, terrain = scenery_scene(app)
+    place_on_land(play, terrain, 0)
+    with_hills = draw(app, play)
+    assert app.scenery.draw_calls == 1
+    assert play.renderer.biome_sky.land > MIN_LAND
+    # The same view without them differs where the hills stand.
+    with patch.object(app.scenery, "draw"):
+        bare = draw(app, play)
+    changed = (with_hills.astype(int) != bare.astype(int)).any(axis=2)
+    assert changed.mean() > MIN_SCENERY_SHARE
+    # Deep in the ground nothing of them is drawn.
+    place_on_land(play, terrain, DEEP_ROWS)
+    draw(app, play)
+    assert app.scenery.draw_calls == 0
+    play.leave()
+
+
+def test_scenery_follows_the_time_of_day(app: App) -> None:
+    """The hills are darker at midnight than at noon."""
+    play, terrain = scenery_scene(app)
+    place_on_land(play, terrain, 0)
+    rate = app.content.game.tick_rate
+    band = slice(app.screen[1] // 2 - HILLS_BAND, app.screen[1] // 2)
+
+    def brightness(day_phase: float) -> float:
+        """Mean brightness of the strip of screen where the hills are.
+
+        Returns:
+            float: The mean.
+
+        """
+        play.world.clock = int(((day_phase - START) % 1) * DAY_SECONDS * rate)
+        return float(draw(app, play)[band].astype(int).mean())
+
+    assert brightness(0.0) < brightness(0.5) / 2
+    play.leave()
 
 
 def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:

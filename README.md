@@ -324,6 +324,13 @@ smooth gradient from a bright horizon to a deep blue zenith with a soft
 sun glow, moving with slight parallax, that turns dark navy deep
 underground. Its colors, sun and sizes are under `sky` in `game.json`.
 
+In front of it stand three bands of distant hills, mountains and trees
+(`assets/shaders/scenery.frag`, textures in `assets/textures/background`,
+named `<biome>_<far|mid|near>.png`). They repeat sideways, move at different
+speeds, follow the biome the camera is in, take on the colors of the sky
+and the time of day, and fade out underground. Their speeds, haze and sizes
+are under `scenery` in `game.json`.
+
 The game logic runs at a fixed tick rate and never touches the window or
 OpenGL, so it can be tested directly. Rendering packs every texture into one
 atlas and draws all sprites with instancing; tiles are cached per chunk, so a

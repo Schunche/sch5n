@@ -14,6 +14,14 @@
         "parallax": 0.15,
         "underground": [640, 2400]
     },
+    "scenery": {
+        "scale": 2,
+        "far": {"size": [768, 160], "parallax": 0.08, "lift": 0, "haze": 0.6},
+        "mid": {"size": [640, 160], "parallax": 0.18, "lift": 0, "haze": 0.35},
+        "near": {"size": [512, 160], "parallax": 0.32, "lift": 0, "haze": 0.12},
+        "fade": [96, 640],
+        "night": [60, 72, 130]
+    },
     "physics": {
         "gravity": 0.4,
         "max_fall_speed": 10.0

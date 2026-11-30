@@ -46,10 +46,11 @@ from sch5n.client.render.rain import (
     draw_rain,
     draw_snow,
 )
+from sch5n.client.render.scenery import SceneryView, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.ambient import CHIP_SHARE
-from sch5n.game.daylight import phase
+from sch5n.game.daylight import daylight, phase
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
 from sch5n.game.mining import durability_fraction
@@ -1205,16 +1206,13 @@ class WorldView(Protocol):
         ...
 
 
-RIDGE_STEP = 6
-LAND_DEPTH = 24
-"""Rows under the surface that must be solid for a column to be land."""
+LAND_DEPTHS = (24, 32, 40)
+"""Rows under the surface, one of which must be solid for a column to be
+land: several, as a cave hall may run along any one of them."""
 MIN_LAND_COLUMNS = 3
 SKY_SAMPLES = (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4)
 """Where across the view, as shares of its width, the ground is read."""
 """Sampled columns, of six, that must be land for the biome backdrop."""
-RIDGE_NEAR_SHRINK = 0.35
-"""How much lower the near ridge is than the far one."""
-"""Width in pixels of a strip of far hills."""
 ROOF_SEARCH = 24
 """Rows above the top of the world searched for a roof over the camera."""
 SNOW_DEPTH = 40
@@ -1247,6 +1245,8 @@ class WorldRenderer:
         self._sky_time = time.monotonic()
         self._land_columns = 0
         """Sampled columns of the last look that were land, with no water."""
+        self._ground_rows: list[int] = []
+        """Surface rows of those columns."""
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
@@ -1271,6 +1271,7 @@ class WorldRenderer:
         row = math.floor(camera.center_y / size)
         top = math.floor(world.horizon / size) - ROOF_SEARCH
         found: list[str] = []
+        rows: list[int] = []
         water = app.content.blocks.id_of("water")
         for share in SKY_SAMPLES:
             x = column + round(width * share)
@@ -1281,18 +1282,23 @@ class WorldRenderer:
                 block = app.content.blocks.get(world.tilemap.get(x, surface))
                 if block is not None:
                     found.append(block.name)
+                    rows.append(surface)
         self._land_columns = len(found)
+        self._ground_rows = rows
         return found
 
     def _is_land(self, world: WorldView, x: int, surface: int) -> bool:
         """Whether a column is solid ground deep down, not a floating island.
 
         Returns:
-            bool: True when there is a solid tile `LAND_DEPTH` rows below.
+            bool: True when there is a solid tile `LAND_DEPTHS` rows below.
 
         """
-        below = world.tilemap.get(x, surface + LAND_DEPTH)
-        return bool(self.app.content.blocks.solid[below])
+        solid = self.app.content.blocks.solid
+        return any(
+            solid[world.tilemap.get(x, surface + depth)]
+            for depth in LAND_DEPTHS
+        )
 
     def _biome_sky(self, world: WorldView, camera: Camera) -> SkyConfig:
         """Tint the daytime sky with the biomes the camera looks at.
@@ -1309,6 +1315,42 @@ class WorldRenderer:
             target, seconds, land=self._land_columns >= MIN_LAND_COLUMNS
         )
         return tint_sky(self.app.content.game.sky, self.biome_sky.tint())
+
+    def _draw_scenery(
+        self,
+        world: WorldView,
+        camera: Camera,
+        sky: SkyConfig,
+        day_phase: float,
+    ) -> None:
+        """Draw the far hills, mountains and trees of the biomes in view.
+
+        They fade away below the ground and where there is no land.
+        """
+        app = self.app
+        config = app.content.game.scenery
+        app.scenery.load(app.assets.textures, config, app.assets.generation)
+        rows = sorted(self._ground_rows)
+        ground = (
+            rows[len(rows) // 2] * app.content.game.tile_size
+            if rows
+            else world.surface
+        )
+        app.scenery.draw(
+            config,
+            SceneryView(
+                camera=camera,
+                screen=app.screen,
+                anchor=world.surface,
+                ground=ground,
+                weights=self.biome_sky.weights,
+                haze=sky.horizon,
+                light=daylight(day_phase),
+                visible=self.biome_sky.land
+                * surface_fade(camera.center_y - ground, config.fade),
+                underground=sky.underground,
+            ),
+        )
 
     def _snowing_here(self, world: WorldView, camera: Camera) -> bool:
         """Tell whether the ground under the camera is snow, so it snows.
@@ -1565,6 +1607,8 @@ class WorldRenderer:
         )
         view = camera.view(app.screen)
         draw_clouds(batch, app.assets, world, view.center, app.screen)
+        batch.flush()
+        self._draw_scenery(world, camera, sky, day_phase)
 
         batch.begin(app.screen, offset, camera.zoom)
         self.tiles.draw(

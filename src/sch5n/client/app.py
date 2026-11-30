@@ -17,6 +17,7 @@ from sch5n.client.keybinds import Keybinds
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.background import BackgroundRenderer
 from sch5n.client.render.batch import SpriteBatch, rgba
+from sch5n.client.render.scenery import SceneryRenderer
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
 from sch5n.client.resourcepacks import ResourceStack, open_stack
@@ -130,6 +131,7 @@ class App:
         self.batch = SpriteBatch(self.ctx, path.SHADER_DIR)
         self.background = BackgroundRenderer(self.ctx, path.SHADER_DIR)
         self.sky = SkyRenderer(self.ctx, path.SHADER_DIR)
+        self.scenery = SceneryRenderer(self.ctx, path.SHADER_DIR)
         self.text = self._text_renderer()
         self.assets = self._first_assets()
         self.window.set_icon(
@@ -551,6 +553,7 @@ class App:
         self.resources.close()
         self.batch.release()
         self.background.release()
+        self.scenery.release()
         self.sky.release()
         self.window.destroy()
         LOGGER.info("Closed after %s frames", self.frame)

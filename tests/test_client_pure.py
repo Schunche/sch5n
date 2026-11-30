@@ -294,8 +294,9 @@ def test_player_frames_are_real_sprites() -> None:
     """Player frames are real art that fits around the hitbox.
 
     Every animation has frames of one size, with transparency and several
-    colors, at least as big as the hitbox, and no part of the character is
-    cut off by the frame's edges.
+    colors, and no part of the character is cut off by the frame's edges.
+    The upright animations share one size at least as big as the hitbox;
+    lying ones (swimming) are drawn around the hitbox's middle instead.
     """
     animations = load_animations(path.DATA_DIR)
     width, height = load_model(
@@ -305,9 +306,10 @@ def test_player_frames_are_real_sprites() -> None:
     for clip in animations.mobs["player"].values():
         files = frame_files(path.TEXTURES_DIR / clip.path)
         assert files, clip.path
+        clip_sizes = set()
         for file in files:
             pixels = load_rgba(file)
-            sizes.add(pixels.shape[:2])
+            clip_sizes.add(pixels.shape[:2])
             alpha = pixels[..., 3]
             assert (alpha == 0).any(), file  # Not a filled box.
             # Nothing touches the top or the sides, or the outline would be
@@ -317,6 +319,10 @@ def test_player_frames_are_real_sprites() -> None:
             assert not alpha[:, -1].any(), file
             opaque = pixels[alpha > 0][:, :3]
             assert len({tuple(c) for c in opaque.tolist()}) >= MIN_COLORS
+        assert len(clip_sizes) == 1, clip.path
+        ((clip_height, clip_width),) = clip_sizes
+        if clip_height >= clip_width:
+            sizes |= clip_sizes
     assert len(sizes) == 1
     ((frame_height, frame_width),) = sizes
     assert frame_width >= width
