@@ -16,6 +16,10 @@ overlays that go over it:
   neighbour's colour creeps into it instead, so dirt fades into stone.
 - Capped soil with `overhang` lets its cap creep down an open side.
 - A notch in a wall gets a dark inner corner.
+- Leaves are cut into a ragged, rounded outline where they meet the air:
+  tiles of leafy blocks get a version of their texture with the open sides
+  eaten into and shaded (`leaf_shapes`), and tiles inside a crown stay whole.
+- Background walls get the same rim where they end in open air.
 
 The result is worked out per chunk and cached; see `TileRenderer`.
 """
@@ -79,6 +83,29 @@ CAP_ROWS = (1, 3)
 FADE_ROWS = (0.78, 0.42, 0.12)
 """Share of the columns that a fade covers in its first, second and third
 row, counted from the edge."""
+SHAPE_DEPTH = 3
+"""Most art rows a ragged crown edge is eaten into."""
+SHAPE_ROUND = 12
+"""Art pixels across the quarter circle a corner between two open sides is
+rounded off by; the textures vary it by one either way."""
+SHAPE_SEED = 5171
+PROFILE_DOWN = 0.3
+"""Chance per step that a ragged edge gets one row shallower, and with
+`PROFILE_UP` the chance that it gets one deeper."""
+PROFILE_UP = 0.6
+SHAPE_DARK = 0.68
+"""How much of its colour a leaf keeps on the shaded side of the outline."""
+SHAPE_LIGHT = 0.88
+"""... and on the side that faces the light."""
+ALPHA_WALL = 0.95
+"""Opacity of the rim of a wall along air: walls are dim, so it is firmer
+than the rim of a block."""
+WALL_LIGHT = 6.0
+"""How much lighter than the dark rim of a wall the rim is on the sides
+that face the light."""
+TRUNK_COLUMNS = (5, 11)
+"""Art columns the trunk of a leafy log fills: its top and bottom are not
+cut."""
 
 
 def _scaled(art: np.ndarray, size: int) -> np.ndarray:
@@ -176,6 +203,163 @@ def _turned(art: np.ndarray, side: int) -> np.ndarray:
     if side == WEST:
         return art.T
     return art.T[:, ::-1]
+
+
+def _profile(variant: int, side: int) -> np.ndarray:
+    """Make how deep a crown edge is eaten away, along one side.
+
+    Returns:
+        np.ndarray: Art rows (or columns) to cut at each of 16 positions,
+        from 0 to `SHAPE_DEPTH`, changing by at most one at a time.
+
+    """
+    rng = np.random.default_rng(SHAPE_SEED + 8 * variant + side)
+    depth = np.zeros(ART, dtype=np.int64)
+    here = int(rng.integers(SHAPE_DEPTH + 1))
+    for column in range(ART):
+        depth[column] = here
+        step = float(rng.random())
+        if step < PROFILE_DOWN:
+            here = max(here - 1, 0)
+        elif step < PROFILE_UP:
+            here = min(here + 1, SHAPE_DEPTH)
+    return depth
+
+
+def _ragged(mask: int, variant: int, *, trunk: bool) -> np.ndarray:
+    """Find the art pixels the open sides of a tile are eaten into.
+
+    Returns:
+        np.ndarray: Boolean art grid, True where the tile is cut.
+
+    """
+    cut = np.zeros((ART, ART), dtype=np.bool_)
+    rows, columns = np.mgrid[0:ART, 0:ART]
+    for side in range(4):
+        if not mask >> side & 1:
+            continue
+        depth = _profile(variant, side).copy()
+        if trunk and side in {NORTH, SOUTH}:
+            depth[TRUNK_COLUMNS[0] : TRUNK_COLUMNS[1]] = 0
+        if side == NORTH:
+            cut |= rows < depth[columns]
+        elif side == SOUTH:
+            cut |= rows >= ART - depth[columns]
+        elif side == WEST:
+            cut |= columns < depth[rows]
+        else:
+            cut |= columns >= ART - depth[rows]
+    return cut
+
+
+def _rounded(mask: int, variant: int) -> np.ndarray:
+    """Find the art pixels a corner between two open sides is rounded off by.
+
+    Returns:
+        np.ndarray: Boolean art grid, True where the tile is cut.
+
+    """
+    cut = np.zeros((ART, ART), dtype=np.bool_)
+    rows, columns = np.mgrid[0:ART, 0:ART]
+    reach = SHAPE_ROUND + variant % 3 - 1
+    for first, second, row_far, column_far in (
+        (NORTH, WEST, False, False),
+        (NORTH, EAST, False, True),
+        (SOUTH, WEST, True, False),
+        (SOUTH, EAST, True, True),
+    ):
+        if mask >> first & 1 and mask >> second & 1:
+            near_row = ART - 1 - rows if row_far else rows
+            near_column = ART - 1 - columns if column_far else columns
+            across = (near_row + 0.5 - reach) ** 2 + (
+                near_column + 0.5 - reach
+            ) ** 2
+            cut |= (
+                (near_row < reach)
+                & (near_column < reach)
+                & (across > reach**2)
+            )
+    return cut
+
+
+def _outline(left: np.ndarray, cut: np.ndarray, mask: int) -> np.ndarray:
+    """Work out how much of its colour each pixel keeps along the new edge.
+
+    Args:
+        left: Pixels that are still there.
+        cut: Pixels that were removed.
+        mask: Bits of the open sides, beyond which is air.
+
+    Returns:
+        np.ndarray: A multiplier per art pixel: darker on the sides that
+        face away from the light, a little darker towards it, 1 elsewhere.
+
+    """
+    gone = np.pad(cut, 1)
+    for side in range(4):
+        if mask >> side & 1:
+            edge = [gone[0, :], gone[:, -1], gone[-1, :], gone[:, 0]][side]
+            edge[:] = True
+    facing_dark = gone[2:, 1:-1] | gone[1:-1, 2:]
+    facing_light = gone[:-2, 1:-1] | gone[1:-1, :-2]
+    shade = np.ones((ART, ART), dtype=np.float32)
+    shade[left & facing_light] = SHAPE_LIGHT
+    shade[left & facing_dark] = SHAPE_DARK
+    return shade
+
+
+def ragged_tile(
+    tile: np.ndarray, mask: int, variant: int, *, trunk: bool = False
+) -> np.ndarray:
+    """Eat a leafy tile away along its open sides and shade the new edge.
+
+    Args:
+        tile: RGBA pixels of the tile, art pixels being blocks of them.
+        mask: Bits of the open sides.
+        variant: Texture variant, which picks the ragged shape.
+        trunk: Whether a trunk runs through the middle of the tile.
+
+    Returns:
+        np.ndarray: The cut tile, in the size of `tile`.
+
+    """
+    size = tile.shape[0]
+    index = np.arange(ART) * size // ART
+    art = tile[index][:, index].astype(np.float32)
+    was = art[..., 3] >= OPAQUE
+    cut = (_ragged(mask, variant, trunk=trunk) | _rounded(mask, variant)) & was
+    art[cut, 3] = 0
+    art[..., :3] *= _outline(was & ~cut, cut, mask)[..., None]
+    big = np.arange(size) * ART // size
+    return np.rint(art[big][:, big]).astype(np.uint8)
+
+
+def shape_images(
+    name: str, variant: int, tile: np.ndarray, *, trunk: bool = False
+) -> dict[str, np.ndarray]:
+    """Make the cut versions of one leafy texture, for every open side mask.
+
+    Returns:
+        dict[str, np.ndarray]: RGBA tiles by atlas name; the mask 0 tile is
+        the texture itself and is not made again.
+
+    """
+    return {
+        shape_name(name, variant, mask): ragged_tile(
+            tile, mask, variant, trunk=trunk
+        )
+        for mask in range(1, 1 << 4)
+    }
+
+
+def shape_name(name: str, variant: int, mask: int) -> str:
+    """Name of a cut leaf tile in the atlas.
+
+    Returns:
+        str: The name.
+
+    """
+    return f"{PREFIX}shape/{name}/{variant}/{mask}"
 
 
 def overlay_images(size: int) -> dict[str, np.ndarray]:
@@ -290,6 +474,97 @@ def look_at(patches: Sequence[np.ndarray]) -> Look:
     )
 
 
+def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
+    """Find where the overlay images are in the atlas.
+
+    Returns:
+        dict[str, np.ndarray]: The `rim_uv`, `corner_uv`, `fade_uv` and
+        `hang_uv` tables.
+
+    """
+    uvs = {name: region.uv for name, region in regions.items()}
+    zero = (0.0, 0.0, 0.0, 0.0)
+    return {
+        "rim_uv": np.array(
+            [uvs.get(f"{PREFIX}rim/{m}", zero) for m in range(16)],
+            dtype=np.float32,
+        ),
+        "corner_uv": np.array(
+            [uvs.get(f"{PREFIX}corner/{m}", zero) for m in range(16)],
+            dtype=np.float32,
+        ),
+        "fade_uv": np.array(
+            [
+                [uvs[f"{PREFIX}fade/{side}/{p}"] for p in range(PATTERNS)]
+                for side in range(4)
+            ],
+            dtype=np.float32,
+        ),
+        "hang_uv": np.array(
+            [
+                [
+                    uvs.get(f"{PREFIX}hang/{side}/{p}", zero)
+                    for p in range(PATTERNS)
+                ]
+                for side in range(4)
+            ],
+            dtype=np.float32,
+        ),
+    }
+
+
+def _leaf_shapes(
+    blocks: BlockRegistry,
+    tiles: Mapping[int, Sequence[Region]],
+    regions: Mapping[str, Region],
+) -> dict[str, np.ndarray]:
+    """Find the leafy blocks and where their cut textures are in the atlas.
+
+    Returns:
+        dict[str, np.ndarray]: Which blocks are `leafy`, and
+        `shape_uv[block, variant, mask]`.
+
+    """
+    leafy = np.zeros(len(blocks), dtype=np.bool_)
+    variants = max((len(r) for r in tiles.values()), default=1)
+    shape_uv = np.zeros((len(blocks), variants, 16, 4), dtype=np.float32)
+    for block in blocks:
+        if not block.spec.leafy:
+            continue
+        leafy[block.id] = True
+        for variant in range(variants):
+            for mask in range(16):
+                key = shape_name(block.name, variant, mask)
+                if key in regions:
+                    shape_uv[block.id, variant, mask] = regions[key].uv
+    return {"leafy": leafy, "shape_uv": shape_uv}
+
+
+def _wall_looks(
+    pixels: np.ndarray, walls: Mapping[int, Sequence[Region]]
+) -> dict[str, np.ndarray]:
+    """Study the textures of the background walls.
+
+    Returns:
+        dict[str, np.ndarray]: Per wall id the colour of its `wall_rim`, and
+        the bits of the `wall_sides` and `wall_corners` that may be shaded.
+
+    """
+    count = max(walls, default=0) + 1
+    rim = np.zeros((count, 3), dtype=np.float32)
+    sides = np.zeros(count, dtype=np.uint8)
+    corners = np.zeros(count, dtype=np.uint8)
+    for wall_id, wall_tiles in walls.items():
+        look = look_at([_patch(pixels, r) for r in wall_tiles])
+        rim[wall_id] = look.mean * RIM_SHADE
+        sides[wall_id], corners[wall_id] = look.sides, look.corners
+    return {
+        "wall_rim": rim,
+        "wall_sides": sides,
+        "wall_corners": corners,
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class ConnectTable:
     """Lookup tables by block id, and where the overlays are in the atlas."""
@@ -320,6 +595,17 @@ class ConnectTable:
     """`fade_uv[side, pattern]` likewise."""
     hang_uv: np.ndarray
     """`hang_uv[side, pattern]` likewise; only east and west are used."""
+    leafy: np.ndarray
+    """Whether a block is leaves: positioned textures, cut edges."""
+    shape_uv: np.ndarray
+    """`shape_uv[block, variant, mask]`: texture coordinates of a leafy
+    block's texture cut along the open sides in `mask`."""
+    wall_rim: np.ndarray
+    """Colour of the rim of every background wall."""
+    wall_sides: np.ndarray
+    """Bits of the sides of a wall that may be shaded."""
+    wall_corners: np.ndarray
+    """Bits of the corners of a wall that may be shaded."""
 
     @classmethod
     def build(
@@ -328,8 +614,9 @@ class ConnectTable:
         pixels: np.ndarray,
         tiles: Mapping[int, Sequence[Region]],
         regions: Mapping[str, Region],
+        walls: Mapping[int, Sequence[Region]] | None = None,
     ) -> ConnectTable:
-        """Study every block and find the overlays.
+        """Study every block and wall and find the overlays.
 
         Returns:
             ConnectTable: The tables.
@@ -357,8 +644,6 @@ class ConnectTable:
                 sides[block.id], corners[block.id] = look.sides, look.corners
         group = _union(count, pairs)
         group[0] = -1
-        uvs = {name: region.uv for name, region in regions.items()}
-        zero = (0.0, 0.0, 0.0, 0.0)
         return cls(
             outlined=outlined,
             group=group,
@@ -369,31 +654,9 @@ class ConnectTable:
             mean=mean,
             rim=mean * RIM_SHADE,
             cap=cap,
-            rim_uv=np.array(
-                [uvs.get(f"{PREFIX}rim/{m}", zero) for m in range(16)],
-                dtype=np.float32,
-            ),
-            corner_uv=np.array(
-                [uvs.get(f"{PREFIX}corner/{m}", zero) for m in range(16)],
-                dtype=np.float32,
-            ),
-            fade_uv=np.array(
-                [
-                    [uvs[f"{PREFIX}fade/{side}/{p}"] for p in range(PATTERNS)]
-                    for side in range(4)
-                ],
-                dtype=np.float32,
-            ),
-            hang_uv=np.array(
-                [
-                    [
-                        uvs.get(f"{PREFIX}hang/{side}/{p}", zero)
-                        for p in range(PATTERNS)
-                    ]
-                    for side in range(4)
-                ],
-                dtype=np.float32,
-            ),
+            **_overlay_uvs(regions),
+            **_leaf_shapes(blocks, tiles, regions),
+            **_wall_looks(pixels, walls or {}),
         )
 
 
@@ -606,3 +869,159 @@ def chunk_overlays(
     instances = sprite_instances(rects, np.concatenate(pieces.uvs))
     instances[:, 8:12] = np.concatenate(pieces.colors)
     return instances, np.concatenate(pieces.capped)
+
+
+def crown_masks(table: ConnectTable, ids: np.ndarray) -> np.ndarray:
+    """Find which sides of every leafy tile are open to the air.
+
+    A side is closed by a block of the same material (leaves, the leafy log
+    and log of the same wood, joined in the data) or by a full block.
+
+    Args:
+        table: What the blocks look like.
+        ids: Block ids of the chunk with a border of one tile around it.
+
+    Returns:
+        np.ndarray: Per tile the bits of its open sides; 0 for tiles that
+        are not leafy.
+
+    """
+    near = Surroundings.of(ids)
+    centre = near.centre
+    leafy = table.leafy[centre]
+    mask = np.zeros(centre.shape, dtype=np.uint8)
+    for side, neighbor in enumerate(near.around):
+        closed = table.outlined[neighbor] | (
+            table.group[neighbor] == table.group[centre]
+        )
+        mask |= np.where(leafy & ~closed, np.uint8(1 << side), 0).astype(
+            np.uint8
+        )
+    return mask
+
+
+def _wall_notches(table: ConnectTable, walls: np.ndarray) -> np.ndarray:
+    """Find the corners that look into a notch of a wall of walls.
+
+    Returns:
+        np.ndarray: Per tile the bits of the corners where both sides have
+        a wall and the diagonal has none.
+
+    """
+    centre = walls[1:-1, 1:-1]
+    around = (
+        walls[:-2, 1:-1],
+        walls[1:-1, 2:],
+        walls[2:, 1:-1],
+        walls[1:-1, :-2],
+    )
+    diagonals = (
+        walls[:-2, 2:],
+        walls[2:, 2:],
+        walls[2:, :-2],
+        walls[:-2, :-2],
+    )
+    notches = np.zeros(centre.shape, dtype=np.uint8)
+    for bit, (diagonal, (first, second)) in enumerate(
+        zip(
+            diagonals,
+            ((NORTH, EAST), (SOUTH, EAST), (SOUTH, WEST), (NORTH, WEST)),
+            strict=True,
+        )
+    ):
+        notch = (
+            (centre != 0)
+            & (diagonal == 0)
+            & (around[first] != 0)
+            & (around[second] != 0)
+            & ((table.wall_corners[centre] >> bit) & 1 == 1)
+        )
+        notches |= np.where(notch, np.uint8(1 << bit), 0).astype(np.uint8)
+    return notches
+
+
+def _wall_sides(
+    table: ConnectTable, walls: np.ndarray, ids: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Find where the rims of walls go.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Per tile the bits of the sides with
+        open air beyond (no wall, and no full block in front of it), and
+        those where another wall begins.
+
+    """
+    centre = walls[1:-1, 1:-1]
+    around = (
+        walls[:-2, 1:-1],
+        walls[1:-1, 2:],
+        walls[2:, 1:-1],
+        walls[1:-1, :-2],
+    )
+    blocked = (ids[:-2, 1:-1], ids[1:-1, 2:], ids[2:, 1:-1], ids[1:-1, :-2])
+    open_mask = np.zeros(centre.shape, dtype=np.uint8)
+    other_mask = np.zeros(centre.shape, dtype=np.uint8)
+    for side in range(4):
+        usable = (centre != 0) & ((table.wall_sides[centre] >> side) & 1 == 1)
+        bit = np.uint8(1 << side)
+        free = (around[side] == 0) & ~table.outlined[blocked[side]]
+        other = (around[side] != 0) & (around[side] != centre)
+        open_mask |= np.where(usable & free, bit, 0).astype(np.uint8)
+        other_mask |= np.where(usable & other, bit, 0).astype(np.uint8)
+    return open_mask, other_mask
+
+
+def wall_overlays(
+    table: ConnectTable,
+    walls: np.ndarray,
+    ids: np.ndarray,
+    origin: tuple[int, int],
+    size: int,
+) -> np.ndarray:
+    """Work out the rim overlays of the background walls of one chunk.
+
+    A rim runs along a side of a wall tile where the tile next to it has no
+    wall and no full block in front (open air), and a fainter one where
+    another wall begins. Notches in a wall get a dark inner corner.
+
+    Args:
+        table: What the walls look like.
+        walls: Wall ids of the chunk with a border of one tile around it.
+        ids: Block ids of the same area.
+        origin: Tile coordinates of the chunk's first tile.
+        size: Tile size in pixels.
+
+    Returns:
+        np.ndarray: Instance rows, colours not yet dimmed like the walls.
+
+    """
+    centre = walls[1:-1, 1:-1]
+    behind = centre != 0
+    pieces = Pieces(origin, size)
+    if not behind.any():
+        return np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
+    open_mask, other_mask = _wall_sides(table, walls, ids)
+    rim = table.wall_rim[centre]
+    lit = np.uint8(1 << NORTH | 1 << WEST)
+    for mask, shade, alpha in (
+        (other_mask, rim, ALPHA_OTHER),
+        (open_mask & ~lit, rim, ALPHA_WALL),
+        (open_mask & lit, np.minimum(rim * WALL_LIGHT, 1.0), ALPHA_WALL),
+    ):
+        tiles = np.nonzero(mask)
+        pieces.add(
+            tiles, table.rim_uv[mask[tiles]], _color(shade[tiles], alpha)
+        )
+    notches = _wall_notches(table, walls)
+    tiles = np.nonzero(notches)
+    pieces.add(
+        tiles,
+        table.corner_uv[notches[tiles]],
+        _color(rim[tiles], ALPHA_CORNER),
+    )
+    if not pieces.rects:
+        return np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
+    rects = np.concatenate(pieces.rects)
+    instances = sprite_instances(rects, np.concatenate(pieces.uvs))
+    instances[:, 8:12] = np.concatenate(pieces.colors)
+    return instances

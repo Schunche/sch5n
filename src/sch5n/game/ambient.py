@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from sch5n.game.content import AIR
+
 if TYPE_CHECKING:
     from sch5n.game.config import (
         CloudConfig,
@@ -26,6 +28,10 @@ WIND_STEER = 0.02
 """How quickly wind blown particles adapt to the current wind, per tick."""
 SIZE_JITTER = 0.3
 """Randomness of cloud size around what their depth suggests."""
+COVER_REACH = 48
+"""Tiles above a point that are searched for a roof."""
+SHELTER_STEP = 0.1
+"""How much of a streak's opacity a tick of shelter takes away."""
 
 
 @dataclass(slots=True)
@@ -135,12 +141,27 @@ class WindStreak:
     lifetime: int
     phase: float
     """Offset of its up and down wobble."""
+    strength: float = 1.0
+    """How plainly it shows, from how hard the wind blew and how deep below
+    the surface it appeared. In (0, 1]."""
+    shelter: float = 1.0
+    """1 in open air under the sky; falls to 0 once it is blown under a roof,
+    into a cave, a room or the water."""
+    tile: tuple[int, int] | None = None
+    """The tile it was last checked in."""
+    covered: bool = False
+    """Whether that tile is under a roof or in a cave."""
     age: int = 0
 
     @property
     def opacity(self) -> float:
         """Fades in, then out, over its life. In [0, 1]."""
         return math.sin(math.pi * min(self.age / self.lifetime, 1.0))
+
+    @property
+    def alpha(self) -> float:
+        """What to draw it with: its life, strength and shelter. In [0, 1]."""
+        return self.opacity * self.strength * self.shelter
 
 
 class Wind:
@@ -338,10 +359,11 @@ class Ambience:
         y0 = math.floor(view.top / tile_size)
         x1 = math.ceil(view.right / tile_size)
         y1 = math.ceil(view.bottom / tile_size)
-        region = tilemap.region(x0, y0, x1, y1)
-        ys, xs = np.nonzero(tilemap.blocks.particle[region])
+        region = tilemap.region(x0, y0, x1, y1 + 1)
+        ys, xs = np.nonzero(tilemap.blocks.particle[region[:-1]])
         if xs.size == 0:
             return
+        free_below = region[1:][ys, xs] == AIR
 
         for block_id in np.unique(region[ys, xs]).tolist():
             block = tilemap.blocks.get(block_id)
@@ -352,6 +374,8 @@ class Ambience:
             if config is None:
                 continue
             mask = region[ys, xs] == block_id
+            if config.sheds:
+                mask &= free_below
             rolls = self.rng.random(int(mask.sum())) < config.spawn_chance
             for tx, ty in zip(
                 xs[mask][rolls].tolist(), ys[mask][rolls].tolist(), strict=True
@@ -379,21 +403,73 @@ class Ambience:
             )
         )
 
+    def windiness(self) -> float:
+        """How much the wind shows: 0 up to `min_wind`, 1 at `full_wind`.
+
+        Returns:
+            float: In [0, 1].
+
+        """
+        config = self.streak_config
+        span = max(config.full_wind - config.min_wind, 1e-6)
+        return float(
+            np.clip((abs(self.wind.strength) - config.min_wind) / span, 0, 1)
+        )
+
+    @staticmethod
+    def sheltered(tilemap: TileMap, tx: int, ty: int) -> bool:
+        """Whether the sky does not reach a tile as open air.
+
+        A tile is sheltered when it is solid, liquid or has a background
+        wall, or when anything solid, liquid or walled lies above it: caves,
+        rooms with a roof and the water.
+
+        Returns:
+            bool: True where wind streaks do not show.
+
+        """
+        blocks = tilemap.blocks
+        here = tilemap.get(tx, ty)
+        if blocks.solid[here] or blocks.liquid[here]:
+            return True
+        if tilemap.get_wall(tx, ty):
+            return True
+        above = tilemap.region(tx, ty - COVER_REACH, tx + 1, ty)
+        if blocks.solid[above].any() or blocks.liquid[above].any():
+            return True
+        walls = tilemap.wall_region(tx, ty - COVER_REACH, tx + 1, ty)
+        return bool(walls.any())
+
+    def _depth_strength(
+        self, y: float, surface: float, tile_size: int
+    ) -> float:
+        """Tell how plain a streak at world `y` still shows.
+
+        Returns:
+            float: 1 above the surface line, 0 `fade_depth` tiles below it.
+
+        """
+        depth = (y - surface) / tile_size
+        return float(
+            np.clip(1.0 - depth / self.streak_config.fade_depth, 0, 1)
+        )
+
     def _spawn_streaks(
-        self, tilemap: TileMap, view: Rect, tile_size: int
+        self, tilemap: TileMap, view: Rect, tile_size: int, surface: float
     ) -> None:
         config = self.streak_config
         wind = self.wind.strength
-        if abs(wind) < config.min_wind:
+        windiness = self.windiness()
+        if windiness <= 0:
             return
-        expected = config.rate * abs(wind) * view.w / REFERENCE_VIEW_WIDTH
+        expected = config.rate * windiness * view.w / REFERENCE_VIEW_WIDTH
         count = int(self.rng.poisson(expected))
         for _ in range(count):
             x = view.x + float(self.rng.random()) * view.w
             y = view.y + float(self.rng.random()) * view.h
-            if tilemap.is_solid(
-                math.floor(x / tile_size), math.floor(y / tile_size)
-            ):
+            tile = (math.floor(x / tile_size), math.floor(y / tile_size))
+            depth = self._depth_strength(y, surface, tile_size)
+            if depth <= 0 or self.sheltered(tilemap, *tile):
                 continue
             self.streaks.append(
                 WindStreak(
@@ -403,6 +479,8 @@ class Ambience:
                     length=float(self.rng.uniform(*config.length)),
                     lifetime=config.lifetime,
                     phase=float(self.rng.uniform(0, math.tau)),
+                    strength=depth * (0.4 + 0.6 * windiness),
+                    tile=tile,
                 )
             )
 
@@ -431,17 +509,34 @@ class Ambience:
                 ]
             ):
                 continue
+            if config.sheds and tilemap.is_solid(
+                math.floor(particle.x / tile_size),
+                math.floor(particle.y / tile_size),
+            ):
+                continue
             alive.append(particle)
         self.particles = alive
 
-    def _tick_streaks(self) -> None:
+    def _tick_streaks(self, tilemap: TileMap, tile_size: int) -> None:
         alive: list[WindStreak] = []
         for streak in self.streaks:
             streak.age += 1
             if streak.age >= streak.lifetime:
                 continue
             streak.x += streak.vx
-            alive.append(streak)
+            tile = (
+                math.floor(streak.x / tile_size),
+                math.floor(streak.y / tile_size),
+            )
+            if tile != streak.tile:
+                streak.tile = tile
+                streak.covered = self.sheltered(tilemap, *tile)
+            if streak.covered:
+                streak.shelter -= SHELTER_STEP
+            else:
+                streak.shelter = min(1.0, streak.shelter + SHELTER_STEP)
+            if streak.shelter > 0:
+                alive.append(streak)
         self.streaks = alive
 
     def tick(
@@ -450,11 +545,13 @@ class Ambience:
         view: Rect | None,
         tile_size: int,
         wind: float | None = None,
+        surface: float = math.inf,
     ) -> None:
         """Advance the wind and everything it moves.
 
         New particles and streaks only appear inside `view`. Clients pass
-        the server's `wind` so everyone sees the same weather.
+        the server's `wind` so everyone sees the same weather. `surface` is
+        the world y of the ground: wind streaks fade out below it.
         """
         if wind is None:
             self.wind.tick()
@@ -463,8 +560,8 @@ class Ambience:
         for cloud in self.clouds:
             cloud.x += cloud.speed * self.wind.strength
         self._tick_particles(tilemap, tile_size)
-        self._tick_streaks()
+        self._tick_streaks(tilemap, tile_size)
         self._tick_chips()
         if view is not None:
             self._spawn_particles(tilemap, view, tile_size)
-            self._spawn_streaks(tilemap, view, tile_size)
+            self._spawn_streaks(tilemap, view, tile_size, surface)

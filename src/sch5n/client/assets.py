@@ -9,9 +9,14 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
-from sch5n.client.render.connect import ConnectTable, overlay_images
+from sch5n.client.render.connect import (
+    ConnectTable,
+    overlay_images,
+    shape_images,
+)
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
+from sch5n.game.content import TreePart
 from sch5n.game.effects import EffectKind
 from sch5n.game.mobs import KINDS
 from sch5n.log.logger import LOGGER
@@ -164,7 +169,7 @@ def add_block_textures(
     textures = TextureSource.of(textures_dir)
     keys: dict[Key, Key] = {}
     for block in content.blocks:
-        for texture in block.spec.textures:
+        for variant, texture in enumerate(block.spec.textures):
             name = tile_name(texture)
             layers = (texture,) if isinstance(texture, str) else texture
             sources = [textures.load(layer, colorkey) for layer in layers]
@@ -173,6 +178,15 @@ def add_block_textures(
             changed = len(tiles) == 1 and tile.shape != sources[0].shape
             keys[name] = f"{name}@tile" if changed else name
             builder.add(keys[name], tile)
+            if block.spec.leafy:
+                cut = shape_images(
+                    block.name,
+                    variant,
+                    tile,
+                    trunk=block.spec.tree == TreePart.TRUNK,
+                )
+                for shape, image in cut.items():
+                    builder.add(shape, image)
         if block.spec.ends is not None:
             for name in (block.spec.ends.root, block.spec.ends.top):
                 source = textures.load(name, colorkey)
@@ -496,7 +510,14 @@ class ClientAssets:
 
         self.tiles, self.blocks = tile_regions(content, regions, tile_keys)
         self.connect = ConnectTable.build(
-            content.blocks, pixels, self.blocks, regions
+            content.blocks,
+            pixels,
+            self.blocks,
+            regions,
+            {
+                wall_id: [regions[key] for key in keys]
+                for wall_id, keys in wall_keys.items()
+            },
         )
         """How tiles join their neighbours, see `render.connect`."""
         images = item_images(content, regions, self.tiles, item_keys, pixels)

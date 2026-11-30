@@ -49,6 +49,8 @@ walls and the crack pictures, each with its own shapes and palette.
 oak sapling; the crack pictures in `assets/textures/tileBreakage`; and every
 natural tile (terrain, ores, logs, leaves, plants, crops, water, lava), each
 with several variants, drawn by scripts written for this project.
+The leaf textures were drawn again from scratch the same way, as one wrap
+around picture per wood cut in four tiles, so crowns join up.
 
 the creatures in `assets/textures/mob`, all drawn from scratch as 2x2-pixel
 art, and the player in `assets/textures/mob/player` and the Slime Baron and

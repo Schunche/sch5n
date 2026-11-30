@@ -67,27 +67,30 @@
     "particles": {
         "leaf": {
             "lifetime": 540,
-            "spawn_chance": 0.00512,
+            "spawn_chance": 0.01024,
             "drift": [0.2, 0.4],
             "sway_amplitude": 0.25,
             "sway_frequency": 0.035,
-            "follows_wind": true
+            "follows_wind": true,
+            "sheds": true
         },
         "pine_leaf": {
             "lifetime": 420,
-            "spawn_chance": 0.0058,
+            "spawn_chance": 0.0116,
             "drift": [0.45, 0.7],
             "sway_amplitude": 0.06,
             "sway_frequency": 0.05,
-            "follows_wind": true
+            "follows_wind": true,
+            "sheds": true
         },
         "jungle_leaf": {
             "lifetime": 600,
-            "spawn_chance": 0.0072,
+            "spawn_chance": 0.0144,
             "drift": [0.15, 0.35],
             "sway_amplitude": 0.3,
             "sway_frequency": 0.03,
-            "follows_wind": true
+            "follows_wind": true,
+            "sheds": true
         },
         "ember": {
             "lifetime": 90,
@@ -99,19 +102,21 @@
         },
         "birch_leaf": {
             "lifetime": 480,
-            "spawn_chance": 0.0064,
+            "spawn_chance": 0.0128,
             "drift": [0.25, 0.5],
             "sway_amplitude": 0.35,
             "sway_frequency": 0.045,
-            "follows_wind": true
+            "follows_wind": true,
+            "sheds": true
         },
         "acacia_leaf": {
             "lifetime": 480,
-            "spawn_chance": 0.0064,
+            "spawn_chance": 0.0128,
             "drift": [0.25, 0.5],
             "sway_amplitude": 0.35,
             "sway_frequency": 0.045,
-            "follows_wind": true
+            "follows_wind": true,
+            "sheds": true
         },
         "spark": {
             "lifetime": 54,
@@ -160,8 +165,10 @@
         "change_rate": 0.0015
     },
     "wind_streaks": {
-        "rate": 0.1,
-        "min_wind": 0.25,
+        "rate": 0.2,
+        "min_wind": 0.7,
+        "full_wind": 1.3,
+        "fade_depth": 20,
         "lifetime": 100,
         "length": [40, 140],
         "speed": 3.0

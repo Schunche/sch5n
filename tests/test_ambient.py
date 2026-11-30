@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
 from sch5n.client.render.atlas import Region
 from sch5n.client.world_view import CLOUD_SCALE, cloud_image, place_cloud
-from sch5n.game.ambient import Ambience, Cloud, Wind
+from sch5n.game.ambient import Ambience, Cloud, Wind, WindStreak
 from sch5n.game.config import WindConfig
 from sch5n.math.rect import Rect
 from sch5n.world.tilemap import TileMap
@@ -82,6 +84,175 @@ def test_streaks_never_start_inside_blocks(content: Content) -> None:
     strong_wind(ambience)
     run(ambience, tilemap, 300)
     assert not ambience.streaks
+
+
+def count_streaks(
+    content: Content,
+    tilemap: TileMap,
+    strength: float,
+    *,
+    surface: float = math.inf,
+    ticks: int = 300,
+) -> tuple[int, float]:
+    """Blow a steady wind over a map and see how many streaks show.
+
+    Returns:
+        tuple[int, float]: Streaks spawned and their mean strength.
+
+    """
+    ambience = Ambience(content.game, np.random.default_rng(3))
+    strong_wind(ambience, strength)
+    spawned: list[float] = []
+    for _ in range(ticks):
+        before = len(ambience.streaks)
+        ambience.tick(tilemap, VIEW, TILE, surface=surface)
+        spawned += [s.strength for s in ambience.streaks[before:]]
+    return len(spawned), float(np.mean(spawned)) if spawned else 0.0
+
+
+def test_a_light_breeze_shows_nothing(content: Content) -> None:
+    """Only a real wind makes streaks: the common breezes stay clear."""
+    config = content.game.wind_streaks
+    tilemap = TileMap(content.blocks)
+    for breeze in (0.0, 0.3, config.min_wind - 0.01):
+        assert count_streaks(content, tilemap, breeze)[0] == 0
+
+
+def test_streaks_grow_with_the_wind(content: Content) -> None:
+    """A stronger wind makes more streaks and plainer ones."""
+    config = content.game.wind_streaks
+    tilemap = TileMap(content.blocks)
+    middle = (config.min_wind + config.full_wind) / 2
+    few, faint = count_streaks(content, tilemap, middle)
+    many, plain = count_streaks(content, tilemap, config.full_wind)
+    gale, same = count_streaks(content, tilemap, content.game.wind.max)
+    assert 0 < few < many
+    assert faint < plain <= 1.0
+    assert gale <= many * 1.5
+    assert same == pytest.approx(plain)
+
+
+def ground(content: Content) -> TileMap:
+    """Make a map with open sky above stone ground that starts at row 12.
+
+    Returns:
+        TileMap: The map.
+
+    """
+    tilemap = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    for x in range(-2, 42):
+        for y in range(12, 30):
+            tilemap.set(x, y, stone)
+    return tilemap
+
+
+def test_streaks_only_show_in_open_air_under_the_sky(
+    content: Content,
+) -> None:
+    """Under a roof, in a walled room, in a cave and in water: none."""
+    config = content.game.wind_streaks
+    blocks = content.blocks
+    storm = config.full_wind
+    open_air = ground(content)
+    assert count_streaks(content, open_air, storm)[0] > 0
+
+    roofed = ground(content)
+    for x in range(-2, 42):
+        roofed.set(x, 0, blocks.id_of("stone"))
+    assert count_streaks(content, roofed, storm)[0] == 0
+
+    walled = ground(content)
+    wall = blocks.wall_id_of("plank_backwall")
+    for x in range(-2, 42):
+        for y in range(12):
+            walled.set_wall(x, y, wall)
+    assert count_streaks(content, walled, storm)[0] == 0
+
+    flooded = ground(content)
+    for x in range(-2, 42):
+        for y in range(12):
+            flooded.set(x, y, blocks.id_of("water"))
+    assert count_streaks(content, flooded, storm)[0] == 0
+
+
+def test_streaks_fade_with_depth_below_the_surface(content: Content) -> None:
+    """Streaks are plain at the surface, fainter and fewer further down."""
+    tilemap = TileMap(content.blocks)
+    fade = content.game.wind_streaks.fade_depth * TILE
+    full = content.game.wind_streaks.full_wind
+    surface = -2 * fade
+    count, _ = count_streaks(content, tilemap, full, surface=surface)
+    assert count == 0  # the whole view lies more than the fade below it
+    top, plain = count_streaks(content, tilemap, full, surface=VIEW.y)
+    low, faint = count_streaks(
+        content, tilemap, full, surface=VIEW.y - fade / 2
+    )
+    assert 0 < low < top
+    assert faint < plain
+
+
+def test_streaks_blown_under_a_roof_fade_away(content: Content) -> None:
+    """A streak that drifts into a cave fades out instead of crossing it."""
+    tilemap = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    for x in range(20, 60):
+        tilemap.set(x, 2, stone)
+    ambience = Ambience(content.game, np.random.default_rng(4))
+    strong_wind(ambience, content.game.wind_streaks.full_wind)
+    ambience.streaks.append(
+        WindStreak(
+            x=19 * TILE,
+            y=5 * TILE,
+            vx=3.0,
+            length=60,
+            lifetime=1000,
+            phase=0.0,
+        )
+    )
+    streak = ambience.streaks[0]
+    for _ in range(30):
+        ambience.tick(tilemap, None, TILE)
+    assert streak.x > 20 * TILE
+    assert streak.shelter < 1.0
+    for _ in range(40):
+        ambience.tick(tilemap, None, TILE)
+    assert streak not in ambience.streaks
+
+
+def test_leaves_only_come_loose_from_the_underside(content: Content) -> None:
+    """Leaves inside a crown shed nothing: only the ones with air below."""
+    tilemap = TileMap(content.blocks)
+    leaf = content.blocks.id_of("oak_leaf")
+    top, bottom = 3, 5
+    for x in range(10):
+        for y in range(top, bottom):
+            tilemap.set(x, y, leaf)
+    ambience = Ambience(content.game, np.random.default_rng(5))
+    born: list[float] = []
+    for _ in range(600):
+        ambience.tick(tilemap, VIEW, TILE)
+        born += [p.y for p in ambience.particles if p.age == 1]
+    assert born
+    assert all(y >= (bottom - 1) * TILE for y in born)
+
+
+def test_leaves_vanish_where_they_land(content: Content) -> None:
+    """A leaf that reaches the ground is gone instead of drifting through."""
+    tilemap = TileMap(content.blocks)
+    leaf = content.blocks.id_of("oak_leaf")
+    stone = content.blocks.id_of("stone")
+    for x in range(-20, 50):
+        tilemap.set(x, 3, leaf)
+        tilemap.set(x, 6, stone)
+    ambience = Ambience(content.game, np.random.default_rng(6))
+    strong_wind(ambience, 0.0)
+    deepest = 0.0
+    for _ in range(900):
+        ambience.tick(tilemap, VIEW, TILE)
+        deepest = max([deepest, *(p.y for p in ambience.particles)])
+    assert deepest > 4 * TILE  # they do fall...
+    assert deepest < 6 * TILE + 1  # ...and stop at the ground
 
 
 def test_leaves_turn_with_the_wind(content: Content) -> None:

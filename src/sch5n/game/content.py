@@ -205,6 +205,11 @@ class BlockSpec(_Model):
     overhang: bool = False
     """For capped soil like grass: where a side is open, the cap creeps
     down that side."""
+    leafy: bool = False
+    """For leaves and leafy logs: the renderer picks the texture by the
+    tile's place in the world (the four textures make one wrap around
+    picture), so leaves join up across the crown; and where a side is open
+    to the air it cuts the leaves into a ragged, rounded outline."""
     ends: TrunkEnds | None = None
     """For trunks: the renderer shows these instead of the textures at the
     bottom and top of a stack of the same block, so a tree has roots and a

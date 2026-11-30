@@ -130,6 +130,16 @@ MIN_SCENERY_SHARE = 0.02
 SETTLE_SECONDS = 10.0
 DEEP_ROWS = 60
 """Rows below the surface where no scenery shows."""
+PIT_HALF_WIDTH = 8
+"""Columns either side of the middle that a test pit is dug."""
+PIT_DEPTH = 18
+"""Rows deep a test pit is dug."""
+VISIBLE_CHANGE = 24
+"""Brightness difference from which the hills count as drawn there."""
+MIN_WALL_SHARE = 0.5
+"""Share of the opening of a pit the hills fill when seen from above."""
+MAX_OPEN_SHARE = 0.05
+"""Most the hills may cover of the lower opening from inside the pit."""
 HILLS_BAND = 150
 """Rows of pixels above the middle of the screen, where hills stand."""
 """Brightness difference between the sky's horizon and zenith."""
@@ -3061,6 +3071,43 @@ def test_scenery_shows_on_the_surface_and_not_underground(app: App) -> None:
     play.leave()
 
 
+def test_a_dug_out_valley_keeps_the_sky_open(app: App) -> None:
+    """Deep in a pit the hills melt into the haze instead of walling it off.
+
+    Without the fix the body of the nearest band filled the whole opening.
+    """
+    play, terrain = scenery_scene(app)
+    place_on_land(play, terrain, 0)
+    tiles = play.world.tilemap
+    size = play.tile_size
+    top = terrain.surface(0)
+    for x in range(-PIT_HALF_WIDTH, PIT_HALF_WIDTH + 1):
+        for y in range(top - 6, top + PIT_DEPTH + 4):
+            tiles.set(x, y, 0)
+            tiles.set_wall(x, y, 0)
+    height = app.screen[1]
+    lower = slice(height * 2 // 3, height)
+    middle = slice(app.screen[0] // 4, app.screen[0] * 3 // 4)
+
+    def covered_by_hills(rows_down: int) -> float:
+        """Share of the lower middle of the screen the hills change.
+
+        Returns:
+            float: A share from 0 to 1.
+
+        """
+        play.camera.center_on((0.0, (top + rows_down) * size))
+        with_hills = draw(app, play)
+        with patch.object(app.scenery, "draw"):
+            bare = draw(app, play)
+        change = np.abs(with_hills.astype(int) - bare.astype(int)).max(axis=2)
+        return float((change[lower, middle] > VISIBLE_CHANGE).mean())
+
+    assert covered_by_hills(-2) > MIN_WALL_SHARE
+    assert covered_by_hills(PIT_DEPTH // 2) < MAX_OPEN_SHARE
+    play.leave()
+
+
 def test_scenery_follows_the_time_of_day(app: App) -> None:
     """The hills are darker at midnight than at noon."""
     play, terrain = scenery_scene(app)
@@ -3200,9 +3247,11 @@ def test_walls_are_drawn_first_and_dimmed(app: App) -> None:
         breakage=False,
     )
     walls, blocks, _edges = recorder.queued
-    assert len(walls) == WALL_TILES
     assert len(blocks) == 1
-    assert (walls[:, 8:11] == WALL_SHADE).all()
+    # The walls come first, then the rims along them, dimmed the same way.
+    assert (walls[:WALL_TILES, 8:11] == WALL_SHADE).all()
+    assert len(walls) > WALL_TILES
+    assert (walls[WALL_TILES:, 8:11] <= WALL_SHADE).all()
     assert (blocks[:, 8:12] == WHITE).all()
 
 

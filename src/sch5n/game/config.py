@@ -284,6 +284,10 @@ class ParticleConfig(_Model):
     sway_amplitude: float = 0.0
     sway_frequency: float = 0.0
     follows_wind: bool = False
+    sheds: bool = False
+    """Whether it only comes loose from tiles with free air below (the
+    underside of a crown, not its inside) and is gone once it lands on a
+    solid block."""
     gravity: float = 0.0
     """Downward pull on the particle, pixels per tick squared."""
     liquid_only: bool = False
@@ -326,8 +330,13 @@ class WindStreakConfig(_Model):
     rate: float = 0.1
     """Expected new streaks per tick at wind strength 1, for a 1280 pixel
     wide view."""
-    min_wind: float = 0.25
-    """No streaks in a calmer wind."""
+    min_wind: float = 0.7
+    """No streaks in a calmer wind: only a real wind shows."""
+    full_wind: float = 1.3
+    """From this wind on streaks are as many and as plain as they get; in
+    between both grow with the wind."""
+    fade_depth: float = 20.0
+    """Tiles below the surface where streaks have faded out completely."""
     lifetime: int = 100
     length: tuple[float, float] = (40.0, 140.0)
     speed: float = 3.0
@@ -391,6 +400,14 @@ class SceneryConfig(_Model):
     fade: tuple[float, float] = (96.0, 640.0)
     """World pixels below the ground, where the camera is, at which the
     layers start to fade and are gone."""
+    pit: tuple[float, float] = (32.0, 112.0)
+    """World pixels below the ground, where the camera is, at which the
+    bodies of the bands start to melt away and have: in a dug out valley
+    only the ridges are left, floating in the haze, not a wall that hides
+    the sky."""
+    foot_fade: float = 48.0
+    """Texels above the foot of a band over which its body melts away once
+    the camera is in a pit."""
     night: Color = (60, 72, 130)
     """What the layers are multiplied by at night, out of 255."""
 

@@ -14,12 +14,21 @@ from sch5n.client.render.connect import (
     ALPHA_OTHER,
     EAST,
     NORTH,
+    SHAPE_DARK,
+    SHAPE_DEPTH,
     SOUTH,
+    TRUNK_COLUMNS,
+    WALL_LIGHT,
     WEST,
     ConnectTable,
     chunk_overlays,
+    crown_masks,
     look_at,
     overlay_images,
+    ragged_tile,
+    shape_images,
+    shape_name,
+    wall_overlays,
 )
 from sch5n.world.tilemap import CHUNK_SIZE
 
@@ -91,7 +100,8 @@ def build(content: Content, *, tufted: bool = False) -> ConnectTable:
     tiles = {}
     for block in blocks:
         tiles[block.id] = [dirt if block.name == "dirt" else stone]
-    return ConnectTable.build(blocks, atlas, tiles, regions)
+    walls = {wall.id: [stone] for wall in blocks.walls}
+    return ConnectTable.build(blocks, atlas, tiles, regions, walls)
 
 
 def lay(content: Content, tiles: dict[tuple[int, int], str]) -> np.ndarray:
@@ -254,3 +264,238 @@ def test_edges_are_empty_without_blocks(content: Content) -> None:
         table, np.zeros((BORDER, BORDER), dtype=np.uint16), (0, 0), SIZE
     )
     assert len(instances) == len(capped) == 0
+
+
+ART = 16
+LEAF = (60, 140, 40, 255)
+"""A plain, opaque leaf tile to cut."""
+OUTSIDE = 0
+"""Alpha of a pixel that was cut away."""
+MIN_CUT = 4
+"""Pixels a rounded corner takes off at least."""
+
+
+def leaf_tile() -> np.ndarray:
+    """Make a fully opaque tile of leaves.
+
+    Returns:
+        np.ndarray: RGBA pixels of one tile.
+
+    """
+    return np.full((SIZE, SIZE, 4), LEAF, dtype=np.uint8)
+
+
+def art_alpha(tile: np.ndarray) -> np.ndarray:
+    """Read the alpha of every art pixel of a tile.
+
+    Returns:
+        np.ndarray: A 16 by 16 grid.
+
+    """
+    return tile[::2, ::2, 3]
+
+
+@pytest.mark.parametrize("variant", range(4))
+def test_leaves_are_cut_only_along_open_sides(variant: int) -> None:
+    """A tile with an open north side loses pixels there and nowhere else."""
+    cut = art_alpha(ragged_tile(leaf_tile(), N, variant))
+    assert (cut[SHAPE_DEPTH:] > OUTSIDE).all()
+    assert (cut[:SHAPE_DEPTH] == OUTSIDE).any()
+    whole = ragged_tile(leaf_tile(), 0, variant)
+    assert np.array_equal(whole, leaf_tile())
+
+
+@pytest.mark.parametrize("variant", range(4))
+def test_leaf_corners_are_rounded_where_two_open_sides_meet(
+    variant: int,
+) -> None:
+    """Open north and west take a round bite out of the corner between."""
+    both = art_alpha(ragged_tile(leaf_tile(), N | W, variant))
+    one = art_alpha(ragged_tile(leaf_tile(), N, variant))
+    assert both[0, 0] == OUTSIDE
+    assert (both == OUTSIDE).sum() >= (one == OUTSIDE).sum() + MIN_CUT
+    # Rounded: the far corner and the middle stay.
+    assert both[ART - 1, ART - 1] > OUTSIDE
+    assert both[ART // 2, ART // 2] > OUTSIDE
+
+
+def test_cut_leaves_keep_one_pixel_density() -> None:
+    """Cutting keeps the 2x2 blocks of an art pixel whole."""
+    tile = ragged_tile(leaf_tile(), N | E | S | W, 1)
+    for channel in range(4):
+        plane = tile[..., channel]
+        assert np.array_equal(plane[::2, ::2], plane[1::2, 1::2])
+        assert np.array_equal(plane[::2, ::2], plane[::2, 1::2])
+
+
+def test_the_new_edge_is_shaded_darker_away_from_the_light() -> None:
+    """Pixels on the south edge are darker than the ones inside."""
+    tile = ragged_tile(leaf_tile(), S, 0)
+    alpha = art_alpha(tile)
+    edge = [
+        int(np.flatnonzero(alpha[:, column] > OUTSIDE).max())
+        for column in range(ART)
+    ]
+    inside = tile[0, 0, 1]
+    for column, row in enumerate(edge):
+        assert tile[row * 2, column * 2, 1] == round(inside * SHAPE_DARK)
+    assert tile[0, 0, 1] == LEAF[1]
+
+
+def test_a_trunk_keeps_its_top_and_bottom_whole() -> None:
+    """The middle columns of a leafy log are not cut at north and south."""
+    cut = art_alpha(ragged_tile(leaf_tile(), N | S, 0, trunk=True))
+    first, last = TRUNK_COLUMNS
+    assert (cut[0, first:last] > OUTSIDE).all()
+    assert (cut[ART - 1, first:last] > OUTSIDE).all()
+    plain = art_alpha(ragged_tile(leaf_tile(), N | S, 0))
+    assert (plain == OUTSIDE).sum() >= (cut == OUTSIDE).sum()
+
+
+def test_every_mask_has_its_own_cut_image() -> None:
+    """Fifteen images, one per non empty mask, named by block and variant."""
+    images = shape_images("oak_leaf", 2, leaf_tile())
+    assert set(images) == {shape_name("oak_leaf", 2, m) for m in range(1, 16)}
+    assert all(image.shape == (SIZE, SIZE, 4) for image in images.values())
+    again = shape_images("oak_leaf", 2, leaf_tile())
+    assert all(np.array_equal(images[k], again[k]) for k in images)
+    other = shape_images("oak_leaf", 3, leaf_tile())
+    assert any(
+        not np.array_equal(
+            images[shape_name("oak_leaf", 2, m)],
+            other[shape_name("oak_leaf", 3, m)],
+        )
+        for m in range(1, 16)
+    )
+
+
+def test_leaves_inside_a_crown_stay_whole(content: Content) -> None:
+    """Only sides that meet air are open; leaves, logs and blocks close."""
+    table = build(content)
+    row = {(x, 5): "oak_leaf" for x in range(4, 9)}
+    row[6, 6] = "oak_log"
+    row[4, 6] = "stone"
+    row[9, 5] = "birch_leaf"
+    masks = crown_masks(table, lay(content, row))[4, 3:8]
+    # Stone under the first closes its south; the log under the third closes
+    # its south; the leaves of another wood next to the last count as air.
+    assert masks.tolist() == [N | W, N | S, N, N | S, N | E | S]
+
+
+def test_only_leafy_blocks_have_crown_edges(content: Content) -> None:
+    """Stone next to air has no cut sides."""
+    table = build(content)
+    masks = crown_masks(table, lay(content, {(5, 5): "stone"}))
+    assert not masks.any()
+    assert table.leafy[content.blocks.id_of("oak_leaf")]
+    assert table.leafy[content.blocks.id_of("jungle_log_leaf")]
+    assert not table.leafy[content.blocks.id_of("oak_log")]
+
+
+def walls_around(
+    content: Content, walls: dict[tuple[int, int], str]
+) -> np.ndarray:
+    """Place background walls on a chunk with a border.
+
+    Returns:
+        np.ndarray: Wall ids, row first, with the border.
+
+    """
+    ids = np.zeros((BORDER, BORDER), dtype=np.uint8)
+    for (x, y), name in walls.items():
+        ids[y, x] = content.blocks.wall_id_of(name)
+    return ids
+
+
+def rim_masks(table: ConnectTable, rows: list[np.ndarray]) -> set[int]:
+    """Tell which sides the rim overlays among some rows run along.
+
+    Returns:
+        set[int]: The masks of the rim images the rows use.
+
+    """
+    return {
+        mask
+        for row in rows
+        for mask in range(1, 16)
+        if row[4:8].tolist() == pytest.approx(uv_of(table, mask))
+    }
+
+
+def test_a_lone_wall_is_rimmed_on_every_side(content: Content) -> None:
+    """Where a wall meets open air, a rim follows its sides.
+
+    It is lighter on the sides that face the light.
+    """
+    table = build(content)
+    walls = walls_around(content, {(5, 5): "plank_backwall"})
+    instances = wall_overlays(table, walls, lay(content, {}), (0, 0), SIZE)
+    rows = rows_at(instances, 5, 5)
+    assert rim_masks(table, rows) == {N | W, E | S}
+    shades = {
+        mask: row[8:11]
+        for row in rows
+        for mask in (N | W, E | S)
+        if row[4:8].tolist() == pytest.approx(uv_of(table, mask))
+    }
+    assert shades[N | W].sum() > shades[E | S].sum()
+    base = table.wall_rim[content.blocks.wall_id_of("plank_backwall")]
+    assert shades[N | W].tolist() == pytest.approx(
+        np.minimum(base * WALL_LIGHT, 1.0).tolist()
+    )
+
+
+def test_walls_join_each_other_and_blocks_cover_their_edge(
+    content: Content,
+) -> None:
+    """No rim between two tiles of one wall, nor under a block in front."""
+    table = build(content)
+    walls = walls_around(
+        content, {(5, 5): "plank_backwall", (6, 5): "plank_backwall"}
+    )
+    ids = lay(content, {(5, 4): "stone"})
+    instances = wall_overlays(table, walls, ids, (0, 0), SIZE)
+    # East is joined and north has a block in front: only west and south.
+    assert rim_masks(table, rows_at(instances, 5, 5)) == {W, S}
+    assert rim_masks(table, rows_at(instances, 6, 5)) == {N, E | S}
+
+
+def test_another_wall_makes_a_fainter_rim(content: Content) -> None:
+    """Planks next to stone bricks keep a faint line along the join."""
+    table = build(content)
+    walls = walls_around(
+        content, {(5, 5): "plank_backwall", (6, 5): "stone_brick_backwall"}
+    )
+    instances = wall_overlays(table, walls, lay(content, {}), (0, 0), SIZE)
+    rows = rows_at(instances, 5, 5)
+    assert any(row[ALPHA] == pytest.approx(ALPHA_OTHER) for row in rows)
+    assert E in rim_masks(table, rows)
+
+
+def test_a_notch_in_a_wall_of_walls_gets_an_inner_corner(
+    content: Content,
+) -> None:
+    """Where two neighbours have walls and the diagonal has none."""
+    table = build(content)
+    walls = walls_around(
+        content,
+        {
+            (5, 5): "plank_backwall",
+            (6, 5): "plank_backwall",
+            (5, 6): "plank_backwall",
+        },
+    )
+    instances = wall_overlays(table, walls, lay(content, {}), (0, 0), SIZE)
+    corner = table.corner_uv[CORNER_SOUTH_EAST].tolist()
+    assert any(
+        row[4:8].tolist() == pytest.approx(corner)
+        for row in rows_at(instances, 5, 5)
+    )
+
+
+def test_no_walls_no_rims(content: Content) -> None:
+    """A chunk without walls makes no rows."""
+    table = build(content)
+    nothing = np.zeros((BORDER, BORDER), dtype=np.uint8)
+    rows = wall_overlays(table, nothing, lay(content, {}), (0, 0), SIZE)
+    assert len(rows) == 0

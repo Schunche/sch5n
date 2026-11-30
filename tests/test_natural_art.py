@@ -59,6 +59,8 @@ NATURAL = (
 )
 """Blocks of the land and its trees: all have variants."""
 MIN_VARIANTS = 3
+LEAF_VARIANTS = 4
+"""The leaf textures make a two by two picture."""
 LOGS = ("oak_log", "birch_log", "pine_log", "jungle_log", "acacia_log")
 """Trunks: they only chain vertically, bark runs on from tile to tile."""
 BARK_ROWS = 2
@@ -233,7 +235,29 @@ def test_natural_blocks_have_variants(content: Content, name: str) -> None:
         assert len(leafy.spec.textures) >= MIN_VARIANTS
 
 
-@pytest.mark.parametrize("name", NATURAL)
+LEAVES = tuple(name for name in NATURAL if name.endswith("_leaf"))
+"""Leaves show the texture of their place, two by two, not a random one."""
+
+
+@pytest.mark.parametrize("name", LEAVES)
+def test_leaves_run_on_across_the_crown(content: Content, name: str) -> None:
+    """Leaf tiles chain by position.
+
+    The variant is the tile's x parity plus twice its y parity, so across and
+    down the pictures join and wrap.
+    """
+    block = content.blocks.by_name(name)
+    assert block.spec.leafy
+    assert len(block.spec.textures) == LEAF_VARIANTS
+    tiles = textures_of(content, name)
+    for left, right in ((0, 1), (1, 0), (2, 3), (3, 2)):
+        assert fits(tiles[left], tiles[right], 1), (name, left, right)
+    for above, below in ((0, 2), (2, 0), (1, 3), (3, 1)):
+        assert fits(tiles[above], tiles[below], 0), (name, above, below)
+    assert not np.array_equal(tiles[0], tiles[1])
+
+
+@pytest.mark.parametrize("name", [n for n in NATURAL if n not in LEAVES])
 def test_variants_tile_with_each_other(content: Content, name: str) -> None:
     """Any two variants (and a variant with itself) fit side by side."""
     tiles = textures_of(content, name)

@@ -17,6 +17,7 @@ from sch5n.client.render.scenery import (
     MAX_BIOMES,
     SceneryView,
     band_foot,
+    pit_depth,
     surface_fade,
 )
 from sch5n.game.config import SceneryConfig
@@ -124,3 +125,18 @@ def test_scenery_fades_out_below_the_ground() -> None:
     depths = np.linspace(fade[0], fade[1], 20)
     values = [surface_fade(float(d), fade) for d in depths]
     assert values == sorted(values, reverse=True)
+
+
+def test_bodies_melt_away_as_the_camera_sinks_into_a_pit() -> None:
+    """Whole on the surface, gone in a deep pit, smooth in between."""
+    pit = SceneryConfig().pit
+    assert pit_depth(-500.0, pit) == pytest.approx(0.0)
+    assert pit_depth(pit[0], pit) == pytest.approx(0.0)
+    assert pit_depth(pit[1], pit) == pytest.approx(1.0)
+    assert pit_depth(pit[1] + 900.0, pit) == pytest.approx(1.0)
+    depths = np.linspace(pit[0], pit[1], 20)
+    values = [pit_depth(float(d), pit) for d in depths]
+    assert values == sorted(values)
+    # A pit melts the bodies before the scenery as a whole is gone.
+    assert pit[1] < SceneryConfig().fade[1]
+    assert view_at(0, 512).pit == pytest.approx(0.0)

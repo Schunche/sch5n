@@ -3621,7 +3621,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_puddles()
         self._tick_hooks()
         self._tick_weather()
-        self.ambience.tick(self.tilemap, view, self.config.tile_size)
+        self.ambience.tick(
+            self.tilemap, view, self.config.tile_size, surface=self.surface
+        )
         self._tick_floating_items()
         self.ticks += 1
         self._run_clock()

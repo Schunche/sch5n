@@ -25,7 +25,11 @@ from sch5n.client.render.biome_sky import (
     tint_sky,
     wood_share,
 )
-from sch5n.client.render.connect import chunk_overlays
+from sch5n.client.render.connect import (
+    chunk_overlays,
+    crown_masks,
+    wall_overlays,
+)
 from sch5n.client.render.daynight import (
     darkness,
     draw_stars_and_moon,
@@ -48,7 +52,7 @@ from sch5n.client.render.rain import (
     draw_rain,
     draw_snow,
 )
-from sch5n.client.render.scenery import SceneryView, surface_fade
+from sch5n.client.render.scenery import SceneryView, pit_depth, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.ambient import CHIP_SHARE
@@ -136,6 +140,12 @@ class ChunkDraw:
     """Which of the blocks are plants."""
     walls: np.ndarray
     """Instance rows of the background walls, already dimmed."""
+    wall_edges: np.ndarray = field(
+        default_factory=lambda: np.zeros(
+            (0, INSTANCE_FLOATS), dtype=np.float32
+        )
+    )
+    """Instance rows of the rims along the walls, dimmed like them."""
     placed: np.ndarray | None = None
     """`blocks` with the root and top textures of trunks put in, which look
     at the tiles above and below; `None` until the edges were made."""
@@ -174,6 +184,26 @@ class TileRenderer:
             [xs, ys, np.full_like(xs, size), np.full_like(xs, size)], axis=1
         )
 
+    def _variants(self, chunk: Chunk, mask: np.ndarray) -> np.ndarray:
+        """Pick the texture variant of the tiles in `mask`.
+
+        Leaves show the texture of their place, two across by two down, so
+        crowns join up; every other block shows the variant it was placed
+        with.
+
+        Returns:
+            np.ndarray: A variant per tile.
+
+        """
+        variants = np.minimum(
+            chunk.variants[mask], self.assets.block_uvs.shape[1] - 1
+        )
+        leafy = self.assets.connect.leafy[chunk.blocks[mask]]
+        if not leafy.any():
+            return variants
+        across, down = self._local_x[mask], self._local_y[mask]
+        return np.where(leafy, (across & 1) | ((down & 1) << 1), variants)
+
     def _chunk_instances(self, key: IntTuple2, chunk: Chunk) -> ChunkDraw:
         """Make the instance rows of a chunk, cached by its revision.
 
@@ -191,10 +221,9 @@ class TileRenderer:
             return cached
 
         mask = chunk.blocks != 0
-        variants = np.minimum(
-            chunk.variants[mask], self.assets.block_uvs.shape[1] - 1
-        )
-        uvs = self.assets.block_uvs[chunk.blocks[mask], variants]
+        uvs = self.assets.block_uvs[
+            chunk.blocks[mask], self._variants(chunk, mask)
+        ]
         instances = sprite_instances(self._rects(key, mask), uvs)
         plants = self.assets.plants[chunk.blocks[mask]]
         behind = chunk.walls != 0
@@ -241,21 +270,31 @@ class TileRenderer:
                 self.assets.connect, ids, (x0, y0), self.tile_size
             )
             drawn.placed = self._with_ends(drawn.blocks, chunk, ids)
+            walls = tilemap.wall_region(
+                x0 - 1, y0 - 1, x0 + CHUNK_SIZE + 1, y0 + CHUNK_SIZE + 1
+            )
+            drawn.wall_edges = wall_overlays(
+                self.assets.connect, walls, ids, (x0, y0), self.tile_size
+            )
+            drawn.wall_edges[:, 8:11] *= WALL_SHADE
             drawn.stamp = stamp
         return drawn
 
     def _with_ends(
         self, blocks: np.ndarray, chunk: Chunk, ids: np.ndarray
     ) -> np.ndarray:
-        """Put the root and top textures into the rows of the trunks.
+        """Put the textures that look at the tiles around into the rows.
+
+        These are the root and top of trunks, and the cut edges of leaves.
 
         Returns:
-            np.ndarray: `blocks`, or a copy of it where a trunk ends.
+            np.ndarray: `blocks`, or a copy of it where something changed.
 
         """
         centre = ids[1:-1, 1:-1]
         ends = self.assets.has_ends[centre]
-        if not ends.any():
+        masks = crown_masks(self.assets.connect, ids)
+        if not ends.any() and not masks.any():
             return blocks
         above, below = ids[:-2, 1:-1], ids[2:, 1:-1]
         order = (np.cumsum(chunk.blocks != 0) - 1).reshape(centre.shape)
@@ -267,6 +306,11 @@ class TileRenderer:
             placed[order[ending], 4:8] = self.assets.end_uvs[
                 centre[ending], which
             ]
+        cut = masks != 0
+        variant = (self._local_x & 1) | ((self._local_y & 1) << 1)
+        placed[order[cut], 4:8] = self.assets.connect.shape_uv[
+            centre[cut], variant[cut], masks[cut]
+        ]
         return placed
 
     def draw(  # ruff: ignore[too-many-arguments]
@@ -299,11 +343,19 @@ class TileRenderer:
             if (chunk := tilemap.chunks.get((cx, cy))) is not None
         ]
         if parts:
+            wall_edges = np.concatenate([p.wall_edges for p in parts])
             walls = np.concatenate([p.walls for p in parts])
             if color != WHITE:
                 walls = walls.copy()
                 walls[:, 8:11] *= color[:3]
-            batch.extend(self.assets.atlas, walls)
+                wall_edges = wall_edges.copy()
+                wall_edges[:, 8:11] *= color[:3]
+                wall_edges[:, 11] *= color[3]
+            # The rims go over every wall, so one chunk's walls never cover
+            # the rim of the next.
+            batch.extend(
+                self.assets.atlas, np.concatenate([walls, wall_edges])
+            )
             instances = np.concatenate([
                 p.blocks if p.placed is None else p.placed for p in parts
             ])
@@ -1318,7 +1370,7 @@ def draw_wind_streaks(batch: SpriteBatch, ambience: Ambience) -> None:
                 streak.length,
                 STREAK_THICKNESS,
             ),
-            (1.0, 1.0, 1.0, STREAK_OPACITY * streak.opacity),
+            (1.0, 1.0, 1.0, STREAK_OPACITY * streak.alpha),
             radius=STREAK_THICKNESS / 2,
             pixel=0,
         )
@@ -1570,6 +1622,7 @@ class WorldRenderer:
                 visible=self.biome_sky.land
                 * surface_fade(camera.center_y - ground, config.fade),
                 underground=sky.underground,
+                pit=pit_depth(camera.center_y - ground, config.pit),
             ),
         )
 

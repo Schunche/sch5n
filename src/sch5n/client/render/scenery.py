@@ -60,6 +60,9 @@ class SceneryView:
     underground: tuple[float, float]
     """World pixels below the ground where the sky starts to darken and is
     dark, from the sky."""
+    pit: float = 0.0
+    """0 on the surface, up to 1 deep in a dug out valley: the bodies of the
+    bands melt away below their ridges, so the sky stays open."""
 
 
 def surface_fade(depth: float, fade: tuple[float, float]) -> float:
@@ -76,6 +79,20 @@ def surface_fade(depth: float, fade: tuple[float, float]) -> float:
     start, end = fade
     t = min(max((depth - start) / max(end - start, 1e-6), 0.0), 1.0)
     return 1.0 - t * t * (3.0 - 2.0 * t)
+
+
+def pit_depth(depth: float, pit: tuple[float, float]) -> float:
+    """Tell how deep in a pit the camera is, for the bodies of the bands.
+
+    Args:
+        depth: World pixels the camera is below the ground; negative above.
+        pit: Depths where the bodies start to melt away and have.
+
+    Returns:
+        float: 0 on the surface, smoothly up to 1 in a deep pit.
+
+    """
+    return 1.0 - surface_fade(depth, pit)
 
 
 def band_foot(layer: SceneryLayer, view: SceneryView) -> tuple[int, int]:
@@ -184,6 +201,8 @@ class SceneryRenderer:
         uniform(program, "u_resolution").value = (float(width), float(height))
         uniform(program, "u_scale").value = height / max(view.screen[1], 1)
         uniform(program, "u_art").value = float(config.scale)
+        uniform(program, "u_pit").value = view.pit
+        uniform(program, "u_foot").value = config.foot_fade
         uniform(program, "u_base").value = tuple(float(f[0]) for f in feet)
         uniform(program, "u_shift").value = tuple(float(f[1]) for f in feet)
         uniform(program, "u_haze").value = tuple(

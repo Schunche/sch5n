@@ -681,6 +681,7 @@ class ClientWorld:
             view,
             self.config.tile_size,
             self.ambience.wind.strength,
+            surface=self.surface,
         )
 
 

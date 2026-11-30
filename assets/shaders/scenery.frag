@@ -12,6 +12,8 @@ const int MAX_BIOMES = 8;
 uniform vec2 u_resolution;     // framebuffer size in pixels
 uniform float u_scale;         // framebuffer pixels per screen pixel
 uniform float u_art;           // screen pixels per texel
+uniform float u_pit;           // 0 on the surface, 1 deep in a dug out valley
+uniform float u_foot;          // texels over which a body melts away
 uniform sampler2DArray u_far;
 uniform sampler2DArray u_mid;
 uniform sampler2DArray u_near;
@@ -51,7 +53,11 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
     if (sum.a <= 0.0) {
         return vec4(0.0);
     }
-    return vec4(sum.rgb / sum.a, sum.a);
+    // In a pit the body below the ridges melts into the sky towards the foot
+    // and is gone below it, instead of walling the opening off.
+    float rise = (base - screen.y) / u_art;
+    float keep = smoothstep(0.0, u_foot, rise);
+    return vec4(sum.rgb / sum.a, sum.a * mix(1.0, keep, u_pit));
 }
 
 // Puts a band over what is drawn so far, in premultiplied color.
