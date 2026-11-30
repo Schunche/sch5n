@@ -587,9 +587,15 @@ def test_port_in_use(server: Server, content: Content, tmp_path: Path) -> None:
 
 
 def test_dedicated_server_runs_and_keeps_its_world(
-    tmp_path: Path, content: Content, caplog: pytest.LogCaptureFixture
+    tmp_path: Path,
+    content: Content,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`sch5n server` serves, saves when it stops, and continues later."""
+    # Configuring logging would drop the handler `caplog` reads from, when
+    # this test runs first or alone.
+    monkeypatch.setattr("sch5n.server.__main__.init_logging", lambda: None)
     arguments = [
         "--host",
         "127.0.0.1",
