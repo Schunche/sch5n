@@ -27,6 +27,7 @@ from sch5n.game.mobs import PetState
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.utility.path import user_dirs
+from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import (
     terrain_from_json,
@@ -149,6 +150,7 @@ def delete_world(path: Path) -> None:
         raise PermissionError(msg)
     path.unlink(missing_ok=True)
     chat_log_path(path).unlink(missing_ok=True)
+    bans_path(path).unlink(missing_ok=True)
     LOGGER.info("Deleted world %s", path)
 
 

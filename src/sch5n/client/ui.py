@@ -239,6 +239,38 @@ def hit_button(buttons: list[Button], pos: tuple[float, float]) -> str | None:
     return None
 
 
+def wrap_to_width(
+    text: TextRenderer, string: str, size: int, width: float
+) -> list[str]:
+    """Break a sentence into lines that are at most `width` pixels wide.
+
+    Words wider than a line are cut.
+
+    Returns:
+        list[str]: At least one line.
+
+    """
+    lines: list[str] = []
+    current = ""
+    for word in string.split():
+        while text.measure(word, size)[0] > width and len(word) > 1:
+            fit = len(word) - 1
+            while fit > 1 and text.measure(word[:fit], size)[0] > width:
+                fit -= 1
+            if current:
+                lines.append(current)
+                current = ""
+            lines.append(word[:fit])
+            word = word[fit:]  # ruff: ignore[redefined-loop-name]
+        joined = f"{current} {word}" if current else word
+        if current and text.measure(joined, size)[0] > width:
+            lines.append(current)
+            current = word
+        else:
+            current = joined
+    return [*lines, current]
+
+
 class TextField(TextEdit):
     """A one line text input with a label above it."""
 

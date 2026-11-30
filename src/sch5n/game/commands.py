@@ -2,7 +2,8 @@
 """Chat commands that need no knowledge of the connections.
 
 These are `/help`, `/players`, `/recipes` and `/me`. The server itself
-handles the host's `/kick`, `/mute` and `/unmute`.
+handles the host's `/kick`, `/ban`, `/unban`, `/banlist`, `/mute` and
+`/unmute`.
 
 Commands run on the server. Each returns the lines to show only to the
 one who typed it, or a line to tell everyone.
@@ -53,7 +54,10 @@ COMMANDS = {
     "tp": "<player> [to-player]",
     "sort": "",
     "clear": "[player]",
-    "kick": "<player>",
+    "kick": "<player> [reason]",
+    "ban": "<player> [reason]",
+    "unban": "<player>",
+    "banlist": "",
     "mute": "<player>",
     "unmute": "<player>",
     "give": "[player] <item> [amount]",
@@ -81,6 +85,9 @@ NOTES = {
     "sort": "Merge and order your backpack",
     "clear": "Empty an inventory (host)",
     "kick": "Remove a player (host)",
+    "ban": "Remove a player for good (host)",
+    "unban": "Let a banned player join again (host)",
+    "banlist": "List the banned players (host)",
     "mute": "Silence a player (host)",
     "unmute": "Let a player talk again (host)",
     "give": "Give items, to you by default (host)",
@@ -99,6 +106,7 @@ ALIASES = {
 PLAYER_COMMANDS = frozenset({
     "msg",
     "kick",
+    "ban",
     "mute",
     "unmute",
     "tp",

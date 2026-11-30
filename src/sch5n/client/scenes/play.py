@@ -79,9 +79,11 @@ from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
+from sch5n.net.notices import describe_end
 from sch5n.net.protocol import InventoryAction
 from sch5n.net.steam import SteamListener
 from sch5n.server.server import Server
+from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.save import World, save_world, unique_name, world_path
 from sch5n.world.tilemap import CHUNK_SHIFT
@@ -339,6 +341,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         server.host = settings.player_name
         if save_path is not None:
             server.attach_chat_log(chat_log_path(save_path), save_path)
+            server.attach_bans(bans_path(save_path))
         session = ClientSession(
             server.connect_local(),
             app.content,
@@ -1390,7 +1393,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._lay_out_chest()
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
-            reason = self.session.error or "Disconnected"
+            reason = describe_end(
+                self.session.error or "Disconnected", joined=True
+            )
             self.leave()
             self.app.switch(MainMenu(self.app, notice=reason))
             return
