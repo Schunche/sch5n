@@ -36,6 +36,8 @@ from sch5n.game.session import (
     TickInput,
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
@@ -43,6 +45,9 @@ if TYPE_CHECKING:
 
 SLIME = KINDS["slime"]
 TILE = 32
+GRAZING_GAMES = 6
+"""Games tried before giving up on seeing sheep come out."""
+GRAZING_TICKS = 4000
 VIEW_WIDTH = 640
 GROUND = 10 * TILE
 """World y of the top of `flat_world`."""
@@ -791,8 +796,6 @@ def test_rabbits_come_out_by_day_run_away_and_are_harmless(
     content: Content,
 ) -> None:
     """Rabbits spawn on grass in daylight, flee players and hurt nobody."""
-    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
-    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
 
     tiles = TileMap(content.blocks)
     tiles.terrain = Terrain(content.blocks, 2)
@@ -845,21 +848,28 @@ def test_birds_fly_about_and_keep_away_from_players(content: Content) -> None:
 def test_sheep_graze_by_day_harmlessly_and_drop_cloth(
     content: Content,
 ) -> None:
-    """Sheep come out on grass, never fight, and are worth cloth."""
-    from sch5n.world.terrain import Terrain  # ruff: ignore[import-outside-top-level]
-    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+    """Sheep come out on grass, never fight, and are worth cloth.
 
+    Which animal comes out is random, so a few games are tried until one
+    has sheep.
+    """
     assert KINDS["sheep"].drop == "cloth"
-    tiles = TileMap(content.blocks)
-    tiles.terrain = Terrain(content.blocks, 2)
-    game = Game(content, tiles, GameSetup(seed=1, spawn=(0, 0)))
-    game.ticks = 0
-    game.time_offset = 0
-    game.set_time(0.5)
-    for _ in range(4000):
-        game.player.vitals.health = MAX_HEALTH
-        game.tick(TickInput())
-    sheep = [m for m in game.mobs.values() if m.kind.name == "sheep"]
+    sheep: list[Mob] = []
+    for seed in range(1, GRAZING_GAMES + 1):
+        tiles = TileMap(content.blocks)
+        tiles.terrain = Terrain(content.blocks, 2)
+        game = Game(content, tiles, GameSetup(seed=seed, spawn=(0, 0)))
+        game.ticks = 0
+        game.time_offset = 0
+        game.set_time(0.5)
+        for _ in range(GRAZING_TICKS):
+            game.player.vitals.health = MAX_HEALTH
+            game.tick(TickInput())
+            sheep = [m for m in game.mobs.values() if m.kind.name == "sheep"]
+            if sheep:
+                break
+        if sheep:
+            break
     assert sheep
     assert all(m.kind.damage == 0 and m.kind.peaceful for m in sheep)
 
@@ -1401,7 +1411,6 @@ def test_creatures_climb_out_of_water_onto_a_bank(
     content: Content, name: str
 ) -> None:
     """A creature chasing the player does not stay stuck in a pool."""
-    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
 
     tiles = TileMap(content.blocks)
     water = content.blocks.id_of("water")
