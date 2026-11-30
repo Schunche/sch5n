@@ -22,6 +22,7 @@ from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
 from sch5n.client.pickups import Popup
+from sch5n.client.player_list import PlayerRow
 from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
@@ -121,7 +122,10 @@ MIN_BACKGROUND_STD = 10
 """A drawn background image is far from a flat color."""
 MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
-MAX_GAME_DRAW_CALLS = 9
+HURT_HEALTH = 8
+"""Health of a player whose tag shows a bar."""
+MAX_GAME_DRAW_CALLS = 11
+"""Includes the coloured name in the chat's line about the player joining."""
 EDGE_DRAW_CALLS = 2
 """Walls, blocks and edges share the atlas, so they draw in one call."""
 JOINED_RIMS = 2
@@ -2192,12 +2196,39 @@ def test_the_player_list_names_the_host(app: App) -> None:
         play.tick()
     player = play.player
     assert player is not None
-    assert play.player_list_lines() == [(player.name, "host")]
+    (row,) = play.player_list_lines()
+    assert row.name == player.name
+    assert row.host
     before = draw(app, play)
     play.draw_player_list(Rect(100, 200, 240, 120), 1)
     app.batch.flush()
     assert (read_pixels(app) != before).any()
     play.leave()
+
+
+def test_other_players_get_name_tags_with_typing_bubbles(app: App) -> None:
+    """A friend's name floats over their head, with a bubble while typing."""
+    host = Server(app.content, load_start_map(app), name="Tags")
+    ann = ClientSession(host.connect_local(), app.content, "Ann")
+    bob = ClientSession(host.connect_local(), app.content, "Bob")
+    for _ in range(3):
+        host.step()
+        ann.poll()
+        bob.poll()
+    play = PlayScene(app, ann)
+    friend = next(i for i, p in host.game.players.items() if p.name == "Bob")
+    host.game.players[friend].vitals.health = HURT_HEALTH
+    center = play.player.body.center if play.player else (0.0, 0.0)
+    play.camera.center_x, play.camera.center_y = center
+    plain = draw(app, play)
+    bob.set_typing(typing=True)
+    for _ in range(3):
+        host.step()
+        ann.poll()
+    typing = draw(app, play)
+    assert (plain != typing).any()
+    play.leave()
+    host.close()
 
 
 def test_rain_veils_the_screen_but_not_under_a_roof(app: App) -> None:
@@ -4031,7 +4062,10 @@ def fill_hud(
         patch.setattr(
             play,
             "player_list_lines",
-            lambda: [(f"Player {n}", "12 ms") for n in range(6)],
+            lambda: [
+                PlayerRow(f"Player {n}", n == 0, "Forest, cave", "12 ms")
+                for n in range(6)
+            ],
         )
         patch.setattr(play, "_player_list_shown", lambda: True)
     if state == "death":

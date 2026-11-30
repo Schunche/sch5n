@@ -56,6 +56,8 @@ WORLD_FORMAT = 1
 SUFFIX = ".world.json"
 FAVORITES_FILE = "favorites.json"
 MAX_NAME_LENGTH = 40
+TILE_FIELDS = 2
+"""Numbers that make a saved tile: column and row."""
 RENAMED_ACHIEVEMENTS = {
     "getting_wood": "first_log",
     "stone_age": "rock_collector",
@@ -416,6 +418,8 @@ class World:
     """Tamed wolves: position and health of each."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
     """Text written on the sign blocks, by tile."""
+    rally: tuple[int, int] | None = None
+    """Tile of the rally banner players gather at, if one was set."""
     friends_open: bool = True
     """Whether Steam friends may join while it is hosted, as the host
     last chose."""
@@ -466,6 +470,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     boss_day: int = -1,
     pets: list[PetState] | None = None,
     signs: dict[tuple[int, int], str] | None = None,
+    rally: tuple[int, int] | None = None,
     *,
     friends_open: bool = True,
     mode: GameMode = GameMode.SURVIVAL,
@@ -489,6 +494,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "boss_day": boss_day,
         "pets": [asdict(pet) for pet in pets or []],
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
+        "rally": None if rally is None else list(rally),
         "friends_open": friends_open,
         "mode": mode.value,
         "difficulty": difficulty.value,
@@ -556,11 +562,32 @@ def load_world(path: Path, content: Content) -> World:
         boss_day=_whole(data.get("boss_day"), -1),
         pets=_pets_from_json(data.get("pets")),
         signs=_signs_from_json(data.get("signs")),
+        rally=_tile_from_json(data.get("rally")),
         friends_open=data.get("friends_open") is not False,
         mode=_mode_from_json(data.get("mode")),
         difficulty=_difficulty_from_json(data.get("difficulty")),
         cheats=data.get("cheats") is True,
     )
+
+
+def _tile_from_json(data: Json) -> tuple[int, int] | None:
+    """Decode a saved tile.
+
+    Returns:
+        tuple[int, int] | None: Column and row, `None` if there is none or
+        it cannot be read.
+
+    """
+    if isinstance(data, list) and len(data) == TILE_FIELDS:
+        column, row = data
+        if (
+            isinstance(column, int)
+            and isinstance(row, int)
+            and not isinstance(column, bool)
+            and not isinstance(row, bool)
+        ):
+            return (column, row)
+    return None
 
 
 def _pets_from_json(data: Json) -> list[PetState]:

@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Schunche
+"""What the player list (hold P) says about each player."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sch5n.net.client import ClientWorld
+
+HOST_MARK = "host"
+"""Shown next to the name of the player who hosts the game."""
+NO_PING = "..."
+"""Shown until a player's round trip is known."""
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerRow:
+    """One line of the player list."""
+
+    name: str
+    host: bool
+    """Whether this player hosts the game."""
+    place: str
+    """The biome and whether the player is in a cave or on the surface."""
+    ping: str
+    """Round trip, as text."""
+
+
+def place_text(biome: str, *, cave: bool) -> str:
+    """Say where a player is.
+
+    Returns:
+        str: For example "Forest, surface" or "Cave" in a world without
+        biomes.
+
+    """
+    depth = "cave" if cave else "surface"
+    if not biome:
+        return depth.capitalize()
+    return f"{biome.replace("_", " ").title()}, {depth}"
+
+
+def player_rows(world: ClientWorld) -> list[PlayerRow]:
+    """Describe who is playing.
+
+    Returns:
+        list[PlayerRow]: This player first, then the others by name.
+
+    """
+    ordered = sorted(
+        world.players.items(),
+        key=lambda entry: (entry[0] != world.local_id, entry[1].name),
+    )
+    rows: list[PlayerRow] = []
+    for player_id, player in ordered:
+        ping = world.roster.pings.get(player_id)
+        biome, cave = world.roster.places.get(player_id, ("", False))
+        rows.append(
+            PlayerRow(
+                player.name,
+                player_id in world.roster.hosts,
+                place_text(biome, cave=cave),
+                NO_PING if ping is None else f"{ping} ms",
+            )
+        )
+    return rows

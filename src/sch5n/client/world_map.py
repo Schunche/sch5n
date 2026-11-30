@@ -17,6 +17,7 @@ import numpy as np
 
 from sch5n.client.hints import readable
 from sch5n.client.keybinds import Action, Context
+from sch5n.client.player_colors import player_color
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.minimap import block_colors
@@ -36,7 +37,7 @@ from sch5n.game.worldmap import (
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     import moderngl
 
@@ -77,8 +78,8 @@ CAVE = (42, 36, 50, 255)
 SPAWN_COLOR = (110, 220, 120)
 BED_COLOR = (240, 130, 170)
 DEATH_COLOR = (230, 70, 70)
+RALLY_COLOR = (70, 200, 220)
 WAYPOINT_COLOR = (90, 210, 240)
-PLAYER_COLOR = (80, 220, 110)
 SELF_COLOR = (250, 240, 120)
 PING_COLOR = (255, 214, 64)
 OUTLINE = (0, 0, 0)
@@ -375,6 +376,48 @@ def _draw_dot(
     batch.shape((x - r, y - r, 2 * r, 2 * r), rgba(color), radius=r, pixel=0)
 
 
+def _draw_cross(
+    batch: SpriteBatch, at: Point, color: tuple[int, int, int], r: float
+) -> None:
+    """Queue an X marker, built of small squares along both diagonals."""
+    step = max(2.0, r / 2)
+    for i in range(-2, 3):
+        for sign in (-1, 1):
+            x, y = at[0] + i * step, at[1] + sign * i * step
+            batch.shape(
+                (x - step / 2 - 1, y - step / 2 - 1, step + 2, step + 2),
+                rgba(OUTLINE, 0.8),
+                pixel=0,
+            )
+    for i in range(-2, 3):
+        for sign in (-1, 1):
+            x, y = at[0] + i * step, at[1] + sign * i * step
+            batch.shape(
+                (x - step / 2, y - step / 2, step, step), rgba(color), pixel=0
+            )
+
+
+def _draw_diamond(
+    batch: SpriteBatch, at: Point, color: tuple[int, int, int], r: float
+) -> None:
+    """Queue a diamond marker, built of rows of small squares."""
+    step = max(2.0, r / 2)
+    rows = (1, 3, 5, 3, 1)
+    for grow, fill in ((1.0, OUTLINE), (0.0, color)):
+        for row, count in enumerate(rows):
+            width = count * step + 2 * grow
+            batch.shape(
+                (
+                    at[0] - width / 2,
+                    at[1] + (row - 2) * step - step / 2 - grow,
+                    width,
+                    step + 2 * grow,
+                ),
+                rgba(fill, 0.8 if grow else 1.0),
+                pixel=0,
+            )
+
+
 @dataclass(slots=True)
 class _Drag:
     """A left button press that may become a drag or a click."""
@@ -615,10 +658,13 @@ class WorldMap:
         color: tuple[int, int, int],
         label: str,
         radius: float = DOT,
+        icon: Callable[[SpriteBatch, Point, tuple[int, int, int], float], None]
+        | None = None,
     ) -> None:
         """Queue a marker on a tile, with its name below.
 
-        Players and pings put theirs above, so the two do not overlap.
+        Players and pings put theirs above, so the two do not overlap. The
+        marker is a dot unless `icon` draws something else.
         """
         screen = self._screen()
         at = self.view.to_screen((tile[0] + 0.5, tile[1] + 0.5), screen)
@@ -627,20 +673,34 @@ class WorldMap:
             and -OFFSCREEN <= at[1] <= screen[1] + OFFSCREEN
         ):
             return
-        _draw_dot(self.app.batch, at, color, radius)
+        (icon or _draw_dot)(self.app.batch, at, color, radius)
         self._label(
             label, (at[0], at[1] + radius + 2), rgba(color), Anchor.TOP_CENTER
         )
 
     def _draw_marks(self) -> None:
-        """Queue the spawn, the bed, the last death and the waypoints."""
+        """Queue the spawn, bed, rally banner, last death and waypoints."""
         inventory = self.world.inventory
         if self.session.spawn is not None:
             self._marker(self.session.spawn, SPAWN_COLOR, "Spawn")
         if inventory.home is not None:
             self._marker(inventory.home, BED_COLOR, "Bed")
+        if self.world.rally is not None:
+            self._marker(
+                self.world.rally,
+                RALLY_COLOR,
+                "Rally",
+                DOT + 1,
+                icon=_draw_diamond,
+            )
         if inventory.death is not None:
-            self._marker(inventory.death, DEATH_COLOR, "Death")
+            self._marker(
+                inventory.death,
+                DEATH_COLOR,
+                "Death",
+                DOT,
+                icon=_draw_cross,
+            )
         mouse = self.app.window.mouse_pos
         hovered = None if self.box.open else self._waypoint_at(mouse)
         for waypoint in inventory.waypoints:
@@ -660,7 +720,7 @@ class WorldMap:
             x, y = player.body.center
             at = self.view.to_screen((x / size, y / size), screen)
             radius = DOT + 1 if local else DOT
-            color = SELF_COLOR if local else PLAYER_COLOR
+            color = SELF_COLOR if local else player_color(player.name)
             _draw_dot(self.app.batch, at, color, radius)
             if player.name:
                 self._label(

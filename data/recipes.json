@@ -47,6 +47,7 @@
         {"pattern": ["B"], "key": {"B": "bone"}, "result": {"item": "bone_meal", "amount": 3}, "station": "cooking_pot"},
         {"pattern": ["WWW"], "key": {"W": "wheat"}, "result": {"item": "bread"}, "station": "cooking_pot"},
         {"pattern": ["CCC", "PPP"], "key": {"C": "cloth", "P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks", "acacia_planks"]}, "result": {"item": "bed"}, "station": "loom"},
+        {"pattern": ["SSS", "CCC", " C "], "key": {"S": "stick", "C": "cloth"}, "result": {"item": "rally_banner"}, "station": "loom"},
         {"pattern": ["MMM", "M M"], "key": {"M": "tin_ingot"}, "result": {"item": "tin_helmet"}, "station": "smithy"},
         {"pattern": ["M M", "MMM", "MMM"], "key": {"M": "tin_ingot"}, "result": {"item": "tin_chestplate"}, "station": "smithy"},
         {"pattern": ["MMM", "M M", "M M"], "key": {"M": "tin_ingot"}, "result": {"item": "tin_leggings"}, "station": "smithy"},

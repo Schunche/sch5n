@@ -12,6 +12,7 @@ import numpy as np
 from sch5n.game import grapple
 from sch5n.game.achievements import TriggerKind
 from sch5n.game.ambient import Ambience
+from sch5n.game.chat import ChatKind
 from sch5n.game.config import Difficulty, DifficultyRules, GameMode
 from sch5n.game.content import AIR, TreePart
 from sch5n.game.daylight import (
@@ -475,6 +476,9 @@ MORNING = 0.3
 """Moment of the day (see `daylight.phase`) a night's sleep ends at."""
 RESPAWN_SAFE_TICKS = 180
 """Ticks a player who just respawned cannot be touched by creatures."""
+SPAWN_SHIELD_TICKS = 120
+"""Ticks after a respawn in which nothing at all can hurt the player: not
+creatures, falls or fire."""
 DROWN_DAMAGE = 2
 """Health lost each second a player has no air left."""
 THROW_SPEED = 4.0
@@ -663,6 +667,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.announcements: list[str] = []
         """Things everyone should hear, like deaths. Servers send and clear
         them."""
+        self.announcement_kinds: dict[str, ChatKind] = {}
+        """What kind of chat line an announcement is, by its text, when it
+        is not a plain system line (deaths, achievements)."""
+        self.rally: tuple[int, int] | None = None
+        """Tile of the rally banner players without a bed come back to."""
         self.horizon, self.void_y = self._limits(tilemap)
         if tilemap.terrain is not None and tilemap.floor is None:
             tilemap.floor = BOTTOM
@@ -1059,6 +1068,65 @@ class Game:  # ruff: ignore[too-many-public-methods]
             home[1] * size - body.h,
         )
 
+    def rally_tile(self) -> tuple[int, int] | None:
+        """Find the rally banner the world gathers at, if it still stands.
+
+        Returns:
+            tuple[int, int] | None: Its tile; `None` when none was set or
+            it was broken, which also forgets it.
+
+        """
+        tile = self.rally
+        if tile is None:
+            return None
+        block = self.content.blocks.get(self.tilemap.get(*tile))
+        if block is None or not block.spec.rally:
+            self.rally = None
+            return None
+        return tile
+
+    def _rally_point(self, player: Player) -> tuple[float, float] | None:
+        """Where the rally banner stands a player up.
+
+        Returns:
+            tuple[float, float] | None: Top left of the body, `None` while
+            there is no banner.
+
+        """
+        tile = self.rally_tile()
+        if tile is None:
+            return None
+        size = self.config.tile_size
+        body = player.body
+        return (
+            tile[0] * size + (size - body.w) / 2,
+            (tile[1] + 1) * size - body.h,
+        )
+
+    def use_rally(self, player: Player, tile: tuple[int, int]) -> bool:
+        """Make the banner at a tile the world's rally point.
+
+        Anyone may; the banner then brings back every player who dies
+        without a bed of their own. It is a respawn point, not a way to
+        travel.
+
+        Returns:
+            bool: Whether there was a banner in reach.
+
+        """
+        block = self.content.blocks.get(self.tilemap.get(*tile))
+        if block is None or not block.spec.rally:
+            return False
+        if not player.can_reach(tile, self.tilemap):
+            return False
+        name = player.name or "A player"
+        if self.rally_tile() == tile:
+            self.announcements.append(f"{name} touched the rally banner")
+        else:
+            self.rally = tile
+            self.announcements.append(f"{name} set the rally point")
+        return True
+
     def toggle_door(self, player: Player, tile: tuple[int, int]) -> bool:
         """Open or shut the door at a tile, and the doors stacked with it.
 
@@ -1224,6 +1292,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         width, height = self.config.player.size
         return (int((x + width / 2) // size), int((y + height / 2) // size))
 
+    def _announce(self, text: str, kind: ChatKind = ChatKind.SYSTEM) -> None:
+        """Tell everyone something, as a chat line of a given kind."""
+        self.announcements.append(text)
+        if kind is not ChatKind.SYSTEM:
+            self.announcement_kinds[text] = kind
+
     def _note_death(self, player: Player) -> None:
         """Count a death and remember where it happened, for the map."""
         size = self.config.tile_size
@@ -1235,8 +1309,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Put a player back at spawn, at rest. The inventory is kept."""
         player.breath = player.tuning.breath_ticks
         body = player.body
-        body.x, body.y = self._home_point(player) or self._spawn_point(
-            self.setup.spawn
+        body.x, body.y = (
+            self._home_point(player)
+            or self._rally_point(player)
+            or self._spawn_point(self.setup.spawn)
         )
         body.vx = body.vy = 0.0
         player.sleeping = False
@@ -1246,6 +1322,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.air_time = 0
         player.reset_fall()
         player.hurt_cooldown = RESPAWN_SAFE_TICKS
+        player.spawn_shield = SPAWN_SHIELD_TICKS
 
     @property
     def player(self) -> Player:
@@ -2609,6 +2686,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)
         if player.body.y > self.void_y:
+            if not self.setup.mode.invulnerable:
+                self._note_death(player)
+                self._announce(
+                    f"{player.name or "A player"} fell out of the world",
+                    ChatKind.DEATH,
+                )
             self._respawn(player)
         elif player.landed_from > SAFE_FALL:
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
@@ -2643,8 +2726,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 player.vitals.restore()
                 self._note_death(player)
                 self._respawn(player)
-                self.announcements.append(
-                    f"{player.name or "A player"} starved"
+                self._announce(
+                    f"{player.name or "A player"} starved", ChatKind.DEATH
                 )
                 self.achieve(player, TriggerKind.DIE)
 
@@ -2722,13 +2805,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def hurt_player(self, player: Player, damage: int, cause: str) -> bool:
         """Take health from a player. At zero it respawns, fed.
 
-        Admins and creative players cannot be hurt.
+        Admins and creative players cannot be hurt, nor can a player who
+        has only just respawned.
 
         Returns:
             bool: True if the player died of it.
 
         """
-        if self.setup.mode.invulnerable:
+        if self.setup.mode.invulnerable or player.spawn_shield > 0:
             return False
         player.vitals.health -= player.inventory.soften(damage)
         self.wake(player)
@@ -2736,7 +2820,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.vitals.restore()
             self._note_death(player)
             self._respawn(player)
-            self.announcements.append(f"{player.name or "A player"} {cause}")
+            self._announce(
+                f"{player.name or "A player"} {cause}", ChatKind.DEATH
+            )
             self.achieve(player, TriggerKind.DIE)
             return True
         return False
@@ -2840,6 +2926,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             math.floor((left + width - 1) / size) + 1,
             bottom,
         )
+
+    def place_of(self, player: Player) -> tuple[str, bool]:
+        """Tell where a player is, for the player list.
+
+        Returns:
+            tuple[str, bool]: The biome's name (empty in a world without
+            biomes) and whether the player is deep underground.
+
+        """
+        column = int(player.body.center[0] // self.config.tile_size)
+        return (self._biome_at(column) or "", self._in_caves(player.body.y))
 
     def _in_caves(self, y: float) -> bool:
         """Tell whether a world y is deep enough to be dark by day.
@@ -3395,6 +3492,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._contact_damage(mob)
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
+            player.spawn_shield = max(0, player.spawn_shield - 1)
 
     def _toughen(self, mob: Mob) -> None:
         """Give a boss the health its difficulty asks for."""
@@ -3453,7 +3551,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.body.vx = away * PLAYER_KNOCK
             player.body.vy = -PLAYER_KNOCK
             self.hurt_player(
-                player, self._creature_damage(mob.kind.damage), "was slain"
+                player,
+                self._creature_damage(mob.kind.damage),
+                f"was slain by {mob.kind.article_name}",
             )
 
     def _pet_foe(self, pet: Mob) -> Mob | None:
@@ -3735,9 +3835,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             ):
                 unlocked.add(achievement.id)
                 self.unlocks.append((player, achievement))
-                self.announcements.append(
+                self._announce(
                     f"{player.name or "A player"} unlocked "
-                    f"{{achievement:{achievement.id}}}"
+                    f"{{achievement:{achievement.id}}}",
+                    ChatKind.ACHIEVEMENT,
                 )
 
     def _tick_achievements(self) -> None:

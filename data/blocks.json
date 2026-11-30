@@ -29,6 +29,7 @@
         "blue_cloth_block": {"surface": "grass", "textures": ["tile/blue_cloth_block/0", "tile/blue_cloth_block/1", "tile/blue_cloth_block/2"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "blue_cloth_block"},
         "white_cloth_block": {"surface": "grass", "textures": ["tile/white_cloth_block/0", "tile/white_cloth_block/1", "tile/white_cloth_block/2"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 10, "drop": "white_cloth_block"},
         "sign": {"surface": "wood", "textures": ["tile/sign/0"], "sign": true, "durability": 10, "tool": "axe", "hand_power": 10, "drop": "sign", "stands": true},
+        "rally_banner": {"surface": "wood", "textures": ["tile/rally_banner/0"], "rally": true, "durability": 20, "tool": "axe", "hand_power": 10, "drop": "rally_banner", "stands": true},
         "hay_bale": {"surface": "grass", "cushion": true, "textures": ["tile/hay_bale/0", "tile/hay_bale/1", "tile/hay_bale/2", "tile/hay_bale/3"], "solid": true, "durability": 30, "tool": "axe", "hand_power": 8, "drop": "hay_bale"},
         "cobblestone": {"textures": ["tile/cobblestone/0", "tile/cobblestone/1", "tile/cobblestone/2", "tile/cobblestone/3"], "solid": true, "tool": "pickaxe", "slower_tools": ["axe"], "drop": "cobblestone"},
         "obsidian": {"surface": "glass", "textures": ["tile/obsidian/0", "tile/obsidian/1", "tile/obsidian/2"], "solid": true, "durability": 700, "tool": "pickaxe", "min_power": 50, "drop": "obsidian"},

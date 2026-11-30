@@ -147,6 +147,20 @@ class MobKind:
         """Name shown to players."""
         return self.name.replace("_", " ").title()
 
+    @property
+    def article_name(self) -> str:
+        """Name with its article, as in "a slime" or "the Slime Baron".
+
+        Returns:
+            str: The name for use in a sentence.
+
+        """
+        if self.boss:
+            return f"the {self.display_name}"
+        name = self.display_name.lower()
+        article = "an" if name[0] in "aeiou" else "a"
+        return f"{article} {name}"
+
 
 KINDS = {
     "slime": MobKind(

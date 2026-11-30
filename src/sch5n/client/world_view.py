@@ -77,11 +77,8 @@ STREAK_OPACITY = 0.55
 STREAK_WOBBLE = 3.0
 """Pixels a wind streak moves up and down."""
 STREAK_WOBBLE_SPEED = 0.12
-NAME_TAG_SIZE = 14
-NAME_TAG_GAP = 6
-"""Pixels between a player's head and its name."""
-NAME_TAG_COLOR = (1.0, 1.0, 1.0, 0.95)
-NAME_TAG_SHADOW = (0.0, 0.0, 0.0, 0.6)
+NUMBER_SHADOW_ALPHA = 0.6
+"""Opacity of the shadow under a floating damage number."""
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -1517,12 +1514,6 @@ class WorldRenderer:
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
-        self._name_style = TextStyle(
-            NAME_TAG_SIZE, NAME_TAG_COLOR, Anchor.BOTTOM_CENTER
-        )
-        self._name_shadow = TextStyle(
-            NAME_TAG_SIZE, NAME_TAG_SHADOW, Anchor.BOTTOM_CENTER
-        )
 
     def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
         """Name the surface block of a few columns across the view.
@@ -1938,7 +1929,7 @@ class WorldRenderer:
             pos = (round(number.x), round(number.y))
             shadow = TextStyle(
                 NUMBER_SIZE,
-                (*NUMBER_SHADOW, number.fade * NAME_TAG_SHADOW[3]),
+                (*NUMBER_SHADOW, number.fade * NUMBER_SHADOW_ALPHA),
                 Anchor.BOTTOM_CENTER,
             )
             style = TextStyle(
@@ -1948,27 +1939,14 @@ class WorldRenderer:
             text.draw(batch, number.text, (pos[0] + 1, pos[1] + 1), shadow)
             text.draw(batch, number.text, pos, style)
 
-    def _draw_name(self, player: Player) -> None:
-        body = player.body
-        pos = (body.center[0], body.y - NAME_TAG_GAP)
-        text = self.app.text
-        batch = self.app.batch
-        shadow = (pos[0] + 1, pos[1] + 1)
-        text.draw(batch, player.name, shadow, self._name_shadow)
-        text.draw(batch, player.name, pos, self._name_style)
-
     def draw(
         self,
         world: WorldView,
         camera: Camera,
         *,
         show_players: bool = True,
-        local_id: int | None = None,
     ) -> None:
-        """Draw everything but the HUD. Leaves a world space batch open.
-
-        Players other than `local_id` get their name above them.
-        """
+        """Draw everything but the HUD. Leaves a world space batch open."""
         app = self.app
         batch = app.batch
         offset = camera.offset(app.screen)
@@ -2013,10 +1991,6 @@ class WorldRenderer:
         draw_projectiles(batch, app.assets, world.projectiles)
         if show_players:
             draw_hooks(batch, app.assets, world.players)
-        if show_players:
-            for player_id, player in world.players.items():
-                if player_id != local_id and player.name:
-                    self._draw_name(player)
 
 
 def read_start_map(map_path: Path | None, content: Content) -> TileMap:

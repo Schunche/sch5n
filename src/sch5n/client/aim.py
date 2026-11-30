@@ -202,13 +202,14 @@ def is_interactive(spec: BlockSpec) -> bool:
     """Whether using a block with a right click does something.
 
     Returns:
-        bool: `True` for storage, beds, doors (trapdoors and fence gates
-        too), signs, crafting stations and campfires.
+        bool: `True` for storage, beds, rally banners, doors (trapdoors and
+        fence gates too), signs, crafting stations and campfires.
 
     """
     return (
         spec.container is not None
         or spec.bed
+        or spec.rally
         or spec.door is not None
         or spec.sign
         or spec.station is not None

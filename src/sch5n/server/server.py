@@ -9,14 +9,19 @@ over TCP. It imports nothing that needs a window, so it runs headless.
 
 from __future__ import annotations
 
+import time
 from collections import deque
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
 from sch5n.game.chat import (
     CHAT_HISTORY,
+    TYPING_BURST,
+    TYPING_EXPIRE_TICKS,
+    TYPING_MIN_GAP,
     ChatKind,
     RateLimit,
     sanitize,
@@ -97,6 +102,7 @@ from sch5n.net.protocol import (
     Snapshot,
     StackState,
     SwingState,
+    TypingState,
     WaypointRemove,
     WaypointSet,
     Welcome,
@@ -158,6 +164,8 @@ client sends input every tick, so silence means the connection died
 without a goodbye, as when a laptop loses its network."""
 MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
+PLACE_EVERY = 30
+"""Ticks between looks at which biome and depth each player is in."""
 MAX_MESSAGES_PER_TICK = 64
 """Clients sending more than this in one tick are flooding."""
 INPUT_BACKLOG = 4
@@ -210,6 +218,13 @@ class _Client:
         default_factory=lambda: Bucket(WAYPOINT_BURST, WAYPOINT_REFILL_TICKS)
     )
     """Limits how fast the player changes waypoints."""
+    typing_limit: Bucket = field(
+        default_factory=lambda: Bucket(TYPING_BURST, TYPING_MIN_GAP)
+    )
+    """Limits how fast the player says they start and stop typing."""
+    typing_left: int = 0
+    """Ticks until the player stops showing as typing unless they say so
+    again."""
     sent_marks: MapState | None = None
     """What the map was last told, without the explored land."""
     explored_at: tuple[int, int, int, int] | None = None
@@ -227,6 +242,19 @@ def _reject(client: _Client, reason: str) -> None:
     client.ended = True
     client.connection.send(Reject(reason=reason))
     client.connection.close(reason)
+
+
+def _seconds(stamp: str) -> int:
+    """Read a time of the chat log.
+
+    Returns:
+        int: Seconds since 1970, zero if the text is no time.
+
+    """
+    try:
+        return int(datetime.fromisoformat(stamp).timestamp())
+    except ValueError:
+        return 0
 
 
 def _tell(client: _Client, text: str) -> None:
@@ -383,9 +411,17 @@ def inventory_state(inventory: Inventory) -> InventoryState:
 
 
 def player_state(
-    player_id: int, player: Player, ping: int | None = None
+    player_id: int,
+    player: Player,
+    ping: int | None = None,
+    place: tuple[str, bool] = ("", False),
+    *,
+    host: bool = False,
 ) -> PlayerState:
     """Describe a player for everyone.
+
+    `place` is the biome and whether the player is deep underground, `host`
+    whether the player hosts the game.
 
     Returns:
         PlayerState: The description.
@@ -420,6 +456,10 @@ def player_state(
         jump_speed=player.jump_speed,
         jump_buffer=player.jump_buffer,
         hurt_cooldown=player.hurt_cooldown,
+        typing=player.typing,
+        biome=place[0],
+        cave=place[1],
+        host=host,
         wall_slide=player.wall_slide,
         sleeping=player.sleeping,
         use_cooldown=player.use_cooldown,
@@ -460,6 +500,7 @@ class Server:
         boss_day: int = -1,
         pets: list[PetState] | None = None,
         signs: dict[tuple[int, int], str] | None = None,
+        rally: tuple[int, int] | None = None,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -486,6 +527,7 @@ class Server:
         self.game.time_offset = clock
         self.game.slime_kills = slime_kills
         self.game.boss_day = boss_day
+        self.game.rally = rally
         if pets:
             self.game.restore_pets(pets)
         if signs:
@@ -494,6 +536,8 @@ class Server:
         self.clients: list[_Client] = []
         self.host = ""
         """Name of the player who may kick and mute, empty for nobody."""
+        self._places: dict[int, tuple[int, tuple[str, bool]]] = {}
+        """Where each player was last looked up, and when."""
         self.chat_log: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Everything said lately, oldest first. New players get it."""
         self._unsaved_chat: list[tuple[str, str, str]] = []
@@ -741,15 +785,21 @@ class Server:
         self.chat_path = path
         if not world_file.exists():
             path.unlink(missing_ok=True)
-        for _stamp, kind, sender, text in read_recent(path, CHAT_HISTORY):
+        for stamp, kind, sender, text in read_recent(path, CHAT_HISTORY):
+            when = _seconds(stamp)
             if kind == COMMAND:
                 line = ChatMessage(
-                    kind=ChatKind.SYSTEM, text=f"{sender} used {text}"
+                    kind=ChatKind.SYSTEM,
+                    text=f"{sender} used {text}",
+                    stamp=when,
                 )
             else:
                 try:
                     line = ChatMessage(
-                        kind=ChatKind(kind), sender=sender, text=text
+                        kind=ChatKind(kind),
+                        sender=sender,
+                        text=text,
+                        stamp=when,
                     )
                 except ValueError:
                     continue
@@ -764,17 +814,19 @@ class Server:
 
     def broadcast(self, message: ChatMessage) -> None:
         """Show a line of chat to every joined player, and remember it."""
+        if not message.stamp:
+            message = message.model_copy(update={"stamp": int(time.time())})
         self.chat_log.append(message)
         self._record(message.kind.value, message.sender, message.text)
         for client in self.clients:
             if client.player_id is not None and not client.ended:
                 client.connection.send(message)
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, kind: ChatKind = ChatKind.SYSTEM) -> None:
         """Announce something to everyone, as the server."""
         text = sanitize(text)
         if text:
-            self.broadcast(ChatMessage(kind=ChatKind.SYSTEM, text=text))
+            self.broadcast(ChatMessage(kind=kind, text=text))
 
     def _chat(self, client: _Client, message: ChatSend) -> None:
         text = sanitize(message.text)
@@ -979,11 +1031,15 @@ class Server:
             _tell(client, "You cannot whisper to yourself.")
         else:
             LOGGER.info("<%s> to %s: %s", client.name, target.name, text)
-            self._record(ChatKind.CHAT.value, f"{client.name} (private)", text)
-            target.connection.send(
-                ChatMessage(sender=f"{client.name} (private)", text=text)
+            line = ChatMessage(
+                kind=ChatKind.WHISPER,
+                sender=client.name,
+                target=target.name,
+                text=text,
+                stamp=int(time.time()),
             )
-            _tell(client, f"To {target.name}: {text}")
+            target.connection.send(line)
+            client.connection.send(line)
 
     def _set_time(self, client: _Client, argument: str) -> None:
         """Change the time, if the sender is the host.
@@ -1645,6 +1701,8 @@ class Server:
             if self.game.sleep_in(player, (message.x, message.y)):
                 _tell(client, "Your spawn point is set to this bed.")
                 return
+            if self.game.use_rally(player, (message.x, message.y)):
+                return
             if self.game.sign_text((message.x, message.y)) is not None:
                 return  # the client opens its own text box
         client.chest = (message.x, message.y)
@@ -1739,7 +1797,8 @@ class Server:
         """Describe what a player's map shows besides the land.
 
         Returns:
-            MapState: Waypoints, death point, bed and spawn; no land.
+            MapState: Waypoints, death point, bed, rally banner and
+            spawn; no land.
 
         """
         inventory = self.game.players[client.player_id or 0].inventory
@@ -1748,6 +1807,7 @@ class Server:
             death=inventory.death,
             home=inventory.home,
             spawn=self.game.spawn_tile(),
+            rally=self.game.rally_tile(),
         )
 
     def _send_map(self, client: _Client, *, first: bool = False) -> None:
@@ -1780,7 +1840,12 @@ class Server:
     def _small_message(
         self,
         client: _Client,
-        message: SignWrite | LeaveBed | MapPing | WaypointSet | WaypointRemove,
+        message: SignWrite
+        | LeaveBed
+        | MapPing
+        | WaypointSet
+        | WaypointRemove
+        | TypingState,
     ) -> None:
         """Handle the small things a joined player does."""
         player = self.game.players[client.player_id or 0]
@@ -1795,6 +1860,12 @@ class Server:
                 self._ping(client, message)
             case WaypointSet() | WaypointRemove():
                 self._waypoint(client, message)
+            case TypingState():
+                if client.typing_limit.allow(self.game.ticks):
+                    player.typing = message.typing
+                    client.typing_left = (
+                        TYPING_EXPIRE_TICKS if message.typing else 0
+                    )
 
     def _ping(self, client: _Client, message: MapPing) -> None:
         """Show a player's map ping to everyone, unless they ping too fast."""
@@ -1855,6 +1926,7 @@ class Server:
                 | MapPing()
                 | WaypointSet()
                 | WaypointRemove()
+                | TypingState()
             ) if joined:
                 self._small_message(client, message)
             case Goodbye():
@@ -1913,6 +1985,10 @@ class Server:
         for client in self.clients:
             if client.player_id is None:
                 continue
+            if client.typing_left > 0:
+                client.typing_left -= 1
+                if client.typing_left == 0:
+                    self.game.players[client.player_id].typing = False
             queue = client.inputs
             while len(queue) > MAX_QUEUED_INPUTS:
                 queue.popleft()
@@ -1939,6 +2015,29 @@ class Server:
                     client.ping = message.ping
                 client.ack = message.seq
 
+    def _places_of_players(self) -> dict[int, tuple[str, bool]]:
+        """Look up the biome and depth of every player, now and then.
+
+        Returns:
+            dict[int, tuple[str, bool]]: By player id, as of at most
+            `PLACE_EVERY` ticks ago.
+
+        """
+        ticks = self.game.ticks
+        places: dict[int, tuple[str, bool]] = {}
+        for player_id, player in self.game.players.items():
+            when, place = self._places.get(
+                player_id, (-PLACE_EVERY, ("", False))
+            )
+            if ticks - when >= PLACE_EVERY:
+                when, place = ticks, self.game.place_of(player)
+            places[player_id] = place
+            self._places[player_id] = (when, place)
+        self._places = {
+            player_id: self._places[player_id] for player_id in places
+        }
+        return places
+
     def _snapshot(self) -> Snapshot:
         game = self.game
         tilemap = game.tilemap
@@ -1955,6 +2054,14 @@ class Server:
             for client in self.clients
             if client.player_id is not None
         }
+        places = self._places_of_players()
+        hosts = {
+            client.player_id
+            for client in self.clients
+            if client.player_id is not None
+            and self.host
+            and fold(client.name) == fold(self.host)
+        }
         return Snapshot(
             tick=game.ticks,
             clock=game.clock,
@@ -1962,7 +2069,13 @@ class Server:
             weather=game.sky.override,
             difficulty=game.difficulty,
             players=[
-                player_state(player_id, player, pings.get(player_id))
+                player_state(
+                    player_id,
+                    player,
+                    pings.get(player_id),
+                    places[player_id],
+                    host=player_id in hosts,
+                )
                 for player_id, player in game.players.items()
             ],
             items=[
@@ -2030,8 +2143,11 @@ class Server:
         self._step_players()
         self.game.tick_world()
         for text in self.game.announcements:
-            self.say(text)
+            self.say(
+                text, self.game.announcement_kinds.get(text, ChatKind.SYSTEM)
+            )
         self.game.announcements.clear()
+        self.game.announcement_kinds.clear()
         self._send_unlocks()
         self._offer_signs()
 
@@ -2097,6 +2213,7 @@ class Server:
             self.game.boss_day,
             self.game.pets(),
             self.game.sign_texts(),
+            self.game.rally_tile(),
             friends_open=self.friends_open,
             mode=self.saved_mode,
             difficulty=self.game.difficulty,

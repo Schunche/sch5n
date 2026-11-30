@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 43
+PROTOCOL_VERSION = 44
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -256,6 +256,16 @@ class LeaveBed(_Message):
     type: Literal["leave_bed"] = "leave_bed"
 
 
+class TypingState(_Message):
+    """Whether the player has the chat open, for the name tag others see.
+
+    Sent when it changes, and repeated now and then while it is on.
+    """
+
+    type: Literal["typing"] = "typing"
+    typing: bool
+
+
 class Goodbye(_Message):
     """The sender is leaving. Either side may send it."""
 
@@ -381,6 +391,14 @@ class PlayerState(_Message):
     deaths: int = 0
     hook: HookInfo | None = None
     """The grappling hook the player has out, if any."""
+    typing: bool = False
+    """Whether the player has the chat open."""
+    biome: str = ""
+    """Name of the biome the player is in, empty when the world has none."""
+    cave: bool = False
+    """Whether the player is deep underground."""
+    host: bool = False
+    """Whether the player hosts the game."""
 
 
 class ItemState(_Message):
@@ -526,6 +544,10 @@ class ChatMessage(_Message):
     sender: str = ""
     """Name of the speaking player, or of the one who joined or left."""
     text: str = ""
+    target: str = ""
+    """For a whisper: name of the player it is for."""
+    stamp: int = 0
+    """When the line was said, in seconds since 1970; zero when unknown."""
 
 
 class MapState(_Message):
@@ -547,6 +569,8 @@ class MapState(_Message):
     """Tile of the player's bed."""
     spawn: tuple[int, int] | None = None
     """Tile new players appear at."""
+    rally: tuple[int, int] | None = None
+    """Tile of the rally banner the world's players gather at."""
 
 
 class MapPingEvent(_Message):
@@ -573,6 +597,7 @@ type ClientMessage = Annotated[
     | ChestFill
     | ChestClose
     | LeaveBed
+    | TypingState
     | Goodbye,
     Field(discriminator="type"),
 ]

@@ -66,7 +66,10 @@ from sch5n.client.inventory_mouse import (
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
+from sch5n.client.name_tags import Look, NameTags, TagView, draw_tag
 from sch5n.client.pickups import PickupFeed
+from sch5n.client.player_colors import player_color
+from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
 from sch5n.client.recipe_book import RecipeBook
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
@@ -108,6 +111,7 @@ from sch5n.client.world_start import (
     start_map_source,
 )
 from sch5n.client.world_view import WorldRenderer
+from sch5n.game.chat import ChatKind, TypingGate
 from sch5n.game.commands import completions
 from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
@@ -338,6 +342,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """The slots in the open inventory that destroy what is put in."""
         self._chat_seen = 0
         self._chat_sounded = 0
+        self.name_tags = NameTags()
+        """Which tags the other players have over their heads."""
+        self._typing = TypingGate()
+        """Tells the server when the chat opens and closes."""
         self._items_seen = 0
         """Items held a tick ago, to hear pickups."""
         self.hints = Hints(app.tick_rate, app.settings.seen_hints)
@@ -1478,7 +1486,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return False
         if spec.sign:
             self.sign_box.start(tile, self.world.signs.get(tile, ""))
-        elif spec.container is not None or spec.bed or spec.door is not None:
+        elif (
+            spec.container is not None
+            or spec.bed
+            or spec.rally
+            or spec.door is not None
+        ):
             self.session.open_chest(*tile)
             self.inventory_open = spec.container is not None
         elif smart and spec.station is not None:
@@ -1822,6 +1835,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _advance(self, inp: TickInput) -> None:
         """Send input, run the hosted server, and take in what changed."""
+        typing = self._typing.step(typing=self.chat.open)
+        if typing is not None:
+            self.session.set_typing(typing=typing)
         self.session.send_input(inp)
         if self.server is not None:
             self.server.step()
@@ -2294,8 +2310,29 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             audio.play("pickup", settings, gain=0.5)
         self._items_seen = held
         if self.session.chat_count > self._chat_sounded:
-            audio.play("chat", settings, gain=0.6)
+            audio.play(
+                "whisper" if self._whispered_to_me() else "chat",
+                settings,
+                gain=0.6,
+            )
         self._chat_sounded = self.session.chat_count
+
+    def _whispered_to_me(self) -> bool:
+        """Tell whether someone whispered to this player just now.
+
+        Only lines since the last chat sound count.
+
+        Returns:
+            bool: True if one did.
+
+        """
+        session = self.session
+        new = min(session.chat_count - self._chat_sounded, len(session.chat))
+        return any(
+            message.kind is ChatKind.WHISPER
+            and message.sender != self.player_name
+            for message in list(session.chat)[len(session.chat) - new :]
+        )
 
     def _tick_pickups(self) -> None:
         """Note what the player gained, as popups."""
@@ -2535,9 +2572,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def draw_backdrop(self) -> None:
         """Draw the world without the HUD."""
-        self.renderer.draw(
-            self.world, self.camera, local_id=self.world.local_id
-        )
+        self.renderer.draw(self.world, self.camera)
         self.renderer.draw_night(self.world, self.camera, self.world.local_id)
         self.renderer.draw_rain(self.world, self.camera)
 
@@ -2570,6 +2605,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         batch.begin(app.screen)
         self._draw_underwater()
         self._draw_smart_cursor()
+        self._draw_name_tags()
         mouse = app.window.mouse_pos
         plan = self.hud_plan()
         self.hud.draw_inventory(
@@ -2648,7 +2684,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.text,
             app.ui,
             ChatFrame(
-                plan.chat or Rect(0, 0, 0, 0), self.ticks, app.tick_rate
+                plan.chat or Rect(0, 0, 0, 0),
+                self.ticks,
+                app.tick_rate,
+                app.window.mouse_pos,
             ),
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
@@ -2670,30 +2709,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         keys = self.app.keybinds[Context.GAME]
         return keys.is_held(Action.PLAYER_LIST, self.app.window)
 
-    def player_list_lines(self) -> list[tuple[str, str]]:
+    def player_list_lines(self) -> list[PlayerRow]:
         """Describe who is playing, for the player list.
 
         Returns:
-            list[tuple[str, str]]: Name and round trip of each player,
-            this one first, then by name.
+            list[PlayerRow]: Each player's name, whether they host, where
+            they are and their round trip; this player first, then by name.
 
         """
-        world = self.world
-        rows = sorted(
-            world.players.items(),
-            key=lambda entry: (entry[0] != world.local_id, entry[1].name),
+        return player_rows(self.world)
+
+    def _player_list_columns(self, lines: list[PlayerRow]) -> tuple[int, ...]:
+        """Measure the columns of the player list.
+
+        Returns:
+            tuple[int, ...]: Widest name (with its host mark), place and
+            ping.
+
+        """
+        app = self.app
+        size = app.ui.button.font_size
+        mark = app.text.measure(f" {HOST_MARK}", size)[0]
+        names = max(
+            app.text.measure(row.name, size)[0] + (mark if row.host else 0)
+            for row in lines
         )
-        lines: list[tuple[str, str]] = []
-        for player_id, player in rows:
-            ping = world.pings.get(player_id)
-            if player_id == world.local_id and self.server is not None:
-                shown = "host"
-            elif ping is None:
-                shown = "..."
-            else:
-                shown = f"{ping} ms"
-            lines.append((player.name, shown))
-        return lines
+        places = max(app.text.measure(row.place, size)[0] for row in lines)
+        pings = max(app.text.measure(row.ping, size)[0] for row in lines)
+        return (names, places, pings)
 
     def _player_list_flow(self) -> FlowItem:
         """Measure the player list, which lists who is playing.
@@ -2706,13 +2749,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         size = app.ui.button.font_size
         lines = self.player_list_lines()
-        names = max(app.text.measure(name, size)[0] for name, _ in lines)
-        pings = max(app.text.measure(ping, size)[0] for _, ping in lines)
+        columns = self._player_list_columns(lines)
         row = app.text.measure("Hg", size)[1] + PLAYER_LIST_GAP
         title = app.text.measure(self._player_list_title(len(lines)), size)[0]
         return FlowItem(
             "players",
-            max(names + pings + 3 * PANEL_PAD, title + 2 * PANEL_PAD),
+            max(
+                sum(columns) + (len(columns) + 1) * PANEL_PAD,
+                title + 2 * PANEL_PAD,
+            ),
             PANEL_TITLE + 2 * PANEL_PAD,
             len(lines),
             row,
@@ -2723,7 +2768,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return f"{self.world.server_name}: {players} playing"
 
     def draw_player_list(self, area: Rect, rows: int) -> None:
-        """Show who is playing and their round trips, in `area`.
+        """Show who is playing, where and their round trips, in `area`.
 
         `rows` is how many players fit; the others are left out.
         """
@@ -2737,20 +2782,37 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             area,
             app.text.fit(title, size, area.w - 2 * PANEL_PAD),
         )
-        color = rgba(app.ui.color("text"))
+        names, _places, _pings = self._player_list_columns(lines)
+        text = rgba(app.ui.color("text"))
+        dim = rgba(app.ui.color("text_dim"))
+        accent = rgba(app.ui.color("accent"))
+        place_x = area.x + 2 * PANEL_PAD + names
         y = area.y + PANEL_TITLE + PANEL_PAD
-        for name, ping in lines[:rows]:
+        for line in lines[:rows]:
+            drawn = app.text.draw(
+                app.batch,
+                line.name,
+                (area.x + PANEL_PAD, y),
+                TextStyle(size=size, color=rgba(player_color(line.name))),
+            )[0]
+            if line.host:
+                app.text.draw(
+                    app.batch,
+                    f" {HOST_MARK}",
+                    (area.x + PANEL_PAD + drawn, y),
+                    TextStyle(size=size, color=accent),
+                )
             app.text.draw(
                 app.batch,
-                name,
-                (area.x + PANEL_PAD, y),
-                TextStyle(size=size, color=color),
+                line.place,
+                (place_x, y),
+                TextStyle(size=size, color=dim),
             )
             app.text.draw(
                 app.batch,
-                ping,
+                line.ping,
                 (area.right - PANEL_PAD, y),
-                TextStyle(size=size, color=color, anchor=Anchor.TOP_RIGHT),
+                TextStyle(size=size, color=text, anchor=Anchor.TOP_RIGHT),
             )
             y += row
 
@@ -2772,6 +2834,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             opacity,
             area.w,
         )
+
+    def _draw_name_tags(self) -> None:
+        """Put the name of every other player over their head."""
+        app = self.app
+        world = self.world
+        tags = self.name_tags.plan(
+            world.players,
+            world.local_id,
+            TagView(self.camera, app.screen, world.tilemap, self.tile_size),
+        )
+        look = Look(self._unit, self.ticks)
+        for tag in sorted(tags, key=lambda t: -t.alpha):
+            draw_tag(app.batch, app.text, tag, look)
 
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""

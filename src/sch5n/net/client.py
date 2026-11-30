@@ -20,7 +20,7 @@ import math
 import socket
 import threading
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import starmap
 from typing import TYPE_CHECKING
@@ -84,6 +84,7 @@ from sch5n.net.protocol import (
     SignEdit,
     SignWrite,
     Snapshot,
+    TypingState,
     WaypointRemove,
     WaypointSet,
     Welcome,
@@ -94,6 +95,8 @@ from sch5n.net.protocol import (
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from sch5n.game.content import Content
     from sch5n.game.inventory import Slot
     from sch5n.game.session import TickInput
@@ -285,8 +288,43 @@ class MobHit:
     killed: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class Roster:
+    """What snapshots say about each player, by id, besides where they are."""
+
+    pings: dict[int, int | None] = field(default_factory=dict)
+    """Round trip of each player's client, in milliseconds."""
+    places: dict[int, tuple[str, bool]] = field(default_factory=dict)
+    """Biome and whether deep underground."""
+    hosts: set[int] = field(default_factory=set)
+    """Players who host the game."""
+
+    @classmethod
+    def of(cls, states: Iterable[PlayerState]) -> Roster:
+        """Read the roster off the players of a snapshot.
+
+        Returns:
+            Roster: Everyone in it.
+
+        """
+        listed = list(states)
+        return cls(
+            {state.id: state.ping for state in listed},
+            {state.id: (state.biome, state.cave) for state in listed},
+            {state.id for state in listed if state.host},
+        )
+
+
 class ClientWorld:
     """What a client knows of the server's world."""
+
+    rally: tuple[int, int] | None = None
+    """Tile of the rally banner of the world."""
+
+    @property
+    def pings(self) -> dict[int, int | None]:
+        """Round trip of each player's client, in milliseconds, by id."""
+        return self.roster.pings
 
     def __init__(self, content: Content, welcome: Welcome) -> None:
         """Build the world from the server's welcome.
@@ -351,8 +389,9 @@ class ClientWorld:
             (x, y): text for x, y, text in welcome.signs if text
         }
         """The writing on signs, by tile."""
-        self.pings: dict[int, int | None] = {}
-        """Round trip of each player's client, in milliseconds, by id."""
+        self.roster = Roster()
+        """What the snapshots say about each player besides where they are:
+        round trip, biome and who hosts."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
 
@@ -375,6 +414,7 @@ class ClientWorld:
         inventory.waypoints = list(starmap(Waypoint, state.waypoints))
         inventory.death = state.death
         inventory.home = state.home
+        self.rally = state.rally
 
     @property
     def player(self) -> Player | None:
@@ -404,6 +444,7 @@ class ClientWorld:
         player.jump_speed = state.jump_speed
         player.jump_buffer = state.jump_buffer
         player.hurt_cooldown = state.hurt_cooldown
+        player.typing = state.typing
         player.wall_slide = state.wall_slide
         player.sleeping = state.sleeping
         player.use_cooldown = state.use_cooldown
@@ -500,7 +541,7 @@ class ClientWorld:
             Puddle(state.x, state.y, state.left) for state in snapshot.puddles
         ]
         self.players = players
-        self.pings = {state.id: state.ping for state in snapshot.players}
+        self.roster = Roster.of(snapshot.players)
         self.floating_items = items
         damage = {(x, y): left for x, y, left in snapshot.damage}
         self._note_hits(damage)
@@ -901,6 +942,11 @@ class ClientSession:
             )
         )
         self.connection.flush()
+
+    def set_typing(self, *, typing: bool) -> None:
+        """Tell the server whether the player has the chat open."""
+        if self.state is SessionState.PLAYING:
+            self.connection.send(TypingState(typing=typing))
 
     def leave_bed(self) -> None:
         """Get up from the bed."""

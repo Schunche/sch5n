@@ -15,6 +15,15 @@ CHAT_BURST = 5
 """Messages a player may send in quick succession."""
 CHAT_REFILL_TICKS = 30
 """Ticks until a player may send one more message after a burst."""
+TYPING_REFRESH_TICKS = 120
+"""While someone types, their client repeats that every this many ticks."""
+TYPING_EXPIRE_TICKS = 300
+"""A player nothing was heard from for this many ticks stops showing as
+typing, so a client that vanishes mid sentence does not type forever."""
+TYPING_MIN_GAP = 20
+"""Fewest ticks between two typing flags a client sends."""
+TYPING_BURST = 3
+"""Typing flags the server takes at once from one player."""
 
 
 class ChatKind(StrEnum):
@@ -26,6 +35,12 @@ class ChatKind(StrEnum):
     LEAVE = "leave"
     SYSTEM = "system"
     """Information from the server, for one player or everyone."""
+    DEATH = "death"
+    """A player died; the text says of what."""
+    ACHIEVEMENT = "achievement"
+    """A player unlocked an achievement."""
+    WHISPER = "whisper"
+    """A private message from `sender` to one other player."""
 
 
 def sanitize(text: str, limit: int = MAX_CHAT_LENGTH) -> str:
@@ -68,3 +83,37 @@ class RateLimit:
             return False
         self.tokens -= 1
         return True
+
+
+class TypingGate:
+    """Decides when a client tells the server whether its player is typing.
+
+    A change is sent at once unless one went out lately; it then waits for
+    `TYPING_MIN_GAP`. While typing, the flag is repeated now and then.
+    """
+
+    def __init__(self) -> None:
+        """Start silent: nobody is typing."""
+        self.sent = False
+        self.ticks = 0
+        """Ticks counted by `step`."""
+        self.last = -TYPING_MIN_GAP
+        """The tick the last flag went out."""
+
+    def step(self, *, typing: bool) -> bool | None:
+        """Count a tick and say what to send.
+
+        Returns:
+            bool | None: The flag to send, or `None` for nothing.
+
+        """
+        self.ticks += 1
+        due = self.ticks - self.last
+        changed = typing != self.sent
+        if due < TYPING_MIN_GAP or not (
+            changed or (typing and due >= TYPING_REFRESH_TICKS)
+        ):
+            return None
+        self.sent = typing
+        self.last = self.ticks
+        return typing

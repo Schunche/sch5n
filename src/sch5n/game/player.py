@@ -104,6 +104,11 @@ class Player:
     """Whether the player pressed against a wall in the air this tick, with
     or without the means to slide down it."""
 
+    spawn_shield = 0
+    """Ticks left after a respawn in which nothing can hurt at all."""
+    typing = False
+    """Whether the chat is open, as the player's client last said."""
+
     can_step_up = False
     """Ability to walk up one block steps. Nothing grants it yet."""
 

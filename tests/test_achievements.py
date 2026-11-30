@@ -845,7 +845,7 @@ def test_the_owner_hears_of_it_and_everyone_reads_it(
     assert not bob.achievements
     assert not bob.new_achievements
     for session in (alice, bob):
-        said = [m for m in session.chat if m.kind is ChatKind.SYSTEM]
+        said = [m for m in session.chat if m.kind is ChatKind.ACHIEVEMENT]
         assert [m.text for m in said] == [
             "alice unlocked {achievement:test_0}"
         ]
@@ -1257,7 +1257,7 @@ def test_locked_hidden_ones_never_reach_a_client(
     assert not bob.achievements
     assert not bob.new_achievements
     for session in (alice, bob):
-        said = [m.text for m in session.chat if m.kind is ChatKind.SYSTEM]
+        said = [m.text for m in session.chat if m.kind is ChatKind.ACHIEVEMENT]
         assert said == ["alice unlocked {achievement:hard_landing}"]
     wire = b"\n".join(heard).decode()
     assert "hard_landing" in wire

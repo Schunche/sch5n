@@ -5,12 +5,20 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import glfw
 
+from sch5n.client.chat_style import (
+    KIND_COLORS,
+    WHISPER_VERB,
+    Mark,
+    clock_text,
+    name_marks,
+)
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
@@ -46,14 +54,30 @@ HINT_WORDS = 8
 """Suggestions listed above the box."""
 PAGE_LINES = 4
 """Lines the page keys scroll."""
+STRIPE = 3
+"""Width in pixels of the bar before lines the game wrote."""
+
+
+@dataclass(frozen=True, slots=True)
+class ShownLine:
+    """One line of the chat as it is drawn."""
+
+    text: str
+    kind: ChatKind
+    alpha: float
+    """Opacity: lines fade out some time after they came."""
+    marks: tuple[Mark, ...] = ()
+    """Names in it that are drawn in the colour of their player."""
+    stamp: int = 0
+    """When it was said, in seconds since 1970; zero if unknown."""
 
 
 @dataclass(frozen=True, slots=True)
 class ChatShape:
     """What the chat shows in the room it has."""
 
-    lines: list[tuple[str, ChatKind, float]]
-    """Screen lines with their kind and opacity, oldest first."""
+    lines: list[ShownLine]
+    """Screen lines, oldest first."""
     rows: int
     """Suggestions listed above the box."""
     hint: bool
@@ -70,6 +94,8 @@ class ChatFrame:
     area: Rect
     tick: int
     tick_rate: int
+    mouse: tuple[float, float] | None = None
+    """Where the mouse is, to show the time of the line under it."""
 
 
 def chat_width(screen_width: float) -> int:
@@ -266,7 +292,10 @@ def format_line(
             return f"{message.sender} joined the game"
         case ChatKind.LEAVE:
             return f"{message.sender} left the game"
-        case ChatKind.SYSTEM:
+        case ChatKind.WHISPER:
+            text = show_links(message.text, labels or {}, titles)
+            return f"{message.sender}{WHISPER_VERB}{message.target}: {text}"
+        case ChatKind.SYSTEM | ChatKind.DEATH | ChatKind.ACHIEVEMENT:
             return show_links(message.text, labels or {}, titles)
 
 
@@ -320,6 +349,8 @@ class Entry:
 
     message: ChatMessage
     tick: int
+    stamp: int = 0
+    """When the line was said; the arrival if the server did not say."""
 
 
 def word_start(text: str) -> int:
@@ -495,7 +526,9 @@ class ChatBox:
 
     def add(self, message: ChatMessage, tick: int) -> None:
         """Take in a line. A scrolled back view stays where it is."""
-        self.entries.append(Entry(message, tick))
+        self.entries.append(
+            Entry(message, tick, message.stamp or int(time.time()))
+        )
         if self.scroll:
             self.scroll += 1
 
@@ -628,15 +661,15 @@ class ChatBox:
 
     def _wrapped(
         self, tick: int, tick_rate: int, fits: int
-    ) -> list[tuple[str, ChatKind, float]]:
+    ) -> list[ShownLine]:
         """Break the lines that count into screen lines.
 
         Returns:
-            list[tuple[str, ChatKind, float]]: Text, kind and opacity,
-            oldest first.
+            list[ShownLine]: Oldest first. Player names are marked in the
+            first line of a message only.
 
         """
-        shown: list[tuple[str, ChatKind, float]] = []
+        shown: list[ShownLine] = []
         for entry in self.entries:
             if self.open:
                 alpha = 1.0
@@ -647,12 +680,19 @@ class ChatBox:
                 alpha = min(1.0, left)
                 if alpha <= 0:
                     continue
-            shown.extend(
-                (line, entry.message.kind, alpha)
-                for line in carry_titles(
-                    wrap(self._format(entry.message), fits)
+            marks = name_marks(entry.message)
+            for index, line in enumerate(
+                carry_titles(wrap(self._format(entry.message), fits))
+            ):
+                shown.append(
+                    ShownLine(
+                        line,
+                        entry.message.kind,
+                        alpha,
+                        tuple(m for m in marks if index == 0),
+                        entry.stamp,
+                    )
                 )
-            )
         return shown
 
     def total_lines(self, fits: int = 60) -> int:
@@ -794,23 +834,22 @@ class ChatBox:
                 rgba(style.color("button_inner"), 0.75),
                 radius=6,
             )
-        for i, (line, kind, alpha) in enumerate(shape.lines):
-            name = "text" if kind is ChatKind.CHAT else "text_dim"
-            if kind is ChatKind.SYSTEM:
-                name = "accent"
+        for i, shown in enumerate(shape.lines):
+            row = (margin, top + i * line_h, width, line_h)
             if not self.open:
                 batch.shape(
-                    (margin, top + i * line_h, width, line_h),
-                    rgba(style.color("button_inner"), 0.45 * alpha),
+                    row, rgba(style.color("button_inner"), 0.45 * shown.alpha)
                 )
+            self._draw_stripe(batch, style, shown, row)
             self._draw_line(
                 batch,
                 text,
                 style,
-                line,
-                (margin + PADDING, top + i * line_h),
-                (name, alpha, char_w),
+                shown,
+                ((margin + PADDING, top + i * line_h), char_w),
             )
+            if frame.mouse is not None and self.open:
+                self._draw_time(batch, text, style, shown, (row, frame.mouse))
         if self.open:
             if shape.rows:
                 self._draw_popup(
@@ -841,22 +880,84 @@ class ChatBox:
                 caret=caret,
             )
 
-    def _draw_line(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    @staticmethod
+    def _line_color(style: Style, kind: ChatKind) -> tuple[int, ...]:
+        """Pick the colour a line is written in.
+
+        Returns:
+            tuple[int, ...]: Players speak in the plain text colour, the
+            game in a colour for what happened.
+
+        """
+        if kind is ChatKind.CHAT:
+            return style.color("text")
+        if kind is ChatKind.SYSTEM:
+            return style.color("accent")
+        return KIND_COLORS[kind]
+
+    def _draw_stripe(
+        self,
+        batch: SpriteBatch,
+        style: Style,
+        shown: ShownLine,
+        row: tuple[float, float, float, float],
+    ) -> None:
+        """Queue the bar at the left edge of a line the game wrote.
+
+        It sets those lines apart from what players say.
+        """
+        if shown.kind is ChatKind.CHAT:
+            return
+        x, y, _width, height = row
+        batch.shape(
+            (x, y, STRIPE, height),
+            rgba(self._line_color(style, shown.kind), shown.alpha),
+            pixel=0,
+        )
+
+    @staticmethod
+    def _draw_time(
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        shown: ShownLine,
+        where: tuple[tuple[float, float, float, float], tuple[float, float]],
+    ) -> None:
+        """Queue the time of a line at its right end, if the mouse is on it."""
+        (x, y, width, height), (mx, my) = where
+        when = clock_text(shown.stamp)
+        if not when or not (x <= mx < x + width and y <= my < y + height):
+            return
+        batch.shape(
+            (x, y, width, height), rgba(style.color("accent"), 0.18), pixel=0
+        )
+        text.draw(
+            batch,
+            when,
+            (x + width - PADDING, y),
+            TextStyle(
+                size=TEXT_SIZE,
+                color=rgba(style.color("text_dim")),
+                anchor=Anchor.TOP_RIGHT,
+            ),
+        )
+
+    def _draw_line(
         self,
         batch: SpriteBatch,
         text: TextRenderer,
         style: Style,
-        line: str,
-        origin: tuple[float, float],
-        look: tuple[str, float, int],
+        shown: ShownLine,
+        look: tuple[tuple[float, float], int],
     ) -> None:
         """Queue one line.
 
         An item link is a picture and nothing else, an achievement link is
-        its title, lit and underlined.
+        its title, lit and underlined. A player's name has their colour.
         """
-        color_name, alpha, char_w = look
-        x, y = origin
+        (x, y), char_w = look
+        alpha = shown.alpha
+        line = shown.text
         names = list(self.labels)
         line, titles = split_titles(line, list(self.titles))
         links = [
@@ -865,6 +966,9 @@ class ChatBox:
             if ord(found.group(1)) - LINK_BASE < len(names)
         ]
         plain = LINK_RUN.sub(" " * LINK_CELLS, line)
+        for mark in shown.marks:
+            end = mark.start + mark.length
+            plain = plain[: mark.start] + " " * mark.length + plain[end:]
         for start, title, _name in titles:
             plain = (
                 plain[:start] + " " * len(title) + plain[start + len(title) :]
@@ -874,9 +978,17 @@ class ChatBox:
             plain,
             (x, y),
             TextStyle(
-                size=TEXT_SIZE, color=rgba(style.color(color_name), alpha)
+                size=TEXT_SIZE,
+                color=rgba(self._line_color(style, shown.kind), alpha),
             ),
         )
+        for mark in shown.marks:
+            text.draw(
+                batch,
+                line[mark.start : mark.start + mark.length],
+                (x + mark.start * char_w, y),
+                TextStyle(size=TEXT_SIZE, color=rgba(mark.color, alpha)),
+            )
         line_h = text.measure("Mg", TEXT_SIZE)[1]
         for start, title, name in titles:
             left = x + start * char_w

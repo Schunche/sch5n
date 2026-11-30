@@ -191,6 +191,8 @@ class BlockSpec(_Model):
     """For a door: the block it turns into when used, open or shut."""
     bed: bool = False
     """Using it sets the spawn point of the player."""
+    rally: bool = False
+    """Using it makes it the world's shared rally point (rally banners)."""
     bed_partner: str | None = None
     """For a half of a two tile bed: the block of the other half."""
     bed_side: int = Field(default=0, ge=-1, le=1)

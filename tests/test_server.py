@@ -999,10 +999,12 @@ def test_whispers_reach_only_their_target(
     alice.say("/msg alice me")
     alice.say("/msg carol")
     step(server, [alice, bob, carol], 2)
-    assert ("chat", "alice (private)", "psst") in lines(bob)
+    assert ("whisper", "alice", "psst") in lines(bob)
+    assert ("whisper", "alice", "psst") in lines(alice)
     assert all(m.text != "psst" for m in carol.chat)
+    whisper = next(m for m in bob.chat if m.kind is ChatKind.WHISPER)
+    assert whisper.target == "bob smith"
     mine = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
-    assert "To bob smith: psst" in mine
     assert mine.count("Use /msg <player> <text>.") == 2  # ruff: ignore[magic-value-comparison]
     assert "You cannot whisper to yourself." in mine
 

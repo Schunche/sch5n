@@ -268,6 +268,7 @@ def launch(plan: WorldPlan, progress: Progress | None = None) -> Launch:
         boss_day=world.boss_day,
         pets=world.pets,
         signs=world.signs,
+        rally=world.rally,
     )
     started = False
     try:

@@ -805,6 +805,13 @@ def _recipes() -> dict[str, Sound]:
             )),
             level=0.8,
         ),
+        "whisper": Sound(
+            lambda _v: np.concatenate((
+                _softened(_tone(0.07, 1760, 1760, 7.0), 0.01),
+                _softened(_tone(0.12, 2350, 2350, 6.0), 0.01),
+            )),
+            level=0.7,
+        ),
         "craft": Sound(
             lambda _v: _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0)
         ),

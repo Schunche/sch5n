@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Schunche
+"""How the lines of the chat look: colours of names and kinds, and times."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from sch5n.client.player_colors import player_color
+from sch5n.game.chat import ChatKind
+
+if TYPE_CHECKING:
+    from sch5n.net.protocol import ChatMessage
+
+WHISPER_VERB = " whispers to "
+"""Between the two names of a whisper line."""
+
+type Color = tuple[int, int, int]
+
+KIND_COLORS: dict[ChatKind, Color] = {
+    ChatKind.JOIN: (150, 226, 160),
+    ChatKind.LEAVE: (172, 176, 190),
+    ChatKind.DEATH: (240, 122, 122),
+    ChatKind.ACHIEVEMENT: (250, 214, 100),
+    ChatKind.WHISPER: (214, 184, 255),
+}
+"""Colour of the lines that are not somebody talking; system lines use the
+theme's accent."""
+
+
+@dataclass(frozen=True, slots=True)
+class Mark:
+    """A stretch of a line that is drawn in a colour of its own."""
+
+    start: int
+    """Index of the first character."""
+    length: int
+    color: Color
+
+
+def name_marks(message: ChatMessage) -> tuple[Mark, ...]:
+    """Find the player names of a line, which get the player's colour.
+
+    Returns:
+        tuple[Mark, ...]: Where each name stands in the line as
+        `chat.format_line` writes it.
+
+    """
+    sender = message.sender
+    if not sender:
+        return ()
+    match message.kind:
+        case ChatKind.CHAT:
+            return (Mark(1, len(sender), player_color(sender)),)
+        case ChatKind.JOIN | ChatKind.LEAVE:
+            return (Mark(0, len(sender), player_color(sender)),)
+        case ChatKind.WHISPER:
+            target = message.target
+            return (
+                Mark(0, len(sender), player_color(sender)),
+                Mark(
+                    len(sender) + len(WHISPER_VERB),
+                    len(target),
+                    player_color(target),
+                ),
+            )
+        case _:
+            return ()
+
+
+def clock_text(stamp: int) -> str:
+    """Write the time a line was said, in the player's own time zone.
+
+    Returns:
+        str: Hours and minutes, empty when the time is not known.
+
+    """
+    if stamp <= 0:
+        return ""
+    return time.strftime("%H:%M", time.localtime(stamp))

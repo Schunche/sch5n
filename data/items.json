@@ -125,6 +125,7 @@
         "wheat": {"name": "Wheat", "description": "Ripe grain. Three make a loaf of bread. Feed it to a shorn sheep to regrow its wool.", "icon": "item/wheat", "drop_size": 16, "feeds": true},
         "bread": {"name": "Bread", "description": "A proper loaf. Fills you up.", "icon": "item/bread", "drop_size": 16, "food": 7},
         "snow_block": {"name": "Snow Block", "description": "Place it to build.", "icon": "tile/snow/0", "max_stack": 64, "places": "snow", "drop_size": 16},
+        "rally_banner": {"fuel": 12, "name": "Rally Banner", "description": "Place it, then use it to make it the world's rally point, shown on the map. Anyone who dies without a bed of their own comes back here.", "icon": "tile/rally_banner/0", "max_stack": 16, "places": "rally_banner", "drop_size": 16},
         "bed": {"name": "Bed", "description": "Two tiles wide. Place it, then use it to set where you respawn and to sleep through the night.", "icon": "item/bed", "max_stack": 16, "places": "bed", "drop_size": 16},
         "tin_ingot": {"name": "Tin Ingot", "description": "Smelted from tin ore.", "icon": "item/tin_ingot", "drop_size": 16},
         "tin_helmet": {"name": "Tin Helmet", "description": "Wear it in an armor slot of the inventory (shift click).", "icon": "item/tin_helmet", "drop_size": 16, "max_stack": 1, "armor": "head", "defense": 1},

@@ -274,7 +274,7 @@ A pack mirrors the game's `assets` folder:
   differently shaped player needs.
 - **Sounds** replace the effects `break`, `break_glass`, `place`, `hit`,
   `thud`, `thump`, `jab`, `hurt`, `splash`, `splash_out`, `bubble`, `growl`,
-  `chat`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
+  `chat`, `whisper`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
   `chisel`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
@@ -402,3 +402,5 @@ Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
 and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
 an item to put a link to it in the chat (a plain click does it once the chat
 is open); everyone sees it as `[Item Name]` with a tooltip on hover.
+
+Each player name keeps one colour in the chat, over the player's head, on the map and in the player list. Lines the game writes (joins, leaves, deaths, achievements, whispers) have a coloured bar at their left edge, and with the chat open hovering a line shows the time it was said. Holding P shows the player list: each player's ping, biome and whether they are in a cave or on the surface, with the host marked. Name tags over other players stay one size at every zoom, fade with distance, hide behind solid blocks and show "typing" while the player has the chat open; the client tells the server about that with a small, rate limited flag.
