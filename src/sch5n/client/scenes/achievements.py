@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING
 
 import glfw
 
-from sch5n.client.achievements import LOCKED_TINT, TOAST_ICON, draw_icon
+from sch5n.client.achievements import (
+    HIDDEN_HINT,
+    HIDDEN_TITLE,
+    LOCKED_TINT,
+    TOAST_ICON,
+    draw_icon,
+)
 from sch5n.client.render.batch import WHITE, rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -206,25 +212,27 @@ class AchievementsScene(Scene):
             radius=style.button.border_radius,
             border=style.button.border_width / 2,
         )
-        draw_icon(
-            app.batch,
-            app.assets,
-            app.content.items,
-            achievement,
-            (row.x + ROW_PADDING + TOAST_ICON / 2, row.center[1]),
-            WHITE if have else LOCKED_TINT,
-        )
+        hidden = achievement.secret and not have
+        if not hidden:
+            draw_icon(
+                app.batch,
+                app.assets,
+                app.content.items,
+                achievement,
+                (row.x + ROW_PADDING + TOAST_ICON / 2, row.center[1]),
+                WHITE if have else LOCKED_TINT,
+            )
         left = row.x + 2 * ROW_PADDING + TOAST_ICON
         title = "accent" if have else "text_dim"
         app.text.draw(
             app.batch,
-            achievement.title,
+            HIDDEN_TITLE if hidden else achievement.title,
             (left, row.y + row.h * 0.32),
             TextStyle(18, rgba(style.color(title)), Anchor.MIDDLE_LEFT),
         )
         app.text.draw(
             app.batch,
-            achievement.description,
+            HIDDEN_HINT if hidden else achievement.description,
             (left, row.y + row.h * 0.7),
             TextStyle(
                 14,

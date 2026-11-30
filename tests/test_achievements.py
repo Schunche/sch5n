@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import glfw
 import moderngl
@@ -14,11 +15,13 @@ import pytest
 
 from sch5n.client.achievements import (
     FADE_SECONDS,
+    HIDDEN_HINT,
+    HIDDEN_TITLE,
     TOAST_SECONDS,
     ToastQueue,
 )
 from sch5n.client.app import App, Options
-from sch5n.client.scenes.achievements import AchievementsScene
+from sch5n.client.scenes.achievements import ROW_HEIGHT, AchievementsScene
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.window import (
@@ -64,6 +67,7 @@ if TYPE_CHECKING:
 FIRST_VERSION = 24
 """The protocol version that brought achievements."""
 MIN_ACHIEVEMENTS = 20
+MIN_SECRETS = 4
 MAX_ACHIEVEMENTS = 25
 TILE = 32
 GROUND = 10 * TILE
@@ -952,5 +956,46 @@ def test_a_toast_appears_and_plays_a_sound(app: App) -> None:
         right = app.screen[0] - pad
         corner = (slice(pad, pad + 64), slice(right - 320, right))
         assert not np.array_equal(quiet[corner], loud[corner])
+    finally:
+        play.leave()
+
+
+def test_a_secret_stays_hidden_until_it_is_unlocked(
+    app: App, content: Content
+) -> None:
+    """A locked secret shows "???" and a hint; unlocked, it is shown fully."""
+    secret = next(a for a in content.achievements if a.id == "oops")
+    index = content.achievements.index(secret)
+    assert sum(a.secret for a in content.achievements) >= MIN_SECRETS
+    play = PlayScene.singleplayer(app)
+    try:
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        screen = open_screen(app, play)
+        screen.scroll = screen.clamp_scroll(index * ROW_HEIGHT)
+        assert screen.is_visible(index)
+
+        def shown() -> list[str]:
+            with patch.object(app.text, "draw", wraps=app.text.draw) as spy:
+                draw(app, screen)
+            return [str(call.args[1]) for call in spy.call_args_list]
+
+        locked = shown()
+        assert HIDDEN_TITLE in locked
+        assert HIDDEN_HINT in locked
+        assert secret.title not in locked
+        assert secret.description not in locked
+        assert screen.count == (0, len(content.achievements))
+        assert play.server is not None
+        ann = play.server.game.players[play.world.local_id]
+        play.server.game.achieve(ann, TriggerKind.DIE)
+        for _ in range(LOOK_TICKS):
+            play.tick()
+        assert secret.id in screen.unlocked
+        assert screen.count == (1, len(content.achievements))
+        opened = shown()
+        assert secret.title in opened
+        assert secret.description in opened
+        assert opened.count(HIDDEN_TITLE) == locked.count(HIDDEN_TITLE) - 1
     finally:
         play.leave()

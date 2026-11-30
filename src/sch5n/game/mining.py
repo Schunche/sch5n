@@ -332,6 +332,8 @@ def can_place(
         return can_stand(tilemap, x, y, block)
     if block is not None and block.spec.clings:
         return cling_variant(tilemap, x, y) is not None
+    if block is not None and block.spec.stands:
+        return stands_held(tilemap, x, y)
     return any(
         _supports(tilemap, x + dx, y + dy)
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
@@ -436,6 +438,70 @@ def cling_held(tilemap: TileMap, x: int, y: int, variant: int) -> bool:
     """
     below = variant == CLING_STANDING
     return _supports(tilemap, x, y + 1 if below else y - 1)
+
+
+def stands_held(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether a block that stands, like a sign or a door, has its floor.
+
+    Besides what blocks can be built against, another standing block holds
+    it up: a second door on a door, a sign on a bed.
+
+    Returns:
+        bool: True while there is something to stand on.
+
+    """
+    if _supports(tilemap, x, y + 1):
+        return True
+    below = tilemap.blocks.get(tilemap.get(x, y + 1))
+    return below is not None and (
+        below.spec.stands or below.spec.door is not None
+    )
+
+
+def ladder_held(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether the run of ladders a tile is in is held by something else.
+
+    A ladder run hangs by its ends or by its sides. Ladders hold each other
+    up, so one that lost everything else stays only if the run has
+    something to rest on.
+
+    Returns:
+        bool: True if a block (other than a ladder) holds the run.
+
+    """
+    top = bottom = y
+    while tilemap.blocks.climbable[tilemap.get(x, top - 1)]:
+        top -= 1
+    while tilemap.blocks.climbable[tilemap.get(x, bottom + 1)]:
+        bottom += 1
+    return (
+        _supports(tilemap, x, top - 1)
+        or _supports(tilemap, x, bottom + 1)
+        or any(
+            _supports(tilemap, x + side, row)
+            for row in range(top, bottom + 1)
+            for side in (-1, 1)
+        )
+    )
+
+
+def trunk_held(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether a log has something under or beside it to stay up on.
+
+    A log on another log is held by that one; the lowest log of a tree
+    needs ground, or a wall beside or above it.
+
+    Returns:
+        bool: True if the log stays.
+
+    """
+    below = tilemap.blocks.get(tilemap.get(x, y + 1))
+    if below is not None and below.spec.tree is TreePart.TRUNK:
+        return True
+    return any(
+        tilemap.is_solid(x + dx, y + dy)
+        for dx, dy in ((0, 1), (0, -1), (-1, 0), (1, 0))
+    )
 
 
 def mount_held(tilemap: TileMap, x: int, y: int) -> bool:

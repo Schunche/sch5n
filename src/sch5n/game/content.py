@@ -142,6 +142,9 @@ class BlockSpec(_Model):
     mounts: bool = False
     """Hangs on what is beside it: wall-side textures 1 (left) and 2 (right),
     and it drops when nothing holds it any more (torches)."""
+    stands: bool = False
+    """Rests on the block below, and drops when that goes (signs, beds,
+    doors, campfires)."""
     cushion: bool = False
     """Whether landing on it softens a fall (hay)."""
     sign: bool = False

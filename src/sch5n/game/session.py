@@ -38,9 +38,12 @@ from sch5n.game.mining import (
     hammer_hit,
     hand_hit,
     hit_tile,
+    ladder_held,
     log_of,
     mount_held,
     mount_variant,
+    stands_held,
+    trunk_held,
 )
 from sch5n.game.mobs import (
     BREED_REACH,
@@ -1337,15 +1340,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _hammer(
         self, player: Player, item: ItemDef, target: tuple[int, int]
-    ) -> None:
-        """Break the wall behind a tile with a hammer; it drops its item."""
+    ) -> bool:
+        """Break the wall behind a tile with a hammer; it drops its item.
+
+        Returns:
+            bool: Whether there was a wall to break.
+
+        """
         wall = self.tilemap.blocks.wall(
             hammer_hit(self.tilemap, *target, item)
         )
         if wall is None:
-            return
+            return False
         self.drop(ItemStack(self.content.items[wall.spec.drop]), target)
         self._wear_tool(player)
+        return True
 
     def _place_wall(
         self, player: Player, item: ItemDef, target: tuple[int, int]
@@ -2021,23 +2030,39 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.drop(ItemStack(self.content.items[extra.item], amount), tile)
 
     def _unmount(self, tile: tuple[int, int]) -> None:
-        """Knock off torches and crystals left with nothing to hold them."""
+        """Knock off what was left with nothing to hold it by a lost block.
+
+        Torches, crystals, ladders, and blocks that stand on the block
+        below (signs, doors, beds, campfires) come off and drop as items;
+        what hung on them in turn is looked at too.
+        """
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             x, y = tile[0] + dx, tile[1] + dy
             block = self.content.blocks.get(self.tilemap.get(x, y))
-            if block is None:
-                continue
-            if block.spec.clings:
-                variant = self.tilemap.get_variant(x, y)
-                if cling_held(self.tilemap, x, y, variant):
-                    continue
-            elif not block.spec.mounts or mount_held(self.tilemap, x, y):
+            if block is None or self._held(block, x, y):
                 continue
             self.tilemap.set(x, y, AIR)
-            if block.spec.drop is not None:
-                self.drop(
-                    ItemStack(self.content.items[block.spec.drop]), (x, y)
-                )
+            self._broken(block, (x, y))
+
+    def _held(self, block: BlockDef, x: int, y: int) -> bool:
+        """Whether a block that hangs on or stands on others still has them.
+
+        Returns:
+            bool: True for blocks that need nothing, or have it still.
+
+        """
+        spec = block.spec
+        if spec.clings:
+            return cling_held(
+                self.tilemap, x, y, self.tilemap.get_variant(x, y)
+            )
+        if spec.mounts:
+            return mount_held(self.tilemap, x, y)
+        if spec.stands:
+            return stands_held(self.tilemap, x, y)
+        if spec.climbable:
+            return ladder_held(self.tilemap, x, y)
+        return True
 
     def _broken(  # ruff: ignore[complex-structure]
         self,
@@ -2599,10 +2624,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Hurt a tile with a tool: it breaks, wears or is trimmed.
 
         A hammer hits the wall behind instead, and a tool that does not
-        suit the block works on it like a bare hand.
+        suit the block (a hammer with no wall to break included) works on it
+        like a bare hand.
         """
-        if HAMMER in item.spec.tool_power:
-            self._hammer(player, item, target)
+        if HAMMER in item.spec.tool_power and self._hammer(
+            player, item, target
+        ):
             return
         if self._smash(player, target):
             return
@@ -3188,6 +3215,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if block.spec.plant_on:
                 self._uproot(block, x, y)
                 continue
+            if block.spec.tree is TreePart.TRUNK and not trunk_held(
+                self.tilemap, x, y
+            ):
+                self.tilemap.set(x, y, AIR)
+                self._broken(block, (x, y))  # the whole tree comes down
+                continue
             if not block.spec.falls:
                 continue
             if self.tilemap.get(x, y + 1) != AIR:
@@ -3200,6 +3233,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap.set(x, y + 1, block.id)
             self._loose.add((x, y + 1))
             self._loose.add((x, y - 1))
+            self._unmount((x, y))
 
     def _tick_weather(self) -> None:
         """End a weather the host set once it runs out; storms blow harder."""

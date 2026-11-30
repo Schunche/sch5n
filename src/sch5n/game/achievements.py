@@ -119,6 +119,8 @@ class AchievementDef(BaseModel):
     description: str
     icon: str
     """Item whose picture stands for it."""
+    secret: bool = False
+    """A surprise: the achievements list hides it until it is unlocked."""
     trigger: Trigger
 
 

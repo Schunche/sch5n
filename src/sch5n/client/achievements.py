@@ -27,6 +27,10 @@ TOAST_ICON = 48
 """Size in pixels of the icon in a toast and in the list."""
 TOAST_HEADING_SIZE = 12
 TOAST_TITLE_SIZE = 18
+HIDDEN_TITLE = "???"
+"""Stands for the title of a secret achievement that is still locked."""
+HIDDEN_HINT = "Keep playing to find out"
+"""Stands for the description of a secret achievement that is still locked."""
 LOCKED_TINT: RGBA = (0.3, 0.3, 0.3, 1.0)
 """Multiplied into the icon of an achievement that is not unlocked yet."""
 
