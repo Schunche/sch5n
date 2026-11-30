@@ -30,7 +30,7 @@ class Fluids:
         """Remember the world; its blocks may have no liquid at all."""
         self.tilemap = tilemap
         self.rng = rng
-        ids = {}
+        ids: dict[str, int | None] = {}
         for name in ("water", "lava", "cobblestone"):
             try:
                 ids[name] = tilemap.blocks.id_of(name)

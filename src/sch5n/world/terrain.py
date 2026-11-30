@@ -383,7 +383,8 @@ def _mix(value: np.ndarray) -> np.ndarray:
     second = (first * np.uint64(0x7FEB352D)) & _MASK
     third = second ^ (second >> np.uint64(15))
     fourth = (third * np.uint64(0x846CA68B)) & _MASK
-    return fourth ^ (fourth >> np.uint64(16))
+    shaped: np.ndarray = fourth ^ (fourth >> np.uint64(16))
+    return shaped
 
 
 def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
@@ -416,7 +417,8 @@ def unit(bits: np.ndarray) -> np.ndarray:
 
 
 def _smooth(t: np.ndarray) -> np.ndarray:
-    return t * t * (3.0 - 2.0 * t)
+    shaped: np.ndarray = t * t * (3.0 - 2.0 * t)
+    return shaped
 
 
 def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
@@ -432,7 +434,8 @@ def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
     index = cell.astype(np.int64)
     low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
     high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
-    return low + (high - low) * t
+    shaped: np.ndarray = low + (high - low) * t
+    return shaped
 
 
 def noise2(
@@ -455,7 +458,8 @@ def noise2(
 
     top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx
     bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx
-    return top + (bottom - top) * ty
+    shaped: np.ndarray = top + (bottom - top) * ty
+    return shaped
 
 
 def _shape_land(
@@ -477,7 +481,8 @@ def _shape_land(
         np.round(lift / np.where(stepped, steps, 1.0)) * steps,
         lift,
     )
-    return np.minimum(lift, BASE - SKY_TOP - 4)
+    shaped: np.ndarray = np.minimum(lift, BASE - SKY_TOP - 4)
+    return shaped
 
 
 class Terrain:
@@ -600,7 +605,7 @@ class Terrain:
         lift = hills * rough + high * peaks * MOUNTAIN_HEIGHT
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             lift = _shape_land(lift, names, window)
-        result = (BASE - np.round(lift)).astype(np.int64)
+        result: np.ndarray = (BASE - np.round(lift)).astype(np.int64)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             dry = np.array([n in RIVER_SKIP for n in names], dtype=np.float64)
             result = self._rivers(
@@ -632,7 +637,8 @@ class Terrain:
         near *= (1.0 - dry) * home
         bed = WATER_LEVEL + RIVER_DEPTH
         sunk = np.maximum(heights, np.round(heights + near * (bed - heights)))
-        return sunk.astype(np.int64)
+        shaped: np.ndarray = sunk.astype(np.int64)
+        return shaped
 
     def surface(self, x: int) -> int:
         """Surface row of one column.
@@ -674,7 +680,7 @@ class Terrain:
         gx, gy = np.meshgrid(
             np.arange(first_x, last_x + 1), np.arange(first_y, last_y + 1)
         )
-        rich = 1.0
+        rich: float | np.ndarray = 1.0
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             wide = self.biome_names(gx[0] * ORE_CELL + ORE_CELL // 2)
             rich = np.array([ORE_RICH.get(n, 1.0) for n in wide])[None, :]
@@ -1570,14 +1576,24 @@ class Terrain:
             ) & (depth > deep)
         allowed = (depth >= CAVE_FROM) & (grid_y < BOTTOM - CAVE_FLOOR)
         out[cave & allowed] = AIR
+        self._carve_ravines(out, grid_x, grid_y, depth)
+
+    def _carve_ravines(
+        self,
+        out: np.ndarray,
+        grid_x: np.ndarray,
+        grid_y: np.ndarray,
+        depth: np.ndarray,
+    ) -> None:
+        """Split the ground open where the ravine noise is high."""
         columns = grid_x[0]
-        reach = self._ravine_depth(columns)
+        ravine_depth = self._ravine_depth(columns)
         narrow = RAVINE_LEVEL + (1.0 - RAVINE_LEVEL) * RAVINE_TAPER * (
-            depth / reach[None, :]
+            depth / ravine_depth[None, :]
         )
         crack = self._ravine_noise(columns)[None, :] > narrow
         surface = grid_y - depth
-        crack &= (depth >= 0) & (depth < reach[None, :])
+        crack &= (depth >= 0) & (depth < ravine_depth[None, :])
         crack &= surface <= WATER_LEVEL - 3
         crack &= (np.abs(grid_x) > RAVINE_SPAWN) & (grid_y < BOTTOM - 4)
         out[crack] = AIR

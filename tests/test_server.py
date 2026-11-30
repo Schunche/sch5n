@@ -19,7 +19,7 @@ from sch5n.game.chat import (
     MAX_CHAT_LENGTH,
     ChatKind,
 )
-from sch5n.game.config import DEFAULT_PORT, GameMode
+from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, GameMode
 from sch5n.game.content import AIR
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
@@ -48,7 +48,7 @@ from sch5n.net.protocol import (
     encode_chunks,
 )
 from sch5n.server.__main__ import main as server_main
-from sch5n.server.server import HELLO_TIMEOUT_TICKS, MAX_PLAYERS, Server
+from sch5n.server.server import HELLO_TIMEOUT_TICKS, Server
 from sch5n.world.save import load_world, world_path
 from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world

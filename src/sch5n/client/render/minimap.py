@@ -101,7 +101,7 @@ def minimap_pixels(
     width, height = size
     x0, y0 = center[0] - width // 2, center[1] - height // 2
     ids = tilemap.region(x0, y0, x0 + width, y0 + height)
-    pixels = colors[np.minimum(ids, len(colors) - 1)]
+    pixels: np.ndarray = colors[np.minimum(ids, len(colors) - 1)]
     pixels[ids == 0] = SKY
     if sky_top is not None:
         top = min(sky_top, y0)

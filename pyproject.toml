@@ -15,19 +15,13 @@ readme = "README.md"
 license = { file = "LICENCE" }
 
 dependencies = [
-    "fastapi",
     "glfw",
     "moderngl",
-    "numba",
     "numpy",
     "platformdirs",
     "psutil",
     "pygame-ce",
     "pydantic",
-    "python-dotenv",
-    "python-steam-api",
-    "PyOpenAl",
-    "sounddevice",
     "zeroconf",
     "jmespath",
 ]
@@ -64,6 +58,13 @@ warn_redundant_casts = true
 warn_unreachable = true
 strict = true
 pretty = true
+
+[[tool.mypy.overrides]]
+# Tests check state again after calls that change it, which mypy's narrowing
+# cannot follow: it calls the second check unreachable or never equal.
+module = "tests.*"
+warn_unreachable = false
+disable_error_code = ["comparison-overlap"]
 
 [tool.pytest]
 

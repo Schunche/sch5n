@@ -22,10 +22,10 @@ from sch5n.client.window import (
     KeyEvent,
     MouseButtonEvent,
 )
+from sch5n.game.config import MAX_NAME_LENGTH
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, Dialer, SessionState, parse_address
 from sch5n.net.discovery import Browser
-from sch5n.net.protocol import MAX_NAME_LENGTH
 lazy from sch5n.client.scenes.menu import draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 

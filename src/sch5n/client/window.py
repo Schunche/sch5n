@@ -126,7 +126,8 @@ class Cursor:
     def __init__(self, window: Window) -> None:
         """Control the cursor of a window."""
         self._window = window.handle
-        self._image = None
+        # glfw only names its cursor pointer type privately.
+        self._image: Any = None
         """glfw cursor handle made by `set_image`."""
 
     def hide(self) -> None:
@@ -249,7 +250,8 @@ class Window:
     @property
     def clipboard(self) -> str:
         """Text on the clipboard, empty if there is none."""
-        data = glfw.get_clipboard_string(self.handle)
+        # The stubs say `str`, but glfw gives bytes, or None when empty.
+        data: str | bytes | None = glfw.get_clipboard_string(self.handle)
         if isinstance(data, bytes):
             return data.decode("utf-8", "replace")
         return data or ""

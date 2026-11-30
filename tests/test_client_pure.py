@@ -121,8 +121,9 @@ def test_textures_of_any_size_cover_a_tile(
     height: int, width: int, factor: int
 ) -> None:
     """Pixels are copied whole, enlarged evenly and cropped around."""
-    source = np.arange(height * width * 4, dtype=np.int32)
-    source = source.reshape(height, width, 4)
+    source = np.arange(height * width * 4, dtype=np.int32).reshape(
+        height, width, 4
+    )
     tile = fit_to_tile(source, 32)
     assert tile.shape == (32, 32, 4)
     top = (height * factor - 32) // 2

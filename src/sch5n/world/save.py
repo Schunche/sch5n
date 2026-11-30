@@ -436,13 +436,6 @@ def _pets_from_json(data: Json) -> list[PetState]:
             )
         )
     return pets
-    for entry in data:
-        match entry:
-            case [int() | float() as x, int() | float() as y, int(health)]:
-                pets.append((float(x), float(y), health))
-            case _:
-                LOGGER.warning("Skipping unreadable pet %r", entry)
-    return pets
 
 
 def _whole(value: Json, default: int) -> int:

@@ -445,7 +445,7 @@ def test_metal_tools_are_made_from_ingots(
                 else None
             )
         result = crafted(inventory, content)
-        return result and result.item.name
+        return None if result is None else result.item.name
 
     assert lay("OS ", "S  ", "   ") is None  # Ore is smelted in a furnace.
     assert content.smelting[f"{metal}_ore"].result.item == f"{metal}_ingot"

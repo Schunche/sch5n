@@ -15,4 +15,5 @@ def instant_call(func: Callable[[], None]) -> Callable[[], None]:
         Callable[[], None]: `func` itself, after calling it once.
 
     """
-    return (func, func())[0]
+    func()
+    return func

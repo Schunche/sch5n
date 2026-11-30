@@ -697,8 +697,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if self.tilemap.terrain is not None:
             column = self.tilemap.terrain.dry_column(column)
             self._stream_around(column, 0)
-            ground = self.tilemap.terrain.surface(column)
-            return (column * size + (size - width) / 2, ground * size - height)
+            surface = self.tilemap.terrain.surface(column)
+            return (
+                column * size + (size - width) / 2,
+                surface * size - height,
+            )
         bounds = self.tilemap.bounds()
         if bounds is None:
             return (x, y)
@@ -1793,7 +1796,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         self._loose.add((tile[0], tile[1] - 1))
         self.fluids.wake(*tile)
-        if block.spec.sign and self.signs.pop(tile, None):
+        if block.spec.sign and self.signs.pop(tile, ""):
             self.sign_changes.append((*tile, ""))
         self._unmount(tile)
         swap = self._replacement(block)
@@ -2558,7 +2561,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return None
         reach = PET_SIGHT * self.config.tile_size
         best: Mob | None = None
-        best_dist = reach
+        best_dist: float = reach
         for other in self.mobs.values():
             if other.kind.peaceful or other.tamed:
                 continue

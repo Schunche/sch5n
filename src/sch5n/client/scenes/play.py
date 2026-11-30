@@ -563,7 +563,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             (beside + gap, inventory.y),
             (inventory.x, below + gap),
         ):
-            right, bottom = width - gap, height - gap
+            right: float = width - gap
+            bottom: float = height - gap
             for rect in self.buttons:
                 if rect.rect.right > left and rect.rect.bottom > top:
                     if rect.rect.x > left + MIN_BOOK_WIDTH:

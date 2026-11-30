@@ -126,7 +126,7 @@ def test_rising_and_falling_actions(tilemap: TileMap) -> None:
     player = make_player()
     settle(player, tilemap)
     player.jump()
-    seen = []
+    seen: list[Action] = []
     for _ in range(120):
         player.tick(tilemap, 0)
         if not seen or seen[-1] is not player.action:

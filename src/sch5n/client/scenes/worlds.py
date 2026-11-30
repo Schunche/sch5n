@@ -20,8 +20,8 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.error.exceptions import ParseError
+from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.math.rect import Rect
-from sch5n.net.protocol import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.world.save import (
     delete_world,
     list_worlds,

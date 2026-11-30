@@ -45,4 +45,5 @@ def search(
         Json | None: Query result.
 
     """
-    return _search(query, data, options)
+    found: Json | None = _search(query, data, options)
+    return found

@@ -91,7 +91,7 @@ def _note(
 
 
 def _frequency(root: float, semitones: int) -> float:
-    return root * 2.0 ** (semitones / 12)
+    return root * float(2.0 ** (semitones / 12.0))
 
 
 def compose(name: str) -> np.ndarray:

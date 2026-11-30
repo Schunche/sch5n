@@ -580,6 +580,11 @@ class ClientSession:
                 msg = f"Unexpected {message.type} message"
                 raise ProtocolError(msg)
 
+    def _closed(self) -> bool:
+        # A method, so type checkers do not keep the state narrowed across
+        # `_handle`, which may close the session.
+        return self.state is SessionState.CLOSED
+
     def poll(self) -> None:
         """Handle what the server sent."""
         if self.state is SessionState.CLOSED:
@@ -587,7 +592,7 @@ class ClientSession:
         try:
             for message in self.connection.receive():
                 self._handle(message)
-                if self.state is SessionState.CLOSED:
+                if self._closed():
                     return
         except ProtocolError as error:
             self._end(f"The server sent something invalid: {error}")

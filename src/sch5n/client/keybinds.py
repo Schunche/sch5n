@@ -536,9 +536,9 @@ class ContextBinds:
                     )
                     if other is not action:
                         stolen_from = other
-        slots = list(self._slots[action])
-        slots[slot] = binding
-        self._slots[action] = tuple(slots)
+        changed = list(self._slots[action])
+        changed[slot] = binding
+        self._slots[action] = tuple(changed)
         self._reindex()
         return stolen_from
 

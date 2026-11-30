@@ -38,6 +38,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from sch5n.client.resourcepacks import PackInfo, Source
+
 RED = (255, 0, 0, 255)
 BLUE = (0, 0, 255, 255)
 
@@ -223,11 +225,11 @@ def test_textures_of_any_size_load_unblurred(
     assert textures.load("tile/sand").shape == (2, 2, 4)
 
 
-def open_stack_entry(folder: Path):  # ruff: ignore[missing-return-type-public-function]
+def open_stack_entry(folder: Path) -> tuple[PackInfo, Source]:
     """Open one pack the way the settings do.
 
     Returns:
-        tuple: Info and source.
+        tuple[PackInfo, Source]: Info and source.
 
     """
     source, info = open_pack(folder)

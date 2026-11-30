@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-import sys
+import importlib.util
 import types
 
 import pytest
@@ -237,7 +237,9 @@ def fake_bindings(log: list[str], *, ok: bool) -> types.ModuleType:
 def test_bindings_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     """The game drives steamworks-bindings with the C++ API's calls."""
     log: list[str] = []
-    monkeypatch.setitem(sys.modules, "steamworks", fake_bindings(log, ok=True))
+    monkeypatch.setitem(
+        vars(steam_module), "steamworks", fake_bindings(log, ok=True)
+    )
     monkeypatch.delenv(DISABLE_ENV, raising=False)
     steam = Steam.start()
     assert steam.available
@@ -257,7 +259,18 @@ def test_bindings_without_steam(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failed SteamAPI_InitEx leaves Steam off."""
     log: list[str] = []
     monkeypatch.setitem(
-        sys.modules, "steamworks", fake_bindings(log, ok=False)
+        vars(steam_module), "steamworks", fake_bindings(log, ok=False)
     )
     monkeypatch.delenv(DISABLE_ENV, raising=False)
+    assert not Steam.start().available
+
+
+def test_without_the_bindings_steam_stays_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lazy import fails only when used, and that leaves Steam off."""
+    if importlib.util.find_spec("steamworks") is not None:
+        pytest.skip("steamworks-bindings is installed")
+    monkeypatch.delenv(DISABLE_ENV, raising=False)
+    assert load_backend() is None
     assert not Steam.start().available

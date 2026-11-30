@@ -459,8 +459,8 @@ class ClientAssets:
                 self.block_uvs[block, variant] = region.uv
         self.plants = np.zeros(len(content.blocks), dtype=bool)
         """`plants[block]`: grass and leaves, which biomes tint."""
-        for block in content.blocks:
-            self.plants[block.id] = block.name.endswith((
+        for block_def in content.blocks:
+            self.plants[block_def.id] = block_def.name.endswith((
                 "grass",
                 "_leaf",
                 "fern",

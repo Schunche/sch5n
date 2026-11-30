@@ -1300,7 +1300,8 @@ class WorldRenderer:
         field = light_field(radii) * light_reach(
             radii, tilemap.blocks.solid[region]
         )
-        return field[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
+        shaped: np.ndarray = field[MAX_LIGHT:-MAX_LIGHT, MAX_LIGHT:-MAX_LIGHT]
+        return shaped
 
     def _animator(self, player_id: int, player: Player) -> Animator:
         animator = self.animators.get(player_id)

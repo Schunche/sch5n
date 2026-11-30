@@ -57,9 +57,11 @@ from sch5n.world.save import list_worlds, load_world
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from sch5n.client.camera import Camera
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
     from sch5n.client.ui import Button
+    from sch5n.game.config import SkyConfig
 
 RED = (255, 0, 0)
 MIN_BACKGROUND_STD = 10
@@ -953,7 +955,7 @@ def test_each_program_edits_only_its_own_controls(
 ) -> None:
     """The game, the editor and the viewer each reach only their bindings."""
     target = tmp_path_factory.mktemp("maps") / "m.json"
-    origins = {
+    origins: dict[Context, list[Scene]] = {
         Context.GAME: [MainMenu(app), PlayScene.singleplayer(app)],
         Context.VIEWER: [
             MapScene(app, target),
@@ -2359,7 +2361,13 @@ def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
     seen: list[tuple[int, ...]] = []
     original = app.sky.draw
 
-    def spy(config, camera, screen, horizon, surface=None):  # ruff: ignore[missing-type-function-argument, missing-return-type-private-function]
+    def spy(
+        config: SkyConfig,
+        camera: Camera,
+        screen: tuple[int, int],
+        horizon: float,
+        surface: float | None = None,
+    ) -> None:
         seen.append((*config.horizon, *config.middle, *config.zenith))
         return original(config, camera, screen, horizon, surface)
 

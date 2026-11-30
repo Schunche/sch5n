@@ -81,7 +81,10 @@ class Style:
         if name not in COLOR_NAMES:
             msg = f"Unknown UI color: {name!r}"
             raise KeyError(msg)
-        return getattr(self.theme.colors, name)
+        color: tuple[int, int, int] | tuple[int, int, int, int] = getattr(
+            self.theme.colors, name
+        )
+        return color
 
     @property
     def outer_padding(self) -> int:

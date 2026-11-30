@@ -12,13 +12,14 @@ so they never stop the game.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
+
+# Optional extra (`--extra steam`), stubbed in `typings/steamworks`. Lazy, so
+# a missing package only raises when `SteamworksBackend` first touches it.
+lazy import steamworks
 
 from sch5n.game.config import MAX_NAME_LENGTH
 from sch5n.log.logger import LOGGER
-
-if TYPE_CHECKING:
-    import steamworks
 
 DISABLE_ENV = "SCH5N_NO_STEAM"
 """Set this environment variable to keep Steam off, like in tests."""
@@ -65,10 +66,7 @@ class SteamworksBackend:
 
     def __init__(self) -> None:
         """Load the Steamworks bindings. Raises if they cannot be loaded."""
-        # Optional extra (`--extra steam`); `typings/steamworks` stubs it.
-        import steamworks  # ruff: ignore[import-outside-top-level]
-
-        self._sw = steamworks
+        self._sw = steamworks  # the lazy import happens here
 
     def initialize(self) -> bool:  # ruff: ignore[undocumented-public-method]
         result, error = self._sw.SteamAPI_InitEx()

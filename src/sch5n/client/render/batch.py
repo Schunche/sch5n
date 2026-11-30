@@ -114,6 +114,8 @@ class SpriteBatch:
         self._instances = np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
         self._count = 0
         self._texture: moderngl.Texture = self._white
+        self._vbo: moderngl.Buffer
+        self._vao: moderngl.VertexArray
         self._allocate(capacity)
         self.draw_calls = 0
         """Draw calls issued. Reset by the application every frame."""

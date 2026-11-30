@@ -30,7 +30,7 @@ from sch5n.game.commands import (
     run_command,
     usage,
 )
-from sch5n.game.config import MAX_PLAYERS
+from sch5n.game.config import MAX_NAME_LENGTH, MAX_PLAYERS
 from sch5n.game.crafting import craft, craft_all, fill_recipe
 from sch5n.game.daylight import DAY_SECONDS, phase
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
@@ -42,7 +42,6 @@ from sch5n.net.connection import Listener, SocketConnection, local_pair
 from sch5n.net.discovery import Announcer
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
-    MAX_NAME_LENGTH,
     PROTOCOL_VERSION,
     ChatMessage,
     ChatSend,
@@ -85,7 +84,7 @@ if TYPE_CHECKING:
     from sch5n.game.inventory import Inventory, Slot
     from sch5n.game.mobs import PetState
     from sch5n.game.player import Player
-    from sch5n.net.connection import Connection
+    from sch5n.net.connection import Connection, LocalConnection
     from sch5n.net.protocol import ClientMessage, ServerMessage
     from sch5n.world.tilemap import TileMap
 
@@ -355,7 +354,11 @@ class Server:
             ClientSide: The client's end of the connection.
 
         """
-        client_end, server_end = local_pair()
+        ends: tuple[
+            LocalConnection[ClientMessage, ServerMessage],
+            LocalConnection[ServerMessage, ClientMessage],
+        ] = local_pair()
+        client_end, server_end = ends
         self.clients.append(
             _Client(server_end, self.game.ticks, record=self._record_reply)
         )

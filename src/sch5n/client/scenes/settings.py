@@ -893,10 +893,10 @@ class SettingsScene(Scene):
             match self.rows[index]:
                 case OptionRow(option):
                     self._click_option(index, option, event)
-                case BindRow() as row:
-                    self._click_binding(row, event)
-                case PackRow() as row:
-                    self._click_pack(row, event)
+                case BindRow() as bind_row:
+                    self._click_binding(bind_row, event)
+                case PackRow() as pack_row:
+                    self._click_pack(pack_row, event)
             return
         if event.button == glfw.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)

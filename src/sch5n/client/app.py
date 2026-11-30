@@ -238,10 +238,9 @@ class App:
             LOGGER.warning("Resource packs failed: %s", error)
             self.resources.close()
             self.resources = previous
-            previous = None
             failed = self._drop_broken(ids)
             self.assets.reload(TextureSource(self.resources))
-        if previous is not None:
+        else:
             previous.close()
         for texture in self._textures.values():
             texture.release()

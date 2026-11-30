@@ -43,7 +43,8 @@ def _noise(seconds: float, decay: float, *, low: float) -> np.ndarray:
     for index, value in enumerate(raw):
         last = low * last + (1.0 - low) * value
         out[index] = last
-    return out * _envelope(count, decay)
+    shaped: np.ndarray = out * _envelope(count, decay)
+    return shaped
 
 
 def _tone(
@@ -53,7 +54,8 @@ def _tone(
     count = int(SAMPLE_RATE * seconds)
     freq = np.linspace(start, end, count)
     phase = np.cumsum(freq) * 2 * np.pi / SAMPLE_RATE
-    return np.sin(phase) * _envelope(count, decay)
+    shaped: np.ndarray = np.sin(phase) * _envelope(count, decay)
+    return shaped
 
 
 CHIRP_CUT = 0.3
@@ -65,7 +67,10 @@ def _chirp() -> np.ndarray:
     count = int(SAMPLE_RATE * 0.3)
     t = np.arange(count) / SAMPLE_RATE
     pulses = (np.sin(2 * np.pi * 30 * t) > CHIRP_CUT).astype(float)
-    return np.sin(2 * np.pi * 4200 * t) * pulses * _envelope(count, 2.0)
+    shaped: np.ndarray = (
+        np.sin(2 * np.pi * 4200 * t) * pulses * _envelope(count, 2.0)
+    )
+    return shaped
 
 
 def _recipes() -> dict[str, np.ndarray]:
@@ -257,12 +262,13 @@ class Audio:
         if data is None:
             return None
         try:
-            return mixer.Sound(file=BytesIO(data))
+            sound: object = mixer.Sound(file=BytesIO(data))
         except Exception as error:  # ruff: ignore[blind-except]
             LOGGER.warning(
                 "Cannot play %s of a resource pack: %s", what, error
             )
             return None
+        return sound
 
     def use_resources(self, resources: ResourceStack | None) -> None:
         """Switch to the sounds and music of other resource packs.
