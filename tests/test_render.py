@@ -99,6 +99,7 @@ from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
 from sch5n.game.player import Swing
+from sch5n.game.session import ACHIEVEMENT_EVERY
 from sch5n.game.weather import noise
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -2110,7 +2111,9 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     items = app.content.items
     me = server.game.players[next(iter(server.game.players))]
     me.inventory.slots[5] = ItemStack(items["tin_ore"], 9)
-    play.tick()
+    # The server looks over what a player carries now and then.
+    for _ in range(ACHIEVEMENT_EVERY + 1):
+        play.tick()
     play.render()
     area = play._furnace_arrow_rect()  # ruff: ignore[private-member-access]
     assert area is not None
@@ -2124,15 +2127,16 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     assert play.furnace_book.usable
     taken = [*play._occupied(), *(b.rect for b in play.buttons)]  # ruff: ignore[private-member-access]
     assert not any(play.furnace_book.rect.collides(r) for r in taken)
+    book = play.furnace_book
+    # Only recipes of items the player has held are listed.
     row = next(
         i
-        for i, n in enumerate(play.furnace_book.order)
-        if play.furnace_book.entries[n].needs[0].choices[0].name == "tin_ore"
+        for i, n in enumerate(book.shown)
+        if book.entries[n].needs[0].choices[0].name == "tin_ore"
     )
-    book = play.furnace_book
     assert book.grid is not None
     book.scroll_by(row // book.grid.columns - book.scroll)
-    rect = book.entry_rect(book.order[row])
+    rect = book.entry_rect(book.shown[row])
     assert rect is not None
     pos = rect.center
     play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))

@@ -112,6 +112,10 @@ HIDDEN_EVENTS = (
     (TriggerKind.OBTAIN, "obsidian"),
     (TriggerKind.FALL, ""),
     (TriggerKind.KILL, "rabbit"),
+    (TriggerKind.KILL, "frost_warden"),
+    (TriggerKind.KILL, "dune_pharaoh"),
+    (TriggerKind.KILL, "bog_hag"),
+    (TriggerKind.KILL, "abyss_wyrm"),
 )
 """Events that unlock every hidden achievement, as `Game.achieve` takes
 them: the kind and the subject."""
