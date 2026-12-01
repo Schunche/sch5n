@@ -348,20 +348,6 @@ def format_line(
             return f"{tr(TIP_PREFIX)}{translate_line(message.text)}"
 
 
-def _shared_start(words: list[str]) -> str:
-    """Find the longest start that all `words` share.
-
-    Returns:
-        str: The shared start, possibly empty.
-
-    """
-    first, last = min(words), max(words)
-    size = 0
-    while size < len(first) and first[size] == last[size]:
-        size += 1
-    return first[:size]
-
-
 def wrap(text: str, fits: int) -> list[str]:
     """Break text into lines of at most `fits` characters.
 

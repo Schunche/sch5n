@@ -3326,12 +3326,3 @@ class Terrain:
             return False
         heights = [self.surface(c) for c in range(start, start + length)]
         return max(heights) - min(heights) <= 1
-
-    def spawn_column(self) -> int:  # ruff: ignore[no-self-use]
-        """Column where players start: the middle of the home plains.
-
-        Returns:
-            int: Column 0.
-
-        """
-        return 0

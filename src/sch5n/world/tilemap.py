@@ -57,16 +57,6 @@ class Chunk:
         self.walled = int(np.count_nonzero(self.walls))
 
 
-def chunk_of(x: int, y: int) -> IntTuple2:
-    """Chunk coordinate containing a tile.
-
-    Returns:
-        IntTuple2: Chunk coordinate.
-
-    """
-    return (x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)
-
-
 class TileMap:
     """An unbounded grid of tiles.
 

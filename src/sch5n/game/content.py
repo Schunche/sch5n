@@ -499,11 +499,6 @@ class BlockDef:
     spec: BlockSpec
     durability: int
 
-    @property
-    def is_breakable(self) -> bool:
-        """Whether any tool can break it."""
-        return self.spec.tool is not None
-
 
 @dataclass(frozen=True, slots=True)
 class WallDef:

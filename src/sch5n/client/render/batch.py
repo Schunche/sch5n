@@ -17,7 +17,6 @@ from sch5n.client.render.program import load_program, uniform
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from sch5n.math.rect import Rect
 
 type RGBA = tuple[float, float, float, float]
 
@@ -344,13 +343,3 @@ class SpriteBatch:
         self._quad.release()
         self._white.release()
         self.program.release()
-
-
-def rect_tuple(rect: Rect) -> tuple[float, float, float, float]:
-    """`Rect` as an `(x, y, w, h)` tuple.
-
-    Returns:
-        tuple[float, float, float, float]: The rectangle.
-
-    """
-    return (rect.x, rect.y, rect.w, rect.h)
