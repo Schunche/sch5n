@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 
 WATER_SINK = 0.7
 """Items sink no faster than this in water."""
+FREE_EVERY = 10
+"""Ticks between two looks at whether an item lies inside a block."""
+FREE_REACH = 6
+"""Tiles above it an item inside a block may be lifted to."""
 WATER_DRAG = 0.85
 """Share of the sideways speed an item keeps each tick in water."""
 
@@ -128,6 +132,8 @@ class FloatingItem:
             return
         self.pulled = False
         body = self.body
+        if self.age % FREE_EVERY == 0:
+            self._get_out(tilemap, tile_size)
         hits = move_and_collide(body, body.vx, body.vy, tilemap, tile_size)
         if hits.horizontal:
             body.vx = 0.0
@@ -144,6 +150,34 @@ class FloatingItem:
             body.vy = min(body.vy, WATER_SINK)
         if hits.vertical:
             body.vy = 0.0
+
+    def _get_out(self, tilemap: TileMap, tile_size: int) -> None:
+        """Rise out of the ground an item was left in.
+
+        A magnet flies an item through rock and may let go of it in there;
+        collision only keeps a body out of a block, it cannot lift one that
+        is already inside. The item is set on top of the nearest block
+        boundary above it with room, within `FREE_REACH` tiles.
+        """
+        body = self.body
+
+        def fits(top: float) -> bool:
+            return not tilemap.any_solid(
+                math.floor(body.x / tile_size),
+                math.floor(top / tile_size),
+                math.ceil((body.x + body.w) / tile_size),
+                math.ceil((top + body.h) / tile_size),
+            )
+
+        if fits(body.y):
+            return
+        row = math.floor((body.y + body.h) / tile_size)
+        for lift in range(FREE_REACH + 1):
+            top = (row - lift) * tile_size - body.h
+            if fits(top):
+                body.y = top
+                body.vy = 0.0
+                return
 
     def _home(
         self,

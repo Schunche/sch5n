@@ -119,6 +119,8 @@ if TYPE_CHECKING:
 
 SPAWN_CLEAR_REACH = 16
 """How many columns to move a new player's start to get out of a tree."""
+SPAWN_LIFT = 64
+"""Tiles a spawn spot is raised over what was built on the ground."""
 SPAWN_SEARCH_DEPTH = 512
 """How many tiles below the spawn point to look for ground."""
 
@@ -1039,10 +1041,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self._stream_around(column, 0)
             column = self._clear_column(column)
             surface = self.tilemap.terrain.surface(column)
-            return (
+            return self._lifted_clear((
                 column * size + (size - width) / 2,
                 surface * size - height,
-            )
+            ))
         bounds = self.tilemap.bounds()
         if bounds is None:
             return (x, y)
@@ -1060,6 +1062,41 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     ground * size - height,
                 )
         return (x, y)
+
+    def _has_room(self, pos: tuple[float, float]) -> bool:
+        """Tell whether a player's body fits at a spot, in no solid block.
+
+        Returns:
+            bool: True when nothing solid is in the way.
+
+        """
+        size = self.config.tile_size
+        width, height = self.config.player.size
+        return not self.tilemap.any_solid(
+            math.floor(pos[0] / size),
+            math.floor(pos[1] / size),
+            math.ceil((pos[0] + width) / size),
+            math.ceil((pos[1] + height) / size),
+        )
+
+    def _lifted_clear(self, pos: tuple[float, float]) -> tuple[float, float]:
+        """Raise a spot over what was built on it, until a body fits.
+
+        The natural ground is worked out from the terrain, which does not
+        know of a house built on it or of blocks piled where a player
+        respawns.
+
+        Returns:
+            tuple[float, float]: The spot, or `pos` if no room is found in
+            `SPAWN_LIFT` tiles.
+
+        """
+        size = self.config.tile_size
+        for lift in range(SPAWN_LIFT):
+            spot = (pos[0], pos[1] - lift * size)
+            if self._has_room(spot):
+                return spot
+        return pos
 
     def _clear_column(self, column: int) -> int:
         """Find a column with no tree at head height, as near as possible.
@@ -1117,10 +1154,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return None
         size = self.config.tile_size
         body = player.body
-        return (
+        spot = (
             home[0] * size + (size - body.w) / 2,
             home[1] * size - body.h,
         )
+        # A bed walled in has no room to stand up in: spawn elsewhere.
+        return spot if self._has_room(spot) else None
 
     def rally_tile(self) -> tuple[int, int] | None:
         """Find the rally banner the world gathers at, if it still stands.
@@ -1152,10 +1191,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return None
         size = self.config.tile_size
         body = player.body
-        return (
+        spot = (
             tile[0] * size + (size - body.w) / 2,
             (tile[1] + 1) * size - body.h,
         )
+        return spot if self._has_room(spot) else None
 
     def use_rally(self, player: Player, tile: tuple[int, int]) -> bool:
         """Make the banner at a tile the world's rally point.
@@ -2277,9 +2317,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             other.body.rect.collides(tile) for other in self.players.values()
         ) or not can_place(self.tilemap, x, y, block):
             return
+        # A solid block is not built into a creature: it would be left
+        # stuck, half inside the block.
+        if block.spec.solid and any(
+            mob.body.rect.collides(tile) for mob in self.mobs.values()
+        ):
+            return
         if block.spec.liquid and self.tilemap.get(x, y) != AIR:
             return
         self.tilemap.set(x, y, block.id, self._placed_variant(block, x, y))
+        if block.spec.solid:
+            self._lift_items(tile)
         if block.spec.sign:
             for pid, who in self.players.items():
                 if who is player:
@@ -2292,6 +2340,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self._hand_over(player, item.spec.becomes)
         self.achieve(player, TriggerKind.PLACE, block.name)
+
+    def _lift_items(self, tile: Rect) -> None:
+        """Set the dropped items a new solid block was built on on top of it."""
+        for floating in self.floating_items:
+            body = floating.body
+            if body.rect.collides(tile):
+                body.y = tile.y - body.h
+                body.vy = 0.0
 
     def _place_bed(
         self,
