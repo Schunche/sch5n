@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 45
+PROTOCOL_VERSION = 46
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -462,6 +462,23 @@ class ProjectileState(_Message):
     hostile: bool = False
 
 
+class DeathState(_Message):
+    """Something that died this tick, for the client to show it going."""
+
+    kind: str = Field(max_length=64)
+    """Kind of creature, or `player`."""
+    x: float
+    y: float
+    w: float = Field(ge=0, le=1024)
+    h: float = Field(ge=0, le=1024)
+    facing_left: bool = False
+    baby: bool = False
+    mob: int | None = None
+    """Id the creature had."""
+    player: int | None = None
+    """Id of the player that died."""
+
+
 class Snapshot(_Message):
     """Everything that moves, sent every tick."""
 
@@ -482,6 +499,8 @@ class Snapshot(_Message):
     mobs: list[MobState] = []
     projectiles: list[ProjectileState] = []
     puddles: list[PuddleState] = []
+    deaths: list[DeathState] = []
+    """What died since the last snapshot, near the player."""
     tiles: list[tuple[int, int, int, int]] = []
     """Tiles changed since the last snapshot: `(x, y, block, variant)`."""
     walls: list[tuple[int, int, int]] = []

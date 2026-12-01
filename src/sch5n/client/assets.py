@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from sch5n.client.death_fx import palettes
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
 from sch5n.client.render.connect import (
     ConnectTable,
@@ -18,6 +19,7 @@ from sch5n.client.render.lying import ENDS, lying_images, lying_name
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
 from sch5n.game.content import TreePart
+from sch5n.game.death import PLAYER
 from sch5n.game.effects import EffectKind
 from sch5n.game.mobs import KINDS
 from sch5n.log.logger import LOGGER
@@ -591,6 +593,12 @@ class ClientAssets:
             name: regions[key] for name, key in sprite_keys.items()
         }
         """Single image of every hostile creature, by kind."""
+        idle = self.mobs.get((PLAYER, "idle"))
+        self.palettes = palettes(
+            pixels, self.mob_sprites, idle and idle.frame(0)
+        )
+        """Main colours of every creature, and of the player, by kind: what
+        they burst into when they die."""
         self.armless, self.bare = (
             {
                 (mob, action): Animation(clip, tuple(regions[k] for k in keys))

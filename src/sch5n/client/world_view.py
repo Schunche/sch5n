@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 import numpy as np
 
 from sch5n.client.animation import Animator
+from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
     WHITE,
@@ -60,11 +61,18 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.ambient import CHIP_SHARE
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
+from sch5n.game.death import PLAYER
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
 from sch5n.game.jelly import PUDDLE_FADE
 from sch5n.game.mining import durability_fraction
-from sch5n.game.mobs import ACT_PUFF, ACT_SPLIT, ACT_WOBBLE, CONTACT_COOLDOWN
+from sch5n.game.mobs import (
+    ACT_PUFF,
+    ACT_SPLIT,
+    ACT_WOBBLE,
+    CONTACT_COOLDOWN,
+    KINDS,
+)
 from sch5n.game.player import Action
 from sch5n.game.swordplay import STYLES
 from sch5n.game.weather import lightning, weather_at
@@ -82,7 +90,7 @@ NUMBER_SHADOW_ALPHA = 0.6
 """Opacity of the shadow under a floating damage number."""
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from sch5n.client.app import App
@@ -99,6 +107,7 @@ if TYPE_CHECKING:
         ToolUseConfig,
     )
     from sch5n.game.content import Content, ItemDef
+    from sch5n.game.death import Death
     from sch5n.game.floating_item import FloatingItem
     from sch5n.game.jelly import Puddle
     from sch5n.game.mobs import Mob
@@ -1214,6 +1223,37 @@ def mob_frame(assets: ClientAssets, mob: Mob) -> Region:
     return clip.frame(mob.age)
 
 
+def fall_of(assets: ClientAssets, death: Death) -> Fall:
+    """Set up the showing of a death, in the picture it died in.
+
+    A creature is drawn as it was last seen, or else standing still; a
+    player standing still.
+
+    Returns:
+        Fall: The death, ready to be shown.
+
+    """
+    colors = assets.palettes.get(death.kind, ())
+    if death.kind == PLAYER:
+        idle = assets.mobs.get((PLAYER, "idle"))
+        if idle is None:
+            return Fall(death, None, (0, 0), colors)
+        region = idle.frame(0)
+        return Fall(death, region, region.size, colors)
+    if death.seen is not None:
+        region = mob_frame(assets, death.seen)
+    else:
+        idle = assets.mobs.get((death.kind, "idle"))
+        region = (
+            assets.mob_sprites[death.kind] if idle is None else idle.frame(0)
+        )
+    scale = KINDS[death.kind].art_scale
+    width, height = region.width * scale, region.height * scale
+    if death.baby:
+        width, height = width // 2, height // 2
+    return Fall(death, region, (width, height), colors)
+
+
 def _draw_love(batch: SpriteBatch, assets: ClientAssets, mob: Mob) -> None:
     """Queue two pink sparks that bob over a creature in the mood."""
     body = mob.body
@@ -1536,6 +1576,8 @@ class WorldRenderer:
         self.player_renderer = PlayerRenderer(
             app.assets, app.animations.tool_use.get("player")
         )
+        self.deaths = Deaths()
+        """Creatures and players being shown dying."""
 
     def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
         """Name the surface block of a few columns across the view.
@@ -1934,8 +1976,26 @@ class WorldRenderer:
             )
         return animator
 
-    def tick(self, world: WorldView) -> None:
-        """Advance every player's animation by one tick."""
+    def tick(
+        self,
+        world: WorldView,
+        deaths: Iterable[Death] = (),
+        view: Rect | None = None,
+    ) -> None:
+        """Advance every player's animation by one tick.
+
+        Start showing `deaths`, and move on those being shown; those far
+        outside `view` are let go.
+        """
+        for death in deaths:
+            if death.kind == PLAYER or death.kind in KINDS:
+                self.deaths.start(fall_of(self.app.assets, death))
+        self.deaths.tick(
+            world.tilemap,
+            self.app.content.game.tile_size,
+            view=view,
+            players=world.players.keys(),
+        )
         for player_id in self.animators.keys() - world.players.keys():
             del self.animators[player_id]
         for player_id, player in world.players.items():
@@ -2010,6 +2070,7 @@ class WorldRenderer:
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)
         draw_mobs(batch, app.assets, world.mobs)
+        self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)
         if show_players:
             draw_hooks(batch, app.assets, world.players)

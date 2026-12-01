@@ -2108,7 +2108,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         app = self.app
         self.world.tick_ambience(self.camera.view(app.screen))
-        self.renderer.tick(self.world)
+        self.renderer.tick(
+            self.world, self.world.take_deaths(), self.camera.view(app.screen)
+        )
         if self.notice_ticks:
             self.notice_ticks -= 1
         self._watch_deaths()
@@ -2117,9 +2119,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.death_ticks -= 1
         player = self.player
         if player is not None:
+            # A player who died is back at spawn already; the camera stays a
+            # moment to watch it fall where it died.
+            held = self.renderer.deaths.held(self.world.local_id)
             self.camera.track(
-                player.body.center,
-                player.body.vx,
+                player.body.center if held is None else held,
+                player.body.vx if held is None else 0.0,
                 app.content.game.camera.smoothing / app.tick_rate,
             )
         self.camera.settle()

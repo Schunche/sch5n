@@ -80,6 +80,7 @@ from sch5n.net.protocol import (
     ChestFill,
     ChestOpen,
     ChestState,
+    DeathState,
     EffectState,
     Goodbye,
     Hello,
@@ -121,6 +122,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.game.content import Content
+    from sch5n.game.death import Death
     from sch5n.game.inventory import Inventory, Slot
     from sch5n.game.mobs import PetState
     from sch5n.game.player import Player
@@ -376,7 +378,9 @@ def nearby(
     tiles that were hurt but never finished: they stay in the world for
     good, so telling them all to everyone every tick would grow without end.
 
-    Bosses are always sent: their health bar shows from anywhere.
+    Bosses are always sent: their health bar shows from anywhere. So are
+    the deaths of players, who are back at spawn by then: the one who died
+    watches its own fall, and there are few.
 
     Returns:
         Snapshot: What a player standing there gets.
@@ -398,7 +402,32 @@ def nearby(
                 and abs((crack[1] + 0.5) * tile_size - y) <= reach[1]
             ],
             "puddles": _near(x, y, reach, snapshot.puddles),
+            "deaths": [
+                death
+                for death in snapshot.deaths
+                if death.player is not None or _near(x, y, reach, [death])
+            ],
         }
+    )
+
+
+def death_state(death: Death) -> DeathState:
+    """Describe a death for the clients.
+
+    Returns:
+        DeathState: The message part.
+
+    """
+    return DeathState(
+        kind=death.kind,
+        x=death.x,
+        y=death.y,
+        w=death.w,
+        h=death.h,
+        facing_left=death.facing_left,
+        baby=death.baby,
+        mob=death.mob,
+        player=death.player,
     )
 
 
@@ -2102,6 +2131,7 @@ class Server:
         tilemap.fresh = []
         signs = game.sign_changes
         game.sign_changes = []
+        deaths, game.deaths = game.deaths, []
         pings = {
             client.player_id: client.ping
             for client in self.clients
@@ -2173,6 +2203,7 @@ class Server:
                 PuddleState(x=puddle.x, y=puddle.y, left=puddle.ticks)
                 for puddle in game.puddles
             ],
+            deaths=[death_state(death) for death in deaths],
             tiles=changes,
             walls=wall_changes,
             signs=signs,

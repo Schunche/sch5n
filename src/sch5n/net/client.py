@@ -31,6 +31,7 @@ from sch5n.game.ambient import Ambience
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
 from sch5n.game.config import DEFAULT_PORT, MAX_PORT
 from sch5n.game.content import AIR
+from sch5n.game.death import PLAYER, Death, note
 from sch5n.game.effects import Effect, EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.grapple import Hook, HookState
@@ -104,6 +105,7 @@ if TYPE_CHECKING:
     from sch5n.net.connection import Connection
     from sch5n.net.protocol import (
         ClientMessage,
+        DeathState,
         HookInfo,
         MobState,
         PlayerState,
@@ -320,6 +322,10 @@ class ClientWorld:
 
     rally: tuple[int, int] | None = None
     """Tile of the rally banner of the world."""
+    mob_hits: list[MobHit]
+    """Blows on creatures not heard yet, see `take_mob_hits`."""
+    deaths: list[Death]
+    """What died and was not shown going yet, see `take_deaths`."""
 
     @property
     def pings(self) -> dict[int, int | None]:
@@ -367,7 +373,7 @@ class ClientWorld:
         """`(x, y, old, new)` blocks of the last snapshot, for sounds."""
         self.tile_hits: list[tuple[int, int]] = []
         """Tiles that were hurt but held, in the last snapshot."""
-        self.mob_hits: list[MobHit] = []  # blows not yet heard, see below
+        self.mob_hits, self.deaths = [], []
         self.mobs: dict[int, Mob] = {}
         self.inventory = Inventory(self.config.inventory.size)
         self.inventory.endless = self.mode.creative
@@ -522,8 +528,7 @@ class ClientWorld:
         except KeyError as error:
             msg = f"Unknown creature {error}"
             raise ProtocolError(msg) from error
-        self._float_damage(self.mobs, mobs)
-        self._note_mob_hits(self.mobs, mobs, players)
+        self._note_mobs(mobs, players, snapshot.deaths)
         self.mobs = mobs
         self.projectiles = {
             index: Projectile(
@@ -611,6 +616,59 @@ class ClientWorld:
             elif mob.health < old.health:
                 self.mob_hits.append(MobHit(*mob.body.center))
         del self.mob_hits[:-MAX_MOB_HITS]
+
+    def _note_mobs(
+        self,
+        mobs: dict[int, Mob],
+        players: dict[int, Player],
+        deaths: list[DeathState],
+    ) -> None:
+        """Compare the creatures with those of the last snapshot.
+
+        Damage floats up, blows are noted for the sounds, and what died is
+        kept to be shown going.
+        """
+        self._float_damage(self.mobs, mobs)
+        self._note_mob_hits(self.mobs, mobs, players)
+        self._note_deaths(deaths)
+
+    def _note_deaths(self, deaths: list[DeathState]) -> None:
+        """Keep what died, with the creature as it was last seen.
+
+        Raises:
+            ProtocolError: A death names an unknown creature.
+
+        """
+        for state in deaths:
+            if state.kind != PLAYER and state.kind not in KINDS:
+                msg = f"Unknown creature {state.kind!r}"
+                raise ProtocolError(msg)
+            seen = None if state.mob is None else self.mobs.get(state.mob)
+            note(
+                self.deaths,
+                Death(
+                    state.kind,
+                    state.x,
+                    state.y,
+                    state.w,
+                    state.h,
+                    facing_left=state.facing_left,
+                    baby=state.baby,
+                    mob=state.mob,
+                    player=state.player,
+                    seen=seen,
+                ),
+            )
+
+    def take_deaths(self) -> list[Death]:
+        """Hand over what died and was not shown going yet.
+
+        Returns:
+            list[Death]: The deaths, oldest first.
+
+        """
+        deaths, self.deaths = self.deaths, []
+        return deaths
 
     def take_mob_hits(self) -> list[MobHit]:
         """Hand over the blows on creatures that nobody has heard yet.

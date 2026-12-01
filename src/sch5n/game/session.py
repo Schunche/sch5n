@@ -22,6 +22,7 @@ from sch5n.game.daylight import (
     daylight,
     phase,
 )
+from sch5n.game.death import Death, note
 from sch5n.game.effects import EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.fluids import Fluids
@@ -664,6 +665,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.announcements: list[str] = []
         """Things everyone should hear, like deaths. Servers send and clear
         them."""
+        self.deaths: list[Death] = []
+        """Creatures and players that died, for servers to send and clear,
+        so clients can show them going. The game is done with them."""
         self.announcement_kinds: dict[str, ChatKind] = {}
         """What kind of chat line an announcement is, by its text, when it
         is not a plain system line (deaths, achievements)."""
@@ -1301,6 +1305,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         x, y = player.body.center
         player.inventory.death = (int(x // size), int(y // size))
         player.deaths += 1
+        if player.body.y <= self.void_y:
+            # Nobody sees a fall out of the world end, so nothing is shown.
+            for player_id, who in self.players.items():
+                if who is player:
+                    note(self.deaths, Death.of_player(player_id, player))
 
     def _respawn(self, player: Player) -> None:
         """Put a player back at spawn, at rest. The inventory is kept."""
@@ -3323,6 +3332,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _mob_died(self, mob_id: int, killer: Player | None = None) -> None:
         mob = self.mobs.pop(mob_id)
+        note(self.deaths, Death.of_mob(mob_id, mob))
         if killer is not None:
             self.achieve(killer, TriggerKind.KILL, mob.kind.name)
             if mob.kind.boss and not self._boss_around():
