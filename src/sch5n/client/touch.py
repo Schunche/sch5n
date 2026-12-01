@@ -69,6 +69,15 @@ SMALLEST_SHRINK = 0.5
 SHRINK_STEP = 0.1
 BUTTON_ROUNDING = 4
 """Share of a button's side its corners are rounded by: a quarter."""
+BUTTON_COLUMNS = 3
+"""Columns of buttons the layout has: the jump button spans two."""
+WIDEST_BUTTON = 1.6
+"""Most a button grows beyond the square for a long label, as a multiple."""
+LABEL_ROOM = 6
+"""Pixels left around a label, over its width, inside a button."""
+LABEL_FLOOR = 0.7
+"""Least share of the font size a button's label shrinks to, before the
+button grows or the label is cut."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +151,9 @@ class TouchLayout:
 
     stick: StickLayout
     buttons: tuple[TouchButton, ...] = ()
+    unit: float = float(GUI_PIXELS_AT_ONE)
+    """Screen pixels per UI pixel this was laid out at, which is less than
+    the interface's where the controls shrank to keep off the HUD."""
 
     def rects(self) -> list[Rect]:
         """List what the controls cover, for the HUD to keep clear of.
@@ -178,7 +190,10 @@ def _buttons(style: TouchStyle) -> list[tuple[Action, str, int, int, int]]:
 
 
 def _lay_out_at(
-    style: TouchStyle, screen: tuple[float, float], unit: float
+    style: TouchStyle,
+    screen: tuple[float, float],
+    unit: float,
+    wide: float = 0.0,
 ) -> TouchLayout:
     """Place the controls for one size of the interface.
 
@@ -196,8 +211,19 @@ def _lay_out_at(
         knob=scaled(style.knob_radius, unit),
         catch=radius * style.stick_catch,
     )
-    size = scaled(style.button_size, unit)
     gap = scaled(style.button_gap, unit)
+    # Wider than the square for a long label, but never so wide that the
+    # three columns reach the stick.
+    room = width - margin - (stick.center[0] + radius) - gap
+    square = scaled(style.button_size, unit)
+    size = max(
+        square,
+        min(
+            wide * unit,
+            square * WIDEST_BUTTON,
+            (room - (BUTTON_COLUMNS - 1) * gap) / BUTTON_COLUMNS,
+        ),
+    )
     step = size + gap
     buttons = []
     for action, label, column, row, span in _buttons(style):
@@ -209,7 +235,7 @@ def _lay_out_at(
                 action, label, Rect(right - side, bottom - side, side, side)
             )
         )
-    return TouchLayout(stick, tuple(buttons))
+    return TouchLayout(stick, tuple(buttons), unit)
 
 
 def lay_out_touch(
@@ -217,12 +243,15 @@ def lay_out_touch(
     screen: tuple[float, float],
     unit: float,
     avoid: Sequence[Rect] = (),
+    wide: float = 0.0,
 ) -> TouchLayout:
     """Place the controls in the bottom corners, clear of `avoid`.
 
     They follow the GUI scale (`unit` screen pixels per UI pixel), and
     shrink, down to half their size, where they would cover what is in
-    `avoid`, like the hotbar.
+    `avoid`, like the hotbar. A button is wider than a square, up to a
+    little over half again, where `wide` (screen pixels for each unit of
+    the interface) says its label would not fit.
 
     Returns:
         TouchLayout: Where each control goes.
@@ -230,13 +259,28 @@ def lay_out_touch(
     """
     shrink = 1.0
     while True:
-        layout = _lay_out_at(style, screen, unit * shrink)
+        layout = _lay_out_at(style, screen, unit * shrink, wide)
         clear = not any(
             rect.collides(other) for rect in layout.rects() for other in avoid
         )
         if clear or shrink - SHRINK_STEP < SMALLEST_SHRINK:
             return layout
         shrink -= SHRINK_STEP
+
+
+def _label_size(text: TextRenderer, label: str, size: int, room: float) -> int:
+    """Pick the font size a label is shown in: as large as fits.
+
+    Returns:
+        int: `size` if the label fits in `room` pixels, else the largest
+        smaller size that does, but not below `LABEL_FLOOR` of it.
+
+    """
+    floor = max(1, round(size * LABEL_FLOOR))
+    for shown in range(size, floor, -1):
+        if text.measure(label, shown)[0] <= room:
+            return shown
+    return floor
 
 
 class Role(Enum):
@@ -306,15 +350,46 @@ class TouchControls:
         screen: tuple[float, float],
         unit: float,
         avoid: Sequence[Rect] = (),
+        text: TextRenderer | None = None,
     ) -> None:
-        """Place the controls for the window size and GUI scale."""
+        """Place the controls for the window size and GUI scale.
+
+        With `text`, the buttons are made wide enough for their labels at
+        the smallest size those shrink to, which is more than a square in
+        some languages.
+        """
         self.unit = unit
-        self.layout = lay_out_touch(self.style, screen, unit, avoid)
+        self.layout = lay_out_touch(
+            self.style, screen, unit, avoid, self._label_width(text, unit)
+        )
         for finger in self._fingers.values():
             if finger.button is not None:
                 finger.button = self._same_button(finger.button)
                 if finger.button is None:
                     finger.role = Role.NONE
+
+    def _label_width(self, text: TextRenderer | None, unit: float) -> float:
+        """Find how wide a button must be to show its label.
+
+        Returns:
+            float: The widest label of a one square button, at the
+            smallest size it is shown in, with a little room around it,
+            in screen pixels for each unit of the interface; zero without a
+            `text` to measure with.
+
+        """
+        if text is None or unit <= 0:
+            return 0.0
+        size = max(1, scaled(self.style.font_size * LABEL_FLOOR, unit))
+        widest = max(
+            (
+                text.measure(tr(label), size)[0]
+                for _, label, _, _, span in _buttons(self.style)
+                if span == 1
+            ),
+            default=0,
+        )
+        return (widest + LABEL_ROOM) / unit
 
     def _same_button(self, old: TouchButton) -> TouchButton | None:
         return next(
@@ -663,10 +738,11 @@ class TouchControls:
         if not self.shown:
             return
         opacity = self.style.opacity
-        border = max(1.0, scaled(ui.button.border_width, self.unit) / 2)
+        unit = self.layout.unit
+        border = max(1.0, scaled(ui.button.border_width, unit) / 2)
         if self.stick_usable:
             self._draw_stick(batch, ui, border)
-        size = scaled(self.style.font_size, self.unit)
+        size = scaled(self.style.font_size, unit)
         for button in self.layout.buttons:
             if not self.usable(button):
                 continue
@@ -684,12 +760,14 @@ class TouchControls:
                 radius=radius,
                 border=border * 2 if down else border,
             )
+            label = tr(button.label)
+            shown = _label_size(text, label, size, r.w - 2 * border)
             text.draw(
                 batch,
-                text.fit(tr(button.label), size, r.w - 2 * border),
+                text.fit(label, shown, r.w - 2 * border),
                 r.center,
                 TextStyle(
-                    size=size,
+                    size=shown,
                     color=_faded(ui.color("text"), min(1.0, opacity + 0.3)),
                     anchor=Anchor.CENTER,
                 ),

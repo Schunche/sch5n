@@ -30,6 +30,9 @@ from sch5n.utility import path
 SCREEN = (1280, 720)
 TICK_RATE = 60
 HOTBAR = Rect(16, 16, 480, 48)
+WIDE = 30.0
+"""Screen pixels per unit a long label needs."""
+HUGE = 1000.0
 FAR = (640.0, 300.0)
 """A spot on the world, away from every control."""
 
@@ -161,6 +164,21 @@ def test_controls_shrink_to_keep_off_the_hotbar() -> None:
     shrunk = lay_out_touch(style(), short, GUI_PIXELS_AT_ONE, [hotbar])
     assert shrunk.stick.radius < full.stick.radius
     assert not any(r.collides(hotbar) for r in shrunk.rects())
+
+
+def test_buttons_widen_for_long_labels_but_stay_off_the_stick() -> None:
+    """A button grows to hold its label, and not into the stick."""
+    phone = (480.0, 640.0)
+    plain = lay_out_touch(style(), phone, GUI_PIXELS_AT_ONE)
+    wider = lay_out_touch(style(), phone, GUI_PIXELS_AT_ONE, wide=WIDE)
+    side = plain.buttons[1].rect.w
+    assert wider.buttons[1].rect.w > side
+    assert wider.buttons[1].rect.w <= side * 2
+    assert plain.unit == GUI_PIXELS_AT_ONE
+    stick = wider.stick.rect
+    assert not any(b.rect.collides(stick) for b in wider.buttons)
+    huge = lay_out_touch(style(), phone, GUI_PIXELS_AT_ONE, wide=HUGE)
+    assert not any(b.rect.collides(huge.stick.rect) for b in huge.buttons)
 
 
 def test_the_stick_walks_past_its_dead_zone() -> None:

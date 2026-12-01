@@ -1061,6 +1061,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.app.screen,
             self._unit,
             [self.inventory_layout.bounds(hotbar_only=True)],
+            self.app.text,
         )
 
     def on_exit(self) -> None:
