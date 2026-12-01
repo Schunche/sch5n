@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 
 from sch5n.game.content import AIR
-from sch5n.game.plants import TREES, VARIANTS, grow_tree, tree_tiles
+from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
 from sch5n.world.biomes import (
     BASE_ROWS,
     BIOMES,
@@ -30,7 +30,7 @@ from sch5n.world.biomes import (
     SNOW_LINE,
     TREE_GAP,
 )
-from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk, TileMap
+from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk
 from sch5n.world.vaults import Dice, VaultDesign, design_vault, walls_around
 
 if TYPE_CHECKING:
@@ -53,6 +53,8 @@ POLISH_VERSION = 6
 new vaults."""
 SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
+SHAPED_TREES_VERSION = 7
+"""First terrain version whose trees each have a shape of their own."""
 FLOOR_VERSION = 5
 """First terrain version with the layer of deep basalt at the bottom."""
 FLOOR_ROWS = (4, 8)
@@ -1083,8 +1085,15 @@ class Terrain:
 
     # Trees
 
-    def _shape(self, wood: str) -> list[tuple[int, int, int]]:
+    def _shape(self, wood: str, x: int) -> list[tuple[int, int, int]]:
         """Offsets and block ids of a tree, from the base of its trunk."""  # ruff: ignore[docstring-missing-returns]
+        if self.version >= SHAPED_TREES_VERSION:
+            seed = int(hash2(self._salts["tree"], x, 1))
+            base, shape = grown(wood, seed)
+            return [
+                (dx, dy, self._ids[name])
+                for dx, dy, name in tree_tiles(base, shape, 0, 0)
+            ]
         if wood in VARIANTS and wood not in self._shapes:
             base, shape = VARIANTS[wood]
             self._shapes[wood] = [
@@ -1092,11 +1101,9 @@ class Terrain:
                 for x, y, name in tree_tiles(base, shape, 0, 0)
             ]
         if wood not in self._shapes:
-            scratch = TileMap(self.blocks)
-            scratch.set(0, 0, self._ids[f"{wood}_sapling"])
-            grow_tree(scratch, 0, 0)
             self._shapes[wood] = [
-                (x, y, block) for x, y, block, _ in scratch.iter_tiles()
+                (dx, dy, self._ids[name])
+                for dx, dy, name in tree_tiles(wood, TREES[wood], 0, 0)
             ]
         return self._shapes[wood]
 
@@ -2436,7 +2443,7 @@ class Terrain:
         for trunk, ground, wood in self._trees_near(left, right):
             if trunk in built:
                 continue
-            for dx, dy, block in self._shape(wood):
+            for dx, dy, block in self._shape(wood, trunk):
                 x, y = trunk + dx, ground - 1 + dy
                 taken.add((x, y))
                 lx, ly = x - x0, y - y0

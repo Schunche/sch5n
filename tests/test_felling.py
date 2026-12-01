@@ -9,8 +9,8 @@ import pytest
 
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
-from sch5n.game.mining import CROWN_REACH, fell_tree
-from sch5n.game.plants import TREES, VARIANTS, tree_tiles
+from sch5n.game.mining import CROWN_REACH, MAX_FELLED, fell_tree
+from sch5n.game.plants import HABITS, REACH, TREES, VARIANTS, grown, tree_tiles
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.world.biomes import TREE_GAP
 from sch5n.world.tilemap import TileMap
@@ -106,6 +106,92 @@ def test_a_cut_high_up_leaves_the_stump(content: Content, name: str) -> None:
     fell_tree(tilemap, BASE[0], cut)
     assert all(y >= cut for _, y in tree_blocks(tilemap))
     assert tilemap.get(BASE[0], trunk[-1]) != AIR
+
+
+SEEDS = range(60)
+"""Shapes drawn of every kind of tree in the tests of grown trees."""
+
+
+def lay_grown(
+    content: Content, kind: str, seed: int
+) -> tuple[TileMap, list[tuple[int, int, str]]]:
+    """Grow a tree of a kind with a drawn shape in an empty world.
+
+    Returns:
+        tuple: The map and the tiles of the tree.
+
+    """
+    wood, shape = grown(kind, seed)
+    tilemap = TileMap(content.blocks)
+    tiles = tree_tiles(wood, shape, *BASE)
+    for x, y, block in tiles:
+        tilemap.set(x, y, content.blocks.id_of(block))
+    return tilemap, tiles
+
+
+@pytest.mark.parametrize("kind", sorted(HABITS))
+def test_grown_trees_come_down_whole(content: Content, kind: str) -> None:
+    """Whatever the shape drawn, the tree is within reach and falls whole.
+
+    Its trunk is unbroken from the ground, and a cut high up leaves the
+    stump.
+    """
+    shapes = set()
+    assert REACH <= CROWN_REACH
+    for seed in SEEDS:
+        wood, shape = grown(kind, seed)
+        shapes.add(shape)
+        assert wood == SHAPES[kind][0]
+        assert len(shape[0]) // 2 <= REACH
+        tilemap, tiles = lay_grown(content, kind, seed)
+        assert len(tiles) < MAX_FELLED
+        trunk = sorted(
+            (y for x, y, name in tiles if x == BASE[0] and "_log" in name),
+            reverse=True,
+        )
+        assert trunk == list(range(BASE[1], BASE[1] - len(trunk), -1))
+        cut = BASE[1] - 1
+        tilemap.set(BASE[0], cut, AIR)
+        fell_tree(tilemap, BASE[0], cut)
+        assert all(y > cut for _, y in tree_blocks(tilemap)), (kind, seed)
+        assert tilemap.get(*BASE) != AIR
+    # Trees of a kind differ.
+    assert len(shapes) > len(SEEDS) // 2
+
+
+@pytest.mark.parametrize("kind", sorted(HABITS))
+def test_grown_trees_keep_their_kind(kind: str) -> None:
+    """Pines stay cones, jungle trees tall, acacias flat, birches slim."""
+    for seed in SEEDS:
+        _, shape = grown(kind, seed)
+        widths = [len(row.strip()) for row in shape]
+        bare = sum(row.strip() == "L" for row in shape)
+        if kind in {"pine", "spruce"}:
+            assert widths[0] == 1
+            assert shape[1].strip() == "B"
+        if kind == "jungle":
+            jungle = HABITS["jungle"]
+            assert len(shape) >= jungle.trunk[0] + jungle.crown[0]
+        if kind == "acacia":
+            assert len(shape) - bare <= HABITS["acacia"].crown[1] + 1
+
+
+def test_the_shape_follows_the_seed() -> None:
+    """The same seed draws the same tree, another seed mostly another."""
+    assert grown("oak", 7) == grown("oak", 7)
+    assert len({grown("oak", seed) for seed in SEEDS}) > 1
+
+
+def test_new_worlds_grow_trees_of_their_own_shape(content: Content) -> None:
+    """Each tree the terrain grows has its own shape; old worlds keep one."""
+    from sch5n.world.terrain import SHAPED_TREES_VERSION, Terrain  # ruff: ignore[import-outside-top-level]
+
+    new = Terrain(content.blocks, 6, version=SHAPED_TREES_VERSION)
+    shapes = {tuple(new._shape("oak", x)) for x in range(20)}  # ruff: ignore[private-member-access]
+    assert len(shapes) > 1
+    assert new._shape("oak", 3) == new._shape("oak", 3)  # ruff: ignore[private-member-access]
+    old = Terrain(content.blocks, 6, version=SHAPED_TREES_VERSION - 1)
+    assert len({tuple(old._shape("oak", x)) for x in range(20)}) == 1  # ruff: ignore[private-member-access]
 
 
 def test_neighbouring_trees_keep_their_own_crowns(content: Content) -> None:

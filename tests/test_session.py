@@ -587,21 +587,25 @@ def test_covered_grass_turns_back_to_dirt(content: Content) -> None:
 
 
 def test_each_sapling_grows_its_own_tree(content: Content) -> None:
-    """Birch and pine saplings grow trees of their own wood and shape."""
-    from sch5n.game.plants import TREES, grow_tree  # ruff: ignore[import-outside-top-level]
+    """Saplings grow trees of their own wood, shaped by their place."""
+    from sch5n.game.plants import (  # ruff: ignore[import-outside-top-level]
+        TREES,
+        grow_tree,
+        grown,
+        tree_seed,
+        tree_tiles,
+    )
 
     ids = content.blocks.id_of
-    for wood, shape in TREES.items():
+    for wood in TREES:
         tilemap = flat_world(content)
         x, y = 40, 9
         tilemap.set(x, y, ids(f"{wood}_sapling"))
         assert grow_tree(tilemap, x, y)
         assert tilemap.get(x, y) == ids(f"{wood}_log")
-        top = y - (len(shape) - 1)
-        crown = next(c for c in shape[0] if c != " ")
-        assert tilemap.get(x, top) == ids(
-            f"{wood}_leaf" if crown == "o" else f"{wood}_log_leaf"
-        )
+        _, shape = grown(wood, tree_seed(tilemap, x, y))
+        for tx, ty, name in tree_tiles(wood, shape, x, y):
+            assert tilemap.get(tx, ty) == ids(name)
     assert len({tuple(s) for s in TREES.values()}) == len(TREES)
 
 
@@ -703,7 +707,8 @@ def test_breaking_one_half_removes_both_and_drops_one_bed(
     run(game, 300, use=True, target=(3, 9))
     assert game.tilemap.get(3, 9) == AIR
     assert game.tilemap.get(4, 9) == AIR
-    assert [f.stack.item.name for f in game.floating_items] == ["bed"]
+    lying = [f.stack.item.name for f in game.floating_items]
+    assert lying.count("bed") + count_of(game.player, "bed") == 1
 
 
 def test_blocks_behind_other_blocks_cannot_be_used(

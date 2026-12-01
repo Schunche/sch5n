@@ -3,14 +3,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from sch5n.game.content import AIR
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    import numpy as np
 
     from sch5n.game.content import BlockDef
     from sch5n.math.vector import IntTuple2
@@ -164,10 +165,301 @@ def tree_tiles(
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class Habit:
+    """How a kind of tree grows: the ranges its shapes are drawn from.
+
+    Rows count up from the base of the trunk. Half widths count the leaves
+    on one side of the trunk's column.
+    """
+
+    trunk: tuple[int, int]
+    """Fewest and most plain logs below the crown."""
+    crown: tuple[int, int]
+    """Fewest and most rows of crown."""
+    widths: tuple[int, ...]
+    """Half width of the crown at each of its rows, from the top; the last
+    one repeats for rows beyond. The crown is drawn one narrower or wider
+    on either side at random."""
+    conical: bool = False
+    """The trunk runs up to the tip, and the crown keeps its widths, only
+    ragged: a pine stays a cone."""
+    spread: int = 1
+    """Most a row may be wider or narrower on one side than `widths`."""
+    lean: float = 0.0
+    """Chance that the crown leans a column to one side."""
+    branch: float = 0.0
+    """Chance of a side branch with a tuft of leaves below the crown."""
+    gaps: float = 0.0
+    """Chance of a gap in the crown's edge."""
+    fork: float = 0.0
+    """Chance that the top of the crown splits into two."""
+    stub: float = 0.0
+    """Chance that the trunk goes a row into the crown with no leaves
+    beside it, like a birch's."""
+
+
+HABITS = {
+    "oak": Habit(
+        (3, 5),
+        (3, 5),
+        (1, 2, 2, 2, 1),
+        lean=0.3,
+        branch=0.35,
+        gaps=0.4,
+        fork=0.25,
+    ),
+    "birch": Habit(
+        (4, 7),
+        (5, 8),
+        (0, 1, 1, 2, 1, 2, 1),
+        spread=1,
+        lean=0.25,
+        branch=0.3,
+        gaps=0.3,
+        stub=0.7,
+    ),
+    "pine": Habit((3, 5), (4, 6), (0, 1, 1, 2, 2, 2), conical=True, gaps=0.3),
+    "spruce": Habit(
+        (2, 4), (5, 8), (0, 1, 1, 2, 2, 3, 3, 3), conical=True, gaps=0.3
+    ),
+    "jungle": Habit(
+        (8, 12),
+        (3, 5),
+        (2, 3, 4, 3, 2),
+        lean=0.3,
+        branch=0.6,
+        gaps=0.4,
+        fork=0.2,
+    ),
+    "acacia": Habit((4, 6), (2, 2), (3, 4), lean=0.6, gaps=0.3, fork=0.3),
+}
+"""How each kind of tree grows, by the names of `TREES` and `VARIANTS`."""
+REACH = 4
+"""Most columns a tree reaches either side of its trunk: as far as a
+felled crown comes down, and as far as the terrain looks for trees beside
+a chunk."""
+
+
+type Rng = np.random.Generator
+type Parts = dict[tuple[int, int], str]
+"""Parts of a tree by (column, row), rows counting up from the base of the
+trunk: "o" leaves, "B" leafy log, "L" log."""
+SEED_MASK = (1 << 63) - 1
+CLEFT_ROWS = 3
+"""Fewest rows of crown, and leaves in its top row, for the top to split."""
+SWELL_CHANCE = 0.4
+"""Chance per row and side that a crown grows or shrinks by a leaf."""
+TUFT_CHANCE = 0.6
+"""Chance of each further leaf of a branch's tuft."""
+
+
+def _chance(rng: Rng, share: float) -> bool:
+    """Draw whether something with a chance of `share` happens.
+
+    Returns:
+        bool: Whether it does.
+
+    """
+    return float(rng.random()) < share
+
+
+def _extent(
+    habit: Habit, rng: Rng, half: int, swell: list[int]
+) -> tuple[int, int]:
+    """Draw how far a row of crown reaches left and right of its middle.
+
+    Args:
+        habit: How the tree grows.
+        rng: Draws the shape.
+        half: Half width of the row in `habit`.
+        swell: How much wider than that the row above was on the left and
+            on the right. Each side may grow or shrink by one from row to
+            row, within `habit.spread`, so the outline is lopsided but not
+            jagged. Updated for the next row.
+
+    Returns:
+        tuple[int, int]: Leaves on the left and on the right.
+
+    """
+    if not habit.conical:
+        for side in range(2):
+            if _chance(rng, SWELL_CHANCE):
+                step = int(rng.choice((-1, 1)))
+                swell[side] = int(
+                    np.clip(swell[side] + step, -habit.spread, habit.spread)
+                )
+        return max(half + swell[0], 0), max(half + swell[1], 0)
+    if half and _chance(rng, habit.gaps):
+        return (half - 1, half) if _chance(rng, 0.5) else (half, half - 1)
+    return half, half
+
+
+def _ragged(rng: Rng, leaves: Parts) -> None:
+    """Take a leaf or two off the edge of a crown, beside the trunk."""
+    edge = [
+        spot
+        for spot in leaves
+        if spot[0] != 0
+        and (
+            (spot[0] - 1, spot[1]) not in leaves
+            or (spot[0] + 1, spot[1]) not in leaves
+        )
+    ]
+    for _ in range(int(rng.integers(1, 3))):
+        if edge:
+            leaves.pop(edge.pop(int(rng.integers(len(edge)))), None)
+
+
+def _crown(habit: Habit, rng: Rng, top: int) -> Parts:
+    """Draw the crown of a tree, its lowest row at row `top` and up.
+
+    Returns:
+        Parts: The leaves.
+
+    """
+    rows = int(rng.integers(habit.crown[0], habit.crown[1] + 1))
+    lean = 0
+    if _chance(rng, habit.lean):
+        lean = int(rng.choice((-1, 1)))
+    leaves: Parts = {}
+    swell = [0, 0]
+    for index in range(rows):
+        row = top + rows - 1 - index
+        half = habit.widths[min(index, len(habit.widths) - 1)]
+        left, right = _extent(habit, rng, half, swell)
+        # All but the lowest row lean, so the crown sits on the trunk.
+        shift = lean if index < rows - 1 and not habit.conical else 0
+        for column in range(shift - left, shift + right + 1):
+            if abs(column) <= REACH:
+                leaves[column, row] = "o"
+    crest = sorted(column for column, row in leaves if row == top + rows - 1)
+    if (
+        not habit.conical
+        and rows >= CLEFT_ROWS
+        and len(crest) >= CLEFT_ROWS
+        and _chance(rng, habit.fork)
+    ):
+        # A cleft splits the top row into two tufts.
+        leaves.pop((crest[len(crest) // 2], top + rows - 1))
+    if _chance(rng, habit.gaps):
+        _ragged(rng, leaves)
+    return leaves
+
+
+def _branch(rng: Rng, height: int, tree: Parts) -> None:
+    """Put a side branch with a tuft of leaves on the trunk.
+
+    It leaves the trunk at a leafy log, so felling takes it with the tree.
+    """
+    row = int(rng.integers(2, max(2, height - 2) + 1))
+    side = int(rng.choice((-1, 1)))
+    if tree.get((0, row)) != "L" or (side, row + 1) in tree:
+        return
+    tree[0, row] = "B"
+    tree[side, row] = "o"
+    for spot in ((2 * side, row), (side, row + 1)):
+        if _chance(rng, TUFT_CHANCE):
+            tree[spot] = "o"
+
+
+def _connected(tree: Parts) -> Parts:
+    """Keep only the parts joined to the trunk, side by side or end to end.
+
+    Returns:
+        Parts: The parts that are.
+
+    """
+    seen = {(0, 0)}
+    todo = [(0, 0)]
+    while todo:
+        column, row = todo.pop()
+        for spot in (
+            (column + 1, row),
+            (column - 1, row),
+            (column, row + 1),
+            (column, row - 1),
+        ):
+            if spot in tree and spot not in seen:
+                seen.add(spot)
+                todo.append(spot)
+    return {spot: part for spot, part in tree.items() if spot in seen}
+
+
+def _drawn(tree: Parts) -> tuple[str, ...]:
+    """Write parts out as a shape, the trunk in the middle column.
+
+    Returns:
+        tuple[str, ...]: Rows, top row first, as in `TREES`.
+
+    """
+    half = max(abs(column) for column, _ in tree)
+    rows = max(row for _, row in tree)
+    return tuple(
+        "".join(
+            tree.get((column, row), " ") for column in range(-half, half + 1)
+        )
+        for row in range(rows, -1, -1)
+    )
+
+
+def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
+    """Draw the shape of one tree of a kind, the same for the same seed.
+
+    Trees of a kind keep its character (a pine is a cone, a jungle tree
+    tall with a crown high up, a birch slender, an oak broad, an acacia
+    flat), but their trunks are of different heights and their crowns of
+    different widths, lopsided, leaning, ragged or cleft at the top, and
+    some have a side branch with a tuft of leaves. The trunk stays in one
+    column, and every leaf is joined to it within `REACH`, so a felled tree
+    comes down whole.
+
+    Args:
+        kind: A name of `TREES` or `VARIANTS`.
+        seed: Picks the shape, e.g. from the world's seed and the place.
+
+    Returns:
+        tuple[str, tuple[str, ...]]: The wood, and the shape as in `TREES`.
+
+    """
+    wood = VARIANTS[kind][0] if kind in VARIANTS else kind
+    habit = HABITS.get(kind, HABITS["oak"])
+    rng = np.random.default_rng(seed & SEED_MASK)
+    height = int(rng.integers(habit.trunk[0], habit.trunk[1] + 1))
+    tree: Parts = {(0, row): "L" for row in range(height)}
+    top = height + int(_chance(rng, habit.stub))
+    leaves = _crown(habit, rng, top)
+    crown_top = max(row for _, row in leaves)
+    # The trunk goes up through the crown: all of a cone, most of the rest.
+    reach = crown_top if habit.conical else crown_top - 1
+    for row in range(height, max(reach, top) + 1):
+        tree[0, row] = "B"
+    for spot, part in leaves.items():
+        tree.setdefault(spot, part)
+    if habit.conical:
+        tree[0, crown_top + 1] = "o"
+    if _chance(rng, habit.branch):
+        _branch(rng, height, tree)
+    return wood, _drawn(_connected(tree))
+
+
+def tree_seed(tilemap: TileMap, x: int, y: int) -> int:
+    """Seed for the shape of a tree growing at a tile.
+
+    Returns:
+        int: A number from the world's seed, if it has one, and the place.
+
+    """
+    terrain = tilemap.terrain
+    world = terrain.seed if terrain is not None else 0
+    return (x * 73856093) ^ (y * 19349663) ^ (world * 83492791)
+
+
 def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
     """Turn the sapling at a tile into a grown tree, if there is room.
 
-    Every other tile of the tree must be empty.
+    Every other tile of the tree must be empty. The tree's shape is drawn
+    from the world's seed and its place (`grown`).
 
     Returns:
         bool: Whether it grew.
@@ -175,7 +467,10 @@ def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
     """
     sapling = tilemap.blocks.get(tilemap.get(x, y))
     wood = sapling.name.removesuffix("_sapling") if sapling else "oak"
-    tree = tree_tiles(wood, TREES.get(wood, OAK), x, y)
+    if wood not in TREES:
+        wood = "oak"
+    wood, shape = grown(wood, tree_seed(tilemap, x, y))
+    tree = tree_tiles(wood, shape, x, y)
     if any(
         (tx, ty) != (x, y) and tilemap.get(tx, ty) != AIR for tx, ty, _ in tree
     ):
