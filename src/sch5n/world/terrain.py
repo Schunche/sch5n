@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 16
+TERRAIN_VERSION = 17
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -121,6 +121,10 @@ STRUCTURES_VERSION = 16
 all lean on what holds them (they were given a random picture), whose tundra
 shrine is one piece, whose mineshafts leave the vaults alone, with no single
 tile of water alone in a dip and a spawn point on level ground."""
+SHORES_VERSION = 17
+"""First terrain version whose cattails stand only within `CATTAIL_REACH`
+columns of water: they were put on any swamp mud near the water level, also
+well away from the nearest pond."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -400,6 +404,8 @@ FERN_CHANCE = 0.25
 """Chance per bare jungle column that a fern stands there."""
 LILY_CHANCE = 0.3
 """Chance per swamp water column that a lily pad floats there."""
+CATTAIL_REACH = 3
+"""Columns from the nearest water that a cattail may stand."""
 CATTAIL_CHANCE = 0.35
 """Chance per swamp column beside water that a cattail stands there."""
 BOULDER_CELL = 23
@@ -2683,6 +2689,30 @@ class Terrain:
         )
         blocks[wet] = self._ids["water"]
 
+    def _shore(self, columns: np.ndarray) -> np.ndarray:
+        """Find the columns within `CATTAIL_REACH` columns of a lake or river.
+
+        Returns:
+            np.ndarray: True where there is water close enough (always, in
+            terrain before version 17).
+
+        """
+        if self.version < SHORES_VERSION:
+            return np.ones(len(columns), dtype=np.bool_)
+        reach = CATTAIL_REACH
+        left = int(columns[0]) - reach - 1
+        right = int(columns[-1]) + reach + 2
+        rows = self._surface_rows(np.arange(left, right))
+        low = rows > WATER_LEVEL
+        # A one tile dip between dry columns stays dry (see `_puddles`).
+        wet = low[1:-1] & ((rows[1:-1] > WATER_LEVEL + 1) | low[:-2] | low[2:])
+        # `wet[i]` is column `left + 1 + i`; look `reach` columns each way.
+        near = np.zeros(len(columns), dtype=np.bool_)
+        for shift in range(-reach, reach + 1):
+            first = reach + 1 + shift - 1
+            near |= wet[first : first + len(columns)]
+        return near
+
     def _puddles(self, columns: np.ndarray, heights: np.ndarray) -> np.ndarray:
         """Find the columns of a dip with a single tile of water in it.
 
@@ -3371,6 +3401,7 @@ class Terrain:
         )
         taken = self._trees(blocks, wide, x0, y0)
         puddles = self._puddles(columns, heights)
+        shore = self._shore(columns)
         spots = []
         for index, name in enumerate(names):
             ground = int(heights[index])
@@ -3392,7 +3423,9 @@ class Terrain:
             below = self._ids["water"] if wet else int(rest[index])
             if self.opening_at(x):
                 continue
-            for stack in self._candidates(x, ground, name, wet=wet):
+            for stack in self._candidates(
+                x, ground, name, wet=wet, shore=bool(shore[index])
+            ):
                 ids = [self._ids[block] for block in stack]
                 # From version 9 a tree's base beside it counts too: a fallen
                 # log next to a trunk reads as a wide trunk.
@@ -3552,7 +3585,13 @@ class Terrain:
         return below in grows
 
     def _candidates(
-        self, x: int, ground: int, biome: str, *, wet: bool
+        self,
+        x: int,
+        ground: int,
+        biome: str,
+        *,
+        wet: bool,
+        shore: bool = True,
     ) -> Iterator[list[str]]:
         """List what a column of ground may carry, most wanted first.
 
@@ -3576,7 +3615,7 @@ class Terrain:
         yield from self._flat(x, ground, biome)
         yield from self._plants(x, biome)
         if self.version >= EXTRAS_VERSION:
-            yield from self._wild(x, ground, biome)
+            yield from self._wild(x, ground, biome, shore=shore)
 
     def _luck(self, x: int) -> float:
         """Draw the number that column `x` rolls its decoration chances on.
@@ -3651,8 +3690,12 @@ class Terrain:
         ) < self._grass_chance(biome) * 65536:
             yield ["tall_grass"]
 
-    def _wild(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+    def _wild(
+        self, x: int, ground: int, biome: str, *, shore: bool = True
+    ) -> Iterator[list[str]]:
         """Yield the ferns of the jungle and the cattails of the swamp.
+
+        A cattail needs water in reach (`shore`) from terrain version 17.
 
         Yields:
             list[str]: Block names from the ground upwards.
@@ -3665,6 +3708,7 @@ class Terrain:
             biome == "swamp"
             and luck < CATTAIL_CHANCE
             and ground >= WATER_LEVEL - 2
+            and shore
         ):
             yield ["cattail"]
 
