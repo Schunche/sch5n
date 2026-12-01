@@ -461,7 +461,8 @@ def test_new_worlds_have_walls_underground(content: Content) -> None:
                 np.count_nonzero((chunk.blocks == AIR) & (chunk.walls != 0))
             )
             assert chunk.walled == np.count_nonzero(chunk.walls)
-    assert seen == {dirt, stone}
+    # Biomes with rock of their own (terrain version 11) add their walls.
+    assert {dirt, stone} <= seen
     assert cave_walls > 0  # caves show a backdrop
 
 

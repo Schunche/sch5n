@@ -122,9 +122,13 @@
     },
     "walls": {
         "dirt_backwall": {"texture": "wall/dirt_backwall/0", "variants": ["wall/dirt_backwall/1", "wall/dirt_backwall/2", "wall/dirt_backwall/3", "wall/dirt_backwall/4", "wall/dirt_backwall/5"], "drop": "dirt_backwall", "natural": true},
-        "stone_backwall": {"texture": "wall/stone_backwall/0", "variants": ["wall/stone_backwall/1", "wall/stone_backwall/2", "wall/stone_backwall/3", "wall/stone_backwall/4", "wall/stone_backwall/5"], "drop": "stone_backwall", "natural": true, "blends": ["dirt_backwall"]},
+        "stone_backwall": {"texture": "wall/stone_backwall/0", "variants": ["wall/stone_backwall/1", "wall/stone_backwall/2", "wall/stone_backwall/3", "wall/stone_backwall/4", "wall/stone_backwall/5"], "drop": "stone_backwall", "natural": true, "blends": ["dirt_backwall", "sandstone_backwall", "terracotta_backwall", "ice_backwall", "mud_backwall"]},
         "plank_backwall": {"texture": "wall/plank_backwall/0", "variants": ["wall/plank_backwall/1", "wall/plank_backwall/2", "wall/plank_backwall/3", "wall/plank_backwall/4", "wall/plank_backwall/5"], "drop": "plank_backwall"},
         "stone_brick_backwall": {"texture": "wall/stone_brick_backwall/0", "variants": ["wall/stone_brick_backwall/1", "wall/stone_brick_backwall/2", "wall/stone_brick_backwall/3", "wall/stone_brick_backwall/4", "wall/stone_brick_backwall/5"], "drop": "stone_brick_backwall"},
-        "glass_backwall": {"texture": "wall/glass_backwall/0", "variants": ["wall/glass_backwall/1", "wall/glass_backwall/2", "wall/glass_backwall/3"], "drop": "glass_backwall"}
+        "glass_backwall": {"texture": "wall/glass_backwall/0", "variants": ["wall/glass_backwall/1", "wall/glass_backwall/2", "wall/glass_backwall/3"], "drop": "glass_backwall"},
+        "sandstone_backwall": {"texture": "wall/sandstone_backwall/0", "variants": ["wall/sandstone_backwall/1", "wall/sandstone_backwall/2", "wall/sandstone_backwall/3", "wall/sandstone_backwall/4", "wall/sandstone_backwall/5"], "drop": "sandstone_backwall", "natural": true, "blends": ["dirt_backwall", "terracotta_backwall", "mud_backwall"]},
+        "terracotta_backwall": {"texture": "wall/terracotta_backwall/0", "variants": ["wall/terracotta_backwall/1", "wall/terracotta_backwall/2", "wall/terracotta_backwall/3", "wall/terracotta_backwall/4", "wall/terracotta_backwall/5"], "drop": "terracotta_backwall", "natural": true, "blends": ["dirt_backwall", "sandstone_backwall", "mud_backwall"]},
+        "ice_backwall": {"texture": "wall/ice_backwall/0", "variants": ["wall/ice_backwall/1", "wall/ice_backwall/2", "wall/ice_backwall/3", "wall/ice_backwall/4", "wall/ice_backwall/5"], "drop": "ice_backwall", "natural": true, "blends": ["dirt_backwall", "mud_backwall"]},
+        "mud_backwall": {"texture": "wall/mud_backwall/0", "variants": ["wall/mud_backwall/1", "wall/mud_backwall/2", "wall/mud_backwall/3", "wall/mud_backwall/4", "wall/mud_backwall/5"], "drop": "mud_backwall", "natural": true, "blends": ["dirt_backwall", "sandstone_backwall", "terracotta_backwall", "ice_backwall"]}
     }
 }

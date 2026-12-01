@@ -242,12 +242,16 @@ def test_blocks_keep_their_extra_variants(content: Content) -> None:
 
 
 def test_background_walls_have_many_variants(content: Content) -> None:
-    """Dirt, stone, plank and brick walls show six pictures."""
+    """Dirt, stone, plank, brick and biome walls show six pictures."""
     for name in (
         "dirt_backwall",
         "stone_backwall",
         "plank_backwall",
         "stone_brick_backwall",
+        "sandstone_backwall",
+        "terracotta_backwall",
+        "ice_backwall",
+        "mud_backwall",
     ):
         spec = next(w for w in content.blocks.walls if w.name == name).spec
         pictures = [spec.texture, *spec.variants]

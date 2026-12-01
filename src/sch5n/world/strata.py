@@ -113,6 +113,16 @@ STEPS: Mapping[str, tuple[Step, ...]] = {
 }
 """What each biome's stone turns into, in order; later steps win."""
 
+WALLS: Mapping[str, tuple[Fill, ...]] = {
+    "desert": (Fill(3, 38, "sandstone_backwall"),),
+    "badlands": (Fill(3, 34, "terracotta_backwall"),),
+    "tundra": (Fill(10, 46, "ice_backwall"),),
+    "jungle": (Fill(10, 44, "mud_backwall"),),
+    "swamp": (Fill(3, 40, "mud_backwall"),),
+}
+"""The background wall behind each biome's deep rock, between two depths;
+elsewhere the walls are dirt and then stone."""
+
 FLOORS = {
     "desert": "sand",
     "badlands": "red_sand",
@@ -201,6 +211,48 @@ def kinds(
     return np.asarray(shifted - first)
 
 
+def shake(
+    depth: np.ndarray, gx: np.ndarray, gy: np.ndarray, salt: Mapping[str, int]
+) -> np.ndarray:
+    """Move the edges of the layers up and down by a few rows.
+
+    Returns:
+        np.ndarray: The depth of each tile, a little more or less.
+
+    """
+    amount, wave = SHAKE
+    shaken: np.ndarray = depth + np.round(
+        amount * noise2(salt["shake"], gx, gy, wave)
+    ).astype(np.int64)
+    return shaken
+
+
+def walls(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    lands: np.ndarray,
+    depth: np.ndarray,
+    gx: np.ndarray,
+    gy: np.ndarray,
+    salt: Mapping[str, int],
+    ids: Mapping[str, int],
+) -> np.ndarray:
+    """Pick the background wall of each tile where its biome has its own.
+
+    Returns:
+        np.ndarray: Wall ids, 0 where the usual dirt and stone walls stay.
+
+    """
+    shaken = shake(depth, gx, gy, salt)
+    out = np.zeros(depth.shape, dtype=np.uint8)
+    for name, steps in WALLS.items():
+        mine = lands == name
+        for step in steps:
+            if step.block not in ids:
+                continue
+            inside = mine & (shaken >= step.top) & (shaken < step.bottom)
+            out[inside] = ids[step.block]
+    return out
+
+
 def layer(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     name: str,
     depth: np.ndarray,
@@ -216,10 +268,7 @@ def layer(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         whether the biome changes that tile at all.
 
     """
-    amount, wave = SHAKE
-    shaken = depth + np.round(
-        amount * noise2(salt["shake"], gx, gy, wave)
-    ).astype(np.int64)
+    shaken = shake(depth, gx, gy, salt)
     out = np.zeros(depth.shape, dtype=np.uint16)
     hit = np.zeros(depth.shape, dtype=bool)
     for index, step in enumerate(STEPS.get(name, ())):

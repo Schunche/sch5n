@@ -140,3 +140,40 @@ def test_cave_floors_are_covered_and_nothing_loose_hangs(
                     ((blocks[1:] == sand) & (blocks[:-1] == AIR)).sum()
                 )
     assert floors
+
+
+def test_biomes_have_their_own_background_walls(content: Content) -> None:
+    """Behind the deep rock of each biome hangs a wall to match."""
+    found: Counter[str] = Counter()
+    wall_names = {wall.id: wall.name for wall in content.blocks.walls}
+    for seed in SEEDS:
+        terrain = Terrain(content.blocks, seed)
+        for cx in SPAN:
+            for cy in range(1, 5):
+                chunk = terrain.chunk(cx, cy)
+                if chunk is not None:
+                    found.update(
+                        wall_names[int(wall)]
+                        for wall in np.unique(chunk.walls)
+                        if wall
+                    )
+    for name in strata_walls():
+        assert found[name] > 0, name
+    old = Terrain(content.blocks, 1, version=DEEP_VERSION - 1)
+    for cx in range(-30, 30, 3):
+        chunk = old.chunk(cx, 2)
+        assert chunk is not None
+        assert {wall_names[int(w)] for w in np.unique(chunk.walls) if w} <= {
+            "dirt_backwall",
+            "stone_backwall",
+        }
+
+
+def strata_walls() -> set[str]:
+    """Name every wall the deep layers use.
+
+    Returns:
+        set[str]: Wall names.
+
+    """
+    return {step.block for steps in strata.WALLS.values() for step in steps}

@@ -1354,7 +1354,7 @@ class Terrain:
                 self._shrines(blocks, x0, y0)
             self._wells(blocks, x0, y0)
             self._ledges(blocks, x0, y0)
-        walls = self._backwalls(rows, heights)
+        walls = self._backwalls(columns, rows, heights)
         if not blocks.any() and walls is None:
             return None
         chunk = Chunk()
@@ -1641,7 +1641,7 @@ class Terrain:
         blocks[layer] = self._ids[FLOOR_BLOCK]
 
     def _backwalls(
-        self, rows: np.ndarray, heights: np.ndarray
+        self, columns: np.ndarray, rows: np.ndarray, heights: np.ndarray
     ) -> np.ndarray | None:
         """Lay dirt and stone walls behind everything underground.
 
@@ -1666,6 +1666,16 @@ class Terrain:
         walls[walled & (depth < STONE_WALL_DEPTH)] = self._walls[
             "dirt_backwall"
         ]
+        if self.version >= DEEP_VERSION:
+            own = strata.walls(
+                self._lands(columns, rows),
+                depth,
+                np.broadcast_to(columns[None, :], depth.shape),
+                np.broadcast_to(rows[:, None], depth.shape),
+                self._deep_salts,
+                self._walls,
+            )
+            walls[walled & (own > 0)] = own[walled & (own > 0)]
         return walls
 
     def _water_surface(self, chunk: Chunk, rows: np.ndarray) -> None:
@@ -2574,6 +2584,26 @@ class Terrain:
             self._line_caves(out, names, grid_x, grid_y, depth)
         return out
 
+    def _lands(self, columns: np.ndarray, rows: np.ndarray) -> np.ndarray:
+        """Find the biome each tile of a block of tiles takes its rock from.
+
+        Returns:
+            np.ndarray: A biome name for every tile, indexed `[row, column]`.
+
+        """
+        first = int(columns[0]) - strata.REACH
+        wide = np.array(
+            self.biome_names(
+                np.arange(first, int(columns[-1]) + strata.REACH + 1)
+            )
+        )
+        grid_x = np.broadcast_to(columns[None, :], (len(rows), len(columns)))
+        grid_y = np.broadcast_to(rows[:, None], grid_x.shape)
+        found: np.ndarray = wide[
+            strata.kinds(first, grid_x, grid_y, self._deep_salts)
+        ]
+        return found
+
     def _deepen(
         self,
         out: np.ndarray,
@@ -2587,15 +2617,9 @@ class Terrain:
             np.ndarray: The biome name each tile took its rock from.
 
         """
-        first = int(columns[0]) - strata.REACH
-        wide = np.array(
-            self.biome_names(
-                np.arange(first, int(columns[-1]) + strata.REACH + 1)
-            )
-        )
+        lands = self._lands(columns, rows)
         grid_x = np.broadcast_to(columns[None, :], depth.shape)
         grid_y = np.broadcast_to(rows[:, None], depth.shape)
-        lands = wide[strata.kinds(first, grid_x, grid_y, self._deep_salts)]
         stone = out == self._ids["stone"]
         for name in np.unique(lands):
             if name not in strata.STEPS:

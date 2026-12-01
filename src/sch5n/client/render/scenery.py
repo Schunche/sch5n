@@ -224,9 +224,7 @@ class SceneryRenderer:
         uniform(program, "u_ground").value = view.ground
         uniform(program, "u_underground").value = view.underground
         for unit, (name, texture) in enumerate(
-            zip(
-                (f"u_{name}" for name in LAYERS), self._textures, strict=True
-            ),
+            zip((f"u_{name}" for name in LAYERS), self._textures, strict=True),
             FIRST_UNIT,
         ):
             texture.use(unit)
