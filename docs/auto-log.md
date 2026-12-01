@@ -2014,3 +2014,4 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - More blends between the new deep rocks (gravel, mud, mossy stone, sandstone, terracotta, ice, dirt, deep basalt) so their borders fade instead of ending on a hard edge.
 - Left: cave tunnels can still cut a whole hill clear of the land (hundreds of tiles of rock over a cavern, seen in the badlands); no check yet that carving leaves land attached.
 - Tests: `tests/test_stray_tiles.py`; fingerprints of version 11 in `test_terrain_polish.py`.
+- The four boss missile pictures are redrawn on the 8x8 art grid (whole 2x2 art pixels), same shapes and palettes; `test_surroundings_art` failed on the 1 pixel detail.
