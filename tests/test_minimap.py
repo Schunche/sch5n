@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 COLORKEY = (255, 0, 254)
+DEPTH = 400
+SHAFT = 5
 ORE_CONTRAST = 60
 """Least distance, over red, green and blue, between an ore and stone."""
 
@@ -98,3 +100,21 @@ def test_ores_stand_out_from_the_rock_on_a_map(content: Content) -> None:
     for ore in ores:
         gap = np.abs(colors[ore.id][:3].astype(int) - stone).sum()
         assert gap >= ORE_CONTRAST, ore.name
+
+
+def test_a_map_far_below_the_sky_still_sees_a_shaft_to_it(
+    content: Content,
+) -> None:
+    """The rows far above the map are summarised: a shaft stays lit."""
+    world = flat_world(content)
+    stone = content.blocks.id_of("stone")
+    for x in range(-90, 90):
+        for y in range(14, DEPTH + 60):
+            world.set(x, y, stone)
+    for y in range(DEPTH + 60):
+        world.set(SHAFT, y, 0)
+    colors = block_colors(content.blocks, path.TEXTURES_DIR, COLORKEY)
+    pixels = minimap_pixels(world, colors, (0, DEPTH), sky_top=0)
+    row, column = MAP_TILES[1] // 2, MAP_TILES[0] // 2
+    assert tuple(pixels[row, column + SHAFT]) != UNSEEN
+    assert tuple(pixels[row, column + SHAFT + 2]) == UNSEEN

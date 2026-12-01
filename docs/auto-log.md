@@ -2089,6 +2089,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Not done: projectile launches (arrows, boss volleys' missiles) still have no per-shot sound, and the "place" and "break" sounds are the same for every material.
 - Audio, biome ambience: birds sang the same in a desert and a snowfield as in a meadow. Birds are now 70% rarer over dry land and half as many where it snows; crickets are mostly silent in the cold (`Surroundings.dry`, `.snowing`). Test: `test_deserts_and_cold_places_are_quieter_than_meadows`.
 - Maps: ores were invisible on the world map (an ore picture is mostly rock, so its mean colour was within 3 to 14 of stone for all eight). The map colour of an ore is now mostly its vein colour (`ore_color`), 71 to 125 away from stone. Test: `test_ores_stand_out_from_the_rock_on_a_map`.
+- Minimap performance: every frame the sunlight of the map was worked out for all rows between the sky and the map, so the map cost 12 ms at 100 tiles deep, 45 ms at 300 and 130 ms at 600 (the sky is a fixed row, the cost grew with depth). Rows more than 48 above the map are now summarised as "roofed or open" per column (identical picture in the same worlds, checked at 0, 30, 100, 300 and 600 deep), so it costs about 5 to 7 ms at any depth. Test: `test_a_map_far_below_the_sky_still_sees_a_shaft_to_it`.
 
 ## Polish world generation and tile art, round 3 (2026-12-02)
 

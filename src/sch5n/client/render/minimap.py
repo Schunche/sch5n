@@ -41,6 +41,9 @@ VEIN_SHARE = 0.75
 average of the whole picture."""
 MIN_VEIN = 8
 """Fewest vein pixels worth taking a colour from."""
+NEAR_SKY_ROWS = 48
+"""Rows above the map that are looked at one by one; those further up only
+tell which columns are roofed."""
 SKY_REACH = 16
 """Tiles beside the map whose blocks still shade it."""
 
@@ -125,6 +128,38 @@ def block_colors(
     return table
 
 
+def _sky_level(
+    tilemap: TileMap,
+    corner: tuple[int, int],
+    size: tuple[int, int],
+    sky_top: int,
+) -> np.ndarray:
+    # How much sunlight reaches each tile of the map. Far below the sky the
+    # rows above the map are only worked out as a whole: a column is either
+    # open to the sky all the way down or roofed, which is all that matters
+    # that deep, and the map then costs the same at any depth.
+    width, height = size
+    x0, y0 = corner
+    left, right = x0 - SKY_REACH, x0 + width + SKY_REACH
+    top = min(sky_top, y0)
+    solid_of = tilemap.blocks.solid
+    near = max(top + 1, y0 - NEAR_SKY_ROWS)
+    if near <= top + 1:
+        rows = solid_of[tilemap.region(left, top, right, y0 + height)]
+        first = y0 - top
+    else:
+        roof = solid_of[tilemap.region(left, top + 1, right, near)].any(axis=0)
+        sky = np.zeros((1, right - left), dtype=bool)
+        rows = np.vstack((
+            sky,
+            roof[None, :],
+            solid_of[tilemap.region(left, near, right, y0 + height)],
+        ))
+        first = 2 + y0 - near
+    level = sky_light(rows, rows=(first, first + height))
+    return level[:, SKY_REACH : SKY_REACH + width]
+
+
 def minimap_pixels(
     tilemap: TileMap,
     colors: np.ndarray,
@@ -148,13 +183,7 @@ def minimap_pixels(
     pixels: np.ndarray = colors[np.minimum(ids, len(colors) - 1)]
     pixels[ids == 0] = SKY
     if sky_top is not None:
-        top = min(sky_top, y0)
-        solid = tilemap.blocks.solid[
-            tilemap.region(
-                x0 - SKY_REACH, top, x0 + width + SKY_REACH, y0 + height
-            )
-        ]
-        level = sky_light(solid)[y0 - top :, SKY_REACH : SKY_REACH + width]
+        level = _sky_level(tilemap, (x0, y0), size, sky_top)
         share = np.clip(level * FADE_RATE, 0.0, 1.0)[..., None]
         mixed = pixels * share + np.array(UNSEEN) * (1.0 - share)
         pixels = mixed.round().astype(np.uint8)
