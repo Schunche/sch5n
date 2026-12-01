@@ -475,6 +475,9 @@ DAY_LIGHT = 0.7
 FADE_CHANCE = 0.004
 DESPAWN_TILES = 48
 """Creatures farther than this from every player vanish."""
+BOSS_LEASH = 3600
+"""Ticks a boss may stay farther than `DESPAWN_TILES` from every player
+(after a death and respawn, say) before it withdraws."""
 PLAYER_KNOCK = 3.0
 BAT_LIFT = (4, 9)
 """Rows above the ground where flying creatures appear, fewest and most."""
@@ -3975,12 +3978,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             if mob.tamed and not mob.sitting and nearest is not None:
                 self._call_pet(mob, nearest)
+            far = nearest is None or (
+                math.dist(nearest.body.center, mob.body.center)
+                > DESPAWN_TILES * size
+            )
+            if mob.kind.boss:
+                # A boss waits for a player who died and came back.
+                mob.far = mob.far + 1 if far else 0
+                far = mob.far > BOSS_LEASH
             gone = mob.body.y > self.void_y or (
                 not mob.tamed
                 and (
-                    nearest is None
-                    or math.dist(nearest.body.center, mob.body.center)
-                    > DESPAWN_TILES * size
+                    far
                     or (
                         light > DAY_LIGHT
                         and not mob.kind.peaceful
@@ -3992,6 +4001,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             if gone:
                 del self.mobs[mob_id]
+                if mob.kind.boss:
+                    self._boss_withdraws(mob)
                 continue
             if mob.tamed:
                 self._pet_bites(mob_id, mob)
@@ -3999,6 +4010,35 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
             player.spawn_shield = max(0, player.spawn_shield - 1)
+
+    def _boss_withdraws(self, boss: Mob) -> None:
+        """Give back the kills a boss cost when it leaves without a fight.
+
+        A boss that withdrew (every player far away for `BOSS_LEASH` ticks,
+        or it fell out of the world) was not beaten, so what called it is
+        counted again: the kills of its trigger creature are put back to
+        what it asked for, and it may come again tonight. A summoning item
+        is not given back; the kills make up for it.
+        """
+        if self._boss_around():
+            return
+        name = (
+            "slime_baron"
+            if boss.kind.name == "slime_baronet"
+            else boss.kind.name
+        )
+        if name == BOSS:
+            self.slime_kills = max(self.slime_kills, SLIMES_FOR_BOSS)
+        else:
+            kind = KINDS[name]
+            self.boss_counts[name] = max(
+                self.boss_counts.get(name, 0), kind.trigger_kills
+            )
+        if self.boss_day == self._day_number():
+            self.boss_day = -1
+        self.announcements.append(
+            f"The {KINDS[name].display_name} withdraws into the dark"
+        )
 
     def _toughen(self, mob: Mob) -> None:
         """Give a boss the health its difficulty asks for."""
@@ -4013,6 +4053,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for mob_id, mob in list(self.mobs.items()):
             if mob.kind.hostile and not mob.tamed:
                 del self.mobs[mob_id]
+                if mob.kind.boss:
+                    self._boss_withdraws(mob)
         for arrow_id, arrow in list(self.projectiles.items()):
             if arrow.hostile:
                 del self.projectiles[arrow_id]

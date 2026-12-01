@@ -10,7 +10,10 @@ import pytest
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import ACT_CAST, CAST_TICKS, KINDS, Mob
 from sch5n.game.session import (
+    BOSS_LEASH,
+    DESPAWN_TILES,
     LATER_BOSSES,
+    SLIMES_FOR_BOSS,
     SHOT_REACH,
     SPAWN_EVERY,
     TickInput,
@@ -215,3 +218,54 @@ def test_a_boss_does_not_fade_at_dawn(content: Content, name: str) -> None:
         if 700 not in game.mobs:
             break
     assert 700 in game.mobs
+
+
+MOB_ID = 800
+
+
+def lay_ground(game: Game, x: float) -> None:
+    """Lay dirt for a few tiles round pixel `x`, past the flat world's edge."""
+    dirt = game.content.blocks.id_of("dirt")
+    for tile in range(int(x // TILE) - 3, int(x // TILE) + 4):
+        game.tilemap.set(tile, GROUND // TILE, dirt)
+
+
+@pytest.mark.parametrize("name", ["slime_baron", *NAMES])
+def test_a_boss_left_alone_withdraws_and_its_kills_come_back(
+    content: Content, name: str
+) -> None:
+    """A boss nobody is near withdraws late, and its kills count again."""
+    game = make_game(content)
+    kind = KINDS[name]
+    far = game.player.body.x + DESPAWN_TILES * 2 * TILE
+    lay_ground(game, far)
+    game.mobs[MOB_ID] = Mob(kind, (far, GROUND - kind.size[1]))
+    game.slime_kills = 0
+    game.boss_counts.clear()
+    game.announcements.clear()
+    for _ in range(BOSS_LEASH // 2):
+        game.tick(TickInput())
+    assert MOB_ID in game.mobs
+    for _ in range(BOSS_LEASH):
+        game.tick(TickInput())
+    assert MOB_ID not in game.mobs
+    if name == "slime_baron":
+        assert game.slime_kills == SLIMES_FOR_BOSS
+    else:
+        assert game.boss_counts[name] == kind.trigger_kills
+    assert any("withdraws" in text for text in game.announcements)
+
+
+def test_a_boss_that_finds_a_player_again_stays(content: Content) -> None:
+    """The leash resets when a player comes back in range."""
+    game = make_game(content)
+    kind = KINDS["bog_hag"]
+    far = game.player.body.x + DESPAWN_TILES * 2 * TILE
+    lay_ground(game, far)
+    game.mobs[MOB_ID] = Mob(kind, (far, GROUND - kind.size[1]))
+    for _ in range(BOSS_LEASH - 100):
+        game.tick(TickInput())
+    game.mobs[MOB_ID].body.x = game.player.body.x + 5 * TILE
+    for _ in range(BOSS_LEASH):
+        game.tick(TickInput())
+    assert MOB_ID in game.mobs

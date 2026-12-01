@@ -1040,6 +1040,8 @@ class Mob:
         """Ticks a hostile creature keeps hunting a player it lost sight of."""
         self.detour = 0
         """Ticks a flying chaser still climbs, round something in its way."""
+        self.far = 0
+        """Ticks a boss has stayed away from every player."""
         self.blocked = 0
         """Ticks a chasing walker has stood held up by a wall or a drop."""
         self.sulk = 0
