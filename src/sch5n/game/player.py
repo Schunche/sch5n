@@ -107,6 +107,8 @@ class Player:
     wall_touch = False
     """Whether the player pressed against a wall in the air this tick, with
     or without the means to slide down it."""
+    wall_high = False
+    """Whether that wall reaches the head's row; a one block step does not."""
 
     spawn_shield = 0
     """Ticks left after a respawn in which nothing can hurt at all."""
@@ -241,7 +243,11 @@ class Player:
         self._grapple()
         self._snare(tilemap)
         self._choose_action(
-            hits, move_x, jump_held=jump_held, grounded=self.grounded(tilemap)
+            hits,
+            move_x,
+            tilemap,
+            jump_held=jump_held,
+            grounded=self.grounded(tilemap),
         )
         self._track_fall(hits)
         self.action_age += 1
@@ -600,10 +606,24 @@ class Player:
             row + 1,
         )
 
+    def _wall_at_head(self, hits: Collisions, tilemap: TileMap) -> bool:
+        """Whether the wall beside reaches the head's row.
+
+        A one block step touches only the feet, and a jump clears it, so it
+        is no reason to mention climbing claws.
+        """
+        size = self.config.tile_size
+        body = self.body
+        column = math.floor(
+            ((body.x - 1) if hits.left else (body.x + body.w + 1)) / size
+        )
+        return tilemap.is_solid(column, math.floor(body.y / size))
+
     def _choose_action(
         self,
         hits: Collisions,
         move_x: int,
+        tilemap: TileMap,
         *,
         jump_held: bool,
         grounded: bool,
@@ -614,6 +634,7 @@ class Player:
         up it.
         """
         self.wall_touch = hits.horizontal and self.is_airborne
+        self.wall_high = self.wall_touch and self._wall_at_head(hits, tilemap)
         self.wall_slide = self.wall_touch and self.can_wall_climb
         if self.on_ladder and (jump_held or not grounded):
             self._set_action(Action.CLIMB)

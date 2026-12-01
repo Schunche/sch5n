@@ -203,3 +203,20 @@ def test_prediction_matches_the_server_with_and_without_claws(
         assert (mine.body.x, mine.body.y) == (theirs.body.x, theirs.body.y)
         assert (mine.body.vx, mine.body.vy) == (theirs.body.vx, theirs.body.vy)
         assert (mine.body.vx < 0) == claws
+
+
+def test_a_one_block_step_is_no_reason_for_the_tip(
+    tilemap: TileMap, content: Content
+) -> None:
+    """Pressing against a step the jump clears is not 'a wall'."""
+    stone = tilemap.blocks.id_of("stone")
+    tilemap.set(WALL, 0, stone)
+    player = make_player(content, claws=False)
+    player.body.y = -CONFIG.tile_size * 0.5
+    player.air_time = 99
+    player.tick(tilemap, 1)
+    assert not player.wall_high
+    build_wall(tilemap)
+    player = make_player(content, claws=False)
+    fall_against_wall(tilemap, player)
+    assert player.wall_high

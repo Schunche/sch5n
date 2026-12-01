@@ -2167,7 +2167,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 armed=armed,
                 empty=not any(self.world.inventory.slots),
                 hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
-                walled=player.wall_touch and not player.can_wall_climb,
+                walled=player.wall_high and not player.can_wall_climb,
                 controls=self._controls(),
                 survival=not self._vitals_hidden,
             )
