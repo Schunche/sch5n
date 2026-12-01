@@ -61,6 +61,28 @@ def test_a_bow_costs_an_arrow_and_needs_one(content: Content) -> None:
     assert flown == 2  # ruff: ignore[magic-value-comparison]
 
 
+def test_a_shot_shows_as_a_swing_towards_the_target(content: Content) -> None:
+    """Loosing an arrow raises the bow, turned to face where it flies."""
+    game = make_game(content)
+    arm(game, content)
+    body = game.player.body
+    left = (int(body.x // TILE) - 8, 9)
+    spec = content.items["bow"].spec
+    for _ in range(spec.use_time + 1):
+        game.tick(TickInput(use=True, target=left))
+        if game.player.swing is not None:
+            break
+    swing = game.player.swing
+    assert swing is not None
+    assert swing.item is content.items["bow"]
+    assert not swing.punch
+    assert game.player.facing_left
+    game.player.swing = None
+    game.player.use_cooldown = spec.use_time
+    game.tick(TickInput(use=True, target=(left[0] + 16, 9)))
+    assert not game.player.facing_left
+
+
 def test_an_arrow_kills_a_slime(content: Content) -> None:
     """An arrow hits the creature in its way and hurts it."""
     game = make_game(content)

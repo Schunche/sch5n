@@ -1628,6 +1628,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
         )
         player.use_cooldown = 0
+        # The shot shows as a swing, turned towards the target.
+        player.start_swing(bow, aim_at[0])
         if spec.uses is not None:
             self._wear_tool(player)
 
