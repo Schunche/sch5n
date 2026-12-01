@@ -48,10 +48,10 @@ def test_snow_flakes_follow_the_amount() -> None:
 
 
 def test_fog_queues_haze_and_bands() -> None:
-    """Fog is a veil plus its drifting bands."""
+    """Fog is a veil plus its drifting, feathered bands."""
     batch = MagicMock()
     rain.draw_fog(batch, SCREEN, 1.0, 50)
-    assert batch.shape.call_count == 1 + rain.FOG_BANDS
+    assert batch.shape.call_count == 1 + rain.FOG_BANDS * rain.FOG_LAYERS
 
 
 @pytest.mark.parametrize("effect", [rain.draw_cloud_gloom, rain.draw_flash])

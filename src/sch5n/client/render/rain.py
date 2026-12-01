@@ -99,6 +99,12 @@ FOG_COLOR = (200, 205, 212)
 FOG_ALPHA = 0.5
 FOG_BANDS = 6
 """Drifting patches of denser fog laid over the veil."""
+FOG_LAYERS = 6
+"""Pills a patch is built of, from its feathered edge to its core."""
+FOG_FEATHER = 0.9
+"""How far a patch's faintest layer reaches past its core, in patch heights."""
+FOG_BAND_ALPHA = 0.30
+"""Opacity of a patch's middle, all layers together, at full fog."""
 CLOUD_COLOR = (50, 56, 70)
 CLOUD_ALPHA = 0.14
 """Opacity of the gloom of an overcast sky at full cloud."""
@@ -157,12 +163,18 @@ def draw_fog(
         x = (noise(band) * (w + width) + time * FOG_DRIFT * (1 + band % 3)) % (
             w + width
         ) - width
+        height = h / FOG_BANDS * 1.6
         y = h * band / FOG_BANDS
-        batch.shape(
-            (x, y, width, h / FOG_BANDS * 1.6),
-            rgba(FOG_COLOR, 0.18 * amount),
-            pixel=0,
-        )
+        # Nested pills, each a little smaller than the last, so a patch
+        # thickens towards its middle instead of ending on a hard edge.
+        for layer in range(FOG_LAYERS):
+            grow = (1 - layer / FOG_LAYERS) * FOG_FEATHER * height
+            batch.shape(
+                (x - grow, y - grow, width + 2 * grow, height + 2 * grow),
+                rgba(FOG_COLOR, FOG_BAND_ALPHA * amount / FOG_LAYERS),
+                radius=(height + 2 * grow) / 2,
+                pixel=0,
+            )
 
 
 def draw_cloud_gloom(
