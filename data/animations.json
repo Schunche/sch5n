@@ -80,8 +80,16 @@
             "grip": [0.15, 0.85],
             "mirrored": [],
             "scissors": {
+                "wooden_lopper": {"front": "tool/wooden_lopper_front", "back": "tool/wooden_lopper_back", "hinge": [19, 7], "reach": 14},
+                "stone_lopper": {"front": "tool/stone_lopper_front", "back": "tool/stone_lopper_back", "hinge": [19, 7], "reach": 14},
                 "copper_lopper": {"front": "tool/copper_lopper_front", "back": "tool/copper_lopper_back", "hinge": [19, 7], "reach": 14},
-                "iron_lopper": {"front": "tool/iron_lopper_front", "back": "tool/iron_lopper_back", "hinge": [19, 7], "reach": 14}
+                "tin_lopper": {"front": "tool/tin_lopper_front", "back": "tool/tin_lopper_back", "hinge": [19, 7], "reach": 14},
+                "iron_lopper": {"front": "tool/iron_lopper_front", "back": "tool/iron_lopper_back", "hinge": [19, 7], "reach": 14},
+                "lead_lopper": {"front": "tool/lead_lopper_front", "back": "tool/lead_lopper_back", "hinge": [19, 7], "reach": 14},
+                "silver_lopper": {"front": "tool/silver_lopper_front", "back": "tool/silver_lopper_back", "hinge": [19, 7], "reach": 14},
+                "tungsten_lopper": {"front": "tool/tungsten_lopper_front", "back": "tool/tungsten_lopper_back", "hinge": [19, 7], "reach": 14},
+                "gold_lopper": {"front": "tool/gold_lopper_front", "back": "tool/gold_lopper_back", "hinge": [19, 7], "reach": 14},
+                "platinum_lopper": {"front": "tool/platinum_lopper_front", "back": "tool/platinum_lopper_back", "hinge": [19, 7], "reach": 14}
             },
             "styles": {
                 "axe": [
