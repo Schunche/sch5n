@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from sch5n.client.breaking import art_alpha
 from sch5n.client.death_fx import palettes
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
 from sch5n.client.render.connect import (
@@ -659,6 +660,8 @@ class ClientAssets:
             for variant in range(variants):
                 region = block_regions[min(variant, len(block_regions) - 1)]
                 self.block_uvs[block, variant] = region.uv
+        self.block_alpha = art_alpha(pixels, self.block_uvs)
+        """`block_alpha[block, variant]`: its opaque art pixels."""
         self.has_ends, self.end_uvs = trunk_ends(content, self.tiles)
         """Whether a block has root and top textures, and their texture
         coordinates: `end_uvs[block, 0 or 1]`."""

@@ -12,6 +12,8 @@ import numpy as np
 from sch5n.game.content import AIR
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from sch5n.game.config import (
         CloudConfig,
         GameConfig,
@@ -48,14 +50,31 @@ class Particle:
 
 CHIP_GRAVITY = 0.28
 """Downward pull on a chip, pixels per tick squared."""
-CHIP_LIFE = (16, 30)
-"""Fewest and most ticks a chip lasts."""
-CHIP_SPEED = (0.6, 2.4)
-"""Slowest and fastest sideways speed of a chip."""
-CHIP_LIFT = (1.0, 3.2)
+CHIP_LIFE = (22, 34)
+"""Fewest and most ticks a chip knocked off by a blow lasts."""
+CHIP_SPEED = (0.8, 2.2)
+"""Slowest and fastest speed of a chip knocked towards the player."""
+CHIP_LIFT = (1.0, 2.6)
 """Weakest and strongest upward toss of a chip."""
-CHIP_SHARE = 0.25
-"""Width and height of a chip, as a share of the tile's picture."""
+DEBRIS_LIFE = (50, 80)
+"""Fewest and most ticks a piece of a broken block lasts."""
+DEBRIS_SPREAD = 2.6
+"""Sideways speed of debris from the edge of a broken block; less from
+nearer the middle."""
+DEBRIS_LIFT = (1.4, 3.6)
+"""Weakest and strongest upward toss of debris."""
+SMALL_CHIPS = 0.5
+"""Share of the chips that are half as big."""
+BOUNCE = 0.35
+"""Share of its fall speed a chip keeps when it bounces off the ground."""
+REST = 1.0
+"""Fall speed below which a chip landing on the ground stays there."""
+GROUND_FRICTION = 0.7
+"""Share of its sideways speed a chip keeps each tick on the ground."""
+WALL_BOUNCE = 0.4
+"""Share of its sideways speed a chip keeps when it hits a wall."""
+FADE_SHARE = 0.35
+"""Last share of its life over which a chip fades out."""
 NUMBER_LIFE = 38
 """Ticks a damage number floats up before it is gone."""
 NUMBER_RISE = 0.7
@@ -81,11 +100,26 @@ class Chip:
     """Where in the block's picture the crumb comes from, 0 to 1 across."""
     v: float
     age: int = 0
+    size: float = 4.0
+    """Width and height in world pixels."""
 
     @property
     def fade(self) -> float:
         """Opacity: full for most of its life, then fading out."""
-        return min(1.0, 2.0 * (1.0 - self.age / self.life))
+        left = (self.life - self.age) / (FADE_SHARE * self.life)
+        return min(1.0, max(left, 0.0))
+
+
+def nearest(
+    points: Iterable[tuple[float, float]], target: tuple[float, float]
+) -> tuple[float, float] | None:
+    """Find the point closest to `target`.
+
+    Returns:
+        tuple[float, float] | None: `None` when there are no points.
+
+    """
+    return min(points, key=lambda p: math.dist(p, target), default=None)
 
 
 @dataclass(slots=True)
@@ -210,6 +244,43 @@ class Wind:
         self.strength += max(-step, min(step, delta))
 
 
+def _move_chip(chip: Chip, tilemap: TileMap, tile_size: int) -> None:
+    """Move a chip by its speed, bouncing off the blocks it runs into.
+
+    A chip inside a block, like one just knocked off it, flies freely until
+    it is out.
+    """
+    half = chip.size / 2
+    column = math.floor(chip.x / tile_size)
+    if tilemap.is_solid(column, math.floor(chip.y / tile_size)):
+        chip.x += chip.vx
+        chip.y += chip.vy
+        return
+    x = chip.x + chip.vx
+    side = math.floor((x + math.copysign(half, chip.vx)) / tile_size)
+    if side != column and tilemap.is_solid(
+        side, math.floor(chip.y / tile_size)
+    ):
+        chip.vx *= -WALL_BOUNCE
+    else:
+        chip.x = x
+    column = math.floor(chip.x / tile_size)
+    y = chip.y + chip.vy
+    if chip.vy > 0:
+        below = math.floor((y + half) / tile_size)
+        if tilemap.is_solid(column, below):
+            chip.y = below * tile_size - half
+            chip.vy = 0.0 if chip.vy < REST else -chip.vy * BOUNCE
+            chip.vx *= GROUND_FRICTION
+            return
+    elif chip.vy < 0:
+        above = math.floor((y - half) / tile_size)
+        if tilemap.is_solid(column, above):
+            chip.vy = 0.0
+            return
+    chip.y = y
+
+
 class Ambience:
     """Wind, clouds, wind streaks and particles emitted by blocks."""
 
@@ -227,33 +298,82 @@ class Ambience:
         """Damage figures floating up."""
         self.clouds = self._scatter_clouds(config.clouds)
 
-    def crumble(
+    def crumble(  # ruff: ignore[too-many-arguments]
         self,
         tile: tuple[int, int],
         block: int,
         variant: int,
         tile_size: int,
         count: int,
+        *,
+        hitter: tuple[float, float] | None = None,
     ) -> None:
-        """Toss `count` crumbs out of a tile that was hit or broken."""
-        rng = self.rng
+        """Toss `count` pieces out of a tile that was hit or broken.
+
+        With a `hitter`, the tile took a blow from there: chips fly off the
+        side facing it. Without one it broke, and bursts apart. A piece
+        shows the part of the block's picture it came from. The oldest
+        chips make way when there are too many.
+        """
+        count = min(count, MAX_CHIPS)
+        del self.chips[: max(0, len(self.chips) + count - MAX_CHIPS)]
+        face = None
+        if hitter is not None:
+            dx = hitter[0] - (tile[0] + 0.5) * tile_size
+            dy = hitter[1] - (tile[1] + 0.5) * tile_size
+            length = math.hypot(dx, dy) or 1.0
+            face = (dx / length, dy / length)
         for _ in range(count):
-            if len(self.chips) >= MAX_CHIPS:
-                return
-            self.chips.append(
-                Chip(
-                    block=block,
-                    variant=variant,
-                    x=(tile[0] + 0.2 + 0.6 * float(rng.random())) * tile_size,
-                    y=(tile[1] + 0.2 + 0.6 * float(rng.random())) * tile_size,
-                    vx=float(rng.uniform(-1, 1))
-                    * float(rng.uniform(*CHIP_SPEED)),
-                    vy=-float(rng.uniform(*CHIP_LIFT)),
-                    life=int(rng.integers(CHIP_LIFE[0], CHIP_LIFE[1] + 1)),
-                    u=float(rng.random()) * (1 - CHIP_SHARE),
-                    v=float(rng.random()) * (1 - CHIP_SHARE),
-                )
-            )
+            chip = self._piece(tile_size, face)
+            chip.block, chip.variant = block, variant
+            chip.x += tile[0] * tile_size
+            chip.y += tile[1] * tile_size
+            self.chips.append(chip)
+
+    def _piece(self, tile_size: int, face: tuple[float, float] | None) -> Chip:
+        """Cut a piece out of a tile at the origin, and toss it.
+
+        It flies off the side facing `face`, or out from the middle when
+        there is none.
+
+        Returns:
+            Chip: Of block 0, still to be given its block and place.
+
+        """
+        rng = self.rng
+        size = tile_size / 16 * (1 if rng.random() < SMALL_CHIPS else 2)
+        share = size / tile_size
+        u = float(rng.random()) * (1 - share)
+        v = float(rng.random()) * (1 - share)
+        if face is None:
+            across, down = u + share / 2 - 0.5, v + share / 2 - 0.5
+            spread = DEBRIS_SPREAD * float(rng.uniform(0.6, 1.4))
+            vx = across * 2 * spread + float(rng.uniform(-0.3, 0.3))
+            vy = down - float(rng.uniform(*DEBRIS_LIFT))
+            life = int(rng.integers(DEBRIS_LIFE[0], DEBRIS_LIFE[1] + 1))
+        else:
+            # Off the side facing the hitter, spread along it.
+            edge = 0.5 - share / 2
+            if abs(face[0]) >= abs(face[1]):
+                u = edge + math.copysign(edge, face[0])
+            else:
+                v = edge + math.copysign(edge, face[1])
+            speed = float(rng.uniform(*CHIP_SPEED))
+            vx = face[0] * speed + float(rng.uniform(-0.6, 0.6))
+            vy = face[1] * speed - float(rng.uniform(*CHIP_LIFT))
+            life = int(rng.integers(CHIP_LIFE[0], CHIP_LIFE[1] + 1))
+        return Chip(
+            block=0,
+            variant=0,
+            x=(u + share / 2) * tile_size,
+            y=(v + share / 2) * tile_size,
+            vx=vx,
+            vy=vy,
+            life=life,
+            u=u,
+            v=v,
+            size=size,
+        )
 
     def emit(
         self,
@@ -303,15 +423,14 @@ class Ambience:
         if len(self.numbers) < MAX_NUMBERS:
             self.numbers.append(Number(text, pos[0], pos[1]))
 
-    def _tick_chips(self) -> None:
+    def _tick_chips(self, tilemap: TileMap, tile_size: int) -> None:
         alive: list[Chip] = []
         for chip in self.chips:
             chip.age += 1
             if chip.age >= chip.life:
                 continue
             chip.vy += CHIP_GRAVITY
-            chip.x += chip.vx
-            chip.y += chip.vy
+            _move_chip(chip, tilemap, tile_size)
             alive.append(chip)
         self.chips = alive
         numbers: list[Number] = []
@@ -561,7 +680,7 @@ class Ambience:
             cloud.x += cloud.speed * self.wind.strength
         self._tick_particles(tilemap, tile_size)
         self._tick_streaks(tilemap, tile_size)
-        self._tick_chips()
+        self._tick_chips(tilemap, tile_size)
         if view is not None:
             self._spawn_particles(tilemap, view, tile_size)
             self._spawn_streaks(tilemap, view, tile_size, surface)

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from sch5n.game.ambient import Ambience
+from sch5n.game.ambient import Ambience, nearest
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
 from sch5n.game.config import DEFAULT_PORT, MAX_PORT
 from sch5n.game.content import AIR
@@ -158,9 +158,9 @@ def parse_address(
 
 MOB_MATCH_DISTANCE = 64.0
 LOVE_SHOWN = 1
-CRUMBS_HIT = 3
+CRUMBS_HIT = 4
 """Crumbs a block gives off when it is hit but holds."""
-CRUMBS_BROKEN = 9
+CRUMBS_BROKEN = 22
 """Crumbs a block bursts into when it breaks."""
 """Ticks of mood a client gives a creature the server says is in love."""
 """Pixels a creature may move in a tick and still be the same one."""
@@ -558,16 +558,34 @@ class ClientWorld:
         self.difficulty = snapshot.difficulty
         self._reconcile(snapshot.ack, predicted)
 
-    def _crumble(self, tile: tuple[int, int], block: int, count: int) -> None:
-        """Toss crumbs out of a solid tile; air, water and plants make none."""
+    def _crumble(
+        self,
+        tile: tuple[int, int],
+        block: int,
+        count: int,
+        *,
+        hit: bool = False,
+    ) -> None:
+        """Toss crumbs out of a solid tile; air, water and plants make none.
+
+        Those of a `hit` fly towards the nearest player, who must have hit
+        it; a broken tile bursts apart.
+        """
         blocks = self.tilemap.blocks
         if block != AIR and blocks.solid[block]:
+            size = self.config.tile_size
+            centre = ((tile[0] + 0.5) * size, (tile[1] + 0.5) * size)
             self.ambience.crumble(
                 tile,
                 block,
                 self.tilemap.get_variant(*tile),
-                self.config.tile_size,
+                size,
                 count,
+                hitter=nearest(
+                    (p.body.center for p in self.players.values()), centre
+                )
+                if hit
+                else None,
             )
 
     def _note_hits(self, damage: dict[tuple[int, int], float]) -> None:
@@ -578,7 +596,7 @@ class ClientWorld:
             if left < self.tilemap.damage.get(tile, left + 1)
         ]
         for tile in self.tile_hits:
-            self._crumble(tile, self.tilemap.get(*tile), CRUMBS_HIT)
+            self._crumble(tile, self.tilemap.get(*tile), CRUMBS_HIT, hit=True)
 
     def _float_damage(
         self, before: dict[int, Mob], after: dict[int, Mob]

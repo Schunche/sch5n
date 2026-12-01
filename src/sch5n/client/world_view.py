@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 import numpy as np
 
 from sch5n.client.animation import Animator
+from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
@@ -58,14 +59,12 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.scenery import SceneryView, pit_depth, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.game.ambient import CHIP_SHARE
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.death import PLAYER
 from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
 from sch5n.game.jelly import PUDDLE_FADE
-from sch5n.game.mining import durability_fraction
 from sch5n.game.mobs import (
     ACT_PUFF,
     ACT_SPLIT,
@@ -181,6 +180,8 @@ class TileRenderer:
         self.tile_size = tile_size
         self._cache: dict[IntTuple2, ChunkDraw] = {}
         self._generation = assets.generation
+        self.breaking = Breaking(tile_size)
+        """Cracks and jolts of the tiles being mined."""
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
@@ -404,26 +405,19 @@ class TileRenderer:
                 edges[caps, 8:11] *= plant_tint
             batch.extend(self.assets.atlas, instances)
             batch.extend(self.assets.atlas, edges)
+            if breakage:
+                self.breaking.draw(
+                    batch,
+                    self.assets.atlas,
+                    tilemap,
+                    self.assets.block_alpha,
+                    (instances, edges),
+                )
 
         # Drop cache entries of chunks that no longer exist.
         if len(self._cache) > len(tilemap.chunks):
             for key in self._cache.keys() - tilemap.chunks.keys():
                 del self._cache[key]
-
-        if breakage:
-            self._draw_breakage(batch, tilemap)
-
-    def _draw_breakage(self, batch: SpriteBatch, tilemap: TileMap) -> None:
-        frames = self.assets.breakage
-        size = self.tile_size
-        for x, y in tilemap.damage:
-            fraction = durability_fraction(tilemap, x, y)
-            index = int((len(frames) - 1) * (1 - fraction))
-            batch.sprite(
-                self.assets.atlas,
-                (x * size, y * size, size, size),
-                frames[min(max(index, 0), len(frames) - 1)],
-            )
 
 
 type Placed = tuple[tuple[float, float, float, float], Transform]
@@ -1164,8 +1158,6 @@ HURT_FLASH_TICKS = 8
 BLINK_TICKS = 4
 """Ticks a protected player is faded, and then shown, in turn."""
 BLINK_TINT = (1.0, 1.0, 1.0, 0.45)
-CHIP_SIZE = 5
-"""World pixels a crumb is drawn at."""
 NUMBER_SIZE = 16
 NUMBER_COLOR = (1.0, 0.92, 0.55)
 NUMBER_SHADOW = (0.0, 0.0, 0.0)
@@ -1304,10 +1296,13 @@ def draw_mobs(
 
 
 def draw_particles(
-    batch: SpriteBatch, assets: ClientAssets, ambience: Ambience
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    ambience: Ambience,
+    tile_size: int,
 ) -> None:
     """Queue particles and block crumbs, centered on their position."""
-    draw_chips(batch, assets, ambience)
+    draw_chips(batch, assets, ambience, tile_size)
     if not ambience.particles:
         return
     frames = assets.particles
@@ -1332,35 +1327,17 @@ def draw_particles(
 
 
 def draw_chips(
-    batch: SpriteBatch, assets: ClientAssets, ambience: Ambience
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    ambience: Ambience,
+    tile_size: int,
 ) -> None:
-    """Queue block crumbs, each a small piece of the block's picture."""
-    if not ambience.chips:
-        return
-    uvs = assets.block_uvs
-    last = uvs.shape[1] - 1
-    drawn = []
-    for chip in ambience.chips:
-        u0, v0, u1, v1 = uvs[chip.block, min(chip.variant, last)]
-        du, dv = (u1 - u0) * CHIP_SHARE, (v1 - v0) * CHIP_SHARE
-        left, top = u0 + (u1 - u0) * chip.u, v0 + (v1 - v0) * chip.v
-        drawn.append((
-            round(chip.x - CHIP_SIZE / 2),
-            round(chip.y - CHIP_SIZE / 2),
-            CHIP_SIZE,
-            CHIP_SIZE,
-            left,
-            top,
-            left + du,
-            top + dv,
-            1.0,
-            1.0,
-            1.0,
-            chip.fade,
-        ))
-    rows = np.zeros((len(drawn), INSTANCE_FLOATS), dtype=np.float32)
-    rows[:, 0:12] = drawn
-    batch.extend(assets.atlas, rows)
+    """Queue block crumbs, each a few art pixels of the block's picture."""
+    if ambience.chips:
+        batch.extend(
+            assets.atlas,
+            chip_rows(ambience.chips, assets.block_uvs, tile_size),
+        )
 
 
 CLOUD_SCALE = 2
@@ -1996,6 +1973,9 @@ class WorldRenderer:
             view=view,
             players=world.players.keys(),
         )
+        self.tiles.breaking.tick(
+            world.tilemap, (p.body.center for p in world.players.values())
+        )
         for player_id in self.animators.keys() - world.players.keys():
             del self.animators[player_id]
         for player_id, player in world.players.items():
@@ -2065,7 +2045,7 @@ class WorldRenderer:
                 self.player_renderer.draw(
                     batch, player, self._animator(player_id, player)
                 )
-        draw_particles(batch, app.assets, world.ambience)
+        draw_particles(batch, app.assets, world.ambience, game.tile_size)
         self._draw_numbers(world.ambience)
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)

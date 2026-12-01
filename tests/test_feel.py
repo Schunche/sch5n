@@ -10,7 +10,7 @@ import pytest
 
 from sch5n.client.render.batch import WHITE
 from sch5n.client.world_view import BLINK_TINT, HURT_TINT, hurt_tint
-from sch5n.game.ambient import NUMBER_LIFE, Ambience
+from sch5n.game.ambient import DEBRIS_LIFE, NUMBER_LIFE, Ambience
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, Mob
@@ -193,7 +193,7 @@ def test_crumbs_and_numbers_die_out(content: Content) -> None:
     ambience.tick(TileMap(content.blocks), None, 32)
     assert ambience.numbers[0].y < top
     assert all(chip.vy != 0 for chip in ambience.chips)
-    for _ in range(NUMBER_LIFE):
+    for _ in range(max(NUMBER_LIFE, DEBRIS_LIFE[1])):
         ambience.tick(TileMap(content.blocks), None, 32)
     assert not ambience.chips
     assert not ambience.numbers
