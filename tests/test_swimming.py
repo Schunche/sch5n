@@ -189,11 +189,18 @@ def test_entering_and_leaving_water_splashes(content: Content) -> None:
     assert all(abs(p.y - surface) < TILE for p in drops)
     assert all(p.vy < 0 for p in drops)
     ambience.particles.clear()
-    for _ in range(30):
+    # Rise to the surface, then leap out as a hop onto a bank does.
+    for _ in range(SETTLE_TICKS):
         player.tick(tiles, 0, jump_held=True)
+        particles.tick({1: player}, tiles)
+    ambience.particles.clear()
+    player.body.vy = -player.tuning.swim_exit
+    for _ in range(30):
+        player.tick(tiles, 0)
         particles.tick({1: player}, tiles)
         if player.action is not Action.SWIM:
             break
+    assert player.action is not Action.SWIM
     assert "splash" in kinds(ambience)
 
 
@@ -292,3 +299,26 @@ def test_torches_and_campfires_throw_sparks(
     assert spots
     assert all(5 * TILE <= x <= 6 * TILE for x, _ in spots)
     assert all(5 * TILE <= y <= 6 * TILE for _, y in spots)
+
+
+SETTLE_TICKS = 100
+"""Ticks a swimmer holding jump needs to reach the surface."""
+TREAD_TICKS = 60
+TREAD_SWAY = 4
+"""Pixels a swimmer treading water may rise and sink."""
+
+
+def test_holding_jump_treads_water_at_the_surface(content: Content) -> None:
+    """The swimmer stays up, not bobbing out of the water and back in."""
+    tiles = world(content)
+    player = player_at(content, 25 * TILE, 9 * TILE)
+    for _ in range(SETTLE_TICKS):
+        player.tick(tiles, 0, jump_held=True)
+    heights = []
+    for _ in range(TREAD_TICKS):
+        player.tick(tiles, 0, jump_held=True)
+        heights.append(player.body.y)
+        assert player.in_water
+        assert player.action is Action.SWIM
+    assert max(heights) - min(heights) <= TREAD_SWAY
+    assert player.body.y < WATER_TOP * TILE  # the head is out of the water

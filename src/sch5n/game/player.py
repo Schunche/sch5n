@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 
 
 HEAD_OFFSET = 8
+TREAD_DEPTH = 0.5
+"""How far under the middle of the body, in tiles, water must be for a
+swimmer holding jump to tread it at the surface."""
 WEB_SPEED = 0.6
 """Fastest a player moves, sideways or down, inside a cobweb."""
 """Pixels below the top of the body where the eyes are."""
@@ -452,6 +455,30 @@ class Player:
             body.vy = -self.tuning.swim_exit
             self.fall_peak = body.y
 
+    def _tread(self, tilemap: TileMap, *, jump_held: bool) -> bool:
+        """Keep a swimmer holding jump at the surface, head above water.
+
+        Without it, swimming up lifts the middle of the body out of the
+        water, the body falls back in and swims up again, over and over.
+        A hop onto a bank, which is faster, is left alone.
+
+        Returns:
+            bool: True if treading water, which counts as being in it.
+
+        """
+        body = self.body
+        if not jump_held or body.vy < -self.tuning.swim_up:
+            return False
+        size = self.config.tile_size
+        cx, cy = body.center
+        below = math.floor((cy + size * TREAD_DEPTH) / size)
+        column = math.floor(cx / size)
+        if not tilemap.any_liquid(column, below, column + 1, below + 1):
+            return False
+        self.in_water = True
+        body.vy = min(body.vy, 0.0)
+        return True
+
     def _swim(self, tilemap: TileMap, *, jump_held: bool) -> None:
         """In water, sink slowly, swim up while jump is held and slow down."""
         size = self.config.tile_size
@@ -477,13 +504,19 @@ class Player:
             self.breath = min(tuning.breath_ticks, self.breath + BREATH_REFILL)
         if self.on_ladder:
             return
+        treading = False
         if not self.in_water:
             self._hop_out(tilemap, jump_held=jump_held)
-            return
+            treading = self._tread(tilemap, jump_held=jump_held)
+            if not treading:
+                return
         body.vx = max(-tuning.swim_speed, min(tuning.swim_speed, body.vx))
-        body.vy = (
-            -tuning.swim_up if jump_held else min(body.vy, tuning.swim_sink)
-        )
+        if not treading:
+            body.vy = (
+                -tuning.swim_up
+                if jump_held
+                else min(body.vy, tuning.swim_sink)
+            )
         self.jump_hold = 0
         self.jumps = self.max_jumps
         self.air_time = 0
