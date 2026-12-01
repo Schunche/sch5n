@@ -22,7 +22,11 @@ uniform vec3 u_shift;          // screen pixels each band is scrolled sideways
 uniform vec3 u_haze;           // how much of the sky color each band takes on
 uniform vec3 u_haze_color;     // the sky at the horizon
 uniform vec3 u_tint;           // what the pictures are multiplied by
-uniform float u_weight[MAX_BIOMES];  // share of each biome, summing to 1
+// Only the biomes in view: how many, their texture layers, and their
+// shares, which sum to 1.
+uniform int u_count;
+uniform int u_slot[MAX_BIOMES];
+uniform float u_weight[MAX_BIOMES];
 uniform float u_visible;       // 0 when hidden, 1 on the surface
 uniform float u_view_top;      // world y at the top of the screen
 uniform float u_world_per_px;  // world pixels per screen pixel
@@ -43,10 +47,10 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
     float column = floor((screen.x + shift) / u_art);
     int x = int(column - float(size.x) * floor(column / float(size.x)));
     vec4 sum = vec4(0.0);
-    for (int i = 0; i < MAX_BIOMES; i++) {
+    for (int i = 0; i < u_count; i++) {
         float weight = u_weight[i];
-        if (weight > 0.0) {
-            vec4 texel = texelFetch(tex, ivec3(x, y, i), 0);
+        {
+            vec4 texel = texelFetch(tex, ivec3(x, y, u_slot[i]), 0);
             sum += weight * vec4(texel.rgb * texel.a, texel.a);
         }
     }
@@ -78,6 +82,11 @@ void main() {
     float visible = u_visible * (
         1.0 - smoothstep(u_underground.x, u_underground.y, below)
     );
+
+    // Fully hidden (deep underground): skip the three band lookups.
+    if (visible <= 0.0) {
+        discard;
+    }
 
     vec4 result = vec4(0.0);
     result = stack(

@@ -210,9 +210,14 @@ class SceneryRenderer:
         uniform(program, "u_tint").value = tuple(
             night / 255 + (1.0 - night / 255) * light for night in config.night
         )
+        # Pack the biomes in view first so the shader only visits those.
+        slots = [i for i, name in enumerate(BIOMES) if name in shares]
+        pad = MAX_BIOMES - len(slots)
+        uniform(program, "u_count").value = len(slots)
+        uniform(program, "u_slot").value = slots + [0] * pad
         uniform(program, "u_weight").value = [
-            shares.get(name, 0.0) / total for name in BIOMES
-        ] + [0.0] * (MAX_BIOMES - len(BIOMES))
+            shares[BIOMES[i]] / total for i in slots
+        ] + [0.0] * pad
         uniform(program, "u_visible").value = view.visible
         uniform(program, "u_view_top").value = view.camera.top_left(
             view.screen

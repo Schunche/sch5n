@@ -1873,3 +1873,10 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Stray dots at screen edges: they were the full-screen menu dim (`dim_screen`) losing its edge cells to the chips; it is now a smooth rect (`pixel=0`). Clouds also fade out over the wrap-around edge (`place_cloud`).
 - Pause footer: a little more space between the page's button row and the game's row (`GROUP_GAP`).
 - Checked by rendering the menu, singleplayer, settings, pause menu and play screens into an offscreen framebuffer at 800x600, 1280x720, 1920x1080 and 2560x1440 and looking at them.
+
+## Claws tip, cobblestone art, sunlight check, scenery cost (2026-12-01)
+
+- Claws tip: `Player.wall_high` (set in `_choose_action`, true when the wall beside reaches the head's row) now drives the "Walls give no grip" tip instead of `wall_touch`, so pressing against a 1-block step, which a jump clears, no longer shows it. Sliding itself is unchanged. Test: `test_climbing_claws.py::test_a_one_block_step_is_no_reason_for_the_tip`.
+- Cobblestone: version 7+ worlds already carry no cobblestone heaps on the land (mountain boulders are plain stone); what looked wrong was the block art, a dark 16 px grid with heavy mortar. Redrawn in original art at 32 px (2x2 art pixels): rounded stones lit from the top left in a thin dark mortar, six variants sharing one layout so they tile with each other (`test_natural_art.py`). Placeholder art, made by a throwaway script.
+- Daylight darkness: the sunlight slant change already lights open air under overhangs, cliffs and beside plateaus; verified with a new cliff-edge test (`test_lightmap.py::test_air_below_a_cliff_edge_is_lit`). Buried solid ground deeper than one tile stays black by design.
+- Scenery shader: it looped all 8 biome slots per band texel and ran its band lookups even when hidden. It now gets only the biomes in view (`u_count`, `u_slot`, packed weights) and discards at once when fully hidden (desktop and ES). Not measured with a timer in software GL; `test_scenery.py` and the scenery/sky render tests pass. The sky shader is a single cheap gradient and was left alone.
