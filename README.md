@@ -37,7 +37,7 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
 
     sch5n                       # play (same as `sch5n client`)
     sch5n client --map procedural --seed 1
-    sch5n client --game-mode admin   # unlimited jumps; survival is the default
+    sch5n client --game-mode admin   # survival (default), creative or admin (unlimited jumps)
     sch5n client --connect 192.168.1.20  # join a server right away
     sch5n server                # dedicated server, no window (see below)
     sch5n view --map procedural # fly over a map (default: map1)
@@ -46,6 +46,7 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
     sch5n client --window sdl   # SDL window instead of glfw (or SCH5N_WINDOW=sdl)
     sch5n client --window sdl --gl es  # OpenGL ES, as on Android (or SCH5N_GL=es)
     sch5n client --touch        # touch controls, the mouse as one finger (on Android always)
+    sch5n client --frames 600 --hidden   # no window, quit after 600 frames (automated runs)
 
 Prefix with `uv run` when the virtual environment is not activated.
 
@@ -140,14 +141,15 @@ Default game controls:
 
 | Input | Action |
 | --- | --- |
-| A / D | Move |
+| A / D or the arrow keys | Move |
 | Shift (held) | Sprint: run half as fast again on the ground, at the price of getting hungry sooner (not with 6 hunger or less left) |
 | Space | Jump |
-| Left mouse | Use the held item: shovel for dirt, pickaxe for stone (it digs dirt too, slower), axe for trees (a broken log fells the tree above it), lopper for leaves (the axe cuts them too, slower). Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. Bare hands dig dirt, grass and sand slowly. Sand falls when what holds it up is gone. Valleys hold lakes: you swim (jump rises, you sink slowly) and can build over water; a bucket (3 iron ingots in a V) scoops and pours it; a fishing rod (sticks and cloth) catches fish (and now and then treasure) while held on water; seeds from tall grass grow into wheat for bread |
+| Left mouse | Use the held item: hold it to mine, swing or eat. Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. With a fishing rod held on water it casts |
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
 | T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands; `/home` takes you to your bed or spawn; `/sort` tidies your backpack; `/pets` lists your tamed wolves, `/pets call` brings them to you |
 | Wheel, 1-0 | Select hotbar slot |
 | + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x |
+| Middle mouse | With the inventory open, sort the backpack or the open chest under the mouse |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once. With the inventory open, it throws from the inventory, chest or furnace slot under the mouse instead |
 | N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
 | M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
@@ -208,8 +210,9 @@ per topic:
   sounds follow the ambience slider, and everything sits under the master.
   Sounds from other players and creatures fade with distance and come from
   their side (stereo).
-- **Interface**: theme, menu background, GUI size, font, cursor, block
-  preview and pausing when unfocused. The menu background is either the
+- **Interface**: language (English or Magyar; the game asks on the first
+  start), theme, menu background, GUI size, font, cursor, block preview,
+  pausing when unfocused and the short tips for new players. The menu background is either the
   game world (a live world behind the main menu, the paused game behind the
   in-game settings) or the theme's background. Fonts are listed under
   `fonts` in `data/ui.json`: VT323 (default), Jersey 10 and Pixelify Sans,
@@ -234,7 +237,9 @@ per topic:
 - **Multiplayer**: your display name; the port (47315 by default) that
   **Open to LAN** listens on and that addresses without a port join;
   whether your hosted game is listed on the network; and the most players,
-  you included, it admits. Click the name or port, type, then press Enter.
+  you included, it admits; and **Steam**, which turns the optional Steam
+  integration (your Steam name, friends joining through a lobby) on or off.
+  Click the name or port, type, then press Enter.
   Changes count from the next game you host or join. `sch5n server` takes
   its port from `--port` instead.
 - **Controls**: the bindings of what you are in. The game and the map
@@ -298,7 +303,7 @@ A pack mirrors the game's `assets` folder:
 - **Sounds** replace the effects `break`, `break_glass`, `place`, `hit`,
   `thud`, `thump`, `jab`, `hurt`, `splash`, `splash_out`, `bubble`, `growl`,
   `chat`, `whisper`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
-  `chisel`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
+  `chisel`, `eat`, `drink`, `boss_windup`, `boss_volley`, `boss_roar`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
   `step_stone`, `step_sand`, `step_snow`, `step_wood`, `step_metal`,
@@ -353,6 +358,7 @@ own by copying an entry.
             es/          OpenGL ES 3.0 for Android (`#version 300 es`), same body plus precision lines
         fonts/           pixel fonts and their licenses
     data/                what defines the game: rules, blocks, items, animations, UI style, default settings (JSON)
+        lang/            translations, one folder per language (`hu`); English is the text in the code and data
         maps/            bundled maps, and the ones made with the editor
     dev/                 ignored by git: everything the game writes while developing
         user/            settings, logging config, logs and worlds

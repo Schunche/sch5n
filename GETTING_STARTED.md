@@ -82,8 +82,10 @@ it. Tab switches between the two fields.
 | --- | --- |
 | A / D or the arrow keys | Walk |
 | Space | Jump. Hold it to jump higher. Jump while sliding down a wall to jump off it |
-| Left mouse button | Use the item in your hand: dig dirt with the shovel, mine stone with the pickaxe, chop trees with the axe, cut leaves with the lopper. Chopping through a log brings down the tree above it. You can reach blocks up to 5 tiles away |
-| Right mouse button | Place the block in your hand. Click a chest to open it. Eat food by holding the left mouse button with it in hand |
+| Left mouse button | Use the item in your hand; hold it to mine, swing or eat. You can reach blocks up to 5 tiles away |
+| Right mouse button | Place the block in your hand, or open a chest, a bed or a crafting station you point at |
+| Shift (held) | Sprint |
+| N, M | Show the minimap; open the map of what you have explored |
 | T or Enter | Chat with the other players. Enter sends, Esc closes it. Type `/help` for commands |
 | Mouse wheel, 1 to 0 | Choose a hotbar slot |
 | Tab | Open the inventory. Point at an item to see what it does. Left click picks up or swaps items, right click takes half or puts one down. The **Recipes** button shows what you can craft |
@@ -108,10 +110,14 @@ Open **Settings** from the main menu, or press **Esc** in the game. Pick a
 page on the left:
 
 - **Video:** window size, fullscreen, VSync and the frame rate limit.
-- **Audio:** volume. There is no sound yet; your choice is kept for later.
-- **Interface:** colour theme, what the menus show behind them, the size
-  of the inventory, the font, and whether the mouse pointer is the game's
-  or your computer's usual one.
+- **Audio:** master, music, effects and ambience volume. The game makes its
+  own sounds and music, so no sound files are needed.
+- **Interface:** language (English or Magyar), colour theme, what the menus
+  show behind them, the size of the interface, the font, whether the mouse
+  pointer is the game's or your computer's usual one, and the short tips.
+- **Resource Packs:** pictures and sounds to use in place of the game's.
+- **Multiplayer:** your name, the port, whether your game is shown on the
+  network and how many players may join it.
 - **Controls:** click a key on the right, then press the key or mouse button
   you want instead. Esc cancels, right click clears.
 

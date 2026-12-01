@@ -41,11 +41,11 @@ Work in progress on the `android` branch.
    Buttons and sticks become a binding device next to keys, mouse and
    wheel, so they map to the same actions and can be rebound. The
    on-screen touch controls hide while a controller is in use.
-7. Once the APK runs on phones: `android` is merged into `auto`, and work
-   continues there with localization: all player-facing text
-   translatable, English and Hungarian for now. On the first launch, on
-   desktops and phones, the game asks which language to use; Settings can
-   change it later.
+7. Done: localization. All player-facing text is translatable (English and
+   Hungarian for now, `data/lang`). On the first launch, on desktops and
+   phones, the game asks which language to use; Settings can change it
+   later. The touch buttons grow a little for long labels at small
+   windows.
 
 ## Known gaps
 
