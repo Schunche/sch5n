@@ -2146,6 +2146,23 @@ def test_furnace_labels_keep_apart_in_every_language(
         app.update_settings(language="en")
 
 
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_the_corner_settings_button_shows_its_whole_name(
+    app: App, language: str
+) -> None:
+    """The in-game settings button is as wide as its label needs."""
+    app.update_settings(language=language)
+    try:
+        play = PlayScene.singleplayer(app)
+        play.layout()
+        (button,) = play.buttons
+        assert button.shown_label(app.text, app.ui) == button.label
+        assert button.rect.right <= app.screen[0]
+        play.leave()
+    finally:
+        app.update_settings(language="en")
+
+
 def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     """Clicking the furnace arrow lists smelting recipes; a click fills ore."""
     play = PlayScene.singleplayer(app)

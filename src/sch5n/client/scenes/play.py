@@ -92,7 +92,9 @@ from sch5n.client.ui import (
     Button,
     CraftingLayout,
     InventoryLayout,
+    aligned_rect,
     button_at,
+    fitted_width,
     hit_button,
 )
 from sch5n.client.window import (
@@ -1031,14 +1033,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Place the settings button and the open chest for the window size."""
         w, h = self.app.screen
         pad = self.app.ui.outer_padding
+        label = tr("Settings")
+        button = button_at(
+            "settings",
+            label,
+            (w - pad, h - pad),
+            self.app.ui,
+            Align.BOTTOM_RIGHT,
+        )
+        # Wide enough for its name, which is longer in some languages.
+        wide = fitted_width(self.app.text, [label], self.app.ui)
         self.buttons = [
-            button_at(
-                "settings",
-                tr("Settings"),
-                (w - pad, h - pad),
-                self.app.ui,
-                Align.BOTTOM_RIGHT,
-            ),
+            replace(
+                button,
+                rect=aligned_rect(
+                    (w - pad, h - pad),
+                    (wide, button.rect.h),
+                    Align.BOTTOM_RIGHT,
+                ),
+            )
         ]
         # The slots sit on whole UI pixels, whose size follows the height.
         self._build_hud()

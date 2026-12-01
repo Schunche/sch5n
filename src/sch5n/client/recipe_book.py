@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from sch5n.client.hud import SlotLook
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
+from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, wrap_to_width
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
 from sch5n.i18n import tr
@@ -565,12 +565,19 @@ class RecipeBook:
         dim = rgba(style.color("text_dim"))
         small = style.font(SMALL_SIZE)
         if self.pointed is None:
-            text.draw(
-                batch,
-                tr(HINT),
-                (strip.x, strip.center[1]),
-                TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
-            )
+            # A long hint (in another language) wraps instead of running out.
+            lines = wrap_to_width(text, tr(HINT), small, strip.w)
+            height = text.measure("Mg", small)[1]
+            top = strip.center[1] - len(lines) * height / 2
+            for index, part in enumerate(lines):
+                text.draw(
+                    batch,
+                    text.fit(part, small, strip.w),
+                    (strip.x, top + (index + 0.5) * height),
+                    TextStyle(
+                        size=small, color=dim, anchor=Anchor.MIDDLE_LEFT
+                    ),
+                )
             return
         entry = self.entries[self.pointed]
         self._draw_needs(batch, hud, entry)
