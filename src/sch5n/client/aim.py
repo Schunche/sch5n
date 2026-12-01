@@ -10,7 +10,10 @@ bucket for a liquid it can scoop, and so on (see `pick`).
 
 Holding the use button as well, a pickaxe or shovel tunnels (`tunnel_pick`):
 the cursor keeps digging the next block along one of the eight directions
-the mouse points in, from the player.
+the mouse points in, from the player. With the mouse far off, the tunnel
+starts at the player and leaves room for the whole body: a passage the
+player's height sideways, a shaft the player's width up or down, and a
+staircase of one block steps along a diagonal.
 """
 
 from __future__ import annotations
@@ -56,6 +59,13 @@ LIGHT_SCAN = 12
 """Tiles around a candidate where light sources count for a torch."""
 MIN_HEADING = 0.5
 """Tiles the mouse must be from the player to give a tunnelling heading."""
+TUNNEL_FAR = 2.5
+"""Tiles the mouse must be from the player for a dig to go straight along
+the heading, from the first block on. Nearer, the first block is the one
+the mouse is on (`pick`), and only the blocks after it follow the heading."""
+STRAY = 2.0
+"""Tiles the player may get to one side of a tunnel's line before digging
+starts a new tunnel from where the player is."""
 OCTANT = math.pi / 4
 """Angle between two of the eight tunnelling headings."""
 HEADINGS = (
@@ -524,24 +534,27 @@ def pick(aim: Aim) -> Tile | None:
     return chosen or ray_pick(aim)
 
 
-def _footprint(aim: Aim) -> list[Tile]:
-    """List the tiles the player's body covers.
+def _footprint(aim: Aim) -> tuple[Tile, ...]:
+    """List the tiles the player's body covers, standing.
+
+    The columns it overlaps, and as many rows as it is tall up from the
+    row of its feet, so a jump does not make it taller.
 
     Returns:
-        list[Tile]: Every tile it overlaps.
+        tuple[Tile, ...]: The tiles, top row first.
 
     """
     size = aim.tile_size
     body = aim.player.body
-    return [
+    feet = math.ceil((body.y + body.h) / size) - 1
+    rows = math.ceil(body.h / size)
+    return tuple(
         (x, y)
-        for y in range(
-            math.floor(body.y / size), math.ceil((body.y + body.h) / size)
-        )
+        for y in range(feet - rows + 1, feet + 1)
         for x in range(
             math.floor(body.x / size), math.ceil((body.x + body.w) / size)
         )
-    ]
+    )
 
 
 def heading(aim: Aim) -> tuple[int, int] | None:
@@ -560,14 +573,110 @@ def heading(aim: Aim) -> tuple[int, int] | None:
     return HEADINGS[index]
 
 
+def far_off(aim: Aim) -> bool:
+    """Whether the mouse is far enough from the player to tunnel at once.
+
+    Returns:
+        bool: `True` if it is `TUNNEL_FAR` tiles or more from the body.
+
+    """
+    cx, cy = aim.player.body.center
+    dx, dy = aim.mouse[0] - cx, aim.mouse[1] - cy
+    return math.hypot(dx, dy) >= TUNNEL_FAR * aim.tile_size
+
+
+@dataclass(frozen=True, slots=True)
+class Tunnel:
+    """The line a tunnel follows: a heading, from where the body stood.
+
+    Step `n` is the body's outline moved `n` tiles along the heading; along
+    a diagonal also the outline moved `n` sideways but one less up or down,
+    so each column of the tunnel is a block higher (or lower) than the last
+    and one taller than the body: a staircase that can be walked down and
+    jumped up.
+    """
+
+    way: tuple[int, int]
+    start: tuple[Tile, ...]
+    """The tiles of the standing body where the tunnel began."""
+
+    @classmethod
+    def at(cls, aim: Aim, way: tuple[int, int]) -> Tunnel:
+        """Start a tunnel from where the player stands now.
+
+        Returns:
+            Tunnel: The tunnel.
+
+        """
+        return cls(way, _footprint(aim))
+
+    @property
+    def middle(self) -> tuple[float, float]:
+        """The middle of the starting outline, in tiles."""
+        count = len(self.start)
+        return (
+            sum(x for x, _ in self.start) / count + 0.5,
+            sum(y for _, y in self.start) / count + 0.5,
+        )
+
+    def step(self, n: int) -> set[Tile]:
+        """List the tiles the body needs clear for step `n`.
+
+        Returns:
+            set[Tile]: The tiles.
+
+        """
+        dx, dy = self.way
+        rises = {dy * n, dy * (n - 1)} if dx and dy else {dy * n}
+        return {(x + dx * n, y + r) for x, y in self.start for r in rises}
+
+    def place(self, aim: Aim) -> tuple[float, float]:
+        """Tell where the player is, seen from the tunnel.
+
+        Returns:
+            tuple[float, float]: How many steps along it the body's middle
+            is, and how many tiles it is off the line to one side.
+
+        """
+        mx, my = self.middle
+        cx, cy = aim.player.body.center
+        ox, oy = cx / aim.tile_size - mx, cy / aim.tile_size - my
+        dx, dy = self.way
+        along = (ox * dx + oy * dy) / (dx * dx + dy * dy)
+        aside = abs(ox * dy - oy * dx) / math.hypot(dx, dy)
+        return along, aside
+
+    def next(self, aim: Aim) -> tuple[Tile | None, bool]:
+        """Find the next block of the tunnel, and whether one is in the way.
+
+        The steps are gone through in order from the start; in each, the
+        block nearest the eye comes first. Only steps up to the player's
+        reach past where the player has got to are looked at.
+
+        Returns:
+            tuple[Tile | None, bool]: The tile to dig (`None` if there is
+            none the player can touch), and `True` if a solid block blocks
+            the way, touchable or not.
+
+        """
+        size = aim.tile_size
+        eye = (aim.player.eye[0] / size, aim.player.eye[1] / size)
+        along = max(0, math.floor(self.place(aim)[0]))
+        for n in range(1, along + math.ceil(aim.player.tuning.reach) + 1):
+            for tile in sorted(self.step(n), key=lambda t: _distance(t, eye)):
+                if aim.tilemap.is_solid(*tile):
+                    return (tile if aim.reachable(tile) else None), True
+        return None, False
+
+
 def tunnel_pick(aim: Aim) -> Tile | None:
     """Find the next block to dig to walk along a heading.
 
     The player's own outline is moved a tile at a time in the heading the
     mouse points in (`heading`); the first solid block it runs into is the
     one to dig, so what is dug always leaves room for the whole body to
-    follow. Along a diagonal the outline first moves sideways, then up or
-    down, so the steps of the tunnel can be walked.
+    follow: as tall as the body sideways, as wide as it up and down, and a
+    staircase along a diagonal (see `Tunnel`).
 
     Returns:
         Tile | None: The tile, `None` if nothing solid is within reach
@@ -577,20 +686,7 @@ def tunnel_pick(aim: Aim) -> Tile | None:
     way = heading(aim)
     if way is None:
         return None
-    dx, dy = way
-    size = aim.tile_size
-    eye = (aim.player.eye[0] / size, aim.player.eye[1] / size)
-    body = _footprint(aim)
-    for step in range(1, math.ceil(aim.player.tuning.reach) + 1):
-        rises = {dy * step, dy * (step - 1)} if dx and dy else {dy * step}
-        ahead = sorted(
-            {(x + dx * step, y + rise) for x, y in body for rise in rises},
-            key=lambda t: _distance(t, eye),
-        )
-        for tile in ahead:
-            if aim.tilemap.is_solid(*tile):
-                return tile if aim.reachable(tile) else None
-    return None
+    return Tunnel.at(aim, way).next(aim)[0]
 
 
 @dataclass(slots=True)
@@ -601,16 +697,27 @@ class SmartAim:
     it with a pickaxe or shovel, the block being dug stays the target until
     it breaks, however the mouse moves; then the cursor carries on along the
     heading of the mouse (`tunnel_pick`), so a tunnel goes on in any of the
-    eight directions.
+    eight directions. With the mouse far off (`far_off`) the tunnel is laid
+    out from where the player stood (`Tunnel`), and once it has met rock
+    nothing off it is dug: where the next block is out of reach, it waits
+    for the player to follow. Turning the mouse to another heading, or
+    straying off the line, starts a new tunnel from the player.
     """
 
     _dug: Tile | None = field(default=None, init=False)
     """The block being dug, with the id it had."""
     _id: int = field(default=0, init=False)
+    _tunnel: Tunnel | None = field(default=None, init=False)
+    """The tunnel being dug with the mouse far off."""
+    _tunnelling: bool = field(default=False, init=False)
+    """Whether this hold of the use button has met rock along the heading:
+    from then on only the tunnel is dug."""
 
     def reset(self) -> None:
         """Let go of the block being dug."""
         self._dug = None
+        self._tunnel = None
+        self._tunnelling = False
 
     def target(self, aim: Aim, *, digging: bool) -> Tile | None:
         """Pick the tile to work on this tick.
@@ -631,7 +738,7 @@ class SmartAim:
             and not TUNNEL_KINDS.isdisjoint(held.spec.tool_power)
         )
         if not tunnels:
-            self._dug = None
+            self.reset()
             return pick(aim)
         dug = self._dug
         if (
@@ -640,7 +747,22 @@ class SmartAim:
             and aim.reachable(dug)
         ):
             return dug
-        chosen = pick(aim) if dug is None else tunnel_pick(aim)
+        way = heading(aim)
+        if way is not None and far_off(aim):
+            tunnel = self._tunnel
+            if (
+                tunnel is None
+                or tunnel.way != way
+                or tunnel.place(aim)[1] > STRAY
+            ):
+                tunnel = self._tunnel = Tunnel.at(aim, way)
+            chosen, blocked = tunnel.next(aim)
+            self._tunnelling = self._tunnelling or blocked
+            if not self._tunnelling:
+                chosen = pick(aim)
+        else:
+            self._tunnel = None
+            chosen = pick(aim) if dug is None else tunnel_pick(aim)
         self._dug = chosen
         if chosen is not None:
             self._id = aim.tilemap.get(*chosen)

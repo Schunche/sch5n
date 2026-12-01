@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import random
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ from sch5n.client.aim import (
     HEADINGS,
     Aim,
     SmartAim,
+    Tunnel,
     heading,
     interactive_pick,
     is_interactive,
@@ -676,29 +678,42 @@ def test_an_axe_does_not_tunnel(content: Content) -> None:
     assert smart.target(aim, digging=True) == smart.target(aim, digging=False)
 
 
-def run_tunnel(
-    content: Content, way: tuple[int, int], ticks: int
-) -> tuple[Game, int]:
-    """Dig along a heading with the use button held, like Ctrl and left click.
-
-    The mouse is held far off in the heading and the player walks that way.
+def stone_left(game: Game) -> int:
+    """Count the solid tiles of the stone mass.
 
     Returns:
-        tuple[Game, int]: The game, and how many blocks were dug out.
+        int: How many there are.
 
     """
-    game = start(content)
-    solid_mass(game, content)
-    game.inventory.slots[game.inventory.selected] = ItemStack(
-        content.items["iron_pickaxe"]
-    )
-    smart = SmartAim()
-    held = content.items["iron_pickaxe"]
-    before = sum(
+    return sum(
         game.tilemap.get(x, y) != AIR
         for x in range(STONE_FROM, STONE_TO)
         for y in range(STONE_TOP, STONE_BOTTOM)
     )
+
+
+def run_tunnel(
+    content: Content, way: tuple[int, int], ticks: int
+) -> tuple[Game, int, float]:
+    """Dig along a heading with the use button held, like Ctrl and left click.
+
+    The mouse is held far off in the heading and the player holds the keys
+    that way: left or right, and jump for the headings that go up.
+
+    Returns:
+        tuple[Game, int, float]: The game, how many blocks were dug out,
+        and the highest the middle of the body got, in world pixels.
+
+    """
+    random.seed(0)
+    game = start(content)
+    solid_mass(game, content)
+    held = content.items["iron_pickaxe"]
+    game.inventory.slots[game.inventory.selected] = ItemStack(held)
+    smart = SmartAim()
+    before = stone_left(game)
+    up = way[1] < 0
+    highest = game.player.body.center[1]
     for _ in range(ticks):
         body = game.player.body
         mouse = (
@@ -709,33 +724,91 @@ def run_tunnel(
         game.tick(
             TickInput(
                 move_x=way[0],
+                jump=up,
+                jump_held=up,
                 use=True,
                 target=smart.target(aim, digging=True),
             )
         )
-    after = sum(
-        game.tilemap.get(x, y) != AIR
-        for x in range(STONE_FROM, STONE_TO)
-        for y in range(STONE_TOP, STONE_BOTTOM)
-    )
-    return game, before - after
+        highest = min(highest, game.player.body.center[1])
+    return game, before - stone_left(game), highest
 
 
 TUNNEL_TICKS = 700
-MIN_DUG = 8
+MIN_DUG = 6
+"""Blocks dug at least: straight up the shaft ends at the player's reach
+from the top of a jump."""
 MIN_WALKED = 4
-"""Tiles the player must get along a tunnel."""
+"""Tiles the player must get along a tunnel, both ways along a diagonal."""
+MIN_JUMPED = 1.5
+"""Tiles a jump must lift the player up a shaft dug straight up."""
+CLEAR_STEPS = 4
+"""Steps of every tunnel that must be dug out for the whole body."""
+START = ((0, HEAD), (0, FEET))
+"""The tiles of the player's body before digging."""
 
 
-@pytest.mark.parametrize("way", [(1, 0), (-1, 0), (0, 1), (1, 1), (-1, 1)])
-def test_the_player_tunnels_on_in_these_directions(
+@pytest.mark.parametrize("way", HEADINGS)
+def test_the_player_tunnels_on_in_every_direction(
     content: Content, way: tuple[int, int]
 ) -> None:
-    """Holding the button, the tunnel grows and the player follows it."""
-    game, dug = run_tunnel(content, way, TUNNEL_TICKS)
+    """Holding the button, the tunnel grows and the player follows it.
+
+    Sideways the tunnel is as tall as the player, up and down as wide, and
+    along a diagonal a staircase the player walks down or jumps up. Nothing
+    off the tunnel is dug.
+    """
+    game, dug, highest = run_tunnel(content, way, TUNNEL_TICKS)
     assert dug >= MIN_DUG
+    tunnel = Tunnel(way, START)
+    for n in range(1, CLEAR_STEPS + 1):
+        assert all(game.tilemap.get(*t) == AIR for t in tunnel.step(n)), n
+    path = set(START).union(*(tunnel.step(n) for n in range(1, STONE_BOTTOM)))
+    dug_out = {
+        (x, y)
+        for x in range(STONE_FROM, STONE_TO)
+        for y in range(STONE_TOP, STONE_BOTTOM)
+        if game.tilemap.get(x, y) == AIR
+    }
+    assert dug_out <= path
     start_x, start_y = 0.5 * SIZE, (HEAD + FEET + 1) / 2 * SIZE
     cx, cy = game.player.body.center
-    walked_x = (cx - start_x) / SIZE * way[0]
-    walked_y = (cy - start_y) / SIZE * way[1]
-    assert max(walked_x, walked_y) >= MIN_WALKED
+    if way == (0, -1):
+        assert (start_y - highest) / SIZE >= MIN_JUMPED
+        return
+    walked = [
+        (now - then) / SIZE * step
+        for now, then, step in ((cx, start_x, way[0]), (cy, start_y, way[1]))
+        if step
+    ]
+    assert min(walked) >= MIN_WALKED
+
+
+def test_a_diagonal_up_is_a_staircase_of_one_block_steps() -> None:
+    """A diagonal up climbs one block a column.
+
+    Each column is one taller than the body, so a jump takes the player up
+    a step and under the roof.
+    """
+    tunnel = Tunnel((1, -1), START)
+    assert tunnel.step(1) == {(1, HEAD - 1), (1, HEAD), (1, FEET)}
+    assert tunnel.step(2) == {(2, HEAD - 2), (2, HEAD - 1), (2, FEET - 1)}
+    assert Tunnel((0, -1), START).step(3) == {(0, HEAD - 3), (0, FEET - 3)}
+    assert Tunnel((-1, 0), START).step(3) == {(-3, HEAD), (-3, FEET)}
+
+
+def test_the_mouse_near_the_player_digs_the_block_under_it(
+    content: Content,
+) -> None:
+    """Precise aiming stays with the mouse near the player.
+
+    Near, the first block is the one the mouse is on; far off, the one the
+    tunnel needs first.
+    """
+    game = start(content)
+    solid_mass(game, content)
+    pickaxe = content.items["iron_pickaxe"]
+    near = Aim(game.tilemap, game.player, middle((1, FEET)), SIZE, pickaxe)
+    assert SmartAim().target(near, digging=True) == pick(near) == (1, FEET)
+    far = Aim(game.tilemap, game.player, toward((1, 0)), SIZE, pickaxe)
+    assert SmartAim().target(far, digging=True) == tunnel_pick(far)
