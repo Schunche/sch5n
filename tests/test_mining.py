@@ -76,6 +76,14 @@ def test_placing_needs_a_solid_neighbour(
     assert not can_place(tilemap, *neighbour)  # Taken.
 
 
+def test_a_wall_behind_holds_a_block(tilemap: TileMap) -> None:
+    """In front of a background wall a block needs no neighbour."""
+    assert not can_place(tilemap, 0, 0)
+    tilemap.set_wall(0, 0, 1)
+    assert can_place(tilemap, 0, 0)
+    assert not can_place(tilemap, 3, 3)  # No wall there.
+
+
 @pytest.mark.parametrize(
     ("block", "allowed"),
     [("oak_log", True), ("oak_log_leaf", True), ("oak_leaf", False)],

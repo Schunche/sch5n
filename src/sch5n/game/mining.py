@@ -377,8 +377,8 @@ def can_place(
     """Whether a block may be placed at a tile.
 
     The tile must be empty, with a solid block or a log above, below, left
-    or right of it, so nothing is built in thin air. A plant instead needs
-    ground it grows on right below.
+    or right of it, or a background wall behind it, so nothing is built in
+    thin air. A plant instead needs ground it grows on right below.
 
     Returns:
         bool: True if a block may go there.
@@ -395,7 +395,8 @@ def can_place(
         return cling_variant(tilemap, x, y) is not None
     if block is not None and block.spec.stands:
         return stands_held(tilemap, x, y)
-    return any(
+    # A wall behind the tile holds the block, so no neighbour is needed.
+    return tilemap.get_wall(x, y) != 0 or any(
         _supports(tilemap, x + dx, y + dy)
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
     )

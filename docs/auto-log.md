@@ -1937,6 +1937,11 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Polish UI and tooltips (2026-12-02)
 
 - Tooltip of the trash can said "Holds 1 stacks"; a one-stack container now says "Holds a single stack" (Hungarian added). Test: `test_single_stack_storage_is_not_pluralised`.
+
 ## Lily pads are not platforms again (2026-12-02)
 
 - Reverted the one way platform change: the player, mobs and items pass through lily pads again. The `one_way` block flag, `TileMap.any_one_way` and the landing code in `move_and_collide` and `Player.grounded` are gone, with `test_lily_pad.py`.
+
+## Placing in front of walls (2026-12-02)
+
+- Blocks can now be placed in front of a background wall with no neighbouring block: the wall counts as support (`can_place`, test in `test_mining.py`).
