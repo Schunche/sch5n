@@ -24,6 +24,7 @@ from sch5n.client.window import (
     fold_mods,
     requested_gl_api,
 )
+from sch5n.log.logger import LOGGER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -403,6 +404,20 @@ class GlfwDisplay:
         self._borderless = True
 
 
+class _GlfwErrors:
+    """The last thing glfw complained about, to tell why a window failed."""
+
+    last = ""
+
+
+def _remember_glfw_error(code: int, description: str | bytes) -> None:
+    """Note an error glfw reports and log it."""
+    if isinstance(description, bytes):
+        description = description.decode("utf-8", "replace")
+    _GlfwErrors.last = f"{description} (glfw error {code:#x})"
+    LOGGER.warning("glfw: %s", _GlfwErrors.last)
+
+
 class GlfwWindow(Window):
     """Owns the glfw window. Input arrives as `Event`s via `poll`."""
 
@@ -423,8 +438,10 @@ class GlfwWindow(Window):
         if requested_gl_api() != "desktop":
             msg = "OpenGL ES needs the SDL window (--window sdl)"
             raise WindowError(msg)
+        _GlfwErrors.last = ""
+        glfw.set_error_callback(_remember_glfw_error)
         if not glfw.init():
-            msg = "Could not initialize glfw"
+            msg = f"Could not initialize glfw: {_GlfwErrors.last}".rstrip(": ")
             raise WindowError(msg)
 
         glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
@@ -444,6 +461,8 @@ class GlfwWindow(Window):
         if not self.handle:
             glfw.terminate()
             msg = "Could not create a window with OpenGL 3.3"
+            if _GlfwErrors.last:
+                msg += f": {_GlfwErrors.last}"
             raise WindowError(msg)
 
         glfw.make_context_current(self.handle)

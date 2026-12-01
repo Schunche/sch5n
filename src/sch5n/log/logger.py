@@ -152,16 +152,32 @@ def init(
             written with the defaults on first start.
         override: Override options from file.
 
-    Raises:
-        RuntimeError: The `logging` builtin module messed up.
-
     """
     if _STATE.initialized:
         LOGGER.warning("Logging already initialized. Not doing that again.")
         return
     _STATE.initialized = True
     os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
+    try:
+        _configure(config_path, override)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        # A read only or full folder, or a damaged configuration, must not
+        # keep the game from starting: log to the console instead.
+        logging.basicConfig(
+            level=logging.INFO, format="[%(levelname)s] %(message)s"
+        )
+        LOGGER.warning("Not writing a log file: %s", error)
 
+
+def _configure(
+    config_path: Path | None, override: _DictConfigArgs | None
+) -> None:
+    """Set logging up from the configuration file.
+
+    Raises:
+        RuntimeError: The `logging` builtin module messed up.
+
+    """
     if config_path is None:
         config_path = path.user_logging_file()
         ensure_config(config_path, path.user_log_file())

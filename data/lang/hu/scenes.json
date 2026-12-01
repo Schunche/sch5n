@@ -280,5 +280,12 @@
  "(takes effect on the next start)": "(a következő indításkor lép életbe)",
  "Damaged": "Sérült",
  "{name} was damaged, so the save before it was opened": "A(z) {name} sérült volt, ezért az előző mentést nyitottuk meg",
- "Could not save {name}: {error}": "Nem menthető: {name}: {error}"
+ "Could not save {name}: {error}": "Nem menthető: {name}: {error}",
+ "The game needs a graphics driver with OpenGL 3.3 or newer, and could not get a window with one. Update the graphics driver. On an old or virtual machine, starting the game with the options --window sdl --gl es may work.": "A játékhoz OpenGL 3.3-as vagy újabb grafikus illesztőprogram kell, és nem sikerült ilyen ablakot nyitni. Frissítsd a grafikus illesztőprogramot. Régi vagy virtuális gépen a --window sdl --gl es kapcsolókkal indítva működhet.",
+ "Something went wrong while starting the game.": "Valami elromlott a játék indításakor.",
+ "The game ran into an error and has to close. It tried to save your world before closing.": "A játék hibába ütközött, és be kell zárnia. Bezárás előtt megpróbálta elmenteni a világot.",
+ "The log is in {folder}": "A napló itt van: {folder}",
+ "sch5n could not start": "A sch5n nem tudott elindulni",
+ "sch5n stopped": "A sch5n leállt",
+ "Close": "Bezárás"
 }

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
+from sch5n.client.crash import crashed, startup_failed
 from sch5n.client.window import (
     BACKEND_VARIABLE,
     BACKENDS,
@@ -24,7 +25,7 @@ lazy from sch5n.client.scenes.menu import MainMenu
 lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from sch5n.client.scenes.base import Scene
 
@@ -77,6 +78,22 @@ def _init() -> None:
     init_logging()
 
 
+def _play(options: Options, first: Callable[[App], Scene]) -> None:
+    """Open the window and run until it closes.
+
+    A failure to start, or an error that stops the game, is logged and
+    shown in a dialog, not left as a traceback in a console nobody sees.
+    """
+    try:
+        app = App(options)
+    except Exception as error:  # ruff: ignore[blind-except]
+        startup_failed(error)
+    try:
+        app.run(first)
+    except Exception as error:  # ruff: ignore[blind-except]
+        crashed(error)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Play the game."""
     parser = argparse.ArgumentParser(prog="sch5n client", prefix_chars="-+")
@@ -110,7 +127,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     _init()
     _apply_window_choice(args)
-    App(
+    _play(
         Options(
             map_path=args.map,
             game_mode=args.game_mode,
@@ -120,8 +137,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             max_frames=args.frames,
             hidden=args.hidden,
             touch=args.touch,
-        )
-    ).run(first_scene)
+        ),
+        first_scene,
+    )
 
 
 def first_scene(app: App) -> Scene:
@@ -199,20 +217,19 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
 
     _init()
     _apply_window_choice(args)
-    App(
+    _play(
         Options(
             map_path=map_path,
             max_frames=args.frames,
             hidden=args.hidden,
             touch=args.touch,
-        )
-    ).run(
+        ),
         lambda app: MapScene(
             app,
             map_path,
             editing=args.edit or args.edit_default,
             edit_default=args.edit_default,
-        )
+        ),
     )
 
 
