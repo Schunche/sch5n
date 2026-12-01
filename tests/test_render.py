@@ -3559,6 +3559,66 @@ def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
     batch.flush()
 
 
+POOL_HALF = 8
+"""Columns either side of the middle that the test pond spans."""
+POOL_FLOOR = 14
+"""Row of the pond's bottom."""
+
+
+def test_a_fisher_holds_the_rod_out_with_a_bobber_on_the_water(
+    app: App,
+) -> None:
+    """Rod in hand and place held on water in reach: line and bobber show."""
+    from dataclasses import replace  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.save import World  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    blocks = app.content.blocks
+    tiles = TileMap(blocks)
+    dirt, water = blocks.id_of("dirt"), blocks.id_of("water")
+    for x in range(-30, 30):
+        for y in range(10, 16):
+            tiles.set(
+                x, y, water if abs(x) <= POOL_HALF and y < POOL_FLOOR else dirt
+            )
+    play = PlayScene.singleplayer(app, World("w", tiles, {}), None)
+    for _ in range(3):
+        play.tick()
+    assert play.server is not None
+    player = play.server.game.player
+    size = play.tile_size
+    player.body.x, player.body.y = -9 * size, 8 * size
+    player.inventory.slots[0] = ItemStack(app.content.items["fishing_rod"], 1)
+    player.inventory.selected = 0
+    for _ in range(10):
+        play.tick()
+    assert play.fishing_tile is None
+    first = play._input  # ruff: ignore[private-member-access]
+    play._input = lambda: replace(  # ruff: ignore[private-member-access]
+        first(), place=True, target=(-5, 10)
+    )
+    for _ in range(12):
+        play.tick()
+    assert play.fishing_tile == (-5, 10)
+    assert play.player is not None
+    assert play.player.swing is not None
+    assert play.player.swing.item is not None
+    assert play.player.swing.item.name == "fishing_rod"
+    play.camera.center_x, play.camera.center_y = play.player.body.center
+    fishing = draw(app, play)
+    # Out of reach, the line goes.
+    play._input = lambda: replace(  # ruff: ignore[private-member-access]
+        first(), place=True, target=(8, 10)
+    )
+    play.tick()
+    assert play.fishing_tile is None
+    idle = draw(app, play)
+    assert not np.array_equal(fishing, idle)
+    play.leave()
+
+
 def test_bubbles_show_while_the_air_runs_out(app: App) -> None:
     """A row of bubbles appears once the breath is below full."""
     play = PlayScene.singleplayer(app)

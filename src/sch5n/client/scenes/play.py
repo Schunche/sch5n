@@ -29,6 +29,7 @@ from sch5n.client.chat import (
     wrap,
 )
 from sch5n.client.feedback import Feedback
+from sch5n.client.fishing_view import draw_fishing
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
@@ -125,7 +126,7 @@ from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ARMOR_PARTS, ItemStack
 from sch5n.game.mobs import KINDS
-from sch5n.game.player import HEAD_OFFSET
+from sch5n.game.player import HEAD_OFFSET, Swing
 from sch5n.game.session import (
     BOSS,
     MIN_SPRINT_HUNGER,
@@ -342,6 +343,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.soundscape = Soundscape(app.audio)
         """Hears the world: steps, blows, blocks, the ambience."""
         self.smart = SmartAim()
+        self.fishing_tile: tuple[int, int] | None = None
+        """The water the own player's line hangs in, while it does."""
         self.smart_tile: tuple[int, int] | None = None
         """The block Ctrl aims at, `None` while Ctrl is not held."""
         self.interact_tile: tuple[int, int] | None = None
@@ -2222,6 +2225,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._explore()
         self._take_pings()
         self._watch_sleep()
+        self._watch_fishing(inp)
         self._play_sounds(inp)
         self._tick_pickups()
         self._lay_out_crafting()
@@ -2602,6 +2606,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
             y += self._line_height(size)
 
+    def _watch_fishing(self, inp: TickInput) -> None:
+        """Note where the own line hangs: what the server tests to count.
+
+        The rod in hand, the place button held and water in reach aimed at.
+        """
+        self.fishing_tile = None
+        player, held = self.player, self.world.inventory.held
+        target = inp.target
+        if (
+            player is None
+            or held is None
+            or not held.item.spec.fishes
+            or not inp.place
+            or target is None
+        ):
+            return
+        tilemap = self.world.tilemap
+        if tilemap.get(*target) == self.app.content.blocks.id_of(
+            "water"
+        ) and player.can_reach(target, tilemap):
+            self.fishing_tile = target
+            if player.swing is None:
+                # The cast is over, but the rod stays out over the water.
+                spec = held.item.spec
+                player.swing = Swing(
+                    held.item, spec.use_time, age=spec.use_time - 1
+                )
+
     def _play_sounds(self, inp: TickInput) -> None:
         """Play sounds for what changed near the player this tick."""
         player = self.player
@@ -2956,6 +2988,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def draw_backdrop(self) -> None:
         """Draw the world without the HUD."""
         self.renderer.draw(self.world, self.camera)
+        player = self.player
+        if self.fishing_tile is not None and player is not None:
+            draw_fishing(
+                self.app.batch,
+                self.world.tilemap,
+                player,
+                self.fishing_tile,
+                water=self.app.content.blocks.id_of("water"),
+                ticks=self.ticks,
+            )
         self.renderer.draw_night(self.world, self.camera, self.world.local_id)
         self.renderer.draw_rain(self.world, self.camera)
 
