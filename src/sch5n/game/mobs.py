@@ -683,9 +683,18 @@ class Mob:
         return math.copysign(speed, dx)
 
     def _hop(
-        self, walk: float, *, grounded: bool, fleeing: bool = False
+        self,
+        walk: float,
+        tilemap: TileMap,
+        tile_size: int,
+        *,
+        grounded: bool,
+        fleeing: bool = False,
     ) -> float:
         """Rest on the ground, jump when rested, and travel only in the air.
+
+        A hop towards a single block in the way goes at least as high as a
+        walker's hop onto a step, so small hoppers get up it too.
 
         Returns:
             float: Horizontal speed for this tick.
@@ -707,7 +716,11 @@ class Mob:
             self.hop_wait = FLEE_HOP_WAIT
         self.hop_speed = math.copysign(speed, direction)
         self.facing_left = direction < 0
-        self.body.vy = -self.kind.jump * HOP_BOOST
+        lift = self.kind.jump * HOP_BOOST
+        ahead = scout(tilemap, self.body, direction, tile_size, drop=IDLE_DROP)
+        if ahead is Ahead.STEP:
+            lift = max(lift, STEP_HOP)
+        self.body.vy = -lift
         return self.hop_speed
 
     def _roost(
@@ -1102,7 +1115,9 @@ class Mob:
             chasing=not fleeing,
         )
         if self.kind.hops:
-            walk = self._hop(walk, grounded=grounded, fleeing=fleeing)
+            walk = self._hop(
+                walk, tilemap, tile_size, grounded=grounded, fleeing=fleeing
+            )
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size
         )
@@ -1111,7 +1126,7 @@ class Mob:
         if hopping:
             body.vy = -STEP_HOP
         elif hits.horizontal and (grounded or hits.down or wet):
-            body.vy = (
-                -max(self.kind.jump, WATER_HOP) if wet else -self.kind.jump
-            )
+            # A bump into a wall never weakens a hop already under way.
+            bump = max(self.kind.jump, WATER_HOP) if wet else self.kind.jump
+            body.vy = min(body.vy, -bump)
         self._fade_hit()
