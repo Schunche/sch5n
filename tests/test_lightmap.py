@@ -100,6 +100,22 @@ def test_open_air_under_a_floating_island_stays_lit() -> None:
     assert roomed[22, 70] < sky[22, 70]
 
 
+LIT = 0.9
+"""Light counted as lit."""
+
+
+def test_air_below_a_cliff_edge_is_lit() -> None:
+    """Open air just under the surface (a valley beside a plateau) is as lit
+    as the sky; only buried ground stays dark."""
+    solid = np.zeros((40, 60), dtype=bool)
+    solid[20:, :30] = True
+    solid[30:, 30:] = True
+    sky = sky_light(solid)
+    assert (sky[20:30, 31:] > LIT).all()
+    # Buried ground stays black.
+    assert sky[25, 20] == 0
+
+
 def test_dark_ground_is_black_by_day() -> None:
     """Without sunlight a tile is nearly opaque even at noon."""
     light = np.zeros((1, 40), dtype=np.float32)
