@@ -1399,6 +1399,92 @@ def _draw_love(batch: SpriteBatch, assets: ClientAssets, mob: Mob) -> None:
         )
 
 
+@dataclass(slots=True)
+class Vanishing:
+    """A creature that went away without dying, fading out where it stood."""
+
+    mob_id: int
+    mob: Mob
+    age: int = 0
+    """Ticks since it was last seen."""
+
+    @property
+    def opacity(self) -> float:
+        """How much of it still shows, from 1 down to 0."""
+        return max(0.0, 1.0 - self.age / VANISH_TICKS)
+
+
+VANISH_TICKS = 16
+"""Ticks a creature that went away (daybreak, a boss withdrawing) takes to
+fade out, instead of vanishing between two frames."""
+MAX_VANISHING = 24
+"""Most fading creatures kept; a world change drops a crowd at once."""
+
+
+class Leavers:
+    """Notices the creatures that go away without dying, and fades them.
+
+    They leave when day breaks, when a boss withdraws or when they stray
+    out of the range the host sends; a death is shown by `Deaths`.
+    """
+
+    def __init__(self) -> None:
+        """Start with no creature seen."""
+        self.fading: list[Vanishing] = []
+        self._seen: dict[int, Mob] = {}
+        """The creatures of the last tick."""
+
+    def tick(self, mobs: Mapping[int, Mob], died: set[int | None]) -> None:
+        """Move on a tick: age the fading, and note who just left."""
+        for gone in self.fading:
+            gone.age += 1
+        self.fading = [
+            gone
+            for gone in self.fading
+            if gone.opacity > 0 and gone.mob_id not in mobs
+        ]
+        self.fading.extend(
+            Vanishing(mob_id, mob)
+            for mob_id, mob in self._seen.items()
+            if mob_id not in mobs and mob_id not in died
+        )
+        del self.fading[:-MAX_VANISHING]
+        self._seen = dict(mobs)
+
+
+def draw_mob(
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    mob: Mob,
+    look: Look | None,
+    opacity: float = 1.0,
+) -> None:
+    """Queue one creature, red while hurt, in its own colouring."""
+    body = mob.body
+    region = mob_frame(assets, mob, look)
+    scale = mob.kind.art_scale
+    width, height = region.width * scale, region.height * scale
+    if mob.baby:
+        width, height = width // 2, height // 2
+    if mob.sitting:
+        height = height * 3 // 4
+    r, g, b, a = HURT_TINT if mob.hurt else WHITE
+    batch.sprite(
+        assets.atlas,
+        (
+            round(body.x + (body.w - width) / 2),
+            round(body.y + body.h - height),
+            width,
+            height,
+        ),
+        region,
+        (r, g, b, a * opacity),
+        Transform(flip_x=mob.facing_left),
+    )
+    if mob.love:
+        _draw_love(batch, assets, mob)
+
+
 def draw_mobs(
     batch: SpriteBatch,
     assets: ClientAssets,
@@ -1408,29 +1494,23 @@ def draw_mobs(
 ) -> None:
     """Queue creatures, red while hurt, each in its own colouring."""
     for mob_id, mob in mobs.items():
-        body = mob.body
         look = None if looks is None else looks.of(mob_id, mob, tilemap)
-        region = mob_frame(assets, mob, look)
-        scale = mob.kind.art_scale
-        width, height = region.width * scale, region.height * scale
-        if mob.baby:
-            width, height = width // 2, height // 2
-        if mob.sitting:
-            height = height * 3 // 4
-        batch.sprite(
-            assets.atlas,
-            (
-                round(body.x + (body.w - width) / 2),
-                round(body.y + body.h - height),
-                width,
-                height,
-            ),
-            region,
-            HURT_TINT if mob.hurt else WHITE,
-            Transform(flip_x=mob.facing_left),
+        draw_mob(batch, assets, mob, look)
+
+
+def draw_vanishing(
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    vanishing: Iterable[Vanishing],
+    looks: MobLooks | None = None,
+    tilemap: TileMap | None = None,
+) -> None:
+    """Queue creatures that went away, fainter and fainter."""
+    for gone in vanishing:
+        look = (
+            None if looks is None else looks.of(gone.mob_id, gone.mob, tilemap)
         )
-        if mob.love:
-            _draw_love(batch, assets, mob)
+        draw_mob(batch, assets, gone.mob, look, gone.opacity)
 
 
 def draw_glows(
@@ -1744,6 +1824,8 @@ class WorldRenderer:
         )
         self.deaths = Deaths()
         """Creatures and players being shown dying."""
+        self.leavers = Leavers()
+        """Creatures that went away alive, fading out."""
         self.looks = MobLooks(
             app.animations.variants, app.content.game.tile_size
         )
@@ -2213,6 +2295,8 @@ class WorldRenderer:
         Start showing `deaths`, and move on those being shown; those far
         outside `view` are let go.
         """
+        deaths = list(deaths)
+        self.leavers.tick(world.mobs, {death.mob for death in deaths})
         for death in deaths:
             if death.kind == PLAYER or death.kind in KINDS:
                 look = None
@@ -2318,6 +2402,9 @@ class WorldRenderer:
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)
         draw_mobs(batch, app.assets, world.mobs, self.looks, world.tilemap)
+        draw_vanishing(
+            batch, app.assets, self.leavers.fading, self.looks, world.tilemap
+        )
         self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)
         if show_players:

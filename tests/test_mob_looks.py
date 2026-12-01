@@ -9,7 +9,14 @@ import numpy as np
 import pygame
 import pytest
 
-from sch5n.client.mob_look import PHASE_SPAN, MobLooks, pick, scramble
+from sch5n.client.mob_look import (
+    PHASE_SPAN,
+    REMEMBERED,
+    MobLooks,
+    pick,
+    scramble,
+)
+from sch5n.client.world_view import VANISH_TICKS, Leavers
 from sch5n.game.config import AnimationClip, Variant
 from sch5n.game.content import load_animations
 from sch5n.game.mobs import KINDS, Mob
@@ -148,3 +155,36 @@ def test_fidget_sequences_only_name_frames_that_exist() -> None:
             frames = len(list((TEXTURES.parent / fidget.path).glob("*.png")))
             assert frames, (mob, fidget.name)
             assert max(fidget.sequence, default=0) < frames, fidget.name
+
+
+def test_creatures_that_leave_alive_fade_and_the_dead_do_not() -> None:
+    """A creature that goes without a death fades; it is not a pop."""
+    leavers = Leavers()
+    stays, goes, dies = (Mob(KINDS["zombie"], (0, 0)) for _ in range(3))
+    leavers.tick({1: stays, 2: goes, 3: dies}, set())
+    assert not leavers.fading
+    leavers.tick({1: stays}, {3})
+    assert [gone.mob_id for gone in leavers.fading] == [2]
+    assert leavers.fading[0].opacity == pytest.approx(1.0)
+    for _ in range(VANISH_TICKS // 2):
+        leavers.tick({1: stays}, set())
+    assert 0.0 < leavers.fading[0].opacity < 1.0
+    # Back in range, it is a creature again, not a ghost.
+    leavers.tick({1: stays, 2: goes}, set())
+    assert not leavers.fading
+    leavers.tick({1: stays}, set())
+    for _ in range(VANISH_TICKS):
+        leavers.tick({1: stays}, set())
+    assert not leavers.fading
+
+
+def test_the_look_memory_forgets_the_oldest_first() -> None:
+    """A full memory never changes what a creature in view looks like."""
+    animations = load_animations(path.DATA_DIR)
+    looks = MobLooks(animations.variants, 32)
+    bird = Mob(KINDS["bird"], (0, 0))
+    first = looks.of(0, bird)
+    for mob_id in range(1, REMEMBERED + 5):
+        looks.of(mob_id, bird)
+    assert looks.of(REMEMBERED + 4, bird) is looks.of(REMEMBERED + 4, bird)
+    assert looks.of(0, bird).kind == first.kind

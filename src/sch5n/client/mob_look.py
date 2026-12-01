@@ -105,8 +105,9 @@ class MobLooks:
         look = self._seen.get(mob_id)
         if look is not None and look.base == mob.kind.name:
             return look
-        if len(self._seen) >= REMEMBERED:
-            self._seen.clear()
+        # Forget the oldest, so no creature in view changes its colours.
+        while len(self._seen) >= REMEMBERED:
+            del self._seen[next(iter(self._seen))]
         bits = scramble(mob_id)
         name = mob.kind.name
         variants = self.variants.get(name)
