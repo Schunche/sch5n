@@ -7,9 +7,9 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-import glfw
 import pygame
 
+from sch5n.client import keys
 from sch5n.client.hud import Hud, SlotLook, draw_vitals
 from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
@@ -982,19 +982,19 @@ class SettingsScene(Scene):
 
     def _on_capture(self, event: Event) -> None:
         match event:
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
                 self.message = "Cancelled"
             case KeyEvent(key=key) if event.pressed and key in {
-                glfw.KEY_BACKSPACE,
-                glfw.KEY_DELETE,
+                keys.KEY_BACKSPACE,
+                keys.KEY_DELETE,
             }:
                 self._assign(None)
             case KeyEvent(key=key) if event.pressed and key in MODIFIER_KEYS:
                 # Wait: it may be the start of a combination like Ctrl+S.
                 self._pending_modifier = key
-            case KeyEvent(key=key, action=glfw.RELEASE) if (
+            case KeyEvent(key=key, action=keys.RELEASE) if (
                 key == self._pending_modifier
             ):
                 self._assign(Binding.key(key))
@@ -1016,7 +1016,7 @@ class SettingsScene(Scene):
         self, index: int, option: Option, event: MouseButtonEvent
     ) -> None:
         """Start dragging a slider pressed on its track or knob."""
-        if event.button != glfw.MOUSE_BUTTON_LEFT:
+        if event.button != keys.MOUSE_BUTTON_LEFT:
             return
         track = self.slider_rect(index)
         # The knob reaches past the ends of the track.
@@ -1057,19 +1057,19 @@ class SettingsScene(Scene):
         return True
 
     def _on_typing(self, event: KeyEvent) -> None:
-        if event.action not in {glfw.PRESS, glfw.REPEAT}:
+        if event.action not in {keys.PRESS, keys.REPEAT}:
             return
         match event.key:
-            case glfw.KEY_ESCAPE:
+            case keys.KEY_ESCAPE:
                 self.editing = None
                 self.message = "Cancelled"
-            case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
+            case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self._finish_editing()
             case _:
                 self._edit_key(event)
 
     def _edit_key(self, event: KeyEvent) -> None:
-        if event.key == glfw.KEY_V and event.mods & glfw.MOD_CONTROL:
+        if event.key == keys.KEY_V and event.mods & keys.MOD_CONTROL:
             self._type(self.app.window.clipboard)
         else:
             self.field.handle_window_key(
@@ -1090,10 +1090,10 @@ class SettingsScene(Scene):
         if not self.value_rect(index).contains_point(*event.pos):
             return
         if option in TEXT_OPTIONS:
-            if event.button == glfw.MOUSE_BUTTON_LEFT:
+            if event.button == keys.MOUSE_BUTTON_LEFT:
                 self._start_editing(option)
             return
-        step = 1 if event.button == glfw.MOUSE_BUTTON_LEFT else -1
+        step = 1 if event.button == keys.MOUSE_BUTTON_LEFT else -1
         change_option(self.app, option, step)
         self.message = f"{option}: {option_value(self.app, option)}"
         # New sizes: the window's, the text's on the buttons, the options
@@ -1105,7 +1105,7 @@ class SettingsScene(Scene):
         if cell is None:
             return
         self.capturing, self.capture_slot = row, cell[1]
-        if event.button == glfw.MOUSE_BUTTON_RIGHT:
+        if event.button == keys.MOUSE_BUTTON_RIGHT:
             self._assign(None)
         else:
             self.message = (
@@ -1120,7 +1120,7 @@ class SettingsScene(Scene):
             if not info.usable:
                 self.message = f"{info.name}: {info.problem}"
             return
-        right = event.button == glfw.MOUSE_BUTTON_RIGHT
+        right = event.button == keys.MOUSE_BUTTON_RIGHT
         if cell[1] == 0:
             toggle_pack(self.app, info.id)
             self.message = self.app.resource_notice or info.description
@@ -1188,8 +1188,8 @@ class SettingsScene(Scene):
 
     def _on_click(self, event: MouseButtonEvent) -> None:
         if event.button not in {
-            glfw.MOUSE_BUTTON_LEFT,
-            glfw.MOUSE_BUTTON_RIGHT,
+            keys.MOUSE_BUTTON_LEFT,
+            keys.MOUSE_BUTTON_RIGHT,
         }:
             return
         if self.editing is not None:
@@ -1213,7 +1213,7 @@ class SettingsScene(Scene):
                 case PackRow() as pack_row:
                     self._click_pack(pack_row, event)
             return
-        if event.button == glfw.MOUSE_BUTTON_LEFT:
+        if event.button == keys.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
 
     def on_event(self, event: Event) -> None:
@@ -1226,13 +1226,13 @@ class SettingsScene(Scene):
                 self._on_typing(event)
             case CharEvent(char=char) if self.editing is not None:
                 self._type(char)
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self._leave()
-            case KeyEvent(key=glfw.KEY_F5) if event.pressed:
+            case KeyEvent(key=keys.KEY_F5) if event.pressed:
                 self.reload_packs()
             case MouseButtonEvent() if event.pressed:
                 self._on_click(event)
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT):
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
                 self.dragging = None
             case MouseMoveEvent(pos=(x, _)):
                 self._drag_to(x)

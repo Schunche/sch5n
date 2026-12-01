@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
 import pytest
 from pydantic import ValidationError
 
+from sch5n.client import keys
 from sch5n.client.keybinds import Action, Binding, Context, Keybinds
 from sch5n.client.world_map import (
     DEFAULT_SCALE,
@@ -113,34 +113,34 @@ def game_keys(config: dict[str, list[str]]) -> Keybinds:
 def test_n_is_the_minimap_and_m_the_world_map_by_default() -> None:
     """The defaults of the two maps."""
     binds = Keybinds()[Context.GAME]
-    assert binds.action_for(Binding.key(glfw.KEY_N)) is Action.MINIMAP
-    assert binds.action_for(Binding.key(glfw.KEY_M)) is Action.WORLD_MAP
+    assert binds.action_for(Binding.key(keys.KEY_N)) is Action.MINIMAP
+    assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
 
 
 def test_the_old_minimap_key_moves_to_n() -> None:
     """Settings saved while the minimap was on M still mean "the default"."""
     binds = game_keys({"minimap": ["key:M"], "jump": ["key:K"]})[Context.GAME]
-    assert binds.action_for(Binding.key(glfw.KEY_N)) is Action.MINIMAP
-    assert binds.action_for(Binding.key(glfw.KEY_M)) is Action.WORLD_MAP
-    assert binds.action_for(Binding.key(glfw.KEY_K)) is Action.JUMP
+    assert binds.action_for(Binding.key(keys.KEY_N)) is Action.MINIMAP
+    assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
+    assert binds.action_for(Binding.key(keys.KEY_K)) is Action.JUMP
 
 
 def test_a_changed_minimap_key_stays() -> None:
     """Somebody who chose their own key for the minimap keeps it."""
     binds = game_keys({"minimap": ["key:J"]})[Context.GAME]
-    assert binds.action_for(Binding.key(glfw.KEY_J)) is Action.MINIMAP
-    assert binds.action_for(Binding.key(glfw.KEY_M)) is Action.WORLD_MAP
-    assert binds.action_for(Binding.key(glfw.KEY_N)) is None
+    assert binds.action_for(Binding.key(keys.KEY_J)) is Action.MINIMAP
+    assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
+    assert binds.action_for(Binding.key(keys.KEY_N)) is None
 
 
 def test_unbound_and_extra_minimap_keys_stay() -> None:
     """Only the exact old default moves."""
     cleared = game_keys({"minimap": []})[Context.GAME]
     assert Action.MINIMAP not in {
-        cleared.action_for(Binding.key(k)) for k in (glfw.KEY_M, glfw.KEY_N)
+        cleared.action_for(Binding.key(k)) for k in (keys.KEY_M, keys.KEY_N)
     }
     extra = game_keys({"minimap": ["key:M", "key:K"]})[Context.GAME]
-    assert extra.action_for(Binding.key(glfw.KEY_K)) is Action.MINIMAP
+    assert extra.action_for(Binding.key(keys.KEY_K)) is Action.MINIMAP
 
 
 def test_settings_that_know_the_world_map_are_not_touched() -> None:
@@ -151,10 +151,10 @@ def test_settings_that_know_the_world_map_are_not_touched() -> None:
     binds = game_keys({"minimap": ["key:M"], "world_map": ["key:K"]})[
         Context.GAME
     ]
-    assert binds.action_for(Binding.key(glfw.KEY_M)) is Action.MINIMAP
-    assert binds.action_for(Binding.key(glfw.KEY_K)) is Action.WORLD_MAP
+    assert binds.action_for(Binding.key(keys.KEY_M)) is Action.MINIMAP
+    assert binds.action_for(Binding.key(keys.KEY_K)) is Action.WORLD_MAP
     saved = Keybinds()
-    saved[Context.GAME].bind(Action.MINIMAP, 0, Binding.key(glfw.KEY_N))
+    saved[Context.GAME].bind(Action.MINIMAP, 0, Binding.key(keys.KEY_N))
     again = Settings.model_validate({"keybinds": saved.to_config()})
     assert again.keybinds["game"]["minimap"] == ("key:N",)
     assert again.keybinds["game"]["world_map"] == ("key:M",)
@@ -163,8 +163,8 @@ def test_settings_that_know_the_world_map_are_not_touched() -> None:
 def test_the_minimap_stays_unbound_when_n_is_taken() -> None:
     """The migration never gives one key two actions."""
     binds = game_keys({"minimap": ["key:M"], "chat": ["key:N"]})[Context.GAME]
-    assert binds.action_for(Binding.key(glfw.KEY_N)) is Action.CHAT
-    assert binds.action_for(Binding.key(glfw.KEY_M)) is Action.WORLD_MAP
+    assert binds.action_for(Binding.key(keys.KEY_N)) is Action.CHAT
+    assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
 
 
 def test_the_map_keys_clash_with_nothing() -> None:

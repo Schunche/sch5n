@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.achievements import (
     HIDDEN_HINT,
     HIDDEN_TITLE,
@@ -195,9 +194,9 @@ class AchievementsScene(Scene):
     def on_event(self, event: Event) -> None:
         """Scroll, or go back."""
         match event:
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self._leave()
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 if hit_button([self.back_button], event.pos) == "back":

@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.keybinds import (
     DEFAULTS,
     SLOTS,
@@ -35,10 +35,10 @@ from sch5n.utility import path
 if TYPE_CHECKING:
     from pathlib import Path
 
-SPACE = Binding.key(glfw.KEY_SPACE)
-K = Binding.key(glfw.KEY_K)
-S = Binding.key(glfw.KEY_S)
-CTRL_S = Binding.key(glfw.KEY_S, Mod.CTRL)
+SPACE = Binding.key(keys.KEY_SPACE)
+K = Binding.key(keys.KEY_K)
+S = Binding.key(keys.KEY_S)
+CTRL_S = Binding.key(keys.KEY_S, Mod.CTRL)
 
 
 class FakeWindow:
@@ -68,17 +68,17 @@ class FakeWindow:
         return button in self.buttons
 
     def held_mods(self) -> int:
-        """Derive the glfw modifier flags from the held keys.
+        """Derive the modifier flags from the held keys.
 
         Returns:
-            int: glfw `MOD_*` flags.
+            int: `keys.MOD_*` flags.
 
         """
         mods = 0
-        if self.keys & {glfw.KEY_LEFT_CONTROL, glfw.KEY_RIGHT_CONTROL}:
-            mods |= glfw.MOD_CONTROL
-        if self.keys & {glfw.KEY_LEFT_SHIFT, glfw.KEY_RIGHT_SHIFT}:
-            mods |= glfw.MOD_SHIFT
+        if self.keys & {keys.KEY_LEFT_CONTROL, keys.KEY_RIGHT_CONTROL}:
+            mods |= keys.MOD_CONTROL
+        if self.keys & {keys.KEY_LEFT_SHIFT, keys.KEY_RIGHT_SHIFT}:
+            mods |= keys.MOD_SHIFT
         return mods
 
 
@@ -109,10 +109,10 @@ def editor() -> ContextBinds:
     ("text", "binding", "label"),
     [
         ("key:SPACE", SPACE, "Space"),
-        ("key:a", Binding.key(glfw.KEY_A), "A"),
-        ("key:LEFT_SHIFT", Binding.key(glfw.KEY_LEFT_SHIFT), "Left Shift"),
-        ("mouse:LEFT", Binding.mouse(glfw.MOUSE_BUTTON_LEFT), "Mouse Left"),
-        ("mouse:4", Binding.mouse(glfw.MOUSE_BUTTON_4), "Mouse 4"),
+        ("key:a", Binding.key(keys.KEY_A), "A"),
+        ("key:LEFT_SHIFT", Binding.key(keys.KEY_LEFT_SHIFT), "Left Shift"),
+        ("mouse:LEFT", Binding.mouse(keys.MOUSE_BUTTON_LEFT), "Mouse Left"),
+        ("mouse:4", Binding.mouse(keys.MOUSE_BUTTON_4), "Mouse 4"),
         ("wheel:UP", Binding.wheel(1), "Wheel Up"),
         ("ctrl+key:S", CTRL_S, "Ctrl+S"),
         (
@@ -140,19 +140,19 @@ def test_parse_rejects_garbage(text: str) -> None:
 
 def test_from_event() -> None:
     """Input events turn into the bindings they pressed."""
-    assert Binding.from_event(KeyEvent(glfw.KEY_K, glfw.PRESS, 0)) == K
-    assert Binding.from_event(KeyEvent(glfw.KEY_K, glfw.RELEASE, 0)) is None
-    ctrl_s = KeyEvent(glfw.KEY_S, glfw.PRESS, glfw.MOD_CONTROL)
+    assert Binding.from_event(KeyEvent(keys.KEY_K, keys.PRESS, 0)) == K
+    assert Binding.from_event(KeyEvent(keys.KEY_K, keys.RELEASE, 0)) is None
+    ctrl_s = KeyEvent(keys.KEY_S, keys.PRESS, keys.MOD_CONTROL)
     assert Binding.from_event(ctrl_s) == CTRL_S
     # Pressing a modifier key binds the key itself.
-    shift = KeyEvent(glfw.KEY_LEFT_SHIFT, glfw.PRESS, glfw.MOD_SHIFT)
-    assert Binding.from_event(shift) == Binding.key(glfw.KEY_LEFT_SHIFT)
-    event = MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, (0, 0))
+    shift = KeyEvent(keys.KEY_LEFT_SHIFT, keys.PRESS, keys.MOD_SHIFT)
+    assert Binding.from_event(shift) == Binding.key(keys.KEY_LEFT_SHIFT)
+    event = MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, (0, 0))
     binding = Binding.from_event(event)
     assert binding is not None
     assert binding.device is Device.MOUSE
     assert Binding.from_event(ScrollEvent(0, 2.0)) == Binding.wheel(1)
-    assert Binding.from_event(ScrollEvent(0, -1, glfw.MOD_CONTROL)) == (
+    assert Binding.from_event(ScrollEvent(0, -1, keys.MOD_CONTROL)) == (
         Binding.wheel(-1, Mod.CTRL)
     )
     assert Binding.from_event(ScrollEvent(1, 0)) is None
@@ -163,8 +163,8 @@ def test_from_event() -> None:
 
 def test_every_context_has_defaults() -> None:
     """Each program has a full set of default slots."""
-    keys = Keybinds()
-    for binds in keys:
+    keybinds = Keybinds()
+    for binds in keybinds:
         assert [action for action, _ in binds] == list(DEFAULTS[binds.context])
         assert all(len(slots) == SLOTS for _, slots in binds)
 
@@ -173,12 +173,12 @@ def test_game_defaults() -> None:
     """The default game controls."""
     binds = game()
     assert binds.action_for(SPACE) is Action.JUMP
-    assert binds.action_for(Binding.mouse(glfw.MOUSE_BUTTON_LEFT)) is (
+    assert binds.action_for(Binding.mouse(keys.MOUSE_BUTTON_LEFT)) is (
         Action.USE_ITEM
     )
-    assert binds.action_for(Binding.key(glfw.KEY_0)) is Action.HOTBAR_10
+    assert binds.action_for(Binding.key(keys.KEY_0)) is Action.HOTBAR_10
     assert binds.pressed(ScrollEvent(0, -1)) is Action.HOTBAR_NEXT
-    assert binds.pressed(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0)) is (
+    assert binds.pressed(KeyEvent(keys.KEY_TAB, keys.PRESS, 0)) is (
         Action.INVENTORY
     )
     assert Action.HOTBAR_10.hotbar_slot == HOTBAR_SIZE - 1
@@ -187,14 +187,14 @@ def test_game_defaults() -> None:
 
 def test_contexts_bind_independently() -> None:
     """The same input can mean different things per program."""
-    keys = Keybinds()
+    keybinds = Keybinds()
     # The same physical inputs mean different things per program.
     up = Binding.wheel(1)
-    assert keys[Context.VIEWER].action_for(up) is Action.ZOOM_IN
-    assert keys[Context.GAME].action_for(up) is Action.HOTBAR_PREVIOUS
+    assert keybinds[Context.VIEWER].action_for(up) is Action.ZOOM_IN
+    assert keybinds[Context.GAME].action_for(up) is Action.HOTBAR_PREVIOUS
     # Rebinding in one context leaves the others alone.
-    keys[Context.VIEWER].bind(Action.SAVE, 0, K)
-    assert keys[Context.GAME].action_for(K) is None
+    keybinds[Context.VIEWER].bind(Action.SAVE, 0, K)
+    assert keybinds[Context.GAME].action_for(K) is None
 
 
 def test_viewer_and_editor_share_controls() -> None:
@@ -202,8 +202,8 @@ def test_viewer_and_editor_share_controls() -> None:
     binds = ContextBinds(Context.VIEWER)
     assert binds.action_for(Binding.wheel(1)) is Action.ZOOM_IN
     assert binds.action_for(Binding.wheel(-1, Mod.SHIFT)) is Action.ZOOM_OUT
-    assert binds.action_for(Binding.key(glfw.KEY_E)) is Action.NEXT_TILE
-    assert binds.action_for(Binding.key(glfw.KEY_Q)) is Action.PREVIOUS_TILE
+    assert binds.action_for(Binding.key(keys.KEY_E)) is Action.NEXT_TILE
+    assert binds.action_for(Binding.key(keys.KEY_Q)) is Action.PREVIOUS_TILE
     # No input means two things.
     inputs = [str(b) for _, slots in binds for b in slots if b is not None]
     assert len(inputs) == len(set(inputs))
@@ -226,7 +226,7 @@ def test_most_specific_modifier_wins_on_press() -> None:
     assert binds.action_for(CTRL_S) is Action.SAVE
     assert binds.action_for(S) is Action.PAN_DOWN
     # Extra modifiers fall back to the binding that needs fewer of them.
-    assert binds.action_for(Binding.key(glfw.KEY_S, Mod.SHIFT)) is (
+    assert binds.action_for(Binding.key(keys.KEY_S, Mod.SHIFT)) is (
         Action.PAN_DOWN
     )
     assert binds.action_for(Binding.wheel(1, Mod.CTRL)) is Action.ZOOM_IN
@@ -235,22 +235,22 @@ def test_most_specific_modifier_wins_on_press() -> None:
 def test_held_respects_modifiers_and_shadowing() -> None:
     """Held checks need the modifiers and lose to more specific bindings."""
     binds = editor()
-    assert binds.is_held(Action.PAN_DOWN, FakeWindow(glfw.KEY_S))
+    assert binds.is_held(Action.PAN_DOWN, FakeWindow(keys.KEY_S))
     # Ctrl+S is saving, the camera must not move.
-    ctrl_s = FakeWindow(glfw.KEY_S, glfw.KEY_LEFT_CONTROL)
+    ctrl_s = FakeWindow(keys.KEY_S, keys.KEY_LEFT_CONTROL)
     assert not binds.is_held(Action.PAN_DOWN, ctrl_s)
     # Shift is not part of any S binding, so panning still works.
     assert binds.is_held(
-        Action.PAN_DOWN, FakeWindow(glfw.KEY_S, glfw.KEY_LEFT_SHIFT)
+        Action.PAN_DOWN, FakeWindow(keys.KEY_S, keys.KEY_LEFT_SHIFT)
     )
     assert binds.is_held(
-        Action.PLACE_TILE, FakeWindow(buttons=(glfw.MOUSE_BUTTON_LEFT,))
+        Action.PLACE_TILE, FakeWindow(buttons=(keys.MOUSE_BUTTON_LEFT,))
     )
     # A binding that needs a modifier is only held with it.
-    binds.bind(Action.ERASE_TILE, 1, Binding.key(glfw.KEY_E, Mod.SHIFT))
-    assert not binds.is_held(Action.ERASE_TILE, FakeWindow(glfw.KEY_E))
+    binds.bind(Action.ERASE_TILE, 1, Binding.key(keys.KEY_E, Mod.SHIFT))
+    assert not binds.is_held(Action.ERASE_TILE, FakeWindow(keys.KEY_E))
     assert binds.is_held(
-        Action.ERASE_TILE, FakeWindow(glfw.KEY_E, glfw.KEY_RIGHT_SHIFT)
+        Action.ERASE_TILE, FakeWindow(keys.KEY_E, keys.KEY_RIGHT_SHIFT)
     )
 
 
@@ -279,29 +279,29 @@ def test_modifier_variants_are_distinct_bindings() -> None:
 
 def test_clear_and_reset() -> None:
     """Slots can be cleared and the defaults restored."""
-    keys = Keybinds()
-    keys[Context.GAME].bind(Action.JUMP, 0, None)
-    assert keys[Context.GAME].action_for(SPACE) is None
-    keys.reset()
-    assert keys[Context.GAME].action_for(SPACE) is Action.JUMP
+    keybinds = Keybinds()
+    keybinds[Context.GAME].bind(Action.JUMP, 0, None)
+    assert keybinds[Context.GAME].action_for(SPACE) is None
+    keybinds.reset()
+    assert keybinds[Context.GAME].action_for(SPACE) is Action.JUMP
 
 
 def test_escape_is_reserved() -> None:
     """Escape cannot be bound, not even from the settings file."""
     binds = game()
     with pytest.raises(ValueError, match="cannot be rebound"):
-        binds.bind(Action.JUMP, 0, Binding.key(glfw.KEY_ESCAPE, Mod.CTRL))
+        binds.bind(Action.JUMP, 0, Binding.key(keys.KEY_ESCAPE, Mod.CTRL))
     loaded = ContextBinds(Context.GAME, {"jump": ["key:ESCAPE"]})
     assert loaded.slots(Action.JUMP) == (None, None)
 
 
 def test_config_roundtrip_keeps_cleared_and_ignores_unknown() -> None:
     """Saved bindings load back; junk is skipped and gaps use defaults."""
-    keys = Keybinds()
-    keys[Context.GAME].bind(Action.JUMP, 0, K)
-    keys[Context.GAME].bind(Action.DEBUG, 0, None)
-    keys[Context.VIEWER].bind(Action.SAVE, 1, Binding.key(glfw.KEY_F5))
-    config = keys.to_config()
+    keybinds = Keybinds()
+    keybinds[Context.GAME].bind(Action.JUMP, 0, K)
+    keybinds[Context.GAME].bind(Action.DEBUG, 0, None)
+    keybinds[Context.VIEWER].bind(Action.SAVE, 1, Binding.key(keys.KEY_F5))
+    config = keybinds.to_config()
     assert config["game"]["jump"] == ["key:K"]
     assert config["game"]["debug"] == []
     assert config["viewer"]["save"] == ["ctrl+key:S", "key:F5"]
@@ -315,10 +315,10 @@ def test_config_roundtrip_keeps_cleared_and_ignores_unknown() -> None:
     assert game_binds.slots(Action.INVENTORY) == (None, None)
     # Missing contexts and actions get their defaults.
     partial = Keybinds({"game": {"jump": ["key:K"]}})
-    assert partial[Context.GAME].action_for(Binding.key(glfw.KEY_TAB)) is (
+    assert partial[Context.GAME].action_for(Binding.key(keys.KEY_TAB)) is (
         Action.INVENTORY
     )
-    assert partial[Context.VIEWER].action_for(Binding.key(glfw.KEY_R)) is (
+    assert partial[Context.VIEWER].action_for(Binding.key(keys.KEY_R)) is (
         Action.RESET_CAMERA
     )
 
@@ -419,7 +419,7 @@ def test_table_layout_scrolling() -> None:
 
 def test_cmd_acts_as_ctrl_on_macos_only() -> None:
     """Cmd is macOS's shortcut key, so it folds into Ctrl there."""
-    cmd = glfw.MOD_SUPER | glfw.MOD_SHIFT
-    assert fold_mods(cmd, macos=True) == glfw.MOD_CONTROL | glfw.MOD_SHIFT
+    cmd = keys.MOD_SUPER | keys.MOD_SHIFT
+    assert fold_mods(cmd, macos=True) == keys.MOD_CONTROL | keys.MOD_SHIFT
     assert fold_mods(cmd, macos=False) == cmd
-    assert fold_mods(glfw.MOD_ALT, macos=True) == glfw.MOD_ALT
+    assert fold_mods(keys.MOD_ALT, macos=True) == keys.MOD_ALT

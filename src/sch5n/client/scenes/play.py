@@ -13,8 +13,7 @@ from dataclasses import replace
 from itertools import starmap
 from typing import TYPE_CHECKING, ClassVar
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.camera import Camera
@@ -1023,11 +1022,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _on_map_event(self, event: Event) -> None:
         """Give input to the open world map, apart from the chat keys."""
         if not self.world_map.box.open:
-            keys = self.app.keybinds[Context.GAME]
+            binds = self.app.keybinds[Context.GAME]
             if isinstance(event, CharEvent) and event.char == "/":
                 self.chat.start("/")
                 return
-            if keys.pressed(event) is Action.CHAT:
+            if binds.pressed(event) is Action.CHAT:
                 self.chat.start()
                 self._skip_char = True
                 return
@@ -1091,7 +1090,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return False
         self.mouse.cancel()
         if (
-            event.button == glfw.MOUSE_BUTTON_LEFT
+            event.button == keys.MOUSE_BUTTON_LEFT
             and not self.world.mode.creative
         ):
             self.book.open = not self.book.open
@@ -1124,7 +1123,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if area is None or not area.contains_point(*event.pos):
             return False
         self.mouse.cancel()
-        if event.button == glfw.MOUSE_BUTTON_LEFT:
+        if event.button == keys.MOUSE_BUTTON_LEFT:
             self.furnace_book.open = not self.furnace_book.open
             self.book.open = False
         return True
@@ -1146,7 +1145,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             slot = self.inventory_layout.slot_at(event.pos, hotbar_only=True)
             if slot is None:
                 return False
-            if event.button == glfw.MOUSE_BUTTON_LEFT:
+            if event.button == keys.MOUSE_BUTTON_LEFT:
                 self.session.inventory(InventoryAction.SELECT, slot)
             return True
         self.palette.focused = False
@@ -1163,7 +1162,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.mouse.press(event, slot, self.world.inventory)
         elif self.crafting_layout.on_result(event.pos):
             if event.button in BUTTONS:
-                shift = event.mods & glfw.MOD_SHIFT
+                shift = event.mods & keys.MOD_SHIFT
                 if crafted(self.world.inventory, self.app.content):
                     self._play_craft()
                 self.session.inventory(
@@ -1173,7 +1172,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 )
         else:
             return self._click_button_or_book(
-                event.pos, shift=bool(event.mods & glfw.MOD_SHIFT)
+                event.pos, shift=bool(event.mods & keys.MOD_SHIFT)
             )
         return True
 
@@ -1209,7 +1208,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return False
         self.mouse.cancel()
         palette = self.palette
-        if event.button != glfw.MOUSE_BUTTON_LEFT:
+        if event.button != keys.MOUSE_BUTTON_LEFT:
             return True
         if palette.on_search(event.pos):
             palette.focused = True
@@ -1217,7 +1216,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         item = palette.item_at(event.pos)
         if item is None:
             return True
-        if event.mods & glfw.MOD_SHIFT:
+        if event.mods & keys.MOD_SHIFT:
             self.mouse.begin_sweep(
                 Spot(SpotKind.PALETTE, item.name), event.pos
             )
@@ -1237,10 +1236,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case CharEvent(char=char):
                 palette.search.type(char)
             case KeyEvent(
-                key=glfw.KEY_ESCAPE | glfw.KEY_ENTER | glfw.KEY_KP_ENTER
+                key=keys.KEY_ESCAPE | keys.KEY_ENTER | keys.KEY_KP_ENTER
             ) if event.pressed:
                 palette.focused = False
-            case KeyEvent() if event.action in {glfw.PRESS, glfw.REPEAT}:
+            case KeyEvent() if event.action in {keys.PRESS, keys.REPEAT}:
                 palette.search.handle_window_key(
                     event.key, event.mods, self.app.window
                 )
@@ -1263,8 +1262,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if (
             not self.inventory_open
-            or event.button != glfw.MOUSE_BUTTON_LEFT
-            or not event.mods & glfw.MOD_ALT
+            or event.button != keys.MOUSE_BUTTON_LEFT
+            or not event.mods & keys.MOD_ALT
         ):
             return False
         stack = self._stack_at(event.pos)
@@ -1344,8 +1343,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return slot is not None
         self.mouse.cancel()
         if (
-            event.mods & glfw.MOD_SHIFT
-            and event.button == glfw.MOUSE_BUTTON_LEFT
+            event.mods & keys.MOD_SHIFT
+            and event.button == keys.MOUSE_BUTTON_LEFT
         ):
             self.mouse.begin_sweep(Spot(SpotKind.ARMOR, slot), event.pos)
         else:
@@ -1363,8 +1362,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is None or event.button not in BUTTONS:
             return slot is not None
         self.mouse.cancel()
-        right = event.button == glfw.MOUSE_BUTTON_RIGHT
-        if event.mods & glfw.MOD_SHIFT and not right:
+        right = event.button == keys.MOUSE_BUTTON_RIGHT
+        if event.mods & keys.MOD_SHIFT and not right:
             self.mouse.begin_sweep(Spot(SpotKind.CHEST, slot), event.pos)
         else:
             if self._chest_voids() and self.world.inventory.cursor is not None:
@@ -1415,7 +1414,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _sweep_to(self, pos: tuple[float, float]) -> None:
         """Carry on a shift sweep to a new mouse position."""
         if self.mouse.sweep.active:
-            shift = bool(self.app.window.held_mods() & glfw.MOD_SHIFT)
+            shift = bool(self.app.window.held_mods() & keys.MOD_SHIFT)
             self.mouse.sweep_over(pos, self._spot_at, shift=shift)
 
     def _quick_move(self, spot: Spot) -> None:
@@ -1457,7 +1456,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         player = self.player
         if (
             player is None
-            or event.button != glfw.MOUSE_BUTTON_RIGHT
+            or event.button != keys.MOUSE_BUTTON_RIGHT
             or self._over_gui(event.pos)
         ):
             return False
@@ -1562,7 +1561,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if (
             isinstance(event, MouseButtonEvent)
             and event.pressed
-            and event.button == glfw.MOUSE_BUTTON_LEFT
+            and event.button == keys.MOUSE_BUTTON_LEFT
             and self.inventory_open
         ):
             stack = self._stack_at(event.pos)
@@ -1586,11 +1585,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         match event:
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT, pos=pos) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT, pos=pos) if (
                 event.pressed and self._leave_bed_button().contains(pos)
             ):
                 pass
-            case KeyEvent(key=glfw.KEY_ESCAPE) if (
+            case KeyEvent(key=keys.KEY_ESCAPE) if (
                 event.pressed and not self.chat.open
             ):
                 pass
@@ -1644,7 +1643,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case CharEvent(char="/"):
                 self.chat.start("/")
                 return
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 if self.inventory_open:
                     self._toggle_inventory()
                 else:
@@ -1674,7 +1673,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._on_action(action)
 
     def _ctrl_held(self) -> bool:
-        return bool(self.app.window.held_mods() & glfw.MOD_CONTROL)
+        return bool(self.app.window.held_mods() & keys.MOD_CONTROL)
 
     def _draw_underwater(self) -> None:
         """Tint the screen blue while the player's head is under water."""
@@ -1763,10 +1762,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if target is None or player is None or not self._ctrl_held():
             self.smart.reset()
             return
-        keys = self.app.keybinds[Context.GAME]
+        binds = self.app.keybinds[Context.GAME]
         window = self.app.window
-        using = keys.is_held(Action.USE_ITEM, window)
-        placing = keys.is_held(Action.PLACE_BLOCK, window) or not using
+        using = binds.is_held(Action.USE_ITEM, window)
+        placing = binds.is_held(Action.PLACE_BLOCK, window) or not using
         held = self.world.inventory.held
         aim = Aim(
             self.world.tilemap,
@@ -1807,7 +1806,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 math.floor(world_y / self.tile_size),
             )
         )
-        keys = app.keybinds[Context.GAME]
+        binds = app.keybinds[Context.GAME]
         self._smart_aim(target, (world_x, world_y))
         if self.smart_tile is not None:
             target = self.smart_tile
@@ -1818,16 +1817,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             target=target,
             dragging=self.mouse.dragging,
         )
-        move_x = int(keys.is_held(Action.MOVE_RIGHT, window)) - int(
-            keys.is_held(Action.MOVE_LEFT, window)
+        move_x = int(binds.is_held(Action.MOVE_RIGHT, window)) - int(
+            binds.is_held(Action.MOVE_LEFT, window)
         )
         return TickInput(
             move_x=move_x,
             jump=self._jump_requested,
-            jump_held=keys.is_held(Action.JUMP, window),
-            sprint=acting and window.is_key_down(glfw.KEY_LEFT_SHIFT),
-            use=acting and keys.is_held(Action.USE_ITEM, window),
-            place=acting and keys.is_held(Action.PLACE_BLOCK, window),
+            jump_held=binds.is_held(Action.JUMP, window),
+            sprint=acting and window.is_key_down(keys.KEY_LEFT_SHIFT),
+            use=acting and binds.is_held(Action.USE_ITEM, window),
+            place=acting and binds.is_held(Action.PLACE_BLOCK, window),
             target=target,
             precise=self._ctrl_held(),
             view=self.camera.view(self.app.screen),
@@ -1931,11 +1930,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             Controls: The first binding of each action, or its usual name.
 
         """
-        keys = self.app.keybinds[Context.GAME]
+        binds = self.app.keybinds[Context.GAME]
         usual = Controls()
 
         def name(action: Action, fallback: str) -> str:
-            first = next((b for b in keys.slots(action) if b), None)
+            first = next((b for b in binds.slots(action) if b), None)
             return readable(first.label) if first else fallback
 
         return Controls(
@@ -2706,8 +2705,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if self.chat.open or self.sign_box.open:
             return False
-        keys = self.app.keybinds[Context.GAME]
-        return keys.is_held(Action.PLAYER_LIST, self.app.window)
+        binds = self.app.keybinds[Context.GAME]
+        return binds.is_held(Action.PLAYER_LIST, self.app.window)
 
     def player_list_lines(self) -> list[PlayerRow]:
         """Describe who is playing, for the player list.

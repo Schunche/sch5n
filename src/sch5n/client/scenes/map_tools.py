@@ -7,8 +7,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.camera import Camera
 from sch5n.client.keybinds import Action, Context, ContextBinds
 from sch5n.client.render.batch import rgba
@@ -353,7 +352,7 @@ class MapScene(Scene):
         if (
             isinstance(event, KeyEvent)
             and event.pressed
-            and event.key == glfw.KEY_ESCAPE
+            and event.key == keys.KEY_ESCAPE
         ):
             self.on_escape()
             return
@@ -361,13 +360,13 @@ class MapScene(Scene):
             if (
                 isinstance(event, KeyEvent)
                 and event.pressed
-                and event.key in {glfw.KEY_ENTER, glfw.KEY_KP_ENTER}
+                and event.key in {keys.KEY_ENTER, keys.KEY_KP_ENTER}
             ):
                 self._answer("save")
             elif (
                 isinstance(event, MouseButtonEvent)
                 and event.pressed
-                and event.button == glfw.MOUSE_BUTTON_LEFT
+                and event.button == keys.MOUSE_BUTTON_LEFT
             ):
                 self._answer(hit_button(self.buttons, event.pos))
             return
@@ -397,7 +396,7 @@ class MapScene(Scene):
                 event.pos
             ):
                 self._await_release = True
-                if event.button == glfw.MOUSE_BUTTON_LEFT:
+                if event.button == keys.MOUSE_BUTTON_LEFT:
                     index = self.palette_grid().cell_at(
                         event.pos, self.palette_scroll
                     )
@@ -416,11 +415,11 @@ class MapScene(Scene):
         if self.prompting:
             return
         window = self.app.window
-        keys = self.keys
-        dx = keys.is_held(Action.PAN_RIGHT, window) - keys.is_held(
+        binds = self.keys
+        dx = binds.is_held(Action.PAN_RIGHT, window) - binds.is_held(
             Action.PAN_LEFT, window
         )
-        dy = keys.is_held(Action.PAN_DOWN, window) - keys.is_held(
+        dy = binds.is_held(Action.PAN_DOWN, window) - binds.is_held(
             Action.PAN_UP, window
         )
         speed = PAN_SPEED / self.camera.zoom
@@ -428,8 +427,8 @@ class MapScene(Scene):
         if not self.editing:
             return
         x, y = self.mouse_tile()
-        place = keys.is_held(Action.PLACE_TILE, window)
-        erase = keys.is_held(Action.ERASE_TILE, window)
+        place = binds.is_held(Action.PLACE_TILE, window)
+        erase = binds.is_held(Action.ERASE_TILE, window)
         if self._await_release:
             self._await_release = place or erase
         elif self.over_palette(window.mouse_pos):

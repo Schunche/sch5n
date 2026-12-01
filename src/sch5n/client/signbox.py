@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
@@ -70,11 +69,11 @@ class SignBox:
         match event:
             case CharEvent(char=char):
                 self.edit.type(char)
-            case KeyEvent(action=glfw.RELEASE):
+            case KeyEvent(action=keys.RELEASE):
                 pass
-            case KeyEvent(key=glfw.KEY_ESCAPE):
+            case KeyEvent(key=keys.KEY_ESCAPE):
                 self.tile = None
-            case KeyEvent(key=glfw.KEY_ENTER | glfw.KEY_KP_ENTER):
+            case KeyEvent(key=keys.KEY_ENTER | keys.KEY_KP_ENTER):
                 done = (self.tile, self.edit.text) if self.tile else None
                 self.tile = None
                 return done

@@ -12,9 +12,9 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import glfw
 import numpy as np
 
+from sch5n.client import keys
 from sch5n.client.hints import readable
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.player_colors import player_color
@@ -519,16 +519,16 @@ class WorldMap:
             self._on_name_event(event)
             return
         match event:
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.hide()
             case ScrollEvent(dy=dy) if dy:
                 steps = 1 if dy > 0 else -1
                 self.view.zoom(
                     steps, self.app.window.mouse_pos, self._screen()
                 )
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT):
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
                 self._on_left(event)
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_RIGHT) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_RIGHT) if (
                 event.pressed
             ):
                 self._on_right(event.pos)
@@ -605,10 +605,10 @@ class WorldMap:
                 pass
 
     def _hint_line(self) -> str:
-        keys = self.app.keybinds[Context.GAME]
+        binds = self.app.keybinds[Context.GAME]
 
         def name(action: Action) -> str:
-            first = next((b for b in keys.slots(action) if b), None)
+            first = next((b for b in binds.slots(action) if b), None)
             return readable(first.label) if first else "unbound"
 
         return (

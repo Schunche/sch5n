@@ -3,15 +3,14 @@
 
 from __future__ import annotations
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.chat import ChatBox
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.commands import completions, usage_line
 
-CTRL = glfw.MOD_CONTROL
-SHIFT = glfw.MOD_SHIFT
+CTRL = keys.MOD_CONTROL
+SHIFT = keys.MOD_SHIFT
 
 
 class Clip:
@@ -46,32 +45,32 @@ def key(
 def test_caret_moves_and_inserts_in_the_middle() -> None:
     """Arrows, Home and End move the caret; typing inserts there."""
     edit = TextEdit("hello", 20)
-    key(edit, glfw.KEY_LEFT)
-    key(edit, glfw.KEY_LEFT)
+    key(edit, keys.KEY_LEFT)
+    key(edit, keys.KEY_LEFT)
     edit.type("X")
     assert edit.text == "helXlo"
-    key(edit, glfw.KEY_HOME)
+    key(edit, keys.KEY_HOME)
     edit.type(">")
-    key(edit, glfw.KEY_END)
+    key(edit, keys.KEY_END)
     edit.type("<")
     assert edit.text == ">helXlo<"
-    key(edit, glfw.KEY_DELETE)
-    key(edit, glfw.KEY_BACKSPACE)
+    key(edit, keys.KEY_DELETE)
+    key(edit, keys.KEY_BACKSPACE)
     assert edit.text == ">helXlo"
 
 
 def test_ctrl_jumps_and_deletes_whole_words() -> None:
     """Ctrl skips words with the arrows and deletes them whole."""
     edit = TextEdit("one two  three", 40)
-    key(edit, glfw.KEY_LEFT, CTRL)
+    key(edit, keys.KEY_LEFT, CTRL)
     assert edit.caret == len("one two  ")
-    key(edit, glfw.KEY_LEFT, CTRL)
+    key(edit, keys.KEY_LEFT, CTRL)
     assert edit.caret == len("one ")
-    key(edit, glfw.KEY_RIGHT, CTRL)
+    key(edit, keys.KEY_RIGHT, CTRL)
     assert edit.caret == len("one two")
-    key(edit, glfw.KEY_BACKSPACE, CTRL)
+    key(edit, keys.KEY_BACKSPACE, CTRL)
     assert edit.text == "one   three"
-    key(edit, glfw.KEY_DELETE, CTRL)
+    key(edit, keys.KEY_DELETE, CTRL)
     assert edit.text == "one "
 
 
@@ -79,21 +78,21 @@ def test_selection_copy_cut_paste_and_replace() -> None:
     """Shift selects; Ctrl+A, C, X and V work; typing replaces."""
     clip = Clip()
     edit = TextEdit("abc def", 40)
-    key(edit, glfw.KEY_LEFT, CTRL | SHIFT)
+    key(edit, keys.KEY_LEFT, CTRL | SHIFT)
     assert edit.selected_text() == "def"
-    key(edit, glfw.KEY_C, CTRL, clip)
+    key(edit, keys.KEY_C, CTRL, clip)
     assert clip.text == "def"
-    key(edit, glfw.KEY_X, CTRL, clip)
+    key(edit, keys.KEY_X, CTRL, clip)
     assert edit.text == "abc "
-    key(edit, glfw.KEY_HOME)
-    key(edit, glfw.KEY_V, CTRL, clip)
+    key(edit, keys.KEY_HOME)
+    key(edit, keys.KEY_V, CTRL, clip)
     assert edit.text == "defabc "
-    key(edit, glfw.KEY_A, CTRL)
+    key(edit, keys.KEY_A, CTRL)
     edit.type("z")
     assert edit.text == "z"
-    key(edit, glfw.KEY_LEFT, SHIFT)
+    key(edit, keys.KEY_LEFT, SHIFT)
     assert edit.selected_text() == "z"
-    key(edit, glfw.KEY_RIGHT)
+    key(edit, keys.KEY_RIGHT)
     assert edit.caret == 1
     assert not edit.selected_text()
 
@@ -123,7 +122,7 @@ def test_command_completions() -> None:
 
 
 def _key(key: int, mods: int = 0) -> KeyEvent:
-    return KeyEvent(key, glfw.PRESS, mods)
+    return KeyEvent(key, keys.PRESS, mods)
 
 
 def _box() -> ChatBox:
@@ -138,10 +137,10 @@ def test_tab_completes_in_the_chat_box() -> None:
     """Tab takes the highlighted suggestion and moves on to the next word."""
     box = _box()
     box.start("/giv")
-    box.handle(_key(glfw.KEY_TAB), lambda: "")
+    box.handle(_key(keys.KEY_TAB), lambda: "")
     assert box.text == "/give "
     box.type("iron_a")
-    box.handle(_key(glfw.KEY_TAB), lambda: "")
+    box.handle(_key(keys.KEY_TAB), lambda: "")
     assert box.text == "/give iron_axe "
     assert box.hint().startswith("/give")
 
@@ -152,14 +151,14 @@ def test_popup_lists_and_cycles_suggestions() -> None:
     box.start("/give iron_")
     assert box.suggest.options() == ["iron_axe", "iron_pickaxe"]
     assert box.suggest.ghost() == "axe"
-    box.handle(_key(glfw.KEY_DOWN), lambda: "")
+    box.handle(_key(keys.KEY_DOWN), lambda: "")
     assert box.suggest.choice == 1
     assert box.suggest.ghost() == "pickaxe"
-    box.handle(_key(glfw.KEY_TAB, glfw.MOD_SHIFT), lambda: "")
+    box.handle(_key(keys.KEY_TAB, keys.MOD_SHIFT), lambda: "")
     assert box.suggest.choice == 0
-    box.handle(_key(glfw.KEY_UP), lambda: "")
+    box.handle(_key(keys.KEY_UP), lambda: "")
     assert box.suggest.choice == 1
-    assert not box.handle(_key(glfw.KEY_ENTER), lambda: "")
+    assert not box.handle(_key(keys.KEY_ENTER), lambda: "")
     assert box.text == "/give iron_pickaxe "
     assert box.open
 
@@ -168,8 +167,8 @@ def test_repeated_tab_cycles_the_options() -> None:
     """Each Tab swaps in the next match, Shift+Tab the previous one."""
     box = _box()
     box.start("/give iron_")
-    tab = _key(glfw.KEY_TAB)
-    back = _key(glfw.KEY_TAB, glfw.MOD_SHIFT)
+    tab = _key(keys.KEY_TAB)
+    back = _key(keys.KEY_TAB, keys.MOD_SHIFT)
     box.handle(tab, lambda: "")
     assert box.text == "/give iron_axe"
     box.handle(tab, lambda: "")
@@ -179,7 +178,7 @@ def test_repeated_tab_cycles_the_options() -> None:
     box.handle(back, lambda: "")
     assert box.text == "/give iron_pickaxe"
     assert box.suggest.options() == ["iron_axe", "iron_pickaxe"]
-    box.handle(_key(glfw.KEY_ENTER), lambda: "")
+    box.handle(_key(keys.KEY_ENTER), lambda: "")
     assert box.text == "/give iron_pickaxe "
     box.start("/")
     assert len(box.suggest.options()) > len("iron_axe")
@@ -210,13 +209,13 @@ def test_popup_escape_and_enter_without_choosing() -> None:
     box = _box()
     box.start("/he")
     assert box.suggest.options() == ["help"]
-    box.handle(_key(glfw.KEY_ESCAPE), lambda: "")
+    box.handle(_key(keys.KEY_ESCAPE), lambda: "")
     assert box.open
     assert not box.suggest.options()
     box.handle(CharEvent("x"), lambda: "")
-    box.handle(_key(glfw.KEY_BACKSPACE), lambda: "")
+    box.handle(_key(keys.KEY_BACKSPACE), lambda: "")
     assert box.suggest.options() == ["help"]
-    assert box.handle(_key(glfw.KEY_ENTER), lambda: "") == "/he"
+    assert box.handle(_key(keys.KEY_ENTER), lambda: "") == "/he"
 
 
 def test_help_explains_one_command() -> None:

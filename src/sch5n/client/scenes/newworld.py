@@ -7,8 +7,7 @@ import secrets
 import zlib
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -233,18 +232,18 @@ class NewWorldScene(Scene):
         self.message = text
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.action not in {glfw.PRESS, glfw.REPEAT}:
+        if event.action not in {keys.PRESS, keys.REPEAT}:
             return
         match event.key:
-            case glfw.KEY_ESCAPE:
+            case keys.KEY_ESCAPE:
                 self.app.switch(self.back)
-            case glfw.KEY_TAB:
+            case keys.KEY_TAB:
                 self.focused = (
                     self.seed_field
                     if self.focused is self.world_name
                     else self.world_name
                 )
-            case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
+            case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.create()
             case _:
                 self.focused.handle_window_key(
@@ -287,7 +286,7 @@ class NewWorldScene(Scene):
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 self._on_click(event.pos)

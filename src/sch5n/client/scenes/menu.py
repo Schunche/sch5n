@@ -6,9 +6,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-import glfw
-
 from sch5n.about import __full_version__
+from sch5n.client import keys
 from sch5n.client.camera import Camera
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
@@ -181,9 +180,9 @@ class MainMenu(Scene):
     def on_event(self, event: Event) -> None:
         """Handle clicks and escape."""
         match event:
-            case KeyEvent(key=glfw.KEY_ESCAPE) if event.pressed:
+            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.app.quit()
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 self.on_button(hit_button(self.buttons, event.pos))

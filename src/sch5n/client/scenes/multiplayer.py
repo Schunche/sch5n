@@ -6,9 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import glfw
-
 from sch5n.about import __version__
+from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -440,21 +439,21 @@ class MultiplayerScene(Scene):
     # Input
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.action not in {glfw.PRESS, glfw.REPEAT}:
+        if event.action not in {keys.PRESS, keys.REPEAT}:
             return
         match event.key:
-            case glfw.KEY_ESCAPE:
+            case keys.KEY_ESCAPE:
                 if self.joining:
                     self.cancel()
                 else:
                     self.app.switch(self.back)
             case _ if self.joining:
                 pass
-            case glfw.KEY_TAB:
+            case keys.KEY_TAB:
                 self.focused = (
                     self.name if self.focused is self.address else self.address
                 )
-            case glfw.KEY_ENTER | glfw.KEY_KP_ENTER:
+            case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.join()
             case _:
                 self.focused.handle_window_key(
@@ -505,7 +504,7 @@ class MultiplayerScene(Scene):
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
-            case MouseButtonEvent(button=glfw.MOUSE_BUTTON_LEFT) if (
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 self._on_click(event.pos)

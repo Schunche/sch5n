@@ -13,8 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.net.protocol import InventoryAction
 
 if TYPE_CHECKING:
@@ -26,7 +25,7 @@ if TYPE_CHECKING:
 
 DOUBLE_CLICK_SECONDS = 0.35
 """Longest pause between the two clicks of a double click."""
-BUTTONS = (glfw.MOUSE_BUTTON_LEFT, glfw.MOUSE_BUTTON_RIGHT)
+BUTTONS = (keys.MOUSE_BUTTON_LEFT, keys.MOUSE_BUTTON_RIGHT)
 TRAIL_STEP = 6.0
 """Pixels between the points checked along a fast mouse move, so a sweep
 skips no slot."""
@@ -119,7 +118,7 @@ class _Drag:
 
     @property
     def action(self) -> InventoryAction:
-        if self.button == glfw.MOUSE_BUTTON_LEFT:
+        if self.button == keys.MOUSE_BUTTON_LEFT:
             return InventoryAction.SPREAD
         return InventoryAction.SPREAD_SINGLE
 
@@ -195,9 +194,9 @@ class InventoryMouse:
         """Handle a button pressed on a slot."""
         if event.button not in BUTTONS or self.dragging:
             return
-        left = event.button == glfw.MOUSE_BUTTON_LEFT
+        left = event.button == keys.MOUSE_BUTTON_LEFT
         size = len(inventory)
-        shift = event.mods & glfw.MOD_SHIFT
+        shift = event.mods & keys.MOD_SHIFT
         if shift and left:
             self.begin_sweep(Spot(SpotKind.BAG, slot), event.pos)
             return
@@ -231,7 +230,7 @@ class InventoryMouse:
 
     def release(self, button: int, inventory: Inventory) -> None:
         """Finish a drag: spread over its slots, or just click the one."""
-        if button == glfw.MOUSE_BUTTON_LEFT:
+        if button == keys.MOUSE_BUTTON_LEFT:
             self.sweep.stop()
         drag = self._drag
         if drag is None or drag.button != button:
@@ -264,7 +263,7 @@ class InventoryMouse:
         return shown
 
     def _click(self, button: int, slot: int, size: int) -> None:
-        left = button == glfw.MOUSE_BUTTON_LEFT
+        left = button == keys.MOUSE_BUTTON_LEFT
         if slot < size:
             action = (
                 InventoryAction.LEFT_CLICK

@@ -17,7 +17,7 @@ import moderngl
 import numpy as np
 import pytest
 
-from sch5n.client import world_map
+from sch5n.client import keys, world_map
 from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
@@ -240,7 +240,7 @@ def press(key: int, mods: int = 0) -> KeyEvent:
         KeyEvent: The event.
 
     """
-    return KeyEvent(key, glfw.PRESS, mods)
+    return KeyEvent(key, keys.PRESS, mods)
 
 
 def click(
@@ -252,8 +252,8 @@ def click(
         MouseButtonEvent: The event.
 
     """
-    button = glfw.MOUSE_BUTTON_RIGHT if right else glfw.MOUSE_BUTTON_LEFT
-    return MouseButtonEvent(button, glfw.PRESS, 0, pos)
+    button = keys.MOUSE_BUTTON_RIGHT if right else keys.MOUSE_BUTTON_LEFT
+    return MouseButtonEvent(button, keys.PRESS, 0, pos)
 
 
 def show_row(settings: SettingsScene, row: Row) -> int:
@@ -381,11 +381,11 @@ def test_play_scene_input(app: App) -> None:
     play.on_event(ScrollEvent(0, -1))
     play.tick()
     assert inventory.selected == server_inventory.selected == 1
-    play.on_event(press(glfw.KEY_3))
+    play.on_event(press(keys.KEY_3))
     play.tick()
     assert inventory.selected == Action.HOTBAR_3.hotbar_slot
 
-    play.on_event(press(glfw.KEY_TAB))
+    play.on_event(press(keys.KEY_TAB))
     assert play.inventory_open
     play.on_event(click(play.inventory_layout.slot_rect(0).center))
     play.tick()
@@ -393,7 +393,7 @@ def test_play_scene_input(app: App) -> None:
     assert inventory[0] is None
 
     # Closing the inventory puts the held stack back.
-    play.on_event(press(glfw.KEY_TAB))
+    play.on_event(press(keys.KEY_TAB))
     play.tick()
     assert not play.inventory_open
     assert inventory.cursor is None
@@ -413,22 +413,22 @@ def test_rebind_in_settings_and_play(app: App) -> None:
     # Escape cancels without changing anything.
     settings.on_event(click(cell))
     assert settings.capturing == jump
-    settings.on_event(press(glfw.KEY_ESCAPE))
+    settings.on_event(press(keys.KEY_ESCAPE))
     assert settings.capturing is None
-    assert binds.slots(Action.JUMP)[0] == Binding.key(glfw.KEY_SPACE)
+    assert binds.slots(Action.JUMP)[0] == Binding.key(keys.KEY_SPACE)
 
     # Rebind jump to K.
     settings.on_event(click(cell))
-    settings.on_event(press(glfw.KEY_K))
-    assert binds.action_for(Binding.key(glfw.KEY_K)) is Action.JUMP
+    settings.on_event(press(keys.KEY_K))
+    assert binds.action_for(Binding.key(keys.KEY_K)) is Action.JUMP
     saved = json.loads(app.settings_file.read_text(encoding="utf-8"))
     assert saved["keybinds"]["game"]["jump"] == ["key:K"]
     assert draw(app, settings).any()
 
     # The game uses the new binding right away.
-    play.on_event(press(glfw.KEY_SPACE))
+    play.on_event(press(keys.KEY_SPACE))
     assert not play.jump_requested
-    play.on_event(press(glfw.KEY_K))
+    play.on_event(press(keys.KEY_K))
     assert play.jump_requested
 
     # Right click clears a slot.
@@ -438,7 +438,7 @@ def test_rebind_in_settings_and_play(app: App) -> None:
     # Reset restores the defaults.
     reset = next(b for b in settings.buttons if b.id == "reset")
     settings.on_event(click(reset.rect.center))
-    assert binds.action_for(Binding.key(glfw.KEY_SPACE)) is Action.JUMP
+    assert binds.action_for(Binding.key(keys.KEY_SPACE)) is Action.JUMP
 
 
 def test_capture_modifier_combinations(
@@ -460,24 +460,24 @@ def test_capture_modifier_combinations(
 
     # Ctrl, then Shift+R: modifiers held during the press become part of it.
     capture(0)
-    settings.on_event(press(glfw.KEY_LEFT_CONTROL, glfw.MOD_CONTROL))
+    settings.on_event(press(keys.KEY_LEFT_CONTROL, keys.MOD_CONTROL))
     assert settings.capturing == reset
-    settings.on_event(press(glfw.KEY_R, glfw.MOD_CONTROL | glfw.MOD_SHIFT))
+    settings.on_event(press(keys.KEY_R, keys.MOD_CONTROL | keys.MOD_SHIFT))
     assert binds.slots(Action.RESET_CAMERA)[0] == Binding.key(
-        glfw.KEY_R, Mod.CTRL | Mod.SHIFT
+        keys.KEY_R, Mod.CTRL | Mod.SHIFT
     )
 
     # A modifier pressed and released alone binds the modifier key.
     capture(1)
-    settings.on_event(press(glfw.KEY_LEFT_ALT, glfw.MOD_ALT))
-    settings.on_event(KeyEvent(glfw.KEY_LEFT_ALT, glfw.RELEASE, 0))
+    settings.on_event(press(keys.KEY_LEFT_ALT, keys.MOD_ALT))
+    settings.on_event(KeyEvent(keys.KEY_LEFT_ALT, keys.RELEASE, 0))
     assert binds.slots(Action.RESET_CAMERA)[1] == Binding.key(
-        glfw.KEY_LEFT_ALT
+        keys.KEY_LEFT_ALT
     )
 
     # Wheel directions can be bound too.
     capture(1)
-    settings.on_event(ScrollEvent(0, 1, glfw.MOD_SHIFT))
+    settings.on_event(ScrollEvent(0, 1, keys.MOD_SHIFT))
     assert binds.slots(Action.RESET_CAMERA)[1] == Binding.wheel(1, Mod.SHIFT)
     app.keybinds.reset()
     app.update_settings()
@@ -530,20 +530,20 @@ def test_viewer_controls_when_editing(
     editor.on_event(ScrollEvent(0, 1))
     assert editor.camera.zoom > 1
     assert editor.selected == 0
-    editor.on_event(press(glfw.KEY_E))
+    editor.on_event(press(keys.KEY_E))
     assert editor.selected == 1
-    editor.on_event(press(glfw.KEY_Q))
+    editor.on_event(press(keys.KEY_Q))
     assert editor.selected == 0
-    editor.on_event(press(glfw.KEY_S, glfw.MOD_CONTROL))
+    editor.on_event(press(keys.KEY_S, keys.MOD_CONTROL))
     assert target.exists()
 
     viewer = MapScene(app, target)
     viewer.on_event(ScrollEvent(0, 1))
     assert viewer.camera.zoom > 1
-    viewer.on_event(press(glfw.KEY_E))
+    viewer.on_event(press(keys.KEY_E))
     assert viewer.selected == 0
 
-    viewer.on_event(press(glfw.KEY_F1))
+    viewer.on_event(press(keys.KEY_F1))
     assert isinstance(app.pending_scene, SettingsScene)
 
 
@@ -582,15 +582,15 @@ def test_editor_asks_before_dropping_changes(
     assert draw(app, editor).any()
 
     # Escape and "Keep Editing" both go back.
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     assert not editor.prompting
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     assert editor.prompting
     answer(editor, "cancel")
     assert not editor.prompting
     assert not app.window.should_close
 
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     answer(editor, "discard")
     assert app.close_confirmed()
     assert not target.exists()
@@ -598,7 +598,7 @@ def test_editor_asks_before_dropping_changes(
 
     editor = MapScene(app, target, editing=True)
     editor.tilemap.set(1, 2, 1)
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     answer(editor, "save")
     assert app.close_confirmed()
     assert target.exists()
@@ -623,7 +623,7 @@ def test_editor_says_how_saving_went(
     editor = MapScene(app, target, editing=True)
     editor.update_layout()
     plain = draw(app, editor)
-    editor.on_event(press(glfw.KEY_S, glfw.MOD_CONTROL))
+    editor.on_event(press(keys.KEY_S, keys.MOD_CONTROL))
     assert editor.toast is not None
     assert editor.toast.text == "Saved m.json"
     assert not editor.toast.error
@@ -655,7 +655,7 @@ def test_editor_says_how_saving_went(
 
     # A failed "Save & Quit" stays open and says why.
     editor.tilemap.set(1, 2, 1)
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     editor.update_layout()
     button = next(b for b in editor.buttons if b.id == "save")
     editor.on_event(click(button.rect.center))
@@ -682,7 +682,7 @@ def test_editor_palette(
     monkeypatch.setattr(
         app.window,
         "is_mouse_down",
-        lambda button: button == glfw.MOUSE_BUTTON_LEFT,
+        lambda button: button == keys.MOUSE_BUTTON_LEFT,
     )
     editor.on_event(click(cell))
     assert editor.selected == picked
@@ -701,7 +701,7 @@ def test_editor_palette(
     monkeypatch.setattr(
         app.window,
         "is_mouse_down",
-        lambda button: button == glfw.MOUSE_BUTTON_LEFT,
+        lambda button: button == keys.MOUSE_BUTTON_LEFT,
     )
     editor.tick()
     assert len(editor.tilemap) == 1
@@ -726,7 +726,7 @@ def test_editor_palette_scrolls(
     assert grid.max_scroll > 0
     point_at(monkeypatch, app, grid.area.center)
     zoom = editor.camera.zoom
-    for mods in (0, glfw.MOD_SHIFT):
+    for mods in (0, keys.MOD_SHIFT):
         editor.on_event(ScrollEvent(0, -1, mods))
     assert editor.palette_scroll == min(2, grid.max_scroll)
     editor.on_event(ScrollEvent(0, 100))
@@ -734,10 +734,10 @@ def test_editor_palette_scrolls(
     assert editor.camera.zoom == zoom
     assert editor.selected == 0
 
-    editor.on_event(press(glfw.KEY_Q))
+    editor.on_event(press(keys.KEY_Q))
     assert editor.selected == len(editor.palette) - 1
     assert editor.palette_scroll == grid.max_scroll
-    editor.on_event(press(glfw.KEY_E))
+    editor.on_event(press(keys.KEY_E))
     assert editor.palette_scroll == 0
 
     # Away from the palette the wheel zooms, and viewing has no palette.
@@ -829,7 +829,7 @@ def release(pos: tuple[float, float]) -> MouseButtonEvent:
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.RELEASE, 0, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, pos)
 
 
 def test_volume_sliders_drag(app: App) -> None:
@@ -876,22 +876,22 @@ def test_multiplayer_settings(app: App) -> None:
         click_value(settings, option)
         assert settings.editing is option
         for _ in range(len(settings.field.text)):
-            settings.on_event(press(glfw.KEY_BACKSPACE))
+            settings.on_event(press(keys.KEY_BACKSPACE))
         for char in text:
             settings.on_event(CharEvent(char))
 
     retype(Option.PLAYER_NAME, "  Ann   Lee ")
     assert draw(app, settings).any()
-    settings.on_event(press(glfw.KEY_ENTER))
+    settings.on_event(press(keys.KEY_ENTER))
     assert app.settings.player_name == "Ann Lee"
 
     # Only digits are typed into the port, and it must be in range.
     retype(Option.PORT, "7x0000")
     assert settings.field.text == "70000"
-    settings.on_event(press(glfw.KEY_ENTER))
+    settings.on_event(press(keys.KEY_ENTER))
     assert settings.editing is Option.PORT
     assert "from 1 to 65535" in settings.message
-    settings.on_event(press(glfw.KEY_ESCAPE))
+    settings.on_event(press(keys.KEY_ESCAPE))
     assert settings.editing is None
     assert app.settings.multiplayer_port == DEFAULT_PORT
     assert app.pending_scene is not settings.back
@@ -976,7 +976,7 @@ def test_gui_scale_applies_when_returning_to_game(app: App) -> None:
     assert option_value(app, Option.GUI_SCALE).startswith("Auto")
     click_value(settings, Option.GUI_SCALE)
     assert app.settings.gui_scale == gui_scale_of(app.gui_pixels()[0])
-    settings.on_event(press(glfw.KEY_ESCAPE))
+    settings.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is play
     play.on_enter()
     assert play.inventory_layout.slot_size == SLOT_PIXELS * app.batch.ui_pixel
@@ -1086,19 +1086,19 @@ def test_reset_controls_keeps_other_programs(
 ) -> None:
     """Resetting the controls page leaves other programs' bindings alone."""
     viewer = MapScene(app, tmp_path_factory.mktemp("maps") / "m.json")
-    app.keybinds[Context.GAME].bind(Action.JUMP, 0, Binding.key(glfw.KEY_K))
+    app.keybinds[Context.GAME].bind(Action.JUMP, 0, Binding.key(keys.KEY_K))
     app.keybinds[Context.VIEWER].bind(
-        Action.RESET_CAMERA, 0, Binding.key(glfw.KEY_K)
+        Action.RESET_CAMERA, 0, Binding.key(keys.KEY_K)
     )
     settings = SettingsScene(app, back=viewer, page=Page.CONTROLS)
     reset = next(b for b in settings.buttons if b.id == "reset")
     settings.on_event(click(reset.rect.center))
     assert (
-        app.keybinds[Context.VIEWER].action_for(Binding.key(glfw.KEY_R))
+        app.keybinds[Context.VIEWER].action_for(Binding.key(keys.KEY_R))
         is Action.RESET_CAMERA
     )
     assert (
-        app.keybinds[Context.GAME].action_for(Binding.key(glfw.KEY_K))
+        app.keybinds[Context.GAME].action_for(Binding.key(keys.KEY_K))
         is Action.JUMP
     )
     app.keybinds.reset()
@@ -1157,7 +1157,7 @@ def test_open_to_lan_and_join(app: App) -> None:
     joining.address.text = ""
     for char in f"127.0.0.1:{port}":
         joining.on_event(CharEvent(char))
-    joining.on_event(press(glfw.KEY_ENTER))
+    joining.on_event(press(keys.KEY_ENTER))
     assert joining.joining
     deadline = time.monotonic() + JOIN_TIMEOUT
     while not joined(app, host):
@@ -1258,7 +1258,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     new_world.world_name.text = ""
     for char in "Test world":
         new_world.on_event(CharEvent(char))
-    new_world.on_event(press(glfw.KEY_ENTER))
+    new_world.on_event(press(keys.KEY_ENTER))
     play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
@@ -1378,10 +1378,10 @@ def test_crafting_in_the_open_inventory(app: App) -> None:
     inventory.cursor = ItemStack(app.content.items["oak_log"], 1)
     layout = play.crafting_layout
     for rect in (layout.slot_rect(3), layout.result_rect):
-        for action in (glfw.PRESS, glfw.RELEASE):
+        for action in (keys.PRESS, keys.RELEASE):
             play.on_event(
                 MouseButtonEvent(
-                    glfw.MOUSE_BUTTON_LEFT, action, 0, rect.center
+                    keys.MOUSE_BUTTON_LEFT, action, 0, rect.center
                 )
             )
         play.tick()
@@ -1394,9 +1394,9 @@ def test_crafting_in_the_open_inventory(app: App) -> None:
 
 def trash_click(play: PlayScene, rect: Rect) -> None:
     """Click the middle of a rectangle the way a player does, and wait."""
-    for action in (glfw.PRESS, glfw.RELEASE):
+    for action in (keys.PRESS, keys.RELEASE):
         play.on_event(
-            MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, action, 0, rect.center)
+            MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, 0, rect.center)
         )
     for _ in range(4):
         play.tick()
@@ -1492,7 +1492,7 @@ def test_an_open_trash_can_has_one_slot_that_empties_itself(app: App) -> None:
 
 @pytest.mark.parametrize(
     ("button", "placed", "kept"),
-    [(glfw.MOUSE_BUTTON_LEFT, 3, 1), (glfw.MOUSE_BUTTON_RIGHT, 1, 7)],
+    [(keys.MOUSE_BUTTON_LEFT, 3, 1), (keys.MOUSE_BUTTON_RIGHT, 1, 7)],
 )
 def test_dragging_spreads_the_cursor_stack(
     app: App, button: int, placed: int, kept: int
@@ -1511,12 +1511,12 @@ def test_dragging_spreads_the_cursor_stack(
         play.crafting_layout.slot_rect(0).center,
         layout.slot_rect(21).center,
     ]
-    play.on_event(MouseButtonEvent(button, glfw.PRESS, 0, spots[0]))
+    play.on_event(MouseButtonEvent(button, keys.PRESS, 0, spots[0]))
     for spot in spots[1:]:
         play.on_event(MouseMoveEvent(spot))
     play.render()  # Previews the result before it happens.
     assert inventory[20] is None
-    play.on_event(MouseButtonEvent(button, glfw.RELEASE, 0, spots[-1]))
+    play.on_event(MouseButtonEvent(button, keys.RELEASE, 0, spots[-1]))
     play.tick()
     world = play.world.inventory
     filled = [world[20], world.crafting[0], world[21]]
@@ -1540,9 +1540,9 @@ def test_double_click_gathers_and_shift_click_stows(app: App) -> None:
     play.tick()
 
     def click(pos: tuple[float, float], mods: int = 0) -> None:
-        for action in (glfw.PRESS, glfw.RELEASE):
+        for action in (keys.PRESS, keys.RELEASE):
             play.on_event(
-                MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, action, mods, pos)
+                MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, mods, pos)
             )
         play.tick()
 
@@ -1553,11 +1553,11 @@ def test_double_click_gathers_and_shift_click_stows(app: App) -> None:
     assert world.cursor is None
     assert [s and s.amount for s in (world[20], world[30])] == [5, None]
 
-    click(play.crafting_layout.slot_rect(1).center, glfw.MOD_SHIFT)
+    click(play.crafting_layout.slot_rect(1).center, keys.MOD_SHIFT)
     assert play.world.inventory.crafting[1] is None
     inventory.crafting[0] = ItemStack(log, 3)
     play.tick()
-    click(play.crafting_layout.result_rect.center, glfw.MOD_SHIFT)
+    click(play.crafting_layout.result_rect.center, keys.MOD_SHIFT)
     world = play.world.inventory
     assert world.crafting[0] is None
     assert world.cursor is None
@@ -1597,16 +1597,16 @@ def test_hosts_name_themselves(app: App) -> None:
     # While the name is the default, typing goes to the name first.
     assert worlds.focused is worlds.player_name
     for _ in default:
-        worlds.on_event(press(glfw.KEY_BACKSPACE))
+        worlds.on_event(press(keys.KEY_BACKSPACE))
     worlds.new_world()
     assert worlds.message == "Type your name first"
     for char in "Ann":
         worlds.on_event(CharEvent(char))
-    worlds.on_event(press(glfw.KEY_ENTER))
+    worlds.on_event(press(keys.KEY_ENTER))
     new_world = app.pending_scene
     assert isinstance(new_world, NewWorldScene)
     assert new_world.world_name.text.startswith("Ann's world")
-    new_world.on_event(press(glfw.KEY_ENTER))
+    new_world.on_event(press(keys.KEY_ENTER))
     play = started(app)
     assert isinstance(play, PlayScene)
     assert app.settings.player_name == "Ann"
@@ -1672,22 +1672,22 @@ def test_chat_in_the_game(app: App) -> None:
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
-    play.on_event(KeyEvent(glfw.KEY_T, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_T, keys.PRESS, 0))
     assert play.chat.open
     # The "t" typed by the opening key is not part of the message.
     play.on_event(CharEvent("t"))
     for char in "hello":
         play.on_event(CharEvent(char))
-    play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
     assert not play.chat.open
     for _ in range(3):
         play.tick()
     texts = [e.message.text for e in play.chat.entries]
     assert "hello" in texts
     assert draw(app, play).std() > 0
-    play.on_event(KeyEvent(glfw.KEY_T, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_T, keys.PRESS, 0))
     assert draw(app, play).std() > 0
-    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     assert not play.chat.open
     play.leave()
 
@@ -1703,7 +1703,7 @@ def test_slash_opens_chat_with_a_suggestion_popup(app: App) -> None:
     assert play.chat.text == "/"
     assert "help" in play.chat.suggest.options()
     assert (draw(app, play) != before).any()
-    play.on_event(KeyEvent(glfw.KEY_DOWN, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_DOWN, keys.PRESS, 0))
     assert play.chat.suggest.choice == 1
     assert (draw(app, play) != before).any()
     play.leave()
@@ -1714,24 +1714,24 @@ def test_chat_opens_over_the_open_inventory(app: App) -> None:
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
-    for key, char, text in ((glfw.KEY_T, "t", ""), (glfw.KEY_SLASH, "/", "/")):
-        play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    for key, char, text in ((keys.KEY_T, "t", ""), (keys.KEY_SLASH, "/", "/")):
+        play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
         assert play.inventory_open
-        play.on_event(KeyEvent(key, glfw.PRESS, 0))
+        play.on_event(KeyEvent(key, keys.PRESS, 0))
         play.on_event(CharEvent(char))
         assert play.chat.open
         assert play.chat.text == text
         assert play.inventory_open
         # A letter no command starts with, so Esc closes the chat at once
         # instead of first closing a list of suggestions.
-        play.on_event(KeyEvent(glfw.KEY_Z, glfw.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_Z, keys.PRESS, 0))
         play.on_event(CharEvent("z"))
         assert play.inventory_open
         assert play.chat.text == text + "z"
-        play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
         assert not play.chat.open
         assert play.inventory_open
-        play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
         assert not play.inventory_open
     play.leave()
 
@@ -1746,7 +1746,7 @@ def test_arrow_in_flight_has_its_own_horizontal_sprite(app: App) -> None:
 def test_crafting_arrow_is_whole_ui_pixels(app: App) -> None:
     """The arrow is the art scaled by an integer UI pixel, never smoothed."""
     play = PlayScene.singleplayer(app)
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     arrow = app.assets.arrow
     rect = play._arrow_rect().inflated(-4)  # ruff: ignore[private-member-access]
     cell = max(1, round(app.batch.ui_pixel))
@@ -1762,12 +1762,12 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     assert play.inventory_open
     assert not any(b.id == "recipes" for b in play.buttons)
     closed = draw(app, play)
     pos = play._arrow_rect().center  # ruff: ignore[private-member-access]
-    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     assert play.book.open
     assert play.book.usable
     book = play.book.rect
@@ -1777,7 +1777,7 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
         assert not book.collides(other)
     opened = draw(app, play)
     assert (opened != closed).any()
-    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     assert not play.book.open
     play.leave()
 
@@ -1794,9 +1794,9 @@ def test_recipe_book_moves_aside_for_a_chest(
     assert server is not None
     player = play.player
     assert player is not None
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     pos = play._arrow_rect().center  # ruff: ignore[private-member-access]
-    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     play.tick()
     assert play.book.open
     size = play.tile_size
@@ -1830,10 +1830,10 @@ def test_open_inventory_only_uses_the_held_item_on_the_world(
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
-    keys = app.keybinds[Context.GAME]
-    monkeypatch.setattr(type(keys), "is_held", lambda *_a, **_k: True)
+    binds = app.keybinds[Context.GAME]
+    monkeypatch.setattr(type(binds), "is_held", lambda *_a, **_k: True)
     assert play._input().use  # ruff: ignore[private-member-access]
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     assert play.inventory_open
     monkeypatch.setattr(play, "_over_gui", lambda _pos: True)
     on_panel = play._input()  # ruff: ignore[private-member-access]
@@ -1855,7 +1855,7 @@ def test_furnace_screen_shows_fuel_and_progress(app: App) -> None:
     assert server is not None
     player = play.player
     assert player is not None
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     size = play.tile_size
     tile = (
         int(player.body.center[0] // size) + 1,
@@ -1896,7 +1896,7 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     assert server is not None
     player = play.player
     assert player is not None
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     size = play.tile_size
     tile = (
         int(player.body.center[0] // size) + 1,
@@ -1914,7 +1914,7 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     area = play._furnace_arrow_rect()  # ruff: ignore[private-member-access]
     assert area is not None
     click = MouseButtonEvent(
-        glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, area.center
+        keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, area.center
     )
     play.on_event(click)
     play.render()
@@ -1935,7 +1935,7 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
         book.rect.x + 40,
         book.rect.y + 24 + 8 + (visible + 0.5) * book.row_height,
     )
-    play.on_event(MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos))
+    play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     for _ in range(4):
         play.tick()
     ore = server.game.chests[tile].slots[0]
@@ -1973,7 +1973,7 @@ def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
         (center[1] - top) * play.camera.zoom,
     )
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, pos)
+        MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, pos)
     )
     for _ in range(3):
         play.tick()
@@ -1985,15 +1985,15 @@ def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
     held = play.world.inventory[0]
     assert held is not None
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, first)
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, first)
     )
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.RELEASE, 0, first)
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, first)
     )
     for _ in range(3):
         play.tick()
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, slot_pos)
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, slot_pos)
     )
     for _ in range(3):
         play.tick()
@@ -2001,7 +2001,7 @@ def test_chest_opens_from_a_click_and_stores_items(app: App) -> None:
     assert stored is not None
     assert stored.item.name == held.item.name
     assert draw(app, play).std() > 0
-    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     for _ in range(3):
         play.tick()
     assert play.world.chest is None
@@ -2115,16 +2115,16 @@ def test_shift_click_moves_a_stack_and_armor_slots_click(app: App) -> None:
     play.tick()
 
     def click(pos: tuple[float, float], mods: int = 0) -> None:
-        for action in (glfw.PRESS, glfw.RELEASE):
+        for action in (keys.PRESS, keys.RELEASE):
             play.on_event(
-                MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, action, mods, pos)
+                MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, mods, pos)
             )
         play.tick()
 
     click(play.armor_layout.slot_rect(0).center)
     assert play.world.inventory.armor[0] is not None
     assert play.world.inventory.cursor is None
-    click(play.inventory_layout.slot_rect(1).center, glfw.MOD_SHIFT)
+    click(play.inventory_layout.slot_rect(1).center, keys.MOD_SHIFT)
     world = play.world.inventory
     assert world[1] is None
     assert any(s and s.item.name == "stick" for s in world.slots[10:])
@@ -2283,9 +2283,9 @@ def test_alt_click_links_an_item_in_chat(app: App) -> None:
     play.tick()
     play.render()
     alt = MouseButtonEvent(
-        glfw.MOUSE_BUTTON_LEFT,
-        glfw.PRESS,
-        glfw.MOD_ALT,
+        keys.MOUSE_BUTTON_LEFT,
+        keys.PRESS,
+        keys.MOD_ALT,
         play.inventory_layout.slot_rect(20).center,
     )
     play.on_event(alt)
@@ -2297,8 +2297,8 @@ def test_alt_click_links_an_item_in_chat(app: App) -> None:
     assert "{item:oak_log}" in play.chat.text
     play.on_event(
         MouseButtonEvent(
-            glfw.MOUSE_BUTTON_LEFT,
-            glfw.PRESS,
+            keys.MOUSE_BUTTON_LEFT,
+            keys.PRESS,
             0,
             play.inventory_layout.slot_rect(21).center,
         )
@@ -2348,7 +2348,7 @@ def test_slots_have_no_see_through_rows(app: App) -> None:
     play = PlayScene.singleplayer(app)
     for _ in range(WARMUP_TICKS):
         play.tick()
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     shot = draw(app, play)
     layout = play.crafting_layout
     for rect in (layout.result_rect, layout.slot_rect(0)):
@@ -2366,14 +2366,14 @@ def test_the_minimap_toggles_and_draws(app: App) -> None:
     for _ in range(WARMUP_TICKS):
         play.tick()
     without = draw(app, play).astype(int)
-    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_N, keys.PRESS, 0))
     assert play.minimap_open
     with_map = draw(app, play).astype(int)
     assert play.minimap is not None
     corner = with_map[: app.screen[1] // 3, -app.screen[0] // 3 :]
     before = without[: app.screen[1] // 3, -app.screen[0] // 3 :]
     assert (corner != before).any()
-    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_N, keys.PRESS, 0))
     assert not play.minimap_open
     play.leave()
 
@@ -2389,7 +2389,7 @@ def open_world_map(app: App) -> PlayScene:
     for _ in range(WARMUP_TICKS):
         play.tick()
     app.audio.played.clear()
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_M, keys.PRESS, 0))
     assert play.world_map.open
     assert "map_open" in app.audio.played
     return play
@@ -2405,8 +2405,8 @@ def click_pair(
 
     """
     return [
-        MouseButtonEvent(button, glfw.PRESS, 0, pos),
-        MouseButtonEvent(button, glfw.RELEASE, 0, pos),
+        MouseButtonEvent(button, keys.PRESS, 0, pos),
+        MouseButtonEvent(button, keys.RELEASE, 0, pos),
     ]
 
 
@@ -2418,17 +2418,17 @@ def test_the_world_map_opens_closes_and_never_pauses(app: App) -> None:
     for _ in range(5):
         play.tick()
     assert play.world.ticks > ticks
-    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_N, keys.PRESS, 0))
     assert not play.minimap_open
     app.audio.played.clear()
-    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     assert not play.world_map.open
     assert "map_close" in app.audio.played
     assert app.pending_scene is pending
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_M, keys.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_M, keys.PRESS, 0))
     assert not play.world_map.open
-    play.on_event(KeyEvent(glfw.KEY_N, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_N, keys.PRESS, 0))
     assert play.minimap_open
     play.leave()
 
@@ -2441,19 +2441,19 @@ def test_the_world_gets_no_input_while_the_map_is_open(
     player = play.player
     assert player is not None
     monkeypatch.setattr(
-        app.window, "is_key_down", lambda key: key == glfw.KEY_D
+        app.window, "is_key_down", lambda key: key == keys.KEY_D
     )
     monkeypatch.setattr(
         app.window,
         "is_mouse_down",
-        lambda button: button == glfw.MOUSE_BUTTON_LEFT,
+        lambda button: button == keys.MOUSE_BUTTON_LEFT,
     )
     start = player.body.x
     for _ in range(10):
         play.tick()
     assert play.player is not None
     assert play.player.body.x == pytest.approx(start, abs=0.5)
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_M, keys.PRESS, 0))
     for _ in range(10):
         play.tick()
     assert play.player is not None
@@ -2486,12 +2486,12 @@ def test_the_world_map_pans_zooms_in_whole_steps_and_recenters(
     home = (view.center_x, view.center_y)
     scale = view.scale
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, middle)
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, middle)
     )
     drag_to = (middle[0] - 80, middle[1] - 40)
     play.on_event(MouseMoveEvent(drag_to))
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.RELEASE, 0, drag_to)
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, drag_to)
     )
     assert view.center_x == pytest.approx(home[0] + 80 / scale)
     assert view.center_y == pytest.approx(home[1] + 40 / scale)
@@ -2505,7 +2505,7 @@ def test_the_world_map_pans_zooms_in_whole_steps_and_recenters(
     draw(app, play)
     texture = play.world_map.layer.texture if play.world_map.layer else None
     assert texture is not None
-    play.on_event(KeyEvent(glfw.KEY_C, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_C, keys.PRESS, 0))
     assert (view.center_x, view.center_y) == pytest.approx(home, abs=0.5)
     play.leave()
 
@@ -2518,7 +2518,7 @@ def test_a_click_pings_and_everyone_sees_it(
     middle = (app.screen[0] / 2, app.screen[1] / 2)
     point_at(monkeypatch, app, middle)
     before = draw(app, play).astype(int)
-    for event in click_pair(glfw.MOUSE_BUTTON_LEFT, middle):
+    for event in click_pair(keys.MOUSE_BUTTON_LEFT, middle):
         play.on_event(event)
     for _ in range(3):
         play.tick()
@@ -2527,7 +2527,7 @@ def test_a_click_pings_and_everyone_sees_it(
     ]
     after = draw(app, play).astype(int)
     assert (after != before).any()
-    play.on_event(KeyEvent(glfw.KEY_G, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_G, keys.PRESS, 0))
     for _ in range(3):
         play.tick()
     assert len(play.session.map_pings) == PINGS_BY_KEY
@@ -2560,13 +2560,13 @@ def test_waypoints_are_named_listed_and_removed_on_the_map(
     middle = (app.screen[0] / 2, app.screen[1] / 2)
     point_at(monkeypatch, app, middle)
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+        MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, middle)
     )
     assert play.world_map.box.open
     for char in "Camp":
         play.on_event(CharEvent(char))
     app.audio.played.clear()
-    play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
     assert not play.world_map.box.open
     assert "waypoint" in app.audio.played
     for _ in range(3):
@@ -2575,7 +2575,7 @@ def test_waypoints_are_named_listed_and_removed_on_the_map(
     assert [w.name for w in waypoints] == ["Camp"]
     labeled = draw(app, play).astype(int)
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+        MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, middle)
     )
     assert not play.world_map.box.open
     for _ in range(3):
@@ -2593,13 +2593,13 @@ def test_the_name_box_can_be_cancelled_and_chat_still_opens(
     middle = (app.screen[0] / 2, app.screen[1] / 2)
     point_at(monkeypatch, app, middle)
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, 0, middle)
+        MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, middle)
     )
-    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     assert not play.world_map.box.open
     assert play.world_map.open
     assert not play.world.inventory.waypoints
-    play.on_event(KeyEvent(glfw.KEY_T, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_T, keys.PRESS, 0))
     assert play.chat.open
     play.leave()
 
@@ -2607,11 +2607,11 @@ def test_the_name_box_can_be_cancelled_and_chat_still_opens(
 def test_the_world_map_hides_the_inventory(app: App) -> None:
     """Opening the map puts the inventory away; its key does nothing then."""
     play = PlayScene.singleplayer(app)
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     assert play.inventory_open
-    play.on_event(KeyEvent(glfw.KEY_M, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_M, keys.PRESS, 0))
     assert not play.inventory_open
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     assert not play.inventory_open
     play.leave()
 
@@ -2623,7 +2623,7 @@ def test_the_worlds_screen_can_generate_terrain(app: App) -> None:
     terrain = next(b for b in worlds.buttons if b.id == "terrain")
     assert "Generated" in terrain.label
     assert worlds.generated
-    worlds.on_event(press(glfw.KEY_ENTER))
+    worlds.on_event(press(keys.KEY_ENTER))
     play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
@@ -2644,7 +2644,7 @@ def test_the_start_map_keeps_the_starting_items(app: App) -> None:
         "Start map"
         in next(b for b in worlds.buttons if b.id == "terrain").label
     )
-    worlds.on_event(press(glfw.KEY_ENTER))
+    worlds.on_event(press(keys.KEY_ENTER))
     play = started(app)
     assert isinstance(play, PlayScene)
     assert play.server is not None
@@ -2659,15 +2659,15 @@ def test_zoom_keys_step_through_whole_levels(app: App) -> None:
     for _ in range(WARMUP_TICKS):
         play.tick()
     assert play.camera.zoom == pytest.approx(1.0)
-    play.on_event(KeyEvent(glfw.KEY_EQUAL, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_EQUAL, keys.PRESS, 0))
     assert play.camera.zoom == pytest.approx(2.0)
     for _ in range(5):
-        play.on_event(KeyEvent(glfw.KEY_KP_ADD, glfw.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
     top = play.camera.zoom
-    play.on_event(KeyEvent(glfw.KEY_KP_ADD, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
     assert play.camera.zoom == pytest.approx(top)
     for _ in range(8):
-        play.on_event(KeyEvent(glfw.KEY_MINUS, glfw.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_MINUS, keys.PRESS, 0))
     assert 0 < play.camera.zoom < 1
     draw(app, play)
     play.leave()
@@ -3239,7 +3239,7 @@ def test_sign_text_box_opens_and_the_text_shows_in_the_world(app: App) -> None:
     assert play.sign_box.open
     for char in "Hi":
         play.on_event(CharEvent(char))
-    play.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
     assert not play.sign_box.open
     for _ in range(4):
         play.tick()
@@ -3507,7 +3507,7 @@ def test_container_panels_fit_a_small_window(app: App, block: str) -> None:
     assert server is not None
     player = play.player
     assert player is not None
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     size = play.tile_size
     tile = (
         int(player.body.center[0] // size) + 1,
@@ -3536,7 +3536,7 @@ def open_container(app: App, play: PlayScene, block: str) -> None:
     assert server is not None
     player = play.player
     assert player is not None
-    play.on_event(KeyEvent(glfw.KEY_TAB, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
     size = play.tile_size
     tile = (
         int(player.body.center[0] // size) + 1,
@@ -3780,11 +3780,11 @@ def test_worlds_panel_fits_its_content(app: App, tmp_path: Path) -> None:
     assert worlds.confirming == 0
     assert worlds.side_buttons[1].label == "Sure?"
     app.switch(worlds)
-    worlds.on_event(press(glfw.KEY_ESCAPE))
+    worlds.on_event(press(keys.KEY_ESCAPE))
     assert worlds.confirming is None
     assert worlds.side_buttons[1].label == "Delete"
     assert app.pending_scene is worlds
-    worlds.on_event(press(glfw.KEY_ESCAPE))
+    worlds.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is worlds.back
 
 
@@ -3809,12 +3809,12 @@ def test_tab_moves_between_the_new_world_fields(app: App) -> None:
     menu = MainMenu(app)
     scene = NewWorldScene(app, menu, menu)
     assert scene.focused is scene.world_name
-    scene.on_event(press(glfw.KEY_TAB))
+    scene.on_event(press(keys.KEY_TAB))
     assert scene.focused is scene.seed_field
-    scene.on_event(press(glfw.KEY_TAB))
+    scene.on_event(press(keys.KEY_TAB))
     assert scene.focused is scene.world_name
     app.switch(scene)
-    scene.on_event(press(glfw.KEY_ESCAPE))
+    scene.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is menu
 
 
@@ -3825,9 +3825,9 @@ def test_enter_answers_the_unsaved_changes_question(
     target = tmp_path / "m.json"
     editor = MapScene(app, target, editing=True)
     editor.tilemap.set(1, 2, 1)
-    editor.on_event(press(glfw.KEY_ESCAPE))
+    editor.on_event(press(keys.KEY_ESCAPE))
     assert editor.prompting
-    editor.on_event(press(glfw.KEY_ENTER))
+    editor.on_event(press(keys.KEY_ENTER))
     assert target.exists()
     assert app.close_confirmed()
     app.window.close(requested=False)
@@ -3844,7 +3844,7 @@ def test_a_creative_world_shows_the_item_palette(app: App) -> None:
     mode = next(b for b in scene.buttons if b.id == "mode")
     assert mode.label == "Mode: Creative"
     scene.world_name.text = "Creative render"
-    scene.on_event(press(glfw.KEY_ENTER))
+    scene.on_event(press(keys.KEY_ENTER))
     play = started(app)
     assert isinstance(play, PlayScene)
     try:
@@ -3921,7 +3921,7 @@ def test_middle_click_sorts_the_chest_and_the_backpack(app: App) -> None:
 
     def middle(pos: tuple[float, float]) -> None:
         play.on_event(
-            MouseButtonEvent(glfw.MOUSE_BUTTON_MIDDLE, glfw.PRESS, 0, pos)
+            MouseButtonEvent(keys.MOUSE_BUTTON_MIDDLE, keys.PRESS, 0, pos)
         )
         for _ in range(3):
             play.tick()
@@ -3935,7 +3935,7 @@ def test_middle_click_sorts_the_chest_and_the_backpack(app: App) -> None:
     ]
     assert mine.slots[0] is not None
     assert mine.slots[0].amount == 1
-    play.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
 
 
 def test_an_achievement_in_chat_shows_its_description_on_hover(

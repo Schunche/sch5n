@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.keybinds import DEFAULTS, Action, Binding, Context
 from sch5n.game.inventory import HOTBAR_SIZE, Inventory, ItemStack
 from sch5n.net.client import SessionState
@@ -204,7 +203,7 @@ def test_middle_click_sorts_by_default() -> None:
     """The action is bound to the middle mouse button and can be rebound."""
     assert DEFAULTS[Context.GAME][Action.SORT] == ("mouse:MIDDLE",)
     binding = Binding.parse("mouse:MIDDLE")
-    assert binding.input == Binding.mouse(glfw.MOUSE_BUTTON_MIDDLE).input
+    assert binding.input == Binding.mouse(keys.MOUSE_BUTTON_MIDDLE).input
 
 
 def test_sort_requests_are_just_inventory_actions(

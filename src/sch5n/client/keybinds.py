@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from enum import IntFlag, StrEnum
 from typing import TYPE_CHECKING, Protocol
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
 from sch5n.log.logger import LOGGER
 
@@ -38,7 +37,7 @@ class InputState(Protocol):
         ...
 
     def held_mods(self) -> int:
-        """Glfw modifier flags of the held modifier keys."""
+        """Get the modifier flags (`keys.MOD_*`) of the held modifier keys."""
         ...
 
 
@@ -125,25 +124,25 @@ class Device(StrEnum):
 
 
 class Mod(IntFlag):
-    """Modifier keys, same values as glfw's `MOD_*`."""
+    """Modifier keys, same values as `keys.MOD_*` (glfw's)."""
 
     NONE = 0
-    SHIFT = glfw.MOD_SHIFT
-    CTRL = glfw.MOD_CONTROL
-    ALT = glfw.MOD_ALT
-    SUPER = glfw.MOD_SUPER
+    SHIFT = keys.MOD_SHIFT
+    CTRL = keys.MOD_CONTROL
+    ALT = keys.MOD_ALT
+    SUPER = keys.MOD_SUPER
 
 
 MOD_MASK = Mod.SHIFT | Mod.CTRL | Mod.ALT | Mod.SUPER
 MODIFIER_KEYS: dict[int, Mod] = {
-    glfw.KEY_LEFT_SHIFT: Mod.SHIFT,
-    glfw.KEY_RIGHT_SHIFT: Mod.SHIFT,
-    glfw.KEY_LEFT_CONTROL: Mod.CTRL,
-    glfw.KEY_RIGHT_CONTROL: Mod.CTRL,
-    glfw.KEY_LEFT_ALT: Mod.ALT,
-    glfw.KEY_RIGHT_ALT: Mod.ALT,
-    glfw.KEY_LEFT_SUPER: Mod.SUPER,
-    glfw.KEY_RIGHT_SUPER: Mod.SUPER,
+    keys.KEY_LEFT_SHIFT: Mod.SHIFT,
+    keys.KEY_RIGHT_SHIFT: Mod.SHIFT,
+    keys.KEY_LEFT_CONTROL: Mod.CTRL,
+    keys.KEY_RIGHT_CONTROL: Mod.CTRL,
+    keys.KEY_LEFT_ALT: Mod.ALT,
+    keys.KEY_RIGHT_ALT: Mod.ALT,
+    keys.KEY_LEFT_SUPER: Mod.SUPER,
+    keys.KEY_RIGHT_SUPER: Mod.SUPER,
 }
 _MOD_NAMES = {
     Mod.CTRL: "ctrl",
@@ -158,17 +157,17 @@ WHEEL_DOWN = -1
 
 
 def _names(prefix: str, preferred: Iterable[str]) -> dict[int, str]:
-    """Map glfw constant values to names, preferring readable aliases.
+    """Map `keys` constant values to names, preferring readable aliases.
 
     Returns:
         dict[int, str]: Constant value to name without `prefix`.
 
     """
-    names = {getattr(glfw, prefix + name): name for name in preferred}
-    for attr in dir(glfw):
+    names = {getattr(keys, prefix + name): name for name in preferred}
+    for attr in dir(keys):
         name = attr.removeprefix(prefix)
         if attr.startswith(prefix) and name not in {"LAST", "UNKNOWN"}:
-            names.setdefault(getattr(glfw, attr), name)
+            names.setdefault(getattr(keys, attr), name)
     return names
 
 
@@ -199,7 +198,7 @@ class Binding:
 
     device: Device
     code: int
-    """glfw key or mouse button constant, or `WHEEL_UP` / `WHEEL_DOWN`."""
+    """`keys` key or mouse button code, or `WHEEL_UP` / `WHEEL_DOWN`."""
     mods: Mod = Mod.NONE
 
     @classmethod
@@ -285,7 +284,7 @@ class Binding:
 
     @property
     def name(self) -> str:
-        """Name as in glfw constants, e.g. `SPACE`."""
+        """Name as in `keys` constants, e.g. `SPACE`."""
         return _NAMES[self.device].get(self.code, str(self.code))
 
     @property
@@ -383,7 +382,7 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
     },
 }
 
-RESERVED = frozenset({Binding.key(glfw.KEY_ESCAPE)})
+RESERVED = frozenset({Binding.key(keys.KEY_ESCAPE)})
 """Bindings that always mean "back" and cannot be assigned."""
 
 
@@ -395,7 +394,7 @@ def _slots(texts: Iterable[str]) -> Slots:
         except ValueError:
             LOGGER.warning("Ignoring invalid key binding %r", text)
             continue
-        if binding.input != Binding.key(glfw.KEY_ESCAPE).input:
+        if binding.input != Binding.key(keys.KEY_ESCAPE).input:
             bindings.append(binding)
     bindings = bindings[:SLOTS]
     return tuple(bindings + [None] * (SLOTS - len(bindings)))

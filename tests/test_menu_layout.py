@@ -10,6 +10,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options, handle_function_key
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.map_tools import MapScene
@@ -95,7 +96,7 @@ def press(key: int) -> KeyEvent:
         KeyEvent: The event.
 
     """
-    return KeyEvent(key, glfw.PRESS, 0)
+    return KeyEvent(key, keys.PRESS, 0)
 
 
 def click(pos: tuple[float, float]) -> MouseButtonEvent:
@@ -105,7 +106,7 @@ def click(pos: tuple[float, float]) -> MouseButtonEvent:
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos)
 
 
 def assert_sized_to_labels(
@@ -339,15 +340,15 @@ def test_f11_switches_between_the_window_and_the_last_fullscreen_kind(
     """F11 remembers borderless or exclusive, whichever was chosen last."""
     scene = MainMenu(app)
     assert app.settings.display_mode is DisplayMode.WINDOWED
-    assert handle_function_key(app, press(glfw.KEY_F11), scene)
+    assert handle_function_key(app, press(keys.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.BORDERLESS
-    assert handle_function_key(app, press(glfw.KEY_F11), scene)
+    assert handle_function_key(app, press(keys.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.WINDOWED
     app.update_settings(display_mode=DisplayMode.EXCLUSIVE)
-    handle_function_key(app, press(glfw.KEY_F11), scene)
+    handle_function_key(app, press(keys.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.WINDOWED
     assert app.settings.fullscreen_kind is DisplayMode.EXCLUSIVE
-    handle_function_key(app, press(glfw.KEY_F11), scene)
+    handle_function_key(app, press(keys.KEY_F11), scene)
     assert app.settings.display_mode is DisplayMode.EXCLUSIVE
     assert [c[0] for c in display.calls[-3:]] == [
         "exclusive",

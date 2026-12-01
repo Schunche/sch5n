@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import glfw
+from sch5n.client import keys
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sch5n.client.window import Window
 
-CTRL = glfw.MOD_CONTROL | glfw.MOD_SUPER
+CTRL = keys.MOD_CONTROL | keys.MOD_SUPER
 
 
 def _is_word(char: str) -> bool:
@@ -139,13 +139,13 @@ class TextEdit:
     def _move_key(self, key: int, *, word: bool, select: bool) -> bool:
         start, end = self.selection
         match key:
-            case glfw.KEY_LEFT:
+            case keys.KEY_LEFT:
                 if start != end and not select and not word:
                     self.move(start, select=False)
                 else:
                     to = self.word_left(self.caret) if word else self.caret - 1
                     self.move(to, select=select)
-            case glfw.KEY_RIGHT:
+            case keys.KEY_RIGHT:
                 if start != end and not select and not word:
                     self.move(end, select=False)
                 else:
@@ -153,9 +153,9 @@ class TextEdit:
                         self.word_right(self.caret) if word else self.caret + 1
                     )
                     self.move(to, select=select)
-            case glfw.KEY_HOME:
+            case keys.KEY_HOME:
                 self.move(0, select=select)
-            case glfw.KEY_END:
+            case keys.KEY_END:
                 self.move(len(self._text), select=select)
             case _:
                 return False
@@ -175,24 +175,24 @@ class TextEdit:
 
         """
         ctrl = bool(mods & CTRL)
-        select = bool(mods & glfw.MOD_SHIFT)
+        select = bool(mods & keys.MOD_SHIFT)
         if self._move_key(key, word=ctrl, select=select):
             return True
         match key:
-            case glfw.KEY_BACKSPACE:
+            case keys.KEY_BACKSPACE:
                 self.backspace(word=ctrl)
-            case glfw.KEY_DELETE:
+            case keys.KEY_DELETE:
                 self.delete(word=ctrl)
-            case glfw.KEY_A if ctrl:
+            case keys.KEY_A if ctrl:
                 self.select_all()
-            case glfw.KEY_C if ctrl:
+            case keys.KEY_C if ctrl:
                 if self.selected_text():
                     set_clipboard(self.selected_text())
-            case glfw.KEY_X if ctrl:
+            case keys.KEY_X if ctrl:
                 if self.selected_text():
                     set_clipboard(self.selected_text())
                     self._delete_selection()
-            case glfw.KEY_V if ctrl:
+            case keys.KEY_V if ctrl:
                 self.type(clipboard().replace("\n", " "))
             case _:
                 return False

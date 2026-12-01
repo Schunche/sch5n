@@ -11,6 +11,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.loading import (
     LoadCancelledError,
@@ -225,7 +226,7 @@ def test_escape_cancels_and_goes_back(app: App) -> None:
     worlds = WorldsScene(app, back=menu)
     scene = LoadingScene(app, slow_job(release, menu), worlds, menu)
     frame(app, scene)
-    scene.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    scene.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     assert app.pending_scene is worlds
     assert scene.job.task.cancelled
     release.set()

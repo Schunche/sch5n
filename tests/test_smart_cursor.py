@@ -10,6 +10,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.aim import (
     HEADINGS,
     Aim,
@@ -204,10 +205,10 @@ def right_click(
     play: PlayScene, pos: tuple[float, float], *, ctrl: bool
 ) -> None:
     """Press the right button, with or without Ctrl, and let the server act."""
-    mods = glfw.MOD_CONTROL if ctrl else 0
+    mods = keys.MOD_CONTROL if ctrl else 0
     with patch.object(play.app.window, "held_mods", return_value=mods):
         play.on_event(
-            MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.PRESS, mods, pos)
+            MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, mods, pos)
         )
     for _ in range(SETTLE_TICKS + 1):
         play.tick()
@@ -233,7 +234,7 @@ def test_ctrl_right_click_opens_a_station_and_a_chest(app: App) -> None:
     right_click(play, beside, ctrl=True)
     assert play.inventory_open
     play.on_event(
-        MouseButtonEvent(glfw.MOUSE_BUTTON_RIGHT, glfw.RELEASE, 0, beside)
+        MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.RELEASE, 0, beside)
     )
     play.inventory_open = False
     server.game.tilemap.set(column + 2, row, AIR)
@@ -266,7 +267,7 @@ def test_the_smart_outlines_draw(
     pos = screen_of(play, (column + 2, row - 1))
     monkeypatch.setattr(type(app.window), "mouse_pos", property(lambda _: pos))
     monkeypatch.setattr(
-        type(app.window), "held_mods", lambda _self: glfw.MOD_CONTROL
+        type(app.window), "held_mods", lambda _self: keys.MOD_CONTROL
     )
     play.tick()
     assert play.interact_tile == (column + 2, row)

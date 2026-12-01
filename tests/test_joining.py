@@ -12,6 +12,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.scenes import multiplayer
 from sch5n.client.scenes.menu import MainMenu
@@ -313,7 +314,7 @@ def click(pos: tuple[float, float]) -> MouseButtonEvent:
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos)
 
 
 def type_address(screen: MultiplayerScene, address: str) -> None:
@@ -321,7 +322,7 @@ def type_address(screen: MultiplayerScene, address: str) -> None:
     screen.address.text = ""
     for char in address:
         screen.on_event(CharEvent(char))
-    screen.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    screen.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
 
 
 def run_until(screen: MultiplayerScene, server: Server | None) -> None:
@@ -408,7 +409,7 @@ def test_escape_cancels_joining(screen: MultiplayerScene) -> None:
     """Escape stops joining instead of leaving the screen."""
     type_address(screen, f"127.0.0.1:{closed_port()}")
     assert screen.joining
-    screen.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
     assert not screen.joining
     assert screen.app.pending_scene is screen
 

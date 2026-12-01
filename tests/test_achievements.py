@@ -13,6 +13,7 @@ import moderngl
 import numpy as np
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.achievements import (
     FADE_SECONDS,
     HIDDEN_HINT,
@@ -957,7 +958,7 @@ def click(pos: tuple[float, float]) -> MouseButtonEvent:
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, 0, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos)
 
 
 def open_screen(app: App, play: PlayScene) -> AchievementsScene:
@@ -984,7 +985,7 @@ def test_the_pause_menu_opens_the_screen_and_back(app: App) -> None:
     try:
         screen = open_screen(app, play)
         assert draw(app, screen).std() > 0
-        screen.on_event(KeyEvent(glfw.KEY_ESCAPE, glfw.PRESS, 0))
+        screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
         assert app.pending_scene is screen.back
         screen.on_event(click(screen.back_button.rect.center))
         assert app.pending_scene is screen.back

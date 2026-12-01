@@ -9,6 +9,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.loading import SHOW_AFTER, LoadingScene
 from sch5n.client.scenes.menu import MainMenu
@@ -156,9 +157,9 @@ def test_each_station_has_its_own_crafting_sound(app: App) -> None:
         play.render()
         app.audio.played.clear()
         at = play.crafting_layout.result_rect.center
-        for action in (glfw.PRESS, glfw.RELEASE):
+        for action in (keys.PRESS, keys.RELEASE):
             play.on_event(
-                MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, action, 0, at)
+                MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, 0, at)
             )
         assert expected in app.audio.played, station
         for _ in range(3):  # the server makes it, and the cursor is emptied
@@ -217,7 +218,7 @@ def test_holding_the_mouse_on_basalt_thuds_while_digging(
     monkeypatch.setattr(
         app.window,
         "is_mouse_down",
-        lambda button: button == glfw.MOUSE_BUTTON_LEFT,
+        lambda button: button == keys.MOUSE_BUTTON_LEFT,
     )
     app.audio.played.clear()
     for _ in range(THUD_GAP * 2):
@@ -234,7 +235,7 @@ def test_a_finished_loading_screen_chimes(app: App) -> None:
     new_world.world_name.text = ""
     for char in "Chime":
         new_world.on_event(CharEvent(char))
-    new_world.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    new_world.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
     screen = app.pending_scene
     assert isinstance(screen, LoadingScene)
     assert screen.job.task.wait(60)
@@ -255,7 +256,7 @@ def test_a_quick_load_is_quiet(app: App) -> None:
     new_world.world_name.text = ""
     for char in "Quiet":
         new_world.on_event(CharEvent(char))
-    new_world.on_event(KeyEvent(glfw.KEY_ENTER, glfw.PRESS, 0))
+    new_world.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
     screen = app.pending_scene
     assert isinstance(screen, LoadingScene)
     assert screen.job.task.wait(60)
@@ -398,7 +399,7 @@ def test_walking_makes_steps_and_standing_does_not(
         play.tick()
     assert not [n for n in app.audio.played if n.startswith("step_")]
     monkeypatch.setattr(
-        app.window, "is_key_down", lambda key: key == glfw.KEY_D
+        app.window, "is_key_down", lambda key: key == keys.KEY_D
     )
     for _ in range(WALK_TICKS):
         play.tick()

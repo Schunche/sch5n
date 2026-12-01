@@ -3,8 +3,7 @@
 
 from __future__ import annotations
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.chat import ChatBox, format_line, wrap
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
@@ -20,7 +19,7 @@ def press(box: ChatBox, key: int) -> str:
         str: What it sent.
 
     """
-    return box.handle(KeyEvent(key, glfw.PRESS, 0), lambda: "")
+    return box.handle(KeyEvent(key, keys.PRESS, 0), lambda: "")
 
 
 def type_text(box: ChatBox, text: str) -> None:
@@ -62,9 +61,9 @@ def test_typing_and_sending() -> None:
     box = ChatBox()
     box.start()
     type_text(box, "hi  there")
-    press(box, glfw.KEY_BACKSPACE)
+    press(box, keys.KEY_BACKSPACE)
     assert box.text == "hi  ther"
-    assert press(box, glfw.KEY_ENTER) == "hi ther"
+    assert press(box, keys.KEY_ENTER) == "hi ther"
     assert not box.open
     assert not box.text
 
@@ -74,10 +73,10 @@ def test_empty_and_cancelled_messages_send_nothing() -> None:
     box = ChatBox()
     box.start()
     type_text(box, "   ")
-    assert not press(box, glfw.KEY_ENTER)
+    assert not press(box, keys.KEY_ENTER)
     box.start()
     type_text(box, "nope")
-    assert not press(box, glfw.KEY_ESCAPE)
+    assert not press(box, keys.KEY_ESCAPE)
     assert not box.open
     assert not box.sent
 
@@ -96,17 +95,17 @@ def test_earlier_messages_can_be_recalled() -> None:
     for text in ("first", "second"):
         box.start()
         type_text(box, text)
-        press(box, glfw.KEY_ENTER)
+        press(box, keys.KEY_ENTER)
     box.start()
     type_text(box, "draft")
-    press(box, glfw.KEY_UP)
+    press(box, keys.KEY_UP)
     assert box.text == "second"
-    press(box, glfw.KEY_UP)
+    press(box, keys.KEY_UP)
     assert box.text == "first"
-    press(box, glfw.KEY_UP)
+    press(box, keys.KEY_UP)
     assert box.text == "first"
-    press(box, glfw.KEY_DOWN)
-    press(box, glfw.KEY_DOWN)
+    press(box, keys.KEY_DOWN)
+    press(box, keys.KEY_DOWN)
     assert box.text == "draft"
 
 
@@ -115,7 +114,7 @@ def test_paste_and_scrollback() -> None:
     box = ChatBox()
     box.start()
     box.handle(
-        KeyEvent(glfw.KEY_V, glfw.PRESS, glfw.MOD_CONTROL), lambda: "a\nb"
+        KeyEvent(keys.KEY_V, keys.PRESS, keys.MOD_CONTROL), lambda: "a\nb"
     )
     assert box.text == "a b"
     for number in range(30):

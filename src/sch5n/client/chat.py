@@ -10,8 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-import glfw
-
+from sch5n.client import keys
 from sch5n.client.chat_style import (
     KIND_COLORS,
     WHISPER_VERB,
@@ -612,22 +611,22 @@ class ChatBox:
             str: A message to send, empty for none.
 
         """
-        if not (isinstance(event, KeyEvent) and event.key == glfw.KEY_ESCAPE):
+        if not (isinstance(event, KeyEvent) and event.key == keys.KEY_ESCAPE):
             self.suggest.show()
         match event:
             case CharEvent(char=char):
                 self.type(char)
-            case KeyEvent(action=glfw.RELEASE):
+            case KeyEvent(action=keys.RELEASE):
                 pass
-            case KeyEvent(key=glfw.KEY_ESCAPE):
+            case KeyEvent(key=keys.KEY_ESCAPE):
                 if not self.suggest.dismiss():
                     self.close()
-            case KeyEvent(key=glfw.KEY_ENTER | glfw.KEY_KP_ENTER):
+            case KeyEvent(key=keys.KEY_ENTER | keys.KEY_KP_ENTER):
                 if self.suggest.moved and self.suggest.accept():
                     return ""
                 return self.submit()
-            case KeyEvent(key=glfw.KEY_TAB, mods=mods):
-                self.tab(back=bool(mods & glfw.MOD_SHIFT))
+            case KeyEvent(key=keys.KEY_TAB, mods=mods):
+                self.tab(back=bool(mods & keys.MOD_SHIFT))
             case KeyEvent(key=key, mods=mods):
                 if not self.edit.handle_key(
                     key, mods, clipboard, set_clipboard
@@ -641,15 +640,15 @@ class ChatBox:
 
     def _on_key(self, key: int) -> None:
         match key:
-            case glfw.KEY_UP | glfw.KEY_DOWN if self.suggest.options():
-                self.suggest.move(-1 if key == glfw.KEY_UP else 1)
-            case glfw.KEY_UP:
+            case keys.KEY_UP | keys.KEY_DOWN if self.suggest.options():
+                self.suggest.move(-1 if key == keys.KEY_UP else 1)
+            case keys.KEY_UP:
                 self.recall(-1)
-            case glfw.KEY_DOWN:
+            case keys.KEY_DOWN:
                 self.recall(1)
-            case glfw.KEY_PAGE_UP:
+            case keys.KEY_PAGE_UP:
                 self.scroll_by(PAGE_LINES, self.total_lines())
-            case glfw.KEY_PAGE_DOWN:
+            case keys.KEY_PAGE_DOWN:
                 self.scroll_by(-PAGE_LINES, self.total_lines())
             case _:
                 pass

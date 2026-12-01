@@ -11,6 +11,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.inventory_mouse import QuickSweep, Spot, SpotKind
 from sch5n.client.scenes.play import PlayScene
@@ -76,7 +77,7 @@ def stack(content: Content, name: str, amount: int = 1) -> ItemStack:
 
 
 def press(
-    pos: tuple[float, float], mods: int = glfw.MOD_SHIFT
+    pos: tuple[float, float], mods: int = keys.MOD_SHIFT
 ) -> MouseButtonEvent:
     """Make a left button press.
 
@@ -84,7 +85,7 @@ def press(
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.PRESS, mods, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, mods, pos)
 
 
 def release(pos: tuple[float, float]) -> MouseButtonEvent:
@@ -94,7 +95,7 @@ def release(pos: tuple[float, float]) -> MouseButtonEvent:
         MouseButtonEvent: The event.
 
     """
-    return MouseButtonEvent(glfw.MOUSE_BUTTON_LEFT, glfw.RELEASE, 0, pos)
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, pos)
 
 
 def settle(play: PlayScene) -> None:
@@ -125,8 +126,8 @@ def sweep(
     play: PlayScene, spots: list[tuple[float, float]], *, shift: bool = True
 ) -> None:
     """Press on the first position, drag over the others and let go."""
-    mods = glfw.MOD_SHIFT if shift else 0
-    held = glfw.MOD_SHIFT if shift else 0
+    mods = keys.MOD_SHIFT if shift else 0
+    held = keys.MOD_SHIFT if shift else 0
     with patch.object(play.app.window, "held_mods", return_value=held):
         play.on_event(press(spots[0], mods))
         for spot in spots[1:]:

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-import glfw
 import moderngl
 
+from sch5n.client import keys
 from sch5n.client.assets import ClientAssets
 from sch5n.client.audio import Audio
 from sch5n.client.hud_layout import effective_pixel, fitting_pixels
@@ -632,10 +632,10 @@ def handle_function_key(app: App, event: Event, scene: Scene) -> bool:
     """
     if not isinstance(event, KeyEvent) or not event.pressed:
         return False
-    if event.key == glfw.KEY_F11:
+    if event.key == keys.KEY_F11:
         app.toggle_fullscreen()
         return True
-    if event.key == glfw.KEY_F5 and not scene.reloads_packs:
+    if event.key == keys.KEY_F5 and not scene.reloads_packs:
         app.reload_resources()
         scene.layout()
         return True
