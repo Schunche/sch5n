@@ -41,7 +41,8 @@ Work in progress on the `android` branch.
    Buttons and sticks become a binding device next to keys, mouse and
    wheel, so they map to the same actions and can be rebound. The
    on-screen touch controls hide while a controller is in use.
-7. Once the APK runs on phones: localization. All player-facing text
+7. Once the APK runs on phones: `android` is merged into `auto`, and work
+   continues there with localization. All player-facing text
    translatable, with a language setting that starts from the system's
    language (on Android too).
 
