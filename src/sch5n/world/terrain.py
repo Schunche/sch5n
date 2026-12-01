@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 9
+TERRAIN_VERSION = 10
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -79,6 +79,9 @@ depths and the layer of lava."""
 TIDY_TREES_VERSION = 9
 """First terrain version whose birches grow no side branches and whose
 fallen logs and plants keep a column clear of a tree's base."""
+BEAMS_VERSION = 10
+"""First terrain version whose mineshaft beams are only set where solid
+ground is above them, so none hangs in a cave."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -2208,12 +2211,20 @@ class Terrain:
                     continue
                 left, row, length = spot
                 plan: dict[tuple[int, int], int] = {}
+                open_above = None
+                if self._caves is not None and self.version >= BEAMS_VERSION:
+                    # A beam needs solid ground above it, not a cave's air.
+                    open_above = self._caves.carved(left, row - 3, length, 1)[
+                        0
+                    ]
                 for dx in range(length):
                     x = left + dx
                     plan[x, row + 1] = ids["oak_planks"]
                     for lift in (0, 1, 2):
                         plan[x, row - lift] = AIR
-                    if dx % MINE_BEAM_EVERY == 0:
+                    if dx % MINE_BEAM_EVERY == 0 and not (
+                        open_above is not None and open_above[dx]
+                    ):
                         plan[x, row - 2] = ids["oak_planks"]
                     if dx % MINE_TORCH_EVERY == MINE_TORCH_EVERY // 2:
                         plan[x, row] = ids["torch"]
