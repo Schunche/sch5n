@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from sch5n.world.terrain import MAX_CY, MIN_CY, Terrain
+from sch5n.world.terrain import BARE_GRASS_VERSION, MAX_CY, MIN_CY, Terrain
 from sch5n.world.tilemap import CHUNK_SIZE
 
 if TYPE_CHECKING:
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 SEEDS = (4242, 7, 123456, 2026)
 """Worlds to check; several, so that rare placements meet each other."""
-VERSIONS = (1, 2, 3, 6)
+VERSIONS = (1, 2, 3, 6, 7)
 """Terrain versions that saved worlds may still use."""
 STRIPS = range(-24, 25)
 """Chunk columns checked: some fifteen hundred tiles of land per world."""
@@ -41,9 +41,11 @@ MODERN_ONLY = (
     "lily_pad",
     "cattail",
     "glow_crystal",
-    "cobblestone",
 )
 """Decorations only the later versions have."""
+LOOSE_COBBLE = ("cobblestone",)
+"""Decorations of terrain versions 2 to 6 only: heaps of cobblestone on
+woods and plains, which looked like stray pillars."""
 LOWEST_ROW = 2
 """Rows kept clear of the top of a strip when looking one tile above."""
 
@@ -159,4 +161,6 @@ def test_decorations_rest_on_the_ground(
         seen |= looked
     assert not total, dict(total)
     wanted = {*EVERY_VERSION, *(MODERN_ONLY if version >= MODERN else ())}
+    if MODERN <= version < BARE_GRASS_VERSION:
+        wanted.update(LOOSE_COBBLE)
     assert wanted <= seen, wanted - seen

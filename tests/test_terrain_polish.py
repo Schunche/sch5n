@@ -39,10 +39,11 @@ OLD_LAND = {
     3: ("85d9ec736e297c4b", "51ba2f2fdbd7e5d8"),
     4: ("fb2cc38f624055e9", "8b76110bc951508b"),
     5: ("01440f2052abd933", "208bba7772de91e9"),
+    6: ("bb8b8c765f861a59", "3e86f8b304265adb"),
 }
 """Fingerprints of the land (names of the blocks and walls of some chunks) of
-seeds 4242 and 7 in each terrain version before 6, made before version 6
-existed."""
+seeds 4242 and 7 in each terrain version before the current one, each made
+before the next version existed."""
 FIRST_CHUNK, LAST_CHUNK, CHUNK_STEP = -60, 60, 3
 """Columns of chunks fingerprinted."""
 TERRACE_SEEDS = range(1, 13)
@@ -100,7 +101,7 @@ def fingerprint(content: Content, seed: int, version: int) -> str:
 def test_old_terrain_versions_keep_their_land(
     content: Content, version: int
 ) -> None:
-    """Worlds made before version 6 come out exactly as they always did."""
+    """Worlds of older terrain versions come out exactly as they always did."""
     found = tuple(fingerprint(content, seed, version) for seed in SEEDS)
     assert found == OLD_LAND[version]
 

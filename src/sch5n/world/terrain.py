@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 6
+TERRAIN_VERSION = 7
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -47,10 +47,22 @@ under the snowy grass of the tundra and on mountain peaks, and piles drifts
 of it on top. Version 5 closes the bottom of the world with a layer of
 unbreakable deep basalt. Version 6 shapes the badlands into uneven mesas,
 blends the ground of neighbouring biomes into each other and makes buried
-vaults rarer, darker and more varied."""
+vaults rarer, darker and more varied. Version 7 erodes the mesas: scree
+slopes at the foot of their cliffs, worn rims and tops that rise and fall a
+little; and the layers under the surface vary in thickness and thicken under
+the edge of high ground, so they never meet the stone in a straight line;
+lakes in the badlands lie in shelving basins instead of boxes; woods and
+plains no longer carry stray pillars of cobblestone; and every tree grows a
+shape of its own (`SHAPED_TREES_VERSION`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
+ERODE_VERSION = 7
+"""First terrain version with eroded mesas and uneven layers underground."""
+BARE_GRASS_VERSION = 7
+"""First terrain version without heaps of cobblestone on woods and plains:
+cobblestone is what a pickaxe makes of stone, and lying on the grass it
+looked like a stray pillar."""
 SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
 SHAPED_TREES_VERSION = 7
@@ -242,6 +254,39 @@ GULLY_SHARE = 0.6
 """Share of badlands around a column above which gullies cut into it."""
 GULLY_FROM = 2.0
 """Lowest lift, in rows, where a gully may cut."""
+TALUS_WIDTH = (0.12, 0.45)
+"""Narrowest and widest share of a mesa layer, measured in the height of the
+land under it, over which scree piles up at the foot of the cliff above
+(terrain version 7). The land climbs slowly in some places and fast in
+others, so the slopes differ in width too."""
+TALUS_SHARE = (0.25, 0.7)
+"""Least and most of a cliff's height that its scree slope covers; the rest
+stays a sheer face. Low steps get less of it, so they stay steps."""
+TALUS_FROM = (2.0, 6.0)
+"""Heights of a step, in rows, from which scree starts to pile up, and at
+which it piles up fully."""
+TALUS_WAVE = 37.0
+"""Wavelength of the noises that vary the scree slopes."""
+RIM = (0.12, 1.4)
+"""Share of a layer, and most rows, by which the rim of a cliff is worn
+down."""
+MESA_TOP = ((1.2, 29.0), (0.5, 7.0))
+"""Rows and wavelength of the noises that make the tops of mesas rise and
+fall a little instead of lying dead flat."""
+STRATA = (0.35, 13.0, 0.6, 4.0)
+"""Share of a biome's top layer by which its thickness swings, the
+wavelength of that swing, and the rows and wavelength of a finer jitter
+(terrain version 7)."""
+BASE_SWING = (2.0, 17.0)
+"""Rows and wavelength by which the layer of a biome's `base` thickens and
+thins."""
+DIRT_FINE = (1.0, 5.0)
+"""Rows and wavelength of a finer noise on the depth of the dirt."""
+DRAPE = 5
+"""Columns on each side whose ground is averaged to find how deep the
+layers under a column reach: under the edge of high ground they sink with
+the land beside it, so they drape over cliffs instead of stopping at a
+straight line."""
 MIX = ((6.0, 11.0), (5.0, 2.0))
 """Columns and wavelength of the two noises that shift where a biome's ground
 is taken from, so that borders are ragged and blended (version 5)."""
@@ -290,7 +335,8 @@ LOG_CHANCE = {"forest": 0.8, "plains": 0.35}
 LOG_LENGTH = (3, 5)
 """Shortest and longest fallen log, in tiles."""
 STONE_HEAP_CHANCE = {"forest": 0.35, "plains": 0.2}
-"""Chance that a cell of a biome has a small mossy rock."""
+"""Chance that a cell of a biome has a small mossy rock (before terrain
+version 7)."""
 FERN_CHANCE = 0.25
 """Chance per bare jungle column that a fern stands there."""
 LILY_CHANCE = 0.3
@@ -487,6 +533,14 @@ _FEATURES = {
         "mix_fine",
         "cliff",
         "vault_shape",
+        "talus",
+        "talus_share",
+        "mesa_top",
+        "mesa_top_fine",
+        "strata",
+        "strata_fine",
+        "strata_base",
+        "dirt_fine",
     ))
 }
 
@@ -908,11 +962,59 @@ class Terrain:
             )
         )
         layers = self._layers()
-        found = np.searchsorted(layers, lift + rough - drift, side="right") - 1
-        snapped: np.ndarray = (
-            layers[np.clip(found, 0, len(layers) - 1)] + drift
+        level = lift + rough - drift
+        found = np.searchsorted(layers, level, side="right") - 1
+        if self.version < ERODE_VERSION:
+            snapped: np.ndarray = (
+                layers[np.clip(found, 0, len(layers) - 1)] + drift
+            )
+            return snapped
+        found = np.clip(found, 0, len(layers) - 2)
+        low, high = layers[found], layers[found + 1]
+        eroded: np.ndarray = (
+            low + drift + self._erode(level, low, high, columns)
         )
-        return snapped
+        return eroded
+
+    def _erode(
+        self,
+        level: np.ndarray,
+        low: np.ndarray,
+        high: np.ndarray,
+        columns: np.ndarray,
+    ) -> np.ndarray:
+        """Wear down the cliffs between the layers of the mesa rock.
+
+        `level` is the height of the land, and each column rests on the
+        layer from `low` to `high` that holds it. Where the land nearly
+        reaches the next layer up, the column stands at the foot of that
+        layer's cliff: scree piles up there, steepest against the cliff.
+        Where it barely reaches its own layer, the column is on the rim,
+        which is worn down a little.
+
+        Returns:
+            np.ndarray: Rows to add to the layer each column rests on.
+
+        """
+        step = high - low
+        t = np.clip((level - low) / step, 0.0, 1.0)
+
+        def between(name: str, bounds: tuple[float, float]) -> np.ndarray:
+            swing = 0.5 + 0.5 * noise1(self._salts[name], columns, TALUS_WAVE)
+            shaped: np.ndarray = bounds[0] + (bounds[1] - bounds[0]) * swing
+            return shaped
+
+        width = between("talus", TALUS_WIDTH)
+        rise = np.clip((t - (1.0 - width)) / width, 0.0, 1.0)
+        low_step, tall_step = TALUS_FROM
+        tall = np.clip((step - low_step) / (tall_step - low_step), 0.0, 1.0)
+        scree = rise * rise * tall * between("talus_share", TALUS_SHARE) * step
+        share, most = RIM
+        worn = np.clip(1.0 - t / share, 0.0, 1.0) * np.minimum(
+            most, 0.25 * step
+        )
+        shaped: np.ndarray = scree - worn
+        return shaped
 
     def _mesas(
         self, lift: np.ndarray, columns: np.ndarray, share: np.ndarray
@@ -930,6 +1032,13 @@ class Terrain:
         """
         weight = _fade(share)
         out = lift + weight * (self._snap(lift, columns) - lift)
+        if self.version >= ERODE_VERSION:
+            out += weight * sum(
+                amount * noise1(self._salts[name], columns, wavelength)
+                for name, (amount, wavelength) in zip(
+                    ("mesa_top", "mesa_top_fine"), MESA_TOP, strict=True
+                )
+            )
         gully = np.clip(
             (noise1(self._salts["gully"], columns, GULLY_WAVE) - GULLY_LEVEL)
             / (1.0 - GULLY_LEVEL),
@@ -1272,27 +1381,56 @@ class Terrain:
 
         The rim keeps a layer of terracotta under its red sand, so the
         overhang holds; the hollow opens onto the cliff face. Only terrain
-        version 6 has them.
+        versions from 6 have them. From version 7 a hollow narrows as it
+        goes in, instead of being a box, and none opens at or below the
+        water level, where a lake would pour into it.
         """
         if self.version < POLISH_VERSION:
             return
-        top = BIOMES["badlands"].depth + 1
         for x, side, drop, bits in self._cliffs(x0):
             if (bits >> 8) % 100 >= ALCOVE_PERCENT:
                 continue
             thick = min(2, drop - CLIFF_MIN + 1)
-            here = self.surface(x)
-            for reach in range(2 + (bits >> 16) % 3):
-                column = x - side * reach
-                if abs(self.surface(column) - here) > 1:
-                    break
+            for column, row, rows in self._hollow(
+                x, side, thick, 2 + (bits >> 16) % 3
+            ):
                 lx = column - x0
                 if not 0 <= lx < CHUNK_SIZE:
                     continue
-                for dy in range(thick):
-                    ly = self.surface(column) + top + dy - y0
+                for ly in range(row - y0, row - y0 + rows):
                     if 0 <= ly < CHUNK_SIZE:
                         blocks[ly, lx] = AIR
+
+    def _hollow(
+        self, x: int, side: int, thick: int, reach: int
+    ) -> list[tuple[int, int, int]]:
+        """Lay out the hollow under the rim of the cliff at column `x`.
+
+        Returns:
+            list[tuple[int, int, int]]: For each column it reaches into, the
+            column, its first hollow row and how many rows are hollow.
+
+        """
+        here = self.surface(x)
+        found = []
+        for step in range(reach):
+            column = x - side * step
+            ground = self.surface(column)
+            if abs(ground - here) > 1:
+                break
+            if self.version < ERODE_VERSION:
+                found.append((
+                    column,
+                    ground + 1 + BIOMES["badlands"].depth,
+                    thick,
+                ))
+                continue
+            row = ground + 1 + self.body_rows(column)
+            rows = max(1, thick - step // 2)
+            if row + rows > WATER_LEVEL:
+                break
+            found.append((column, row, rows))
+        return found
 
     def _ledges(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         """Stick narrow terracotta ledges out of tall badland cliffs.
@@ -2176,12 +2314,11 @@ class Terrain:
         depth = rows[:, None] - heights[None, :]
         out = np.zeros((len(rows), len(columns)), dtype=np.uint16)
         solid = (depth >= 0) & (rows[:, None] < BOTTOM)
-        dirt_rows = DIRT_ROWS + np.round(
-            2.0 * noise1(self._salts["dirt"], columns, 20.0)
-        ).astype(np.int64)
+        is_dirt, in_body, in_base = self._layering(
+            columns, rows, heights, names
+        )
         grid_x = np.broadcast_to(columns[None, :], depth.shape)
         grid_y = np.broadcast_to(rows[:, None], depth.shape)
-        is_dirt = depth < dirt_rows[None, :]
         stone_in_dirt = (
             noise2(self._salts["pocket_stone"], grid_x, grid_y, POCKET[0])
             > POCKET[1]
@@ -2201,18 +2338,11 @@ class Terrain:
         for index, name in enumerate(names):
             biome = BIOMES[name]
             column = depth[:, index]
-            if biome.depth:
-                out[(column >= 0) & (column < biome.depth), index] = ids[
-                    biome.body
-                ]
+            out[in_body[:, index], index] = ids[biome.body]
             if biome.base is not None:
-                low = biome.depth
-                out[
-                    solid[:, index]
-                    & (column >= low)
-                    & (column < low + BASE_ROWS),
-                    index,
-                ] = ids[biome.base]
+                out[solid[:, index] & in_base[:, index], index] = ids[
+                    biome.base
+                ]
             top = biome.top
             if (
                 self.version >= 2  # ruff: ignore[magic-value-comparison]
@@ -2233,6 +2363,110 @@ class Terrain:
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._line_caves(out, names, grid_x, grid_y, depth)
         return out
+
+    def _layering(
+        self,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Work out which tiles of a chunk lie in which layer under the ground.
+
+        From terrain version 7 the layers vary in thickness, and the dirt
+        and the biome's `base` are measured from `_drape`.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray, np.ndarray]: Masks shaped like the
+            tiles: within the dirt, the biome's `body` and its `base`.
+
+        """
+        depth = rows[:, None] - heights[None, :]
+        layered = depth
+        swing = 2.0 * noise1(self._salts["dirt"], columns, 20.0)
+        body_rows = np.array([BIOMES[name].depth for name in names])
+        base_rows = np.full(len(columns), BASE_ROWS)
+        if self.version >= ERODE_VERSION:
+            amount, wave = DIRT_FINE
+            swing += amount * noise1(self._salts["dirt_fine"], columns, wave)
+            layered = rows[:, None] - self._drape(columns, heights)[None, :]
+            body_rows, base_rows = self._strata(columns, body_rows)
+        dirt_rows = DIRT_ROWS + np.round(swing).astype(np.int64)
+        in_dirt = layered < dirt_rows[None, :]
+        in_body = (depth >= 0) & (depth < body_rows[None, :])
+        in_base = (depth >= body_rows[None, :]) & (
+            layered < (body_rows + base_rows)[None, :]
+        )
+        return in_dirt, in_body, in_base
+
+    def _drape(self, columns: np.ndarray, heights: np.ndarray) -> np.ndarray:
+        """Find the row each column's layers are measured from.
+
+        That is its own surface, or lower where the ground beside it is
+        lower on average: under the edge of high ground the layers sink
+        towards the land below, so they drape over the cliff (terrain
+        version 7).
+
+        Returns:
+            np.ndarray: One row per column, never above its surface.
+
+        """
+        first = int(columns[0]) - DRAPE
+        last = int(columns[-1]) + DRAPE
+        around = np.concatenate([
+            self.heights(cx) for cx in range(first >> 5, (last >> 5) + 1)
+        ])
+        start = first - (first >> 5) * CHUNK_SIZE
+        around = around[start : start + len(columns) + 2 * DRAPE]
+        window = np.ones(2 * DRAPE + 1) / (2 * DRAPE + 1)
+        mean = np.convolve(around, window, mode="valid")
+        draped: np.ndarray = np.maximum(heights, np.round(mean)).astype(
+            np.int64
+        )
+        return draped
+
+    def _strata(
+        self, columns: np.ndarray, body_rows: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Vary the thickness of the layers under each column.
+
+        A biome's top layer swings by a share of its usual thickness, and
+        never vanishes; the layer of its `base` swings by a few rows
+        (terrain version 7).
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Rows of the biome's `body`, and
+            of its `base`, one per column.
+
+        """
+        share, wave, fine, fine_wave = STRATA
+        swing = share * body_rows * noise1(
+            self._salts["strata"], columns, wave
+        ) + fine * noise1(self._salts["strata_fine"], columns, fine_wave)
+        body = np.where(
+            body_rows > 0,
+            np.maximum(1, np.round(body_rows + swing)),
+            0,
+        ).astype(np.int64)
+        amount, base_wave = BASE_SWING
+        base = np.round(
+            BASE_ROWS
+            + amount * noise1(self._salts["strata_base"], columns, base_wave)
+        ).astype(np.int64)
+        return body, base
+
+    def body_rows(self, column: int) -> int:
+        """Rows of a column's biome `body` under its surface.
+
+        Returns:
+            int: As thick as `_ground` lays it.
+
+        """
+        names = self.biome_names(np.array([column]))
+        rows = np.array([BIOMES[names[0]].depth])
+        if self.version < ERODE_VERSION:
+            return int(rows[0])
+        return int(self._strata(np.array([column]), rows)[0][0])
 
     def _snowy_peak(self, biome: str, height: int) -> bool:
         """Tell whether a column of a biome is a mountain top under snow.
@@ -2599,6 +2833,8 @@ class Terrain:
         elif biome in LOG_CHANCE:
             if self._log_at(x, ground, biome):
                 yield [self._log_wood(x)]
+            if self.version >= BARE_GRASS_VERSION:
+                return
             lift = self._heap(x, STONE_HEAP_CHANCE[biome], 2)
             if lift and ground < WATER_LEVEL - BEACH_ROWS:
                 yield ["cobblestone"] * lift
