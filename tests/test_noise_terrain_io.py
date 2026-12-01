@@ -210,3 +210,71 @@ def test_empty_chunks_are_dropped(tilemap: TileMap) -> None:
     }
     loaded = terrain_from_json(data, tilemap.blocks)
     assert not loaded.chunks
+
+
+smooth = noise._smooth  # ruff: ignore[private-member-access]
+
+
+def _plain_noise2(
+    salt: int, x: np.ndarray, y: np.ndarray, wavelength: float
+) -> np.ndarray:
+    """Noise the slow way, hashing every corner of every position.
+
+    Returns:
+        np.ndarray: The noise.
+
+    """
+    sx = x.astype(np.float64) / wavelength
+    sy = y.astype(np.float64) / wavelength
+    cx, cy = np.floor(sx), np.floor(sy)
+    tx, ty = smooth(sx - cx), smooth(sy - cy)
+    ix, iy = cx.astype(np.int64), cy.astype(np.int64)
+
+    def corner(dx: int, dy: int) -> np.ndarray:
+        return 2.0 * noise.unit(noise.hash2(salt, ix + dx, iy + dy)) - 1.0
+
+    c00, c10, c01, c11 = corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)
+    top = c00 + (c10 - c00) * tx
+    bottom = c01 + (c11 - c01) * tx
+    return top + (bottom - top) * ty
+
+
+def _plain_noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
+    """Line noise the slow way, hashing every position.
+
+    Returns:
+        np.ndarray: The noise.
+
+    """
+    scaled = x.astype(np.float64) / wavelength
+    cell = np.floor(scaled)
+    t = smooth(scaled - cell)
+    index = cell.astype(np.int64)
+    low = 2.0 * noise.unit(noise.hash2(salt, index, 0)) - 1.0
+    high = 2.0 * noise.unit(noise.hash2(salt, index + 1, 0)) - 1.0
+    return low + (high - low) * t
+
+
+def test_looking_cells_up_gives_the_same_noise() -> None:
+    """Long and short wavelengths, negative and wide ranges, any shape."""
+    rng = np.random.default_rng(3)
+    for wavelength in (0.7, 1.0, 4.0, 19.0, 240.0):
+        for shape in ((1, 33), (80, 1), (17, 23)):
+            start = int(rng.integers(-5000, 5000))
+            x = np.arange(start, start + shape[1])[None, :]
+            y = np.arange(start // 3, start // 3 + shape[0])[:, None]
+            assert (
+                noise.noise2(5, x, y, wavelength)
+                == _plain_noise2(5, x, y, wavelength)
+            ).all()
+        full_x = rng.integers(-900, 900, (9, 11))
+        full_y = rng.integers(-900, 900, (9, 11))
+        assert (
+            noise.noise2(5, full_x, full_y, wavelength)
+            == _plain_noise2(5, full_x, full_y, wavelength)
+        ).all()
+        line = np.arange(-70, 70)
+        assert (
+            noise.noise1(9, line, wavelength)
+            == _plain_noise1(9, line, wavelength)
+        ).all()

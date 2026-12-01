@@ -392,6 +392,30 @@ class Anchors:
         self._regions[index] = found = Region(left, self._top, plug, gone)
         return found
 
+    def pending(
+        self, left: int, right: int
+    ) -> list[tuple[int, int, int, int, int]]:
+        """List the regions that columns will need which are not worked out.
+
+        Args:
+            left: First column.
+            right: One past the last column.
+
+        Returns:
+            list[tuple[int, int, int, int, int]]: For each, its index and
+            the box `(left, top, width, height)` of tiles it looks at.
+
+        """
+        first = (left - PAD - WIDE) // REGION
+        last = (right + PAD) // REGION
+        rows = self._bottom - self._top
+        width = REGION + WIDE + 2 * PAD
+        return [
+            (index, index * REGION - PAD, self._top, width, rows)
+            for index in range(first, last + 1)
+            if index not in self._regions
+        ]
+
     def apply(self, window: np.ndarray, left: int, top: int) -> np.ndarray:
         """Tie the rock back to the ground in a box of tiles.
 

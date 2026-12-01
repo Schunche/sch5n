@@ -131,10 +131,63 @@ def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
     cell = np.floor(scaled)
     t = _smooth(scaled - cell)
     index = cell.astype(np.int64)
-    low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
-    high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
+    first = int(index.min()) if index.size else 0
+    last = int(index.max()) if index.size else 0
+    if last - first + 2 < index.size:
+        # Long wavelengths: hash each cell once, then look the cells up,
+        # which gives the very same numbers as hashing every position.
+        points = 2.0 * unit(hash2(salt, np.arange(first, last + 2), 0)) - 1.0
+        low = points[index - first]
+        high = points[index - first + 1]
+    else:
+        low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
+        high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
     shaped: np.ndarray = low + (high - low) * t
     return shaped
+
+
+def _corners(
+    salt: int, ix: np.ndarray, iy: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Find the noise values at the four lattice corners around positions.
+
+    Returns:
+        tuple[np.ndarray, ...]: The corners at `(0, 0)`, `(1, 0)`, `(0, 1)`
+        and `(1, 1)` from every position's cell, each shaped like the
+        broadcast of `ix` and `iy`.
+
+    """
+    if ix.size and iy.size:
+        x_first, y_first = int(ix.min()), int(iy.min())
+        wide = int(ix.max()) - x_first + 2
+        tall = int(iy.max()) - y_first + 2
+        if wide * tall < 4 * np.broadcast(ix, iy).size:
+            # Long wavelengths: hash the lattice once and look the corners
+            # up, which gives the very same numbers as hashing every one.
+            lattice = (
+                2.0
+                * unit(
+                    hash2(
+                        salt,
+                        np.arange(x_first, x_first + wide)[None, :],
+                        np.arange(y_first, y_first + tall)[:, None],
+                    )
+                )
+                - 1.0
+            )
+            px, py = ix - x_first, iy - y_first
+            return (
+                lattice[py, px],
+                lattice[py, px + 1],
+                lattice[py + 1, px],
+                lattice[py + 1, px + 1],
+            )
+
+    def corner(dx: int, dy: int) -> np.ndarray:
+        return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
+
+    # Each corner is hashed once: two of the sums use it.
+    return corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)
 
 
 def noise2(
@@ -152,11 +205,7 @@ def noise2(
     tx, ty = _smooth(sx - cx), _smooth(sy - cy)
     ix, iy = cx.astype(np.int64), cy.astype(np.int64)
 
-    def corner(dx: int, dy: int) -> np.ndarray:
-        return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
-
-    # Each corner is hashed once: two of the sums use it.
-    c00, c10, c01, c11 = corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)
+    c00, c10, c01, c11 = _corners(salt, ix, iy)
     top = c00 + (c10 - c00) * tx
     bottom = c01 + (c11 - c01) * tx
     shaped: np.ndarray = top + (bottom - top) * ty

@@ -1125,6 +1125,25 @@ class Caves:
         """
         return self._assemble(self._carved_block, left, top, width, height)
 
+    def warm(self, left: int, top: int, width: int, height: int) -> bool:
+        """Work out one block of a box that `carved` would have to make.
+
+        Lets a game make the caves ahead of a player a block at a time
+        instead of all at once when they are first needed. The result is
+        kept, exactly as `carved` keeps it.
+
+        Returns:
+            bool: `True` if a block was made, `False` if the whole box was
+            already made.
+
+        """
+        for bx in range(left // BLOCK, (left + width - 1) // BLOCK + 1):
+            for by in range(top // BLOCK, (top + height - 1) // BLOCK + 1):
+                if (bx, by) not in self._carved:
+                    self._carved_block(bx, by)
+                    return True
+        return False
+
     def _ledges(self, open_: np.ndarray, left: int, top: int) -> np.ndarray:
         """Find the ledges that stick out of the walls of the open tiles.
 

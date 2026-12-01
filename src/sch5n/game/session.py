@@ -137,6 +137,9 @@ STREAM_ORDER = sorted(
 """Offsets of the chunks around a player, the nearest first."""
 STREAM_PER_TICK = 1
 """Chunks made each tick for a player beyond those in sight."""
+STREAM_PREFETCH = 256
+"""Columns each side of a player whose caves are worked out ahead of time,
+a small piece a tick, when no chunk had to be made."""
 VOID_DEPTH = 32
 """How many tiles below the world's bottom players respawn and items vanish."""
 
@@ -4404,15 +4407,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
 
     def _stream_terrain(self) -> None:
         """Generate the land as players walk into it."""
-        if self.tilemap.terrain is None:
+        terrain = self.tilemap.terrain
+        if terrain is None:
             return
         size = self.config.tile_size
+        made = len(self.tilemap.generated)
         for player_id, player in self.players.items():
             x, y = player.body.center
             self._stream_ahead(
                 (int(x // size) >> CHUNK_SHIFT, int(y // size) >> CHUNK_SHIFT),
                 self.views.get(player_id, DEFAULT_VIEW),
             )
+        if len(self.tilemap.generated) != made:
+            return
+        # A quiet tick: work out a little of the caves the walk is heading
+        # into, so that the chunks that need them are not slow.
+        for player in self.players.values():
+            column = int(player.body.center[0] // size)
+            if terrain.prefetch(column, STREAM_PREFETCH):
+                return
 
     def tick_world(self, view: Rect | None = None) -> None:
         """Advance everything but the players by one tick."""

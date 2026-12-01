@@ -814,6 +814,39 @@ class Terrain:
             return window
         return self._anchors.apply(window, left, top)
 
+    def prefetch(self, column: int, reach: int) -> bool:
+        """Do one small piece of the work the land near a column will need.
+
+        Chunks of a stretch of land not seen before are slow to make, mostly
+        because the caves and the rock tied back to the ground
+        (`Anchors.region`) are worked out for the whole stretch at once. A
+        game calls this when it has nothing else to make, and the next
+        chunks find it all done. Nothing but caches changes, so the land is
+        the same.
+
+        Args:
+            column: The tile column to look around.
+            reach: Columns each side that will soon be made.
+
+        Returns:
+            bool: `True` if there was something to do.
+
+        """
+        if self._anchors is None or self._caves is None:
+            return False
+        wanted = self._anchors.pending(
+            column - reach - MARGIN, column + reach + MARGIN
+        )
+        if not wanted:
+            return False
+        # The region nearest the column first.
+        index, left, top, width, height = min(
+            wanted, key=lambda box: abs(box[1] + box[3] // 2 - column)
+        )
+        if not self._caves.warm(left, top, width, height):
+            self._anchors.region(index)
+        return True
+
     # Biomes
 
     def _boundary(self, region: int) -> int:
