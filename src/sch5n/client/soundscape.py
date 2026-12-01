@@ -39,6 +39,7 @@ from sch5n.game.mobs import (
     ACT_WOBBLE,
 )
 from sch5n.game.player import CONSUME_STYLE, GROUND_REACH, Action
+from sch5n.game.projectiles import GRAVITY
 from sch5n.game.weather import weather_at
 
 if TYPE_CHECKING:
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.mobs import Mob
     from sch5n.game.physics import Body
     from sch5n.game.player import Player
+    from sch5n.game.projectiles import Projectile
     from sch5n.net.client import ClientWorld
     from sch5n.world.tilemap import TileMap
 
@@ -391,6 +393,80 @@ def landings(
         if old != new and blocks.solid[tilemap.get(x, y + 1)]:
             landed.append((x, y))
     return moving, landed
+
+
+# Missiles
+
+MISSILE_MATCH = 6.0
+"""Pixels a missile may be from where its last position and velocity put it
+for the two to be one missile: tracked by place, as the snapshots give them
+no names."""
+LAUNCHES = {"arrow": ("shoot", 0.8)}
+"""Sounds of letting a missile go, with the gain, by its item. Anything else
+a player throws whooshes; what bosses send is heard in `boss_volley`."""
+THROWN = ("throw", 0.6)
+IMPACTS = {
+    "arrow": "arrow_hit",
+    "snowball": "hit_snow",
+    "gravel": "hit_sand",
+    "egg": "splat",
+    "slime_ball": "splat",
+    "bog_glob": "splat",
+    "frost_shard": "hit_glass",
+    "sand_dart": "hit_sand",
+}
+"""What a missile sounds like when it ends on a block, by its item; the plain
+block knock for the rest."""
+
+
+def _next_place(missile: Projectile) -> Point:
+    # Where a missile is next tick: it flies on, falling a little more.
+    return (missile.x + missile.vx, missile.y + missile.vy + GRAVITY)
+
+
+def missile_sounds(
+    before: Sequence[Projectile],
+    now: Sequence[Projectile],
+    tilemap: TileMap,
+    tile_size: int,
+) -> list[tuple[str, Point, float]]:
+    """Find the sounds of missiles let go or ended since the last look.
+
+    Missiles are matched to the ones before by where they should have got
+    to. A new one was shot or thrown; one that was not seen again and was
+    about to enter a solid block struck it (one that hit a creature is
+    heard as the creature's blow, one that timed out is silent).
+
+    Returns:
+        list[tuple[str, Point, float]]: Sound, place and gain of each.
+
+    """
+    unseen = list(before)
+    sounds: list[tuple[str, Point, float]] = []
+    for missile in now:
+        mine = [
+            (math.dist(_next_place(old), (missile.x, missile.y)), index)
+            for index, old in enumerate(unseen)
+            if old.item == missile.item
+        ]
+        close = min(mine, default=None)
+        if close is not None and close[0] <= MISSILE_MATCH:
+            del unseen[close[1]]
+            continue
+        launch = LAUNCHES.get(missile.item) or (
+            None if missile.hostile else THROWN
+        )
+        if launch is not None:
+            sounds.append((launch[0], (missile.x, missile.y), launch[1]))
+    for old in unseen:
+        place = _next_place(old)
+        column, row = (
+            math.floor(place[0] / tile_size),
+            math.floor(place[1] / tile_size),
+        )
+        if tilemap.blocks.solid[tilemap.get(column, row)]:
+            sounds.append((IMPACTS.get(old.item, "hit"), place, 1.0))
+    return sounds
 
 
 # Ambience
@@ -822,6 +898,9 @@ class Soundscape:
         self._hurt: list[tuple[int, Point]] = []
         """When and where bodies were hurt lately, for crushing."""
         self._bosses: dict[int, BossSeen] = {}
+        self._missiles: list[Projectile] | None = None
+        """The missiles seen last tick; `None` before the first look, so those
+        already flying when the game is joined do not all start at once."""
 
     def tick(
         self,
@@ -840,6 +919,7 @@ class Soundscape:
         fresh = self._watch_players(world, listener, settings)
         fresh.extend(self._creature_hits(world, listener, settings))
         self._boss_moves(world, listener, settings)
+        self._missile_moves(world, listener, settings)
         self._hurt = [
             (when, place)
             for when, place in self._hurt
@@ -915,6 +995,22 @@ class Soundscape:
         self._bosses, sounds = boss_sounds(self._bosses, world.mobs)
         size = world.config.tile_size
         for name, where, gain in sounds:
+            cue = heard_from(name, listener, where, size, gain)
+            if cue is not None:
+                self.audio.cue(cue, settings)
+
+    def _missile_moves(
+        self, world: ClientWorld, listener: Point, settings: Settings
+    ) -> None:
+        """Play arrows and thrown things leaving and striking blocks."""
+        now = list(world.projectiles.values())
+        before, self._missiles = self._missiles, now
+        if before is None:
+            return
+        size = world.config.tile_size
+        for name, where, gain in missile_sounds(
+            before, now, world.tilemap, size
+        ):
             cue = heard_from(name, listener, where, size, gain)
             if cue is not None:
                 self.audio.cue(cue, settings)

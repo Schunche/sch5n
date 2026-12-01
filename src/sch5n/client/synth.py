@@ -554,6 +554,48 @@ def _glass_break(variant: int) -> np.ndarray:
     return _layers((0.0, shatter), *shards)
 
 
+def _shoot(variant: int) -> np.ndarray:
+    # A bowstring let go: a plucked twang that falls a little, and a hiss.
+    pitch = _pitch(variant)
+    return _layers(
+        (0.0, _tone(0.16, 300 * pitch, 210 * pitch, 11.0)),
+        (0.0, _ring(0.16, 620 * pitch, ((1.0, 0.25, 12.0), (1.5, 0.1, 16.0)))),
+        (0.0, _noise(0.05, 9.0, low=0.3, seed=151 + variant) * 0.4),
+    )
+
+
+def _throw(variant: int) -> np.ndarray:
+    # Something thrown or slung: a short rush of air.
+    count = int(SAMPLE_RATE * 0.1)
+    air = _band(_white(count, 153 + variant), below=0.7, above=0.35)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 1.5
+    shaped: np.ndarray = air * swell
+    return shaped * 4.0
+
+
+def _arrow_hit(variant: int) -> np.ndarray:
+    # An arrow biting into a block: a short knock and a quiver.
+    pitch = _pitch(variant)
+    return _layers(
+        (0.0, _tone(0.08, 210 * pitch, 110 * pitch, 14.0)),
+        (0.0, _ring(0.14, 700 * pitch, ((1.0, 0.3, 28.0), (2.2, 0.1, 30.0)))),
+        (0.0, _noise(0.03, 8.0, low=0.5, seed=157 + variant) * 0.5),
+    )
+
+
+def _splat(variant: int) -> np.ndarray:
+    # Something soft bursting on a wall: a wet slap and a blip.
+    pitch = _pitch(variant)
+    return _layers(
+        (
+            0.0,
+            _softened(_noise(0.13, 8.0, low=0.82, seed=159 + variant), 0.004),
+        ),
+        (0.0, _tone(0.12, 260 * pitch, 90 * pitch, 10.0) * 0.7),
+        (0.03, _tone(0.05, 320 * pitch, 520 * pitch, 8.0) * 0.3),
+    )
+
+
 def _waypoint(_variant: int) -> np.ndarray:
     # A marker set down: two soft bell notes, the second higher.
     return _layers(
@@ -1009,6 +1051,10 @@ def _recipes() -> dict[str, Sound]:
         "chisel": Sound(_chisel, level=0.85),
         "eat": Sound(_eat, variants=3, level=0.55, soften=DULL),
         "drink": Sound(_drink, variants=3, level=0.55),
+        "shoot": Sound(_shoot, variants=3, level=0.6),
+        "throw": Sound(_throw, variants=3, level=0.45, soften=DULL),
+        "arrow_hit": Sound(_arrow_hit, variants=3, level=0.7),
+        "splat": Sound(_splat, variants=3, level=0.7),
         "boss_windup": Sound(_boss_windup, level=0.8),
         "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
         "boss_roar": Sound(_boss_roar, level=0.95),

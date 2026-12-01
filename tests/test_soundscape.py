@@ -15,14 +15,17 @@ from sch5n.client.soundscape import (
     CLAW_GAP,
     HEARING,
     HOOK_GAP,
+    IMPACTS,
     LANDING_AIR,
     LANDING_MAX,
+    LAUNCHES,
     MAX_PAN,
     NEAR,
     RUNG_TILES,
     SHELTER_EVENTS,
     STRIDE_TILES,
     TELEPORT_TILES,
+    THROWN,
     Blend,
     BossSeen,
     Stride,
@@ -580,6 +583,8 @@ def test_every_sound_the_events_name_exists(content: Content) -> None:
     picked |= {"jab", "claw", "hook_fire", "hook_latch", "hook_release"}
     picked |= {"crumple", "waypoint", "map_open", "map_close", "ready"}
     picked |= {"achievement", "bird", "cricket", "drip"}
+    picked |= {name for name, _ in (*LAUNCHES.values(), THROWN)}
+    picked |= set(IMPACTS.values()) | {"hit"}
     assert picked <= set(NAMES)
 
 

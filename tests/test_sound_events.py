@@ -15,6 +15,7 @@ from sch5n.client.soundscape import (
 )
 from sch5n.game.config import Settings
 from sch5n.game.mobs import KINDS, Mob
+from sch5n.game.projectiles import Projectile
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.server.server import Server
 from tests.test_server import join, step
@@ -230,3 +231,69 @@ def test_sand_crushes_a_creature_with_a_crush_sound(
     assert "crush" in names
     assert "sand_land" not in names
     assert CRUSH_TICKS > 0
+
+
+def fire(
+    server: Server, session: ClientSession, item: str, *, hostile: bool
+) -> None:
+    """Let a missile go a few tiles from a player, straight down."""
+    me = world_of(session).player
+    assert me is not None
+    x = me.body.center[0] + 3 * SIZE
+    server.game._fire(  # ruff: ignore[private-member-access]
+        Projectile(item, x, (FLOOR - 4) * SIZE, 0.0, 4.0, 1, hostile=hostile)
+    )
+
+
+@pytest.mark.parametrize(
+    ("item", "hostile", "launch", "impact"),
+    [
+        ("arrow", False, "shoot", "arrow_hit"),
+        ("arrow", True, "shoot", "arrow_hit"),
+        ("snowball", False, "throw", "hit_snow"),
+        ("egg", False, "throw", "splat"),
+        ("frost_shard", True, None, "hit_glass"),
+    ],
+)
+def test_missiles_are_heard_leaving_and_landing(  # ruff: ignore[too-many-arguments]
+    server: Server,
+    content: Content,
+    item: str,
+    *,
+    hostile: bool,
+    launch: str | None,
+    impact: str,
+) -> None:
+    """An arrow twangs and bites a block; a thrown thing whooshes and lands."""
+    alice = join(server, content)
+    audio = Audio(enabled=False)
+    ears = Soundscape(audio)
+    listen(server, [alice], ears, WARMUP)
+    audio.cues.clear()
+    fire(server, alice, item, hostile=hostile)
+    listen(server, [alice], ears, WARMUP)
+    names = [c.name for c in audio.cues]
+    if launch is None:
+        assert not {"shoot", "throw"} & set(
+            names
+        )  # a boss's volley is its own
+    else:
+        assert names.count(launch) == 1
+    assert names.count(impact) == 1
+    if launch is not None:
+        assert names.index(launch) < names.index(impact)
+
+
+def test_missiles_already_flying_on_arrival_are_not_all_heard_at_once(
+    server: Server, content: Content
+) -> None:
+    """The first look at the world only remembers its missiles."""
+    alice = join(server, content)
+    server.game._fire(  # ruff: ignore[private-member-access]
+        Projectile("arrow", 0.0, 0.0, 0.0, 0.1, 1, hostile=False)
+    )
+    audio = Audio(enabled=False)
+    ears = Soundscape(audio)
+    step(server, [alice])
+    ears.tick(world_of(alice), Settings())
+    assert not [c for c in audio.cues if c.name == "shoot"]
