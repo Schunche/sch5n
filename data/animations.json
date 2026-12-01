@@ -67,6 +67,57 @@
         "bat": {
             "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true},
             "hang": {"path": "mob/bat/hang", "frame_ticks": 40, "loop": true}
+        },
+        "squirrel": {
+            "idle": {"path": "mob/squirrel/idle", "frame_ticks": 26, "loop": true},
+            "walk": {"path": "mob/squirrel/walk", "frame_ticks": 5, "loop": true}
+        },
+        "arctic_hare": {
+            "idle": {"path": "mob/arctic_hare/idle", "frame_ticks": 34, "loop": true},
+            "jump": {"path": "mob/arctic_hare/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/arctic_hare/fall", "frame_ticks": 8, "loop": true}
+        },
+        "lizard": {
+            "idle": {"path": "mob/lizard/idle", "frame_ticks": 40, "loop": true},
+            "walk": {"path": "mob/lizard/walk", "frame_ticks": 3, "loop": true}
+        },
+        "crab": {
+            "idle": {"path": "mob/crab/idle", "frame_ticks": 28, "loop": true},
+            "walk": {"path": "mob/crab/walk", "frame_ticks": 6, "loop": true}
+        },
+        "snail": {
+            "idle": {"path": "mob/snail/idle", "frame_ticks": 50, "loop": true},
+            "walk": {"path": "mob/snail/walk", "frame_ticks": 30, "loop": true}
+        },
+        "butterfly": {
+            "fly": {"path": "mob/butterfly/fly", "frame_ticks": 6, "loop": true}
+        },
+        "firefly": {
+            "fly": {"path": "mob/firefly/fly", "frame_ticks": 5, "loop": true}
+        },
+        "minnow": {
+            "idle": {"path": "mob/minnow/idle", "frame_ticks": 14, "loop": true},
+            "walk": {"path": "mob/minnow/walk", "frame_ticks": 6, "loop": true}
+        },
+        "carp": {
+            "idle": {"path": "mob/carp/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/carp/walk", "frame_ticks": 16, "loop": true}
+        },
+        "crayfish": {
+            "idle": {"path": "mob/crayfish/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/crayfish/walk", "frame_ticks": 6, "loop": true}
+        },
+        "tadpole": {
+            "idle": {"path": "mob/tadpole/idle", "frame_ticks": 8, "loop": true},
+            "walk": {"path": "mob/tadpole/walk", "frame_ticks": 4, "loop": true}
+        },
+        "jellyfish": {
+            "idle": {"path": "mob/jellyfish/idle", "frame_ticks": 50, "loop": true},
+            "walk": {"path": "mob/jellyfish/walk", "frame_ticks": 50, "loop": true}
+        },
+        "glowfish": {
+            "idle": {"path": "mob/glowfish/idle", "frame_ticks": 16, "loop": true},
+            "walk": {"path": "mob/glowfish/walk", "frame_ticks": 8, "loop": true}
         }
     },
     "tool_use": {
@@ -171,7 +222,9 @@
         "splash": {"path": "particle/splash", "frame_ticks": 9, "loop": false},
         "dust": {"path": "particle/dust", "frame_ticks": 7, "loop": false},
         "bubble": {"path": "particle/bubble", "frame_ticks": 45, "loop": true},
-        "puddle": {"path": "particle/puddle", "frame_ticks": 1, "loop": false}
+        "puddle": {"path": "particle/puddle", "frame_ticks": 1, "loop": false},
+        "seaweed": {"path": "particle/seaweed", "frame_ticks": 1, "loop": false},
+        "kelp": {"path": "particle/kelp", "frame_ticks": 1, "loop": false}
     },
     "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
     "clouds": "cloud",

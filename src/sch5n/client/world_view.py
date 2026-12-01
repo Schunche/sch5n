@@ -39,6 +39,7 @@ from sch5n.client.render.daynight import (
     sky_at,
 )
 from sch5n.client.render.lightmap import (
+    CAVE_SHADE,
     FLICKER_STEP,
     MAX_LIGHT,
     LightMap,
@@ -59,6 +60,7 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.scenery import SceneryView, pit_depth, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.render.weeds import draw_weeds
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.death import PLAYER
@@ -1166,6 +1168,14 @@ LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
 LOVE_SPARK = 8
 """Size in pixels of one spark; two float over each creature in love."""
 """Color multiplied onto a creature that was just hit."""
+GLOW_TINT = (0.85, 1.0, 0.45)
+"""Colour of the light of a glowing creature."""
+GLOW_HALO = ((18.0, 0.18), (8.0, 0.35))
+"""Reach in pixels and opacity, in full dark, of the rings of a glow."""
+GLOW_RATE = 0.06
+GLOW_PULSE = 0.55
+"""How fast a glow pulses, and the share of its light it keeps at its
+dimmest."""
 
 
 WALK_SPEED = 0.1
@@ -1190,9 +1200,11 @@ def mob_action(mob: Mob) -> str:
     match mob.kind.name:
         case "bat":
             return "hang" if mob.roosting else "fly"
-        case "bird":
+        case "bird" | "butterfly" | "firefly":
             return "fly"
-        case "slime" | "slime_baron" | "slime_baronet" | "frog":
+        case (
+            "slime" | "slime_baron" | "slime_baronet" | "frog" | "arctic_hare"
+        ):
             if mob.act in WARNINGS:
                 return WARNINGS[mob.act]
             if vy < -AIR_SPEED:
@@ -1293,6 +1305,44 @@ def draw_mobs(
         )
         if mob.love:
             _draw_love(batch, assets, mob)
+
+
+def draw_glows(
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    glowing: Iterable[tuple[Mob, float]],
+) -> None:
+    """Queue the faint, pulsing light of glowing creatures, over the dark.
+
+    The creature is drawn again on top of the dark, so it shows lit, with
+    a soft halo that grows stronger the darker it is there (0 to 1).
+    """
+    for mob, dark in glowing:
+        body = mob.body
+        pulse = GLOW_PULSE + (1.0 - GLOW_PULSE) * math.sin(mob.age * GLOW_RATE)
+        cx, cy = body.center
+        for reach, alpha in GLOW_HALO:
+            batch.shape(
+                (cx - reach, cy - reach, reach * 2, reach * 2),
+                (*GLOW_TINT, alpha * dark * pulse),
+                reach,
+                pixel=0,
+            )
+        region = mob_frame(assets, mob)
+        scale = mob.kind.art_scale
+        width, height = region.width * scale, region.height * scale
+        batch.sprite(
+            assets.atlas,
+            (
+                round(body.x + (body.w - width) / 2),
+                round(body.y + body.h - height),
+                width,
+                height,
+            ),
+            region,
+            (1.0, 1.0, 1.0, min(1.0, dark * 2)),
+            Transform(flip_x=mob.facing_left),
+        )
 
 
 def draw_particles(
@@ -1810,6 +1860,40 @@ class WorldRenderer:
         )
         app.batch.begin(app.screen)
         self.lightmap.draw(app.batch, pixels, rect)
+        glowing = self._glowing(world, bounds)
+        if glowing:
+            app.batch.begin(app.screen, camera.offset(app.screen), zoom)
+            draw_glows(app.batch, app.assets, glowing)
+            app.batch.begin(app.screen)
+
+    def _glowing(
+        self, world: WorldView, bounds: tuple[int, int, int, int]
+    ) -> list[tuple[Mob, float]]:
+        """Find the glowing creatures in view, and how dark it is there.
+
+        Returns:
+            list[tuple[Mob, float]]: Each one, with the darkness around
+            it: the night's, or that of the caves where no sun reaches.
+
+        """
+        glowing = [mob for mob in world.mobs.values() if mob.kind.glows]
+        if not glowing:
+            return []
+        night = darkness(phase(world.clock, self.app.content.game.tick_rate))
+        sky = self._sky_light(world, bounds)
+        size = self.app.content.game.tile_size
+        x0, y0, _, _ = bounds
+        found = []
+        for mob in glowing:
+            column = math.floor(mob.body.center[0] / size) - x0
+            row = math.floor(mob.body.center[1] / size) - y0
+            if not (0 <= row < sky.shape[0] and 0 <= column < sky.shape[1]):
+                continue
+            shade = (1.0 - float(sky[row, column])) * CAVE_SHADE
+            dark = max(night, shade)
+            if dark > 0:
+                found.append((mob, dark))
+        return found
 
     def _night_pixels(
         self,
@@ -2038,6 +2122,21 @@ class WorldRenderer:
             world.tilemap,
             camera.view(app.screen),
             plant_tint=plant_tint(self.biome_sky.tint()),
+        )
+        draw_weeds(
+            batch,
+            app.assets.atlas,
+            {
+                kelp: (
+                    app.assets.particles[name].frames[0],
+                    app.assets.particles[name].frames[-1],
+                )
+                for kelp, name in ((False, "seaweed"), (True, "kelp"))
+            },
+            world.tilemap,
+            view=camera.view(app.screen),
+            clock=world.clock,
+            size=game.tile_size,
         )
         draw_puddles(batch, app.assets, world.puddles)
         if show_players:

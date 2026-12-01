@@ -118,6 +118,20 @@ class MobKind:
     """Hops in one of its `bounce` moves."""
     splits_into: str | None = None
     """Kind of the two creatures it breaks into when badly hurt."""
+    strolls: int = 0
+    """Ticks a walk of a walker with nothing to run from lasts: it rests,
+    then walks this long one way or the other, and again. Zero means it
+    stands still until something comes near."""
+    glows: bool = False
+    """It gives off a faint light of its own, seen in the dark."""
+    bottom: bool = False
+    """A swimmer that walks the bed of the water instead: it sinks, strolls
+    about and turns back where the water ends."""
+    drifts: bool = False
+    """A swimmer that pulses upwards now and then and sinks back slowly."""
+    leaps: bool = False
+    """A swimmer that now and then jumps out at the surface and falls back
+    in."""
 
     def lives_in(self, biome: str | None) -> bool:
         """Whether it appears in a biome.
@@ -432,6 +446,204 @@ KINDS = {
         weight=0,
         swims=True,
     ),
+    "squirrel": MobKind(
+        name="squirrel",
+        size=(24, 16),
+        health=3,
+        speed=1.2,
+        flee_speed=3.4,
+        jump=3.6,
+        damage=0,
+        sight=8.0,
+        drop="raw_meat",
+        drop_chance=0.4,
+        weight=0,
+        timid=True,
+        strolls=14,
+    ),
+    "arctic_hare": MobKind(
+        name="arctic_hare",
+        breed_item="carrot",
+        lure="carrot",
+        hops=True,
+        size=(24, 18),
+        health=3,
+        speed=0.7,
+        flee_speed=3.2,
+        jump=3.4,
+        damage=0,
+        sight=9.0,
+        drop="raw_meat",
+        drop_chance=0.9,
+        weight=0,
+        timid=True,
+    ),
+    "lizard": MobKind(
+        name="lizard",
+        size=(28, 10),
+        health=2,
+        speed=2.0,
+        flee_speed=3.6,
+        jump=3.0,
+        damage=0,
+        sight=6.0,
+        drop="leather",
+        drop_chance=0.25,
+        weight=0,
+        timid=True,
+        strolls=8,
+    ),
+    "crab": MobKind(
+        name="crab",
+        size=(22, 14),
+        health=4,
+        speed=0.6,
+        flee_speed=1.4,
+        jump=2.6,
+        damage=0,
+        sight=5.0,
+        drop="raw_fish",
+        drop_chance=0.5,
+        weight=0,
+        timid=True,
+        strolls=40,
+    ),
+    "snail": MobKind(
+        name="snail",
+        size=(20, 14),
+        health=2,
+        speed=0.12,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="slime_ball",
+        drop_chance=0.4,
+        weight=0,
+        timid=True,
+        strolls=150,
+    ),
+    "butterfly": MobKind(
+        name="butterfly",
+        size=(16, 12),
+        art_scale=2,
+        health=1,
+        speed=0.6,
+        jump=0.0,
+        damage=0,
+        sight=4.0,
+        drop="yellow_dye",
+        drop_chance=0.3,
+        weight=0,
+        flying=True,
+        timid=True,
+    ),
+    "firefly": MobKind(
+        name="firefly",
+        size=(10, 8),
+        art_scale=2,
+        health=1,
+        speed=0.3,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="leaf",
+        drop_chance=0.0,
+        weight=0,
+        flying=True,
+        timid=True,
+        glows=True,
+    ),
+    "minnow": MobKind(
+        name="minnow",
+        size=(12, 6),
+        health=1,
+        speed=0.55,
+        flee_speed=1.6,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="raw_fish",
+        drop_chance=0.3,
+        weight=0,
+        swims=True,
+        leaps=True,
+    ),
+    "carp": MobKind(
+        name="carp",
+        size=(28, 14),
+        health=4,
+        speed=0.2,
+        flee_speed=0.7,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="raw_fish",
+        drop_chance=1.0,
+        drop_amount=2,
+        weight=0,
+        swims=True,
+        leaps=True,
+    ),
+    "crayfish": MobKind(
+        name="crayfish",
+        size=(18, 10),
+        health=3,
+        speed=0.4,
+        flee_speed=1.2,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="raw_fish",
+        drop_chance=0.5,
+        weight=0,
+        swims=True,
+        bottom=True,
+        strolls=30,
+    ),
+    "tadpole": MobKind(
+        name="tadpole",
+        size=(10, 6),
+        health=1,
+        speed=0.4,
+        flee_speed=1.2,
+        jump=0.0,
+        damage=0,
+        sight=2.0,
+        drop="slime_ball",
+        drop_chance=0.0,
+        weight=0,
+        swims=True,
+    ),
+    "jellyfish": MobKind(
+        name="jellyfish",
+        size=(14, 16),
+        health=2,
+        speed=0.15,
+        jump=0.0,
+        damage=0,
+        sight=0.0,
+        drop="slime_ball",
+        drop_chance=0.5,
+        weight=0,
+        swims=True,
+        drifts=True,
+        glows=True,
+    ),
+    "glowfish": MobKind(
+        name="glowfish",
+        size=(16, 8),
+        health=2,
+        speed=0.45,
+        flee_speed=1.4,
+        jump=0.0,
+        damage=0,
+        sight=3.0,
+        drop="raw_fish",
+        drop_chance=1.0,
+        weight=0,
+        swims=True,
+        glows=True,
+    ),
     "slime_baron": MobKind(
         name="slime_baron",
         hops=True,
@@ -481,6 +693,20 @@ FISH_BOB = 0.15
 """How far, in pixels a tick, a fish bobs up and down."""
 FISH_TURN = 240
 """Ticks after which a fish may turn round for no reason."""
+LEAP_CHANCE = 1 / 1200
+"""Chance each tick that a leaper at the surface jumps out."""
+LEAP_SPEED = 5.5
+"""Upward speed of a leap out of the water."""
+LEAP_REACH = 2.5
+"""How much faster a leap goes sideways than the swim."""
+DRIFT_PULSE = 100
+DRIFT_PUSH = 14
+"""Ticks between two pulses of a drifter, and ticks a pulse lasts."""
+DRIFT_RISE = 0.6
+DRIFT_SINK = 0.12
+"""Upward speed in a pulse, and downward speed between pulses."""
+CRAWL_SINK = 1.0
+"""Fastest a bed walker sinks through water."""
 BIRD_TURN = 300
 """Ticks after which a wandering bird turns round."""
 FLUTTER_RATE = 0.25
@@ -555,7 +781,7 @@ SPLIT_SHARE = 1 / 3
 class Mob:
     """One creature."""
 
-    def __init__(self, kind: MobKind, pos: tuple[float, float]) -> None:
+    def __init__(self, kind: MobKind, pos: tuple[float, float]) -> None:  # ruff: ignore[too-many-statements]
         """Place a mob with its top left corner at `pos`."""
         self.kind = kind
         self.body = Body(pos[0], pos[1], *kind.size)
@@ -593,6 +819,10 @@ class Mob:
         """Whether a bat is hanging from a block."""
         self.hop_speed = 0.0
         """Horizontal speed of the hop in progress."""
+        self.stroll = 0
+        """Ticks left of a stroll; between strolls it rests (`hop_wait`)."""
+        self.leaping = False
+        """Whether a swimmer is in the air, out of a leap at the surface."""
         self.act = ""
         """The move a boss is making, one of the `ACT_` names; empty when it
         only hops about."""
@@ -827,42 +1057,188 @@ class Mob:
             self.hurt -= 1
 
     def _swim(
-        self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
+        self,
+        tilemap: TileMap,
+        physics: PhysicsConfig,
+        tile_size: int,
+        target: tuple[float, float] | None,
     ) -> None:
-        """Drift along in water, turning at the edge; fall when stranded."""
+        """Swim along in water, turning at the edge; fall when stranded.
+
+        A shy swimmer darts away from a player close by, a leaper now and
+        then jumps out at the surface and a drifter pulses up and sinks.
+        """
         body = self.body
         self.age += 1
-        if not self._in_water(tilemap, tile_size):
-            body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
-            hits = move_and_collide(body, 0.0, body.vy, tilemap, tile_size)
-            if hits.down or hits.up:
-                body.vy = 0.0
+        if self.leaping or not self._in_water(tilemap, tile_size):
+            self._fly_out(tilemap, physics, tile_size)
             return
         if self.age % FISH_TURN == 0 and (self.age // FISH_TURN) % 3 == 0:
             self.facing_left = not self.facing_left
+        speed = self.kind.speed
+        if self._shy_of(target, tile_size):
+            speed = self.kind.flee_speed
         direction = -1.0 if self.facing_left else 1.0
-        ahead = (body.center[0] + direction * (body.w / 2 + 2)) / tile_size
-        row = body.center[1] / tile_size
-        if not tilemap.any_liquid(
-            math.floor(ahead),
-            math.floor(row),
-            math.floor(ahead) + 1,
-            math.floor(row) + 1,
-        ):
+        if not self._water_ahead(tilemap, tile_size, direction):
             self.facing_left = not self.facing_left
             direction = -direction
-        bob = FISH_BOB * math.sin(self.age / 20.0)
+        if (
+            self.kind.leaps
+            and self._at_surface(tilemap, tile_size)
+            and random.random() < LEAP_CHANCE  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        ):
+            self.leaping = True
+            body.vy = -LEAP_SPEED
+            self.hop_speed = direction * max(speed, 1.0) * LEAP_REACH / 2
+            return
+        rise = (
+            self._drift(tilemap, tile_size)
+            if self.kind.drifts
+            else FISH_BOB * math.sin(self.age / 20.0)
+        )
         hits = move_and_collide(
-            body,
-            direction * self.kind.speed + self.knock,
-            bob,
-            tilemap,
-            tile_size,
+            body, direction * speed + self.knock, rise, tilemap, tile_size
         )
         body.vy = 0.0
         if hits.horizontal:
             self.facing_left = not self.facing_left
-        self.knock *= KNOCK_DECAY
+        self._fade_hit()
+
+    def _fly_out(
+        self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
+    ) -> None:
+        """Fall through the air: out of a leap, or stranded on land."""
+        body = self.body
+        body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+        hits = move_and_collide(
+            body,
+            self.hop_speed if self.leaping else 0.0,
+            body.vy,
+            tilemap,
+            tile_size,
+        )
+        if hits.down or hits.up:
+            body.vy = 0.0
+        back = body.vy > 0 and self._in_water(tilemap, tile_size)
+        if self.leaping and (back or hits.down):
+            self.leaping = False
+            self.hop_speed = 0.0
+            body.vy = 0.0
+        self._fade_hit()
+
+    def _shy_of(
+        self, target: tuple[float, float] | None, tile_size: int
+    ) -> bool:
+        """Turn a shy swimmer away from a player within its sight.
+
+        Returns:
+            bool: Whether it is getting away.
+
+        """
+        if target is None or self.kind.flee_speed <= 0:
+            return False
+        cx, cy = self.body.center
+        reach = self.kind.sight * tile_size
+        if abs(target[0] - cx) >= reach or abs(target[1] - cy) >= reach:
+            return False
+        self.facing_left = target[0] > cx
+        return True
+
+    def _water_ahead(
+        self, tilemap: TileMap, tile_size: int, direction: float
+    ) -> bool:
+        """Tell whether there is water just ahead, at the middle height.
+
+        Returns:
+            bool: True if it may go on that way.
+
+        """
+        body = self.body
+        column = math.floor(
+            (body.center[0] + direction * (body.w / 2 + 2)) / tile_size
+        )
+        row = math.floor(body.center[1] / tile_size)
+        return tilemap.any_liquid(column, row, column + 1, row + 1)
+
+    def _at_surface(self, tilemap: TileMap, tile_size: int) -> bool:
+        """Tell whether open air lies just over a swimmer.
+
+        Returns:
+            bool: True if its top is within half a tile of the surface.
+
+        """
+        body = self.body
+        column = math.floor(body.center[0] / tile_size)
+        row = math.floor((body.y - tile_size / 2) / tile_size)
+        return not tilemap.any_liquid(
+            column, row, column + 1, row + 1
+        ) and not tilemap.any_solid(column, row, column + 1, row + 1)
+
+    def _drift(self, tilemap: TileMap, tile_size: int) -> float:
+        """Pulse upwards now and then, and sink slowly in between.
+
+        It stays under the surface and does not sink into the bed.
+
+        Returns:
+            float: Vertical speed for this tick, negative is up.
+
+        """
+        body = self.body
+        column = math.floor(body.center[0] / tile_size)
+        if self.age % DRIFT_PULSE < DRIFT_PUSH:
+            row = math.floor((body.y - 2) / tile_size)
+            if tilemap.any_liquid(column, row, column + 1, row + 1):
+                return -DRIFT_RISE
+            return 0.0
+        row = math.floor((body.y + body.h + 2) / tile_size)
+        if tilemap.any_solid(column, row, column + 1, row + 1):
+            return 0.0
+        return DRIFT_SINK
+
+    def _crawl(
+        self,
+        tilemap: TileMap,
+        physics: PhysicsConfig,
+        tile_size: int,
+        target: tuple[float, float] | None,
+    ) -> None:
+        """Walk the bed of the water, scuttling off from a player close by.
+
+        It sinks to the bed, wanders there and turns back where the water
+        ends; on dry land it only falls.
+        """
+        body = self.body
+        self.age += 1
+        wet = self._in_water(tilemap, tile_size)
+        body.vy = min(
+            body.vy + physics.gravity,
+            CRAWL_SINK if wet else physics.max_fall_speed,
+        )
+        walk = 0.0
+        if wet and body.collisions.down:
+            if self._shy_of(target, tile_size):
+                walk = (
+                    -self.kind.flee_speed
+                    if self.facing_left
+                    else (self.kind.flee_speed)
+                )
+            else:
+                walk = self._stroll()
+            if walk and not self._water_ahead(
+                tilemap, tile_size, math.copysign(1.0, walk)
+            ):
+                self.stroll = 0
+                self.facing_left = not self.facing_left
+                walk = 0.0
+        hits = move_and_collide(
+            body, walk + self.knock, body.vy, tilemap, tile_size
+        )
+        if hits.down or hits.up:
+            body.vy = 0.0
+        if hits.horizontal:
+            self.stroll = 0
+            self.facing_left = not self.facing_left
+        self._fade_hit()
 
     def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
         cx, cy = self.body.center
@@ -1060,6 +1436,58 @@ class Mob:
             return 0.0, False
         return walk, False
 
+    def _react(
+        self,
+        target: tuple[float, float] | None,
+        tile_size: int,
+        *,
+        lured: bool,
+    ) -> tuple[float, bool, bool]:
+        """Walk at a target within sight: towards it, or away if timid.
+
+        A `lured` timid creature follows instead, and stops close by.
+
+        Returns:
+            tuple[float, bool, bool]: The speed to walk at, whether it
+            flees, and whether it noticed the target at all.
+
+        """
+        if target is None:
+            return 0.0, False, False
+        cx = self.body.center[0]
+        reach = self.kind.sight * tile_size
+        if (
+            abs(target[0] - cx) >= reach
+            or abs(target[1] - self.body.y) >= reach
+        ):
+            return 0.0, False, False
+        walk = self._walk_towards(target[0] - cx, tile_size)
+        fleeing = self.kind.timid and not lured
+        if fleeing:
+            walk = -math.copysign(max(abs(walk), self.kind.flee_speed), walk)
+        elif lured and abs(target[0] - cx) < LURE_STOP * tile_size:
+            walk = 0.0
+        self.facing_left = walk < 0 if walk else target[0] < cx
+        return walk, fleeing, True
+
+    def _stroll(self) -> float:
+        """Rest a while, then walk a short way one way or the other.
+
+        Returns:
+            float: Horizontal speed for this tick, 0 while resting.
+
+        """
+        if self.stroll > 0:
+            self.stroll -= 1
+            return -self.kind.speed if self.facing_left else self.kind.speed
+        if self.hop_wait > 0:
+            self.hop_wait -= 1
+            return 0.0
+        self.hop_wait = random.randint(*HOP_WAIT)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        self.stroll = self.kind.strolls
+        self.facing_left = random.choice((True, False))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        return 0.0
+
     def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
@@ -1075,8 +1503,11 @@ class Mob:
         """
         body = self.body
         self._age_up()
+        if self.kind.swims and self.kind.bottom:
+            self._crawl(tilemap, physics, tile_size, target)
+            return
         if self.kind.swims:
-            self._swim(tilemap, physics, tile_size)
+            self._swim(tilemap, physics, tile_size, target)
             return
         if self.kind.flying:
             self._flutter(tilemap, tile_size, target, lured=lured)
@@ -1085,21 +1516,11 @@ class Mob:
             tilemap, physics, tile_size, target
         ):
             return
-        walk = 0.0
-        fleeing = False
-        if target is not None:
-            cx = body.center[0]
-            reach = self.kind.sight * tile_size
-            if abs(target[0] - cx) < reach and abs(target[1] - body.y) < reach:
-                walk = self._walk_towards(target[0] - cx, tile_size)
-                if self.kind.timid and not lured:
-                    walk = -math.copysign(
-                        max(abs(walk), self.kind.flee_speed), walk
-                    )
-                    fleeing = True
-                elif lured and abs(target[0] - cx) < LURE_STOP * tile_size:
-                    walk = 0.0
-                self.facing_left = walk < 0 if walk else target[0] < cx
+        walk, fleeing, noticed = self._react(target, tile_size, lured=lured)
+        strolling = False
+        if not noticed and self.kind.strolls:
+            walk = self._stroll()
+            strolling = bool(walk)
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
         if self._in_water(tilemap, tile_size):
             # Creatures bob up to the surface instead of sinking.
@@ -1112,8 +1533,12 @@ class Mob:
             tilemap,
             tile_size,
             target,
-            chasing=not fleeing,
+            chasing=not fleeing and not strolling,
         )
+        if strolling and not walk:
+            # Something in the way: turn round, and go that way next time.
+            self.stroll = 0
+            self.facing_left = not self.facing_left
         if self.kind.hops:
             walk = self._hop(
                 walk, tilemap, tile_size, grounded=grounded, fleeing=fleeing

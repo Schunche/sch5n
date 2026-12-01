@@ -54,6 +54,7 @@ from sch5n.game.session import (
     swing_tool,
     throw_hook,
 )
+from sch5n.game.water_particles import WaterParticles
 from sch5n.game.worldmap import Explored, Waypoint
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
@@ -332,7 +333,7 @@ class ClientWorld:
         """Round trip of each player's client, in milliseconds, by id."""
         return self.roster.pings
 
-    def __init__(self, content: Content, welcome: Welcome) -> None:
+    def __init__(self, content: Content, welcome: Welcome) -> None:  # ruff: ignore[too-many-statements]
         """Build the world from the server's welcome.
 
         A `ProtocolError` from `decode_chunks` means the world data is
@@ -362,6 +363,9 @@ class ClientWorld:
         """World y of the ground, below which the sky darkens."""
         self.ambience = Ambience(self.config, np.random.default_rng())
         self.player_particles = PlayerParticles(
+            self.ambience, self.config.tile_size
+        )
+        self.water_particles = WaterParticles(
             self.ambience, self.config.tile_size
         )
         self.players: dict[int, Player] = {}
@@ -843,9 +847,11 @@ class ClientWorld:
     def tick_ambience(self, view: Rect | None) -> None:
         """Move leaves, clouds and wind streaks with the server's wind.
 
-        Splashes, dust and bubbles come from how the players moved.
+        Splashes, dust and bubbles come from how the players moved, and
+        from the life in the water.
         """
         self.player_particles.tick(self.players, self.tilemap)
+        self.water_particles.tick(self.mobs, self.tilemap, view)
         self.ambience.tick(
             self.tilemap,
             view,

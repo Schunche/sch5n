@@ -15,6 +15,16 @@ from sch5n.game.ambient import Ambience
 from sch5n.game.chat import ChatKind
 from sch5n.game.config import Difficulty, DifficultyRules, GameMode
 from sch5n.game.content import AIR, TreePart
+from sch5n.game.critters import (
+    CRITTER_CHANCE,
+    CRITTERS,
+    CRITTERS_PER_PLAYER,
+    DAWN_LEAVE,
+    NIGHT_ONLY,
+    SHORE_REACH,
+    choose,
+    most_near,
+)
 from sch5n.game.daylight import (
     DAY_SECONDS,
     START,
@@ -56,6 +66,7 @@ from sch5n.game.mobs import (
     CUE_LAND,
     CUE_LOB,
     CUE_SPLIT,
+    FISH_TURN,
     HERD_LIMIT,
     KINDS,
     LOVE_TICKS,
@@ -74,6 +85,13 @@ from sch5n.game.sight import eye_of, line_of_sight, rect_in_sight
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.vitals import MAX_HEALTH
+from sch5n.game.water_life import (
+    DEEPEST,
+    SWIMMERS_PER_KIND,
+    WATER_LIFE_PER_PLAYER,
+    Pool,
+    choose_swimmer,
+)
 from sch5n.game.weather import Sky
 from sch5n.math.rect import Rect
 from sch5n.world.terrain import (
@@ -508,7 +526,6 @@ FISH_EVERY = 90
 """Ticks between tries to add a fish to a lake."""
 FISH_RANGE = 24
 """Tiles either side of a player in which fish live."""
-FISH_PER_PLAYER = 4
 FISH_WAIT = (3, 9)
 """Fewest and most seconds a line hangs before a fish bites."""
 FISH_TREASURE_CHANCE = 0.08
@@ -3374,17 +3391,23 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
 
     def _spawn_fish(self) -> None:
-        """Let a fish appear in a lake near a player, a few at most."""
+        """Let a swimmer, or a shoal, appear in water near a player.
+
+        Who comes depends on the depth, the biome and whether the water
+        lies in the caves; a few live near each player at most. See
+        `game.water_life`.
+        """
         rng = self._fish_rng
         size = self.config.tile_size
         for player in self.players.values():
-            near = sum(
-                mob.kind.swims
+            near = [
+                mob.kind.name
+                for mob in self.mobs.values()
+                if mob.kind.swims
                 and abs(mob.body.center[0] - player.body.center[0])
                 < FISH_RANGE * size
-                for mob in self.mobs.values()
-            )
-            if near >= FISH_PER_PLAYER:
+            ]
+            if len(near) >= WATER_LIFE_PER_PLAYER:
                 continue
             column = int(player.body.center[0] // size) + int(
                 rng.integers(-FISH_RANGE, FISH_RANGE + 1)
@@ -3395,16 +3418,69 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             if bed is None:
                 continue
-            spot = bed - int(rng.integers(1, 4))
-            if self.tilemap.get(column, spot) != self.fluids.water:
-                continue
-            kind = KINDS["fish"]
-            pos = (
-                column * size + (size - kind.size[0]) / 2,
-                spot * size + (size - kind.size[1]) / 2,
+            depth = self._water_depth(column, bed)
+            pool = choose_swimmer(
+                self._biome_at(column),
+                depth,
+                float(rng.random()),
+                caves=self._in_caves(bed * size),
             )
-            self.mobs[self._next_mob] = Mob(kind, pos)
+            if pool is None or near.count(pool.kind) >= SWIMMERS_PER_KIND:
+                continue
+            room = min(
+                WATER_LIFE_PER_PLAYER - len(near),
+                SWIMMERS_PER_KIND - near.count(pool.kind),
+            )
+            self._release_swimmers(pool, (column, bed, depth), room)
+
+    def _release_swimmers(
+        self, pool: Pool, where: tuple[int, int, int], room: int
+    ) -> None:
+        """Put a swimmer, or a shoal heading the same way, in the water.
+
+        `where` is the column, the row of its bed and the rows of water
+        over it; at most `room` come. A shoal shares its age and way, so it
+        turns as one.
+        """
+        column, bed, depth = where
+        rng = self._fish_rng
+        size = self.config.tile_size
+        kind = KINDS[pool.kind]
+        spot = bed - 1
+        if not kind.bottom:
+            spot = bed - int(rng.integers(1, min(depth, 4) + 1))
+        age = int(rng.integers(FISH_TURN))
+        facing = bool(rng.random() < 1 / 2)
+        count = min(room, int(rng.integers(pool.group[0], pool.group[1] + 1)))
+        for index in range(count):
+            x = column * size + (size - kind.size[0]) / 2 + index * 8
+            y = spot * size + (size - kind.size[1]) / 2 + index % 2 * 4
+            if kind.bottom:
+                y = bed * size - kind.size[1]
+            mob = Mob(kind, (x, y))
+            mob.age = age
+            mob.facing_left = facing
+            cx, cy = (math.floor(v / size) for v in mob.body.center)
+            if not self.tilemap.any_liquid(cx, cy, cx + 1, cy + 1):
+                continue
+            self.mobs[self._next_mob] = mob
             self._next_mob += 1
+
+    def _water_depth(self, column: int, bed: int) -> int:
+        """Count the rows of water over the bed of a column.
+
+        Returns:
+            int: Rows of water, at most `DEEPEST`.
+
+        """
+        water = self.fluids.water
+        depth = 0
+        while (
+            depth < DEEPEST
+            and self.tilemap.get(column, bed - depth - 1) == water
+        ):
+            depth += 1
+        return depth
 
     def _spawn_animal(self) -> None:
         """Let a rabbit come out on the grass near a player, in daylight.
@@ -3469,12 +3545,82 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.mobs[self._next_mob] = Mob(kind, pos)
             self._next_mob += 1
 
+    def _spawn_critters(self, *, day: bool) -> None:
+        """Let a critter come out near each player, where one lives.
+
+        Night critters go away again by day. See `game.critters`.
+        """
+        rng = self._fish_rng
+        if day:
+            for mob_id, mob in list(self.mobs.items()):
+                if mob.kind.name in NIGHT_ONLY and rng.random() < DAWN_LEAVE:
+                    del self.mobs[mob_id]
+        size = self.config.tile_size
+        rain = self.sky.now(self.clock, self.config.tick_rate).rain > 0
+        for player in self.players.values():
+            if rng.random() >= CRITTER_CHANCE:
+                continue
+            side = int(rng.choice((-1, 1)))
+            column = int(player.body.center[0] // size) + side * int(
+                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
+            )
+            row = int(player.body.center[1] // size)
+            ground = self.tilemap.surface_y(
+                column, row - SPAWN_SPAN, row + SPAWN_SPAN
+            )
+            if (
+                ground is None
+                or self.tilemap.get(column, ground - 1) != AIR
+                or self._in_caves(ground * size)
+            ):
+                continue
+            shore = self.tilemap.any_liquid(
+                column - SHORE_REACH,
+                ground - 1,
+                column + SHORE_REACH + 1,
+                ground + 2,
+            )
+            haunt = choose(
+                self._floor_name(column, ground),
+                self._biome_at(column),
+                float(rng.random()),
+                day=day,
+                rain=rain,
+                shore=shore,
+            )
+            if haunt is None or (not day and self._lit_up(column, ground)):
+                continue
+            kind = KINDS[haunt.kind]
+            near = [
+                mob.kind.name
+                for mob in self.mobs.values()
+                if mob.kind.name in CRITTERS
+                and abs(mob.body.center[0] - player.body.center[0])
+                < ANIMAL_RANGE * size
+            ]
+            if len(near) >= CRITTERS_PER_PLAYER or near.count(
+                kind.name
+            ) >= most_near(kind.name):
+                continue
+            low, high = haunt.lift
+            lift = int(rng.integers(low, high + 1))
+            if not self._body_fits(kind, column, ground - lift):
+                continue
+            pos = (
+                column * size + (size - kind.size[0]) / 2,
+                (ground - lift) * size - kind.size[1],
+            )
+            self.mobs[self._next_mob] = Mob(kind, pos)
+            self._next_mob += 1
+
     def _spawn_wave(self, light: float) -> None:
         """Bring creatures out now and then, in the caves by day."""
         if not self.ticks % FISH_EVERY:
             self._spawn_fish()
         if not self.ticks % ANIMAL_EVERY and light >= NIGHT_LIGHT:
             self._spawn_animal()
+        if not self.ticks % ANIMAL_EVERY:
+            self._spawn_critters(day=light >= NIGHT_LIGHT)
         spawns = self.rules.spawns
         if spawns <= 0:
             return
