@@ -17,8 +17,11 @@ from sch5n.client.window import (
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
+    MouseMoveEvent,
     ResizeEvent,
     ScrollEvent,
+    TouchEvent,
+    TouchPhase,
     Window,
     WindowError,
     backend_name,
@@ -27,6 +30,7 @@ from sch5n.client.window import (
     request_window,
 )
 from sch5n.client.window_sdl import (
+    MOUSE_TOUCH_ID,
     SCANCODES,
     SdlWindow,
     translate_button,
@@ -308,3 +312,67 @@ def test_sdl_events_become_window_events(sdl_window: Window) -> None:
     assert sdl_window.should_close
     sdl_window.close(requested=False)
     assert not sdl_window.should_close
+
+
+def test_the_touch_option() -> None:
+    """`--touch` asks for the touch controls; they are off without it."""
+    parser = argparse.ArgumentParser()
+    add_common_arguments(parser)
+    assert parser.parse_args(["--touch"]).touch
+    assert not parser.parse_args([]).touch
+
+
+def finger(kind: int, touch_id: int, x: float, y: float) -> pygame.event.Event:
+    """Make an SDL touch event, in coordinates from 0 to 1.
+
+    Returns:
+        pygame.event.Event: The event.
+
+    """
+    return pygame.event.Event(
+        kind, touch_id=touch_id, finger_id=3, x=x, y=y, dx=0.0, dy=0.0
+    )
+
+
+def test_sdl_touches_become_touch_events(sdl_window: Window) -> None:
+    """Fingers arrive in window coordinates; SDL's own mouse ones do not.
+
+    Mouse events SDL makes up from touches are marked as such.
+    """
+    width, height = sdl_window.size
+    assert post_and_poll(
+        sdl_window,
+        finger(pygame.FINGERDOWN, 1, 0.5, 0.25),
+        finger(pygame.FINGERMOTION, 1, 0.75, 0.25),
+        finger(pygame.FINGERUP, 1, 0.75, 0.5),
+        finger(pygame.FINGERDOWN, MOUSE_TOUCH_ID, 0.1, 0.1),
+    ) == [
+        TouchEvent(3, TouchPhase.DOWN, (width * 0.5, height * 0.25)),
+        TouchEvent(3, TouchPhase.MOVE, (width * 0.75, height * 0.25)),
+        TouchEvent(3, TouchPhase.UP, (width * 0.75, height * 0.5)),
+    ]
+    made_up = pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN,
+        button=pygame.BUTTON_LEFT,
+        pos=(5, 6),
+        touch=True,
+    )
+    moved = pygame.event.Event(
+        pygame.MOUSEMOTION,
+        pos=(7, 8),
+        rel=(2, 2),
+        buttons=(1, 0, 0),
+        touch=True,
+    )
+    release = pygame.event.Event(
+        pygame.MOUSEBUTTONUP, button=pygame.BUTTON_LEFT, pos=(7, 8), touch=True
+    )
+    assert post_and_poll(sdl_window, made_up, moved, release) == [
+        MouseButtonEvent(
+            keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, (5.0, 6.0), touch=True
+        ),
+        MouseMoveEvent((7.0, 8.0), touch=True),
+        MouseButtonEvent(
+            keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, (7.0, 8.0), touch=True
+        ),
+    ]

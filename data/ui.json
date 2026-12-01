@@ -121,5 +121,29 @@
     },
     "main_menu": {
         "button_spacing": 48
+    },
+    "touch": {
+        "opacity": 0.6,
+        "margin": 24,
+        "stick_radius": 80,
+        "knob_radius": 32,
+        "stick_catch": 1.6,
+        "dead_zone": 0.3,
+        "jump_zone": 0.6,
+        "sprint_reach": 1.3,
+        "button_size": 72,
+        "button_gap": 12,
+        "font_size": 16,
+        "hold_seconds": 0.25,
+        "tap_slop": 12,
+        "pinch_step": 1.3,
+        "scroll_drag": 40,
+        "buttons": [
+            {"action": "jump", "label": "Jump", "span": 2},
+            {"action": "inventory", "label": "Items", "column": 2},
+            {"action": "drop_item", "label": "Drop", "column": 2, "row": 1},
+            {"action": "world_map", "label": "Map", "row": 2},
+            {"action": "chat", "label": "Chat", "column": 1, "row": 2}
+        ]
     }
 }

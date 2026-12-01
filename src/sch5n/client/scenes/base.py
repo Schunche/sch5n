@@ -10,6 +10,7 @@ from sch5n.client.keybinds import Context
 if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.window import Event
+    from sch5n.math.rect import Rect
 
 
 class Scene:
@@ -30,6 +31,15 @@ class Scene:
     reloads_packs: ClassVar[bool] = False
     """Whether the scene reloads resource packs on F5 itself; otherwise the
     app does."""
+
+    drag_scrolls: ClassVar[bool] = False
+    """Whether a finger dragging up or down scrolls, like the mouse wheel:
+    for scenes with lists."""
+
+    keyboard_on_tap: ClassVar[bool] = False
+    """Whether the on-screen keyboard waits for a tap on the field, in a
+    form whose field always has the focus; otherwise it shows as soon as
+    `text_field` gives a field."""
 
     def __init__(self, app: App) -> None:
         """Create the scene."""
@@ -59,6 +69,15 @@ class Scene:
 
     def on_event(self, event: Event) -> None:
         """Handle an input event."""
+
+    @property
+    def text_field(self) -> Rect | None:
+        """Where the field is that typed characters go to, if any.
+
+        For the on-screen keyboard: `None` while typing goes nowhere lets
+        it go.
+        """
+        return None
 
     def tick(self) -> None:
         """Advance one fixed tick."""

@@ -11,6 +11,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.session import MAX_SIGN
+from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +42,8 @@ class SignBox:
         self.tile: tuple[int, int] | None = None
         self.title = title
         self.edit = TextEdit("", max_length)
+        self.field_rect: Rect | None = None
+        """Where the field was drawn last, for the on-screen keyboard."""
 
     @property
     def open(self) -> bool:
@@ -112,6 +115,9 @@ class SignBox:
             TextStyle(size=TEXT_SIZE, color=rgba(style.color("text_dim"))),
         )
         field_y = top + 2 * PADDING + line_h
+        self.field_rect = Rect(
+            left + PADDING, field_y, width - 2 * PADDING, line_h + 8
+        )
         batch.shape(
             (left + PADDING, field_y, width - 2 * PADDING, line_h + 8),
             rgba(style.color("accent")),

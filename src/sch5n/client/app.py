@@ -23,11 +23,22 @@ from sch5n.client.render.scenery import SceneryRenderer
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
 from sch5n.client.resourcepacks import ResourceStack, open_stack
+from sch5n.client.soft_keyboard import SoftKeyboard
 from sch5n.client.steam import Steam
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
+from sch5n.client.touch import TouchScreen
 from sch5n.client.video import apply_display
-from sch5n.client.window import KeyEvent, ResizeEvent, Window
+from sch5n.client.window import (
+    AppLowMemoryEvent,
+    AppPauseEvent,
+    AppResumeEvent,
+    AppTerminateEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    ResizeEvent,
+    Window,
+)
 from sch5n.game.config import (
     BackgroundKind,
     CursorStyle,
@@ -104,9 +115,12 @@ class Options:
     resource_packs_dir: Path | None = None
     """Where resource packs are kept. Defaults to the per-user data
     directory."""
+    touch: bool = False
+    """Show the touch controls, with the mouse as a finger, to try them on
+    a desktop. Android always shows them."""
 
 
-class App:
+class App:  # ruff: ignore[too-many-public-methods]
     """Runs one scene at a time at a fixed tick rate."""
 
     def __init__(self, options: Options | None = None) -> None:
@@ -126,6 +140,9 @@ class App:
         self.worlds_dir = self.options.worlds_dir or user_worlds_dir()
         self.keybinds = Keybinds(self.settings.keybinds)
         self.ui = Style(load_ui(path.DATA_DIR), self.settings.theme)
+        self.touch = TouchScreen.create(
+            self.ui.config.touch, requested=self.options.touch
+        )
         self.animations = load_animations(path.DATA_DIR)
         self.packs_dir = (
             self.options.resource_packs_dir or path.resource_packs_dir()
@@ -170,6 +187,12 @@ class App:
         self._apply_video(None)
         self._textures: dict[str, moderngl.Texture] = {}
         self._exit_callbacks: list[Callable[[], None]] = []
+        self._pause_callbacks: list[Callable[[], None]] = []
+        self.keyboard = SoftKeyboard(self.window)
+        """Turns text input, and so Android's keyboard, on for fields."""
+        self.paused = False
+        """In the background (Android): nothing is drawn, the sound holds
+        and a single player game waits, as behind the settings."""
 
         self.screen: tuple[int, int] = self.window.size
         self.scene: Scene | None = None
@@ -552,17 +575,22 @@ class App:
                 lag += min(now - previous, tick * MAX_TICKS_PER_FRAME)
                 previous = now
 
-                for event in self.window.poll():
-                    if isinstance(event, ResizeEvent):
-                        self._update_viewport()
-                    if handle_function_key(self, event, scene):
-                        continue
-                    scene.update_layout()
-                    scene.on_event(event)
+                if self._dispatch(scene):
+                    # Time in the background is not caught up on.
+                    lag = 0.0
 
                 while lag >= tick:
-                    scene.tick()
+                    # A single player game waits in the background, as
+                    # behind the settings.
+                    (scene.tick_backdrop if self.paused else scene.tick)()
                     lag -= tick
+
+                if self.paused:
+                    # No GL while in the background: SDL blocks in the
+                    # next poll until the app is back, or, without that
+                    # hint, this waits a tick at a time.
+                    time.sleep(tick)
+                    continue
 
                 self.batch.draw_calls = 0
                 scene.update_layout()
@@ -570,6 +598,7 @@ class App:
                 self.batch.flush()
                 self.window.swap()
                 scene = self._apply_scene_switch(scene)
+                self.keyboard.follow(scene)
                 self.steam.set_status(scene.presence)
                 self.steam.tick()
                 follow_steam(self, scene)
@@ -596,6 +625,31 @@ class App:
             scene.on_exit()
             self.release()
 
+    def _dispatch(self, scene: Scene) -> bool:
+        """Hand the window's events to the app and the scene.
+
+        Returns:
+            bool: Whether the app came back from the background.
+
+        """
+        was_paused = self.paused
+        for event in self.touch.filter(
+            self.window.poll(), scroll=scene.drag_scrolls
+        ):
+            if self._on_app_event(event):
+                continue
+            if isinstance(event, ResizeEvent):
+                if self.paused:
+                    continue  # Laid out again on resuming.
+                self._update_viewport()
+            if handle_function_key(self, event, scene):
+                continue
+            scene.update_layout()
+            scene.on_event(event)
+            if isinstance(event, MouseButtonEvent) and event.pressed:
+                self.keyboard.tapped(scene, event.pos)
+        return was_paused and not self.paused
+
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""
         self._exit_callbacks.append(callback)
@@ -604,6 +658,54 @@ class App:
         """Forget a callback given to `at_exit`."""
         if callback in self._exit_callbacks:
             self._exit_callbacks.remove(callback)
+
+    def at_pause(self, callback: Callable[[], None]) -> None:
+        """Call `callback` when the app goes to the background.
+
+        Android may end a backgrounded app without a word, so this is the
+        time to save, like a hosted world.
+        """
+        self._pause_callbacks.append(callback)
+
+    def cancel_at_pause(self, callback: Callable[[], None]) -> None:
+        """Forget a callback given to `at_pause`."""
+        if callback in self._pause_callbacks:
+            self._pause_callbacks.remove(callback)
+
+    def _keep_state(self) -> None:
+        """Save what must survive the system ending the app."""
+        for callback in list(self._pause_callbacks):
+            callback()
+
+    def _on_app_event(self, event: Event) -> bool:
+        """Follow the app into the background and back (Android).
+
+        Returns:
+            bool: Whether the event was about the app's life.
+
+        """
+        match event:
+            case AppPauseEvent():
+                LOGGER.info("In the background")
+                self.paused = True
+                self.audio.pause()
+                self._keep_state()
+            case AppResumeEvent():
+                LOGGER.info("Back in the foreground")
+                self.paused = False
+                self.audio.resume()
+                self._update_viewport()
+            case AppLowMemoryEvent():
+                LOGGER.warning("The system is low on memory")
+                self._keep_state()
+            case AppTerminateEvent():
+                # Nothing may keep the app open now. The main loop ends,
+                # and the exit callbacks save.
+                LOGGER.info("The system ends the app")
+                self.close_guard = None
+            case _:
+                return False
+        return True
 
     def release(self) -> None:
         """Run exit callbacks, free resources and close the window."""

@@ -82,6 +82,7 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
+from sch5n.client.touch import Tap, TouchControls
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
@@ -99,6 +100,7 @@ from sch5n.client.window import (
     MouseButtonEvent,
     MouseMoveEvent,
     ScrollEvent,
+    TouchEvent,
 )
 from sch5n.client.world_map import WorldMap
 from sch5n.client.world_start import (
@@ -245,6 +247,16 @@ SIGN_TEXT_SIZE = 12
 SIGN_LINE_CHARS = 20
 
 
+TOUCH_CONTROLS = Controls(
+    left="Stick left",
+    right="right",
+    jump="Jump",
+    use="Holding",
+    place="a tap",
+)
+"""The controls the tips name with the touch controls on."""
+
+
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     """Plays a game served by a server, local or remote."""
 
@@ -363,6 +375,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._debug_text: list[str] = []
         """The F3 lines of this frame."""
         self._jump_requested = False
+        self.touch = TouchControls(app.ui.config.touch, app.tick_rate)
+        """The stick and buttons on the screen, shown on touch screens."""
+        self._tap: tuple[tuple[float, float], Action] | None = None
+        """Where the world was tapped, and the action that uses for one
+        tick: `PLACE_BLOCK`, or `USE_ITEM` with a weapon."""
         self._left = False
         self._steam_listener: SteamListener | None = None
         """Lets invited Steam friends into the hosted game."""
@@ -375,6 +392,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._build_hud()
         self.update_layout()
         app.at_exit(self.leave)
+        app.at_pause(self._on_pause)
 
     @classmethod
     def singleplayer(
@@ -564,6 +582,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if save:
                 self.save()
         self.app.cancel_at_exit(self.leave)
+        self.app.cancel_at_pause(self._on_pause)
 
     def save(self) -> Path | None:
         """Save the hosted world where it was loaded from.
@@ -755,7 +774,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         layout = self.chest_layout
         if self.world.chest is None or layout.max_scroll <= 0:
             return False
-        if not self._chest_area().contains_point(*self.app.window.mouse_pos):
+        if not self._chest_area().contains_point(*self._pointer()):
             return False
         step = -1 if dy > 0 else 1
         self.chest_scroll = min(
@@ -948,6 +967,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ]
         # The slots sit on whole UI pixels, whose size follows the height.
         self._build_hud()
+        self.touch.lay_out(
+            self.app.screen,
+            self._unit,
+            [self.inventory_layout.bounds(hotbar_only=True)],
+        )
+
+    def on_exit(self) -> None:
+        """Let go of the fingers on the screen when a menu comes in front."""
+        self._run_touch(self.touch.release_all())
 
     def _over_gui(self, pos: tuple[float, float]) -> bool:
         if (
@@ -993,9 +1021,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._zoom_by(1 if action is Action.ZOOM_IN else -1)
             case Action.CHAT:
                 self.chat.start()
-                self._skip_char = True
+                self._skip_char = self.app.window.text_input_active
             case Action.SORT:
-                self._sort_at(self.app.window.mouse_pos)
+                self._sort_at(self._pointer())
             case Action.DROP_ITEM if not self.inventory_open:
                 inventory(InventoryAction.DROP, 0 if self._ctrl_held() else 1)
             case Action.HOTBAR_NEXT if not self.inventory_open:
@@ -1028,7 +1056,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return
             if binds.pressed(event) is Action.CHAT:
                 self.chat.start()
-                self._skip_char = True
+                self._skip_char = self.app.window.text_input_active
                 return
         self.world_map.on_event(event)
 
@@ -1453,15 +1481,24 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             bool: Whether something was used.
 
         """
-        player = self.player
-        if (
-            player is None
-            or event.button != keys.MOUSE_BUTTON_RIGHT
-            or self._over_gui(event.pos)
-        ):
+        if event.button != keys.MOUSE_BUTTON_RIGHT:
             return False
-        wx, wy = self.camera.screen_to_world(event.pos, self.app.screen)
-        smart = self._ctrl_held()
+        return self._open_at(event.pos, smart=self._ctrl_held())
+
+    def _open_at(self, pos: tuple[float, float], *, smart: bool) -> bool:
+        """Use the chest, door, bed or sign at a window position, in reach.
+
+        With `smart` it is the nearest such block, or crafting station,
+        around it that the player can touch (`interactive_pick`).
+
+        Returns:
+            bool: Whether something was used.
+
+        """
+        player = self.player
+        if player is None or self._over_gui(pos):
+            return False
+        wx, wy = self.camera.screen_to_world(pos, self.app.screen)
         if smart:
             aim = Aim(self.world.tilemap, player, (wx, wy), self.tile_size)
             tile = interactive_pick(aim)
@@ -1605,7 +1642,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             bool: Whether the mouse was over a list.
 
         """
-        mouse = self.app.window.mouse_pos
+        mouse = self._pointer()
         if self._palette_at(mouse):
             self.palette.scroll_by(-1 if dy > 0 else 1)
             return True
@@ -1635,9 +1672,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return True
         return self.palette.focused and self._on_search_event(event)
 
+    @property
+    def text_field(self) -> Rect | None:
+        """The box being typed in, as drawn: sign, chat, waypoint, search."""
+        if self.sign_box.open:
+            return self.sign_box.field_rect
+        if self.chat.open:
+            return self.chat.field_rect
+        if self.world_map.open and self.world_map.box.open:
+            return self.world_map.box.field_rect
+        if self.palette.focused:
+            return self.palette.search.rect
+        return None
+
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
         """Handle input."""
-        if self._on_overlay_event(event):
+        if self._on_touch_event(event) or self._on_overlay_event(event):
             return
         match event:
             case CharEvent(char="/"):
@@ -1707,7 +1757,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         app = self.app
         player = self.player
-        mouse = app.window.mouse_pos
+        mouse = self._pointer()
         if player is None or self._over_gui(mouse):
             return None
         x, y = self.camera.screen_to_world(mouse, app.screen)
@@ -1749,6 +1799,101 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         app.batch.shape(rect, color, border=2, pixel=0)
 
+    @property
+    def _touch_on(self) -> bool:
+        """Whether the touch controls are on, as on phones."""
+        return self.app.touch.enabled
+
+    def _held(self, action: Action) -> bool:
+        """Tell whether an action is held by a key, a button or a touch.
+
+        Returns:
+            bool: True while held.
+
+        """
+        app = self.app
+        binds = app.keybinds[Context.GAME]
+        if binds.is_held(action, app.touch.state(app.window)):
+            return True
+        return self._touch_on and self.touch.held(action)
+
+    def _pointer(self) -> tuple[float, float]:
+        """Find where the player points: a finger, else the mouse.
+
+        Returns:
+            tuple[float, float]: Window coordinates.
+
+        """
+        if self._touch_on:
+            aim = self.touch.aim or self.touch.pointer
+            if aim is not None:
+                return aim
+        return self.app.window.mouse_pos
+
+    def _show_touch(self) -> None:
+        """Tell the touch controls what may be touched now.
+
+        Menus in front of the world, and boxes typed in while the
+        on-screen keyboard is up (`text_field`), take every finger as the
+        mouse; the open inventory hides the controls it would cover.
+        """
+        overlay = (
+            self.chat.open
+            or self.sign_box.open
+            or self.world_map.open
+            or self.palette.focused
+            or self.sleeping
+        )
+        self.touch.show(controls=not overlay, blocked=self.panels())
+
+    def _on_touch_event(self, event: Event) -> bool:
+        """Follow fingers with the touch controls, while they are on.
+
+        The mouse events the system makes up from touches are dropped: the
+        controls make their own, for fingers on the GUI.
+
+        Returns:
+            bool: Whether the event was about a touch.
+
+        """
+        if not self._touch_on:
+            return False
+        match event:
+            case TouchEvent():
+                self._show_touch()
+                self._run_touch(self.touch.handle(event, self._over_gui))
+                return True
+            case MouseButtonEvent(touch=True) | MouseMoveEvent(touch=True):
+                return True
+            case _:
+                return False
+
+    def _run_touch(
+        self, outputs: list[Action | Tap | MouseButtonEvent | MouseMoveEvent]
+    ) -> None:
+        """Do what the touches asked: start actions, tap, act as the mouse."""
+        for output in outputs:
+            match output:
+                case Action():
+                    self._on_action(output)
+                case Tap(pos=pos):
+                    self._on_tap(pos)
+                case _:
+                    self.on_event(output)
+
+    def _on_tap(self, pos: tuple[float, float]) -> None:
+        """Use what a quick tap on the world touched.
+
+        Chests, doors, beds and signs open as with a right click. Otherwise
+        the next tick places the held block or uses it there, or swings a
+        held weapon.
+        """
+        if self._open_at(pos, smart=False):
+            return
+        held = self.world.inventory.held
+        weapon = held is not None and held.item.is_weapon
+        self._tap = (pos, Action.USE_ITEM if weapon else Action.PLACE_BLOCK)
+
     def _smart_aim(
         self, target: tuple[int, int] | None, mouse: tuple[float, float]
     ) -> None:
@@ -1762,10 +1907,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if target is None or player is None or not self._ctrl_held():
             self.smart.reset()
             return
-        binds = self.app.keybinds[Context.GAME]
-        window = self.app.window
-        using = binds.is_held(Action.USE_ITEM, window)
-        placing = binds.is_held(Action.PLACE_BLOCK, window) or not using
+        using = self._held(Action.USE_ITEM)
+        placing = self._held(Action.PLACE_BLOCK) or not using
         held = self.world.inventory.held
         aim = Aim(
             self.world.tilemap,
@@ -1792,11 +1935,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.smart_tile = self.interact_tile  # raw food cooks on it
 
     def _input(self) -> TickInput:
+        tap, self._tap = self._tap, None
         if self.chat.open or self.sign_box.open or self.world_map.open:
             return TickInput()
         app = self.app
         window = app.window
-        mouse = window.mouse_pos
+        mouse = self._pointer() if tap is None else tap[0]
         world_x, world_y = self.camera.screen_to_world(mouse, app.screen)
         target = (
             None
@@ -1806,7 +1950,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 math.floor(world_y / self.tile_size),
             )
         )
-        binds = app.keybinds[Context.GAME]
         self._smart_aim(target, (world_x, world_y))
         if self.smart_tile is not None:
             target = self.smart_tile
@@ -1817,16 +1960,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             target=target,
             dragging=self.mouse.dragging,
         )
-        move_x = int(binds.is_held(Action.MOVE_RIGHT, window)) - int(
-            binds.is_held(Action.MOVE_LEFT, window)
+        move_x = int(self._held(Action.MOVE_RIGHT)) - int(
+            self._held(Action.MOVE_LEFT)
         )
+        tapped = None if tap is None else tap[1]
         return TickInput(
             move_x=move_x,
             jump=self._jump_requested,
-            jump_held=binds.is_held(Action.JUMP, window),
-            sprint=acting and window.is_key_down(keys.KEY_LEFT_SHIFT),
-            use=acting and binds.is_held(Action.USE_ITEM, window),
-            place=acting and binds.is_held(Action.PLACE_BLOCK, window),
+            jump_held=self._held(Action.JUMP),
+            sprint=acting
+            and (
+                window.is_key_down(keys.KEY_LEFT_SHIFT)
+                or (self._touch_on and self.touch.sprinting)
+            ),
+            use=acting
+            and (self._held(Action.USE_ITEM) or tapped is Action.USE_ITEM),
+            place=acting
+            and (
+                self._held(Action.PLACE_BLOCK) or tapped is Action.PLACE_BLOCK
+            ),
             target=target,
             precise=self._ctrl_held(),
             view=self.camera.view(self.app.screen),
@@ -1930,6 +2082,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             Controls: The first binding of each action, or its usual name.
 
         """
+        if self._touch_on:
+            return TOUCH_CONTROLS
         binds = self.app.keybinds[Context.GAME]
         usual = Controls()
 
@@ -2142,7 +2296,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             hotbar=self.inventory_layout.bounds(hotbar_only=True),
             inventory_open=self.inventory_open,
             dead=bool(self.death_ticks),
-            panels=self.panels(),
+            panels=[*self.panels(), *self._touch_rects()],
             name=(0.0 if held_stack is None else name[0], name[1]),
             vitals=not self._vitals_hidden,
             breath=self._breath_share() is not None,
@@ -2160,6 +2314,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             death=self._death_size(),
         )
         return plan_hud(spec)
+
+    def _touch_rects(self) -> list[Rect]:
+        """List what the shown touch controls cover.
+
+        Returns:
+            list[Rect]: Their rectangles; none without touch controls.
+
+        """
+        if not self._touch_on:
+            return []
+        self._show_touch()
+        return self.touch.shown_rects()
 
     def _death_size(self) -> tuple[float, float]:
         """Size of the death message.
@@ -2511,7 +2677,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ),
         )
         self._leave_bed_button().draw(
-            app.batch, app.text, app.ui, app.window.mouse_pos
+            app.batch, app.text, app.ui, self._pointer()
         )
 
     def _take_chat(self) -> None:
@@ -2545,10 +2711,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Advance the game by one tick."""
         self.ticks += 1
         self._skip_char = False
+        if self._touch_on:
+            self._show_touch()
+            self.touch.tick()
         self._advance(self._input())
         self._jump_requested = False
         if self.ticks % (AUTOSAVE_SECONDS * self.app.tick_rate) == 0:
             self._autosave()
+
+    def _on_pause(self) -> None:
+        """Let go of the fingers and save: the app goes to the background.
+
+        A finger left on the stick would walk on after coming back, and
+        Android may end a backgrounded app without a word.
+        """
+        self._run_touch(self.touch.release_all())
+        self._autosave()
 
     def _autosave(self) -> None:
         """Save a hosted world now and then, so a crash loses little."""
@@ -2605,7 +2783,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_underwater()
         self._draw_smart_cursor()
         self._draw_name_tags()
-        mouse = app.window.mouse_pos
+        mouse = self._pointer()
         plan = self.hud_plan()
         self.hud.draw_inventory(
             batch,
@@ -2645,6 +2823,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if plan.death is not None:
             self._draw_death(plan.death)
         self._draw_top_layer(plan)
+        if self._touch_on:
+            self.touch.draw(batch, app.text, app.ui)
         self._draw_signs()
         self.sign_box.draw(
             batch,
@@ -2686,7 +2866,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 plan.chat or Rect(0, 0, 0, 0),
                 self.ticks,
                 app.tick_rate,
-                app.window.mouse_pos,
+                self._pointer(),
             ),
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
@@ -2705,8 +2885,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if self.chat.open or self.sign_box.open:
             return False
-        binds = self.app.keybinds[Context.GAME]
-        return binds.is_held(Action.PLAYER_LIST, self.app.window)
+        return self._held(Action.PLAYER_LIST)
 
     def player_list_lines(self) -> list[PlayerRow]:
         """Describe who is playing, for the player list.
@@ -3265,7 +3444,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_link_tooltip(self) -> None:
         """Show the tooltip of the item link under the mouse in the chat."""
-        mouse = self.app.window.mouse_pos
+        mouse = self._pointer()
         link = self.chat.link_at(mouse)
         lines = self.link_tooltip(link) if link else None
         if lines:

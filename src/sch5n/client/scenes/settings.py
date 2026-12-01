@@ -620,6 +620,7 @@ class SettingsScene(Scene):
     """
 
     reloads_packs = True
+    drag_scrolls = True
 
     def __init__(
         self,
@@ -1215,6 +1216,13 @@ class SettingsScene(Scene):
             return
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
+
+    @property
+    def text_field(self) -> Rect | None:
+        """The field of the setting being typed, once it was drawn."""
+        if self.editing is None or not self.field.rect.w:
+            return None
+        return self.field.rect
 
     def on_event(self, event: Event) -> None:
         """Handle input."""

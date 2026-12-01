@@ -57,6 +57,14 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
             "else es on Android and desktop elsewhere)"
         ),
     )
+    parser.add_argument(
+        "--touch",
+        action="store_true",
+        help=(
+            "show the touch controls, with the mouse as one finger "
+            "(always on on Android)"
+        ),
+    )
 
 
 def _apply_window_choice(args: argparse.Namespace) -> None:
@@ -110,6 +118,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             steam_lobby=args.steam_lobby,
             max_frames=args.frames,
             hidden=args.hidden,
+            touch=args.touch,
         )
     ).run(first_scene)
 
@@ -188,7 +197,12 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
     _init()
     _apply_window_choice(args)
     App(
-        Options(map_path=map_path, max_frames=args.frames, hidden=args.hidden)
+        Options(
+            map_path=map_path,
+            max_frames=args.frames,
+            hidden=args.hidden,
+            touch=args.touch,
+        )
     ).run(
         lambda app: MapScene(
             app,

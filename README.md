@@ -45,6 +45,7 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
     sch5n generate mymap --seed 42 --width 300 --height 160
     sch5n client --window sdl   # SDL window instead of glfw (or SCH5N_WINDOW=sdl)
     sch5n client --window sdl --gl es  # OpenGL ES, as on Android (or SCH5N_GL=es)
+    sch5n client --touch        # touch controls, the mouse as one finger (on Android always)
 
 Prefix with `uv run` when the virtual environment is not activated.
 
@@ -155,6 +156,15 @@ Default game controls:
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
 | F11 | Switch between the window and fullscreen (the kind chosen last in Settings; borderless at first) |
+
+Touch controls (Android, or `--touch`): the stick at the bottom left walks
+(pushed up it jumps, pulled past its rim it sprints), the buttons at the
+bottom right jump, open the inventory, drop, open the map and the chat.
+Holding a finger on the world uses the held item there; a quick tap places
+the held block or opens what it touches. Tapping a hotbar slot selects it,
+and two fingers pinch to zoom. Sizes, opacity and the buttons are set in
+`data/ui.json` (`touch`). Menus take taps as clicks, and a finger dragged up
+or down scrolls the settings and achievements.
 
 The map viewer pans with WASD and zooms with the wheel. With `--edit`,
 left/right mouse place/erase and Ctrl+S saves; a message says whether it

@@ -24,6 +24,7 @@ from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
 from sch5n.game.commands import suggestion_note, usage_line
+from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,7 +33,6 @@ if TYPE_CHECKING:
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
     from sch5n.client.window import Event
-    from sch5n.math.rect import Rect
     from sch5n.net.protocol import ChatMessage
 
 TEXT_SIZE = 16
@@ -513,6 +513,9 @@ class ChatBox:
         """The popup of words that could finish the typed one."""
         self._recall: int | None = None
         self._pending = ""
+        self.field_rect: Rect | None = None
+        """Where the typing field was drawn last, for the on-screen
+        keyboard."""
 
     @property
     def text(self) -> str:
@@ -864,6 +867,9 @@ class ChatBox:
                     batch, text, style, (margin, top - PADDING - line_h), width
                 )
             field_y = area.bottom - PADDING - field_h
+            self.field_rect = Rect(
+                margin + PADDING // 2, field_y, width - PADDING, field_h
+            )
             batch.shape(
                 (margin + PADDING // 2, field_y, width - PADDING, field_h),
                 rgba(style.color("accent")),

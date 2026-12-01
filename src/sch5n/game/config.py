@@ -684,6 +684,59 @@ class MainMenuStyle(_Model):
     button_spacing: int = 48
 
 
+class TouchButtonStyle(_Model):
+    """An on-screen button of the touch controls."""
+
+    action: str
+    """The game action it holds down, as in the keybinds (`jump`)."""
+    label: str
+    column: int = Field(default=0, ge=0)
+    """Grid cell from the right edge, in steps of a button and a gap."""
+    row: int = Field(default=0, ge=0)
+    """Grid cell from the bottom edge."""
+    span: int = Field(default=1, ge=1)
+    """Cells the button covers each way."""
+
+
+class TouchStyle(_Model):
+    """On-screen touch controls: sizes at the 100% GUI scale, and timing."""
+
+    opacity: float = Field(default=0.6, gt=0, le=1)
+    """How opaque the controls are; the world shows through."""
+    margin: int = 24
+    """Distance of the stick and the buttons from the screen edges."""
+    stick_radius: int = 80
+    knob_radius: int = 32
+    stick_catch: float = Field(default=1.6, ge=1)
+    """How far from the stick a finger still takes it, in stick radii."""
+    dead_zone: float = Field(default=0.3, ge=0, lt=1)
+    """Share of the radius the knob moves before the player walks."""
+    jump_zone: float | None = Field(default=0.6, gt=0, le=1)
+    """Share of the radius the knob goes up to jump; `None` never jumps."""
+    sprint_reach: float | None = Field(default=1.3, gt=1)
+    """Finger distance in stick radii from which the player sprints;
+    `None` never sprints."""
+    button_size: int = 72
+    button_gap: int = 12
+    font_size: int = 16
+    hold_seconds: float = Field(default=0.25, gt=0)
+    """How long a finger rests on the world before it mines or attacks;
+    a shorter touch is a tap, which places or uses."""
+    tap_slop: int = 12
+    """How far a finger may wander and still tap."""
+    pinch_step: float = Field(default=1.3, gt=1)
+    """How much two fingers spread or close to zoom one step."""
+    scroll_drag: int = 40
+    """Pixels a finger drags in the menus per step of the mouse wheel."""
+    buttons: tuple[TouchButtonStyle, ...] = (
+        TouchButtonStyle(action="jump", label="Jump", span=2),
+        TouchButtonStyle(action="inventory", label="Items", column=2),
+        TouchButtonStyle(action="drop_item", label="Drop", column=2, row=1),
+        TouchButtonStyle(action="world_map", label="Map", row=2),
+        TouchButtonStyle(action="chat", label="Chat", column=1, row=2),
+    )
+
+
 class ThemeColors(_Model):
     """Every color a theme defines. Each may have an alpha component."""
 
@@ -784,6 +837,7 @@ class UiConfig(_Model):
     button: ButtonStyle = ButtonStyle()
     slot: SlotStyle = SlotStyle()
     main_menu: MainMenuStyle = MainMenuStyle()
+    touch: TouchStyle = TouchStyle()
 
     @model_validator(mode="after")
     def _default_theme_exists(self) -> UiConfig:

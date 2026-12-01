@@ -97,6 +97,8 @@ def last_played(modified: float, now: float) -> str:
 class WorldsScene(Scene):
     """Lists saved worlds to play; new ones are made on their own screen."""
 
+    keyboard_on_tap = True
+
     def __init__(self, app: App, back: Scene) -> None:
         """Create the screen. `back` is shown again when leaving."""
         super().__init__(app)
@@ -345,6 +347,11 @@ class WorldsScene(Scene):
                 self.delete(int(button_id.removeprefix("del:")))
             case _:
                 pass
+
+    @property
+    def text_field(self) -> Rect:
+        """The player name field, which typing goes to."""
+        return self.focused.rect
 
     def on_event(self, event: Event) -> None:
         """Handle typing and clicks."""

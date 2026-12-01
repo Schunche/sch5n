@@ -212,6 +212,8 @@ class Audio:
         """The volume each ambience bed is asked to play at."""
         self.track: str | None = None
         """The music that is meant to be playing."""
+        self.paused = False
+        """Whether everything holds, while the app is in the background."""
         self._pieces: dict[str, mixer.Sound] = {}
         self._channels: list[mixer.Channel] = []
         self._bed_channels: dict[str, mixer.Channel] = {}
@@ -285,6 +287,21 @@ class Audio:
         self.track = None
         self._load_sounds()
 
+    def pause(self) -> None:
+        """Hold every sound where it is, and start no new ones.
+
+        For while the app is in the background.
+        """
+        self.paused = True
+        if self._ready:
+            mixer.pause()
+
+    def resume(self) -> None:
+        """Go on with the sounds held by `pause`."""
+        self.paused = False
+        if self._ready:
+            mixer.unpause()
+
     def _reserve(self) -> None:
         """Keep channels for the music and the beds.
 
@@ -313,7 +330,7 @@ class Audio:
         sound = SOUNDS.get(name)
         bus = sound.bus if sound is not None else Bus.EFFECTS
         volume = bus_volume(settings, bus) * gain
-        if volume <= 0:
+        if volume <= 0 or self.paused:
             return
         self.played.append(name)
         self.cues.append(Cue(name, gain, pan))
@@ -346,7 +363,7 @@ class Audio:
             level = max(0.0, min(1.0, levels.get(name, 0.0))) * volume
             self.beds[name] = level
             channel = self._bed_channels.get(name)
-            if not self._ready or channel is None:
+            if not self._ready or channel is None or self.paused:
                 continue
             if level < BED_SILENCE:
                 if channel.get_busy():

@@ -1,0 +1,294 @@
+# Copyright (c) 2026 Schunche
+"""Playing with fingers: touches on the screen move, jump, mine and build.
+
+Through a real (hidden) window, skipped without a display.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
+import pytest
+
+from sch5n.client import keys
+from sch5n.client.app import App, Options
+from sch5n.client.keybinds import Action
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.window import (
+    AppPauseEvent,
+    AppResumeEvent,
+    MouseButtonEvent,
+    TouchEvent,
+    TouchPhase,
+    WindowError,
+)
+from sch5n.game.content import AIR
+from sch5n.game.inventory import ItemStack
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from sch5n.game.player import Player
+
+WARMUP_TICKS = 30
+WALK_TICKS = 30
+MINE_TICKS = 600
+"""Most ticks the pickaxe may take to dig a block of the surface."""
+SETTLE_TICKS = 5
+DIRT_SLOT = 4
+OTHER_SLOT = 2
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with the touch controls on.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+                touch=True,
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+@pytest.fixture
+def play(app: App) -> Iterator[PlayScene]:
+    """Start a game and let it settle.
+
+    Yields:
+        PlayScene: The game.
+
+    """
+    scene = PlayScene.singleplayer(app)
+    scene.update_layout()
+    for _ in range(WARMUP_TICKS):
+        scene.tick()
+    yield scene
+    scene.leave(save=False)
+
+
+def touch(
+    play: PlayScene, finger: int, phase: TouchPhase, pos: tuple[float, float]
+) -> None:
+    """Put a finger on the screen, move it or lift it."""
+    play.on_event(TouchEvent(finger, phase, pos))
+
+
+def tap(play: PlayScene, pos: tuple[float, float]) -> None:
+    """Tap the screen quickly and let the game act."""
+    touch(play, 9, TouchPhase.DOWN, pos)
+    touch(play, 9, TouchPhase.UP, pos)
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+
+
+def me(play: PlayScene) -> Player:
+    """Find the player on the server.
+
+    Returns:
+        Player: The host's own player.
+
+    """
+    assert play.server is not None
+    return play.server.game.players[play.world.local_id]
+
+
+def screen_of(play: PlayScene, tile: tuple[int, int]) -> tuple[float, float]:
+    """Find where the middle of a tile is on the screen.
+
+    Returns:
+        tuple[float, float]: Window coordinates.
+
+    """
+    size = play.tile_size
+    left, top = play.camera.top_left(play.app.screen)
+    zoom = play.camera.zoom
+    return (
+        ((tile[0] + 0.5) * size - left) * zoom,
+        ((tile[1] + 0.5) * size - top) * zoom,
+    )
+
+
+def ground_under(play: PlayScene) -> tuple[int, int]:
+    """Find the tile the player stands on.
+
+    Returns:
+        tuple[int, int]: Its column and row.
+
+    """
+    body = me(play).body
+    size = play.tile_size
+    return (
+        math.floor(body.center[0] / size),
+        math.floor((body.y + body.h + 1) / size),
+    )
+
+
+def test_the_stick_walks_and_the_button_jumps(play: PlayScene) -> None:
+    """Pushing the stick right walks right; the jump button lifts off."""
+    stick = play.touch.layout.stick
+    x, y = stick.center
+    start = me(play).body.x
+    touch(play, 1, TouchPhase.DOWN, (x, y))
+    touch(play, 1, TouchPhase.MOVE, (x + stick.radius, y))
+    for _ in range(WALK_TICKS):
+        play.tick()
+    assert me(play).body.x > start + play.tile_size
+    touch(play, 1, TouchPhase.UP, (x, y))
+    for _ in range(WALK_TICKS):
+        play.tick()
+    stopped = me(play).body.x
+    play.tick()
+    assert me(play).body.x == pytest.approx(stopped, abs=0.5)
+
+    ground = me(play).body.y
+    jump = next(
+        b for b in play.touch.layout.buttons if b.action is Action.JUMP
+    )
+    touch(play, 2, TouchPhase.DOWN, jump.rect.center)
+    for _ in range(SETTLE_TICKS * 2):
+        play.tick()
+    assert me(play).body.y < ground - 1
+    touch(play, 2, TouchPhase.UP, jump.rect.center)
+
+
+def test_holding_a_finger_on_a_block_mines_it(play: PlayScene) -> None:
+    """A finger resting on the ground digs it with the held pickaxe."""
+    held = play.world.inventory.held
+    assert held is not None
+    assert held.item.is_tool
+    tile = ground_under(play)
+    tiles = play.server.game.tilemap if play.server else None
+    assert tiles is not None
+    assert tiles.get(*tile) != AIR
+    pos = screen_of(play, tile)
+    touch(play, 1, TouchPhase.DOWN, pos)
+    for _ in range(MINE_TICKS):
+        play.tick()
+        if tiles.get(*tile) == AIR:
+            break
+    touch(play, 1, TouchPhase.UP, pos)
+    assert tiles.get(*tile) == AIR
+
+
+def test_a_tap_places_the_held_block(play: PlayScene) -> None:
+    """Tapping a hotbar slot picks it; tapping the world builds there."""
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(
+        play.app.content.items["dirt_block"], 5
+    )
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    tap(play, play.inventory_layout.slot_rect(DIRT_SLOT).center)
+    assert play.world.inventory.selected == DIRT_SLOT
+    column, row = ground_under(play)
+    spot = (column + 2, row - 1)
+    tiles = play.server.game.tilemap if play.server else None
+    assert tiles is not None
+    assert tiles.get(*spot) == AIR
+    assert tiles.get(spot[0], spot[1] + 1) != AIR
+    tap(play, screen_of(play, spot))
+    assert tiles.get(*spot) == tiles.blocks.id_of("dirt")
+
+
+def test_the_inventory_button_and_made_up_clicks(play: PlayScene) -> None:
+    """The button opens the inventory; made up clicks do not count.
+
+    The system's clicks of a touch do not reach the game, as the controls
+    make their own.
+    """
+    items = next(
+        b for b in play.touch.layout.buttons if b.action is Action.INVENTORY
+    )
+    tap(play, items.rect.center)
+    assert play.inventory_open
+    tap(play, items.rect.center)
+    assert not play.inventory_open
+
+    slot = play.inventory_layout.slot_rect(OTHER_SLOT).center
+    play.on_event(
+        MouseButtonEvent(
+            keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, slot, touch=True
+        )
+    )
+    play.tick()
+    assert play.world.inventory.selected != OTHER_SLOT
+
+
+def test_the_controls_are_drawn_and_kept_clear_of(play: PlayScene) -> None:
+    """The HUD keeps clear of the controls, which are drawn on top."""
+    plan = play.hud_plan()
+    for rect in plan.rects().values():
+        assert not any(rect.collides(c) for c in play.touch.shown_rects())
+    app = play.app
+    app.batch.draw_calls = 0
+    play.render()
+    app.batch.flush()
+    assert app.batch.draw_calls > 0
+
+
+def test_the_background_lets_go_of_the_fingers_and_saves(
+    play: PlayScene, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A finger left on the stick does not walk on after coming back."""
+    server = play.server
+    assert server is not None
+    saved: list[Path] = []
+    monkeypatch.setattr(
+        server,
+        "save",
+        lambda path, owner=None: saved.append(path),  # ruff: ignore[unused-lambda-argument]
+    )
+    monkeypatch.setattr(play, "save_path", tmp_path / "world.json")
+    stick = play.touch.layout.stick
+    x, y = stick.center
+    touch(play, 1, TouchPhase.DOWN, (x, y))
+    touch(play, 1, TouchPhase.MOVE, (x + stick.radius, y))
+    play.tick()
+    assert play.touch.fingers == 1
+
+    app = play.app
+    app._on_app_event(AppPauseEvent())  # ruff: ignore[private-member-access]
+    assert saved == [tmp_path / "world.json"]
+    assert play.touch.fingers == 0
+    assert app.paused
+    assert app.audio.paused
+    app._on_app_event(AppResumeEvent())  # ruff: ignore[private-member-access]
+    assert not app.paused
+    assert not app.audio.paused
+    for _ in range(WALK_TICKS):
+        play.tick()
+    stopped = me(play).body.x
+    play.tick()
+    assert me(play).body.x == pytest.approx(stopped, abs=0.5)
+
+
+def test_the_controls_give_way_to_the_keyboard(play: PlayScene) -> None:
+    """While a box is typed in, fingers act as the mouse, not the controls."""
+    play.chat.start()
+    play.tick()
+    app = play.app
+    play.render()
+    app.batch.flush()
+    assert play.text_field is not None
+    assert play.touch.shown_rects() == []
+    play.chat.close()
+    play.tick()
+    assert play.text_field is None
+    assert play.touch.shown_rects()

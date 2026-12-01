@@ -16,6 +16,7 @@ import importlib
 import os
 import sys
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol, Self, cast
 
 from sch5n.client import keys
@@ -48,6 +49,8 @@ class MouseButtonEvent:
     action: int
     mods: int
     pos: tuple[float, float]
+    touch: bool = False
+    """The system made it up from a touch on the screen (`TouchEvent`)."""
 
     @property
     def pressed(self) -> bool:
@@ -60,6 +63,8 @@ class MouseMoveEvent:
     """The mouse moved to `pos` (window coordinates)."""
 
     pos: tuple[float, float]
+    touch: bool = False
+    """The system made it up from a touch on the screen (`TouchEvent`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +90,29 @@ class CharEvent:
     """A character was typed, for text fields."""
 
     char: str
+
+
+class TouchPhase(StrEnum):
+    """What a finger did."""
+
+    DOWN = "down"
+    MOVE = "move"
+    UP = "up"
+
+
+@dataclass(frozen=True, slots=True)
+class TouchEvent:
+    """A finger touched the screen, moved on it or left it.
+
+    The system also makes up mouse events of the first finger, marked
+    `touch`, for screens that know nothing of fingers.
+    """
+
+    finger: int
+    """Tells the fingers on the screen apart; reused once one leaves."""
+    phase: TouchPhase
+    pos: tuple[float, float]
+    """Window coordinates."""
 
 
 _MODIFIERS = (
@@ -130,6 +158,30 @@ class VideoMode:
         return f"{self.width} x {self.height} @ {self.refresh} Hz"
 
 
+@dataclass(frozen=True, slots=True)
+class AppPauseEvent:
+    """The app went to the background (Android).
+
+    Nothing may be drawn until `AppResumeEvent`: the surface is gone. The
+    system may end a backgrounded app without warning.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class AppResumeEvent:
+    """The app is in the foreground again and may draw."""
+
+
+@dataclass(frozen=True, slots=True)
+class AppLowMemoryEvent:
+    """The system runs low on memory and may end apps to get some back."""
+
+
+@dataclass(frozen=True, slots=True)
+class AppTerminateEvent:
+    """The system ends the app now; `should_close` is set as well."""
+
+
 type Event = (
     KeyEvent
     | MouseButtonEvent
@@ -137,6 +189,11 @@ type Event = (
     | ScrollEvent
     | ResizeEvent
     | CharEvent
+    | TouchEvent
+    | AppPauseEvent
+    | AppResumeEvent
+    | AppLowMemoryEvent
+    | AppTerminateEvent
 )
 
 
@@ -347,7 +404,7 @@ class Display(Protocol):
         ...
 
 
-class Window:
+class Window:  # ruff: ignore[too-many-public-methods]
     """A window whose OpenGL context is current. Input arrives via `poll`.
 
     `Window(...)` opens a window of the backend `backend_name` picks: an
@@ -463,6 +520,32 @@ class Window:
     def set_icon(self, pixels: np.ndarray) -> None:
         """Set the window icon from an RGBA array `(height, width, 4)`."""
         raise NotImplementedError
+
+    @property
+    def text_input_active(self) -> bool:
+        """Whether typed characters arrive as `CharEvent`s now.
+
+        Always on desktops. Where text input shows an on-screen keyboard
+        (Android), only between `start_text_input` and `stop_text_input`.
+        """
+        return True
+
+    def start_text_input(self) -> None:
+        """Deliver typed characters: a text field took the focus.
+
+        On Android this shows the on-screen keyboard, or shows it again
+        after the player hid it. Desktops always deliver them.
+        """
+
+    def stop_text_input(self) -> None:
+        """No text field has the focus: the on-screen keyboard can go."""
+
+    def set_text_input_rect(self, rect: tuple[int, int, int, int]) -> None:
+        """Tell where the focused field is: `(x, y, width, height)`.
+
+        In window coordinates. The on-screen keyboard keeps clear of it
+        and input methods show their candidates by it.
+        """
 
     @property
     def is_fullscreen(self) -> bool:

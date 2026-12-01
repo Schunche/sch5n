@@ -27,7 +27,13 @@ Work in progress on the `android` branch.
    desktop for testing.
 3. Shaders and rendering that run on both OpenGL 3.3 core and
    OpenGL ES 3.0.
-4. Touch controls.
+4. Touch controls. The SDL window delivers fingers as `TouchEvent`s
+   (window.py) and marks the mouse events SDL makes up from them. Touch is
+   one more source of the game's `Action`s (`client/touch.py`): the stick,
+   the buttons and fingers on the world hold or start actions that the play
+   scene reads next to the keybinds, so a controller can later do the same
+   and hide them. On desktops `--touch` turns them on, with the mouse as one
+   finger; multi-touch is tested with made up events.
 5. APK packaging.
 6. Later: controller (gamepad) support, on desktop and on phones
    (Bluetooth or USB controllers). Through SDL's game controller API, which

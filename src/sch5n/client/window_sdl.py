@@ -29,12 +29,18 @@ from sch5n.about import NAME
 from sch5n.client import keys
 from sch5n.client.window import (
     IS_MACOS,
+    AppLowMemoryEvent,
+    AppPauseEvent,
+    AppResumeEvent,
+    AppTerminateEvent,
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
     ResizeEvent,
     ScrollEvent,
+    TouchEvent,
+    TouchPhase,
     VideoMode,
     Window,
     WindowError,
@@ -61,6 +67,25 @@ WINDOWED_ORIGIN = (100, 100)
 
 _SCANCODE_APPLICATION = 101
 """SDL's scancode of the context menu key, which pygame does not name."""
+
+_APP_EVENTS = frozenset({
+    pygame.APP_WILLENTERBACKGROUND,
+    pygame.APP_DIDENTERBACKGROUND,
+    pygame.APP_WILLENTERFOREGROUND,
+    pygame.APP_DIDENTERFOREGROUND,
+    pygame.APP_LOWMEMORY,
+    pygame.APP_TERMINATING,
+})
+"""What Android does with the app: pause, resume, end it."""
+
+MOUSE_TOUCH_ID = -1
+"""SDL's touch device of the touches it makes up from the mouse."""
+
+_PHASES = {
+    pygame.FINGERDOWN: TouchPhase.DOWN,
+    pygame.FINGERMOTION: TouchPhase.MOVE,
+    pygame.FINGERUP: TouchPhase.UP,
+}
 
 
 def _scancode_table() -> dict[int, int]:
@@ -207,6 +232,16 @@ def translate_button(button: int) -> int | None:
     )
 
 
+def _from_touch(event: pygame.event.Event) -> bool:
+    """Tell whether SDL made a mouse event up from a touch.
+
+    Returns:
+        bool: pygame's `touch` flag, False where it is not set.
+
+    """
+    return bool(getattr(event, "touch", False))
+
+
 def _hints(*, es: bool) -> dict[str, str]:
     """SDL settings to make before its video starts.
 
@@ -221,6 +256,15 @@ def _hints(*, es: bool) -> dict[str, str]:
         "SDL_VIDEO_WAYLAND_WMCLASS": NAME,
         # Deliver Android's back button as a key instead of leaving.
         "SDL_ANDROID_TRAP_BACK_BUTTON": "1",
+        # SDL's defaults, which the app relies on, made explicit. When
+        # Android pauses the app, SDL sends the background events, and
+        # once the app has read them it blocks in the event pump until the
+        # app comes back, with its audio paused. It keeps the EGL context
+        # (only the surface goes) and makes it current again before it
+        # sends the foreground events. So the app saves when it hears it
+        # goes to the background, and draws nothing until it is back.
+        "SDL_ANDROID_BLOCK_ON_PAUSE": "1",
+        "SDL_ANDROID_BLOCK_ON_PAUSE_PAUSEAUDIO": "1",
     }
     if es and not IS_ANDROID:
         # On X11, SDL makes ES contexts through GLX unless told otherwise;
@@ -461,13 +505,18 @@ class SdlDisplay:
         self._fullscreen = True
 
 
-class SdlWindow(Window):
+class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
     """Owns the SDL window. Input arrives as `Event`s via `poll`."""
 
     _current: ClassVar[SdlWindow | None] = None
     """The open window, for `set_vsync`."""
     _epoch: ClassVar[float] = time.perf_counter()
     """When `time` counts from: when the last window opened."""
+    soft_keyboard: ClassVar[bool] = IS_ANDROID
+    """Whether text input shows an on-screen keyboard, so it is on only
+    while a field has the focus. SDL has it on from the start on desktops,
+    which this leaves alone: typed characters always arrive there, as with
+    glfw, which shortcuts like `/` for commands rely on."""
 
     def __init__(
         self,
@@ -515,6 +564,10 @@ class SdlWindow(Window):
         self._buttons: set[int] = set()
         """`keys.MOUSE_BUTTON_*` codes of the held buttons."""
         self._should_close = False
+        self._typing = False
+        """Whether a text field has the focus, after `start_text_input`."""
+        self._background = False
+        """Whether the app is in the background, where it may not draw."""
         self._mouse = self._read_mouse()
         self.cursor: SdlCursor = SdlCursor()
         self.display: SdlDisplay = SdlDisplay(self)
@@ -560,7 +613,11 @@ class SdlWindow(Window):
                 self._on_mouse_button(event)
             case pygame.MOUSEMOTION:
                 self._mouse = (float(event.pos[0]), float(event.pos[1]))
-                self._events.append(MouseMoveEvent(self._mouse))
+                self._events.append(
+                    MouseMoveEvent(self._mouse, _from_touch(event))
+                )
+            case pygame.FINGERDOWN | pygame.FINGERMOTION | pygame.FINGERUP:
+                self._on_finger(event)
             case pygame.MOUSEWHEEL:
                 # SDL counts sideways scrolling to the right, glfw to the
                 # left.
@@ -572,6 +629,30 @@ class SdlWindow(Window):
                 self._events.append(ResizeEvent(event.x, event.y))
             case pygame.QUIT | pygame.WINDOWCLOSE:
                 self._should_close = True
+            case event_type if event_type in _APP_EVENTS:
+                self._on_app_event(event_type)
+            case _:
+                pass
+
+    def _on_app_event(self, event_type: int) -> None:
+        """Note what Android does with the app, once for each change."""
+        match event_type:
+            case (
+                pygame.APP_WILLENTERBACKGROUND | pygame.APP_DIDENTERBACKGROUND
+            ):
+                if not self._background:
+                    self._background = True
+                    self._events.append(AppPauseEvent())
+            case pygame.APP_DIDENTERFOREGROUND:
+                # SDL made the context current again before sending it.
+                if self._background:
+                    self._background = False
+                    self._events.append(AppResumeEvent())
+            case pygame.APP_LOWMEMORY:
+                self._events.append(AppLowMemoryEvent())
+            case pygame.APP_TERMINATING:
+                self._should_close = True
+                self._events.append(AppTerminateEvent())
             case _:
                 pass
 
@@ -600,7 +681,19 @@ class SdlWindow(Window):
             action = keys.RELEASE
         pos = (float(event.pos[0]), float(event.pos[1]))
         self._events.append(
-            MouseButtonEvent(button, action, self.held_mods(), pos)
+            MouseButtonEvent(
+                button, action, self.held_mods(), pos, _from_touch(event)
+            )
+        )
+
+    def _on_finger(self, event: pygame.event.Event) -> None:
+        """Pass a touch on, in window coordinates, unless the mouse made it."""
+        if event.touch_id == MOUSE_TOUCH_ID:
+            return
+        width, height = pygame.display.get_window_size()
+        pos = (float(event.x) * width, float(event.y) * height)
+        self._events.append(
+            TouchEvent(int(event.finger_id), _PHASES[event.type], pos)
         )
 
     @property
@@ -681,8 +774,32 @@ class SdlWindow(Window):
     def close(self, *, requested: bool = True) -> None:
         self._should_close = requested
 
+    @property
+    @override
+    def text_input_active(self) -> bool:
+        return self._typing or not self.soft_keyboard
+
+    @override
+    def start_text_input(self) -> None:
+        self._typing = True
+        if self.soft_keyboard:
+            pygame.key.start_text_input()
+
+    @override
+    def stop_text_input(self) -> None:
+        self._typing = False
+        if self.soft_keyboard:
+            pygame.key.stop_text_input()
+
+    @override
+    def set_text_input_rect(self, rect: tuple[int, int, int, int]) -> None:
+        pygame.key.set_text_input_rect(rect)
+
     @override
     def swap(self) -> None:
+        if self._background:
+            # The surface is gone; SDL may not have blocked yet.
+            return
         pygame.display.flip()
 
     @override

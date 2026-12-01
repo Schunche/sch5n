@@ -134,6 +134,8 @@ def refusal(game: LanGame) -> str:
 class MultiplayerScene(Scene):
     """Lists games on the network and joins one, or one typed in."""
 
+    keyboard_on_tap = True
+
     def __init__(self, app: App, back: Scene) -> None:
         """Create the screen. `back` is shown again when leaving."""
         super().__init__(app)
@@ -496,6 +498,11 @@ class MultiplayerScene(Scene):
                 self._click_recent(int(button_id.removeprefix("recent:")))
             case _:
                 pass
+
+    @property
+    def text_field(self) -> Rect | None:
+        """The field typing goes to, the name or the address; not joining."""
+        return None if self.joining else self.focused.rect
 
     def on_event(self, event: Event) -> None:
         """Handle typing and clicks."""

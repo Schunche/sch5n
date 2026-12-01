@@ -62,6 +62,8 @@ class AchievementsScene(Scene):
     the screen it was opened from.
     """
 
+    drag_scrolls = True
+
     def __init__(self, app: App, back: Scene, game: PlayScene) -> None:
         """Create the screen.
 

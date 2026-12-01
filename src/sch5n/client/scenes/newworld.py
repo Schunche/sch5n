@@ -82,6 +82,8 @@ def seed_from_text(text: str) -> int | None:
 class NewWorldScene(Scene):
     """Name, seed, terrain, mode, difficulty and cheats of a new world."""
 
+    keyboard_on_tap = True
+
     def __init__(self, app: App, back: Scene, backdrop: Scene) -> None:
         """Create the screen.
 
@@ -278,6 +280,11 @@ class NewWorldScene(Scene):
                 self.app.switch(self.back)
             case _:
                 pass
+
+    @property
+    def text_field(self) -> Rect:
+        """The field typing goes to: the world name or the seed."""
+        return self.focused.rect
 
     def on_event(self, event: Event) -> None:
         """Handle typing and clicks."""
