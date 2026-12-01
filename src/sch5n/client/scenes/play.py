@@ -94,6 +94,7 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import (
     CharEvent,
+    FocusEvent,
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
@@ -1744,7 +1745,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def on_event(self, event: Event) -> None:  # ruff: ignore[complex-structure]
         """Handle input."""
-        if self._on_touch_event(event) or self._on_overlay_event(event):
+        if (
+            self._on_focus(event)
+            or self._on_touch_event(event)
+            or self._on_overlay_event(event)
+        ):
             return
         match event:
             case CharEvent(char="/"):
@@ -1778,6 +1783,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         action = self.app.keybinds[Context.GAME].pressed(event)
         if action is not None:
             self._on_action(action)
+
+    def _on_focus(self, event: Event) -> bool:
+        """Open the pause menu when the window loses the focus.
+
+        As with Escape, that stops a single player game; other players keep
+        playing. Whatever panel is open stays open behind the menu, and
+        getting the focus back leaves the menu open until Resume.
+
+        Returns:
+            bool: Whether the event was about the focus.
+
+        """
+        if not isinstance(event, FocusEvent):
+            return False
+        if not event.focused and self.app.settings.pause_unfocused:
+            self._open_settings()
+        return True
 
     def _ctrl_held(self) -> bool:
         return bool(self.app.window.held_mods() & keys.MOD_CONTROL)

@@ -3890,7 +3890,8 @@ def test_empty_settings_pages_do_not_leave_an_empty_panel(app: App) -> None:
     audio.layout()
     controls.layout()
     assert audio.panel.h < controls.panel.h
-    assert audio.panel.h < app.screen[1] / 2
+    # Every options page is as tall as the longest, Interface.
+    assert audio.panel.h < app.screen[1] * 0.6
     for scene in (audio, controls):
         assert scene.panel.bottom <= app.screen[1]
         for button in scene.buttons:
