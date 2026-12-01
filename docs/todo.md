@@ -21,3 +21,11 @@ steps are in `android.md`.
    for that player, the viewer sees that nickname wherever the player's
    name shows (name tag, chat, player list, map, join and death lines).
    Only the viewer sees it. Desktop only.
+5. **No darkness under floating islands.** On map1 (the sky world) the
+   open air under the island is drawn as a huge black shadow down to the
+   bottom of the screen: sunlight only comes straight down, so every column
+   under a block counts as underground (`src/sch5n/client/render/
+   lightmap.py`). Open air that the sky reaches from the side should stay
+   lit, with only a short soft shade under the island. Check generated
+   worlds too: overhangs, cliffs and wide cave mouths likely show the same
+   problem.
