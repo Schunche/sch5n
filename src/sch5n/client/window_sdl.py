@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import ctypes.util
 import functools
 import os
 import sys
@@ -48,6 +47,7 @@ from sch5n.client.window import (
     requested_gl_api,
 )
 from sch5n.log.logger import LOGGER
+from sch5n.utility.libraries import find_library
 
 if TYPE_CHECKING:
     from sch5n.client.window import Event
@@ -319,7 +319,7 @@ def _sdl_library() -> ctypes.CDLL | None:
     packages = Path(pygame.__file__).parent.parent
     for pattern in ("pygame/**/*SDL2*", "pygame_ce.libs/*SDL2*"):
         candidates.extend(str(path) for path in sorted(packages.glob(pattern)))
-    if found := ctypes.util.find_library("SDL2"):
+    if found := find_library("SDL2"):
         candidates.append(found)
     for candidate in dict.fromkeys(candidates):
         try:

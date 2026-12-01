@@ -10,12 +10,12 @@ here stands in for them.
 from __future__ import annotations
 
 import ctypes
-from ctypes.util import find_library
 from typing import TYPE_CHECKING, Final
 
 import moderngl
 
 from sch5n.client.render.program import is_gles
+from sch5n.utility.libraries import find_library
 
 if TYPE_CHECKING:
     from _ctypes import CFuncPtr
