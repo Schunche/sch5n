@@ -722,6 +722,24 @@ def test_birds_by_day_crickets_by_night_drips_underground() -> None:
     assert all(abs(c.pan) <= 1.0 for c in indoors)
 
 
+def test_deserts_and_cold_places_are_quieter_than_meadows() -> None:
+    """Fewer birds over sand, fewer birds and crickets in the snow."""
+    moments = 1.0
+
+    def count(here: Surroundings) -> int:
+        rng = np.random.default_rng(4)
+        return sum(
+            len(ambient_cues(here, rng, moments)) for _ in range(TRIALS)
+        )
+
+    meadow = count(Surroundings(daylight=1.0))
+    assert count(Surroundings(daylight=1.0, dry=1.0)) < meadow
+    assert count(Surroundings(daylight=1.0, snowing=True)) < meadow
+    night = count(Surroundings(daylight=0.0))
+    assert count(Surroundings(daylight=0.0, snowing=True)) < night
+    assert count(Surroundings(daylight=0.0, dry=1.0)) == night
+
+
 def test_ambient_sounds_come_by_chance() -> None:
     """In a short moment a bird is unlikely; over a long one it is sure."""
     rng = np.random.default_rng(2)

@@ -411,6 +411,10 @@ DAY_FROM, DAY_FULL = 0.5, 0.9
 """Daylight between which birds start singing."""
 NIGHT_FROM, NIGHT_FULL = 0.55, 0.9
 """Darkness between which crickets start."""
+DRY_BIRDS = 0.7
+"""Share of the birds a desert silences; crickets live there."""
+COLD_BIRDS, COLD_CRICKETS = 0.5, 0.15
+"""Shares of the birds and crickets left where it snows."""
 EVENT_PAN = 0.7
 """Furthest to one side a bird, cricket or drip may be heard."""
 FADE_SECONDS = 1.5
@@ -435,6 +439,10 @@ class Surroundings:
     rain: float = 0.0
     """How hard rain falls here, 0 to 1: none where it snows or is dry."""
     storm: bool = False
+    dry: float = 0.0
+    """How dry the land in view is, 0 to 1: desert."""
+    snowing: bool = False
+    """Whether what falls here is snow, which is to say it is cold."""
 
     @property
     def cave(self) -> float:
@@ -481,7 +489,8 @@ def ambient_cues(
     """Roll for the odd bird, cricket and drip of the last `seconds`.
 
     Birds sing by day on the surface, crickets chirp at night, water drips
-    underground; none of them in the rain.
+    underground; none of them in the rain, fewer birds in a desert, and fewer
+    of both where it is cold.
 
     Returns:
         list[Cue]: The sounds to play, each placed at random to one side.
@@ -493,9 +502,13 @@ def ambient_cues(
     day = ramp(here.daylight, DAY_FROM, DAY_FULL)
     night = ramp(1.0 - here.daylight, NIGHT_FROM, NIGHT_FULL)
     cave = ramp(here.depth, DRIP_START, CAVE_FULL)
+    birds = (1.0 - DRY_BIRDS * here.dry) * (
+        COLD_BIRDS if here.snowing else 1.0
+    )
+    crickets = COLD_CRICKETS if here.snowing else 1.0
     chances = (
-        ("bird", BIRDS * day * near * dry, muffle),
-        ("cricket", CRICKETS * night * near * dry, muffle),
+        ("bird", BIRDS * day * near * dry * birds, muffle),
+        ("cricket", CRICKETS * night * near * dry * crickets, muffle),
         ("drip", DRIPS * cave, 1.0),
     )
     cues: list[Cue] = []
@@ -547,6 +560,8 @@ def surroundings(
         wind=abs(world.ambience.wind.strength),
         rain=rain,
         storm=weather.storm,
+        dry=dry,
+        snowing=snowing,
     )
 
 
