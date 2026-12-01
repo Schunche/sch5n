@@ -136,6 +136,32 @@ def test_one_art_pixel_is_two_by_two_world_pixels(file: Path) -> None:
             )
 
 
+LUMA = np.array([0.299, 0.587, 0.114])
+"""Weights of red, green and blue in a pixel's brightness."""
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        pytest.param(f, id=relative(f))
+        for f in checked_files()
+        if relative(f).startswith("mob/")
+    ],
+)
+def test_creatures_are_not_cut_off_at_the_top(file: Path) -> None:
+    """What touches a creature's top edge is outline or shade, not fill.
+
+    A creature is drawn at the full size of its picture, so a part that runs
+    off the top of the picture (as the rabbit's ears once did) shows cut flat.
+    """
+    a = pixels(file)
+    opaque = a[..., 3] > 0
+    brightness = a[..., :3] @ LUMA
+    top = brightness[0][opaque[0]]
+    if top.size:
+        assert top.max() <= np.median(brightness[opaque])
+
+
 VARIED_BLOCKS = [
     "oak_planks",
     "birch_planks",
