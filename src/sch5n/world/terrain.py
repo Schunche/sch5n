@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 18
+TERRAIN_VERSION = 19
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -131,6 +131,12 @@ and fallen logs come in clusters with bare stretches between them
 (`Terrain.lush`), where every column rolled the same chance, so the
 decoration lay evenly spread; and whose flower patches share a species
 across a stretch of land."""
+MOUTHS_VERSION = 19
+"""First terrain version with no background wall in the open air of a cave
+mouth or a ravine: the wall began 3 rows under the unbroken ground line, so
+where a mouth or ravine cut through that line the wall stood in the sky, a
+flat topped patch (or a stair of them along a cliff) stuck onto a hillside.
+A wall now begins where the column is closed over again."""
 LUSH_WAVES = (48.0, 14.0)
 """Wavelengths of the coarse and the fine noise a stretch's lushness is made
 of."""
@@ -809,6 +815,9 @@ class Terrain:
         }
         self._shapes: dict[str, list[tuple[int, int, int]]] = {}
         self._heights: dict[tuple[int, int], np.ndarray] = {}
+        self._shut: dict[int, np.ndarray] = {}
+        """Where each column of a chunk column stops being open air from the
+        sky (version 19)."""
         self._open: dict[int, np.ndarray] = {}
         """Columns of a chunk column that a cave mouth opens (version 8)."""
         self._caves: Caves | None = None
@@ -1872,6 +1881,8 @@ class Terrain:
         walled = (depth >= WALL_DEPTH) & (rows[:, None] < BOTTOM)
         if not walled.any():
             return None
+        if self.version >= MOUTHS_VERSION and self._caves is not None:
+            walled &= rows[:, None] >= self._closed_from(int(columns[0]) >> 5)
         walls = np.zeros(depth.shape, dtype=np.uint8)
         walls[walled] = self._walls["stone_backwall"]
         walls[walled & (depth < STONE_WALL_DEPTH)] = self._walls[
@@ -1889,6 +1900,44 @@ class Terrain:
             )
             walls[walled & (own > 0)] = own[walled & (own > 0)]
         return walls
+
+    def _closed_from(self, cx: int) -> np.ndarray:
+        """Find where each column of a chunk column is roofed or filled.
+
+        A column that a cave mouth or ravine opens is air from the unbroken
+        ground line down to some row; walls are only drawn from there on,
+        since above it the tile is open to the sky.
+
+        Returns:
+            np.ndarray: First row under the ground that is not open air, per
+            column (the ground row itself for a column that is not opened).
+
+        """
+        known = self._shut.get(cx)
+        if known is not None:
+            return known
+        assert self._caves is not None  # ruff: ignore[assert]
+        x0 = cx * CHUNK_SIZE
+        ground = self.heights(cx)
+        found = ground.copy()
+        pending = np.ones(CHUNK_SIZE, dtype=bool)
+        size = CHUNK_SIZE + 2 * MARGIN
+        top = int(ground.min())
+        while pending.any() and top < BOTTOM:
+            window = self._carved(x0 - MARGIN, top - MARGIN, size, size)
+            band = window[MARGIN:-MARGIN, MARGIN:-MARGIN]
+            rows = np.arange(top, top + CHUNK_SIZE)[:, None]
+            # Air over the ground line is open too, whatever the caves say.
+            shut = ~(band | (rows < ground[None, :]))
+            has = shut.any(axis=0) & pending
+            found[has] = top + shut.argmax(axis=0)[has]
+            pending &= ~has
+            top += CHUNK_SIZE
+        found[pending] = BOTTOM
+        if len(self._shut) > 256:  # ruff: ignore[magic-value-comparison]
+            self._shut.clear()
+        self._shut[cx] = found
+        return found
 
     def _water_surface(self, chunk: Chunk, rows: np.ndarray) -> None:
         """Give the top tile of every body of water its surface texture."""
