@@ -760,6 +760,7 @@ class InventoryLayout:
         slot_count: int,
         style: Style,
         unit: float = 1.0,
+        room: float | None = None,
     ) -> InventoryLayout:
         """Layout for the GUI scale, in whole UI pixels of `unit`.
 
@@ -767,6 +768,10 @@ class InventoryLayout:
         and the gaps between them are whole pixels, with a gap of at least
         one pixel, so no two boxes touch and the borders stay crisp at
         every GUI scale and window height.
+
+        With `room` (the width the first row has to fit, margins
+        included), the gaps shrink to the least that keeps the slots
+        apart when the row is wider than that.
 
         Returns:
             InventoryLayout: The layout.
@@ -779,6 +784,11 @@ class InventoryLayout:
         padding = max(step, 2 * cells + 1) * unit
         slot = SLOT_PIXELS * unit
         origin = round(style.outer_padding / unit) * unit
+        if room is not None:
+            row = min(columns, HOTBAR_SIZE, slot_count)
+            width = row * slot + (row - 1) * padding + 2 * origin
+            if width > room:
+                padding = (2 * cells + 1) * unit
         return cls(
             columns=columns,
             slot_count=slot_count,

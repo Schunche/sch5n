@@ -133,6 +133,28 @@ def test_panels_are_kept_clear() -> None:
         assert not rect.collides(panel)
 
 
+def test_a_column_under_the_hotbar_goes_below_an_open_panel() -> None:
+    """The bars of a narrow window clear the inventory that opens.
+
+    The column hangs under the hotbar there, where the inventory opens.
+    """
+    window = (360, 640)
+    panel = Rect(12, 50, 336, 220)
+    spec = busy_spec(
+        window,
+        2,
+        hotbar=Rect(PAD, PAD, 338, 32),
+        inventory_open=True,
+        panels=[panel],
+    )
+    plan = plan_hud(spec)
+    assert plan.vitals is not None
+    assert plan.vitals.y >= panel.bottom
+    assert plan.vitals.right <= window[0]
+    for rect in plan.rects().values():
+        assert not rect.collides(panel)
+
+
 def test_edge_ping_markers_slide_off_the_hud() -> None:
     """A ping marker at the right edge is moved below the right column."""
     screen = (1280.0, 720.0)

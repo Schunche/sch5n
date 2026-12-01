@@ -588,11 +588,22 @@ class ClientAssets:
         }
         """Single image of every hostile creature, by kind."""
         idle = self.mobs.get((PLAYER, "idle"))
+        variant_sprites = {
+            name: clip.frame(0)
+            for name in {
+                variant.name
+                for variants in animations.variants.values()
+                for variant in variants
+            }
+            if (clip := self._first_clip(name)) is not None
+        }
         self.palettes = palettes(
-            pixels, self.mob_sprites, idle and idle.frame(0)
+            pixels,
+            {**self.mob_sprites, **variant_sprites},
+            idle and idle.frame(0),
         )
-        """Main colours of every creature, and of the player, by kind: what
-        they burst into when they die."""
+        """Main colours of every creature, and of the player, by kind (and by
+        variant, like `cow_black`): what they burst into when they die."""
         self.armless, self.bare = (
             {
                 (mob, action): Animation(clip, tuple(regions[k] for k in keys))
@@ -686,6 +697,21 @@ class ClientAssets:
                 "_leaf",
                 "fern",
             ))
+
+    def _first_clip(self, mob: str) -> Animation | None:
+        """Find a clip of a mob, whichever it has first.
+
+        Returns:
+            Animation | None: The idle clip, else any, else `None`.
+
+        """
+        idle = self.mobs.get((mob, "idle"))
+        if idle is not None:
+            return idle
+        return next(
+            (clip for (owner, _), clip in self.mobs.items() if owner == mob),
+            None,
+        )
 
     def _check_rigs(self) -> None:
         """Make sure every rig matches the frames it describes.

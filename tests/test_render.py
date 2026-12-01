@@ -21,6 +21,7 @@ from sch5n.client import keys, world_map
 from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
+from sch5n.client.mob_look import Look
 from sch5n.client.pickups import Popup
 from sch5n.client.player_list import PlayerRow
 from sch5n.client.render import rain
@@ -45,6 +46,8 @@ from sch5n.client.scenes.play import (
     PlayScene,
 )
 from sch5n.client.scenes.settings import (
+    CONTROLS_NOTE,
+    MESSAGE_LINES,
     BindRow,
     Option,
     OptionRow,
@@ -77,6 +80,7 @@ from sch5n.client.world_view import (
     WALL_SHADE,
     PlayerRenderer,
     TileRenderer,
+    fall_of,
     load_start_map,
 )
 from sch5n.game.chat import ChatKind
@@ -91,6 +95,7 @@ from sch5n.game.config import (
     gui_scale_of,
 )
 from sch5n.game.daylight import DAY_SECONDS, START
+from sch5n.game.death import Death
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import (
     ARMOR_PARTS,
@@ -104,7 +109,7 @@ from sch5n.game.player import Action as PlayerAction
 from sch5n.game.player import Swing
 from sch5n.game.session import ACHIEVEMENT_EVERY
 from sch5n.game.weather import noise
-from sch5n.i18n import tr
+from sch5n.i18n import set_language, tr
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ChatMessage, ChatSend
@@ -2316,6 +2321,16 @@ def test_creatures_and_the_death_screen_draw(app: App) -> None:
     play.leave()
 
 
+def test_a_variant_bursts_into_its_own_colours(app: App) -> None:
+    """A black cow dies into black motes, a plain one into the plain ones."""
+    plain = Death("cow", 0, 0, 32, 32)
+    assert app.assets.palettes["cow_black"] != app.assets.palettes["cow"]
+    assert fall_of(app.assets, plain).colors == app.assets.palettes["cow"]
+    look = Look("cow", "cow_black", 0)
+    black = fall_of(app.assets, plain, look)
+    assert black.colors == app.assets.palettes["cow_black"]
+
+
 def test_the_baron_and_its_puddles_draw(app: App) -> None:
     """The baron has a picture for every warning, and puddles are drawn."""
     for kind in ("slime_baron", "slime_baronet"):
@@ -3844,6 +3859,33 @@ def test_settings_fit_a_small_window(app: App, *, in_game: bool) -> None:
                 assert not first.rect.collides(second.rect)
     if play is not None:
         play.leave()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_the_settings_hint_wraps_instead_of_being_cut(
+    app: App, language: str
+) -> None:
+    """In a narrow window the note under the table takes a second line."""
+    full = app.screen
+    try:
+        app.screen = (420, 480)
+        set_language(language)
+        settings = SettingsScene(app, back=MainMenu(app), page=Page.CONTROLS)
+        settings.layout()
+        settings.message = tr(CONTROLS_NOTE)
+        drawn: list[str] = []
+        with patch.object(
+            settings, "_text", lambda line, *_: drawn.append(line)
+        ):
+            settings.render()
+        shown = [line for line in drawn if line in settings.message]
+        assert len(shown) > 1
+        assert " ".join(shown) == settings.message
+        assert len(shown) <= MESSAGE_LINES
+        assert not any(line.endswith(("...", "\u2026")) for line in drawn)
+    finally:
+        app.screen = full
+        set_language("en")
 
 
 @pytest.mark.usefixtures("small_screen")

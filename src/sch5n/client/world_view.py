@@ -1283,7 +1283,10 @@ def fall_of(
         Fall: The death, ready to be shown.
 
     """
-    colors = assets.palettes.get(death.kind, ())
+    # A variant (a black cow) bursts into its own colours.
+    colors = assets.palettes.get(
+        death.kind if look is None else look.kind
+    ) or assets.palettes.get(death.kind, ())
     if death.kind == PLAYER:
         idle = assets.mobs.get((PLAYER, "idle"))
         if idle is None:

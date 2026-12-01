@@ -630,6 +630,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             inventory.size,
             app.ui,
             round(app.batch.ui_pixel),
+            room=app.screen[0],
         )
         self.hud = Hud(
             app.assets, app.text, app.ui, self.inventory_layout.slot_size

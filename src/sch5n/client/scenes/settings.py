@@ -47,6 +47,7 @@ from sch5n.client.ui import (
     group_width,
     hit_button,
     specs,
+    wrap_to_width,
 )
 from sch5n.client.video import (
     DESKTOP,
@@ -113,6 +114,8 @@ GROUP_GAP = 12
 PANEL_TOP = 84
 MESSAGE_HEIGHT = 28
 MESSAGE_SIZE = 14
+MESSAGE_LINES = 2
+"""Lines the message under the table may wrap to."""
 NARROW_TABLE = 250
 """Least width of the table beside the page buttons; a narrower window puts
 the page buttons above the table."""
@@ -952,10 +955,56 @@ class SettingsScene(Scene):
         px = self.app.ui.px
         sidebar = pages * pitch - px(GAP)
         rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
-        table = rows * pitch * lines + px(MESSAGE_HEIGHT)
+        table = rows * pitch * lines + self._message_height()
         if grid:
             return PAGE_GRID_ROWS * pitch + table
         return max(sidebar, table)
+
+    def _message_height(self) -> float:
+        """Height of the message under the table: its lines, wrapped.
+
+        Returns:
+            float: Pixels, at least `MESSAGE_HEIGHT` scaled.
+
+        """
+        ui = self.app.ui
+        line = self.app.text.measure("Mg", ui.font(MESSAGE_SIZE))[1]
+        return max(ui.px(MESSAGE_HEIGHT), MESSAGE_LINES * line + ui.px(GAP))
+
+    def _draw_message(self) -> None:
+        """Write the message under the table, wrapped to the panel.
+
+        It lies under the sidebar too, where long messages have room. What
+        does not fit in `MESSAGE_LINES` is cut with an ellipsis.
+        """
+        if not self.message:
+            return
+        app = self.app
+        style = app.ui
+        size = style.font(MESSAGE_SIZE)
+        room = self.panel.w - 2 * self.gutter
+        lines = wrap_to_width(app.text, self.message, size, room)
+        if len(lines) > MESSAGE_LINES:
+            rest = " ".join(lines[MESSAGE_LINES - 1 :])
+            lines = [
+                *lines[: MESSAGE_LINES - 1],
+                app.text.fit(rest, size, room),
+            ]
+        height = self._message_height()
+        step = height / MESSAGE_LINES
+        top = self.panel.bottom - self.gutter - height
+        # A single line sits in the middle of the room, as it always did.
+        top += (MESSAGE_LINES - len(lines)) * step / 2
+        for number, line in enumerate(lines):
+            self._text(
+                line,
+                (self.panel.x + self.gutter, top + (number + 0.5) * step),
+                TextStyle(
+                    size,
+                    rgba(style.color("text_dim")),
+                    Anchor.MIDDLE_LEFT,
+                ),
+            )
 
     def _place_panel(self, bottom_margin: float) -> None:
         """Place the panel, the sidebar in it and the table beside that."""
@@ -1034,12 +1083,14 @@ class SettingsScene(Scene):
         as tall, for when the labels do not fit beside them.
         """
         style = self.app.ui
-        px = style.px
         area = Rect(
             left,
             top,
             self.panel.right - self.gutter - left,
-            max(self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) - top, 0),
+            max(
+                self.panel.bottom - self.gutter - self._message_height() - top,
+                0,
+            ),
         )
         table = TableLayout.placed(
             len(self.rows), area, pitch, scale=style.scale
@@ -1827,24 +1878,7 @@ class SettingsScene(Scene):
         if self.table.max_scroll > 0:
             self._draw_scrollbar()
 
-        if self.message:
-            # Under the sidebar too, where long messages have room.
-            left = self.panel.x + self.gutter
-            size = style.font(MESSAGE_SIZE)
-            self._text(
-                app.text.fit(
-                    self.message, size, self.panel.w - 2 * self.gutter
-                ),
-                (
-                    left,
-                    self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) / 2,
-                ),
-                TextStyle(
-                    size,
-                    rgba(style.color("text_dim")),
-                    Anchor.MIDDLE_LEFT,
-                ),
-            )
+        self._draw_message()
         for button in self.buttons:
             button.draw(app.batch, app.text, style, mouse)
         if self.page is Page.INTERFACE:

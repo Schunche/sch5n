@@ -221,7 +221,9 @@ def fitting_pixels(
         for pixel in range(MIN_GUI_PIXEL, MAX_GUI_PIXEL + 1)
         if fits(
             screen,
-            InventoryLayout.create(columns, count, style, pixel),
+            InventoryLayout.create(
+                columns, count, style, pixel, room=screen[0]
+            ),
             pixel,
             pad,
         )
@@ -446,6 +448,12 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
         # No room beside the hotbar (a phone held upright): the column
         # hangs under it and the name of the held item.
         top = _under_hotbar(spec)
+        # And under whatever panel is open there.
+        for panel in sorted(spec.panels, key=lambda panel: panel.y):
+            if Rect(left, top, width, scaled(BAR_HEIGHT, unit)).collides(
+                panel
+            ):
+                top = panel.bottom + gap
     y = top
     if spec.vitals:
         plan.vitals = Rect(left, y, width, scaled(BAR_HEIGHT, unit))

@@ -159,3 +159,18 @@ def test_survival_tips_stay_quiet_where_nothing_can_hurt() -> None:
         survival=False,
     )
     assert pick(creative) not in {HUNGRY, NIGHT}
+
+
+def test_ten_hotbar_slots_fit_a_phone_sized_window(ui: Style) -> None:
+    """In a 360 px wide window the gaps shrink, so the last slot shows."""
+    width = 360
+    roomy = InventoryLayout.create(COLUMNS, SLOTS, ui, MIN_GUI_PIXEL)
+    assert roomy.bounds(hotbar_only=True).right > width
+    tight = InventoryLayout.create(
+        COLUMNS, SLOTS, ui, MIN_GUI_PIXEL, room=width
+    )
+    assert tight.bounds(hotbar_only=True).right <= width
+    assert tight.padding > 2 * tight.border
+    # A window with room keeps the usual gaps.
+    wide = InventoryLayout.create(COLUMNS, SLOTS, ui, MIN_GUI_PIXEL, room=800)
+    assert wide.padding == roomy.padding
