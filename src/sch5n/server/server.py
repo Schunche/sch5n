@@ -226,7 +226,8 @@ class _Client:
     the `seq` of the last of those."""
     ack: int | None = None
     """`seq` of the newest input applied."""
-    sent_inventory: InventoryState | None = None
+    sent_inventory: tuple[object, ...] | None = None
+    """What `inventory_key` said of the inventory last sent."""
     chest: tuple[int, int] | None = None
     """Tile of the storage block the player has open."""
     sent_chest: ChestState | None = None
@@ -447,6 +448,30 @@ def death_state(death: Death) -> DeathState:
         baby=death.baby,
         mob=death.mob,
         player=death.player,
+    )
+
+
+def _stack_key(slot: Slot) -> tuple[str, int, int] | None:
+    return None if slot is None else (slot.item.name, slot.amount, slot.wear)
+
+
+def inventory_key(inventory: Inventory) -> tuple[object, ...]:
+    """Boil an inventory down to what `inventory_state` would say of it.
+
+    Building the message for every player every tick only to find it equal
+    to the last one costs far more than comparing these.
+
+    Returns:
+        tuple: Equal for two moments exactly when their states are equal.
+
+    """
+    return (
+        tuple(_stack_key(slot) for slot in inventory),
+        _stack_key(inventory.cursor),
+        inventory.selected,
+        tuple(_stack_key(slot) for slot in inventory.crafting),
+        tuple(_stack_key(slot) for slot in inventory.armor),
+        frozenset(inventory.stations),
     )
 
 
@@ -2345,10 +2370,10 @@ class Server:
                 snapshot, body.x, body.y, reach, self.content.game.tile_size
             ).model_copy(update={"ack": client.ack})
         )
-        state = inventory_state(player.inventory)
-        if state != client.sent_inventory:
-            client.connection.send(state)
-            client.sent_inventory = state
+        key = inventory_key(player.inventory)
+        if key != client.sent_inventory:
+            client.connection.send(inventory_state(player.inventory))
+            client.sent_inventory = key
         chest_state = self._chest_state(client)
         if chest_state is not None:
             client.connection.send(chest_state)

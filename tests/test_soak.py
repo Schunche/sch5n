@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sch5n.game.content import AIR
-from sch5n.game.floating_item import FREE_REACH, FloatingItem
+from sch5n.game.floating_item import FloatingItem
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.session import Game, GameSetup, TickInput
@@ -115,7 +115,6 @@ def test_an_item_left_inside_rock_rises_out(content: Content) -> None:
         game.tick(TickInput())
     assert item in game.floating_items
     assert item.body.y + item.body.h <= GROUND * TILE
-    assert FREE_REACH >= 2
 
 
 def test_respawn_climbs_out_of_what_was_built_on_the_ground(

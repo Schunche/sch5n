@@ -296,6 +296,39 @@ class TileMap:
             out[max(self.floor - y0, 0) :] = 0 if walls else self._floor_tile()
         return out
 
+    def _any(
+        self, table: np.ndarray, x0: int, y0: int, x1: int, y1: int
+    ) -> bool:
+        """Whether a block property holds anywhere in a tile rectangle.
+
+        Bodies are small, so nearly every rectangle lies in one chunk: it is
+        looked up in place, with no copy of the tiles as `region` makes.
+
+        Returns:
+            bool: True if `table` is set for any block in the rectangle.
+
+        """
+        if x1 <= x0 or y1 <= y0:
+            return False
+        cx, cy = x0 >> CHUNK_SHIFT, y0 >> CHUNK_SHIFT
+        if (
+            (x1 - 1) >> CHUNK_SHIFT == cx
+            and (y1 - 1) >> CHUNK_SHIFT == cy
+            and (self.floor is None or y1 <= self.floor)
+        ):
+            chunk = self.chunks.get((cx, cy))
+            if chunk is None:
+                return bool(table[AIR])
+            return bool(
+                table[
+                    chunk.blocks[
+                        y0 & _CHUNK_MASK : ((y1 - 1) & _CHUNK_MASK) + 1,
+                        x0 & _CHUNK_MASK : ((x1 - 1) & _CHUNK_MASK) + 1,
+                    ]
+                ].any()
+            )
+        return bool(table[self.region(x0, y0, x1, y1)].any())
+
     def any_solid(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` is solid.
 
@@ -303,7 +336,7 @@ class TileMap:
             bool: True if a solid tile is present.
 
         """
-        return bool(self.blocks.solid[self.region(x0, y0, x1, y1)].any())
+        return self._any(self.blocks.solid, x0, y0, x1, y1)
 
     def any_climbable(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` can be climbed.
@@ -312,7 +345,7 @@ class TileMap:
             bool: True if a ladder or the like is present.
 
         """
-        return bool(self.blocks.climbable[self.region(x0, y0, x1, y1)].any())
+        return self._any(self.blocks.climbable, x0, y0, x1, y1)
 
     def any_sticky(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` is a cobweb or the like.
@@ -321,7 +354,7 @@ class TileMap:
             bool: True if something sticky is present.
 
         """
-        return bool(self.blocks.sticky[self.region(x0, y0, x1, y1)].any())
+        return self._any(self.blocks.sticky, x0, y0, x1, y1)
 
     def any_liquid(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` is water or the like.
@@ -330,7 +363,7 @@ class TileMap:
             bool: True if a liquid is present.
 
         """
-        return bool(self.blocks.liquid[self.region(x0, y0, x1, y1)].any())
+        return self._any(self.blocks.liquid, x0, y0, x1, y1)
 
     def iter_tiles(
         self, only: Collection[int] | None = None

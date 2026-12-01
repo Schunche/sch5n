@@ -2342,7 +2342,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self.achieve(player, TriggerKind.PLACE, block.name)
 
     def _lift_items(self, tile: Rect) -> None:
-        """Set the dropped items a new solid block was built on on top of it."""
+        """Set dropped items that a new solid block covers on top of it."""
         for floating in self.floating_items:
             body = floating.body
             if body.rect.collides(tile):

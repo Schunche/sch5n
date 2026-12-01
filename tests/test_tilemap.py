@@ -1,10 +1,15 @@
 # Copyright (c) 2026 Schunche
 """Chunked tile storage."""
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.world.tilemap import CHUNK_SIZE, TileMap
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
 
 
 def test_set_get_including_negative_coordinates(tilemap: TileMap) -> None:
@@ -56,6 +61,26 @@ def test_region_spans_chunks(tilemap: TileMap) -> None:
     assert region[1, 1] == first
     assert region[2, CHUNK_SIZE + 2] == second
     assert int(np.count_nonzero(region)) == len((first, second))
+
+
+def test_any_solid_agrees_with_the_region_it_looks_in(
+    content: Content,
+) -> None:
+    """The quick look inside one chunk and the copy of a region match."""
+    tilemap = TileMap(content.blocks)
+    rng = np.random.default_rng(3)
+    stone = tilemap.blocks.id_of("stone")
+    for _ in range(60):
+        tilemap.set(
+            int(rng.integers(-40, 40)), int(rng.integers(-40, 40)), stone
+        )
+    tilemap.floor = 20
+    solid = tilemap.blocks.solid
+    for _ in range(400):
+        x, y = int(rng.integers(-45, 45)), int(rng.integers(-45, 45))
+        w, h = int(rng.integers(0, 4)), int(rng.integers(0, 4))
+        expected = bool(solid[tilemap.region(x, y, x + w, y + h)].any())
+        assert tilemap.any_solid(x, y, x + w, y + h) == expected, (x, y, w, h)
 
 
 def test_bounds_and_surface(tilemap: TileMap) -> None:
