@@ -81,6 +81,10 @@
             "idle": {"path": "mob/lizard/idle", "frame_ticks": 40, "loop": true},
             "walk": {"path": "mob/lizard/walk", "frame_ticks": 3, "loop": true}
         },
+        "spider": {
+            "idle": {"path": "mob/spider/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/spider/walk", "frame_ticks": 6, "loop": true}
+        },
         "crab": {
             "idle": {"path": "mob/crab/idle", "frame_ticks": 28, "loop": true},
             "walk": {"path": "mob/crab/walk", "frame_ticks": 6, "loop": true}
