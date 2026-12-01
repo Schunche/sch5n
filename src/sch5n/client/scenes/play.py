@@ -96,6 +96,7 @@ from sch5n.client.ui import (
     button_at,
     fitted_width,
     hit_button,
+    wrap_to_width,
 )
 from sch5n.client.window import (
     CharEvent,
@@ -2497,9 +2498,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             list[tuple[str, int]]: Each line and its font size.
 
         """
+        app = self.app
+        room = app.screen[0] - 2 * app.ui.px(app.ui.outer_padding)
+        # The second line wraps in a window narrower than it is.
+        rest = wrap_to_width(
+            app.text,
+            tr("Back at the start, fed and well"),
+            self._notice_size,
+            room,
+        )
         return [
-            (tr("You died"), self.app.ui.font(DEATH_SIZE)),
-            (tr("Back at the start, fed and well"), self._notice_size),
+            (tr("You died"), app.ui.font(DEATH_SIZE)),
+            *((line, self._notice_size) for line in rest),
         ]
 
     def _draw_death(self, area: Rect) -> None:

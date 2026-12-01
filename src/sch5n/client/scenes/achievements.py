@@ -429,7 +429,11 @@ class AchievementsScene(Scene):
             )
             app.text.draw(
                 app.batch,
-                tr(HIDDEN_NOTE),
+                app.text.fit(
+                    tr(HIDDEN_NOTE),
+                    style.font(NOTE_SIZE),
+                    self.area.right - note_x,
+                ),
                 (note_x, line),
                 TextStyle(
                     style.font(NOTE_SIZE),

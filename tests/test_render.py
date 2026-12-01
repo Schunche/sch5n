@@ -2332,6 +2332,24 @@ def test_a_variant_bursts_into_its_own_colours(app: App) -> None:
     assert black.colors == app.assets.palettes["cow_black"]
 
 
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_the_death_message_fits_a_phone_sized_window(
+    app: App, language: str
+) -> None:
+    """The line under "You died" wraps instead of running off the screen."""
+    full = app.screen
+    play = PlayScene.singleplayer(app)
+    try:
+        app.screen = (360, 640)
+        set_language(language)
+        width, _ = play._death_size()  # ruff: ignore[private-member-access]
+        assert width <= app.screen[0]
+    finally:
+        app.screen = full
+        set_language("en")
+        play.leave()
+
+
 def test_the_baron_and_its_puddles_draw(app: App) -> None:
     """The baron has a picture for every warning, and puddles are drawn."""
     for kind in ("slime_baron", "slime_baronet"):
@@ -4245,9 +4263,7 @@ def test_achievement_text_stays_inside_its_row(
             real(batch, text, pos, style)
 
         with patch.object(app.text, "draw", record):
-            for index, achievement in enumerate(screen.listed):
-                if screen.is_visible(index):
-                    screen._draw_row(index, achievement)  # ruff: ignore[private-member-access]
+            screen.render()
         assert drawn
         for text, left, size in drawn:
             width = app.text.measure(text, size)[0]
