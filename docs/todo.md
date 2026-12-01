@@ -42,6 +42,17 @@ steps are in `android.md`.
 
 Work stopped on request; these are open, in this order:
 
+- **Steam name lock (to-do 3), started, untested.** Saved as
+  `docs/wip/steam-name-lock.patch` (applies on `auto` with `git apply`):
+  `App.steam_name` set at start and always used as the player name,
+  `App.update_settings` keeps it, `TextEdit.locked`, `ui.lock_to_steam`
+  locks the name fields of the worlds and multiplayer screens with the
+  label note "from Steam: change it in Steam", and the settings screen
+  refuses to edit the name with that note. Still to do: tests (locked
+  `TextEdit` in `test_textedit.py`; with `app.steam_name` set, the fields
+  are locked, `update_settings(player_name=...)` keeps the Steam name, the
+  settings click shows the note), run the relevant tests, commit, delete
+  the patch.
 - **Tool art: waiting for the user's go.** Retry sheet (iron and copper
   pickaxe, axe, shovel, lopper) was shown; on approval draw every
   material in that style, the held lopper, and the shovel drawn behind
