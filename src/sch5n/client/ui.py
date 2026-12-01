@@ -173,22 +173,24 @@ class Button:
         )
 
 
-def draw_plate(
-    batch: SpriteBatch,
-    text: TextRenderer,
+def plate_rect(
+    text: Measures,
     label: str,
     pos: tuple[float, float],
     text_style: TextStyle,
     style: Style,
-) -> None:
-    """Write `label` on a dark plate, so it reads on any background.
+) -> Rect:
+    """Measure the plate behind `label`, so it reads on any background.
 
     `pos` and the anchor in `text_style` place the text as `text.draw` does.
+
+    Returns:
+        Rect: The text's area with a little padding around it.
+
     """
     width, height = text.measure(label, text_style.size)
     pad = style.px(PLATE_PAD)
-    anchor = text_style.anchor
-    name = anchor.name
+    name = text_style.anchor.name
     x = pos[0] - width / 2
     if name.endswith("LEFT"):
         x = pos[0]
@@ -199,12 +201,16 @@ def draw_plate(
         y = pos[1]
     elif name.startswith("BOTTOM"):
         y = pos[1] - height
+    return Rect(x - pad, y - pad / 2, width + 2 * pad, height + pad)
+
+
+def draw_plate(batch: SpriteBatch, rect: Rect, style: Style) -> None:
+    """Queue the dark rounded plate of a label (see `plate_rect`)."""
     batch.shape(
-        (x - pad, y - pad / 2, width + 2 * pad, height + pad),
+        (rect.x, rect.y, rect.w, rect.h),
         (0.0, 0.0, 0.0, PLATE_ALPHA),
         radius=style.px(PANEL_RADIUS) / 2,
     )
-    text.draw(batch, label, pos, text_style)
 
 
 def draw_panel(batch: SpriteBatch, rect: Rect, style: Style) -> None:

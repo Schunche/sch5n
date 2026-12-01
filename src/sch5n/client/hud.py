@@ -25,6 +25,7 @@ from sch5n.client.ui import (
     PANEL_PAD,
     PANEL_TITLE,
     draw_plate,
+    plate_rect,
     wrap_to_width,
 )
 from sch5n.game.content import SWORD
@@ -750,14 +751,17 @@ class Hud:
         held = inventory[inventory.selected]
         if held is not None:
             area, size = where
+            label = stack_title(held)
+            text_style = TextStyle(
+                size=size, color=rgba(self.style.color("text"))
+            )
+            pos = (area.x, area.y)
             draw_plate(
                 batch,
-                self.text,
-                stack_title(held),
-                (area.x, area.y),
-                TextStyle(size=size, color=rgba(self.style.color("text"))),
+                plate_rect(self.text, label, pos, text_style, self.style),
                 self.style,
             )
+            self.text.draw(batch, label, pos, text_style)
 
     def draw_slot(
         self,

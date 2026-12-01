@@ -26,9 +26,9 @@ from typing import TYPE_CHECKING, Protocol
 lazy import steamworks
 
 from sch5n.game.config import MAX_NAME_LENGTH
+from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.net.steam import SteamHub
-from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Callable

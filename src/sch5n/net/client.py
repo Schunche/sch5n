@@ -66,7 +66,6 @@ from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
     AchievementState,
-    SeenState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -86,6 +85,7 @@ from sch5n.net.protocol import (
     MapState,
     ProtocolError,
     Reject,
+    SeenState,
     SignEdit,
     SignWrite,
     Snapshot,
@@ -956,15 +956,10 @@ class ClientSession:
                 self.world.apply_inventory(message)
             case ChestState() if self.world is not None:
                 self.world.apply_chest(message)
-            case SignEdit():
-                self.sign_to_edit = (message.x, message.y)
+            case SignEdit() | AchievementState() | SeenState():
+                self._take_player_state(message)
             case MapState() | MapPingEvent() if self.world is not None:
                 self._take_map(message, self.world)
-            case AchievementState():
-                self.achievements = set(message.unlocked)
-                self.new_achievements.extend(message.fresh)
-            case SeenState():
-                self.seen = set(message.items)
             case ChatMessage() if self.world is not None:
                 self.chat.append(message)
                 self.chat_count += 1
@@ -973,6 +968,19 @@ class ClientSession:
             case _:
                 msg = f"Unexpected {message.type} message"
                 raise ProtocolError(msg)
+
+    def _take_player_state(
+        self, message: SignEdit | AchievementState | SeenState
+    ) -> None:
+        """Take in what the server says about the player themselves."""
+        match message:
+            case SignEdit():
+                self.sign_to_edit = (message.x, message.y)
+            case AchievementState():
+                self.achievements = set(message.unlocked)
+                self.new_achievements.extend(message.fresh)
+            case SeenState():
+                self.seen = set(message.items)
 
     def _take_map(
         self, message: MapState | MapPingEvent, world: ClientWorld

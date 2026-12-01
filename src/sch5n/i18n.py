@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sch5n.utility import path
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 LANGUAGES: dict[str, str] = {"en": "English", "hu": "Magyar"}
 """Language codes and their names in their own language."""
@@ -34,7 +36,12 @@ _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
 def language() -> str:
-    """Return the code of the language in use."""
+    """Return the code of the language in use.
+
+    Returns:
+        str: The language code.
+
+    """
     return _language
 
 
@@ -57,7 +64,7 @@ def load_catalog(code: str, data_dir: Path | None = None) -> dict[str, str]:
 
 def set_language(code: str, data_dir: Path | None = None) -> None:
     """Switch the language used by `tr`; unknown codes mean English."""
-    global _language, _catalog, _templates  # noqa: PLW0603
+    global _language, _catalog, _templates  # ruff: ignore[global-statement]
     _language = code if code in LANGUAGES else DEFAULT_LANGUAGE
     _catalog = load_catalog(_language, data_dir)
     # The template with the most fixed text is the most specific one.
@@ -84,7 +91,7 @@ def _template_pattern(template: str) -> re.Pattern[str]:
     return re.compile(f"^{body}$", re.DOTALL)
 
 
-def tr(text: str, /, **values: Any) -> str:  # noqa: ANN401
+def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     """Translate `text` and fill its `{placeholders}` with `values`.
 
     Returns:

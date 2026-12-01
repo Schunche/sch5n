@@ -611,6 +611,10 @@ class Player:
 
         A one block step touches only the feet, and a jump clears it, so it
         is no reason to mention climbing claws.
+
+        Returns:
+            bool: Whether the tile beside the head is solid.
+
         """
         size = self.config.tile_size
         body = self.body

@@ -3921,7 +3921,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
 
-    def _tick_mobs(self) -> None:  # ruff: ignore[complex-structure, too-many-branches]
+    def _tick_mobs(self) -> None:  # ruff: ignore[complex-structure, too-many-branches, too-many-statements]
         """Spawn at night, move, touch players and fade with the day."""
         rate = self.config.tick_rate
         light = daylight(phase(self.clock, rate))

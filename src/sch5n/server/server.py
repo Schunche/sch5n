@@ -73,7 +73,6 @@ from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,
     AchievementState,
-    SeenState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -100,6 +99,7 @@ from sch5n.net.protocol import (
     ProjectileState,
     PuddleState,
     Reject,
+    SeenState,
     SignEdit,
     SignWrite,
     Snapshot,
@@ -1605,9 +1605,7 @@ class Server:
             else "This world was not generated from a seed.",
         )
 
-    def _inventory(  # ruff: ignore[complex-structure]
-        self, client: _Client, message: InventoryMessage
-    ) -> None:
+    def _inventory(self, client: _Client, message: InventoryMessage) -> None:
         if client.player_id is None:
             return
         player = self.game.players[client.player_id]
@@ -1621,10 +1619,15 @@ class Server:
                     client.hotbar_waits.append((client.received, message))
                 else:
                     _change_hotbar(inventory, message)
-            case InventoryAction.LEFT_CLICK if 0 <= index < len(inventory):
-                inventory.left_click(index)
-            case InventoryAction.RIGHT_CLICK if 0 <= index < len(inventory):
-                inventory.right_click(index)
+            case InventoryAction.LEFT_CLICK | InventoryAction.RIGHT_CLICK if (
+                0 <= index < len(inventory)
+            ):
+                click = (
+                    inventory.left_click
+                    if message.action is InventoryAction.LEFT_CLICK
+                    else inventory.right_click
+                )
+                click(index)
             case (
                 InventoryAction.DROP
                 | InventoryAction.DROP_SLOT
@@ -1644,10 +1647,7 @@ class Server:
             case (
                 InventoryAction.CRAFTING_LEFT_CLICK
                 | InventoryAction.CRAFTING_RIGHT_CLICK
-            ) if 0 <= index < MAX_CRAFTING_SIDE**2:
-                _click_grid(inventory, message)
-            case (
-                InventoryAction.CRAFT
+                | InventoryAction.CRAFT
                 | InventoryAction.CRAFT_ALL
                 | InventoryAction.STOW_CRAFTING
                 | InventoryAction.GATHER
@@ -1657,12 +1657,7 @@ class Server:
                 | InventoryAction.SPREAD_SINGLE
                 | InventoryAction.TRASH
             ):
-                _arrange(
-                    inventory,
-                    message,
-                    self.game.content,
-                    creative=self.game.creative,
-                )
+                self._craft(client, inventory, message)
             case InventoryAction.CLOSE:
                 self.game.return_cursor_stack(player)
             case InventoryAction.TAKE_ITEM | InventoryAction.TAKE_ITEM_QUICK:
@@ -1674,6 +1669,29 @@ class Server:
                 )
             case _:
                 _kick(client, "Invalid inventory slot")
+
+    def _craft(
+        self, client: _Client, inventory: Inventory, message: InventoryMessage
+    ) -> None:
+        """Run an action on the crafting grid or the recipes."""
+        match message.action:
+            case (
+                InventoryAction.CRAFTING_LEFT_CLICK
+                | InventoryAction.CRAFTING_RIGHT_CLICK
+            ) if 0 <= message.index < MAX_CRAFTING_SIDE**2:
+                _click_grid(inventory, message)
+            case (
+                InventoryAction.CRAFTING_LEFT_CLICK
+                | InventoryAction.CRAFTING_RIGHT_CLICK
+            ):
+                _kick(client, "Invalid inventory slot")
+            case _:
+                _arrange(
+                    inventory,
+                    message,
+                    self.game.content,
+                    creative=self.game.creative,
+                )
 
     def _tidy(
         self,
@@ -2290,12 +2308,7 @@ class Server:
 
         self._step_players()
         self.game.tick_world()
-        for text in self.game.announcements:
-            self.say(
-                text, self.game.announcement_kinds.get(text, ChatKind.SYSTEM)
-            )
-        self.game.announcements.clear()
-        self.game.announcement_kinds.clear()
+        self._say_announcements()
         self._send_unlocks()
         for client in self.clients:
             if client.player_id is None or client.ended:
@@ -2306,33 +2319,40 @@ class Server:
 
         snapshot = self._snapshot()
         for client in self.clients:
-            if client.player_id is None:
-                continue
-            body = self.game.players[client.player_id].body
-            reach = send_reach(
-                self.game.views.get(client.player_id, DEFAULT_VIEW)
-            )
-            client.connection.send(
-                nearby(
-                    snapshot,
-                    body.x,
-                    body.y,
-                    reach,
-                    self.content.game.tile_size,
-                ).model_copy(update={"ack": client.ack})
-            )
-            state = inventory_state(
-                self.game.players[client.player_id].inventory
-            )
-            if state != client.sent_inventory:
-                client.connection.send(state)
-                client.sent_inventory = state
-            chest_state = self._chest_state(client)
-            if chest_state is not None:
-                client.connection.send(chest_state)
-            self._send_map(client)
+            if client.player_id is not None:
+                self._send_tick(client, client.player_id, snapshot)
         for client in self.clients:
             client.connection.flush()
+
+    def _say_announcements(self) -> None:
+        """Tell everyone what the game announced this tick."""
+        for text in self.game.announcements:
+            self.say(
+                text, self.game.announcement_kinds.get(text, ChatKind.SYSTEM)
+            )
+        self.game.announcements.clear()
+        self.game.announcement_kinds.clear()
+
+    def _send_tick(
+        self, client: _Client, player_id: int, snapshot: Snapshot
+    ) -> None:
+        """Send one player what is around them and what they carry."""
+        player = self.game.players[player_id]
+        body = player.body
+        reach = send_reach(self.game.views.get(player_id, DEFAULT_VIEW))
+        client.connection.send(
+            nearby(
+                snapshot, body.x, body.y, reach, self.content.game.tile_size
+            ).model_copy(update={"ack": client.ack})
+        )
+        state = inventory_state(player.inventory)
+        if state != client.sent_inventory:
+            client.connection.send(state)
+            client.sent_inventory = state
+        chest_state = self._chest_state(client)
+        if chest_state is not None:
+            client.connection.send(chest_state)
+        self._send_map(client)
 
     def _refresh_announcement(self) -> None:
         """Tell the network how many players there are, when it changes."""

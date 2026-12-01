@@ -161,26 +161,8 @@ class App:  # ruff: ignore[too-many-public-methods]
             enabled=not self.options.hidden, resources=self.resources
         )
 
-        self.window = Window(
-            self.content.game.title,
-            (self.settings.window_width, self.settings.window_height),
-            vsync=self.settings.vsync,
-            visible=not self.options.hidden,
-        )
-        self.ctx = (
-            create_gles_context()
-            if self.window.is_gles
-            else moderngl.create_context()
-        )
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
-        LOGGER.info("OpenGL renderer: %s", self.ctx.info["GL_RENDERER"])
-
-        self.batch = SpriteBatch(self.ctx, path.SHADER_DIR)
-        self.background = BackgroundRenderer(self.ctx, path.SHADER_DIR)
-        self.sky = SkyRenderer(self.ctx, path.SHADER_DIR)
-        self.scenery = SceneryRenderer(self.ctx, path.SHADER_DIR)
-        self.text = self._text_renderer()
+        self._open_window()
+        self._build_renderers()
         self.assets = self._first_assets()
         self.window.set_icon(
             self.assets.load_image(
@@ -208,6 +190,31 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.frame = 0
         self.fps = 0.0
         self._update_viewport()
+
+    def _open_window(self) -> None:
+        """Open the window and its OpenGL context."""
+        self.window = Window(
+            self.content.game.title,
+            (self.settings.window_width, self.settings.window_height),
+            vsync=self.settings.vsync,
+            visible=not self.options.hidden,
+        )
+        self.ctx = (
+            create_gles_context()
+            if self.window.is_gles
+            else moderngl.create_context()
+        )
+        self.ctx.enable(moderngl.BLEND)
+        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        LOGGER.info("OpenGL renderer: %s", self.ctx.info["GL_RENDERER"])
+
+    def _build_renderers(self) -> None:
+        """Create the sprite batch and the world renderers."""
+        self.batch = SpriteBatch(self.ctx, path.SHADER_DIR)
+        self.background = BackgroundRenderer(self.ctx, path.SHADER_DIR)
+        self.sky = SkyRenderer(self.ctx, path.SHADER_DIR)
+        self.scenery = SceneryRenderer(self.ctx, path.SHADER_DIR)
+        self.text = self._text_renderer()
 
     @property
     def tick_rate(self) -> int:
