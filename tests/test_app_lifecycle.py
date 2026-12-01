@@ -145,8 +145,9 @@ def test_text_input_follows_the_field_with_a_soft_keyboard(
         assert text_input_on()
         assert sdl_window.text_input_active
     finally:
-        pygame.key.start_text_input()  # As desktops have it.
         sdl_window.stop_text_input()
+        # Last, as desktops have it, for the tests that run after this one.
+        pygame.key.start_text_input()
 
 
 class Script(Scene):
