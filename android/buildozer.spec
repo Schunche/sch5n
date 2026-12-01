@@ -40,6 +40,8 @@ requirements =
     ifaddr
 
 icon.filename = ../assets/textures/icon/main.png
+presplash.filename = ../assets/textures/icon/main.png
+android.presplash_color = #1b1b26
 orientation = landscape, landscape-reverse
 fullscreen = 1
 

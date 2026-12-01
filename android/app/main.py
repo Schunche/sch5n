@@ -8,8 +8,10 @@ Android the window opens with SDL and OpenGL ES by itself.
 `p4a_hook.py` build hook puts them there.
 """
 
+import faulthandler
 import importlib
 import sys
+import traceback
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -17,12 +19,24 @@ APP_DIR = Path(__file__).resolve().parent
 
 
 def run() -> None:
-    """Start the game client."""
+    """Start the game client.
+
+    Its output goes to the Android log (tag `python`). A crash in Python
+    prints the whole traceback there, and one in native code a stack of
+    where Python was, so the log shows what went wrong.
+    """
+    faulthandler.enable(all_threads=True)
+    sys.stderr.write(f"sch5n: starting from {APP_DIR}, Python {sys.version}\n")
     # python-for-android puts only "." on the path; an absolute path keeps
     # imports working whatever the working directory.
     if str(APP_DIR) not in sys.path:
         sys.path.insert(0, str(APP_DIR))
-    importlib.import_module("sch5n.__main__").main([])
+    try:
+        importlib.import_module("sch5n.__main__").main([])
+    except BaseException:
+        traceback.print_exc()
+        sys.stderr.flush()
+        raise
 
 
 if __name__ == "__main__":
