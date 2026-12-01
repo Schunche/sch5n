@@ -1985,6 +1985,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Desert scenery redrawn (all five bands): irregular spacing, several feature kinds (saguaros of different heights and arms, barrel cacti, palms of different lean, rocks, dead trees, tufts; buttes of varied size with strata, pyramids on the far horizon), dune slopes lit on one side and shaded on the other. Same sizes, flat tones, tiling seam as before.
 - Foreground scenery band (`near`) redrawn for plains, forest, jungle, swamp, tundra, mountains and badlands: trees, firs, birches, umbrella and mangrove crowns, hoodoos, buttes, rocks, reeds and bushes at irregular, clustered spacing instead of an even row; ground slopes lit on one side. The `projectile` whole-pixel test was already failing before this.
 - Middle scenery band redrawn for plains, forest, jungle and swamp: hills carry clusters and lone trees of different sizes (and firs in the forest) instead of an even run of round bumps.
+- Middle scenery band of the mountains (peaks of different heights and widths, lit and shaded faces, snow caps, pines in clumps), tundra (firs in clusters on rolling snow) and badlands (undulating ground, buttes and hoodoos of varied size and spacing) redrawn the same way; the three mountain peaks that repeated evenly are gone.
 
 ## Polish animations, critter art and small windows (2026-12-02)
 
