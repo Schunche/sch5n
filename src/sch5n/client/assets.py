@@ -14,6 +14,7 @@ from sch5n.client.render.connect import (
     overlay_images,
     shape_images,
 )
+from sch5n.client.render.lying import ENDS, lying_images, lying_name
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
 from sch5n.game.content import TreePart
@@ -178,6 +179,10 @@ def add_block_textures(
             changed = len(tiles) == 1 and tile.shape != sources[0].shape
             keys[name] = f"{name}@tile" if changed else name
             builder.add(keys[name], tile)
+            if block.spec.ends is not None and isinstance(texture, str):
+                for lying, image in lying_images(texture, tile).items():
+                    keys[lying] = lying
+                    builder.add(lying, image)
             if block.spec.leafy:
                 trunk = block.spec.tree == TreePart.TRUNK
                 cut = shape_images(
@@ -252,6 +257,31 @@ def tile_regions(
         for block in content.blocks
     }
     return tiles, blocks
+
+
+def lying_uvs(
+    content: Content, tiles: Mapping[Key, Region], variants: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Find the lying textures of the trunks, see `render.lying`.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Texture coordinates of the turned
+        tiles, `(blocks, variants, 4)`, and of the cut ends of variant 0,
+        `(blocks, len(ENDS), 4)`.
+
+    """
+    turned = np.zeros((len(content.blocks), variants, 4), dtype=np.float32)
+    cut = np.zeros((len(content.blocks), len(ENDS), 4), dtype=np.float32)
+    for block in content.blocks:
+        names = [t for t in block.spec.textures if isinstance(t, str)]
+        if block.spec.ends is None or not names:
+            continue
+        for variant in range(variants):
+            name = names[min(variant, len(names) - 1)]
+            turned[block.id, variant] = tiles[lying_name(name)].uv
+        for index, end in enumerate(ENDS):
+            cut[block.id, index] = tiles[lying_name(names[0], end)].uv
+    return turned, cut
 
 
 def trunk_ends(
@@ -598,6 +628,10 @@ class ClientAssets:
         self.has_ends, self.end_uvs = trunk_ends(content, self.tiles)
         """Whether a block has root and top textures, and their texture
         coordinates: `end_uvs[block, 0 or 1]`."""
+        self.lying_uvs, self.cut_uvs = lying_uvs(content, self.tiles, variants)
+        """Texture coordinates of trunks lying on their side:
+        `lying_uvs[block, variant]`, and `cut_uvs[block, end]` for the ends
+        of a row (see `render.lying`)."""
         wall_variants = max((len(v) for v in wall_keys.values()), default=1)
         self.wall_uvs = np.zeros(
             (content.blocks.wall_count(), wall_variants, 4), dtype=np.float32

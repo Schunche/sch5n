@@ -86,6 +86,17 @@ class ResizeEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class FocusEvent:
+    """The window got or lost the keyboard focus.
+
+    Minimizing the window counts as losing it. A window only reports losing
+    the focus after it had it, so a hidden one never does.
+    """
+
+    focused: bool
+
+
+@dataclass(frozen=True, slots=True)
 class CharEvent:
     """A character was typed, for text fields."""
 
@@ -188,6 +199,7 @@ type Event = (
     | MouseMoveEvent
     | ScrollEvent
     | ResizeEvent
+    | FocusEvent
     | CharEvent
     | TouchEvent
     | AppPauseEvent
@@ -428,6 +440,8 @@ class Window:  # ruff: ignore[too-many-public-methods]
     """Events since the last `poll`."""
     _mouse: tuple[float, float]
     """Where the cursor was when the events were last polled."""
+    _focused: bool = False
+    """Whether the window has the focus, as its events last said."""
 
     def __new__(
         cls,
@@ -446,6 +460,16 @@ class Window:  # ruff: ignore[too-many-public-methods]
         del title, size, vsync, visible  # The backend's __init__ takes them.
         target: type[Window] = chosen_backend() if cls is Window else cls
         return cast("Self", object.__new__(target))
+
+    def _note_focus(self, *, focused: bool) -> None:
+        """Queue a `FocusEvent` when the focus changes.
+
+        Losing it counts only after having it: a hidden window, or one
+        that never had it, has nothing to lose.
+        """
+        if focused != self._focused:
+            self._focused = focused
+            self._events.append(FocusEvent(focused))
 
     @property
     def is_gles(self) -> bool:

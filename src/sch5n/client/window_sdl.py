@@ -717,14 +717,32 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
                 self._events.append(
                     ScrollEvent(dx, event.precise_y, self.held_mods())
                 )
-            case pygame.WINDOWSIZECHANGED:
-                self._events.append(ResizeEvent(event.x, event.y))
+            case (
+                pygame.WINDOWSIZECHANGED
+                | pygame.WINDOWFOCUSGAINED
+                | pygame.WINDOWFOCUSLOST
+                | pygame.WINDOWMINIMIZED
+            ):
+                self._on_window_event(event)
             case pygame.QUIT | pygame.WINDOWCLOSE:
                 self._should_close = True
             case event_type if event_type in _APP_EVENTS:
                 self._on_app_event(event_type)
             case _:
                 pass
+
+    def _on_window_event(self, event: pygame.event.Event) -> None:
+        """Note a new size, or the focus coming or going."""
+        match event.type:
+            case pygame.WINDOWSIZECHANGED:
+                self._events.append(ResizeEvent(event.x, event.y))
+            case _ if IS_ANDROID:
+                pass  # The app events tell of going to the background.
+            case pygame.WINDOWFOCUSGAINED:
+                self._note_focus(focused=True)
+            case _:
+                # Lost, or minimized: restoring gives the focus back.
+                self._note_focus(focused=False)
 
     def _on_app_event(self, event_type: int) -> None:
         """Note what Android does with the app, once for each change."""

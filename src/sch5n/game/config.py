@@ -538,6 +538,9 @@ class Settings(_Model):
     block_preview: bool = True
     """Whether the tile the mouse or the smart cursor aims at is outlined in
     the world. Never drawn while a panel such as the inventory is open."""
+    pause_unfocused: bool = True
+    """Whether the game opens its pause menu when the window loses the
+    focus, like on switching to another window or minimizing it."""
     seen_hints: list[str] = Field(default_factory=list)
     """Tips that were shown already, in any game, so they do not come back."""
     resource_packs: list[str] = Field(default_factory=list)

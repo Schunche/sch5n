@@ -152,6 +152,7 @@ class Option(StrEnum):
     CURSOR = "Cursor"
     HINTS = "Tips"
     BLOCK_PREVIEW = "Block preview"
+    PAUSE_UNFOCUSED = "Pause when unfocused"
     PLAYER_NAME = "Display name"
     PORT = "Port"
     LAN_ANNOUNCE = "Show on network"
@@ -180,6 +181,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.FONT,
         Option.CURSOR,
         Option.BLOCK_PREVIEW,
+        Option.PAUSE_UNFOCUSED,
         Option.HINTS,
     ),
     Page.MULTIPLAYER: (
@@ -214,6 +216,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.PORT: ("multiplayer_port",),
     Option.HINTS: ("show_hints",),
     Option.BLOCK_PREVIEW: ("block_preview",),
+    Option.PAUSE_UNFOCUSED: ("pause_unfocused",),
     Option.LAN_ANNOUNCE: ("lan_announce",),
     Option.STEAM: ("steam",),
     Option.MAX_PLAYERS: ("max_players",),
@@ -439,6 +442,9 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     Option.BLOCK_PREVIEW: lambda app: (
         "On" if app.settings.block_preview else "Off"
     ),
+    Option.PAUSE_UNFOCUSED: lambda app: (
+        "On" if app.settings.pause_unfocused else "Off"
+    ),
     Option.PLAYER_NAME: lambda app: app.settings.player_name,
     Option.PORT: lambda app: str(app.settings.multiplayer_port),
     Option.LAN_ANNOUNCE: lambda app: (
@@ -532,6 +538,7 @@ def change_option(app: App, option: Option, step: int) -> None:
             | Option.LAN_ANNOUNCE
             | Option.HINTS
             | Option.BLOCK_PREVIEW
+            | Option.PAUSE_UNFOCUSED
             | Option.STEAM
         ):
             (field,) = OPTION_FIELDS[option]

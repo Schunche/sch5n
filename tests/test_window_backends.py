@@ -18,6 +18,7 @@ from sch5n.client import keys, window, window_glfw, window_sdl
 from sch5n.client.__main__ import add_common_arguments
 from sch5n.client.window import (
     CharEvent,
+    FocusEvent,
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
@@ -380,6 +381,52 @@ def test_sdl_touches_become_touch_events(sdl_window: Window) -> None:
         MouseButtonEvent(
             keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, (7.0, 8.0), touch=True
         ),
+    ]
+
+
+def test_sdl_focus_changes_become_focus_events(sdl_window: Window) -> None:
+    """Losing the focus or minimizing tells once, and only after having it.
+
+    A hidden window, as in the tests, never had it to lose.
+    """
+    gained = pygame.event.Event(pygame.WINDOWFOCUSGAINED)
+    lost = pygame.event.Event(pygame.WINDOWFOCUSLOST)
+    minimized = pygame.event.Event(pygame.WINDOWMINIMIZED)
+    assert not post_and_poll(sdl_window, lost, minimized)
+    assert post_and_poll(sdl_window, gained, gained, minimized, lost) == [
+        FocusEvent(focused=True),
+        FocusEvent(focused=False),
+    ]
+    assert post_and_poll(sdl_window, gained, lost) == [
+        FocusEvent(focused=True),
+        FocusEvent(focused=False),
+    ]
+
+
+def test_glfw_focus_changes_become_focus_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The focus and iconify callbacks of glfw reach `poll` the same way."""
+    monkeypatch.setattr(glfw, "poll_events", lambda: None)
+    monkeypatch.setattr(glfw, "get_cursor_pos", lambda _w: (0.0, 0.0))
+    opened = object.__new__(window_glfw.GlfwWindow)
+    opened.handle = cast("Any", None)
+    opened._events = []
+    opened._on_iconify(None, 1)
+    assert not opened.poll()
+    opened._on_focus(None, 1)
+    opened._on_iconify(None, 0)
+    opened._on_iconify(None, 1)
+    opened._on_focus(None, 0)
+    assert opened.poll() == [
+        FocusEvent(focused=True),
+        FocusEvent(focused=False),
+    ]
+    opened._on_focus(None, 1)
+    opened._on_focus(None, 0)
+    assert opened.poll() == [
+        FocusEvent(focused=True),
+        FocusEvent(focused=False),
     ]
 
 

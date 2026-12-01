@@ -459,6 +459,8 @@ class GlfwWindow(Window):
         glfw.set_scroll_callback(self.handle, self._on_scroll)
         glfw.set_window_size_callback(self.handle, self._on_resize)
         glfw.set_char_callback(self.handle, self._on_char)
+        glfw.set_window_focus_callback(self.handle, self._on_focus)
+        glfw.set_window_iconify_callback(self.handle, self._on_iconify)
 
     def _on_key(
         self, _w: object, key: int, _sc: int, action: int, mods: int
@@ -489,6 +491,14 @@ class GlfwWindow(Window):
 
     def _on_char(self, _w: object, codepoint: int) -> None:
         self._events.append(CharEvent(chr(codepoint)))
+
+    def _on_focus(self, _w: object, focused: int) -> None:
+        self._note_focus(focused=bool(focused))
+
+    def _on_iconify(self, _w: object, iconified: int) -> None:
+        # Restoring it gives the focus back, which says so itself.
+        if iconified:
+            self._note_focus(focused=False)
 
     @property
     @override

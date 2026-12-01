@@ -46,6 +46,7 @@ from sch5n.client.render.lightmap import (
     sky_light,
     torch_light,
 )
+from sch5n.client.render.lying import ENDS, lying
 from sch5n.client.render.rain import (
     draw_cloud_gloom,
     draw_flash,
@@ -283,7 +284,8 @@ class TileRenderer:
     ) -> np.ndarray:
         """Put the textures that look at the tiles around into the rows.
 
-        These are the root and top of trunks, and the cut edges of leaves.
+        These are the root and top of trunks, trunks lying on their side,
+        and the cut edges of leaves.
 
         Returns:
             np.ndarray: `blocks`, or a copy of it where something changed.
@@ -304,10 +306,24 @@ class TileRenderer:
             placed[order[ending], 4:8] = self.assets.end_uvs[
                 centre[ending], which
             ]
-        cut = masks != 0
+        flat = np.where(
+            ends,
+            lying(centre, (above, ids[1:-1, 2:], below, ids[1:-1, :-2])),
+            -1,
+        )
+        middle = flat == len(ENDS)
+        variants = np.minimum(
+            chunk.variants, self.assets.lying_uvs.shape[1] - 1
+        )
+        placed[order[middle], 4:8] = self.assets.lying_uvs[
+            centre[middle], variants[middle]
+        ]
+        cut = (flat >= 0) & ~middle
+        placed[order[cut], 4:8] = self.assets.cut_uvs[centre[cut], flat[cut]]
+        shaped = masks != 0
         variant = (self._local_x & 1) | ((self._local_y & 1) << 1)
-        placed[order[cut], 4:8] = self.assets.connect.shape_uv[
-            centre[cut], variant[cut], masks[cut]
+        placed[order[shaped], 4:8] = self.assets.connect.shape_uv[
+            centre[shaped], variant[shaped], masks[shaped]
         ]
         return placed
 

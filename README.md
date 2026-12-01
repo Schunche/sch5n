@@ -208,19 +208,25 @@ per topic:
   sounds follow the ambience slider, and everything sits under the master.
   Sounds from other players and creatures fade with distance and come from
   their side (stereo).
-- **Interface**: theme, menu background, GUI size, font, cursor and block
-  preview. The menu background is either the game world (a live world
-  behind the main menu, the paused game behind the in-game settings) or the
-  theme's background. Fonts are listed under `fonts` in `data/ui.json`: VT323
-  (default), Jersey 10 and Pixelify Sans, pixel fonts shipped with the
-  game; Arial, from the computer (Liberation Sans or Arimo stand in where
-  Arial is not installed, as their letters have Arial's sizes); and Classic,
-  pygame's built in font. Add one by putting it, with its license, in
+- **Interface**: theme, menu background, GUI size, font, cursor, block
+  preview and pausing when unfocused. The menu background is either the
+  game world (a live world behind the main menu, the paused game behind the
+  in-game settings) or the theme's background. Fonts are listed under
+  `fonts` in `data/ui.json`: VT323 (default), Jersey 10 and Pixelify Sans,
+  pixel fonts shipped with the game; Arial, from the computer (Liberation
+  Sans or Arimo stand in where Arial is not installed, as their letters
+  have Arial's sizes); and Classic, pygame's built in font. Add one by
+  putting it, with its license, in
   `assets/fonts` and listing it there.
   The cursor is the game's or the system's normal pointer.
   Block preview turns the outline of the tile under the mouse (and of what
   the smart cursor aims at) on or off; it is never drawn while the
   inventory, chat or another panel is open.
+  Pause when unfocused (on by default) opens the pause menu when the window
+  loses the focus, as on switching to another window or minimizing it; in a
+  single player game that stops the world until you click Resume. Turn it
+  off to keep the game running in the background. In multiplayer only the
+  menu opens; the game goes on.
 - **Resource Packs**: pictures and sounds to use in place of the game's,
   see [Resource packs](#resource-packs). Click a pack to turn it on or off,
   **Up / Down** (left or right click) to change its priority, **Open
