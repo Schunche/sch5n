@@ -111,29 +111,41 @@ def _spread(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Grow every mass through the open tiles, one tile a step.
 
+    A tile is reached by the mass with the highest label among those that
+    touch it in the step it is first reached.
+
     Returns:
         tuple[np.ndarray, np.ndarray]: Which mass reached each tile first
         and in how many steps (0 inside the mass itself).
 
     """
-    reached = labels.copy()
-    steps = np.zeros(labels.shape, dtype=np.int16)
+    height, width = labels.shape
+    # A border of closed tiles, so no step leaves the picture.
+    stride = width + 2
+    reached = np.zeros((height + 2) * stride, dtype=labels.dtype)
+    steps = np.zeros(reached.shape, dtype=np.int16)
+    open_ = np.zeros(reached.shape, dtype=bool)
+    reached.reshape(height + 2, stride)[1:-1, 1:-1] = labels
+    open_.reshape(height + 2, stride)[1:-1, 1:-1] = free & (labels == 0)
+    best = np.zeros_like(reached)
+    front = np.flatnonzero(reached)
     for step in range(1, REACH + 1):
-        near = np.zeros_like(reached)
-        for dy, dx in SHIFTS:
-            moved = np.zeros_like(reached)
-            ys = slice(max(dy, 0), reached.shape[0] + min(dy, 0))
-            xs = slice(max(dx, 0), reached.shape[1] + min(dx, 0))
-            yt = slice(max(-dy, 0), reached.shape[0] + min(-dy, 0))
-            xt = slice(max(-dx, 0), reached.shape[1] + min(-dx, 0))
-            moved[ys, xs] = reached[yt, xt]
-            np.maximum(near, moved, out=near)
-        new = free & (reached == 0) & (near > 0)
-        if not new.any():
+        targets = np.concatenate([front + d for d in (1, -1, stride, -stride)])
+        owners = np.tile(reached[front], 4)
+        keep = open_[targets]
+        targets, owners = targets[keep], owners[keep]
+        if len(targets) == 0:
             break
-        reached[new] = near[new]
-        steps[new] = step
-    return reached, steps
+        np.maximum.at(best, targets, owners)
+        front = np.unique(targets)
+        reached[front] = best[front]
+        best[front] = 0
+        steps[front] = step
+        open_[front] = False
+    return (
+        reached.reshape(height + 2, stride)[1:-1, 1:-1].copy(),
+        steps.reshape(height + 2, stride)[1:-1, 1:-1].copy(),
+    )
 
 
 def _gaps(

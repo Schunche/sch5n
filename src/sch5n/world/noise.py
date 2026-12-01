@@ -155,7 +155,9 @@ def noise2(
     def corner(dx: int, dy: int) -> np.ndarray:
         return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
 
-    top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx
-    bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx
+    # Each corner is hashed once: two of the sums use it.
+    c00, c10, c01, c11 = corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)
+    top = c00 + (c10 - c00) * tx
+    bottom = c01 + (c11 - c01) * tx
     shaped: np.ndarray = top + (bottom - top) * ty
     return shaped
