@@ -9,6 +9,7 @@ import math
 import socket
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
@@ -17,7 +18,7 @@ import moderngl
 import numpy as np
 import pytest
 
-from sch5n.client import keys, world_map
+from sch5n.client import keys, world_map, world_view
 from sch5n.client.app import App, Options
 from sch5n.client.chat import ChatLink, LinkKind
 from sch5n.client.keybinds import Action, Binding, Context, Mod
@@ -3578,7 +3579,9 @@ def test_scenery_follows_the_time_of_day(app: App) -> None:
     play.leave()
 
 
-def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
+def test_sky_tint_never_jumps_while_scrolling(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Sweeping across biomes changes the sky colors a little each frame."""
     import numpy as np  # ruff: ignore[import-outside-top-level]
 
@@ -3609,6 +3612,13 @@ def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
         return original(config, camera, screen, horizon, surface)
 
     app.sky.draw = spy  # type: ignore[method-assign]
+    # The sky eases by the time a frame took; a slow machine (or a busy one
+    # running other tests) made the steps larger. Every frame takes 1/60 s.
+    clock = [0.0]
+    monkeypatch.setattr(
+        world_view, "time", SimpleNamespace(monotonic=lambda: clock[0])
+    )
+    play.renderer._sky_time = 0.0  # ruff: ignore[private-member-access]
     try:
         for frame in range(240):
             column = frame * 6 - 300
@@ -3616,7 +3626,7 @@ def test_sky_tint_never_jumps_while_scrolling(app: App) -> None:
             body.y = (terrain.surface(column) - 3) * size
             body.vy = 0
             play.tick()
-            play.renderer._sky_time -= 1 / 60  # ruff: ignore[private-member-access]
+            clock[0] += 1 / 60
             draw(app, play)
     finally:
         app.sky.draw = original  # type: ignore[method-assign]

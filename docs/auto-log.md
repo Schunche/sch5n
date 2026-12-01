@@ -2065,6 +2065,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Tests: `tests/test_soak.py`.
 - Every pyright error in `src` and `tests` fixed (48 before, 0 now; only the optional Steam import warning stays); the bird's main loot is the feather (the stick is the extra), same odds as before.
 - Performance (a server with 3 scripted players on generated terrain, 5400 ticks after warm up; a stress world with 160 mobs and 250 items near one player): the per tick inventory message was built for every player every tick just to compare it with the last one (`inventory_state`, a pydantic object per slot); it is now compared as a plain tuple (`inventory_key`) and built only when it changed. `TileMap.any_solid`/`any_liquid`/`any_sticky`/`any_climbable` look inside the chunk for the common one chunk rectangle instead of copying a region. Server step 1.45 ms to 1.09 ms on average (p99 2.7 to 2.4 ms); `any_solid` 3.97 to 2.63 microseconds; the stress world's total profile time -23%. Test: `test_any_solid_agrees_with_the_region_it_looks_in`.
+- Flaky: `test_sky_tint_never_jumps_while_scrolling` failed in full runs (`steps.max() <= 6`, got 8; 11 under CPU load): the sky eases by the wall clock time a frame took, so a slow or busy machine took bigger steps. The test now runs on a fake clock that advances 1/60 s per frame (`world_view.time` patched), so it is the same on any machine.
 
 ## Polish art, effects and Hungarian (2026-12-02)
 
