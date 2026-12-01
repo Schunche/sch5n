@@ -5,17 +5,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
 from sch5n.client import keys
 from sch5n.client.keybinds import Action, Binding, Context, Keybinds
 from sch5n.client.world_map import (
+    CAVE,
     DEFAULT_SCALE,
     MAX_SCALE,
     MIN_SCALE,
+    SKY,
+    UNSEEN,
     MapView,
     clamp_to_screen,
+    map_pixels,
 )
 from sch5n.game.config import Settings
 from sch5n.game.inventory import Inventory
@@ -54,6 +59,7 @@ from sch5n.world.save import (
     save_world,
     world_path,
 )
+from sch5n.world.tilemap import TileMap
 from tests.test_server import join, step
 from tests.test_session import flat_world
 
@@ -690,3 +696,26 @@ def test_a_ping_off_screen_points_at_the_edge() -> None:
     edge, moved = clamp_to_screen((-500.0, 2000.0), SCREEN, 20)
     assert edge == (20.0, SCREEN[1] - 20.0)
     assert moved
+
+
+def test_map_pixels_paint_known_sky_cave_and_dark_tiles(
+    content: Content,
+) -> None:
+    """Each kind of tile gets its color, unexplored ones the dark."""
+    blocks = content.blocks
+    tilemap = TileMap(blocks)
+    stone, wall = blocks.id_of("stone"), 1
+    tilemap.set(1, 1, stone)
+    tilemap.set_wall(2, 1, wall)
+    tilemap.set(9, 1, stone)
+    explored = Explored()
+    explored.mark(0, 0, 5, 3)
+    colors = np.zeros((len(blocks), 4), dtype=np.uint8)
+    colors[stone] = (1, 2, 3, 255)
+    pixels = map_pixels(tilemap, explored, colors, (0, 0, 10, 3))
+    assert pixels.shape == (3, 10, 4)
+    assert tuple(pixels[1, 1]) == (1, 2, 3, 255)
+    assert tuple(pixels[0, 0]) == SKY
+    assert tuple(pixels[1, 2]) == CAVE
+    assert tuple(pixels[1, 9]) == UNSEEN
+    assert tuple(pixels[0, 7]) == UNSEEN

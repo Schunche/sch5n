@@ -273,11 +273,23 @@ def map_pixels(
     """
     x0, y0, x1, y1 = area
     ids = tilemap.region(x0, y0, x1, y1)
-    pixels: np.ndarray = colors[np.minimum(ids, len(colors) - 1)]
+    known = len(colors)
+    # One lookup colors every tile: the block colors, then sky, cave and
+    # the dark of the unexplored, picked by index. Whole colors are moved as
+    # one 32 bit number, which is several times quicker than painting the
+    # tiles of each kind over a picture of a few million tiles.
+    table = np.ascontiguousarray(
+        np.vstack((colors, np.array((SKY, CAVE, UNSEEN), dtype=np.uint8)))
+    )
+    index = np.minimum(ids, known - 1).astype(np.intp)
     empty = ids == 0
-    pixels[empty] = SKY
-    pixels[empty & (tilemap.wall_region(x0, y0, x1, y1) > 0)] = CAVE
-    pixels[~explored.region(x0, y0, x1, y1)] = UNSEEN
+    index[empty] = known
+    index[empty & (tilemap.wall_region(x0, y0, x1, y1) > 0)] = known + 1
+    index[~explored.region(x0, y0, x1, y1)] = known + 2
+    packed = table.view(np.uint32).reshape(-1)
+    pixels: np.ndarray = (
+        packed[index].view(np.uint8).reshape((*index.shape, 4))
+    )
     return pixels
 
 
