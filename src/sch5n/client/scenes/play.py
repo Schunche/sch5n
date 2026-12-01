@@ -3472,7 +3472,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         match link.kind:
             case LinkKind.ITEM if link.name in content.items:
                 return item_tooltip(
-                    ItemStack(content.items[link.name], 1), self.app.tick_rate
+                    ItemStack(content.items[link.name], 1),
+                    self.app.tick_rate,
+                    content,
                 )
             case LinkKind.ACHIEVEMENT if link.name in self._achievements:
                 achievement = self._achievements[link.name]
@@ -3488,7 +3490,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if stack is not None:
             self.hud.draw_tooltip(
                 self.app.batch,
-                item_tooltip(stack, self.app.tick_rate),
+                item_tooltip(stack, self.app.tick_rate, self.app.content),
                 mouse,
                 self.app.screen,
             )

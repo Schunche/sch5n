@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -20,7 +20,13 @@ from sch5n.client.hud_layout import (
 )
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.ui import GAME_PANEL_ALPHA, PANEL_PAD, PANEL_TITLE
+from sch5n.client.ui import (
+    GAME_PANEL_ALPHA,
+    PANEL_PAD,
+    PANEL_TITLE,
+    wrap_to_width,
+)
+from sch5n.game.content import SWORD
 from sch5n.game.effects import format_duration
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
@@ -33,14 +39,22 @@ if TYPE_CHECKING:
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
     from sch5n.client.ui import CraftingLayout, InventoryLayout
+    from sch5n.game.config import Color
+    from sch5n.game.content import Content, ItemDef, ItemSpec
     from sch5n.game.inventory import Inventory, ItemStack
 
 
 TOOLTIP_PADDING = 10
 TOOLTIP_GAP = 4
-"""Pixels between tooltip lines."""
-TOOLTIP_OFFSET = (18, 18)
-"""Where the tooltip sits relative to the mouse."""
+"""Pixels between tooltip lines, at the 100% GUI scale."""
+TOOLTIP_SECTION_GAP = 10
+"""Pixels between the stats, the description and the flavour line."""
+TOOLTIP_OFFSET = 18
+"""How far right of and below the mouse the tooltip sits."""
+TOOLTIP_WIDTH = 400
+"""Widest a tooltip's text runs before it wraps, at the 100% GUI scale."""
+TOOLTIP_MARGIN = 4
+"""Least room left between a tooltip and the edge of the screen."""
 TOOLTIP_TITLE_SIZE = 16
 TOOLTIP_TEXT_SIZE = 14
 TOOLTIP_RADIUS = 6
@@ -61,11 +75,27 @@ OUTLINE_COLOR = (24, 18, 32)
 
 
 class LineKind(StrEnum):
-    """How a tooltip line looks."""
+    """How a tooltip line looks, and which part of the tooltip it is in."""
 
     TITLE = "title"
-    TEXT = "text"
     STAT = "stat"
+    """A number or fact taken from the item's data."""
+    TAG = "tag"
+    """What the item counts as: placeable, a material, ammunition."""
+    TEXT = "text"
+    """How to use the item."""
+    FLAVOUR = "flavour"
+    """What the item is like, last."""
+
+
+SECTIONS = {
+    LineKind.TITLE: 0,
+    LineKind.STAT: 1,
+    LineKind.TAG: 1,
+    LineKind.TEXT: 2,
+    LineKind.FLAVOUR: 3,
+}
+"""Parts of a tooltip; a wider gap sets each part off after the title."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,63 +104,177 @@ class TooltipLine:
 
     text: str
     kind: LineKind = LineKind.TEXT
+    color: Color | None = None
+    """Drawn in this colour instead of the one of its kind (tiers)."""
 
 
-def item_tooltip(stack: ItemStack, tick_rate: int) -> list[TooltipLine]:
-    """Describe a hovered item: name, description and what it does.
+WORN_ON = {
+    "head": "Worn on the head",
+    "chest": "Worn on the body",
+    "legs": "Worn on the legs",
+    "feet": "Worn on the feet",
+    "accessory": "Worn as an accessory",
+}
+"""Stat line of each armor slot."""
+
+
+def item_tooltip(
+    stack: ItemStack, tick_rate: int, content: Content | None = None
+) -> list[TooltipLine]:
+    """Describe a hovered item: its name, what it does and what it is like.
+
+    The stats come from the item's data, always in the same order: harm,
+    speed and reach, protection, food and effects, then light, storage,
+    fuel, wear and stack size. With `content`, the name takes its tier's
+    colour and the lines that need other data (light, storage, materials,
+    ammunition) are added.
 
     Returns:
-        list[TooltipLine]: The lines, title first.
+        list[TooltipLine]: The lines, title first and flavour last.
 
     """
-    item = stack.item
-    spec = item.spec
-    lines = [TooltipLine(stack.display_name, LineKind.TITLE)]
+    spec = stack.item.spec
+    tiers = content.items.tiers if content is not None else {}
+    lines = [
+        TooltipLine(
+            stack.display_name,
+            LineKind.TITLE,
+            tiers.get(spec.tier) if spec.tier is not None else None,
+        )
+    ]
+    stats = [
+        *_combat_stats(stack.item, tick_rate),
+        *_wear_stats(spec),
+        *(_block_stats(spec, content) if content is not None else ()),
+        *_supply_stats(stack),
+    ]
+    lines.extend(TooltipLine(stat, LineKind.STAT) for stat in stats)
+    lines.extend(
+        TooltipLine(tag, LineKind.TAG) for tag in _tags(stack.item, content)
+    )
     if spec.description:
         lines.append(TooltipLine(spec.description))
-    lines.extend(
-        TooltipLine(f"{kind.capitalize()} power {power}", LineKind.STAT)
-        for kind, power in spec.tool_power.items()
-    )
-    if item.is_tool:
-        seconds = spec.use_time / tick_rate
-        lines.append(TooltipLine(f"Swings in {seconds:.2f} s", LineKind.STAT))
+    if spec.flavour:
+        lines.append(TooltipLine(spec.flavour, LineKind.FLAVOUR))
+    return lines
+
+
+def _combat_stats(item: ItemDef, tick_rate: int) -> list[str]:
+    """List what an item does to creatures and blocks, and how fast.
+
+    Returns:
+        list[str]: Damage, knockback, speed, tool powers and reach.
+
+    """
+    spec = item.spec
+    seconds = f"{spec.use_time / tick_rate:.2f} s"
+    stats: list[str] = []
     if item.is_tool and spec.damage:
-        lines.append(TooltipLine(f"Damage {spec.damage}", LineKind.STAT))
-    if spec.ammo:
-        lines.append(
-            TooltipLine(
-                f"Shoots {_plural(spec.ammo)} for {spec.shot_damage} damage",
-                LineKind.STAT,
-            )
-        )
-    if spec.uses is not None:
-        left = max(0, spec.uses - stack.wear)
-        lines.append(
-            TooltipLine(f"Durability {left}/{spec.uses}", LineKind.STAT)
-        )
+        stats.append(f"Damage {spec.damage}")
+        if spec.knockback:
+            stats.append(f"Knockback {spec.knockback}")
+    if spec.ammo == item.name:
+        stats.extend((
+            f"Thrown for {spec.shot_damage} damage",
+            f"Throws every {seconds}",
+        ))
+    elif spec.ammo:
+        stats.extend((
+            f"Shoots {_plural(spec.ammo)} for {spec.shot_damage} damage",
+            f"Shoots every {seconds}",
+        ))
+    if item.is_tool:
+        stats.append(f"Swings in {seconds}")
+    stats.extend(
+        f"{kind.capitalize()} power {power}"
+        for kind, power in spec.tool_power.items()
+        if kind != SWORD
+    )
+    if spec.hook_range:
+        stats.append(f"Reaches {spec.hook_range:g} tiles")
+    return stats
+
+
+def _wear_stats(spec: ItemSpec) -> list[str]:
+    """List what wearing, eating or drinking an item gives.
+
+    Returns:
+        list[str]: Armor slot, defense, food and effect.
+
+    """
+    stats: list[str] = []
+    if spec.armor is not None:
+        stats.append(WORN_ON[spec.armor])
     if spec.defense:
-        lines.append(TooltipLine(f"Defense {spec.defense}", LineKind.STAT))
+        stats.append(f"Defense {spec.defense}")
     if spec.food:
-        lines.append(
-            TooltipLine(f"Restores {spec.food} hunger", LineKind.STAT)
-        )
+        stats.append(f"Restores {spec.food} hunger")
     if spec.effect is not None:
         strength = (
             f" {spec.effect_strength}" if spec.effect_strength > 1 else ""
         )
-        lines.append(
-            TooltipLine(
-                f"{spec.effect.label}{strength} for "
-                f"{format_duration(spec.effect_seconds)}",
-                LineKind.STAT,
-            )
+        stats.append(
+            f"{spec.effect.label}{strength} for "
+            f"{format_duration(spec.effect_seconds)}"
         )
-    if item.is_stackable:
-        lines.append(
-            TooltipLine(f"Stacks up to {spec.max_stack}", LineKind.STAT)
-        )
-    return lines
+    return stats
+
+
+def _supply_stats(stack: ItemStack) -> list[str]:
+    """List how long an item lasts: as fuel, in use and in a stack.
+
+    Returns:
+        list[str]: Fuel, durability left and stack size.
+
+    """
+    spec = stack.item.spec
+    stats: list[str] = []
+    if spec.fuel:
+        stats.append(f"Burns {spec.fuel:g} s as fuel")
+    if spec.uses is not None:
+        left = max(0, spec.uses - stack.wear)
+        stats.append(f"Durability {left}/{spec.uses}")
+    if stack.item.is_stackable:
+        stats.append(f"Stacks up to {spec.max_stack}")
+    return stats
+
+
+def _block_stats(spec: ItemSpec, content: Content) -> list[str]:
+    """List what the block an item places does once it stands.
+
+    Returns:
+        list[str]: Light and storage, if any.
+
+    """
+    if spec.places is None:
+        return []
+    block = content.blocks.by_name(spec.places).spec
+    stats: list[str] = []
+    if block.light:
+        stats.append(f"Lights {block.light} tiles around it")
+    if block.container and not block.smelter:
+        stats.append(f"Holds {block.container} stacks")
+    return stats
+
+
+def _tags(item: ItemDef, content: Content | None) -> list[str]:
+    """Say what an item counts as.
+
+    Returns:
+        list[str]: Placeable, material and ammunition, as they apply.
+
+    """
+    spec = item.spec
+    tags: list[str] = []
+    if spec.places is not None:
+        tags.append("Can be placed")
+    if spec.places_wall is not None:
+        tags.append("Can be placed as a wall")
+    if content is not None and item.name in content.materials:
+        tags.append("Material")
+    if content is not None and item.name in content.items.ammo:
+        tags.append("Ammunition")
+    return tags
 
 
 EFFECT_PLATE_ALPHA = 0.35
@@ -151,22 +295,123 @@ def tooltip_rect(
     size: tuple[float, float],
     mouse: tuple[float, float],
     screen: tuple[float, float],
+    offset: float = TOOLTIP_OFFSET,
+    margin: float = 0.0,
 ) -> Rect:
     """Place a tooltip of `size` next to the mouse, inside the screen.
 
-    It flips to the other side of the mouse where it would not fit.
+    It flips to the other side of the mouse where it would not fit, and
+    keeps `margin` from every edge where the screen has room for it.
 
     Returns:
         Rect: The tooltip's rectangle.
 
     """
     w, h = size
-    x, y = mouse[0] + TOOLTIP_OFFSET[0], mouse[1] + TOOLTIP_OFFSET[1]
-    if x + w > screen[0]:
-        x = mouse[0] - TOOLTIP_OFFSET[0] - w
-    if y + h > screen[1]:
-        y = mouse[1] - TOOLTIP_OFFSET[1] - h
-    return Rect(max(0.0, x), max(0.0, y), w, h)
+    x, y = mouse[0] + offset, mouse[1] + offset
+    if x + w > screen[0] - margin:
+        x = mouse[0] - offset - w
+    if y + h > screen[1] - margin:
+        y = mouse[1] - offset - h
+    x = max(0.0, min(max(x, margin), screen[0] - margin - w))
+    y = max(0.0, min(max(y, margin), screen[1] - margin - h))
+    return Rect(x, y, w, h)
+
+
+@dataclass(frozen=True, slots=True)
+class TooltipRow:
+    """One drawn row of a tooltip: a line, or part of a wrapped one."""
+
+    text: str
+    style: TextStyle
+    pos: tuple[float, float]
+    """Top left corner on the screen."""
+
+
+@dataclass(frozen=True, slots=True)
+class TooltipLayout:
+    """Where a tooltip and each of its rows go."""
+
+    rect: Rect
+    rows: tuple[TooltipRow, ...]
+
+
+def tooltip_styles(style: Style) -> dict[LineKind, TextStyle]:
+    """Pick the size and colour of each kind of tooltip line.
+
+    Returns:
+        dict[LineKind, TextStyle]: The look of every kind, for the GUI
+        scale in use.
+
+    """
+    text = style.font(TOOLTIP_TEXT_SIZE)
+    return {
+        LineKind.TITLE: TextStyle(
+            style.font(TOOLTIP_TITLE_SIZE), rgba(style.color("accent"))
+        ),
+        LineKind.STAT: TextStyle(text, rgba(style.color("text"))),
+        LineKind.TAG: TextStyle(text, rgba(style.color("text_dim"))),
+        LineKind.TEXT: TextStyle(text, rgba(style.color("text"))),
+        LineKind.FLAVOUR: TextStyle(text, rgba(style.color("text_dim"))),
+    }
+
+
+def lay_out_tooltip(
+    text: TextRenderer,
+    style: Style,
+    lines: Sequence[TooltipLine],
+    mouse: tuple[float, float],
+    screen: tuple[float, float],
+) -> TooltipLayout:
+    """Wrap a tooltip's lines and place it next to the mouse, on screen.
+
+    Sizes follow the GUI scale. Lines wrap at `TOOLTIP_WIDTH`, or sooner
+    on a narrow screen, and a wider gap sets off each part after the
+    title.
+
+    Returns:
+        TooltipLayout: The panel and its rows.
+
+    """
+    pad = style.px(TOOLTIP_PADDING)
+    margin = style.px(TOOLTIP_MARGIN)
+    gap = style.px(TOOLTIP_GAP)
+    wrap = max(1, min(style.px(TOOLTIP_WIDTH), screen[0] - 2 * (pad + margin)))
+    looks = tooltip_styles(style)
+    rows: list[tuple[str, TextStyle, float]] = []
+    widest, y = 0, 0
+    previous: LineKind | None = None
+    for line in lines:
+        look = looks[line.kind]
+        if line.color is not None:
+            look = replace(look, color=rgba(line.color))
+        if previous is not None:
+            apart = SECTIONS[line.kind] != SECTIONS[previous]
+            between = previous is not LineKind.TITLE and apart
+            y += style.px(TOOLTIP_SECTION_GAP) if between else gap
+        for index, part in enumerate(
+            wrap_to_width(text, line.text, look.size, wrap)
+        ):
+            y += gap if index else 0
+            w, h = text.measure(part, look.size)
+            rows.append((part, look, y))
+            widest = max(widest, w)
+            y += h
+        previous = line.kind
+    rect = tooltip_rect(
+        (widest + 2 * pad, y + 2 * pad),
+        mouse,
+        screen,
+        style.px(TOOLTIP_OFFSET),
+        margin,
+    )
+    return TooltipLayout(
+        rect,
+        tuple(
+            TooltipRow(part, look, (rect.x + pad, rect.y + pad + top))
+            for part, look, top in rows
+        ),
+    )
 
 
 VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
@@ -608,49 +853,23 @@ class Hud:
     ) -> None:
         """Draw a tooltip panel next to the mouse."""
         style = self.style
-        styles = {
-            LineKind.TITLE: TextStyle(
-                TOOLTIP_TITLE_SIZE, rgba(style.color("accent"))
-            ),
-            LineKind.TEXT: TextStyle(
-                TOOLTIP_TEXT_SIZE, rgba(style.color("text"))
-            ),
-            LineKind.STAT: TextStyle(
-                TOOLTIP_TEXT_SIZE, rgba(style.color("text_dim"))
-            ),
-        }
-        sizes = [
-            self.text.measure(line.text, styles[line.kind].size)
-            for line in lines
-        ]
-        width = max(w for w, _ in sizes) + 2 * TOOLTIP_PADDING
-        height = (
-            sum(h for _, h in sizes)
-            + TOOLTIP_GAP * (len(lines) - 1)
-            + 2 * TOOLTIP_PADDING
-        )
-        rect = tooltip_rect((width, height), mouse, screen)
+        layout = lay_out_tooltip(self.text, style, lines, mouse, screen)
+        rect = layout.rect
         box = (rect.x, rect.y, rect.w, rect.h)
+        radius = style.px(TOOLTIP_RADIUS)
         batch.shape(
             box,
             rgba(style.color("panel"), GAME_PANEL_ALPHA),
-            radius=TOOLTIP_RADIUS,
+            radius=radius,
         )
         batch.shape(
             box,
             rgba(style.color("button_border")),
-            radius=TOOLTIP_RADIUS,
-            border=1,
+            radius=radius,
+            border=style.px(1),
         )
-        y = rect.y + TOOLTIP_PADDING
-        for line, (_, h) in zip(lines, sizes, strict=True):
-            self.text.draw(
-                batch,
-                line.text,
-                (rect.x + TOOLTIP_PADDING, y),
-                styles[line.kind],
-            )
-            y += h + TOOLTIP_GAP
+        for row in layout.rows:
+            self.text.draw(batch, row.text, row.pos, row.style)
 
     def draw_cursor_stack(
         self,

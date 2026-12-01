@@ -1,0 +1,223 @@
+# Copyright (c) 2026 Schunche
+"""Item tooltips: descriptions, stat lines from the data, and layout."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from sch5n.client.hud import (
+    TOOLTIP_WIDTH,
+    LineKind,
+    TooltipLine,
+    item_tooltip,
+    lay_out_tooltip,
+)
+from sch5n.client.style import Style
+from sch5n.game.content import load_ui
+from sch5n.game.inventory import ItemStack
+from sch5n.utility import path
+
+if TYPE_CHECKING:
+    from sch5n.client.render.text import TextRenderer
+    from sch5n.game.content import Content
+
+RATE = 60
+MAX_FLAVOUR = 50
+"""Most characters of a flavour line: it is a short line, not a story."""
+SECRETS = ("craft", "recipe", "smelt", "found", "drop", "spawn", "boss")
+"""Words that would tell players how to make or where to find things."""
+SCREENS = ((1280, 720), (800, 600), (360, 640))
+SCALES = (1.0, 2.0, 3.0)
+
+
+class FakeText:
+    """Measures text like a pixel font: 8 pixels a letter at size 14."""
+
+    @staticmethod
+    def measure(text: str, size: int) -> tuple[int, int]:
+        """Size of text in pixels.
+
+        Returns:
+            tuple[int, int]: Width and height.
+
+        """
+        return (len(text) * size * 8 // 14, size)
+
+
+TEXT = cast("TextRenderer", FakeText())
+
+
+@pytest.fixture(scope="module")
+def style() -> Style:
+    """Use the default theme.
+
+    Returns:
+        Style: The GUI style, at the 100% scale.
+
+    """
+    config = load_ui(path.DATA_DIR)
+    return Style(config, config.default_theme)
+
+
+def tooltip(content: Content, name: str, wear: int = 0) -> list[TooltipLine]:
+    """Describe one of an item.
+
+    Returns:
+        list[TooltipLine]: Its tooltip.
+
+    """
+    return item_tooltip(ItemStack(content.items[name], 1, wear), RATE, content)
+
+
+def texts(lines: list[TooltipLine], kind: LineKind) -> list[str]:
+    """Pick the lines of one kind.
+
+    Returns:
+        list[str]: Their texts, in order.
+
+    """
+    return [line.text for line in lines if line.kind is kind]
+
+
+def test_every_item_is_described(content: Content) -> None:
+    """Each item says how to use it and what it is like, in a short line."""
+    for item in content.items:
+        spec = item.spec
+        assert spec.description, item.name
+        assert spec.flavour, item.name
+        assert spec.flavour.endswith((".", "?", "!")), item.name
+        assert len(spec.flavour) <= MAX_FLAVOUR, item.name
+        lowered = spec.flavour.lower()
+        assert not any(word in lowered for word in SECRETS), item.name
+
+
+def test_tooltips_end_with_description_then_flavour(content: Content) -> None:
+    """The title comes first, the flavour line last, after the description."""
+    for item in content.items:
+        lines = tooltip(content, item.name)
+        assert lines[0].kind is LineKind.TITLE
+        assert lines[-1] == TooltipLine(item.spec.flavour, LineKind.FLAVOUR)
+        assert lines[-2].text == item.spec.description
+
+
+def test_tool_stats_follow_the_data(content: Content) -> None:
+    """A pickaxe lists its harm, speed, power and wear, in that order."""
+    spec = content.items["iron_pickaxe"].spec
+    uses = spec.uses or 0
+    seconds = spec.use_time / RATE
+    assert texts(tooltip(content, "iron_pickaxe", 10), LineKind.STAT) == [
+        f"Damage {spec.damage}",
+        f"Knockback {spec.knockback}",
+        f"Swings in {seconds:.2f} s",
+        f"Pickaxe power {spec.tool_power["pickaxe"]}",
+        f"Durability {uses - 10}/{uses}",
+    ]
+    sword = texts(tooltip(content, "iron_sword"), LineKind.STAT)
+    assert not any("Sword power" in text for text in sword)
+
+
+def test_gear_names_take_their_tier_colour(content: Content) -> None:
+    """Tiered gear is named in its tier's colour; other items are not."""
+    tiers = content.items.tiers
+    title = tooltip(content, "gold_chestplate")[0]
+    assert title.color == tiers["gold"]
+    assert tooltip(content, "dirt_block")[0].color is None
+    for item in content.items:
+        if item.spec.tier is not None:
+            assert item.spec.tier in tiers, item.name
+
+
+def test_armor_food_and_potions_say_what_they_give(content: Content) -> None:
+    """Worn, eaten and drunk items list their slot, food and effect."""
+    plate = content.items["gold_chestplate"].spec
+    assert texts(tooltip(content, "gold_chestplate"), LineKind.STAT) == [
+        "Worn on the body",
+        f"Defense {plate.defense}",
+    ]
+    claws = texts(tooltip(content, "climbing_claws"), LineKind.STAT)
+    assert claws == ["Worn as an accessory"]
+    meat = content.items["cooked_meat"].spec
+    assert f"Restores {meat.food} hunger" in texts(
+        tooltip(content, "cooked_meat"), LineKind.STAT
+    )
+    assert "Swiftness for 2:30" in texts(
+        tooltip(content, "swiftness_potion"), LineKind.STAT
+    )
+
+
+def test_placed_blocks_show_light_storage_and_tags(content: Content) -> None:
+    """Light and storage come from the placed block; tags from the data."""
+    light = content.blocks.by_name("lantern").spec.light
+    lantern = tooltip(content, "lantern")
+    assert f"Lights {light} tiles around it" in texts(lantern, LineKind.STAT)
+    assert "Can be placed" in texts(lantern, LineKind.TAG)
+    room = content.blocks.by_name("chest").spec.container
+    assert f"Holds {room} stacks" in texts(
+        tooltip(content, "chest"), LineKind.STAT
+    )
+    furnace = texts(tooltip(content, "furnace"), LineKind.STAT)
+    assert not any(text.startswith("Holds") for text in furnace)
+    wall = texts(tooltip(content, "dirt_backwall"), LineKind.TAG)
+    assert wall == ["Can be placed as a wall"]
+
+
+def test_fuel_materials_and_ammunition(content: Content) -> None:
+    """Fuel says how long it burns; used and shot items say so."""
+    charcoal = tooltip(content, "charcoal")
+    fuel = content.items["charcoal"].spec.fuel
+    assert f"Burns {fuel:g} s as fuel" in texts(charcoal, LineKind.STAT)
+    assert "Material" in texts(charcoal, LineKind.TAG)
+    assert "Ammunition" in texts(tooltip(content, "arrow"), LineKind.TAG)
+    snowball = texts(tooltip(content, "snowball"), LineKind.STAT)
+    assert snowball[0].startswith("Thrown for")
+    assert "Ammunition" not in texts(
+        tooltip(content, "snowball"), LineKind.TAG
+    )
+    assert "Material" not in texts(tooltip(content, "bow"), LineKind.TAG)
+
+
+def test_tooltips_fit_on_screen(content: Content, style: Style) -> None:
+    """At any scale, on any screen and at any corner the tooltip is shown."""
+    for scale in SCALES:
+        style.scale = scale
+        for screen in SCREENS:
+            corners = (
+                (0.0, 0.0),
+                (screen[0] - 1.0, 0.0),
+                (0.0, screen[1] - 1.0),
+                (screen[0] - 1.0, screen[1] - 1.0),
+            )
+            for item in content.items:
+                lines = tooltip(content, item.name)
+                for mouse in corners:
+                    layout = lay_out_tooltip(TEXT, style, lines, mouse, screen)
+                    rect = layout.rect
+                    assert rect.x >= 0, item.name
+                    assert rect.y >= 0, item.name
+                    assert rect.right <= screen[0], item.name
+                    if rect.h <= screen[1]:
+                        assert rect.bottom <= screen[1], item.name
+                    for row in layout.rows:
+                        width, _ = TEXT.measure(row.text, row.style.size)
+                        assert row.pos[0] + width <= rect.right, item.name
+    style.scale = 1.0
+
+
+def test_tooltips_wrap_and_grow_with_the_gui_scale(
+    content: Content, style: Style
+) -> None:
+    """Long lines wrap at a sensible width, and everything scales."""
+    lines = tooltip(content, "climbing_claws")
+    screen, mouse = (3000, 2000), (10.0, 10.0)
+    style.scale = 1.0
+    small = lay_out_tooltip(TEXT, style, lines, mouse, screen)
+    assert len(small.rows) > len(lines)
+    for row in small.rows:
+        assert TEXT.measure(row.text, row.style.size)[0] <= TOOLTIP_WIDTH
+    style.scale = 2.0
+    large = lay_out_tooltip(TEXT, style, lines, mouse, screen)
+    style.scale = 1.0
+    assert large.rect.w == pytest.approx(2 * small.rect.w, rel=0.1)
+    assert large.rect.h == pytest.approx(2 * small.rect.h, rel=0.1)

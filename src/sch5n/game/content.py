@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sch5n.game.achievements import load_achievements
 from sch5n.game.config import (
     AnimationsConfig,
+    Color,
     GameConfig,
     Settings,
     UiConfig,
@@ -314,7 +315,13 @@ class ItemSpec(_Model):
     name: str
     icon: str
     description: str = ""
-    """Shown when the item is hovered in the inventory."""
+    """Shown when the item is hovered in the inventory: how to use it."""
+    flavour: str = ""
+    """A short line on what the item is like, shown last in its tooltip.
+    It never tells how to make or where to find anything."""
+    tier: str | None = None
+    """For gear: the material tier, a key of `ItemsFile.tiers`. Its
+    colour tints the item's name."""
     max_stack: int = 64
     use_time: int = 30
     """Ticks between uses."""
@@ -389,6 +396,9 @@ class ItemSpec(_Model):
 class ItemsFile(_Model):
     """`items.json`."""
 
+    tiers: dict[str, Color] = Field(default_factory=dict)
+    """Gear tiers from the weakest to the best, each with the colour of
+    the names of its items."""
     items: dict[str, ItemSpec]
 
 
@@ -769,6 +779,15 @@ class ItemRegistry:
             for item in self._items.values()
             for alias in item.spec.aliases
         }
+        self.tiers = data.tiers
+        """Colour of each gear tier, weakest first."""
+        self.ammo = frozenset(
+            ammo
+            for item in self._items.values()
+            if (ammo := item.spec.ammo) is not None and ammo != item.name
+        )
+        """Items that something else shoots, like arrows from a bow."""
+        self._check_tiers()
         for item in self._items.values():
             if item.spec.places is not None:
                 blocks.by_name(item.spec.places)
@@ -800,6 +819,18 @@ class ItemRegistry:
                 if extra.min_amount > extra.max_amount:
                     msg = f"{block.name}: min_amount above max_amount"
                     raise ValueError(msg)
+
+    def _check_tiers(self) -> None:
+        """Check that every tier an item names exists.
+
+        Raises:
+            ValueError: An item names an unknown tier.
+
+        """
+        for item in self._items.values():
+            if item.spec.tier is not None and item.spec.tier not in self.tiers:
+                msg = f"{item.name}: unknown tier {item.spec.tier!r}"
+                raise ValueError(msg)
 
     def _check_walls(self, blocks: BlockRegistry) -> None:
         """Check the walls that items place and the items walls drop.
@@ -867,6 +898,22 @@ def _check_recipes(
             raise ValueError(msg)
 
 
+def _materials(
+    recipes: tuple[RecipeSpec, ...], smelting: tuple[SmeltSpec, ...]
+) -> frozenset[str]:
+    """Collect every item that crafting or smelting uses up.
+
+    Returns:
+        frozenset[str]: The item names.
+
+    """
+    used = {smelt.input for smelt in smelting}
+    for recipe in recipes:
+        used.update(recipe.ingredients)
+        used.update(n for symbol in recipe.key for n in recipe.choices(symbol))
+    return frozenset(used)
+
+
 @dataclass(frozen=True, slots=True)
 class Content:
     """Everything loaded from the data directory."""
@@ -879,6 +926,8 @@ class Content:
     """What a furnace makes, by the item it is given."""
     achievements: tuple[AchievementDef, ...] = ()
     """What players can unlock, in the order they are listed."""
+    materials: frozenset[str] = frozenset()
+    """Items that a recipe or a furnace uses up."""
 
     @classmethod
     def load(cls, data_dir: Path) -> Content:
@@ -914,6 +963,7 @@ class Content:
             achievements=load_achievements(
                 data_dir / "achievements.json", blocks, items
             ),
+            materials=_materials(recipes, file.smelting),
         )
 
 
