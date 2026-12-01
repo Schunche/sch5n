@@ -33,6 +33,14 @@ UNSEEN = (6, 8, 14, 255)
 """Color of tiles the sun does not reach: the underground stays hidden."""
 FADE_RATE = 3.0
 """How fast the map fades to dark: sunlight levels above 1/3 show fully."""
+VEIN_DISTANCE = 80
+"""How far, summed over red, green and blue, a pixel of an ore's picture is
+from the rock's middle colour to count as the vein."""
+VEIN_SHARE = 0.75
+"""Share of an ore's map colour taken from its vein; the rest is the
+average of the whole picture."""
+MIN_VEIN = 8
+"""Fewest vein pixels worth taking a colour from."""
 SKY_REACH = 16
 """Tiles beside the map whose blocks still shade it."""
 
@@ -60,6 +68,41 @@ def average_color(
     return (red, green, blue, 255)
 
 
+def ore_color(
+    textures_dir: Path | TextureSource,
+    name: str,
+    colorkey: tuple[int, int, int],
+) -> tuple[int, int, int, int]:
+    """Find the color of an ore on a map.
+
+    An ore's picture is mostly rock, so its plain average is the rock's
+    colour and the ore would not show on a map. Mostly the color of the
+    vein is taken instead.
+
+    Returns:
+        tuple[int, int, int, int]: Opaque RGBA; the plain average if the
+        picture has no clear vein.
+
+    """
+    plain = average_color(textures_dir, name, colorkey)
+    textures = TextureSource.of(textures_dir)
+    if not textures.exists(name):
+        return plain
+    pixels = textures.load(name, colorkey)
+    rgb = pixels[pixels[..., 3] > 0][:, :3].astype(int)
+    if len(rgb) == 0:
+        return plain
+    away = np.abs(rgb - np.median(rgb, axis=0)).sum(axis=1)
+    vein = rgb[away > VEIN_DISTANCE]
+    if len(vein) < MIN_VEIN:
+        return plain
+    mixed = vein.mean(axis=0) * VEIN_SHARE + np.array(plain[:3]) * (
+        1.0 - VEIN_SHARE
+    )
+    red, green, blue = (int(v) for v in mixed.round())
+    return (red, green, blue, 255)
+
+
 def block_colors(
     blocks: BlockRegistry,
     textures_dir: Path | TextureSource,
@@ -69,7 +112,7 @@ def block_colors(
 
     Returns:
         np.ndarray: `(blocks, 4)` uint8 array; id 0, the empty tile, is
-        the sky.
+        the sky. Ores take the color of their vein.
 
     """
     table = np.zeros((max(b.id for b in blocks) + 1, 4), dtype=np.uint8)
@@ -77,7 +120,8 @@ def block_colors(
     for block in blocks:
         first = block.spec.textures[0]
         name = first if isinstance(first, str) else first[-1]
-        table[block.id] = average_color(textures_dir, name, colorkey)
+        make = ore_color if block.spec.hosts else average_color
+        table[block.id] = make(textures_dir, name, colorkey)
     return table
 
 

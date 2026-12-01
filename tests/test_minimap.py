@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 COLORKEY = (255, 0, 254)
+ORE_CONTRAST = 60
+"""Least distance, over red, green and blue, between an ore and stone."""
 
 
 def test_every_block_has_a_color(content: Content) -> None:
@@ -85,3 +87,14 @@ def test_minimap_knows_which_tiles_are_hidden(content: Content) -> None:
     mini.pixels = minimap_pixels(world, colors, (0, 30), sky_top=0)
     assert mini.hidden((MAP_TILES[0] // 2, MAP_TILES[1] // 2))
     assert not mini.hidden((MAP_TILES[0] // 2, 0))
+
+
+def test_ores_stand_out_from_the_rock_on_a_map(content: Content) -> None:
+    """An ore's picture is mostly rock; its map color is that of its vein."""
+    colors = block_colors(content.blocks, path.TEXTURES_DIR, COLORKEY)
+    stone = colors[content.blocks.id_of("stone")][:3].astype(int)
+    ores = [b for b in content.blocks if b.spec.hosts]
+    assert ores
+    for ore in ores:
+        gap = np.abs(colors[ore.id][:3].astype(int) - stone).sum()
+        assert gap >= ORE_CONTRAST, ore.name
