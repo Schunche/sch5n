@@ -22,6 +22,7 @@ import numpy as np
 from sch5n.game.content import AIR
 from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
 from sch5n.world import strata
+from sch5n.world.anchors import Anchors
 from sch5n.world.biomes import (
     BASE_ROWS,
     BIOMES,
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 12
+TERRAIN_VERSION = 13
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -62,7 +63,9 @@ passages and reached from cave mouths at the surface, with lakes, moss,
 stalactites, mushrooms and glow vines, and ore along their walls. Version 11
 keeps each biome's own rock far below the surface (`sch5n.world.strata`).
 Version 12 stops stray tiles: no tree is left without its trunk beside a
-building, and no block floats alone in a cave or at the lip of a cave mouth."""
+building, and no block floats alone in a cave or at the lip of a cave mouth.
+Version 13 ties rock the caves cut off back to the ground
+(`sch5n.world.anchors`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -95,6 +98,10 @@ TIDIER_VERSION = 12
 """First terrain version that grows no tree crown without its trunk beside a
 building, and clears single blocks that touch nothing (a lone block of turf
 at the lip of a cave mouth, an island of stone in a cave)."""
+ANCHOR_VERSION = 13
+"""First terrain version that leaves no mass of rock cut clear of the ground
+by caves: small ones are cleared and others are joined to the land by a plug
+or a pillar."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -736,6 +743,7 @@ class Terrain:
         self._open: dict[int, np.ndarray] = {}
         """Columns of a chunk column that a cave mouth opens (version 8)."""
         self._caves: Caves | None = None
+        self._anchors: Anchors | None = None
         if version >= CAVES_VERSION:
             self._caves = Caves(
                 self._salts,
@@ -746,6 +754,31 @@ class Terrain:
                 lowest=BOTTOM - CAVE_FLOOR,
                 dry=WATER_LEVEL - 3,
             )
+            if version >= ANCHOR_VERSION:
+                self._anchors = Anchors(
+                    self._surface_rows,
+                    self._caves.carved,
+                    self._building,
+                    MIN_CY * CHUNK_SIZE,
+                    BOTTOM,
+                )
+
+    def _carved(
+        self, left: int, top: int, width: int, height: int
+    ) -> np.ndarray:
+        """Work out which tiles of a box the caves open (version 8 on).
+
+        From version 13 rock the caves cut off from the ground is tied back.
+
+        Returns:
+            np.ndarray: Shape (height, width), True where hollow.
+
+        """
+        assert self._caves is not None  # ruff: ignore[assert]
+        window = self._caves.carved(left, top, width, height)
+        if self._anchors is None:
+            return window
+        return self._anchors.apply(window, left, top)
 
     # Biomes
 
@@ -1396,7 +1429,7 @@ class Terrain:
         size = CHUNK_SIZE + 2 * MARGIN
         window = None
         if y0 + CHUNK_SIZE > int(heights.min()) - 4:
-            window = self._caves.carved(x0 - MARGIN, y0 - MARGIN, size, size)
+            window = self._carved(x0 - MARGIN, y0 - MARGIN, size, size)
         inner = (
             None if window is None else window[MARGIN:-MARGIN, MARGIN:-MARGIN]
         )
@@ -1504,6 +1537,75 @@ class Terrain:
                 if corner is not None:
                     mark(*corner, corner[0] + wide, corner[1] + high)
         return out
+
+    def _building(
+        self, left: int, top: int, width: int, height: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Find what mineshafts and vaults make solid and hollow in a box.
+
+        A corridor is three free rows over a floor of planks, a vault a
+        shell of wall around free rooms; the anchoring of rock needs to
+        know, since both are laid over whatever the caves left.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Tiles built solid and tiles left
+            free, each of shape (height, width).
+
+        """
+        solid = np.zeros((height, width), dtype=bool)
+        free = np.zeros((height, width), dtype=bool)
+
+        def mark(out: np.ndarray, tiles: Iterator[tuple[int, int]]) -> None:
+            for x, y in tiles:
+                lx, ly = x - left, y - top
+                if 0 <= lx < width and 0 <= ly < height:
+                    out[ly, lx] = True
+
+        right, bottom = left + width, top + height
+        for cell_x in range(
+            (left - MINE_CELL[0]) // MINE_CELL[0], right // MINE_CELL[0] + 1
+        ):
+            for cell_y in range(
+                top // MINE_CELL[1] - 1, bottom // MINE_CELL[1] + 1
+            ):
+                spot = self._mine_at(cell_x, cell_y)
+                if spot is None:
+                    continue
+                x, row, length = spot
+                mark(
+                    free,
+                    (
+                        (x + dx, row - lift)
+                        for dx in range(length)
+                        for lift in range(3)
+                    ),
+                )
+                mark(solid, ((x + dx, row + 1) for dx in range(length)))
+        wide, high = VAULT_BOX
+        cell = VAULT_CELL_V5
+        for cell_x in range((left - wide) // cell[0], right // cell[0] + 1):
+            for cell_y in range(
+                (top - high) // cell[1], bottom // cell[1] + 1
+            ):
+                corner = self._vault_at(cell_x, cell_y)
+                if corner is None:
+                    continue
+                design = self._vault_design(cell_x, cell_y)
+                mark(
+                    free,
+                    (
+                        (corner[0] + dx, corner[1] + dy)
+                        for dx, dy in design.air
+                    ),
+                )
+                mark(
+                    solid,
+                    (
+                        (corner[0] + dx, corner[1] + dy)
+                        for dx, dy in walls_around(design)
+                    ),
+                )
+        return solid, free
 
     def _cliffs(self, x0: int) -> list[tuple[int, int, int, int]]:
         """Find the tall cliffs of the badlands that reach into a chunk.
@@ -2263,9 +2365,7 @@ class Terrain:
                 open_above = None
                 if self._caves is not None and self.version >= BEAMS_VERSION:
                     # A beam needs solid ground above it, not a cave's air.
-                    open_above = self._caves.carved(left, row - 3, length, 1)[
-                        0
-                    ]
+                    open_above = self._carved(left, row - 3, length, 1)[0]
                 for dx in range(length):
                     x = left + dx
                     plan[x, row + 1] = ids["oak_planks"]
@@ -2578,7 +2678,7 @@ class Terrain:
             lands = self._deepen(out, depth, columns, rows)
         if self._caves is not None:
             if hollow is None:
-                hollow = self._caves.carved(
+                hollow = self._carved(
                     int(columns[0]), int(rows[0]), len(columns), len(rows)
                 )
             out[hollow] = AIR
@@ -3175,7 +3275,7 @@ class Terrain:
             if self._caves is not None and self.version >= TIDIER_VERSION:
                 # Work out the caves the way the chunk below does, so a tile
                 # it clears is not rested on.
-                rim = self._caves.carved(
+                rim = self._carved(
                     int(columns[0]) - 1,
                     int(rows[0]) - 2,
                     len(columns) + 2,

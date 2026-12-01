@@ -87,7 +87,7 @@ def test_each_biome_has_its_own_rock_deep_down(content: Content) -> None:
 def test_the_surface_does_not_change(content: Content) -> None:
     """The ground near the surface is the same as in version 10."""
     before = Terrain(content.blocks, 2, version=DEEP_VERSION - 1)
-    after = Terrain(content.blocks, 2)
+    after = Terrain(content.blocks, 2, version=DEEP_VERSION)
     differs = False
     for cx in range(-20, 20):
         heights = after.heights(cx)

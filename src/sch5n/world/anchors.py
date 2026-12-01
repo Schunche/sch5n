@@ -1,0 +1,414 @@
+# Copyright (c) 2026 Schunche
+"""Rock that carving cuts clear of the ground is tied back to it.
+
+The passages that link the caverns form loops, and every cave mouth opens
+onto the sky, so a stretch of rock can end up ringed by open air with
+nothing holding it: a floating hill, a polygon of stone between crossing
+tunnels. Terrain version 13 leaves no such mass of moderate size.
+
+Columns are cut into fixed regions. A region looks at the rock in a window
+around it and finds each mass that starts in the region and is narrower than
+`WIDE` columns (wider ones count as land, and so does everything touching the
+bottom of the world). A mass of fewer than `TINY` tiles is cleared. Any other
+is joined to the land by filling in the fewest tiles of open cave that
+bridge the gap: a plug in a passage, a pillar in a cavern. Only the region
+where a mass starts decides what happens to it, so the answer is the same for
+every chunk that asks, whatever order they come in; a window is wide enough
+that no such mass or the way to the land from it is cut by its edge.
+"""
+
+from __future__ import annotations
+
+import heapq
+from typing import TYPE_CHECKING, NamedTuple
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+REGION = 128
+"""Columns of a region: the masses starting in them are looked after."""
+WIDE = 192
+"""Columns across from which a mass of rock counts as land."""
+PAD = 48
+"""Columns around a region's masses searched for a way to the land."""
+TINY = 24
+"""Tiles under which a mass is cleared away instead of tied back."""
+REACH = 40
+"""Most open tiles bridged from either side of a gap."""
+THICK = 1
+"""Tiles a plug grows past the line of its bridge, into the open."""
+KEPT = 64
+"""Regions remembered before starting over."""
+SHIFTS = ((0, 1), (0, -1), (1, 0), (-1, 0))
+
+
+class Region(NamedTuple):
+    """What a region changes: open tiles filled and rock cleared."""
+
+    left: int
+    top: int
+    plug: np.ndarray
+    gone: np.ndarray
+
+
+def label(solid: np.ndarray) -> tuple[np.ndarray, int]:  # ruff: ignore[too-many-locals]
+    """Label the masses of rock whose tiles touch side to side.
+
+    Returns:
+        tuple[np.ndarray, int]: A label for every tile (0 for none) and the
+        highest label.
+
+    """
+    height, width = solid.shape
+    padded = np.zeros((height, width + 2), dtype=np.int8)
+    padded[:, 1:-1] = solid
+    edges = np.diff(padded, axis=1)
+    run_rows, starts = np.nonzero(edges == 1)
+    _, ends = np.nonzero(edges == -1)
+    count = len(starts)
+    parent = list(range(count))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first = np.searchsorted(run_rows, np.arange(height + 1))
+    for row in range(1, height):
+        a0, a1 = int(first[row - 1]), int(first[row])
+        b0, b1 = a1, int(first[row + 1])
+        if a0 == a1 or b0 == b1:
+            continue
+        low = np.searchsorted(ends[a0:a1], starts[b0:b1], side="right")
+        high = np.searchsorted(starts[a0:a1], ends[b0:b1], side="left")
+        for k in np.nonzero(low < high)[0].tolist():
+            root = find(b0 + k)
+            for j in range(a0 + int(low[k]), a0 + int(high[k])):
+                other = find(j)
+                if other != root:
+                    parent[other] = root
+    roots = np.array([find(i) for i in range(count)], dtype=np.int64)
+    _, numbers = np.unique(roots, return_inverse=True)
+    lengths = ends - starts
+    out = np.zeros((height, width), dtype=np.int32)
+    flat = np.zeros(height * width + 1, dtype=np.int32)
+    if count:
+        base = run_rows * width + starts
+        ahead = np.repeat(np.arange(count), lengths)
+        within = np.arange(len(ahead)) - np.repeat(
+            np.cumsum(lengths) - lengths, lengths
+        )
+        flat[base[ahead] + within] = numbers[ahead] + 1
+    out[:] = flat[:-1].reshape(height, width)
+    return out, int(numbers.max()) + 1 if count else 0
+
+
+def _spread(
+    labels: np.ndarray, free: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Grow every mass through the open tiles, one tile a step.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Which mass reached each tile first
+        and in how many steps (0 inside the mass itself).
+
+    """
+    reached = labels.copy()
+    steps = np.zeros(labels.shape, dtype=np.int16)
+    for step in range(1, REACH + 1):
+        near = np.zeros_like(reached)
+        for dy, dx in SHIFTS:
+            moved = np.zeros_like(reached)
+            ys = slice(max(dy, 0), reached.shape[0] + min(dy, 0))
+            xs = slice(max(dx, 0), reached.shape[1] + min(dx, 0))
+            yt = slice(max(-dy, 0), reached.shape[0] + min(-dy, 0))
+            xt = slice(max(-dx, 0), reached.shape[1] + min(-dx, 0))
+            moved[ys, xs] = reached[yt, xt]
+            np.maximum(near, moved, out=near)
+        new = free & (reached == 0) & (near > 0)
+        if not new.any():
+            break
+        reached[new] = near[new]
+        steps[new] = step
+    return reached, steps
+
+
+def _gaps(
+    reached: np.ndarray, steps: np.ndarray
+) -> dict[tuple[int, int], tuple[int, int, int]]:
+    """Find the shortest bridge between every two masses that meet.
+
+    Returns:
+        dict[tuple[int, int], tuple[int, int, int]]: For a pair of labels
+        (low, high): the tiles to fill and the flat index of the tile
+        reached from the low one and of the tile reached from the high one.
+
+    """
+    width = reached.shape[1]
+    found: dict[tuple[int, int], tuple[int, int, int]] = {}
+    for a, b, flat_a, flat_b in (
+        (reached[:, :-1], reached[:, 1:], 0, 1),
+        (reached[:-1], reached[1:], 0, width),
+    ):
+        meet = (a > 0) & (b > 0) & (a != b)
+        ys, xs = np.nonzero(meet)
+        for y, x in zip(ys.tolist(), xs.tolist(), strict=True):
+            p = y * width + x + flat_a
+            q = y * width + x + flat_b
+            la, lb = int(reached.flat[p]), int(reached.flat[q])
+            cost = int(steps.flat[p]) + int(steps.flat[q])
+            if la > lb:
+                la, lb, p, q = lb, la, q, p
+            old = found.get((la, lb))
+            if old is None or (cost, p) < (old[0], old[1]):
+                found[la, lb] = (cost, p, q)
+    return found
+
+
+def _walk(
+    reached: np.ndarray, steps: np.ndarray, flat: int, out: set[int]
+) -> None:
+    """Add the open tiles from one in a gap back to the mass it came from."""
+    height, width = reached.shape
+    mass = int(reached.flat[flat])
+    while steps.flat[flat] > 0:
+        out.add(flat)
+        y, x = divmod(flat, width)
+        for dy, dx in SHIFTS:
+            yy, xx = y + dy, x + dx
+            if (
+                0 <= yy < height
+                and 0 <= xx < width
+                and reached[yy, xx] == mass
+                and steps[yy, xx] == steps.flat[flat] - 1
+            ):
+                flat = yy * width + xx
+                break
+        else:
+            return
+
+
+def _extent(labels: np.ndarray, count: int) -> tuple[np.ndarray, ...]:
+    """Measure the masses.
+
+    Returns:
+        tuple[np.ndarray, ...]: For each mass, in label order: its tiles,
+        its leftmost and rightmost column and whether it touches the bottom.
+
+    """
+    solid = labels > 0
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)[1:]
+    cols = np.broadcast_to(np.arange(labels.shape[1])[None, :], labels.shape)
+    left = np.full(count + 1, labels.shape[1], dtype=np.int64)
+    right = np.full(count + 1, -1, dtype=np.int64)
+    np.minimum.at(left, labels[solid], cols[solid])
+    np.maximum.at(right, labels[solid], cols[solid])
+    bottom = np.zeros(count + 1, dtype=bool)
+    bottom[labels[-1][labels[-1] > 0]] = True
+    return sizes, left[1:], right[1:], bottom[1:]
+
+
+def _routes(
+    links: dict[int, list[tuple[int, int, int, int]]], land: list[int]
+) -> dict[int, tuple[int, int, int]]:
+    """Find the cheapest way from every mass to the land.
+
+    Returns:
+        dict[int, tuple[int, int, int]]: For each mass that is not land,
+        the mass its way leads to and the tiles on either side of the gap.
+
+    """
+    best = dict.fromkeys(land, 0)
+    way: dict[int, tuple[int, int, int]] = {}
+    queue = [(0, i) for i in land]
+    heapq.heapify(queue)
+    while queue:
+        cost, here = heapq.heappop(queue)
+        if cost > best.get(here, cost):
+            continue
+        for gap, there, p, q in sorted(links.get(here, [])):
+            if there not in best or cost + gap < best[there]:
+                best[there] = cost + gap
+                way[there] = (here, p, q)
+                heapq.heappush(queue, (cost + gap, there))
+    return way
+
+
+def _thicken(plug: np.ndarray, open_: np.ndarray) -> np.ndarray:
+    """Grow a line of filled tiles into the open tiles around it.
+
+    Returns:
+        np.ndarray: The plug, `THICK` tiles wider where there is room.
+
+    """
+    grown = plug.copy()
+    for _ in range(THICK):
+        more = grown.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy or dx:
+                    more |= np.roll(np.roll(grown, dy, 0), dx, 1)
+        grown = more & (open_ | plug)
+    return grown
+
+
+def plan(  # ruff: ignore[too-many-locals]
+    solid: np.ndarray,
+    open_: np.ndarray,
+    zone: tuple[int, int],
+    *,
+    wide: int = WIDE,
+    tiny: int = TINY,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Work out how the masses that start in a zone are held up.
+
+    Args:
+        solid: Tiles of rock in a window, from the sky to the bottom of the
+            world; its last row is the land's bottom and holds everything
+            it touches.
+        open_: Tiles that may be filled in (hollow ground, not sky).
+        zone: First column and one past the last where a mass has to start
+            to be looked after here.
+        wide: Columns across from which a mass is land.
+        tiny: Tiles under which a mass is cleared instead.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: The tiles to fill, and the tiles of
+        rock to clear.
+
+    """
+    labels, count = label(solid)
+    plug = np.zeros(solid.shape, dtype=bool)
+    gone = np.zeros(solid.shape, dtype=bool)
+    if count == 0:
+        return plug, gone
+    sizes, left, right, bottom = _extent(labels, count)
+    land = bottom | (right - left + 1 > wide)
+    mine = (left >= zone[0]) & (left < zone[1]) & ~land
+    small = sizes < tiny
+    # Only a whole mass is cleared, never one the window cuts.
+    clear = mine & small & (left > 0) & (right < solid.shape[1] - 1)
+    gone[np.isin(labels, np.nonzero(clear)[0] + 1)] = True
+    # A small mass holds nothing up: it counts as open ground.
+    tiny_tiles = (labels > 0) & small[np.maximum(labels, 1) - 1]
+    reached, steps = _spread(
+        np.where(tiny_tiles, 0, labels), open_ | tiny_tiles
+    )
+    links: dict[int, list[tuple[int, int, int, int]]] = {}
+    for (a, b), (cost, p, q) in _gaps(reached, steps).items():
+        links.setdefault(a, []).append((cost, b, p, q))
+        links.setdefault(b, []).append((cost, a, q, p))
+    way = _routes(links, [int(i) + 1 for i in np.nonzero(land & ~small)[0]])
+    fill: set[int] = set()
+    done: set[int] = set()
+    for index in np.nonzero(mine & ~small)[0].tolist():
+        here = index + 1
+        while here in way and here not in done:
+            done.add(here)
+            parent, p, q = way[here]
+            _walk(reached, steps, p, fill)
+            _walk(reached, steps, q, fill)
+            here = parent
+    if fill:
+        plug.flat[np.array(sorted(fill))] = True
+        plug = _thicken(plug, open_)
+    return plug, gone
+
+
+class Anchors:
+    """Ties the rock of one world back to the ground, region by region."""
+
+    def __init__(
+        self,
+        ground: Callable[[np.ndarray], np.ndarray],
+        carved: Callable[[int, int, int, int], np.ndarray],
+        building: Callable[
+            [int, int, int, int], tuple[np.ndarray, np.ndarray]
+        ],
+        top: int,
+        bottom: int,
+    ) -> None:
+        """Prepare to anchor a world.
+
+        Args:
+            ground: The surface row of each of some columns.
+            carved: Which tiles of a box (left, top, width, height) the
+                caves open.
+            building: The tiles of a box that mineshafts and vaults make
+                solid, and those they leave free.
+            top: First row looked at, above the highest ground.
+            bottom: One past the last row of the world.
+
+        """
+        self._ground = ground
+        self._carved = carved
+        self._building = building
+        self._top = top
+        self._bottom = bottom
+        self._regions: dict[int, Region] = {}
+
+    def region(self, index: int) -> Region:
+        """Work out what a region does, once.
+
+        Returns:
+            Region: The tiles it fills and clears.
+
+        """
+        known = self._regions.get(index)
+        if known is not None:
+            return known
+        first = index * REGION
+        left = first - PAD
+        width = REGION + WIDE + 2 * PAD
+        rows = np.arange(self._top, self._bottom)
+        land = (
+            rows[:, None]
+            >= self._ground(np.arange(left, left + width))[None, :]
+        )
+        hollow = self._carved(left, self._top, width, len(rows))
+        built, free = self._building(left, self._top, width, len(rows))
+        plug, gone = plan(
+            land & ((~hollow & ~free) | built),
+            land & hollow & ~free & ~built,
+            (first - left, first - left + REGION),
+        )
+        if len(self._regions) > KEPT:
+            self._regions.clear()
+        self._regions[index] = found = Region(left, self._top, plug, gone)
+        return found
+
+    def apply(self, window: np.ndarray, left: int, top: int) -> np.ndarray:
+        """Tie the rock back to the ground in a box of tiles.
+
+        Returns:
+            np.ndarray: The box's hollow tiles (a new array), less what is
+            filled in or cleared.
+
+        """
+        height, width = window.shape
+        out = window.copy()
+        first = (left - PAD - WIDE) // REGION
+        last = (left + width + PAD) // REGION
+        cleared = np.zeros_like(out)
+        filled = np.zeros_like(out)
+        for index in range(first, last + 1):
+            region = self.region(index)
+            x0 = max(left, region.left)
+            x1 = min(left + width, region.left + region.plug.shape[1])
+            y0 = max(top, region.top)
+            y1 = min(top + height, region.top + region.plug.shape[0])
+            if x0 >= x1 or y0 >= y1:
+                continue
+            here = (slice(y0 - top, y1 - top), slice(x0 - left, x1 - left))
+            there = (
+                slice(y0 - region.top, y1 - region.top),
+                slice(x0 - region.left, x1 - region.left),
+            )
+            filled[here] |= region.plug[there]
+            cleared[here] |= region.gone[there]
+        out |= cleared
+        out &= ~filled
+        return out
