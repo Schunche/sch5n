@@ -188,7 +188,10 @@ def test_first_scene_without_connect_is_menu(
 ) -> None:
     """With nothing to join, the main menu opens."""
     monkeypatch.setattr(client_entry, "MainMenu", lambda app: ("menu", app))
-    app = SimpleNamespace(options=SimpleNamespace(connect=None))
+    app = SimpleNamespace(
+        options=SimpleNamespace(connect=None),
+        settings=SimpleNamespace(language="en"),
+    )
     assert client_entry.first_scene(app) == ("menu", app)  # type: ignore[arg-type]
 
 
