@@ -18,6 +18,7 @@ steps are in `android.md`.
    (the fights happen wherever the call finds room), and tuning of health,
    damage and spawn counts by play (`tests/test_boss_balance.py` prints
    the worked-out fights).
+
 ## Paused (resume here)
 
 Work stopped on request; these are open, in this order:
