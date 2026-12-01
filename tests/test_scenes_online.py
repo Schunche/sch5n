@@ -320,11 +320,11 @@ def test_join_checks_name_and_address(screen: MultiplayerScene) -> None:
 def test_keys_switch_fields_and_leave(
     app: App, screen: MultiplayerScene
 ) -> None:
-    """Tab swaps fields, typing goes to the focused one, Escape goes back."""
+    """Up and Down swap fields, typing goes to one, Esc goes back."""
     assert screen.focused is screen.address
-    screen.on_event(press(keys.KEY_TAB))
+    screen.on_event(press(keys.KEY_UP))
     assert screen.focused is screen.name
-    screen.on_event(press(keys.KEY_TAB))
+    screen.on_event(press(keys.KEY_DOWN))
     assert screen.focused is screen.address
     screen.on_event(KeyEvent(keys.KEY_TAB, keys.RELEASE, 0))
     screen.address.text = ""

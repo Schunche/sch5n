@@ -4368,13 +4368,13 @@ def test_achievement_text_stays_inside_its_row(
 
 
 def test_tab_moves_between_the_new_world_fields(app: App) -> None:
-    """Tab cycles the text fields; Escape goes back, Enter creates."""
+    """Tab goes on from field to field; Shift+Tab goes back."""
     menu = MainMenu(app)
     scene = NewWorldScene(app, menu, menu)
     assert scene.focused is scene.world_name
     scene.on_event(press(keys.KEY_TAB))
     assert scene.focused is scene.seed_field
-    scene.on_event(press(keys.KEY_TAB))
+    scene.on_event(press(keys.KEY_TAB, keys.MOD_SHIFT))
     assert scene.focused is scene.world_name
     app.switch(scene)
     scene.on_event(press(keys.KEY_ESCAPE))

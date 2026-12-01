@@ -8,6 +8,7 @@ import zlib
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -28,7 +29,12 @@ from sch5n.client.ui import (
     label_gap,
     specs,
 )
-from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    MouseMoveEvent,
+)
 from sch5n.client.world_start import (
     NewWorld,
     WorldOptions,
@@ -118,9 +124,27 @@ class NewWorldScene(Scene):
         """Whether the host may use cheat commands: opt in."""
         self.panel = Rect(0, 0, 0, 0)
         self.buttons: list[Button] = []
+        self.focus = ButtonFocus()
+        """Where the keyboard is: a field, a choice or the footer."""
         self.message = ""
         self.ticks = 0
         self.update_layout()
+
+    def _stops(self) -> list[Button]:
+        """Everything the keyboard can be on, top to bottom.
+
+        Returns:
+            list[Button]: The two fields, then the choices and footer.
+
+        """
+        return [
+            field_stop(self.world_name),
+            field_stop(self.seed_field),
+            *self.buttons,
+        ]
+
+    def _field_ids(self) -> set[str]:
+        return {self.world_name.id, self.seed_field.id}
 
     def _player(self) -> str:
         return " ".join(self.app.settings.player_name.split()) or tr("Player")
@@ -264,12 +288,8 @@ class NewWorldScene(Scene):
         match event.key:
             case keys.KEY_ESCAPE:
                 self.app.switch(self.back)
-            case keys.KEY_TAB:
-                self.focused = (
-                    self.seed_field
-                    if self.focused is self.world_name
-                    else self.world_name
-                )
+            case _ if self._on_focus_key(event):
+                pass
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.create()
             case _:
@@ -277,12 +297,38 @@ class NewWorldScene(Scene):
                     event.key, event.mods, self.app.window
                 )
 
+    def _on_focus_key(self, event: KeyEvent) -> bool:
+        """Move or use the keyboard focus.
+
+        Returns:
+            bool: Whether the key was the focus's.
+
+        """
+        stops = self._stops()
+        used, picked = self.focus.press(
+            event,
+            stops,
+            typing=self._field_ids(),
+            current=self.focused.id,
+        )
+        landed = self.focus.focused(stops)
+        for field in (self.world_name, self.seed_field):
+            if field.id == landed:
+                self.focused = field
+        self._act(picked)
+        return used
+
     def _on_click(self, pos: tuple[float, float]) -> None:
+        self.focus.index = None
         for field in (self.world_name, self.seed_field):
             if field.contains(pos):
                 self.focused = field
                 return
-        match hit_button(self.buttons, pos):
+        self._act(hit_button(self.buttons, pos))
+
+    def _act(self, button_id: str | None) -> None:
+        """Do what a clicked or picked button asks."""
+        match button_id:
             case "create":
                 self.create()
             case "terrain":
@@ -315,13 +361,18 @@ class NewWorldScene(Scene):
         """Handle typing and clicks."""
         match event:
             case CharEvent(char=char):
-                self.focused.type(char)
+                if self.focus.types_into_field(
+                    self._stops(), self._field_ids()
+                ):
+                    self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 self._on_click(event.pos)
+            case MouseMoveEvent():
+                self.focus.index = None
             case _:
                 pass
 
@@ -347,13 +398,14 @@ class NewWorldScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
+        active = self.focus.focused(self._stops())
         for field in (self.world_name, self.seed_field):
             field.track_mouse(mouse)
             field.draw(
                 app.batch,
                 app.text,
                 style,
-                focused=field is self.focused,
+                focused=field is self.focused and active in {None, field.id},
                 caret=caret,
             )
         if self.message:
@@ -373,5 +425,7 @@ class NewWorldScene(Scene):
                 ),
             )
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch, app.text, style, mouse, selected=button.id == active
+            )
         app.draw_cursor()

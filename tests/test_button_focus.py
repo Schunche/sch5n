@@ -1,4 +1,5 @@
 # Copyright (c) 2026 Schunche
+# ruff: file-ignore[private-member-access]
 """Keyboard control of the main menu and other lists of buttons."""
 
 from __future__ import annotations
@@ -12,16 +13,31 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.button_focus import ButtonFocus
+from sch5n.client.scenes.achievements import AchievementsScene
+from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
+from sch5n.client.scenes.newworld import NewWorldScene
+from sch5n.client.scenes.settings import Option, Page, SettingsScene
+from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.ui import Button
-from sch5n.client.window import KeyEvent, MouseMoveEvent, WindowError
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    MouseMoveEvent,
+    WindowError,
+)
+from sch5n.game.config import GameMode
 from sch5n.math.rect import Rect
+from sch5n.world.save import SUFFIX
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 THREE = 3
+START = 50
 
 
 @pytest.fixture(scope="module")
@@ -133,3 +149,331 @@ def test_the_main_menu_is_run_from_the_keyboard(app: App) -> None:
     app.batch.flush()
     menu.on_event(press(keys.KEY_ENTER))
     assert isinstance(app.pending_scene, MultiplayerScene)
+
+
+def grid() -> list[Button]:
+    """Make four buttons, two by two.
+
+    Returns:
+        list[Button]: "a" and "b" on the top row, "c" and "d" under them.
+
+    """
+    return [
+        Button(name, name, Rect(x * 20, y * 10, 15, 5))
+        for (x, y), name in zip(
+            [(0, 0), (1, 0), (0, 1), (1, 1)], "abcd", strict=True
+        )
+    ]
+
+
+def test_arrow_keys_go_to_the_nearest_button_that_way() -> None:
+    """Right and left stay in the row, up and down in the column."""
+    focus, buttons = ButtonFocus(), grid()
+    focus.handle(press(keys.KEY_DOWN), buttons)
+    seen = []
+    for key in (keys.KEY_RIGHT, keys.KEY_DOWN, keys.KEY_LEFT, keys.KEY_UP):
+        focus.handle(press(key), buttons)
+        seen.append(focus.focused(buttons))
+    assert seen == ["b", "d", "c", "a"]
+    # Nothing lies left of the first column: the focus stays.
+    focus.handle(press(keys.KEY_LEFT), buttons)
+    assert focus.focused(buttons) == "a"
+    # Up from the top row wraps to the last, down from the bottom to the first.
+    focus.handle(press(keys.KEY_UP), buttons)
+    assert focus.focused(buttons) == "d"
+    focus.handle(press(keys.KEY_DOWN), buttons)
+    assert focus.focused(buttons) == "a"
+
+
+def test_a_held_arrow_repeats_but_a_held_enter_picks_once() -> None:
+    """Auto repeat keeps moving the focus; only the press picks."""
+    focus, buttons = ButtonFocus(), column()
+    held = KeyEvent(keys.KEY_DOWN, keys.REPEAT, 0)
+    focus.handle(held, buttons)
+    focus.handle(held, buttons)
+    assert focus.focused(buttons) == "b"
+    assert (
+        focus.handle(KeyEvent(keys.KEY_ENTER, keys.REPEAT, 0), buttons) is None
+    )
+
+
+def test_a_form_starts_from_its_field_and_leaves_typing_alone() -> None:
+    """Tab goes on from the field; Space and Left belong to the field."""
+    focus = ButtonFocus()
+    stops = [Button("name", "", Rect(0, 0, 50, 5)), *column()]
+    stops[1:] = [
+        Button(b.id, b.label, Rect(b.rect.x, b.rect.y + 10, 5, 5))
+        for b in stops[1:]
+    ]
+    kwargs = {"typing": {"name"}, "current": "name"}
+    # Enter with nothing focused is the form's, not the first button's.
+    assert focus.handle(press(keys.KEY_ENTER), stops, **kwargs) is None
+    assert focus.focused(stops) is None
+    assert focus.handle(press(keys.KEY_LEFT), stops, **kwargs) is None
+    assert focus.focused(stops) == "name"
+    assert focus.handle(press(keys.KEY_SPACE), stops, **kwargs) is None
+    assert focus.handle(press(keys.KEY_ENTER), stops, **kwargs) is None
+    focus.handle(press(keys.KEY_TAB), stops, **kwargs)
+    assert focus.focused(stops) == "a"
+    assert focus.handle(press(keys.KEY_SPACE), stops, **kwargs) == "a"
+    # The mouse moving hands the focus back to the field.
+    focus.handle(MouseMoveEvent((0.0, 0.0)), stops, **kwargs)
+    focus.handle(press(keys.KEY_TAB), stops, **kwargs)
+    assert focus.focused(stops) == "a"
+
+
+def test_the_focus_follows_a_button_that_moved() -> None:
+    """After a new layout the focus stays on the same id, or goes."""
+    focus, buttons = ButtonFocus(), column()
+    focus.handle(press(keys.KEY_UP), buttons)
+    assert focus.focused(buttons) == "c"
+    focus.follow("c", buttons[::-1])
+    assert focus.focused(buttons[::-1]) == "c"
+    assert focus.index == 0
+    focus.follow("x", buttons)
+    assert focus.index is None
+
+
+@pytest.fixture
+def worlds(app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the app at a folder of two worlds.
+
+    Returns:
+        Path: The folder.
+
+    """
+    monkeypatch.setattr(app, "worlds_dir", tmp_path)
+    app.update_settings(player_name="Guest")
+    for name in ("Alpha", "Beta"):
+        (tmp_path / f"{name}{SUFFIX}").write_text(
+            f'{{"name": "{name}"}}', encoding="utf-8"
+        )
+    return tmp_path
+
+
+@pytest.mark.usefixtures("worlds")
+def test_the_world_list_is_run_from_the_keyboard(app: App) -> None:
+    """Down from the name reaches a world, Right its buttons, Esc goes back."""
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    stops = scene._stops()
+    assert [b.id for b in stops][:4] == ["player", "world:0", "fav:0", "del:0"]
+    assert stops[-1].id == "back"
+    scene.on_event(press(keys.KEY_DOWN))
+    assert scene.focus.focused(scene._stops()) == "world:0"
+    scene.on_event(press(keys.KEY_RIGHT))
+    assert scene.focus.focused(scene._stops()) == "fav:0"
+    scene.render()
+    app.batch.flush()
+    # Space picks, and is not typed into the name as well.
+    scene.on_event(press(keys.KEY_SPACE))
+    scene.on_event(CharEvent(" "))
+    assert scene.player_name.text == "Guest"
+    assert [w.favorite for w in scene.worlds] == [True, False]
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is scene.back
+
+
+@pytest.mark.usefixtures("worlds")
+def test_a_world_is_played_and_deleted_from_the_keyboard(app: App) -> None:
+    """Enter on a world loads it; Enter twice on Delete deletes it."""
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    scene.on_event(press(keys.KEY_DOWN))
+    scene.on_event(press(keys.KEY_ENTER))
+    assert isinstance(app.pending_scene, LoadingScene)
+    app.pending_scene.cancel()
+    app.switch(scene)
+    for key in (keys.KEY_RIGHT, keys.KEY_RIGHT):
+        scene.on_event(press(key))
+    assert scene.focus.focused(scene._stops()) == "del:0"
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.confirming == 0
+    scene.on_event(press(keys.KEY_ENTER))
+    assert len(scene.worlds) == 1
+
+
+@pytest.mark.usefixtures("worlds")
+def test_typing_and_the_mouse_still_work_in_the_world_list(
+    app: App,
+) -> None:
+    """Letters go to the name; a click or a mouse move clears the focus."""
+    scene = WorldsScene(app, back=MainMenu(app))
+    scene.player_name.text = ""
+    scene.on_event(CharEvent("x"))
+    scene.on_event(CharEvent(" "))
+    assert scene.player_name.text == "x "
+    scene.on_event(press(keys.KEY_DOWN))
+    scene.on_event(MouseMoveEvent((1.0, 1.0)))
+    assert scene.focus.index is None
+    scene.on_event(press(keys.KEY_DOWN))
+    scene.on_event(
+        MouseButtonEvent(
+            keys.MOUSE_BUTTON_LEFT,
+            keys.PRESS,
+            0,
+            scene.player_name.rect.center,
+        )
+    )
+    assert scene.focus.index is None
+    scene.on_event(CharEvent("y"))
+    assert scene.player_name.text == "x y"
+
+
+def test_the_new_world_form_is_run_from_the_keyboard(app: App) -> None:
+    """Tab visits fields then choices; Space flips one."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    app.switch(scene)
+    name = scene.world_name.text
+    for _ in range(2):
+        scene.on_event(press(keys.KEY_TAB))
+    assert scene.focus.focused(scene._stops()) == "terrain"
+    scene.on_event(press(keys.KEY_SPACE))
+    scene.on_event(CharEvent(" "))
+    assert not scene.generated
+    assert scene.world_name.text == name
+    scene.on_event(press(keys.KEY_TAB))
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.mode is GameMode.CREATIVE
+    scene.on_event(MouseMoveEvent((1.0, 1.0)))
+    # The mouse hands the focus back to the field typing goes to.
+    assert scene.focused is scene.seed_field
+    scene.on_event(press(keys.KEY_TAB, keys.MOD_SHIFT))
+    assert scene.focused is scene.world_name
+    scene.render()
+    app.batch.flush()
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is menu
+
+
+def test_enter_in_the_new_world_name_creates_the_world(app: App) -> None:
+    """Enter with the cursor in a field is still Create."""
+    menu = MainMenu(app)
+    scene = NewWorldScene(app, menu, menu)
+    app.switch(scene)
+    scene.on_event(press(keys.KEY_ENTER))
+    assert isinstance(app.pending_scene, LoadingScene)
+    app.pending_scene.cancel()
+
+
+def test_multiplayer_is_run_from_the_keyboard(app: App) -> None:
+    """Tab goes from the address to Join, Shift+Tab back, Esc leaves."""
+    app.update_settings(recent_servers=[], player_name="Guest")
+    scene = MultiplayerScene(app, back=MainMenu(app))
+    app.switch(scene)
+    try:
+        assert scene.focused is scene.address
+        scene.on_event(press(keys.KEY_TAB))
+        assert scene.focus.focused(scene._stops()) == "join"
+        scene.render()
+        app.batch.flush()
+        scene.on_event(CharEvent("z"))
+        assert not scene.address.text.endswith("z")
+        scene.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, keys.MOD_SHIFT))
+        assert scene.focused is scene.address
+        scene.on_event(press(keys.KEY_UP))
+        assert scene.focused is scene.name
+        scene.on_event(press(keys.KEY_DOWN))
+        scene.on_event(press(keys.KEY_DOWN))
+        assert scene.focus.focused(scene._stops()) == "back"
+        scene.on_event(press(keys.KEY_ENTER))
+        assert app.pending_scene is scene.back
+    finally:
+        scene.on_exit()
+
+
+def test_achievements_scroll_and_pick_from_the_keyboard(app: App) -> None:
+    """Arrows, paging and Home/End scroll; Tab and Enter press Back."""
+    scene = AchievementsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    if scene.max_scroll <= 0:
+        pytest.skip("the list fits the window")
+    scene.on_event(press(keys.KEY_DOWN))
+    assert scene.scroll == scene.row_height
+    scene.on_event(press(keys.KEY_END))
+    assert scene.scroll == scene.max_scroll
+    scene.on_event(press(keys.KEY_PAGE_UP))
+    assert 0 < scene.scroll < scene.max_scroll
+    scene.on_event(press(keys.KEY_HOME))
+    assert scene.scroll == 0
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.pending_scene is not scene.back
+    scene.on_event(press(keys.KEY_TAB))
+    scene.on_event(press(keys.KEY_TAB))
+    assert scene.focus.focused(scene.buttons) == "back"
+    scene.render()
+    app.batch.flush()
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.pending_scene is scene.back
+
+
+def test_settings_are_run_from_the_keyboard(app: App) -> None:
+    """Pages, rows and the footer are stops; Esc leaves."""
+    scene = SettingsScene(app, back=MainMenu(app), page=Page.INTERFACE)
+    app.switch(scene)
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.page is Page.INTERFACE
+    scene.on_event(press(keys.KEY_TAB))
+    assert scene.focus.focused(scene._stops()) == "page:Video"
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.page is Page.VIDEO
+    scene.on_event(press(keys.KEY_DOWN))
+    scene.on_event(press(keys.KEY_DOWN))
+    assert scene.focus.focused(scene._stops()) == "page:Interface"
+    scene.on_event(press(keys.KEY_ENTER))
+    scene.on_event(press(keys.KEY_RIGHT))
+    focused = scene.focus.focused(scene._stops())
+    assert focused is not None
+    assert focused.startswith("row:") or focused == "page:Interface"
+    scene.on_event(MouseMoveEvent((1.0, 1.0)))
+    assert scene.focus.index is None
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is scene.back
+
+
+def test_a_settings_row_is_changed_from_the_keyboard(app: App) -> None:
+    """Right and Left move a slider by a step; Enter on a slider is idle."""
+    app.update_settings(master_volume=START)
+    scene = SettingsScene(app, back=MainMenu(app), page=Page.AUDIO)
+    app.switch(scene)
+    scene.focus.follow("row:0", scene._stops())
+    assert scene.focus.focused(scene._stops()) == "row:0"
+    scene.on_event(press(keys.KEY_LEFT))
+    assert app.settings.master_volume == START - 5
+    scene.on_event(press(keys.KEY_RIGHT))
+    scene.on_event(press(keys.KEY_RIGHT))
+    assert app.settings.master_volume == START + 5
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.settings.master_volume == START + 5
+    scene.render()
+    app.batch.flush()
+
+
+def test_enter_changes_a_toggle_row_and_edits_a_typed_one(app: App) -> None:
+    """Enter flips a toggle and opens a text row for typing."""
+    scene = SettingsScene(app, back=MainMenu(app), page=Page.MULTIPLAYER)
+    app.switch(scene)
+    rows = scene.rows
+    toggle = next(
+        i
+        for i, row in enumerate(rows)
+        if getattr(row, "option", None) is Option.LAN_ANNOUNCE
+    )
+    before = app.settings.lan_announce
+    scene.focus.follow(f"row:{toggle}", scene._stops())
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.settings.lan_announce is not before
+    port = next(
+        i
+        for i, row in enumerate(rows)
+        if getattr(row, "option", None) is Option.PORT
+    )
+    scene.focus.follow(f"row:{port}", scene._stops())
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.editing is Option.PORT
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.editing is None
+    assert app.pending_scene is not scene.back
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is scene.back

@@ -12,6 +12,7 @@ from sch5n.client.achievements import (
     LOCKED_TINT,
     TOAST_ICON,
 )
+from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.render.batch import WHITE, rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -72,6 +73,17 @@ SCROLLBAR_GAP = 8
 SCROLLBAR_WIDTH = 4
 
 
+SCROLL_KEYS = frozenset({
+    keys.KEY_UP,
+    keys.KEY_DOWN,
+    keys.KEY_PAGE_UP,
+    keys.KEY_PAGE_DOWN,
+    keys.KEY_HOME,
+    keys.KEY_END,
+})
+"""Keys that scroll the list."""
+
+
 class AchievementsScene(Scene):
     """Lists every achievement with its title and description.
 
@@ -112,6 +124,8 @@ class AchievementsScene(Scene):
         self.buttons: list[Button] = []
         self.confirming = False
         """Whether Clear was clicked once and waits for a second click."""
+        self.focus = ButtonFocus()
+        """Where the keyboard is on the footer buttons."""
         self.update_layout()
 
     @property
@@ -286,16 +300,40 @@ class AchievementsScene(Scene):
         match event:
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self._leave()
+            case KeyEvent(key=key) if key in SCROLL_KEYS:
+                self._scroll_key(key, event.action)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
+                self.focus.index = None
                 self._click(hit_button(self.buttons, event.pos))
             case ScrollEvent(dy=dy) if dy:
                 self.scroll = self.clamp_scroll(
                     self.scroll - dy * self.row_height
                 )
             case _:
-                pass
+                self._click_picked(
+                    self.focus.handle(event, self.buttons, current="list")
+                )
+
+    def _click_picked(self, button_id: str | None) -> None:
+        if button_id is not None:
+            self._click(button_id)
+
+    def _scroll_key(self, key: int, action: int) -> None:
+        """Scroll by the keyboard: a row, a page, or to either end."""
+        if action not in {keys.PRESS, keys.REPEAT}:
+            return
+        page = self.area.h - self.row_height
+        target = {
+            keys.KEY_UP: self.scroll - self.row_height,
+            keys.KEY_DOWN: self.scroll + self.row_height,
+            keys.KEY_PAGE_UP: self.scroll - page,
+            keys.KEY_PAGE_DOWN: self.scroll + page,
+            keys.KEY_HOME: 0.0,
+            keys.KEY_END: self.max_scroll,
+        }[key]
+        self.scroll = self.clamp_scroll(target)
 
     def _footer_specs(self) -> list[ButtonSpec]:
         """Buttons under the list: Clear, from the main menu, and Back.
@@ -543,12 +581,14 @@ class AchievementsScene(Scene):
                 self._draw_row(index, achievement)
         if self.max_scroll > 0:
             self._draw_scrollbar()
+        focused = self.focus.focused(self.buttons)
         for button in self.buttons:
             button.draw(
                 app.batch,
                 app.text,
                 style,
                 mouse,
-                selected=button.id == "clear" and self.confirming,
+                selected=(button.id == "clear" and self.confirming)
+                or button.id == focused,
             )
         app.draw_cursor()

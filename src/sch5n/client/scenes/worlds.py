@@ -7,6 +7,7 @@ import time
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -32,7 +33,12 @@ from sch5n.client.ui import (
     lock_to_steam,
     wrap_to_width,
 )
-from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    MouseMoveEvent,
+)
 from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.game.config import GameMode
@@ -140,9 +146,32 @@ class WorldsScene(Scene):
         self.confirming: int | None = None
         """The world whose deletion awaits a second click."""
         self.buttons: list[Button] = []
+        self.focus = ButtonFocus()
+        """Where the keyboard is: the name field, a world or its buttons, or
+        the footer."""
         self.message = ""
         self.ticks = 0
         self.update_layout()
+
+    def _stops(self) -> list[Button]:
+        """Everything the keyboard can be on, in reading order.
+
+        Returns:
+            list[Button]: The name field, each world with its buttons, then
+            the footer.
+
+        """
+        rows = zip(
+            self.world_buttons,
+            self.side_buttons[::2],
+            self.side_buttons[1::2],
+            strict=False,
+        )
+        return [
+            field_stop(self.player_name),
+            *(button for row in rows for button in row),
+            *self.buttons,
+        ]
 
     def _type(self, text: str) -> None:
         self.focused.type(text)
@@ -381,6 +410,8 @@ class WorldsScene(Scene):
                 self.layout()
             case keys.KEY_ESCAPE:
                 self.app.switch(self.back)
+            case _ if self._on_focus_key(event):
+                pass
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.new_world()
             case _:
@@ -388,13 +419,35 @@ class WorldsScene(Scene):
                     event.key, event.mods, self.app.window
                 )
 
-    def _on_click(self, pos: tuple[float, float]) -> None:
-        if self.player_name.contains(pos):
-            self.focused = self.player_name
-            return
-        button_id = hit_button(
-            self.buttons + self.world_buttons + self.side_buttons, pos
+    def _on_focus_key(self, event: KeyEvent) -> bool:
+        """Move or use the keyboard focus.
+
+        Returns:
+            bool: Whether the key was the focus's.
+
+        """
+        used, picked = self.focus.press(
+            event,
+            self._stops(),
+            typing={self.player_name.id},
+            current=self.player_name.id,
         )
+        if picked is not None:
+            self._act(picked)
+        return used
+
+    def _on_click(self, pos: tuple[float, float]) -> None:
+        self.focus.index = None
+        if self.player_name.contains(pos):
+            return
+        self._act(
+            hit_button(
+                self.buttons + self.world_buttons + self.side_buttons, pos
+            )
+        )
+
+    def _act(self, button_id: str | None) -> None:
+        """Do what a clicked or picked button asks."""
         if self.confirming is not None and button_id != (
             f"del:{self.confirming}"
         ):
@@ -424,13 +477,18 @@ class WorldsScene(Scene):
         """Handle typing and clicks."""
         match event:
             case CharEvent(char=char):
-                self._type(char)
+                if self.focus.types_into_field(
+                    self._stops(), {self.player_name.id}
+                ):
+                    self._type(char)
             case KeyEvent():
                 self._on_key(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
                 self._on_click(event.pos)
+            case MouseMoveEvent():
+                self.focus.index = None
             case _:
                 pass
 
@@ -499,8 +557,14 @@ class WorldsScene(Scene):
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
         self.player_name.track_mouse(mouse)
+        stops = self._stops()
+        active = self.focus.focused(stops)
         self.player_name.draw(
-            app.batch, app.text, style, focused=True, caret=caret
+            app.batch,
+            app.text,
+            style,
+            focused=active in {None, self.player_name.id},
+            caret=caret,
         )
         self._text(
             tr("Your worlds"),
@@ -516,7 +580,9 @@ class WorldsScene(Scene):
                     TextStyle(empty, dim_color, Anchor.MIDDLE_LEFT),
                 )
         for button in self.world_buttons + self.side_buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch, app.text, style, mouse, selected=button.id == active
+            )
         for button, world in zip(
             self.world_buttons, self.worlds, strict=False
         ):
@@ -534,5 +600,7 @@ class WorldsScene(Scene):
                 ),
             )
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch, app.text, style, mouse, selected=button.id == active
+            )
         app.draw_cursor()

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.about import __version__
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -27,6 +28,7 @@ from sch5n.client.window import (
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
+    MouseMoveEvent,
 )
 from sch5n.game.config import MAX_NAME_LENGTH, remember_server
 from sch5n.i18n import tr, translate_line
@@ -182,6 +184,8 @@ class MultiplayerScene(Scene):
         self.game_rows: list[Row] = []
         self.recent_rows: list[Row] = []
         self.buttons: list[Button] = []
+        self.focus = ButtonFocus()
+        """Where the keyboard is: a field, a game or the buttons."""
         self.panel = Rect(0, 0, 0, 0)
         self.games_top = 0.0
         self.recent_top = 0.0
@@ -222,7 +226,33 @@ class MultiplayerScene(Scene):
             self.browser = None
 
     def layout(self) -> None:
-        """Place everything for the window size."""
+        """Place everything for the window size, keeping the keyboard focus."""
+        focused = self.focus.focused(self._stops())
+        self._place()
+        self.focus.follow(focused, self._stops())
+
+    def _stops(self) -> list[Button]:
+        """Everything the keyboard can be on, top to bottom.
+
+        Returns:
+            list[Button]: The fields, Join, the listed games and the footer.
+
+        """
+        if self.joining:
+            return list(self.buttons)
+        rows = [row.button for row in self.game_rows + self.recent_rows]
+        return [
+            field_stop(self.name),
+            field_stop(self.address),
+            *self.buttons[:1],
+            *rows,
+            *self.buttons[1:],
+        ]
+
+    def _field_ids(self) -> set[str]:
+        return {self.name.id, self.address.id}
+
+    def _place(self) -> None:
         style = self.app.ui
         px = style.px
         pad, field = px(PADDING), px(FIELD_HEIGHT)
@@ -499,18 +529,37 @@ class MultiplayerScene(Scene):
                     self.cancel()
                 else:
                     self.app.switch(self.back)
+            case _ if self._on_focus_key(event):
+                pass
             case _ if self.joining:
                 pass
-            case keys.KEY_TAB:
-                self.focused = (
-                    self.name if self.focused is self.address else self.address
-                )
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.join()
             case _:
                 self.focused.handle_window_key(
                     event.key, event.mods, self.app.window
                 )
+
+    def _on_focus_key(self, event: KeyEvent) -> bool:
+        """Move or use the keyboard focus.
+
+        Returns:
+            bool: Whether the key was the focus's.
+
+        """
+        stops = self._stops()
+        used, picked = self.focus.press(
+            event,
+            stops,
+            typing=set() if self.joining else self._field_ids(),
+            current=self.focused.id,
+        )
+        landed = self.focus.focused(stops)
+        for field in (self.name, self.address):
+            if field.id == landed and not self.joining:
+                self.focused = field
+        self._act(picked)
+        return used
 
     def _click_game(self, index: int) -> None:
         if index >= len(self.games):
@@ -528,13 +577,17 @@ class MultiplayerScene(Scene):
             self.join(recent[index].address, recent[index].name)
 
     def _on_click(self, pos: tuple[float, float]) -> None:
+        self.focus.index = None
         if not self.joining:
             for field in (self.name, self.address):
                 if field.contains(pos):
                     self.focused = field
                     return
         rows = [] if self.joining else self.game_rows + self.recent_rows
-        button_id = hit_button(self.buttons + [r.button for r in rows], pos)
+        self._act(hit_button(self.buttons + [r.button for r in rows], pos))
+
+    def _act(self, button_id: str | None) -> None:
+        """Do what a clicked or picked button asks."""
         match button_id:
             case "join":
                 self.join()
@@ -557,7 +610,12 @@ class MultiplayerScene(Scene):
     def on_event(self, event: Event) -> None:
         """Handle typing and clicks."""
         match event:
-            case CharEvent(char=char) if not self.joining:
+            case CharEvent(char=char) if (
+                not self.joining
+                and self.focus.types_into_field(
+                    self._stops(), self._field_ids()
+                )
+            ):
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
@@ -565,6 +623,8 @@ class MultiplayerScene(Scene):
                 event.pressed
             ):
                 self._on_click(event.pos)
+            case MouseMoveEvent():
+                self.focus.index = None
             case _:
                 pass
 
@@ -598,13 +658,17 @@ class MultiplayerScene(Scene):
             text = text[:-1]
         return text + "..."
 
-    def _draw_row(self, row: Row, mouse: tuple[float, float]) -> None:
+    def _draw_row(
+        self, row: Row, mouse: tuple[float, float], active: str | None
+    ) -> None:
         app = self.app
         style = app.ui
         rect = row.button.rect
         # A row that cannot be joined does not light up under the mouse.
         hover = mouse if row.usable else (-1.0, -1.0)
-        row.button.draw(app.batch, app.text, style, hover)
+        row.button.draw(
+            app.batch, app.text, style, hover, selected=row.button.id == active
+        )
         text = rgba(style.color("text" if row.usable else "text_dim"))
         dim = rgba(style.color("text_dim"))
         middle = rect.y + rect.h / 2
@@ -652,12 +716,13 @@ class MultiplayerScene(Scene):
         left = self.panel.x + pad
         dim_color = rgba(style.color("text_dim"))
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
+        active = self.focus.focused(self._stops())
         for field in (self.name, self.address):
             field.draw(
                 app.batch,
                 app.text,
                 style,
-                focused=field is self.focused,
+                focused=field is self.focused and active in {None, field.id},
                 caret=caret,
             )
         self._text(
@@ -674,7 +739,7 @@ class MultiplayerScene(Scene):
                 ),
             )
         for row in self.game_rows:
-            self._draw_row(row, mouse)
+            self._draw_row(row, mouse, active)
         if self.recent_rows:
             self._text(
                 tr("Recent servers"),
@@ -682,7 +747,7 @@ class MultiplayerScene(Scene):
                 TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
             )
         for row in self.recent_rows:
-            self._draw_row(row, mouse)
+            self._draw_row(row, mouse, active)
         if self.message:
             self._draw_message(left, self.panel.w - 2 * pad)
 
@@ -763,8 +828,11 @@ class MultiplayerScene(Scene):
             self._draw_connecting()
         else:
             self._draw_browsing(mouse)
+        active = self.focus.focused(self._stops())
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch, app.text, style, mouse, selected=button.id == active
+            )
         app.draw_cursor()
 
 

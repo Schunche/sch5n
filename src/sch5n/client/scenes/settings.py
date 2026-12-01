@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from sch5n.client import keys
+from sch5n.client.button_focus import HELD, SIDEWAYS_KEYS, ButtonFocus
 from sch5n.client.hud import Hud, SlotLook, draw_vitals
 from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
@@ -733,6 +734,8 @@ class SettingsScene(Scene):
         self.gutter = PANEL_PADDING
         self.sidebar: list[Button] = []
         self.buttons: list[Button] = []
+        self.focus = ButtonFocus()
+        """Where the keyboard is: a page, a row or a footer button."""
         self.show_page(page)
 
     # Layout
@@ -742,6 +745,8 @@ class SettingsScene(Scene):
         self.page = page
         self.rows = page_rows(self.app, page, self.controls)
         self.scroll = 0.0
+        if (self.focus.focused(self._stops()) or "").startswith("row:"):
+            self.focus.index = None
         self.capturing = None
         self.dragging = None
         self.editing = None
@@ -800,6 +805,7 @@ class SettingsScene(Scene):
         the label column of the table gets narrower. Buttons that do not
         fit in one row go on further rows.
         """
+        focused = self.focus.focused(self._stops())
         if self.page is Page.VIDEO:
             self.rows = page_rows(self.app, self.page, self.controls)
         groups = [specs(self._footer_entries()), specs(self._game_entries())]
@@ -810,6 +816,22 @@ class SettingsScene(Scene):
         self._place_panel(margin)
         top = self.panel.bottom + self.app.ui.px(FOOTER_MARGIN)
         self.buttons = self._footer(groups, left, width, top)
+        self.focus.follow(focused, self._stops())
+
+    def _stops(self) -> list[Button]:
+        """Everything the keyboard can be on: pages, rows, then the footer.
+
+        Returns:
+            list[Button]: A stop for each row, with the id `row:<index>`.
+
+        """
+        rows = [
+            Button(
+                f"row:{index}", "", self.table.span_rect(index, self.scroll)
+            )
+            for index in range(len(self.rows))
+        ]
+        return [*self.sidebar, *rows, *self.buttons]
 
     def _footer(
         self,
@@ -1519,25 +1541,36 @@ class SettingsScene(Scene):
         info = row.pack
         if cell is None or not info.usable:
             if not info.usable:
-                self.message = tr(
-                    "{name}: {value}",
-                    name=info.name,
-                    value=translate_line(info.problem),
-                )
+                self._tell_broken(info)
             return
         right = event.button == keys.MOUSE_BUTTON_RIGHT
-        if cell[1] == 0:
+        self._use_pack(row, None if cell[1] == 0 else (1 if right else -1))
+
+    def _tell_broken(self, info: PackInfo) -> None:
+        self.message = tr(
+            "{name}: {value}",
+            name=info.name,
+            value=translate_line(info.problem),
+        )
+
+    def _use_pack(self, row: PackRow, move: int | None) -> None:
+        """Turn a pack on or off (`move` of `None`), or move it in the list."""
+        info = row.pack
+        if move is None:
             toggle_pack(self.app, info.id)
             self.message = self.app.resource_notice or info.description
         elif row.position is not None:
-            move_pack(self.app, info.id, 1 if right else -1)
+            move_pack(self.app, info.id, move)
             self.message = self.app.resource_notice
         scroll, message = self.scroll, self.message
         self.show_page(self.page)
         self.scroll, self.message = self.table.clamp_scroll(scroll), message
 
     def _click_button(self, pos: tuple[float, float]) -> None:
-        button_id = hit_button(self.sidebar + self.buttons, pos)
+        self._act(hit_button(self.sidebar + self.buttons, pos))
+
+    def _act(self, button_id: str | None) -> None:
+        """Do what a clicked or picked page or footer button asks."""
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
@@ -1594,6 +1627,7 @@ class SettingsScene(Scene):
                 pass
 
     def _on_click(self, event: MouseButtonEvent) -> None:
+        self.focus.index = None
         if event.button not in {
             keys.MOUSE_BUTTON_LEFT,
             keys.MOUSE_BUTTON_RIGHT,
@@ -1623,6 +1657,96 @@ class SettingsScene(Scene):
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
 
+    def _on_key(self, event: KeyEvent) -> None:
+        if event.pressed and event.key == keys.KEY_ESCAPE:
+            self._leave()
+        elif event.pressed and event.key == keys.KEY_F5:
+            self.reload_packs()
+        else:
+            self._on_focus_key(event)
+
+    def _on_focus_key(self, event: KeyEvent) -> bool:
+        """Move or use the keyboard focus.
+
+        Left and Right change the value of a focused row.
+
+        Returns:
+            bool: Whether the key was the focus's.
+
+        """
+        stops = self._stops()
+        focused = self.focus.focused(stops) or ""
+        if (
+            focused.startswith("row:")
+            and event.action in HELD
+            and event.key in SIDEWAYS_KEYS
+        ):
+            step = 1 if event.key == keys.KEY_RIGHT else -1
+            self._step_row(int(focused.removeprefix("row:")), step)
+            return True
+        # An empty `current` keeps Enter from picking the first stop.
+        used, picked = self.focus.press(event, stops, typing=(), current="")
+        landed = self.focus.focused(stops) or ""
+        if landed.startswith("row:"):
+            self._reveal(int(landed.removeprefix("row:")))
+        if picked is None:
+            return used
+        if picked.startswith("row:"):
+            self._press_row(int(picked.removeprefix("row:")))
+        else:
+            self._act(picked)
+        return True
+
+    def _reveal(self, index: int) -> None:
+        """Scroll so a row is wholly in view."""
+        table = self.table
+        if table.is_visible(index, self.scroll):
+            return
+        top = index * table.row_height
+        if top < self.scroll:
+            self.scroll = table.clamp_scroll(top)
+        else:
+            bottom = top + table.row_height - table.area.h
+            self.scroll = table.clamp_scroll(bottom)
+
+    def _step_row(self, index: int, step: int) -> None:
+        """Move a focused row's value, or a pack in the list, by a step."""
+        match self.rows[index]:
+            case OptionRow(option) if option not in TEXT_OPTIONS:
+                change_option(self.app, option, step)
+                self.message = self._option_message(option)
+                self.layout()
+            case PackRow() as pack_row if pack_row.pack.usable:
+                self._use_pack(pack_row, step)
+            case _:
+                pass
+
+    def _press_row(self, index: int) -> None:
+        """Do what a click on the row's first button does."""
+        match self.rows[index]:
+            case OptionRow(option) if option in VOLUMES:
+                pass
+            case OptionRow(option) if option in TEXT_OPTIONS:
+                if option is Option.PLAYER_NAME and self.app.steam_name:
+                    self.message = tr(
+                        "Your name comes {note}", note=tr(STEAM_NAME_NOTE)
+                    )
+                else:
+                    self._start_editing(option)
+            case OptionRow():
+                self._step_row(index, 1)
+            case BindRow() as bind_row:
+                self.capturing, self.capture_slot = bind_row, 0
+                self.message = tr(
+                    "Press a key, mouse button or wheel (modifiers allowed). "
+                    "Esc cancels, Backspace clears"
+                )
+            case PackRow() as pack_row:
+                if pack_row.pack.usable:
+                    self._use_pack(pack_row, None)
+                else:
+                    self._tell_broken(pack_row.pack)
+
     @property
     def text_field(self) -> Rect | None:
         """The field of the setting being typed, once it was drawn."""
@@ -1640,15 +1764,14 @@ class SettingsScene(Scene):
                 self._on_typing(event)
             case CharEvent(char=char) if self.editing is not None:
                 self._type(char)
-            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
-                self._leave()
-            case KeyEvent(key=keys.KEY_F5) if event.pressed:
-                self.reload_packs()
+            case KeyEvent():
+                self._on_key(event)
             case MouseButtonEvent() if event.pressed:
                 self._on_click(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
                 self.dragging = None
             case MouseMoveEvent(pos=(x, _)):
+                self.focus.index = None
                 self._drag_to(x)
             case ScrollEvent(dy=dy) if dy:
                 self.scroll = self.table.clamp_scroll(
@@ -1841,6 +1964,23 @@ class SettingsScene(Scene):
                 app.batch, app.text, app.ui, mouse
             )
 
+    def _draw_row_focus(self, index: int) -> None:
+        """Outline the row the keyboard is on, over the whole row."""
+        ui = self.app.ui
+        area = self.table.area
+        row = Rect(
+            area.x,
+            self.table.row_top(index, self.scroll),
+            area.w,
+            self.table.row_height,
+        )
+        self.app.batch.shape(
+            (row.x, row.y, row.w, row.h),
+            rgba(ui.color("accent")),
+            radius=ui.px(4),
+            border=ui.px(ui.button.border_width / 2),
+        )
+
     def _draw_scrollbar(self) -> None:
         table = self.table
         area = table.area
@@ -1872,20 +2012,29 @@ class SettingsScene(Scene):
             ),
         )
         draw_panel(app.batch, self.panel, style)
+        active = self.focus.focused(self._stops())
         for button, page in zip(self.sidebar, Page, strict=True):
             button.draw(
-                app.batch, app.text, style, mouse, selected=page is self.page
+                app.batch,
+                app.text,
+                style,
+                mouse,
+                selected=page is self.page or button.id == active,
             )
 
         for index, row in enumerate(self.rows):
             if self.table.is_visible(index, self.scroll):
                 self._draw_row(index, row, mouse)
+                if active == f"row:{index}":
+                    self._draw_row_focus(index)
         if self.table.max_scroll > 0:
             self._draw_scrollbar()
 
         self._draw_message()
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch, app.text, style, mouse, selected=button.id == active
+            )
         if self.page is Page.INTERFACE:
             self._draw_preview()
         app.draw_cursor()
