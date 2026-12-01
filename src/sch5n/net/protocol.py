@@ -567,6 +567,17 @@ class AchievementState(_Message):
     """Ids that were just unlocked, for the client to celebrate."""
 
 
+class SeenState(_Message):
+    """Every item the client's player has ever held, for the recipe book.
+
+    Sent on joining, and again whenever the player holds something new.
+    """
+
+    type: Literal["seen_state"] = "seen_state"
+    items: list[str] = []
+    """Names of the items."""
+
+
 class ChatMessage(_Message):
     """A line of chat, sent to everyone it concerns."""
 
@@ -640,6 +651,7 @@ type ServerMessage = Annotated[
     | ChestState
     | SignEdit
     | AchievementState
+    | SeenState
     | MapState
     | MapPingEvent
     | ChatMessage

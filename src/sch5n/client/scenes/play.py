@@ -2811,6 +2811,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     ) -> None:
         """Draw the recipe lists, or the item palette in creative."""
         app = self.app
+        for book in (self.book, self.furnace_book):
+            book.know(self.session.seen)
         self.book.draw(app.batch, self.hud, inventory, mouse)
         if self._palette_shown:
             self.palette.draw(

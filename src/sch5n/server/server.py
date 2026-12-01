@@ -73,6 +73,7 @@ from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,
     AchievementState,
+    SeenState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -772,6 +773,7 @@ class Server:
             "%s joined from %s", client.name, client.connection.address
         )
         client.connection.send(self._achievement_state(client))
+        self._send_seen(client)
         self._send_map(client, first=True)
         for line in self.chat_log:
             client.connection.send(line)
@@ -825,6 +827,14 @@ class Server:
             unlocked=[a.id for a in self.content.achievements if a.id in have],
             fresh=list(fresh),
         )
+
+    def _send_seen(self, client: _Client) -> None:
+        """Tell a joined client every item its player has ever held."""
+        if client.player_id is None:
+            return
+        inventory = self.game.players[client.player_id].inventory
+        inventory.seen_fresh = False
+        client.connection.send(SeenState(items=sorted(inventory.seen)))
 
     def _send_unlocks(self) -> None:
         """Tell players about the achievements they just unlocked."""
@@ -2285,6 +2295,11 @@ class Server:
         self.game.announcements.clear()
         self.game.announcement_kinds.clear()
         self._send_unlocks()
+        for client in self.clients:
+            if client.player_id is None or client.ended:
+                continue
+            if self.game.players[client.player_id].inventory.seen_fresh:
+                self._send_seen(client)
         self._offer_signs()
 
         snapshot = self._snapshot()

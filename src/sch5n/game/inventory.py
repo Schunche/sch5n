@@ -116,6 +116,10 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         self.achievements: set[str] = set()
         """Ids of the achievements the owner unlocked. Like the vitals, they
         travel with the inventory, so saved worlds keep them."""
+        self.seen: set[str] = set()
+        """Names of every item the owner has ever held, for the recipe book."""
+        self.seen_fresh = False
+        """Whether `seen` grew since the server last told the owner."""
         self.crafted: set[str] = set()
         """Items the owner made in the crafting grid since the session last
         looked; it hands them to the achievements."""
@@ -227,6 +231,7 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         copied.explored = self.explored.copy()
         copied.waypoints = list(self.waypoints)
         copied.achievements = set(self.achievements)
+        copied.seen = set(self.seen)
         copied.cursor = stack_copy(self.cursor)
         copied.selected = self.selected
         return copied

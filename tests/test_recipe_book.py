@@ -250,3 +250,26 @@ def test_the_book_is_sorted_by_group_kind_and_tier(content: Content) -> None:
     assert names.index("stone_pickaxe") < names.index("iron_pickaxe")
     assert names.index("stone_pickaxe") < names.index("stone_axe")
     assert names.index("wooden_sword") < names.index("copper_helmet")
+
+
+def test_book_lists_only_recipes_made_of_items_once_held(
+    content: Content,
+) -> None:
+    """Recipes with an ingredient never held stay out of the list."""
+    book = RecipeBook(content)
+    everything = len(book.shown)
+    book.know(frozenset())
+    assert book.shown == []
+    names = {
+        item.name for e in book.entries for n in e.needs for item in n.choices
+    }
+    book.know(frozenset(names))
+    assert len(book.shown) == everything
+    wood = book.entries[book.shown[0]]
+    book.know(frozenset({c.name for n in wood.needs for c in n.choices[:1]}))
+    assert all(
+        any(c.name in book.seen for c in n.choices)
+        for i in book.shown
+        for n in book.entries[i].needs
+    )
+    assert 0 < len(book.shown) < everything

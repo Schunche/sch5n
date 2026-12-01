@@ -2323,8 +2323,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         trait = self._trait_of(stack.item)
         # Tungsten sometimes spares a use.
-        if trait is not None and trait.spare_chance and (
-            self.rng.random() < trait.spare_chance
+        if (
+            trait is not None
+            and trait.spare_chance
+            and (self.rng.random() < trait.spare_chance)
         ):
             return
         stack.wear += uses
@@ -4110,6 +4112,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             if stack is not None
         }
+        if not held <= inventory.seen:
+            inventory.seen |= held
+            inventory.seen_fresh = True
         for name in sorted(held):
             self.achieve(player, TriggerKind.OBTAIN, name)
         depth = (

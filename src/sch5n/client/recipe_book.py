@@ -247,6 +247,18 @@ def can_make(entry: Entry, totals: dict[str, int]) -> bool:
     )
 
 
+def reachable(entry: Entry, seen: frozenset[str] | set[str]) -> bool:
+    """Whether every ingredient was held at some time.
+
+    Returns:
+        bool: True if each need has a choice the player has had.
+
+    """
+    return all(
+        any(item.name in seen for item in need.choices) for need in entry.needs
+    )
+
+
 def _scaled(base: InventoryLayout, size: float) -> float:
     """Scale a size for the 100% GUI scale to the scale of the slots.
 
@@ -276,6 +288,9 @@ class RecipeBook:
             dict.fromkeys(e.station for e in self.entries if e.station)
         )
         """Stations the recipes need, in order of first appearance."""
+        self.seen: frozenset[str] | None = None
+        """Items the player has ever held; recipes needing an ingredient
+        never held are hidden. `None` lists every recipe."""
         self.filter: str | None = None
         """Station the list is narrowed to, `""` for hand crafting only,
         `None` for every recipe."""
@@ -380,11 +395,19 @@ class RecipeBook:
     @property
     def shown(self) -> list[int]:
         """Indexes of the recipes listed now, in display order."""
-        if self.filter is None:
-            return self.order
         return [
-            i for i in self.order if self.entries[i].station == self.filter
+            i
+            for i in self.order
+            if (self.filter is None or self.entries[i].station == self.filter)
+            and (self.seen is None or reachable(self.entries[i], self.seen))
         ]
+
+    def know(self, seen: frozenset[str] | set[str]) -> None:
+        """Take the items the player has held, relisting if that changed."""
+        seen = frozenset(seen)
+        if seen != self.seen:
+            self.seen = seen
+            self._lay_out()
 
     def cycle_filter(self) -> None:
         """Narrow the list to the next station: all, hand, then each one."""

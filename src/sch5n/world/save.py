@@ -262,6 +262,8 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
     }
     if inventory.achievements:
         data["achievements"] = [*sorted(inventory.achievements)]
+    if inventory.seen:
+        data["seen"] = [*sorted(inventory.seen)]
     if inventory.death is not None:
         data["death"] = list(inventory.death)
     if inventory.waypoints:
@@ -334,6 +336,9 @@ def _restore_worn(
             for entry in achievements
             if isinstance(entry, str)
         }
+    seen = data.get("seen")
+    if isinstance(seen, list):
+        inventory.seen = {entry for entry in seen if isinstance(entry, str)}
     armor = data.get("armor", [])
     if isinstance(armor, list):
         for index, slot in enumerate(armor[: len(inventory.armor)]):

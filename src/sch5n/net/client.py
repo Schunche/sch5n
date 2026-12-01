@@ -66,6 +66,7 @@ from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     PROTOCOL_VERSION,
     AchievementState,
+    SeenState,
     ChatMessage,
     ChatSend,
     ChestClick,
@@ -914,6 +915,8 @@ class ClientSession:
         self.chat_count = 0
         self.achievements: set[str] = set()
         """Ids of the achievements the player has unlocked."""
+        self.seen: set[str] = set()
+        """Names of the items the player has ever held."""
         self.new_achievements: list[str] = []
         """Ids unlocked since the screen last looked, to celebrate."""
         self.spawn: tuple[int, int] | None = None
@@ -960,6 +963,8 @@ class ClientSession:
             case AchievementState():
                 self.achievements = set(message.unlocked)
                 self.new_achievements.extend(message.fresh)
+            case SeenState():
+                self.seen = set(message.items)
             case ChatMessage() if self.world is not None:
                 self.chat.append(message)
                 self.chat_count += 1
