@@ -3473,6 +3473,28 @@ def test_the_screen_turns_blue_under_water(app: App) -> None:
     play.leave()
 
 
+def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
+    """Water and lava keep a faded copy for the creatures to be tinted by."""
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    blocks = app.content.blocks
+    tiles = TileMap(blocks)
+    water, lava, dirt = (blocks.id_of(n) for n in ("water", "lava", "dirt"))
+    tiles.set(0, 0, water)
+    tiles.set(1, 0, lava)
+    tiles.set(2, 0, dirt)
+    renderer = world_view.TileRenderer(app.assets, app.content.game.tile_size)
+    batch = app.batch
+    batch.begin(app.screen)
+    renderer.draw_front(batch, tiles, Rect(0, 0, 64, 64))
+    # Only the two liquids, each fainter than its own picture.
+    rows = batch._instances[: batch._count]  # ruff: ignore[private-member-access]
+    assert len(rows) == 2  # ruff: ignore[magic-value-comparison]
+    assert (rows[:, 11] < 1).all()
+    assert app.assets.front_alpha[dirt] == 0
+    batch.flush()
+
+
 def test_bubbles_show_while_the_air_runs_out(app: App) -> None:
     """A row of bubbles appears once the breath is below full."""
     play = PlayScene.singleplayer(app)

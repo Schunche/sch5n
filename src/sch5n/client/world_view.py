@@ -148,6 +148,8 @@ class ChunkDraw:
     revision: int
     blocks: np.ndarray
     """Instance rows of the blocks."""
+    front: np.ndarray
+    """Rows of the liquids again, faded, drawn over what is sunk in them."""
     plants: np.ndarray
     """Which of the blocks are plants."""
     walls: np.ndarray
@@ -257,7 +259,10 @@ class TileRenderer:
             self.assets.wall_uvs[wall_ids, picks],
             (WALL_SHADE, WALL_SHADE, WALL_SHADE, 1.0),
         )
-        drawn = ChunkDraw(chunk.revision, instances, plants, walls)
+        liquid = self.assets.front_alpha[chunk.blocks[mask]]
+        front = instances[liquid > 0].copy()
+        front[:, 11] *= liquid[liquid > 0]
+        drawn = ChunkDraw(chunk.revision, instances, front, plants, walls)
         self._cache[key] = drawn
         return drawn
 
@@ -488,6 +493,39 @@ class TileRenderer:
         if len(self._cache) > len(tilemap.chunks):
             for key in self._cache.keys() - tilemap.chunks.keys():
                 del self._cache[key]
+
+    def draw_front(
+        self,
+        batch: SpriteBatch,
+        tilemap: TileMap,
+        view: Rect,
+        *,
+        color: RGBA = WHITE,
+    ) -> None:
+        """Queue the liquids in `view` again, faded, for what is sunk in them.
+
+        Called after the creatures, so the part of a body under the surface
+        is tinted like the water behind it instead of looking pasted on.
+        """
+        span = self.tile_size * CHUNK_SIZE
+        rows = [
+            self._chunk_instances((cx, cy), chunk).front
+            for cy in range(
+                math.floor(view.top / span), math.floor(view.bottom / span) + 1
+            )
+            for cx in range(
+                math.floor(view.left / span),
+                math.floor(view.right / span) + 1,
+            )
+            if (chunk := tilemap.chunks.get((cx, cy))) is not None
+        ]
+        if not rows:
+            return
+        front = np.concatenate(rows)
+        if color != WHITE and len(front):
+            front = front.copy()
+            front[:, 8:12] *= color
+        batch.extend(self.assets.atlas, front)
 
 
 type Placed = tuple[tuple[float, float, float, float], Transform]
@@ -2459,6 +2497,7 @@ class WorldRenderer:
         )
         self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)
+        self.tiles.draw_front(batch, world.tilemap, view)
         if show_players:
             draw_hooks(batch, app.assets, world.players)
 
