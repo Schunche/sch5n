@@ -301,6 +301,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         clock=world.clock,
         slime_kills=world.slime_kills,
         boss_day=world.boss_day,
+        boss_counts=world.boss_counts,
         pets=world.pets,
         signs=world.signs,
         rally=world.rally,

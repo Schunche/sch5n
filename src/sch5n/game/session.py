@@ -477,6 +477,8 @@ ARROW_SPEED = 7.0
 """Pixels per tick the arrows of creatures fly at."""
 BOSS = "slime_baron"
 SLIME = "slime"
+LATER_BOSSES = tuple(k for k in KINDS.values() if k.trigger is not None)
+"""Bosses that come of their own accord, once enough of a kind is slain."""
 """Kind whose kills count towards the boss coming."""
 GLOB_SPEED = 5.5
 """Pixels per tick a lobbed glob of jelly leaves the boss at."""
@@ -492,6 +494,8 @@ SPLIT_HOP = 3.0
 """Upward speed the two heirs of a boss start with."""
 GLOB_SCAN = 12
 """Rows below where a glob struck that are searched for the ground."""
+SUMMON_TRIES = 30
+"""Spots tried when a summoning item calls a boss."""
 BOSS_CHANCE = 0.04
 """Chance per try, at night, that the boss comes, if none is around."""
 SLIMES_FOR_BOSS = 12
@@ -682,6 +686,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._day: int | None = None
         self.slime_kills = 0
         """Slimes killed since the boss last came."""
+        self.boss_counts: dict[str, int] = {}
+        """Kills towards each later boss's coming, by boss name."""
         self.boss_day = -1
         """The day whose night the boss last came in."""
         self.furnaces: dict[tuple[int, int], Furnace] = {}
@@ -1649,6 +1655,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._work_by_hand(player, inp)
         if item.spec.fishes:
             self._fish(player, item, inp)
+            return
+        if item.spec.summons is not None:
+            self._summon(player, item, inp)
             return
         if not inp.place or inp.target is None:
             return
@@ -3133,13 +3142,20 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return column, surface
 
     def _spawn_mob(
-        self, kind: MobKind | None = None, *, caves_only: bool = False
+        self,
+        kind: MobKind | None = None,
+        *,
+        caves_only: bool = False,
+        only: int | None = None,
+        hidden: bool = True,
     ) -> bool:
         """Try to bring a creature out of the dark near a random player.
 
         Args:
             kind: What comes; picked by weight if not given.
             caves_only: Pick among the players deep underground.
+            only: Bring it near this player alone.
+            hidden: Fail if the new creature would be in view.
 
         Returns:
             bool: Whether one came.
@@ -3148,7 +3164,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         candidates = [
             entry
             for entry in self.players.items()
-            if not caves_only or self._in_caves(entry[1].body.center[1])
+            if (not caves_only or self._in_caves(entry[1].body.center[1]))
+            and (only is None or entry[0] == only)
         ]
         if not candidates:
             return False
@@ -3172,7 +3189,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         top = ((surface - lift) * size) - kind.size[1]
         mob = Mob(kind, (column * size + (size - kind.size[0]) / 2, top))
         self._toughen(mob)
-        if self._seen_by_anyone(mob):
+        if hidden and self._seen_by_anyone(mob):
             return False
         if not self._room_for(kind, column, surface, lift):
             return False
@@ -3373,6 +3390,146 @@ class Game:  # ruff: ignore[too-many-public-methods]
             f"The {boss.kind.display_name} splits in two!"
         )
 
+    def _count_kill(self, kind: str) -> None:
+        """Count a kill towards the later bosses it is a trigger of."""
+        for boss in LATER_BOSSES:
+            if boss.trigger == kind:
+                self.boss_counts[boss.name] = (
+                    self.boss_counts.get(boss.name, 0) + 1
+                )
+
+    def _boss_place(self, kind: MobKind, player: Player) -> bool:
+        """Tell whether a player stands where a later boss may come.
+
+        Returns:
+            bool: True in its biome, or deep underground for a cave boss.
+
+        """
+        if kind.caves and not self._in_caves(player.body.center[1]):
+            return False
+        column = int(player.body.center[0] // self.config.tile_size)
+        return kind.lives_in(self._biome_at(column))
+
+    def _tick_later_bosses(self, light: float) -> None:
+        """Let a later boss come of its own accord, once its kills are in.
+
+        Surface bosses come at night, the cave boss at any hour; one boss
+        at most comes a day, and never while another is around.
+        """
+        if (
+            self.ticks % SPAWN_EVERY
+            or self.rules.spawns <= 0
+            or self.boss_day == self._day_number()
+            or self._boss_around()
+        ):
+            return
+        for kind in LATER_BOSSES:
+            if (
+                self.boss_counts.get(kind.name, 0) < kind.trigger_kills
+                or not (kind.caves or light < NIGHT_LIGHT)
+                or self.rng.random() >= BOSS_CHANCE
+            ):
+                continue
+            for player_id, player in self.players.items():
+                if self._boss_place(kind, player) and self._spawn_mob(
+                    kind, only=player_id
+                ):
+                    self.boss_counts[kind.name] = 0
+                    self.boss_day = self._day_number()
+                    self.announcements.append(
+                        f"The {kind.display_name} has come to call"
+                    )
+                    return
+
+    def _summon(self, player: Player, item: ItemDef, inp: TickInput) -> None:
+        """Call a boss with the held summoning item, where it may come."""
+        if not inp.place or player.use_cooldown < item.spec.use_time:
+            return
+        kind = KINDS[item.spec.summons or ""]
+        player.use_cooldown = 0
+        player_id = next(
+            (i for i, p in self.players.items() if p is player), None
+        )
+        if player_id is None:
+            return
+        if self._boss_around():
+            self.announcements.append("A boss already stalks this land")
+        elif self.rules.spawns <= 0:
+            self.announcements.append("Nothing answers in peaceful lands")
+        elif not self._boss_place(kind, player):
+            where = "deep underground" if kind.caves else "in its own lands"
+            self.announcements.append(
+                f"The call goes unanswered: use it {where}"
+            )
+        elif any(
+            self._spawn_mob(kind, only=player_id, hidden=False)
+            for _ in range(SUMMON_TRIES)
+        ):
+            player.inventory.consume_held()
+            self.announcements.append(f"The {kind.display_name} answers")
+
+    def _boss_volley(self, boss: Mob, target: Player) -> None:
+        """Fire a fan of missiles at a player when the boss is ready."""
+        kind = boss.kind
+        boss.shoot_wait = max(0, boss.shoot_wait - 1)
+        size = self.config.tile_size
+        dist = math.dist(target.body.center, boss.body.center)
+        if (
+            boss.shoot_wait
+            or dist > kind.sight * size
+            or kind.shot_item is None
+        ):
+            return
+        boss.shoot_wait = kind.shot_wait
+        start = (boss.body.center[0], boss.body.y + boss.body.h / 3)
+        for index in range(kind.shots):
+            spread = (index - (kind.shots - 1) / 2) * kind.shot_spread
+            aim_at = (target.body.center[0] + spread * size, target.body.y)
+            vx, vy = aim(start, aim_at, kind.shot_speed)
+            self._fire(
+                Projectile(
+                    kind.shot_item,
+                    *start,
+                    vx,
+                    vy,
+                    kind.shot_damage,
+                    hostile=True,
+                    sticky=kind.shot_sticky,
+                )
+            )
+
+    def _boss_calls(self, boss: Mob, target: Player) -> None:
+        """Call up a helper beside a boss now and then, up to a few."""
+        kind = boss.kind
+        boss.summon_wait = max(0, boss.summon_wait - 1)
+        size = self.config.tile_size
+        if (
+            boss.summon_wait
+            or kind.minion is None
+            or math.dist(target.body.center, boss.body.center)
+            > kind.sight * size
+        ):
+            return
+        boss.summon_wait = kind.minion_wait
+        helper = KINDS[kind.minion]
+        if (
+            sum(m.kind is helper for m in self.mobs.values())
+            >= kind.minion_cap
+        ):
+            return
+        side = int(self.rng.choice((-1, 1)))
+        reach = boss.body.center[0] + side * (boss.body.w + 12)
+        child = Mob(
+            helper,
+            (
+                reach - helper.size[0] / 2,
+                boss.body.y + boss.body.h - helper.size[1],
+            ),
+        )
+        child.knock = side * SPLIT_KNOCK
+        self.mobs[self._next_mob] = child
+        self._next_mob += 1
+
     def _boss_around(self) -> bool:
         """Tell whether any part of the boss is still alive.
 
@@ -3391,8 +3548,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.achieve(killer, TriggerKind.KILL_BOSS)
         if mob.kind.name == SLIME:
             self.slime_kills += 1
+        if not self._boss_around():
+            self._count_kill(mob.kind.name)
         if mob.kind.boss and not self._boss_around():
-            self.announcements.append(f"The {KINDS[BOSS].display_name} fell!")
+            name = (
+                KINDS[BOSS] if mob.kind.name == "slime_baronet" else mob.kind
+            )
+            self.announcements.append(f"The {name.display_name} fell!")
         if mob.tamed:
             self.announcements.append("A tamed wolf has died")
         if not mob.baby and self.rng.random() < mob.kind.drop_chance:
@@ -3667,7 +3829,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return
         self._spawn_mob(caves_only=light >= NIGHT_LIGHT)
 
-    def _tick_mobs(self) -> None:  # ruff: ignore[complex-structure]
+    def _tick_mobs(self) -> None:  # ruff: ignore[complex-structure, too-many-branches]
         """Spawn at night, move, touch players and fade with the day."""
         rate = self.config.tick_rate
         light = daylight(phase(self.clock, rate))
@@ -3685,6 +3847,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.announcements.append(
                 f"The {KINDS[BOSS].display_name} has come to call"
             )
+        self._tick_later_bosses(light)
         size = self.config.tile_size
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
@@ -3711,6 +3874,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
             if mob.kind.ranged and nearest is not None:
                 self._mob_shoots(mob, nearest)
+            if mob.kind.shots and nearest is not None:
+                self._boss_volley(mob, nearest)
+            if mob.kind.minion is not None and nearest is not None:
+                self._boss_calls(mob, nearest)
             if self._boss_cue(mob_id, mob, nearest):
                 continue
             if self._scorch(mob_id, mob):
@@ -3726,6 +3893,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     or (
                         light > DAY_LIGHT
                         and not mob.kind.peaceful
+                        and not mob.kind.persists
                         and not self._in_caves(mob.body.y)
                         and self.rng.random() < FADE_CHANCE
                     )

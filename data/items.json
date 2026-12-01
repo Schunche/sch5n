@@ -11,7 +11,11 @@
         "silver": [184, 222, 255],
         "tungsten": [100, 230, 170],
         "gold": [255, 210, 60],
-        "platinum": [232, 150, 255]
+        "platinum": [232, 150, 255],
+        "frost": [160, 230, 255],
+        "sun": [255, 230, 120],
+        "bog": [150, 220, 110],
+        "abyss": [200, 130, 255]
     },
     "traits": {
         "copper": {"title": "Cheap and quick", "description": "Swings faster than iron, wears out sooner."},
@@ -269,6 +273,22 @@
         "glass_backwall": {"name": "Glass Wall", "description": "Glass behind the blocks. Right click to place it; a hammer breaks it.", "flavour": "Let the light in.", "icon": "wall/glass_backwall/0", "max_stack": 64, "places_wall": "glass_backwall", "drop_size": 16},
         "wooden_hammer": {"fuel": 10, "name": "Wooden Hammer", "description": "Breaks the walls behind the blocks.", "flavour": "Knock, knock. Down it comes.", "tier": "wooden", "icon": "tool/wooden_hammer", "max_stack": 1, "uses": 60, "use_time": 32, "tool_power": {"hammer": 10}, "damage": 2, "knockback": 2, "drop_size": 32},
         "stone_hammer": {"name": "Stone Hammer", "description": "Breaks the walls behind the blocks.", "flavour": "Heavy enough to change your surroundings.", "tier": "stone", "icon": "tool/stone_hammer", "max_stack": 1, "uses": 130, "use_time": 30, "tool_power": {"hammer": 20}, "damage": 2, "knockback": 2, "drop_size": 32},
-        "iron_hammer": {"name": "Iron Hammer", "description": "Breaks the walls behind the blocks.", "flavour": "Walls fall, rooms open.", "tier": "iron", "icon": "tool/iron_hammer", "max_stack": 1, "uses": 250, "use_time": 24, "tool_power": {"hammer": 50}, "damage": 2, "knockback": 2, "drop_size": 32}
+        "iron_hammer": {"name": "Iron Hammer", "description": "Breaks the walls behind the blocks.", "flavour": "Walls fall, rooms open.", "tier": "iron", "icon": "tool/iron_hammer", "max_stack": 1, "uses": 250, "use_time": 24, "tool_power": {"hammer": 50}, "damage": 2, "knockback": 2, "drop_size": 32},
+        "frost_core": {"name": "Frost Core", "description": "Dropped by the Frost Warden. Forged into a blade, or into the next summoning item.", "flavour": "Colder than anything has a right to be.", "icon": "item/frost_core", "drop_size": 16},
+        "sun_shard": {"name": "Sun Shard", "description": "Dropped by the Dune Pharaoh. Forged into a blade, or into the next summoning item.", "flavour": "Still warm after a thousand years.", "icon": "item/sun_shard", "drop_size": 16},
+        "bog_heart": {"name": "Bog Heart", "description": "Dropped by the Bog Hag. Forged into a blade, or into the next summoning item.", "flavour": "It beats, slowly, in the mud.", "icon": "item/bog_heart", "drop_size": 16},
+        "abyss_heart": {"name": "Abyss Heart", "description": "Dropped by the Abyss Wyrm. Forged into a blade.", "flavour": "The deep keeps its own time.", "icon": "item/abyss_heart", "drop_size": 16},
+        "frost_totem": {"name": "Frost Totem", "description": "Use it in the tundra to call the Frost Warden. Used up.", "flavour": "The cold listens.", "icon": "item/frost_totem", "drop_size": 16, "max_stack": 4, "summons": "frost_warden"},
+        "sun_sigil": {"name": "Sun Sigil", "description": "Use it in a desert or badlands to call the Dune Pharaoh. Used up.", "flavour": "Do not read it aloud.", "icon": "item/sun_sigil", "drop_size": 16, "max_stack": 4, "summons": "dune_pharaoh"},
+        "bog_idol": {"name": "Bog Idol", "description": "Use it in a swamp or jungle to call the Bog Hag. Used up.", "flavour": "It smells of old soup.", "icon": "item/bog_idol", "drop_size": 16, "max_stack": 4, "summons": "bog_hag"},
+        "abyss_beacon": {"name": "Abyss Beacon", "description": "Use it deep underground to call the Abyss Wyrm. Used up.", "flavour": "Something below has noticed the light.", "icon": "item/abyss_beacon", "drop_size": 16, "max_stack": 4, "summons": "abyss_wyrm"},
+        "frost_shard": {"name": "Frost Shard", "description": "A missile of the Frost Warden.", "icon": "item/frost_shard", "drop_size": 16},
+        "sand_dart": {"name": "Sand Dart", "description": "A missile of the Dune Pharaoh.", "icon": "item/sand_dart", "drop_size": 16},
+        "bog_glob": {"name": "Bog Glob", "description": "A missile of the Bog Hag.", "icon": "item/bog_glob", "drop_size": 16},
+        "ember_orb": {"name": "Ember Orb", "description": "A missile of the Abyss Wyrm.", "icon": "item/ember_orb", "drop_size": 16},
+        "frost_blade": {"name": "Frost Blade", "description": "Strikes creatures hard.", "flavour": "Every swing leaves a breath of winter.", "tier": "frost", "icon": "tool/frost_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 16, "knockback": 4, "drop_size": 32},
+        "sun_blade": {"name": "Sun Blade", "description": "Strikes creatures hard.", "flavour": "Bright enough to read by.", "tier": "sun", "icon": "tool/sun_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 19, "knockback": 4, "drop_size": 32},
+        "bog_blade": {"name": "Bog Blade", "description": "Strikes creatures hard.", "flavour": "Do not ask what is on the edge.", "tier": "bog", "icon": "tool/bog_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 22, "knockback": 4, "drop_size": 32},
+        "abyss_blade": {"name": "Abyss Blade", "description": "Strikes creatures hard.", "flavour": "It hums with a pressure you can feel in your teeth.", "tier": "abyss", "icon": "tool/abyss_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 26, "knockback": 4, "drop_size": 32}
     }
 }

@@ -419,6 +419,8 @@ class World:
     """Slimes killed since the Slime Baron last came."""
     boss_day: int = -1
     """The day whose night the Slime Baron last came in."""
+    boss_counts: dict[str, int] = field(default_factory=dict)
+    """Kills towards the coming of each later boss, by boss name."""
     pets: list[PetState] = field(default_factory=list)
     """Tamed wolves: position and health of each."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
@@ -481,6 +483,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     mode: GameMode = GameMode.SURVIVAL,
     difficulty: Difficulty = Difficulty.NORMAL,
     cheats: bool = False,
+    boss_counts: dict[str, int] | None = None,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -497,6 +500,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "clock": clock,
         "slime_kills": slime_kills,
         "boss_day": boss_day,
+        "boss_counts": dict(boss_counts or {}),
         "pets": [asdict(pet) for pet in pets or []],
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
         "rally": None if rally is None else list(rally),
@@ -565,6 +569,7 @@ def load_world(path: Path, content: Content) -> World:
         clock=clock if isinstance(clock := data.get("clock"), int) else 0,
         slime_kills=_whole(data.get("slime_kills"), 0),
         boss_day=_whole(data.get("boss_day"), -1),
+        boss_counts=_counts_from_json(data.get("boss_counts")),
         pets=_pets_from_json(data.get("pets")),
         signs=_signs_from_json(data.get("signs")),
         rally=_tile_from_json(data.get("rally")),
@@ -573,6 +578,24 @@ def load_world(path: Path, content: Content) -> World:
         difficulty=_difficulty_from_json(data.get("difficulty")),
         cheats=data.get("cheats") is True,
     )
+
+
+def _counts_from_json(data: Json) -> dict[str, int]:
+    """Decode saved boss kill counts, leaving out anything odd.
+
+    Returns:
+        dict[str, int]: Kills by boss name.
+
+    """
+    if not isinstance(data, dict):
+        return {}
+    return {
+        str(name): count
+        for name, count in data.items()
+        if isinstance(count, int)
+        and not isinstance(count, bool)
+        and count >= 0
+    }
 
 
 def _tile_from_json(data: Json) -> tuple[int, int] | None:

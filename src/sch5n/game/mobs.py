@@ -120,6 +120,34 @@ class MobKind:
     """Hops in one of its `bounce` moves."""
     splits_into: str | None = None
     """Kind of the two creatures it breaks into when badly hurt."""
+    trigger: str | None = None
+    """Kind whose kills count towards this boss coming of its own accord."""
+    trigger_kills: int = 0
+    """Kills of `trigger` needed before the boss may come."""
+    caves: bool = False
+    """A boss that only comes deep underground."""
+    persists: bool = False
+    """It stays when day breaks, instead of fading away."""
+    shots: int = 0
+    """Missiles in each volley a boss fires; zero means it fires none."""
+    shot_item: str | None = None
+    """Item whose `projectile` picture its missiles take."""
+    shot_damage: int = 0
+    """Health a missile that hits a player takes."""
+    shot_speed: float = 6.0
+    """Pixels per tick its missiles leave at."""
+    shot_wait: int = 120
+    """Ticks between two volleys."""
+    shot_spread: float = 2.0
+    """Tiles between the points of a volley's missiles, round a player."""
+    shot_sticky: bool = False
+    """Its missiles are globs that leave a sticky puddle."""
+    minion: str | None = None
+    """Kind of the helpers a boss calls up now and then."""
+    minion_wait: int = 400
+    """Ticks between two calls for helpers."""
+    minion_cap: int = 3
+    """Most helpers of its own that stay alive at once."""
     strolls: int = 0
     """Ticks a walk of a walker with nothing to run from lasts: it rests,
     then walks this long one way or the other, and again. Zero means it
@@ -687,6 +715,123 @@ KINDS = {
         moves=("bounce",),
         bounces=2,
     ),
+    "frost_warden": MobKind(
+        name="frost_warden",
+        undead=True,
+        biome="tundra",
+        size=(40, 80),
+        health=260,
+        speed=0.5,
+        jump=4.4,
+        damage=5,
+        sight=40.0,
+        drop="frost_core",
+        drop_chance=1.0,
+        drop_amount=3,
+        weight=0,
+        boss=True,
+        persists=True,
+        art_scale=2,
+        trigger="frostbone",
+        trigger_kills=10,
+        shots=3,
+        shot_item="frost_shard",
+        shot_damage=3,
+        shot_speed=7.0,
+        shot_wait=110,
+        shot_spread=1.5,
+        minion="frostbone",
+        minion_wait=500,
+        minion_cap=2,
+    ),
+    "dune_pharaoh": MobKind(
+        name="dune_pharaoh",
+        undead=True,
+        biome=("desert", "badlands"),
+        size=(40, 84),
+        health=380,
+        speed=0.55,
+        jump=4.4,
+        damage=7,
+        sight=40.0,
+        drop="sun_shard",
+        drop_chance=1.0,
+        drop_amount=3,
+        weight=0,
+        boss=True,
+        persists=True,
+        art_scale=2,
+        trigger="dune_shambler",
+        trigger_kills=10,
+        shots=5,
+        shot_item="sand_dart",
+        shot_damage=4,
+        shot_speed=7.5,
+        shot_wait=100,
+        shot_spread=1.2,
+        minion="dune_shambler",
+        minion_wait=420,
+        minion_cap=3,
+    ),
+    "bog_hag": MobKind(
+        name="bog_hag",
+        biome=("swamp", "jungle"),
+        size=(44, 80),
+        health=500,
+        speed=0.6,
+        jump=4.6,
+        damage=8,
+        sight=40.0,
+        drop="bog_heart",
+        drop_chance=1.0,
+        drop_amount=3,
+        weight=0,
+        boss=True,
+        persists=True,
+        art_scale=2,
+        trigger="spider",
+        trigger_kills=12,
+        shots=3,
+        shot_item="bog_glob",
+        shot_damage=4,
+        shot_speed=5.5,
+        shot_wait=130,
+        shot_spread=2.0,
+        shot_sticky=True,
+        minion="spider",
+        minion_wait=380,
+        minion_cap=3,
+    ),
+    "abyss_wyrm": MobKind(
+        name="abyss_wyrm",
+        fireproof=True,
+        flying=True,
+        caves=True,
+        size=(72, 48),
+        health=760,
+        speed=0.8,
+        jump=0.0,
+        damage=12,
+        sight=60.0,
+        drop="abyss_heart",
+        drop_chance=1.0,
+        drop_amount=3,
+        weight=0,
+        boss=True,
+        persists=True,
+        art_scale=2,
+        trigger="bat",
+        trigger_kills=15,
+        shots=5,
+        shot_item="ember_orb",
+        shot_damage=6,
+        shot_speed=7.0,
+        shot_wait=90,
+        shot_spread=1.5,
+        minion="bat",
+        minion_wait=300,
+        minion_cap=4,
+    ),
 }
 """Every kind by name; each has a texture `mob/<name>.png`."""
 STEP_HOP = 6.0
@@ -803,6 +948,8 @@ class Mob:
         self.knock = 0.0
         """Horizontal push from a hit, fading away."""
         self.age = 0
+        self.summon_wait = 0
+        """Ticks until a boss may call up helpers again."""
         self.shoot_wait = SHOOT_EVERY // 2
         """Ticks until a ranged creature may shoot again."""
         self.hop_wait = HOP_WAIT[0]
@@ -1428,7 +1575,12 @@ class Mob:
 
         """
         kind = self.kind
-        if not walk or not self.body.collisions.down or kind.hops or kind.boss:
+        if (
+            not walk
+            or not self.body.collisions.down
+            or kind.hops
+            or kind.moves
+        ):
             return walk, False
         body = self.body
         ahead = scout(tilemap, body, walk, tile_size, drop=IDLE_DROP)

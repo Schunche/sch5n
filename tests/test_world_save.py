@@ -274,6 +274,20 @@ def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
     assert (world.slime_kills, world.boss_day) == (7, 3)
 
 
+def test_later_boss_counts_are_saved(tmp_path: Path, content: Content) -> None:
+    """The kills towards the later bosses come back; odd values do not."""
+    path = world_path(tmp_path, "Counts")
+    save_world(
+        path,
+        "Counts",
+        flat_world(content),
+        {},
+        boss_counts={"frost_warden": 4, "bog_hag": 0},
+    )
+    world = load_world(path, content)
+    assert world.boss_counts == {"frost_warden": 4, "bog_hag": 0}
+
+
 def test_tamed_wolves_survive_a_save(tmp_path: Path, content: Content) -> None:
     """Pets are written with the world and come back tame."""
     path = world_path(tmp_path, "Pets")

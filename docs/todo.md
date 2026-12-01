@@ -9,12 +9,10 @@ steps are in `android.md`.
    running and the game logs its first frame. Still to confirm on a real
    phone. No log comes from the phone: if the game crashes, it shows the
    error in a dialog with a button that copies it, to be pasted here.
-2. **More bosses.** Add bosses beyond the Slime Baron. Find out first
-   what the game already has (boss data, the boss bar, summoning, arenas,
-   music, drops), then add several, each tied to a biome or depth, with
-   its own attack patterns, a summoning item or condition, a death
-   animation (bosses already get a bigger one), and loot that unlocks
-   something. Ask the user for the line-up before building it.
+2. **Boss polish.** The four later bosses (Frost Warden, Dune Pharaoh,
+   Bog Hag, Abyss Wyrm) are in with placeholder art and plain walk or fly
+   movement. Still to do: walk/attack animations and death art, boss
+   music, arenas, and tuning of health, damage and spawn counts by play.
 
 ## Paused (resume here)
 

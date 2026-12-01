@@ -1932,3 +1932,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Dirt/sand seam without dithering (2026-12-01)
 
 - Blocks that blend into each other (dirt and sand, stone and mud...) each crept ragged pixels onto the other, which made a dark dithered seam. Now only the block with the lower id fades (`_sides` in `connect.py`); the other keeps its side clean. Test: `test_blocks_that_blend_both_ways_fade_only_one_way`.
+
+## Later bosses
+- Four bosses after the Slime Baron, all data on `MobKind` (`trigger`, `trigger_kills`, `shots`, `shot_item`, `minion`, `caves`, `persists`): Frost Warden (tundra), Dune Pharaoh (desert, badlands), Bog Hag (swamp, jungle, sticky globs) and Abyss Wyrm (flying, deep underground). Each fires a fan of missiles (`Game._boss_volley`) and calls helpers up to a cap (`Game._boss_calls`).
+- Two ways in: a summoning item (`ItemSpec.summons`; `frost_totem`, `sun_sigil`, `bog_idol`, `abyss_beacon`, used in the boss's own lands, used up only if it comes), or a chance at night (any hour for the Wyrm) once enough of its trigger kind are killed (`Game.boss_counts`, saved as `boss_counts`). One boss at a time, one natural coming a day, shared with the Baron's `boss_day`.
+- Loot: each drops three of a core (`frost_core`, `sun_shard`, `bog_heart`, `abyss_heart`), which forge a blade of its own tier and the next summoning item (iron, silver, tungsten and platinum ladder). Four hidden achievements, `MAX_ACHIEVEMENTS` is 34.
+- Art is placeholder pixel art (sprites, icons, missiles). `persists` keeps a boss from fading at dawn.

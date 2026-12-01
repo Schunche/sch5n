@@ -177,7 +177,15 @@
         {"pattern": ["B"], "key": {"B": "glass_block"}, "result": {"item": "glass_backwall", "amount": 4}, "station": "bench"},
         {"pattern": ["PPP", "PSP", " S "], "key": {"P": ["oak_planks", "birch_planks", "pine_planks", "jungle_planks", "acacia_planks"], "S": "stick"}, "result": {"item": "wooden_hammer"}, "station": "bench"},
         {"pattern": ["CCC", "CSC", " S "], "key": {"C": ["cobblestone", "stone_block"], "S": "stick"}, "result": {"item": "stone_hammer"}, "station": "bench"},
-        {"pattern": ["III", "ISI", " S "], "key": {"I": "iron_ingot", "S": "stick"}, "result": {"item": "iron_hammer"}, "station": "smithy"}
+        {"pattern": ["III", "ISI", " S "], "key": {"I": "iron_ingot", "S": "stick"}, "result": {"item": "iron_hammer"}, "station": "smithy"},
+        {"pattern": ["BIB", " I ", " I "], "key": {"B": "bone", "I": "iron_ingot"}, "result": {"item": "frost_totem"}, "station": "smithy"},
+        {"pattern": ["SCS", " S ", " S "], "key": {"S": "silver_ingot", "C": "frost_core"}, "result": {"item": "sun_sigil"}, "station": "smithy"},
+        {"pattern": ["TUT", " T ", " T "], "key": {"T": "tungsten_ingot", "U": "sun_shard"}, "result": {"item": "bog_idol"}, "station": "smithy"},
+        {"pattern": ["PHP", " P ", " P "], "key": {"P": "platinum_ingot", "H": "bog_heart"}, "result": {"item": "abyss_beacon"}, "station": "smithy"},
+        {"pattern": ["C", "C", "S"], "key": {"C": "frost_core", "S": "stick"}, "result": {"item": "frost_blade"}, "station": "smithy"},
+        {"pattern": ["C", "C", "S"], "key": {"C": "sun_shard", "S": "stick"}, "result": {"item": "sun_blade"}, "station": "smithy"},
+        {"pattern": ["C", "C", "S"], "key": {"C": "bog_heart", "S": "stick"}, "result": {"item": "bog_blade"}, "station": "smithy"},
+        {"pattern": ["C", "C", "S"], "key": {"C": "abyss_heart", "S": "stick"}, "result": {"item": "abyss_blade"}, "station": "smithy"}
     ],
     "smelting": [
         {"input": "tin_ore", "result": {"item": "tin_ingot"}},

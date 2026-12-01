@@ -558,6 +558,7 @@ class Server:
         clock: int = 0,
         slime_kills: int = 0,
         boss_day: int = -1,
+        boss_counts: dict[str, int] | None = None,
         pets: list[PetState] | None = None,
         signs: dict[tuple[int, int], str] | None = None,
         rally: tuple[int, int] | None = None,
@@ -587,6 +588,7 @@ class Server:
         self.game.time_offset = clock
         self.game.slime_kills = slime_kills
         self.game.boss_day = boss_day
+        self.game.boss_counts = dict(boss_counts or {})
         self.game.rally = rally
         if pets:
             self.game.restore_pets(pets)
@@ -2369,6 +2371,7 @@ class Server:
             mode=self.saved_mode,
             difficulty=self.game.difficulty,
             cheats=self.game.setup.cheats,
+            boss_counts=self.game.boss_counts,
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

@@ -347,6 +347,8 @@ class ItemSpec(_Model):
     """Whether using it on a shorn sheep feeds it, so its wool regrows."""
     tames: bool = False
     """Whether using it on a wolf tames it, so it follows and never bites."""
+    summons: str | None = None
+    """Name of the boss that using it calls, where that boss may come."""
     fishes: bool = False
     """Whether holding it over water can catch fish."""
     fertilizes: bool = False

@@ -29,6 +29,10 @@
         {"id": "rock_bottom", "title": "Rock Bottom", "description": "Reach the floor of the world.", "icon": "platinum_pickaxe", "secrecy": "hidden", "trigger": {"kind": "depth", "amount": 168}},
         {"id": "black_glass", "title": "Black Glass", "description": "Get hold of obsidian.", "icon": "obsidian", "secrecy": "hidden", "trigger": {"kind": "obtain", "target": "obsidian"}},
         {"id": "hard_landing", "title": "Hard Landing", "description": "Survive a fall of 20 tiles or more.", "icon": "feather", "secrecy": "hidden", "trigger": {"kind": "fall", "amount": 20}},
-        {"id": "fast_food", "title": "Fast Food", "description": "Catch a rabbit.", "icon": "raw_meat", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "rabbit"}}
+        {"id": "fast_food", "title": "Fast Food", "description": "Catch a rabbit.", "icon": "raw_meat", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "rabbit"}},
+        {"id": "frost_warden", "title": "Winter's End", "description": "Defeat the Frost Warden.", "icon": "frost_blade", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "frost_warden"}},
+        {"id": "dune_pharaoh", "title": "Sunset on the Dunes", "description": "Defeat the Dune Pharaoh.", "icon": "sun_blade", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "dune_pharaoh"}},
+        {"id": "bog_hag", "title": "Cauldron Spilled", "description": "Defeat the Bog Hag.", "icon": "bog_blade", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "bog_hag"}},
+        {"id": "abyss_wyrm", "title": "Lights Out Below", "description": "Defeat the Abyss Wyrm.", "icon": "abyss_blade", "secrecy": "hidden", "trigger": {"kind": "kill", "target": "abyss_wyrm"}}
     ]
 }
