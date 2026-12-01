@@ -1897,3 +1897,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 
 - New block flag `one_way` (`BlockSpec`, `Blocks.one_way`, `TileMap.any_one_way`); set on `lily_pad`. `move_and_collide` lands a falling body on such a tile only when its feet were at or above the tile top before the move, so it passes through from below and the sides; `Player.grounded` agrees. Ladders are untouched (they were never platforms, they are `climbable`).
 - A swimmer holding jump rises through the pad and stands on it once released. Placing, removing and washing away are unchanged. Tests: `test_lily_pad.py`.
+
+## Three failing tests fixed (2026-12-01)
+
+- `test_loading`: the test's `plan()` helper lacked `WorldPlan.steam_id` (a later code change); the test was wrong, now passes `steam_id=None`.
+- `test_obsidian`: the land blocks have six texture variants since `dc79243`; the code is right, the test's `VARIANTS` is now 6.
+- `test_surroundings_art[particle]`: `particle/kelp/*.png` and `particle/seaweed/*.png` had single-pixel detail; the art was wrong, snapped to whole 2x2 art pixels like the other particles.
