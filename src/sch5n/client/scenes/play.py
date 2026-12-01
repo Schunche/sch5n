@@ -697,7 +697,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 cells=(),
             )
         slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
-        frame_w = max(slots.w, self._title_width()) + 2 * self._panel_pad
+        frame_w = (
+            max(
+                slots.w,
+                self._title_width(),
+                self._furnace_width(slots, shape),
+            )
+            + 2 * self._panel_pad
+        )
         crafting = self.crafting_layout.bounds()
         armor = self.armor_layout.bounds(hotbar_only=False)
         trash = self.trash.main
@@ -859,11 +866,51 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         area = self.chest_layout.bounds(hotbar_only=False)
         pad, title = self._panel_pad, self._panel_title
+        width = max(
+            area.w,
+            self._title_width(),
+            self._furnace_width(area, self.chest_layout),
+        )
         return Rect(
             area.x - pad,
             area.y - pad - title,
-            max(area.w, self._title_width()) + 2 * pad,
+            width + 2 * pad,
             area.h + 2 * pad + title,
+        )
+
+    def _furnace_width(self, area: Rect, layout: InventoryLayout) -> float:
+        """Width a furnace's frame needs for its labels to stay apart.
+
+        The result's name sits under its slot, level with the fuel's, and in
+        a longer language the two would meet.
+
+        Returns:
+            float: Pixels; 0 when the open container is not a furnace.
+
+        """
+        if not self._is_furnace():
+            return 0.0
+        app = self.app
+        margin = app.ui.px(FURNACE_LABEL_MARGIN)
+        size = app.ui.font(FURNACE_LABEL_SIZE)
+        result = app.text.measure(tr(FURNACE_SLOTS[2]), size)[0]
+        needed = self._fuel_label_end(layout) + 3 * margin + result
+        return needed - area.x - self._panel_pad
+
+    def _fuel_label_end(self, layout: InventoryLayout) -> float:
+        """Find where the name of the fuel slot ends.
+
+        Returns:
+            float: Screen x.
+
+        """
+        app = self.app
+        size = app.ui.font(FURNACE_LABEL_SIZE)
+        return (
+            layout.slot_rect(1).right
+            + layout.padding
+            + layout.border
+            + app.text.measure(tr(FURNACE_SLOTS[1]), size)[0]
         )
 
     def _lay_out_crafting(self) -> None:
@@ -3406,6 +3453,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             half = app.text.measure(label, size)[0] / 2
             # A label under a slot stays inside the frame.
             below_x = min(rect.x + rect.w / 2, area.right - margin - half)
+            if index == len(FURNACE_SLOTS) - 1:
+                # Not under the fuel's name, which is level with it.
+                below_x = max(
+                    below_x, self._fuel_label_end(layout) + 2 * margin + half
+                )
             app.text.draw(
                 app.batch,
                 label,

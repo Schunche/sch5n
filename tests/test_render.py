@@ -37,6 +37,8 @@ from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.play import (
     DEATH_TICKS,
     DEBUG_PLATE,
+    FURNACE_LABEL_MARGIN,
+    FURNACE_LABEL_SIZE,
     SPLASH_GAIN,
     SPLASH_GAP,
     SPLASH_OUT_GAIN,
@@ -2104,6 +2106,44 @@ def test_furnace_screen_shows_fuel_and_progress(app: App) -> None:
     assert area.contains_point(*out.center)
     assert not area.collides(play.inventory_layout.bounds(hotbar_only=False))
     play.leave()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_furnace_labels_keep_apart_in_every_language(
+    app: App, language: str
+) -> None:
+    """The result's name never runs into the fuel's, or out of the frame."""
+    app.update_settings(language=language)
+    try:
+        play = PlayScene.singleplayer(app)
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        server = play.server
+        player = play.player
+        assert server is not None
+        assert player is not None
+        play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+        size = play.tile_size
+        tile = (
+            int(player.body.center[0] // size) + 1,
+            int((player.body.y + player.body.h) // size) - 1,
+        )
+        server.game.tilemap.set(*tile, app.content.blocks.id_of("furnace"))
+        play.session.open_chest(*tile)
+        for _ in range(4):
+            play.tick()
+        layout = play.chest_layout
+        area = play._chest_area()  # ruff: ignore[private-member-access]
+        fuel_end = play._fuel_label_end(layout)  # ruff: ignore[private-member-access]
+        font = app.ui.font(FURNACE_LABEL_SIZE)
+        result = app.text.measure(tr("Result"), font)[0]
+        margin = app.ui.px(FURNACE_LABEL_MARGIN)
+        # The result's name starts after the fuel's and ends inside the frame.
+        assert fuel_end + margin + result <= area.right - margin
+        draw(app, play)
+        play.leave()
+    finally:
+        app.update_settings(language="en")
 
 
 def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
