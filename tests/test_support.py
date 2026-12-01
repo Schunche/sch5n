@@ -125,7 +125,7 @@ def test_data_lives_next_to_assets() -> None:
     assert path.DATA_DIR.parent == path.ASSETS_DIR.parent
     assert (path.DATA_DIR / "game.json").is_file()
     assert (path.MAPS_DIR / "map1.json").is_file()
-    assert (path.SHADER_DIR / "sky.frag").is_file()
+    assert (path.SHADER_DIR / "desktop" / "sky.frag").is_file()
     assert path.user_logging_file().parent == path.user_settings_file().parent
 
 
