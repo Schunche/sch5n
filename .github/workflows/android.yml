@@ -5,7 +5,7 @@ name: Android APK
 
 on:
   push:
-    branches: [claude/android]
+    branches: [android]
     paths:
       - "android/**"
       - "src/**"
@@ -76,7 +76,7 @@ jobs:
         run: yes | buildozer android debug
 
       - name: Name the artifact after the branch
-        # Artifact names cannot hold slashes: claude/android -> claude-android.
+        # Artifact names cannot hold slashes: feature/x -> feature-x.
         env:
           BRANCH: ${{ github.ref_name }}
         run: echo "ARTIFACT=sch5n-${BRANCH//\//-}-android-apk" >> "$GITHUB_ENV"

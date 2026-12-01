@@ -59,12 +59,12 @@ android clean` starts over.
 ## Build on GitHub
 
 `.github/workflows/android.yml` builds the APK on GitHub Actions for every
-push to `claude/android` that changes the game or the build, and on
+push to `android` that changes the game or the build, and on
 demand (Actions tab, "Android APK", "Run workflow"). The APK is the
 `sch5n-<branch>-android-apk` artifact at the bottom of the run's page
-(slashes in the branch name become dashes, so `claude/android` gives
-`sch5n-claude-android-android-apk`; a zip with the APK inside), kept for
-30 days.
+(slashes in a branch name become dashes; from `android` it is
+`sch5n-android-android-apk`, a zip with the APK inside), kept for 30
+days.
 
 ## Install
 

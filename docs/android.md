@@ -1,6 +1,6 @@
 # Android port
 
-Work in progress on the `claude/android` branch.
+Work in progress on the `android` branch.
 
 ## Decisions
 
