@@ -10,13 +10,17 @@ from __future__ import annotations
 import errno
 import socket
 
+from sch5n.i18n import translate_line
+
 NO_ROUTE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 """Error numbers for an address that cannot be reached from here."""
 LOST_PREFIX = "Connection lost"
 """How `SocketConnection` starts the reason of a broken connection."""
 
 
-def describe_connect_error(error: OSError, host: str, port: int) -> str:
+def _describe_connect_error_english(
+    error: OSError, host: str, port: int
+) -> str:
     """Explain why a server could not be reached.
 
     Returns:
@@ -42,7 +46,9 @@ def describe_connect_error(error: OSError, host: str, port: int) -> str:
     return f"Could not connect to {target}: {detail}"
 
 
-def describe_timeout(target: str, seconds: int, *, connected: bool) -> str:
+def _describe_timeout_english(
+    target: str, seconds: int, *, connected: bool
+) -> str:
     """Explain that joining took too long.
 
     Returns:
@@ -57,7 +63,7 @@ def describe_timeout(target: str, seconds: int, *, connected: bool) -> str:
     return f"{target} did not answer within {seconds} seconds."
 
 
-def describe_end(reason: str, *, joined: bool) -> str:
+def _describe_end_english(reason: str, *, joined: bool) -> str:
     """Explain why a connection to a server ended.
 
     Reasons the server wrote itself, like a ban or a full server, are
@@ -79,9 +85,16 @@ def describe_end(reason: str, *, joined: bool) -> str:
         )
     if reason.startswith(LOST_PREFIX):
         detail = reason.removeprefix(LOST_PREFIX).removeprefix(": ")
-        where = "the server" if joined else "the server while joining"
-        return f"Lost connection to {where}" + (
-            f" ({detail})." if detail else "."
+        if joined:
+            return (
+                f"Lost connection to the server ({detail})."
+                if detail
+                else "Lost connection to the server."
+            )
+        return (
+            f"Lost connection to the server while joining ({detail})."
+            if detail
+            else "Lost connection to the server while joining."
         )
     if reason == "The server closed":
         return "The server was shut down."
@@ -89,3 +102,38 @@ def describe_end(reason: str, *, joined: bool) -> str:
         text = f"You were {reason[0].lower()}{reason[1:]}"
         return text if ":" in text else text + "."
     return reason
+
+
+def describe_connect_error(error: OSError, host: str, port: int) -> str:
+    """Explain why a server could not be reached, in the language in use.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    return translate_line(_describe_connect_error_english(error, host, port))
+
+
+def describe_timeout(target: str, seconds: int, *, connected: bool) -> str:
+    """Explain that joining took too long, in the language in use.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    return translate_line(
+        _describe_timeout_english(target, seconds, connected=connected)
+    )
+
+
+def describe_end(reason: str, *, joined: bool) -> str:
+    """Explain why a connection to a server ended, in the language in use.
+
+    The server's reasons are finished English lines, translated by the
+    catalog's templates.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    return translate_line(_describe_end_english(reason, joined=joined))

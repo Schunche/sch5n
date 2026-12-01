@@ -13,6 +13,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
+from sch5n.i18n import tr, translate_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -134,5 +135,12 @@ def describe_load_error(error: BaseException, what: str) -> str:
 
     """
     if isinstance(error, ParseError):
-        return f"Cannot {what}: {error}"
-    return f"Cannot {what}: {type(error).__name__}: {error}"
+        return tr(
+            "Cannot {what}: {error}", what=translate_line(what), error=error
+        )
+    return tr(
+        "Cannot {what}: {kind}: {error}",
+        what=translate_line(what),
+        kind=type(error).__name__,
+        error=error,
+    )

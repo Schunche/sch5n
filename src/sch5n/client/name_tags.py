@@ -19,6 +19,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.game.sight import eye_of, rect_in_sight
 from sch5n.game.vitals import MAX_HEALTH
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -297,7 +298,7 @@ def _typing_bubble(
 ) -> None:
     """Queue the "typing" bubble, its bottom middle at `bottom`."""
     size = look.px(TYPING_SIZE)
-    word_w, word_h = text.measure("typing", size)
+    word_w, word_h = text.measure(tr("typing"), size)
     pad = look.px(PAD_X)
     dots_w = (DOTS - 1) * look.px(DOT_GAP) + 2 * look.px(DOT_RADIUS)
     width = word_w + look.px(WORD_GAP) + dots_w + 2 * pad
@@ -312,7 +313,7 @@ def _typing_bubble(
     style = TextStyle(
         size=size, color=rgba(INK, alpha), anchor=Anchor.MIDDLE_LEFT
     )
-    text.draw(batch, "typing", (left + pad, middle), style)
+    text.draw(batch, tr("typing"), (left + pad, middle), style)
     _dots(
         batch,
         (left + pad + word_w + look.px(WORD_GAP), middle),

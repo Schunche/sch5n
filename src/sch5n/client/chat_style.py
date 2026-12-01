@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.player_colors import player_color
 from sch5n.game.chat import ChatKind
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -16,7 +17,18 @@ if TYPE_CHECKING:
     from sch5n.net.protocol import ChatMessage
 
 WHISPER_VERB = " whispers to "
-"""Between the two names of a whisper line."""
+"""Between the two names of a whisper line, in English."""
+
+
+def whisper_verb() -> str:
+    """Return what stands between the two names of a whisper line.
+
+    Returns:
+        str: The words, in the language in use.
+
+    """
+    return tr(WHISPER_VERB)
+
 
 type Color = tuple[int, int, int]
 
@@ -69,7 +81,7 @@ def name_marks(
             return (
                 Mark(0, size, player_color(sender)),
                 Mark(
-                    size + len(WHISPER_VERB),
+                    size + len(whisper_verb()),
                     len(shown(target)),
                     player_color(target),
                 ),

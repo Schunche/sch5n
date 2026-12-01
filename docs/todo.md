@@ -9,12 +9,7 @@ steps are in `android.md`.
    running and the game logs its first frame. Still to confirm on a real
    phone. No log comes from the phone: if the game crashes, it shows the
    error in a dialog with a button that copies it, to be pasted here.
-2. **Localization.** All player-facing text
-   translatable (menus, HUD, tips, chat lines from the game, settings,
-   achievements, item and block names). English and Hungarian only, for
-   now. On the first launch, on desktops and phones, the game asks which
-   language to use; the choice is saved and Settings can change it.
-3. **Test coverage.** `pytest-cov` is a dependency but nothing measures
+2. **Test coverage.** `pytest-cov` is a dependency but nothing measures
    coverage. Have the Linux test job in `.github/workflows/tests.yml`
    (already under `xvfb-run`, so the OpenGL tests count) report coverage
    per module and keep the report as an artifact. Then find the important
@@ -22,7 +17,7 @@ steps are in `android.md`.
    input, the SDL window backend, the Android entry point) and add tests
    for it. Once the numbers settle, set a floor so CI fails when coverage
    drops.
-4. **More bosses.** Add bosses beyond the Slime Baron. Find out first
+3. **More bosses.** Add bosses beyond the Slime Baron. Find out first
    what the game already has (boss data, the boss bar, summoning, arenas,
    music, drops), then add several, each tied to a biome or depth, with
    its own attack patterns, a summoning item or condition, a death

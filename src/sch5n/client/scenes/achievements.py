@@ -29,6 +29,7 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
 from sch5n.game.achievements import Secrecy, any_hidden, visible
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -99,7 +100,7 @@ class AchievementsScene(Scene):
         self.panel = Rect(0, 0, 0, 0)
         self.area = Rect(0, 0, 0, 0)
         """Where the rows are, between the count and the panel's bottom."""
-        self.back_button = Button("back", "Back", Rect(0, 0, 0, 0))
+        self.back_button = Button("back", tr("Back"), Rect(0, 0, 0, 0))
         self.buttons: list[Button] = []
         self.confirming = False
         """Whether Clear was clicked once and waits for a second click."""
@@ -244,15 +245,19 @@ class AchievementsScene(Scene):
             list[ButtonSpec]: Left to right.
 
         """
-        back = ButtonSpec("back", "Back")
+        back = ButtonSpec("back", tr("Back"))
         if self.game is not None:
             return [back]
-        clear = ButtonSpec("clear", self._clear_label, (CLEAR, CONFIRM_CLEAR))
+        clear = ButtonSpec(
+            "clear",
+            self._clear_label,
+            (tr(CLEAR), tr(CONFIRM_CLEAR)),
+        )
         return [clear, back]
 
     @property
     def _clear_label(self) -> str:
-        return CONFIRM_CLEAR if self.confirming else CLEAR
+        return tr(CONFIRM_CLEAR if self.confirming else CLEAR)
 
     def _click(self, button_id: str | None) -> None:
         """Go back, or clear the list on a second click of Clear."""
@@ -324,7 +329,7 @@ class AchievementsScene(Scene):
         title = "accent" if have else "text_dim"
         app.text.draw(
             app.batch,
-            HIDDEN_TITLE if hidden else achievement.title,
+            tr(HIDDEN_TITLE if hidden else achievement.title),
             (left, row.y + row.h * 0.32),
             TextStyle(
                 style.font(NAME_SIZE),
@@ -334,7 +339,7 @@ class AchievementsScene(Scene):
         )
         app.text.draw(
             app.batch,
-            HIDDEN_HINT if hidden else achievement.description,
+            tr(HIDDEN_HINT if hidden else achievement.description),
             (left, row.y + row.h * 0.7),
             TextStyle(
                 style.font(DESCRIPTION_SIZE),
@@ -390,7 +395,7 @@ class AchievementsScene(Scene):
         draw_plate(
             app.batch,
             app.text,
-            "Achievements",
+            tr("Achievements"),
             (w / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(TITLE_SIZE),
@@ -401,7 +406,9 @@ class AchievementsScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         unlocked, total = self.count
-        count = f"{unlocked}/{total} unlocked"
+        count = tr(
+            "{unlocked}/{total} unlocked", unlocked=unlocked, total=total
+        )
         size = style.font(COUNT_SIZE)
         line = self.panel.y + px(PANEL_PADDING) + px(COUNT_HEIGHT) / 2 - px(4)
         app.text.draw(
@@ -416,7 +423,7 @@ class AchievementsScene(Scene):
             )
             app.text.draw(
                 app.batch,
-                HIDDEN_NOTE,
+                tr(HIDDEN_NOTE),
                 (note_x, line),
                 TextStyle(
                     style.font(NOTE_SIZE),

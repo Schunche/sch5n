@@ -6,6 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.i18n import tr
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -47,10 +49,11 @@ def place_text(biome: str, *, cave: bool) -> str:
         biomes.
 
     """
-    depth = "cave" if cave else "surface"
+    depth = tr("cave") if cave else tr("surface")
     if not biome:
         return depth.capitalize()
-    return f"{biome.replace("_", " ").title()}, {depth}"
+    name = tr(biome.replace("_", " ").title())
+    return tr("{biome}, {depth}", biome=name, depth=depth)
 
 
 def player_rows(
@@ -77,7 +80,7 @@ def player_rows(
                 shown(player.name),
                 player_id in world.roster.hosts,
                 place_text(biome, cave=cave),
-                NO_PING if ping is None else f"{ping} ms",
+                NO_PING if ping is None else tr("{ping} ms", ping=ping),
                 player.name,
             )
         )

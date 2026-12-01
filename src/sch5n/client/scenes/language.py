@@ -108,7 +108,8 @@ class LanguageScene(Scene):
             TITLE,
             (app.screen[0] / 2, self.panel.y - style.px(TITLE_GAP)),
             TextStyle(
-                style.font(TITLE_SIZE), rgba(style.color("accent")),
+                style.font(TITLE_SIZE),
+                rgba(style.color("accent")),
                 Anchor.BOTTOM_CENTER,
             ),
         )

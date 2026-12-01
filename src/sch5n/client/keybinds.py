@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from sch5n.client import keys
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
+from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 
 if TYPE_CHECKING:
@@ -51,10 +52,12 @@ class Context(StrEnum):
     @property
     def label(self) -> str:
         """Name shown in the settings."""
-        return {
-            Context.GAME: "Game",
-            Context.VIEWER: "Map Viewer",
-        }[self]
+        return tr(
+            {
+                Context.GAME: "Game",
+                Context.VIEWER: "Map Viewer",
+            }[self]
+        )
 
 
 class Action(StrEnum):
@@ -105,8 +108,8 @@ class Action(StrEnum):
 
     @property
     def label(self) -> str:
-        """Name shown in the settings."""
-        return self.value.replace("_", " ").capitalize()
+        """Name shown in the settings, in the language in use."""
+        return tr(self.value.replace("_", " ").capitalize())
 
     @property
     def hotbar_slot(self) -> int | None:
@@ -292,9 +295,11 @@ class Binding:
         """Readable name, e.g. `Ctrl+S` or `Mouse Left`."""
         text = self.name.replace("_", " ").title()
         if self.device is not Device.KEY:
-            text = f"{self.device.title()} {text}"
+            text = f"{tr(self.device.title())} {tr(text)}"
+        else:
+            text = tr(text)
         mods = [
-            name.title()
+            tr(name.title())
             for mod, name in _MOD_NAMES.items()
             if mod in self.mods
         ]
@@ -534,7 +539,7 @@ class ContextBinds:
         if binding is not None and binding.input in {
             b.input for b in RESERVED
         }:
-            msg = f"{binding.label} cannot be rebound"
+            msg = tr("{binding} cannot be rebound", binding=binding.label)
             raise ValueError(msg)
         stolen_from: Action | None = None
         if binding is not None:

@@ -12,6 +12,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -397,8 +398,12 @@ class RecipeBook:
     def heading(self) -> str:
         """The title, naming the station the list is narrowed to."""
         if self.filter is None or not self.stations:
-            return self.title
-        return f"{self.title}: {station_label(self.filter) or "By hand"}"
+            return tr(self.title)
+        return tr(
+            "{title}: {station}",
+            title=tr(self.title),
+            station=tr(station_label(self.filter) or "By hand"),
+        )
 
     def on_title(self, pos: tuple[float, float]) -> bool:
         """Whether a screen position is on the title, which cycles filters.
@@ -539,7 +544,7 @@ class RecipeBook:
         if self.pointed is None:
             text.draw(
                 batch,
-                HINT,
+                tr(HINT),
                 (strip.x, strip.center[1]),
                 TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
             )
@@ -550,7 +555,7 @@ class RecipeBook:
         if label:
             text.draw(
                 batch,
-                text.fit(label, small, strip.w),
+                text.fit(tr(label), small, strip.w),
                 (strip.x, line),
                 TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
             )

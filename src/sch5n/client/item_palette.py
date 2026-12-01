@@ -13,6 +13,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, TextField
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -203,7 +204,7 @@ class ItemPalette:
         grid = self.grid
         if grid is None:
             return
-        hud.draw_panel(batch, self.frame, "Items")
+        hud.draw_panel(batch, self.frame, tr("Items"))
         self.search.track_mouse(mouse)
         self.search.draw(batch, text, style, focused=self.focused, caret=caret)
         px = style.px
@@ -216,14 +217,14 @@ class ItemPalette:
         if not self.search.text and not self.focused:
             text.draw(
                 batch,
-                "Search",
+                tr("Search"),
                 (rect.x + px(HINT_INDENT), rect.center[1]),
                 dim,
             )
         if not self.shown:
             text.draw(
                 batch,
-                "No items",
+                tr("No items"),
                 (grid.origin[0], grid.origin[1] + grid.slot_size / 2),
                 dim,
             )

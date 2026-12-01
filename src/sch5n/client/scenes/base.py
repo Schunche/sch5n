@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 from sch5n.client.keybinds import Context
+from sch5n.i18n import language
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
@@ -44,7 +45,7 @@ class Scene:
     def __init__(self, app: App) -> None:
         """Create the scene."""
         self.app = app
-        self._layout_size: tuple[tuple[int, int], float] | None = None
+        self._layout_size: tuple[tuple[int, int], float, str] | None = None
         """Window size `layout` last ran for."""
 
     def layout(self) -> None:
@@ -57,7 +58,7 @@ class Scene:
         scene that was hidden behind another while the window changed
         size is laid out again when it comes back.
         """
-        shape = (self.app.screen, self.app.ui.scale)
+        shape = (self.app.screen, self.app.ui.scale, language())
         if self._layout_size != shape:
             self._layout_size = shape
             self.layout()

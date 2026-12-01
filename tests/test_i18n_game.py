@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Schunche
+"""The Hungarian catalog of the lines the server sends in English."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import TYPE_CHECKING
+
+import pytest
+
+from sch5n.game.chat import ChatKind
+from sch5n.game.session import GameSetup
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language, translate_line
+from sch5n.net.notices import describe_connect_error, describe_end
+from sch5n.utility import path
+from tests.test_cheats import hosted, said, type_lines
+from tests.test_server import step
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from sch5n.game.content import Content
+
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+CATALOG = path.DATA_DIR / "lang" / "hu" / "game.json"
+
+
+@pytest.fixture(autouse=True)
+def hungarian(tmp_path: Path):
+    """Use this catalog alone, so other files' templates cannot shadow it."""
+    folder = tmp_path / "lang" / "hu"
+    folder.mkdir(parents=True)
+    (folder / "game.json").write_text(CATALOG.read_text(encoding="utf-8"))
+    set_language("hu", tmp_path)
+    yield
+    set_language(DEFAULT_LANGUAGE)
+
+
+def catalog() -> dict[str, str]:
+    return json.loads(CATALOG.read_text(encoding="utf-8"))
+
+
+def sample(template: str) -> str:
+    return PLACEHOLDER.sub(lambda found: f"v{found.group(1)}", template)
+
+
+def test_placeholders_match_in_every_pair() -> None:
+    for english, hungarian in catalog().items():
+        assert set(PLACEHOLDER.findall(english)) == set(
+            PLACEHOLDER.findall(hungarian)
+        ), english
+
+
+def test_every_template_resolves_to_itself() -> None:
+    """No template is shadowed by another that matches its own sample."""
+    for english, hungarian in catalog().items():
+        line = sample(english)
+        assert translate_line(line) == sample(hungarian), english
+
+
+def test_templates_keep_their_values() -> None:
+    assert translate_line("Gave 3 Stick to Bob.") == (
+        "Átadva Bob játékosnak: 3 Stick."
+    )
+    assert "Bob" in translate_line("Bob was shot")
+    assert translate_line("Bob was shot") != "Bob was shot"
+
+
+def test_command_replies_translate(content: Content) -> None:
+    server, alice, bob = hosted(content, GameSetup(seed=1, cheats=True))
+    lines = (
+        "/help",
+        "/players",
+        "/seed",
+        "/pos",
+        "/biome",
+        "/recipes torch",
+        "/recipes nothing_like_this",
+        "/frobnicate",
+        "/give stick 5",
+        "/give",
+        "/effect swiftness 30",
+        "/effect clear",
+        "/tp bob",
+        "/time set midnight",
+        "/time add 100",
+        "/time speed 4",
+        "/time query",
+        "/weather storm",
+        "/weather auto",
+        "/weather",
+        "/clear",
+        "/home",
+        "/home bob",
+        "/sort",
+        "/sign hello",
+        "/pets",
+        "/difficulty",
+        "/difficulty hard",
+        "/mute bob",
+        "/unmute bob",
+        "/banlist",
+        "/unban nobody",
+        "/kick alice",
+    )
+    type_lines(server, [alice, bob], alice, lines)
+    heard = said(alice) + said(bob)
+    assert len(heard) > len(lines)
+    untouched = [
+        line
+        for line in heard
+        if translate_line(line) == line and "Torch:" not in line
+    ]
+    assert untouched == [], untouched
+
+
+def test_chosen_server_lines() -> None:
+    cases = {
+        "You are muted.": "Némítva vagy.",
+        "The server is full.": "A szerver megtelt.",
+        "Day 3 begins": "Elkezdődik a(z) 3. nap",
+        "Bob is in bed (1/2 sleeping)": "Bob ágyban van (1/2 alszik)",
+        "Bob was slain by a slime": "Bob végzett vele: a slime",
+        "Bob unlocked {achievement:first_log}": (
+            "Bob megszerezte: {achievement:first_log}"
+        ),
+        "The difficulty is now Hard": "A nehézség mostantól: Nehéz",
+        "Kicked by the host: griefing": None,
+    }
+    for english, hungarian in cases.items():
+        if hungarian is None:
+            assert translate_line(english) == english
+        else:
+            assert translate_line(english) == hungarian
+
+
+def test_deaths_and_achievements_from_a_game(content: Content) -> None:
+    server, alice, bob = hosted(content, GameSetup(seed=1))
+    game = server.game
+    player = game.players[next(iter(game.players))]
+    game.hurt_player(player, 1000, "drowned")
+    step(server, [alice, bob], 2)
+    deaths = [m.text for m in alice.chat if m.kind is ChatKind.DEATH]
+    assert deaths
+    assert all(translate_line(text) != text for text in deaths)
+
+
+def test_join_notices_translate() -> None:
+    kicked = describe_end("Kicked by the host: spam", joined=True)
+    assert kicked == "A házigazda kirúgott: spam"
+    assert describe_end("The server closed", joined=True) == (
+        "A szervert leállították."
+    )
+    assert describe_end("The server is full.", joined=False) == (
+        "A szerver megtelt."
+    )
+    error = ConnectionRefusedError()
+    text = describe_connect_error(error, "example.test", 1234)
+    assert "example.test:1234" in text
+    assert "Nobody" not in text

@@ -11,6 +11,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.session import MAX_SIGN
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -115,7 +116,7 @@ class SignBox:
         )
         text.draw(
             batch,
-            self.title,
+            tr(self.title),
             (left + padding, top + padding),
             TextStyle(size=size, color=rgba(style.color("text_dim"))),
         )

@@ -1,0 +1,22 @@
+{
+  "{name} joined the game": "{name} csatlakozott a játékhoz",
+  "{name} left the game": "{name} elhagyta a játékot",
+  " whispers to ": " -> ",
+  "Tip: ": "Tipp: ",
+  "Achievement unlocked": "Teljesítmény feloldva",
+  "Keep playing to find out": "Játssz tovább, hogy kiderüljön",
+  "Steam could not make a lobby for friends": "A Steam nem tudott társalgót létrehozni a barátoknak",
+  "Steam is not running": "A Steam nem fut",
+  "Could not join your friend's lobby": "Nem sikerült csatlakozni a barátod társalgójához",
+  "Your friend's game is not open": "A barátod játéka nincs megnyitva",
+  "That is your own game": "Ez a saját játékod",
+  "Steam stopped working": "A Steam leállt",
+  "Could not use: {names}": "Nem használható: {names}",
+  "Unlimited": "Korlátlan",
+  "Desktop mode": "Asztali mód",
+  "Desktop ({mode})": "Asztali ({mode})",
+  "Cannot {what}: {error}": "Nem sikerült: {what}: {error}",
+  "Cannot {what}: {kind}: {error}": "Nem sikerült: {what}: {kind}: {error}",
+  "open {name}": "{name} megnyitása",
+  "open the world": "a világ megnyitása"
+}

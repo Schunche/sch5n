@@ -29,6 +29,7 @@ from sch5n.client.window import (
     MouseButtonEvent,
 )
 from sch5n.game.config import MAX_NAME_LENGTH, remember_server
+from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, Dialer, SessionState, parse_address
@@ -109,10 +110,14 @@ def game_note(game: LanGame) -> str:
 
     """
     if not game.compatible:
-        return f"Needs v{game.version}" if game.version else "Other version"
+        if game.version:
+            return tr("Needs v{version}", version=game.version)
+        return tr("Other version")
     if game.max_players:
-        return "Full" if game.full else f"{game.players}/{game.max_players}"
-    return f"{game.players} playing"
+        if game.full:
+            return tr("Full")
+        return f"{game.players}/{game.max_players}"
+    return tr("{players} playing", players=game.players)
 
 
 def refusal(game: LanGame) -> str:
@@ -123,13 +128,27 @@ def refusal(game: LanGame) -> str:
 
     """
     if not game.compatible:
-        theirs = f"v{game.version}" if game.version else "another version"
-        return (
-            f"{game.name} runs {theirs} of the game and you run"
-            f" v{__version__}. Everyone needs the same version."
+        if game.version:
+            return tr(
+                "{name} runs v{theirs} of the game and you run v{yours}."
+                " Everyone needs the same version.",
+                name=game.name,
+                theirs=game.version,
+                yours=__version__,
+            )
+        return tr(
+            "{name} runs another version of the game and you run"
+            " v{yours}. Everyone needs the same version.",
+            name=game.name,
+            yours=__version__,
         )
     if game.full:
-        return f"{game.name} is full ({game.players}/{game.max_players})."
+        return tr(
+            "{name} is full ({players}/{max}).",
+            name=game.name,
+            players=game.players,
+            max=game.max_players,
+        )
     return ""
 
 
@@ -145,14 +164,17 @@ class MultiplayerScene(Scene):
         settings = app.settings
         self.name = TextField(
             "name",
-            "Your name",
+            tr("Your name"),
             Rect(0, 0, 0, 0),
             settings.player_name,
             MAX_NAME_LENGTH,
         )
         lock_to_steam(self.name, app)
         self.address = TextField(
-            "address", "Server address", Rect(0, 0, 0, 0), settings.last_server
+            "address",
+            tr("Server address"),
+            Rect(0, 0, 0, 0),
+            settings.last_server,
         )
         self.focused: TextField = self.address
         self.browser: Browser | None = None
@@ -212,11 +234,11 @@ class MultiplayerScene(Scene):
         y = self.panel.y + pad + gap
         self.name.rect = Rect(left, y, inner / 2, field)
         y += field + gap
-        join_width = fitted_width(self.app.text, ["Join"], style)
+        join_width = fitted_width(self.app.text, [tr("Join")], style)
         self.address.rect = Rect(left, y, inner - join_width - pad / 2, field)
         join = Button(
             "join",
-            "Join",
+            tr("Join"),
             Rect(left + inner - join_width, y, join_width, field),
         )
         self.games_top = y + field + gap
@@ -267,9 +289,9 @@ class MultiplayerScene(Scene):
         w, h = self.app.screen
         style = self.app.ui
         spec = (
-            ButtonSpec("cancel", "Cancel")
+            ButtonSpec("cancel", tr("Cancel"))
             if self.joining
-            else ButtonSpec("back", "Back")
+            else ButtonSpec("back", tr("Back"))
         )
         top = min(
             self.panel.bottom + style.px(PADDING),
@@ -344,7 +366,7 @@ class MultiplayerScene(Scene):
             self.address.text = address
         player = " ".join(self.name.text.split())
         if not player:
-            self.message = "Type a name first"
+            self.message = tr("Type a name first")
             self.focused = self.name
             return
         try:
@@ -371,11 +393,11 @@ class MultiplayerScene(Scene):
         if self.joining:
             self.cancel()
         if not self.app.settings.player_name.strip():
-            name = self.app.steam.player_name() or "Player"
+            name = self.app.steam.player_name() or tr("Player")
             self.app.update_settings(player_name=name)
             self.name.text = name
         self.message = ""
-        self.target = "your friend's game"
+        self.target = tr("your friend's game")
         self.address_joined = ""
         self.steam_lobby = lobby
         self.joining_ticks = 0
@@ -392,7 +414,7 @@ class MultiplayerScene(Scene):
         self.steam_lobby = None
         hub = self.app.steam.hub
         if host is None or hub is None:
-            self.cancel(error or "Steam is not running")
+            self.cancel(error or tr("Steam is not running"))
             return
         self.session = ClientSession(
             hub.connect(host), self.app.content, self.app.settings.player_name
@@ -610,7 +632,9 @@ class MultiplayerScene(Scene):
         px = self.app.ui.px
         size = self.app.ui.font(MESSAGE_SIZE)
         line_height = px(MESSAGE_LINE_HEIGHT)
-        lines = wrap_to_width(self.app.text, self.message, size, width)
+        lines = wrap_to_width(
+            self.app.text, translate_line(self.message), size, width
+        )
         top = self.panel.bottom - px(PADDING) - MESSAGE_LINES * line_height
         for index, line in enumerate(lines[:MESSAGE_LINES]):
             self._text(
@@ -636,13 +660,13 @@ class MultiplayerScene(Scene):
                 caret=caret,
             )
         self._text(
-            "Games on your network",
+            tr("Games on your network"),
             (left, self.games_top - px(4)),
             TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
         )
         if not self.game_rows:
             self._text(
-                "Looking for games...",
+                tr("Looking for games..."),
                 (left, self.games_top + px(ROW_HEIGHT) / 2),
                 TextStyle(
                     style.font(HEADER_SIZE), dim_color, Anchor.MIDDLE_LEFT
@@ -652,7 +676,7 @@ class MultiplayerScene(Scene):
             self._draw_row(row, mouse)
         if self.recent_rows:
             self._text(
-                "Recent servers",
+                tr("Recent servers"),
                 (left, self.recent_top - px(4)),
                 TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
             )
@@ -669,10 +693,10 @@ class MultiplayerScene(Scene):
 
         """
         if self.steam_lobby is not None:
-            return "Entering the game through Steam"
+            return tr("Entering the game through Steam")
         if self.session is not None:
-            return "Connected. Getting the world..."
-        return "Waiting for the server to answer"
+            return tr("Connected. Getting the world...")
+        return tr("Waiting for the server to answer")
 
     def _draw_connecting(self) -> None:
         app = self.app
@@ -691,7 +715,7 @@ class MultiplayerScene(Scene):
         dots = "." * count + " " * (DOT_CYCLE - 1 - count)
         heading = wrap_to_width(
             app.text,
-            f"Connecting to {self.target}",
+            tr("Connecting to {target}", target=self.target),
             size,
             self.panel.w - 2 * pad,
         )
@@ -707,7 +731,10 @@ class MultiplayerScene(Scene):
         left = max(
             0, JOIN_TIMEOUT_SECONDS - self.joining_ticks // app.tick_rate
         )
-        for line in (self._status(), f"Giving up in {left} s"):
+        for line in (
+            self._status(),
+            tr("Giving up in {seconds} s", seconds=left),
+        ):
             self._text(
                 line,
                 (x, y),
@@ -727,7 +754,7 @@ class MultiplayerScene(Scene):
         draw_plate(
             app.batch,
             app.text,
-            "Multiplayer",
+            tr("Multiplayer"),
             (w / 2, style.px(TITLE_Y)),
             TextStyle(style.font(32), text_color, Anchor.CENTER),
             style,

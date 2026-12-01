@@ -41,6 +41,7 @@ from sch5n.client.hud import (
     draw_breath,
     draw_vitals,
     item_tooltip,
+    stack_title,
 )
 from sch5n.client.hud_layout import (
     EFFECT_LABEL,
@@ -127,6 +128,7 @@ from sch5n.game.session import (
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.game.worldmap import view_area
+from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
@@ -412,7 +414,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         settings = app.settings
         if world is None:
-            name = f"{settings.player_name}'s world"
+            name = tr("{name}'s world", name=settings.player_name)
             source = start_map_source(
                 name, WorldOptions(), app.options.map_path, app.content
             )
@@ -479,10 +481,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 try:
                     self.server.listen("", 0, announce=announce)
                 except OSError as error:
-                    self.show_notice(f"Could not open to LAN: {error}")
+                    self.show_notice(
+                        tr("Could not open to LAN: {error}", error=error)
+                    )
                     return None
         address = self.lan_address
-        self.show_notice(f"Open to LAN at {address}")
+        self.show_notice(tr("Open to LAN at {address}", address=address))
         return address
 
     @property
@@ -505,10 +509,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         if not self.open_to_friends():
-            return "Steam is not running"
+            return tr("Steam is not running")
         if not self.app.steam.invite_friends():
-            return "Steam could not open the invite window"
-        return "Pick friends to invite in the Steam overlay"
+            return tr("Steam could not open the invite window")
+        return tr("Pick friends to invite in the Steam overlay")
 
     def open_to_friends(self) -> bool:
         """Let Steam friends join this hosted game.
@@ -800,9 +804,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         block = None if tile is None else self.world.tilemap.get(*tile)
         info = self.app.content.blocks.get(block) if block else None
         if info is None:
-            return "Chest"
+            return tr("Chest")
         name = info.name.removeprefix("treasure_")
-        return name.replace("_", " ").title()
+        return tr(name.replace("_", " ").title())
 
     def _title_width(self) -> float:
         """Width of the open container's title, which its frame must hold.
@@ -983,7 +987,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.buttons = [
             button_at(
                 "settings",
-                "Settings",
+                tr("Settings"),
                 (w - pad, h - pad),
                 self.app.ui,
                 Align.BOTTOM_RIGHT,
@@ -2102,7 +2106,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
             reason = describe_end(
-                self.session.error or "Disconnected", joined=True
+                self.session.error or tr("Disconnected"), joined=True
             )
             self.leave()
             self.app.switch(MainMenu(self.app, notice=reason))
@@ -2248,7 +2252,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return replace(ARMOR_LABEL, size=self.app.ui.font(ARMOR_LABEL.size))
 
     def _defense_text(self) -> str:
-        return f"Defense {self.world.inventory.defense}"
+        return tr("Defense {defense}", defense=self.world.inventory.defense)
 
     def _flow_width(self) -> float:
         """Tell how wide the stack under the hotbar may be.
@@ -2290,7 +2294,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 + scaled(PICKUP_GAP, unit)
                 + max(
                     app.text.measure(
-                        f"+{p.amount} {self.chat.labels.get(p.item, p.item)}",
+                        f"+{p.amount} "
+                        f"{tr(self.chat.labels.get(p.item, p.item))}",
                         label,
                     )[0]
                     for p in self.pickups.popups
@@ -2319,7 +2324,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         held = self.mouse.preview(self.world.inventory)
         held_stack = held[held.selected]
         name = text.measure(
-            "Mg" if held_stack is None else held_stack.display_name,
+            "Mg" if held_stack is None else stack_title(held_stack),
             scaled(app.ui.button.font_size, unit),
         )
         width = chat_width(app.screen[0])
@@ -2432,8 +2437,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         return [
-            ("You died", self.app.ui.font(DEATH_SIZE)),
-            ("Back at the start, fed and well", self._notice_size),
+            (tr("You died"), self.app.ui.font(DEATH_SIZE)),
+            (tr("Back at the start, fed and well"), self._notice_size),
         ]
 
     def _draw_death(self, area: Rect) -> None:
@@ -2538,7 +2543,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         colour = app.ui.color("text")
         for index, popup in enumerate(reversed(self.pickups.popups[-rows:])):
             opacity = self.pickups.opacity(popup)
-            label = self.chat.labels.get(popup.item, popup.item)
+            label = tr(self.chat.labels.get(popup.item, popup.item))
             top = area.y + index * step
             region = app.assets.slot_icon(
                 app.content.items[popup.item], icon_size
@@ -2633,7 +2638,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         width = self.app.ui.px(LEAVE_BED_W)
         return Button(
             "leave_bed",
-            "Leave bed",
+            tr("Leave bed"),
             Rect(
                 w / 2 - width / 2,
                 h * LEAVE_BED_SHARE,
@@ -2684,7 +2689,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         asleep = sum(player.sleeping for player in players)
         app.text.draw_shadowed(
             app.batch,
-            f"Sleeping... {asleep}/{len(self.world.players)}",
+            tr(
+                "Sleeping... {asleep}/{total}",
+                asleep=asleep,
+                total=len(self.world.players),
+            ),
             (w / 2, h * SLEEP_TEXT_SHARE),
             TextStyle(
                 size=app.ui.font(NOTICE_SIZE),
@@ -2947,7 +2956,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         app = self.app
         size = app.ui.font(app.ui.button.font_size)
-        mark = app.text.measure(f" {HOST_MARK}", size)[0]
+        mark = app.text.measure(f" {tr(HOST_MARK)}", size)[0]
         names = max(
             app.text.measure(row.name, size)[0] + (mark if row.host else 0)
             for row in lines
@@ -2985,7 +2994,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
 
     def _player_list_title(self, players: int) -> str:
-        return f"{self.world.server_name}: {players} playing"
+        return tr(
+            "{server}: {players} playing",
+            server=self.world.server_name,
+            players=players,
+        )
 
     def draw_player_list(self, area: Rect, rows: int) -> None:
         """Show who is playing, where and their round trips, in `area`.
@@ -3022,7 +3035,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if line.host:
                 app.text.draw(
                     app.batch,
-                    f" {HOST_MARK}",
+                    f" {tr(HOST_MARK)}",
                     (area.x + pad + drawn, y),
                     TextStyle(size=size, color=accent),
                 )
@@ -3297,7 +3310,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         unit = self._unit
         name = self.app.text.measure(
-            KINDS[BOSS].display_name, scaled(BOSS_NAME_SIZE, unit)
+            tr(KINDS[BOSS].display_name), scaled(BOSS_NAME_SIZE, unit)
         )[1]
         return (
             column_width(unit),
@@ -3324,7 +3337,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.app.batch,
             self.app.text,
             (area, self._unit),
-            (KINDS[BOSS].display_name, share),
+            (tr(KINDS[BOSS].display_name), share),
         )
 
     def _draw_chest(self, mouse: tuple[float, float]) -> None:
@@ -3371,7 +3384,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Frame the furnace and show its fuel and progress."""
         app = self.app
         area = self._chest_area()
-        self.hud.draw_panel(app.batch, area, "Furnace")
+        self.hud.draw_panel(app.batch, area, tr("Furnace"))
         rects = [layout.slot_rect(index) for index in range(3)]
         cell = max(1, round(app.batch.ui_pixel))
         draw_furnace(
@@ -3384,7 +3397,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         gap = layout.padding + layout.border
         size = app.ui.font(FURNACE_LABEL_SIZE)
         margin = app.ui.px(FURNACE_LABEL_MARGIN)
-        for index, label in enumerate(FURNACE_SLOTS):
+        for index, slot_label in enumerate(FURNACE_SLOTS):
+            label = tr(slot_label)
             rect = rects[index]
             beside = index < FURNACE_LABELS_BESIDE
             half = app.text.measure(label, size)[0] / 2
@@ -3516,8 +3530,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case LinkKind.ACHIEVEMENT if link.name in self._achievements:
                 achievement = self._achievements[link.name]
                 return [
-                    TooltipLine(achievement.title, LineKind.TITLE),
-                    TooltipLine(achievement.description),
+                    TooltipLine(tr(achievement.title), LineKind.TITLE),
+                    TooltipLine(tr(achievement.description)),
                 ]
             case _:
                 return None

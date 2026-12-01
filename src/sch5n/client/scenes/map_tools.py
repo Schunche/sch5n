@@ -29,6 +29,7 @@ from sch5n.client.ui import (
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
 from sch5n.client.world_view import TileRenderer
 from sch5n.game.content import AIR
+from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.world.io import (
@@ -158,7 +159,7 @@ class MapScene(Scene):
         """Rows of the palette scrolled past."""
         self._wheel = 0.0
         """Wheel movement over the palette not yet worth a row."""
-        title = "Map Editor" if editing else "Map Viewer"
+        title = tr("Map Editor") if editing else tr("Map Viewer")
         app.window.set_title(f"{map_path.stem} - {title}")
 
     @property
@@ -196,11 +197,11 @@ class MapScene(Scene):
             LOGGER.exception("Cannot save %s", self.map_path)
             reason = error.strerror or str(error)
             if isinstance(error, BackupError):
-                reason = f"backup failed: {reason}"
-            self._notify(f"Not saved, {reason}", error=True)
+                reason = tr("backup failed: {reason}", reason=reason)
+            self._notify(tr("Not saved, {reason}", reason=reason), error=True)
             return False
         self._saved = tilemap_to_json(self.tilemap)
-        self._notify(f"Saved {self.map_path.name}")
+        self._notify(tr("Saved {name}", name=self.map_path.name))
         LOGGER.info("Saved %s tiles to %s", len(self.tilemap), self.map_path)
         return True
 
@@ -323,7 +324,7 @@ class MapScene(Scene):
         app = self.app
         px = app.ui.px
         pad, gap = px(PANEL_PADDING), px(GAP)
-        group = specs(PROMPT_ENTRIES)
+        group = specs((id_, tr(label)) for id_, label in PROMPT_ENTRIES)
         width = group_width(app.text, group, app.ui)
         step = px(app.ui.button.height) + gap
         title = app.ui.font(PROMPT_TITLE_SIZE) + pad
@@ -468,11 +469,19 @@ class MapScene(Scene):
         """
         x, y = self.mouse_tile()
         settings = self.keys.slots(Action.SETTINGS)[0]
-        hint = f"{settings.label}: controls  " if settings else ""
-        zoom = self.camera.zoom
-        tiles = len(self.tilemap)
-        line = f"{x}, {y}  zoom {zoom:.2f}  {tiles} tiles  "
-        return [f"{line}{hint}Esc: quit"]
+        parts = [
+            tr(
+                "{x}, {y}  zoom {zoom}  {tiles} tiles",
+                x=x,
+                y=y,
+                zoom=f"{self.camera.zoom:.2f}",
+                tiles=len(self.tilemap),
+            )
+        ]
+        if settings:
+            parts.append(tr("{key}: controls", key=settings.label))
+        parts.append(tr("Esc: quit"))
+        return ["  ".join(parts)]
 
     def _selected_region(self) -> Region:
         block, variant = self.palette[self.selected]
@@ -534,8 +543,8 @@ class MapScene(Scene):
         if block is None:
             return "?"
         if len(block.spec.textures) > 1:
-            return f"{block.name} {variant + 1}"
-        return block.name
+            return f"{tr(block.name)} {variant + 1}"
+        return tr(block.name)
 
     def _draw_palette(self) -> None:
         """Draw the grid of blocks, naming the hovered or selected one."""
@@ -564,7 +573,7 @@ class MapScene(Scene):
         edge = px(PALETTE_PADDING) + px(PALETTE_LABEL) / 2
         name = self._block_name(self.selected if hovered is None else hovered)
         for text, y in (
-            ("Blocks", panel.top + edge),
+            (tr("Blocks"), panel.top + edge),
             (name, panel.bottom - edge),
         ):
             app.text.draw(
@@ -658,7 +667,7 @@ class MapScene(Scene):
         draw_panel(app.batch, self.panel, app.ui)
         app.text.draw(
             app.batch,
-            PROMPT_TITLE,
+            tr(PROMPT_TITLE),
             (
                 app.screen[0] / 2,
                 self.panel.y

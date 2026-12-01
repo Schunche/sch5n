@@ -1,0 +1,56 @@
+# Copyright (c) 2026 Schunche
+"""Chat lines and client text follow the language."""
+
+import json
+
+import pytest
+
+from sch5n.client.chat import format_line
+from sch5n.game.chat import ChatKind
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language
+from sch5n.net.protocol import ChatMessage
+
+
+@pytest.fixture(autouse=True)
+def _english():
+    yield
+    set_language(DEFAULT_LANGUAGE)
+
+
+def test_system_line_is_translated_through_its_template(tmp_path) -> None:
+    folder = tmp_path / "lang" / "hu"
+    folder.mkdir(parents=True)
+    (folder / "x.json").write_text(
+        json.dumps({
+            "{player} used {command}": "{player} használta: {command}"
+        }),
+        encoding="utf-8",
+    )
+    line = ChatMessage(kind=ChatKind.SYSTEM, text="Ann used /time")
+    set_language("hu", tmp_path)
+    assert format_line(line) == "Ann használta: /time"
+    set_language("en", tmp_path)
+    assert format_line(line) == "Ann used /time"
+
+
+def test_player_chat_is_never_translated(tmp_path) -> None:
+    folder = tmp_path / "lang" / "hu"
+    folder.mkdir(parents=True)
+    (folder / "x.json").write_text(
+        json.dumps({"hello": "szia"}), encoding="utf-8"
+    )
+    set_language("hu", tmp_path)
+    chat = ChatMessage(kind=ChatKind.CHAT, sender="Ann", text="hello")
+    assert format_line(chat) == "<Ann> hello"
+
+
+def test_join_and_whisper_follow_the_language() -> None:
+    join = ChatMessage(kind=ChatKind.JOIN, sender="Ann")
+    set_language("hu")
+    assert format_line(join) == "Ann csatlakozott a játékhoz"
+    whisper = ChatMessage(
+        kind=ChatKind.WHISPER, sender="Ann", target="Bob", text="psst"
+    )
+    assert format_line(whisper) == "Ann -> Bob: psst"
+    set_language("en")
+    assert format_line(join) == "Ann joined the game"

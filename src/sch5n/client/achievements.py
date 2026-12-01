@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from sch5n.client.render.batch import WHITE, rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from sch5n.client.assets import ClientAssets
@@ -140,7 +141,7 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     middle = top + height / 2
     text.draw(
         batch,
-        "Achievement unlocked",
+        tr("Achievement unlocked"),
         (text_x, middle - TOAST_HEADING_SIZE),
         TextStyle(
             TOAST_HEADING_SIZE,

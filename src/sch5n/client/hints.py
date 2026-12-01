@@ -6,6 +6,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from sch5n.i18n import tr
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
 
@@ -42,7 +44,9 @@ def readable(label: str) -> str:
 
     """
     button = label.removeprefix("Mouse ")
-    return f"{button} click" if button != label else label
+    return (
+        tr("{button} click", button=tr(button)) if button != label else label
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +165,8 @@ def tip_text(tip: _Tip, controls: Controls = Controls()) -> str:
         str: The tip as shown.
 
     """
-    return tip.text.format_map(asdict(controls))
+    names = {key: tr(name) for key, name in asdict(controls).items() if name}
+    return tr(tip.text).format_map(names)
 
 
 class Hints:

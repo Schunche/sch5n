@@ -28,6 +28,7 @@ lazy import steamworks
 from sch5n.game.config import MAX_NAME_LENGTH
 from sch5n.log.logger import LOGGER
 from sch5n.net.steam import SteamHub
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -632,7 +633,7 @@ class Steam:
             return
         if lobby is None:
             self._invite_when_ready = False
-            self.notice = "Steam could not make a lobby for friends"
+            self.notice = tr("Steam could not make a lobby for friends")
             return
         own = self.own_id()
         if self._backend is None or own is None:
@@ -691,29 +692,29 @@ class Steam:
         `done` gets `None` and why when it did not work.
         """
         if self._backend is None:
-            done(None, "Steam is not running")
+            done(None, tr("Steam is not running"))
             return
         if self.lobby is not None:
             self.leave_lobby()
 
         def entered(ok: bool) -> None:  # ruff: ignore[boolean-type-hint-positional-argument]
             if not ok:
-                done(None, "Could not join your friend's lobby")
+                done(None, tr("Could not join your friend's lobby"))
                 return
             self.lobby, self.hosting = lobby, False
             host = self._lobby_host(lobby)
             if host is None:
                 self.leave_lobby()
-                done(None, "Your friend's game is not open")
+                done(None, tr("Your friend's game is not open"))
             elif host == self.own_id():
                 self.leave_lobby()
-                done(None, "That is your own game")
+                done(None, tr("That is your own game"))
             else:
                 done(host, "")
 
         self._call(lambda backend: backend.join_lobby(lobby, entered))
         if not self.available:
-            done(None, "Steam is not running")
+            done(None, tr("Steam is not running"))
 
     def _lobby_host(self, lobby: int) -> int | None:
         text = self._call(lambda backend: backend.lobby_data(lobby, HOST_KEY))
@@ -852,7 +853,7 @@ class _SafeNetwork:
         if self.broken:
             self.broken = False
             peers, self._peers = self._peers, set()
-            return [(peer, "Steam stopped working") for peer in peers]
+            return [(peer, tr("Steam stopped working")) for peer in peers]
         failures = self._steam._call(  # ruff: ignore[private-member-access]
             lambda backend: backend.take_session_failures()
         )

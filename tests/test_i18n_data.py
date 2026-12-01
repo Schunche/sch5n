@@ -1,0 +1,59 @@
+# Copyright (c) 2026 Schunche
+"""Every player-facing string in the data files has a Hungarian translation."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from sch5n import i18n
+from sch5n.utility import path
+
+TEXT_KEYS = {"name", "description", "flavour", "title", "label"}
+SKIPPED_KEYS = {"fonts"}  # font labels are proper names
+SKIPPED_FILES = {"game"}  # holds only the game's own name
+PLACEHOLDER = re.compile(r"\{\w+\}")
+
+
+def _collect(node: Any, found: set[str]) -> None:  # noqa: ANN401
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in SKIPPED_KEYS:
+                continue
+            if key in TEXT_KEYS and isinstance(value, str):
+                found.add(value)
+            else:
+                _collect(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            _collect(value, found)
+
+
+def _english_strings() -> set[str]:
+    found: set[str] = set()
+    for file in sorted(path.DATA_DIR.glob("*.json")):
+        if file.stem not in SKIPPED_FILES:
+            _collect(json.loads(file.read_text(encoding="utf-8")), found)
+    return found
+
+
+def test_every_data_string_is_translated() -> None:
+    catalog = i18n.load_catalog("hu")
+    strings = _english_strings()
+    assert strings
+    missing = sorted(
+        text for text in strings if not catalog.get(text, "").strip()
+    )
+    assert not missing, missing
+
+
+def test_placeholders_match() -> None:
+    catalog = i18n.load_catalog("hu")
+    bad = [
+        english
+        for english, hungarian in catalog.items()
+        if sorted(PLACEHOLDER.findall(english))
+        != sorted(PLACEHOLDER.findall(hungarian))
+    ]
+    assert not bad, bad

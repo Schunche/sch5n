@@ -35,6 +35,7 @@ from sch5n.game.worldmap import (
     PING_SECONDS,
     Waypoint,
 )
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -613,13 +614,15 @@ class WorldMap:
 
         def name(action: Action) -> str:
             first = next((b for b in binds.slots(action) if b), None)
-            return readable(first.label) if first else "unbound"
+            return readable(first.label) if first else tr("unbound")
 
-        return (
-            f"Drag: move   Wheel: zoom   Left click or {name(Action.MAP_PING)}"
-            f": ping   Right click: waypoint (on one: remove)   "
-            f"{name(Action.MAP_RECENTER)}: recenter   "
-            f"{name(Action.WORLD_MAP)} or Esc: close"
+        return tr(
+            "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
+            "Right click: waypoint (on one: remove)   "
+            "{recenter}: recenter   {close} or Esc: close",
+            ping=name(Action.MAP_PING),
+            recenter=name(Action.MAP_RECENTER),
+            close=name(Action.WORLD_MAP),
         )
 
     def _layer(self) -> MapLayer:
@@ -686,14 +689,14 @@ class WorldMap:
         """Queue the spawn, bed, rally banner, last death and waypoints."""
         inventory = self.world.inventory
         if self.session.spawn is not None:
-            self._marker(self.session.spawn, SPAWN_COLOR, "Spawn")
+            self._marker(self.session.spawn, SPAWN_COLOR, tr("Spawn"))
         if inventory.home is not None:
-            self._marker(inventory.home, BED_COLOR, "Bed")
+            self._marker(inventory.home, BED_COLOR, tr("Bed"))
         if self.world.rally is not None:
             self._marker(
                 self.world.rally,
                 RALLY_COLOR,
-                "Rally",
+                tr("Rally"),
                 DOT + 1,
                 icon=_draw_diamond,
             )
@@ -701,7 +704,7 @@ class WorldMap:
             self._marker(
                 inventory.death,
                 DEATH_COLOR,
-                "Death",
+                tr("Death"),
                 DOT,
                 icon=_draw_cross,
             )
@@ -765,9 +768,9 @@ class WorldMap:
             )
         _draw_dot(batch, at, PING_COLOR, DOT)
         name = (
-            f"{self.nicknames.shown(ping.sender)} pinged"
+            tr("{name} pinged", name=self.nicknames.shown(ping.sender))
             if ping.sender
-            else "Ping"
+            else tr("Ping")
         )
         self._label(
             name,

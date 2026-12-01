@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 from sch5n.client import keys
 from sch5n.client.chat_style import (
     KIND_COLORS,
-    WHISPER_VERB,
     Mark,
     clock_text,
     name_marks,
+    whisper_verb,
 )
 from sch5n.client.nicknames import Nicknames
 from sch5n.client.render.batch import rgba
@@ -25,6 +25,7 @@ from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
 from sch5n.game.commands import suggestion_note, usage_line
+from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -331,16 +332,20 @@ def format_line(
             text = show_links(message.text, labels or {}, titles)
             return f"<{message.sender}> {text}"
         case ChatKind.JOIN:
-            return f"{message.sender} joined the game"
+            return tr("{name} joined the game", name=message.sender)
         case ChatKind.LEAVE:
-            return f"{message.sender} left the game"
+            return tr("{name} left the game", name=message.sender)
         case ChatKind.WHISPER:
             text = show_links(message.text, labels or {}, titles)
-            return f"{message.sender}{WHISPER_VERB}{message.target}: {text}"
+            verb = whisper_verb()
+            return f"{message.sender}{verb}{message.target}: {text}"
         case ChatKind.SYSTEM | ChatKind.DEATH | ChatKind.ACHIEVEMENT:
-            return show_links(message.text, labels or {}, titles)
+            # Made by the game in English; translated now, so a language
+            # change also applies to the lines already in the log.
+            text = translate_line(message.text)
+            return show_links(text, labels or {}, titles)
         case ChatKind.TIP:
-            return f"{TIP_PREFIX}{message.text}"
+            return f"{tr(TIP_PREFIX)}{translate_line(message.text)}"
 
 
 def _shared_start(words: list[str]) -> str:

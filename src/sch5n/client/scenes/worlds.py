@@ -36,6 +36,7 @@ from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.game.config import GameMode
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     delete_world,
@@ -51,11 +52,20 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
     from sch5n.world.save import WorldInfo
 
-SIDE_SPECS = [
-    ButtonSpec("fav", "Fav", ("Unfav",)),
-    ButtonSpec("del", "Delete", ("Sure?",)),
-]
-"""The buttons beside each world, sized for every label they show."""
+
+def side_specs() -> list[ButtonSpec]:
+    """Make the buttons beside each world, sized for every label they show.
+
+    Returns:
+        list[ButtonSpec]: Favorite and delete, in the language in use.
+
+    """
+    return [
+        ButtonSpec("fav", tr("Fav"), (tr("Unfav"),)),
+        ButtonSpec("del", tr("Delete"), (tr("Sure?"),)),
+    ]
+
+
 TITLE_Y = 60
 MAX_LISTED_WORLDS = 6
 DIM = 0.55
@@ -89,11 +99,16 @@ def last_played(modified: float, now: float) -> str:
 
     """
     seconds = max(0.0, now - modified)
-    for unit, length in (("day", 86400), ("hour", 3600), ("minute", 60)):
+    units = (
+        ("{count} day ago", "{count} days ago", 86400),
+        ("{count} hour ago", "{count} hours ago", 3600),
+        ("{count} minute ago", "{count} minutes ago", 60),
+    )
+    for one, many, length in units:
         count = int(seconds // length)
         if count:
-            return f"{count} {unit}{"s" if count > 1 else ""} ago"
-    return "just now"
+            return tr(many if count > 1 else one, count=count)
+    return tr("just now")
 
 
 class WorldsScene(Scene):
@@ -109,7 +124,7 @@ class WorldsScene(Scene):
         settings = app.settings
         self.player_name = TextField(
             "player",
-            "Your name",
+            tr("Your name"),
             Rect(0, 0, 0, 0),
             settings.player_name,
             MAX_PLAYER_NAME_LENGTH,
@@ -141,7 +156,7 @@ class WorldsScene(Scene):
         """
         name = " ".join(self.player_name.text.split())
         if not name:
-            self.message = "Type your name first"
+            self.message = tr("Type your name first")
             self.focused = self.player_name
             return False
         if name != self.app.settings.player_name:
@@ -181,15 +196,15 @@ class WorldsScene(Scene):
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
         y = self.panel.y + pad + px(FIELD_LABEL_GAP)
-        new_width = fitted_width(text, ["New world"], style)
+        new_width = fitted_width(text, [tr("New world")], style)
         self.player_name.rect = Rect(left, y, inner - new_width - gap, field)
         new = Button(
             "new",
-            "New world",
+            tr("New world"),
             Rect(left + inner - new_width, y, new_width, field),
         )
         self.list_top = y + field + px(FIELD_LABEL_GAP)
-        side = group_width(text, SIDE_SPECS, style, px(SIDE_BUTTON_WIDTH))
+        side = group_width(text, side_specs(), style, px(SIDE_BUTTON_WIDTH))
         self._place_worlds(left, inner - 2 * side - 2 * gap, side)
         footer_y = min(
             self.panel.bottom + pad, h - px(style.button.height) - gap
@@ -197,7 +212,7 @@ class WorldsScene(Scene):
         self.buttons = [
             new,
             *footer_buttons(
-                [ButtonSpec("back", "Back")], text, style, w, footer_y
+                [ButtonSpec("back", tr("Back"))], text, style, w, footer_y
             ),
         ]
 
@@ -219,8 +234,8 @@ class WorldsScene(Scene):
                     Rect(left, row_y, row_width, row),
                 )
             )
-            favorite = "Unfav" if world.favorite else "Fav"
-            delete = "Sure?" if self.confirming == index else "Delete"
+            favorite = tr("Unfav") if world.favorite else tr("Fav")
+            delete = tr("Sure?") if self.confirming == index else tr("Delete")
             self.side_buttons += button_row(
                 [
                     ButtonSpec(f"fav:{index}", favorite),
@@ -253,11 +268,11 @@ class WorldsScene(Scene):
             str: The label.
 
         """
-        parts = [world.difficulty.label]
+        parts = [tr(world.difficulty.label)]
         if world.mode is not GameMode.SURVIVAL:
-            parts.insert(0, world.mode.label)
+            parts.insert(0, tr(world.mode.label))
         if world.cheats:
-            parts.append("Cheats")
+            parts.append(tr("Cheats"))
         px = self.app.ui.px
         font = self.app.ui.font(self.app.ui.button.font_size)
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
@@ -304,7 +319,9 @@ class WorldsScene(Scene):
         """
         world = self.worlds[index]
         if world.favorite:
-            self.message = f"Unfavorite {world.name} before deleting it"
+            self.message = tr(
+                "Unfavorite {name} before deleting it", name=world.name
+            )
             return
         if self.confirming != index:
             self.confirming = index
@@ -313,9 +330,11 @@ class WorldsScene(Scene):
         try:
             delete_world(world.path)
         except OSError as error:
-            self.message = f"Cannot delete {world.name}: {error}"
+            self.message = tr(
+                "Cannot delete {name}: {error}", name=world.name, error=error
+            )
         else:
-            self.message = f"Deleted {world.name}"
+            self.message = tr("Deleted {name}", name=world.name)
         self._refresh(keep_message=True)
 
     def _refresh(self, *, keep_message: bool = False) -> None:
@@ -444,7 +463,7 @@ class WorldsScene(Scene):
         draw_plate(
             app.batch,
             app.text,
-            "Singleplayer",
+            tr("Singleplayer"),
             (app.screen[0] / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
@@ -458,13 +477,13 @@ class WorldsScene(Scene):
             app.batch, app.text, style, focused=True, caret=caret
         )
         self._text(
-            "Your worlds",
+            tr("Your worlds"),
             (self.panel.x + pad, self.list_top - px(4)),
             TextStyle(size, dim_color, Anchor.BOTTOM_LEFT),
         )
         if not self.world_buttons:
             self._text(
-                "No saved worlds yet. Press New world.",
+                tr("No saved worlds yet. Press New world."),
                 (self.panel.x + pad, self.list_top + empty / 2),
                 TextStyle(empty, dim_color, Anchor.MIDDLE_LEFT),
             )

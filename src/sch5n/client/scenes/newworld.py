@@ -38,6 +38,7 @@ from sch5n.client.world_start import (
     start_map_source,
 )
 from sch5n.game.config import Difficulty, GameMode
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     MAX_NAME_LENGTH,
@@ -49,6 +50,8 @@ lazy from sch5n.client.scenes.loading import loading_world
 lazy from sch5n.client.scenes.menu import draw_menu_background
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from sch5n.client.app import App
     from sch5n.client.window import Event
 
@@ -95,13 +98,13 @@ class NewWorldScene(Scene):
         self.back = back
         self.backdrop = backdrop
         self.world_name = TextField(
-            "name", "World name", Rect(0, 0, 0, 0), "", MAX_NAME_LENGTH
+            "name", tr("World name"), Rect(0, 0, 0, 0), "", MAX_NAME_LENGTH
         )
         self.world_name.text = unique_name(
-            app.worlds_dir, f"{self._player()}'s world"
+            app.worlds_dir, tr("{player}'s world", player=self._player())
         )[:MAX_NAME_LENGTH]
         self.seed_field = TextField(
-            "seed", "Seed (random)", Rect(0, 0, 0, 0), "", MAX_SEED_LENGTH
+            "seed", tr("Seed (random)"), Rect(0, 0, 0, 0), "", MAX_SEED_LENGTH
         )
         """Anything typed here makes the same land every time."""
         self.focused = self.world_name
@@ -121,7 +124,7 @@ class NewWorldScene(Scene):
         self.update_layout()
 
     def _player(self) -> str:
-        return " ".join(self.app.settings.player_name.split()) or "Player"
+        return " ".join(self.app.settings.player_name.split()) or tr("Player")
 
     def _toggles(self) -> list[ButtonSpec]:
         """Make the buttons that change a choice.
@@ -134,27 +137,42 @@ class NewWorldScene(Scene):
         """
         terrain = TERRAINS[0] if self.generated else TERRAINS[1]
         return [
-            ButtonSpec(
-                "terrain",
-                f"Terrain: {terrain}",
-                tuple(f"Terrain: {name}" for name in TERRAINS),
-            ),
-            ButtonSpec(
+            self._toggle("terrain", "Terrain", terrain, TERRAINS),
+            self._toggle(
                 "mode",
-                f"Mode: {self.mode.label}",
-                tuple(f"Mode: {mode.label}" for mode in MODES),
+                "Mode",
+                self.mode.label,
+                [mode.label for mode in MODES],
             ),
-            ButtonSpec(
+            self._toggle(
                 "difficulty",
-                f"Difficulty: {self.difficulty.label}",
-                tuple(f"Difficulty: {d.label}" for d in Difficulty),
+                "Difficulty",
+                self.difficulty.label,
+                [d.label for d in Difficulty],
             ),
-            ButtonSpec(
+            self._toggle(
                 "cheats",
-                f"Cheats: {"On" if self.cheats else "Off"}",
-                ("Cheats: On", "Cheats: Off"),
+                "Cheats",
+                "On" if self.cheats else "Off",
+                ("On", "Off"),
             ),
         ]
+
+    @staticmethod
+    def _toggle(
+        id_: str, name: str, value: str, values: Iterable[str]
+    ) -> ButtonSpec:
+        """Make a button that reads `name: value`, sized for every value.
+
+        Returns:
+            ButtonSpec: The button, in the language in use.
+
+        """
+
+        def text(each: str) -> str:
+            return tr("{name}: {value}", name=tr(name), value=tr(each))
+
+        return ButtonSpec(id_, text(value), tuple(map(text, values)))
 
     def layout(self) -> None:
         """Place everything for the window size."""
@@ -183,7 +201,7 @@ class NewWorldScene(Scene):
         self.buttons = [
             *toggles,
             *footer_buttons(
-                specs([("create", "Create"), ("back", "Back")]),
+                specs([("create", tr("Create")), ("back", tr("Back"))]),
                 text,
                 style,
                 w,
@@ -205,7 +223,9 @@ class NewWorldScene(Scene):
         directory = self.app.worlds_dir
         name = clean_name(self.world_name.text)
         if world_path(directory, name).exists():
-            self.message = f"A world called {name!r} already exists"
+            self.message = tr(
+                "A world called {name} already exists", name=repr(name)
+            )
             return
         app = self.app
         if self.generated:
@@ -320,7 +340,7 @@ class NewWorldScene(Scene):
         draw_plate(
             app.batch,
             app.text,
-            "New world",
+            tr("New world"),
             (app.screen[0] / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from sch5n.client.hud import SlotLook
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from sch5n.client.hud import Hud
@@ -123,7 +124,7 @@ class TrashSlots:
             px = hud.style.px
             hud.text.draw_shadowed(
                 batch,
-                LABEL,
+                tr(LABEL),
                 (
                     rect.x - main.border - px(LABEL_GAP),
                     rect.center[1] + px(LABEL_DROP),

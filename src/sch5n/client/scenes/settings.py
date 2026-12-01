@@ -49,6 +49,7 @@ from sch5n.client.ui import (
     specs,
 )
 from sch5n.client.video import (
+    DESKTOP,
     FPS_LIMITS,
     WINDOW_SIZES,
     cycle,
@@ -78,6 +79,7 @@ from sch5n.game.config import (
 )
 from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.i18n import DEFAULT_LANGUAGE, LANGUAGES, tr, translate_line
 from sch5n.math.rect import Rect
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
@@ -147,6 +149,7 @@ class Option(StrEnum):
     MUSIC_VOLUME = "Music volume"
     EFFECTS_VOLUME = "Effects volume"
     AMBIENCE_VOLUME = "Ambience volume"
+    LANGUAGE = "Language"
     THEME = "Theme"
     MENU_BACKGROUND = "Menu background"
     GUI_SCALE = "GUI scale"
@@ -177,6 +180,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.AMBIENCE_VOLUME,
     ),
     Page.INTERFACE: (
+        Option.LANGUAGE,
         Option.THEME,
         Option.MENU_BACKGROUND,
         Option.GUI_SCALE,
@@ -209,6 +213,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.MUSIC_VOLUME: ("music_volume",),
     Option.EFFECTS_VOLUME: ("effects_volume",),
     Option.AMBIENCE_VOLUME: ("ambience_volume",),
+    Option.LANGUAGE: ("language",),
     Option.THEME: ("theme",),
     Option.MENU_BACKGROUND: ("menu_background",),
     Option.GUI_SCALE: ("gui_scale",),
@@ -357,8 +362,12 @@ def option_applies(settings: Settings, option: Option) -> bool:
 
 
 def _fps_text(settings: Settings) -> str:
-    text = fps_label(settings.fps_limit)
-    return f"{text} (VSync on)" if settings.vsync else text
+    text = (
+        tr("Unlimited")
+        if settings.fps_limit <= 0
+        else fps_label(settings.fps_limit)
+    )
+    return tr("{text} (VSync on)", text=text) if settings.vsync else text
 
 
 def percent(pixel: float) -> int:
@@ -413,47 +422,65 @@ def gui_scale_text(app: App) -> str:
     scale = app.settings.gui_scale
     now = percent(app.batch.ui_pixel)
     if scale is None:
-        return f"Auto ({now}%)"
+        return tr("Auto ({now}%)", now=now)
     wanted = percent(gui_pixel(scale))
-    return f"{wanted}%" if wanted == now else f"{wanted}% ({now}% fits)"
+    if wanted == now:
+        return f"{wanted}%"
+    return tr("{wanted}% ({now}% fits)", wanted=wanted, now=now)
+
+
+def _on_off(value: bool) -> str:  # ruff: ignore[boolean-type-hint-positional-argument]
+    return tr("On") if value else tr("Off")
+
+
+def _resolution_text(app: App, width: int, height: int, refresh: int) -> str:
+    """Describe a resolution; the desktop mode is translated.
+
+    Returns:
+        str: The text of the option.
+
+    """
+    text = resolution_text(app.window.display, width, height, refresh)
+    if (width, height, refresh) != DESKTOP:
+        return text
+    if text == "Desktop mode":
+        return tr(text)
+    return tr("Desktop ({mode})", mode=text.removeprefix("Desktop (")[:-1])
 
 
 _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
-    Option.DISPLAY_MODE: lambda app: app.settings.display_mode.label,
+    Option.DISPLAY_MODE: lambda app: tr(app.settings.display_mode.label),
     Option.WINDOW_SIZE: lambda app: (
         f"{app.settings.window_width} x {app.settings.window_height}"
     ),
-    Option.RESOLUTION: lambda app: resolution_text(
-        app.window.display,
+    Option.RESOLUTION: lambda app: _resolution_text(
+        app,
         app.settings.fullscreen_width,
         app.settings.fullscreen_height,
         app.settings.fullscreen_refresh,
     ),
-    Option.VSYNC: lambda app: "On" if app.settings.vsync else "Off",
+    Option.LANGUAGE: lambda app: LANGUAGES.get(
+        app.settings.language or DEFAULT_LANGUAGE, ""
+    ),
+    Option.VSYNC: lambda app: _on_off(app.settings.vsync),
     Option.FPS_LIMIT: lambda app: _fps_text(app.settings),
-    Option.THEME: lambda app: app.ui.theme.label,
-    Option.MENU_BACKGROUND: lambda app: MENU_BACKGROUND_LABELS[
-        app.settings.menu_background
-    ],
+    Option.THEME: lambda app: tr(app.ui.theme.label),
+    Option.MENU_BACKGROUND: lambda app: tr(
+        MENU_BACKGROUND_LABELS[app.settings.menu_background]
+    ),
     Option.GUI_SCALE: gui_scale_text,
-    Option.FONT: lambda app: (
+    Option.FONT: lambda app: tr(
         app.ui.config.fonts[app.ui.font_name(app.settings.font)].label
     ),
-    Option.CURSOR: lambda app: CURSOR_LABELS[app.settings.cursor],
-    Option.HINTS: lambda app: "On" if app.settings.show_hints else "Off",
-    Option.BLOCK_PREVIEW: lambda app: (
-        "On" if app.settings.block_preview else "Off"
-    ),
-    Option.PAUSE_UNFOCUSED: lambda app: (
-        "On" if app.settings.pause_unfocused else "Off"
-    ),
+    Option.CURSOR: lambda app: tr(CURSOR_LABELS[app.settings.cursor]),
+    Option.HINTS: lambda app: _on_off(app.settings.show_hints),
+    Option.BLOCK_PREVIEW: lambda app: _on_off(app.settings.block_preview),
+    Option.PAUSE_UNFOCUSED: lambda app: _on_off(app.settings.pause_unfocused),
     Option.PLAYER_NAME: lambda app: app.settings.player_name,
     Option.PORT: lambda app: str(app.settings.multiplayer_port),
-    Option.LAN_ANNOUNCE: lambda app: (
-        "On" if app.settings.lan_announce else "Off"
-    ),
+    Option.LAN_ANNOUNCE: lambda app: _on_off(app.settings.lan_announce),
     Option.MAX_PLAYERS: lambda app: str(app.settings.max_players),
-    Option.STEAM: lambda app: "On" if app.settings.steam else "Off",
+    Option.STEAM: lambda app: _on_off(app.settings.steam),
 } | {
     option: lambda app, field=field: f"{getattr(app.settings, field)} %"
     for option, field in VOLUMES.items()
@@ -471,20 +498,27 @@ def option_value(app: App, option: Option) -> str:
 
 
 _CHOICES: dict[Option, Callable[[App], list[str]]] = {
-    Option.DISPLAY_MODE: lambda _: [mode.label for mode in DisplayMode],
+    Option.DISPLAY_MODE: lambda _: [tr(mode.label) for mode in DisplayMode],
     Option.WINDOW_SIZE: lambda _: [f"{w} x {h}" for w, h in WINDOW_SIZES],
     Option.RESOLUTION: lambda app: [
-        resolution_text(app.window.display, *choice)
+        _resolution_text(app, *choice)
         for choice in resolution_choices(app.window.display)
     ],
     Option.FPS_LIMIT: lambda app: [
         _fps_text(app.settings.model_copy(update={"fps_limit": limit}))
         for limit in FPS_LIMITS
     ],
-    Option.THEME: lambda app: [t.label for t in app.ui.config.themes.values()],
-    Option.FONT: lambda app: [f.label for f in app.ui.config.fonts.values()],
-    Option.MENU_BACKGROUND: lambda _: list(MENU_BACKGROUND_LABELS.values()),
-    Option.CURSOR: lambda _: list(CURSOR_LABELS.values()),
+    Option.LANGUAGE: lambda _: list(LANGUAGES.values()),
+    Option.THEME: lambda app: [
+        tr(t.label) for t in app.ui.config.themes.values()
+    ],
+    Option.FONT: lambda app: [
+        tr(f.label) for f in app.ui.config.fonts.values()
+    ],
+    Option.MENU_BACKGROUND: lambda _: [
+        tr(label) for label in MENU_BACKGROUND_LABELS.values()
+    ],
+    Option.CURSOR: lambda _: [tr(label) for label in CURSOR_LABELS.values()],
 }
 
 
@@ -503,6 +537,12 @@ def option_choices(app: App, option: Option) -> list[str]:
 def _change_number(app: App, option: Option, step: int) -> None:
     """Move the player limit or a volume."""
     s = app.settings
+    if option is Option.LANGUAGE:
+        codes = list(LANGUAGES)
+        app.update_settings(
+            language=cycle(codes, s.language or DEFAULT_LANGUAGE, step)
+        )
+        return
     if option is Option.MAX_PLAYERS:
         limit = cycle(PLAYER_LIMITS, s.max_players, step)
         app.update_settings(max_players=limit)
@@ -598,13 +638,13 @@ def set_text_option(app: App, option: Option, text: str) -> None:
     if option is Option.PLAYER_NAME:
         name = " ".join(text.split())
         if not name:
-            msg = "The name cannot be empty"
+            msg = tr("The name cannot be empty")
             raise ValueError(msg)
         app.update_settings(player_name=name[:MAX_NAME_LENGTH])
         return
     digits = text.strip()
     if not digits.isdecimal() or not 0 < int(digits) <= MAX_PORT:
-        msg = f"The port must be a number from 1 to {MAX_PORT}"
+        msg = tr("The port must be a number from 1 to {max}", max=MAX_PORT)
         raise ValueError(msg)
     app.update_settings(multiplayer_port=int(digits))
 
@@ -692,11 +732,13 @@ class SettingsScene(Scene):
         self.capturing = None
         self.dragging = None
         self.editing = None
-        self.message = PAGE_NOTES.get(
-            page, CONTROLS_NOTE if page is Page.CONTROLS else ""
+        self.message = tr(
+            PAGE_NOTES.get(
+                page, CONTROLS_NOTE if page is Page.CONTROLS else ""
+            )
         )
         if page is Page.RESOURCES and not self.rows:
-            self.message = NO_PACKS_NOTE
+            self.message = tr(NO_PACKS_NOTE)
         self._load_icons()
         self.layout()
 
@@ -732,7 +774,7 @@ class SettingsScene(Scene):
         self.message = (
             self.app.resource_notice
             if failed
-            else "Reloaded the resource packs"
+            else tr("Reloaded the resource packs")
         )
 
     def layout(self) -> None:
@@ -839,7 +881,7 @@ class SettingsScene(Scene):
         left = self.panel.x + self.gutter
         top = self.panel.y + self.gutter
         self.sidebar = button_stack(
-            specs((f"page:{page}", page) for page in Page),
+            specs((f"page:{page}", tr(page)) for page in Page),
             self.app.text,
             self.app.ui,
             StackArea(left, top, width=sidebar_width),
@@ -869,7 +911,7 @@ class SettingsScene(Scene):
             float: Pixels.
 
         """
-        names = list(Page)
+        names = [tr(page) for page in Page]
         return fitted_width(self.app.text, names, self.app.ui)
 
     def _value_width(self) -> float:
@@ -910,11 +952,11 @@ class SettingsScene(Scene):
             list[tuple[str, str]]: Button ids and labels.
 
         """
-        entries = [("reset", "Reset Page"), ("back", "Back")]
+        entries = [("reset", tr("Reset Page")), ("back", tr("Back"))]
         if self.page is Page.RESOURCES:
             entries[1:1] = [
-                ("folder", "Open Folder"),
-                ("reload", "Reload (F5)"),
+                ("folder", tr("Open Folder")),
+                ("reload", tr("Reload (F5)")),
             ]
         return entries
 
@@ -929,24 +971,32 @@ class SettingsScene(Scene):
         if not self.in_game or not isinstance(back, PlayScene):
             return []
         if back.server is None:
-            return [("copy", "Save World Copy"), ("menu", "Main Menu")]
-        entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
+            return [
+                ("copy", tr("Save World Copy")),
+                ("menu", tr("Main Menu")),
+            ]
+        entries = [("lan", tr("Open to LAN"))] if back.can_open_to_lan else []
         entries.append((
             "difficulty",
-            f"Difficulty: {back.server.game.difficulty.label}",
+            tr(
+                "Difficulty: {value}",
+                value=tr(back.server.game.difficulty.label),
+            ),
         ))
         if back.can_invite_friends:
             friends = (
-                "Close to Friends" if back.friends_open else "Open to Friends"
+                tr("Close to Friends")
+                if back.friends_open
+                else tr("Open to Friends")
             )
             entries.extend([
-                ("invite", "Invite Friends"),
+                ("invite", tr("Invite Friends")),
                 ("friends", friends),
             ])
         return [
             *entries,
-            ("menu", "Save & Quit"),
-            ("discard", "Quit Without Saving"),
+            ("menu", tr("Save & Quit")),
+            ("discard", tr("Quit Without Saving")),
         ]
 
     @property
@@ -965,7 +1015,9 @@ class SettingsScene(Scene):
         self.message = (
             game.notice
             if address is None
-            else f"Others on your network can join at {address}"
+            else tr(
+                "Others on your network can join at {address}", address=address
+            )
         )
         self.layout()
 
@@ -978,7 +1030,10 @@ class SettingsScene(Scene):
             server.game.difficulty.next.value,
             lambda text: setattr(self, "message", text),
         )
-        self.message = f"The difficulty is now {server.game.difficulty.label}"
+        self.message = tr(
+            "The difficulty is now {value}",
+            value=tr(server.game.difficulty.label),
+        )
         self.layout()
 
     def _click_friends_button(self, button_id: str, game: PlayScene) -> None:
@@ -986,10 +1041,10 @@ class SettingsScene(Scene):
             self.message = game.invite_friends()
         elif game.friends_open:
             game.close_to_friends()
-            self.message = "Friends can no longer join (players stay)"
+            self.message = tr("Friends can no longer join (players stay)")
         else:
             game.open_to_friends()
-            self.message = "Steam friends can join from their friends list"
+            self.message = tr("Steam friends can join from their friends list")
         self.layout()
 
     def row_index(self, row: Row) -> int:
@@ -1021,14 +1076,18 @@ class SettingsScene(Scene):
             return
         action = row.action
         if binding is None:
-            self.message = f"Cleared {action.label}"
+            self.message = tr("Cleared {name}", name=action.label)
         elif lost is not None:
-            self.message = (
-                f"{binding.label} was moved from {lost.label} "
-                f"to {action.label}"
+            self.message = tr(
+                "{key} was moved from {old} to {new}",
+                key=binding.label,
+                old=lost.label,
+                new=action.label,
             )
         else:
-            self.message = f"{action.label}: {binding.label}"
+            self.message = tr(
+                "{name}: {value}", name=action.label, value=binding.label
+            )
         self.app.update_settings()
 
     def _on_capture(self, event: Event) -> None:
@@ -1036,7 +1095,7 @@ class SettingsScene(Scene):
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
-                self.message = "Cancelled"
+                self.message = tr("Cancelled")
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
@@ -1054,6 +1113,19 @@ class SettingsScene(Scene):
                 if binding is not None:
                     self._assign(binding)
 
+    def _option_message(self, option: Option) -> str:
+        """Tell an option's name and its value.
+
+        Returns:
+            str: For the message line.
+
+        """
+        return tr(
+            "{name}: {value}",
+            name=tr(option),
+            value=option_value(self.app, option),
+        )
+
     def _drag_to(self, x: float) -> None:
         """Move the dragged slider to screen position `x`."""
         option = self.dragging
@@ -1061,7 +1133,7 @@ class SettingsScene(Scene):
             return
         track = self.slider_rect(self.row_index(OptionRow(option)))
         set_volume(self.app, option, (x - track.x) / track.w)
-        self.message = f"{option}: {option_value(self.app, option)}"
+        self.message = self._option_message(option)
 
     def _grab_slider(
         self, index: int, option: Option, event: MouseButtonEvent
@@ -1085,7 +1157,7 @@ class SettingsScene(Scene):
             option_value(self.app, option),
             TEXT_OPTIONS[option],
         )
-        self.message = "Type, then press Enter. Esc cancels"
+        self.message = tr("Type, then press Enter. Esc cancels")
 
     def _finish_editing(self) -> bool:
         """Save what was typed.
@@ -1103,7 +1175,7 @@ class SettingsScene(Scene):
             self.message = str(error)
             return False
         self.editing = None
-        self.message = f"{option}: {option_value(self.app, option)}"
+        self.message = self._option_message(option)
         self.layout()
         return True
 
@@ -1113,7 +1185,7 @@ class SettingsScene(Scene):
         match event.key:
             case keys.KEY_ESCAPE:
                 self.editing = None
-                self.message = "Cancelled"
+                self.message = tr("Cancelled")
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self._finish_editing()
             case _:
@@ -1148,7 +1220,7 @@ class SettingsScene(Scene):
             return
         step = 1 if event.button == keys.MOUSE_BUTTON_LEFT else -1
         change_option(self.app, option, step)
-        self.message = f"{option}: {option_value(self.app, option)}"
+        self.message = self._option_message(option)
         # New sizes: the window's, the text's on the buttons, the options
         # the display mode leaves out, or the room the longest value needs.
         self.layout()
@@ -1161,7 +1233,7 @@ class SettingsScene(Scene):
         if event.button == keys.MOUSE_BUTTON_RIGHT:
             self._assign(None)
         else:
-            self.message = (
+            self.message = tr(
                 "Press a key, mouse button or wheel (modifiers allowed). "
                 "Esc cancels, Backspace clears"
             )
@@ -1171,7 +1243,11 @@ class SettingsScene(Scene):
         info = row.pack
         if cell is None or not info.usable:
             if not info.usable:
-                self.message = f"{info.name}: {info.problem}"
+                self.message = tr(
+                    "{name}: {value}",
+                    name=info.name,
+                    value=translate_line(info.problem),
+                )
             return
         right = event.button == keys.MOUSE_BUTTON_RIGHT
         if cell[1] == 0:
@@ -1191,7 +1267,9 @@ class SettingsScene(Scene):
                 self.show_page(Page(button_id.removeprefix("page:")))
             case "reset":
                 reset_page(self.app, self.page, self.controls)
-                self.message = f"{self.page} reset to defaults"
+                self.message = tr(
+                    "{page} reset to defaults", page=tr(self.page)
+                )
                 self.layout()
             case "back":
                 self._leave()
@@ -1199,7 +1277,9 @@ class SettingsScene(Scene):
                 self.reload_packs()
             case "folder":
                 if not open_folder(self.app.packs_dir):
-                    self.message = f"Packs go in {self.app.packs_dir}"
+                    self.message = tr(
+                        "Packs go in {folder}", folder=self.app.packs_dir
+                    )
             case (
                 "lan"
                 | "difficulty"
@@ -1230,7 +1310,10 @@ class SettingsScene(Scene):
                 self.app.switch(MainMenu(self.app))
             case "copy" if isinstance(self.back, PlayScene):
                 name = self.back.save_copy()
-                self.message = f"Saved a copy as {name!r}, under Singleplayer"
+                self.message = tr(
+                    "Saved a copy as {name}, under Singleplayer",
+                    name=repr(name),
+                )
             case _:
                 pass
 
@@ -1379,7 +1462,7 @@ class SettingsScene(Scene):
         anchor = table.label_anchor(index, self.scroll)
         match row:
             case OptionRow(option):
-                self._text(self._label(option, table), anchor, label_style)
+                self._text(self._label(tr(option), table), anchor, label_style)
                 rect = self.value_rect(index)
                 if option in VOLUMES:
                     rect = self.slider_rect(index)
@@ -1461,19 +1544,23 @@ class SettingsScene(Scene):
         if not info.usable:
             rect = table.cell_rect(index, 0, self.scroll)
             self._text(
-                "Broken",
+                tr("Broken"),
                 rect.center,
                 TextStyle(app.ui.font(14), dim, Anchor.CENTER),
             )
             return
-        label = "Off" if position is None else f"On  #{position + 1}"
+        label = (
+            tr("Off")
+            if position is None
+            else tr("On  #{number}", number=position + 1)
+        )
         rect = table.cell_rect(index, 0, self.scroll)
         Button(f"pack:{info.id}", label, rect).draw(
             app.batch, app.text, app.ui, mouse, selected=position is not None
         )
         if position is not None:
             rect = table.cell_rect(index, 1, self.scroll)
-            Button(f"move:{info.id}", "Up / Down", rect).draw(
+            Button(f"move:{info.id}", tr("Up / Down"), rect).draw(
                 app.batch, app.text, app.ui, mouse
             )
 
@@ -1502,7 +1589,7 @@ class SettingsScene(Scene):
         draw_plate(
             app.batch,
             app.text,
-            "Settings",
+            tr("Settings"),
             (w / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER

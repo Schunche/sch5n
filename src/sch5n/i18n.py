@@ -60,12 +60,19 @@ def set_language(code: str, data_dir: Path | None = None) -> None:
     global _language, _catalog, _templates  # noqa: PLW0603
     _language = code if code in LANGUAGES else DEFAULT_LANGUAGE
     _catalog = load_catalog(_language, data_dir)
+    # The template with the most fixed text is the most specific one.
+    ranked = sorted(
+        (
+            (len(_PLACEHOLDER.sub("", english)), english, translated)
+            for english, translated in _catalog.items()
+            if _PLACEHOLDER.search(english)
+        ),
+        key=lambda item: -item[0],
+    )
     _templates = [
         (_template_pattern(english), translated)
-        for english, translated in _catalog.items()
-        if _PLACEHOLDER.search(english)
+        for _, english, translated in ranked
     ]
-    _templates.sort(key=lambda pair: -len(pair[0].pattern))
 
 
 def _template_pattern(template: str) -> re.Pattern[str]:
@@ -77,7 +84,7 @@ def _template_pattern(template: str) -> re.Pattern[str]:
     return re.compile(f"^{body}$", re.DOTALL)
 
 
-def tr(text: str, **values: Any) -> str:  # noqa: ANN401
+def tr(text: str, /, **values: Any) -> str:  # noqa: ANN401
     """Translate `text` and fill its `{placeholders}` with `values`.
 
     Returns:

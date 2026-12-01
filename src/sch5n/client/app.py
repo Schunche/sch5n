@@ -57,7 +57,7 @@ from sch5n.game.content import (
     load_ui,
     save_settings,
 )
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import finish_closing
 from sch5n.utility import path
@@ -280,7 +280,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.settings = self.settings.model_copy(
             update={"resource_packs": good}
         )
-        self.resource_notice = "Could not use: " + ", ".join(failed)
+        self.resource_notice = tr(
+            "Could not use: {names}", names=", ".join(failed)
+        )
         return failed
 
     def reload_resources(self) -> list[str]:

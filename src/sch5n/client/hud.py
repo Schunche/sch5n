@@ -30,6 +30,7 @@ from sch5n.client.ui import (
 from sch5n.game.content import SWORD
 from sch5n.game.effects import format_duration
 from sch5n.game.inventory import HOTBAR_SIZE
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -139,7 +140,7 @@ def item_tooltip(
     tiers = content.items.tiers if content is not None else {}
     lines = [
         TooltipLine(
-            stack.display_name,
+            stack_title(stack),
             LineKind.TITLE,
             tiers.get(spec.tier) if spec.tier is not None else None,
         )
@@ -151,14 +152,25 @@ def item_tooltip(
         *_supply_stats(stack),
     ]
     if spec.description:
-        lines.append(TooltipLine(spec.description))
+        lines.append(TooltipLine(tr(spec.description)))
     lines.extend(
         TooltipLine(tag, LineKind.TAG) for tag in _tags(stack.item, content)
     )
     lines.extend(TooltipLine(stat, LineKind.STAT) for stat in stats)
     if spec.flavour:
-        lines.append(TooltipLine(spec.flavour, LineKind.FLAVOUR))
+        lines.append(TooltipLine(tr(spec.flavour), LineKind.FLAVOUR))
     return lines
+
+
+def stack_title(stack: ItemStack) -> str:
+    """Name a stack for its tooltip, with the amount if more than one.
+
+    Returns:
+        str: The translated name.
+
+    """
+    name = tr(stack.item.spec.name)
+    return f"{name} (x{stack.amount})" if stack.amount > 1 else name
 
 
 def _combat_stats(item: ItemDef, tick_rate: int) -> list[str]:
@@ -169,31 +181,34 @@ def _combat_stats(item: ItemDef, tick_rate: int) -> list[str]:
 
     """
     spec = item.spec
-    seconds = f"{spec.use_time / tick_rate:.2f} s"
+    seconds = tr("{seconds:.2f} s", seconds=spec.use_time / tick_rate)
     stats: list[str] = []
     if item.is_tool and spec.damage:
-        stats.append(f"Damage {spec.damage}")
+        stats.append(tr("Damage {damage}", damage=spec.damage))
         if spec.knockback:
-            stats.append(f"Knockback {spec.knockback}")
+            stats.append(tr("Knockback {value}", value=spec.knockback))
     if spec.ammo == item.name:
         stats.extend((
-            f"Thrown for {spec.shot_damage} damage",
-            f"Throws every {seconds}",
+            tr("Thrown for {damage} damage", damage=spec.shot_damage),
+            tr("Throws every {seconds}", seconds=seconds),
         ))
     elif spec.ammo:
         stats.extend((
-            f"Shoots {_plural(spec.ammo)} for {spec.shot_damage} damage",
-            f"Shoots every {seconds}",
+            tr(
+                f"Shoots {_plural(spec.ammo)} for {{damage}} damage",
+                damage=spec.shot_damage,
+            ),
+            tr("Shoots every {seconds}", seconds=seconds),
         ))
     if item.is_tool:
-        stats.append(f"Swings in {seconds}")
+        stats.append(tr("Swings in {seconds}", seconds=seconds))
     stats.extend(
-        f"{kind.capitalize()} power {power}"
+        tr("{kind} power {power}", kind=tr(kind.capitalize()), power=power)
         for kind, power in spec.tool_power.items()
         if kind != SWORD
     )
     if spec.hook_range:
-        stats.append(f"Reaches {spec.hook_range:g} tiles")
+        stats.append(tr("Reaches {tiles:g} tiles", tiles=spec.hook_range))
     return stats
 
 
@@ -206,18 +221,21 @@ def _wear_stats(spec: ItemSpec) -> list[str]:
     """
     stats: list[str] = []
     if spec.armor is not None:
-        stats.append(WORN_ON[spec.armor])
+        stats.append(tr(WORN_ON[spec.armor]))
     if spec.defense:
-        stats.append(f"Defense {spec.defense}")
+        stats.append(tr("Defense {defense}", defense=spec.defense))
     if spec.food:
-        stats.append(f"Restores {spec.food} hunger")
+        stats.append(tr("Restores {food} hunger", food=spec.food))
     if spec.effect is not None:
         strength = (
             f" {spec.effect_strength}" if spec.effect_strength > 1 else ""
         )
         stats.append(
-            f"{spec.effect.label}{strength} for "
-            f"{format_duration(spec.effect_seconds)}"
+            tr(
+                "{effect} for {time}",
+                effect=f"{tr(spec.effect.label)}{strength}",
+                time=format_duration(spec.effect_seconds),
+            )
         )
     return stats
 
@@ -233,9 +251,9 @@ def _supply_stats(stack: ItemStack) -> list[str]:
     stats: list[str] = []
     if spec.uses is not None:
         left = max(0, spec.uses - stack.wear)
-        stats.append(f"Durability {left}/{spec.uses}")
+        stats.append(tr("Durability {left}/{uses}", left=left, uses=spec.uses))
     if stack.item.is_stackable:
-        stats.append(f"Stacks up to {spec.max_stack}")
+        stats.append(tr("Stacks up to {size}", size=spec.max_stack))
     return stats
 
 
@@ -251,9 +269,9 @@ def _block_stats(spec: ItemSpec, content: Content) -> list[str]:
     block = content.blocks.by_name(spec.places).spec
     stats: list[str] = []
     if block.light:
-        stats.append(f"Lights {block.light} tiles around it")
+        stats.append(tr("Lights {tiles} tiles around it", tiles=block.light))
     if block.container and not block.smelter:
-        stats.append(f"Holds {block.container} stacks")
+        stats.append(tr("Holds {stacks} stacks", stacks=block.container))
     return stats
 
 
@@ -267,13 +285,13 @@ def _tags(item: ItemDef, content: Content | None) -> list[str]:
     spec = item.spec
     tags: list[str] = []
     if spec.places is not None:
-        tags.append("Can be placed")
+        tags.append(tr("Can be placed"))
     if spec.places_wall is not None:
-        tags.append("Can be placed as a wall")
+        tags.append(tr("Can be placed as a wall"))
     if content is not None and item.name in content.materials:
-        tags.append("Material")
+        tags.append(tr("Material"))
     if content is not None and item.name in content.items.ammo:
-        tags.append("Ammunition")
+        tags.append(tr("Ammunition"))
     return tags
 
 
@@ -717,7 +735,7 @@ class Hud:
             draw_plate(
                 batch,
                 self.text,
-                held.display_name,
+                stack_title(held),
                 (area.x, area.y),
                 TextStyle(size=size, color=rgba(self.style.color("text"))),
                 self.style,
@@ -819,7 +837,7 @@ class Hud:
 
         The arrow opens the recipe book; `arrow_lit` highlights it.
         """
-        self.draw_panel(batch, layout.bounds(), "Crafting")
+        self.draw_panel(batch, layout.bounds(), tr("Crafting"))
         hovered = layout.slot_at(mouse)
         border = layout.inventory.border
         for index, stack in enumerate(inventory.crafting):

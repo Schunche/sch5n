@@ -28,6 +28,7 @@ from sch5n.client.window import KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import WorldRenderer, load_start_map
 from sch5n.game.config import MenuBackground
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
@@ -163,7 +164,7 @@ class MainMenu(Scene):
         px = self.app.ui.px
         spacing = px(self.app.ui.main_menu.button_spacing)
         pad = px(PANEL_PADDING)
-        group = specs(ENTRIES)
+        group = specs((id_, tr(label)) for id_, label in ENTRIES)
         bw = fitted_width(
             self.app.text,
             [spec.label for spec in group],
@@ -271,7 +272,10 @@ class MainMenu(Scene):
         if self.notice:
             size = style.font(NOTICE_SIZE)
             lines = wrap_to_width(
-                app.text, self.notice, size, min(w, px(NOTICE_WIDTH))
+                app.text,
+                translate_line(self.notice),
+                size,
+                min(w, px(NOTICE_WIDTH)),
             )
             for index, line in enumerate(lines):
                 app.text.draw(

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from sch5n.client.window import VideoMode
 from sch5n.game.config import DisplayMode
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -61,7 +62,7 @@ def fps_label(limit: int) -> str:
         str: E.g. `60 FPS` or `Unlimited`.
 
     """
-    return "Unlimited" if limit <= 0 else f"{limit} FPS"
+    return tr("Unlimited") if limit <= 0 else f"{limit} FPS"
 
 
 DESKTOP: tuple[int, int, int] = (0, 0, 0)
@@ -143,7 +144,9 @@ def resolution_text(
     if (width, height, refresh) != DESKTOP:
         return VideoMode(width, height, refresh).label
     desktop = window.desktop_mode()
-    return "Desktop mode" if desktop is None else f"Desktop ({desktop.label})"
+    if desktop is None:
+        return tr("Desktop mode")
+    return tr("Desktop ({mode})", mode=desktop.label)
 
 
 def apply_display(window: DisplayWindow, settings: Settings) -> None:

@@ -57,6 +57,7 @@ from sch5n.game.session import (
 )
 from sch5n.game.water_particles import WaterParticles
 from sch5n.game.worldmap import Explored, Waypoint
+from sch5n.i18n import tr
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.notices import describe_connect_error
@@ -148,12 +149,12 @@ def parse_address(
     else:
         host, port_text = text, ""
     if not host:
-        msg = "Type the address of a server"
+        msg = tr("Type the address of a server")
         raise ValueError(msg)
     if not port_text:
         return host, default_port
     if not port_text.isdigit() or not 0 < int(port_text) <= MAX_PORT:
-        msg = f"{port_text!r} is not a port"
+        msg = tr("{port} is not a port", port=repr(port_text))
         raise ValueError(msg)
     return host, int(port_text)
 

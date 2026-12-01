@@ -31,6 +31,7 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, Window
 from sch5n.client.world_start import Launch, launch
+from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 lazy from sch5n.client.scenes.menu import draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
@@ -126,7 +127,7 @@ class LoadingScene[T](Scene):
             self.panel.bottom + px(PANEL_PADDING), h - height - px(GAP)
         )
         self.buttons = footer_buttons(
-            [ButtonSpec("cancel", "Cancel")],
+            [ButtonSpec("cancel", tr("Cancel"))],
             self.app.text,
             self.app.ui,
             w,
@@ -217,9 +218,10 @@ class LoadingScene[T](Scene):
         self.bar += (task.fraction - self.bar) * BAR_EASING
         middle = self.panel.x + self.panel.w / 2
         dots = int((Window.time() - self.started) / DOT_PERIOD) % DOT_CYCLE
-        heading = self.job.heading + "." * dots
+        heading_text = tr(self.job.heading)
+        heading = heading_text + "." * dots
         full = app.text.measure(
-            self.job.heading + "." * (DOT_CYCLE - 1), heading_size
+            heading_text + "." * (DOT_CYCLE - 1), heading_size
         )
         y = self.panel.y + pad + heading_size / 2
         app.text.draw(
@@ -235,7 +237,7 @@ class LoadingScene[T](Scene):
         y += px(BAR_HEIGHT) + gap + stage_size / 2
         app.text.draw(
             app.batch,
-            task.stage,
+            translate_line(task.stage),
             (middle, y),
             TextStyle(
                 stage_size, rgba(style.color("text_dim")), Anchor.CENTER
@@ -244,7 +246,7 @@ class LoadingScene[T](Scene):
         y += stage_size / 2 + gap + hint_size / 2
         app.text.draw(
             app.batch,
-            "Esc cancels",
+            tr("Esc cancels"),
             (middle, y),
             TextStyle(hint_size, rgba(style.color("text_dim")), Anchor.CENTER),
         )

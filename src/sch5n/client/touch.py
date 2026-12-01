@@ -46,6 +46,7 @@ from sch5n.client.window import (
     TouchPhase,
 )
 from sch5n.game.config import GUI_PIXELS_AT_ONE
+from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 
@@ -685,7 +686,7 @@ class TouchControls:
             )
             text.draw(
                 batch,
-                text.fit(button.label, size, r.w - 2 * border),
+                text.fit(tr(button.label), size, r.w - 2 * border),
                 r.center,
                 TextStyle(
                     size=size,
