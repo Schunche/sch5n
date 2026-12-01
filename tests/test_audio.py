@@ -47,6 +47,9 @@ HALF = 0.5
 MUSIC_LOUD = 8000
 LOOP_SEAM = 4000
 STEP_VARIANTS = 3
+TICKS_ASKED = 10
+STARTS_OF_TEN = 4
+"""Starts out of ten asks 16 ms apart, with 40 ms between starts."""
 
 
 def active_rms(wave: np.ndarray) -> float:
@@ -275,3 +278,35 @@ def test_the_mixer_plays_everything(monkeypatch: pytest.MonkeyPatch) -> None:
         assert audio.track is None
     finally:
         pygame.mixer.quit()
+
+
+class _Voice:
+    """Stands in for a loaded sound and counts how often it was started."""
+
+    def __init__(self) -> None:
+        """Start unplayed."""
+        self.started = 0
+
+    def play(self) -> None:
+        """Count a start; a real sound gives a channel, this gives none."""
+        self.started += 1
+
+
+def test_the_same_sound_is_not_started_every_tick() -> None:
+    """A blip asked for tick after tick plays once per short while."""
+    audio = Audio(enabled=False)
+    voice, other = _Voice(), _Voice()
+    audio.sounds["pickup"] = [voice]  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+    audio.sounds["place"] = [other]  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+    clock = [0.0]
+    audio._now = lambda: clock[0]  # ruff: ignore[private-member-access]
+    settings = Settings()
+    for _ in range(TICKS_ASKED):
+        audio.play("pickup", settings)
+        clock[0] += 0.016
+    assert voice.started == STARTS_OF_TEN
+    clock[0] += 1.0
+    audio.play("pickup", settings)
+    assert voice.started == STARTS_OF_TEN + 1
+    audio.play("place", settings)
+    assert other.started == 1

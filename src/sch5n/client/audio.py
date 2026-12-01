@@ -11,6 +11,7 @@ device.
 from __future__ import annotations
 
 import logging
+import time
 from collections import deque
 from dataclasses import dataclass
 from io import BytesIO
@@ -99,6 +100,10 @@ CHANNELS = 24
 VOLUME_JITTER = 0.08
 """How far, as a share, the loudness of a sound with variants wanders from
 play to play, so a run of footsteps is never even."""
+RETRIGGER_SECONDS = 0.04
+"""Shortest time between two plays of the same sound. A magnet pulling in a
+stack of items or a fast build asks for the same blip every tick, which
+stacked on itself into a buzz and used up the channels."""
 BED_SILENCE = 0.002
 """Volume under which a bed is stopped instead of played inaudibly."""
 
@@ -219,6 +224,8 @@ class Audio:
         self._bed_channels: dict[str, mixer.Channel] = {}
         self._turn = 0
         self._ready = False
+        self._now = time.monotonic
+        self._last_played: dict[str, float] = {}
         self._rng = np.random.default_rng()
         if not enabled:
             return
@@ -337,6 +344,11 @@ class Audio:
         variants = self.sounds.get(name)
         if not variants:
             return
+        now = self._now()
+        last = self._last_played.get(name)
+        if last is not None and 0 <= now - last < RETRIGGER_SECONDS:
+            return
+        self._last_played[name] = now
         if len(variants) > 1:
             volume *= 1.0 + float(
                 self._rng.uniform(-VOLUME_JITTER, VOLUME_JITTER)
