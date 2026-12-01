@@ -43,7 +43,7 @@ SETTLE_TICKS = 600
 RAIN_TICKS = FLOOR * 6 + 60
 """Ticks for a drop of water to run down the whole shaft."""
 HIGH = 2
-VARIANTS = 6
+VARIANTS = 8
 """Texture variants of deep basalt."""
 MIN_EDGE_HEIGHTS = 3
 """Different thicknesses a rough top edge shows at least."""
@@ -99,7 +99,7 @@ def bottom_layer(
 def test_deep_basalt_is_a_block_nothing_gives_or_places(
     content: Content,
 ) -> None:
-    """The layer has six variants, breaks to nothing and has no item."""
+    """The layer has eight variants, breaks to nothing and has no item."""
     block = content.blocks.by_name(FLOOR_BLOCK)
     assert block.spec.solid
     assert block.spec.unbreakable

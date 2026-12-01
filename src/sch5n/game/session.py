@@ -1101,7 +1101,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _clear_column(self, column: int) -> int:
         """Find a column with no tree at head height, as near as possible.
 
-        A new player must not start inside a trunk or a crown.
+        A new player must not start inside a trunk or a crown, or a hut.
 
         Returns:
             int: The column, or one close by on land as high.
@@ -1121,8 +1121,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for step in range(SPAWN_CLEAR_REACH):
             for near in (column + step, column - step):
                 top = terrain.surface(near)
-                if abs(top - ground) > 1 or not terrain.is_land(
-                    near, room, shore
+                if (
+                    abs(top - ground) > 1
+                    or not terrain.is_land(near, room, shore)
+                    or terrain.is_built(near)
                 ):
                     continue
                 self._stream_around(near, top)

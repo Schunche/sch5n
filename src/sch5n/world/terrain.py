@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.content import AIR
+from sch5n.game.mining import MOUNT_FLOOR, MOUNT_LEFT, MOUNT_RIGHT
 from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
 from sch5n.world import strata
 from sch5n.world.anchors import Anchors
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 15
+TERRAIN_VERSION = 16
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -67,7 +68,10 @@ building, and no block floats alone in a cave or at the lip of a cave mouth.
 Version 13 ties rock the caves cut off back to the ground
 (`sch5n.world.anchors`). Version 14 gives the deep caves a backdrop of the
 biome's own walls. Version 15 leaves no sand or gravel hanging over a cave
-mouth."""
+mouth. Version 16 tidies what is built and where water lies: huts hang their
+torch on a wall, every generated torch leans on what holds it, the tundra
+shrine is whole, no mineshaft runs through a vault, no single tile of water
+lies alone in a dip, and the spawn point is on level ground."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -110,6 +114,13 @@ where the stone wall was the same under every land."""
 SETTLED_VERSION = 15
 """First terrain version whose sand and gravel never hang over a cave: near
 the surface the loose tile over open air turns into the rock beside it."""
+MOUNTS_KEPT = 4096
+"""Torches of buildings remembered before starting over."""
+STRUCTURES_VERSION = 16
+"""First terrain version whose huts hang their torch on a wall, whose torches
+all lean on what holds them (they were given a random picture), whose tundra
+shrine is one piece, whose mineshafts leave the vaults alone, with no single
+tile of water alone in a dip and a spawn point on level ground."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -468,6 +479,19 @@ SHRINES: dict[str, tuple[tuple[str, ...], str]] = {
 """Small buried-chest buildings of a biome, top row first: `s` is wall,
 `o` clears the space, `T` is a torch and `C` a treasure chest. The bottom
 row is the floor, level with the highest ground under it."""
+SHRINES_TIDY: dict[str, tuple[tuple[str, ...], str]] = {
+    "tundra": ((" sssss ", "ssoooss", "sTooCos", "sssssss"), "snow"),
+    "swamp": (
+        ("  sss  ", "sssssss", "sooToos", "sooCoos", "sssssss"),
+        "oak_planks",
+    ),
+}
+"""Shrines of terrain version 16 that replace those of `SHRINES`: the tundra
+and swamp ones had a dome whose tiles touched the walls only at the corners,
+so the top of each hung from nothing."""
+SPAWN_LEVEL = (12, 6)
+"""Columns on each side of the spawn point, and most rows the ground may rise
+or fall over them, from terrain version 16."""
 SMOOTH_V2 = 18
 """Like `SMOOTH`, for terrain version 2: wider, so mountains rise gently."""
 FLAT_TOPS = ("sand", "red_sand")
@@ -717,6 +741,8 @@ class Terrain:
         self._huts_made: dict[int, tuple[int, int] | None] = {}
         self._wells_made: dict[int, tuple[int, int] | None] = {}
         self._shrines_made: dict[int, tuple[int, int, str] | None] = {}
+        self._mounts: dict[tuple[int, int], int] = {}
+        """Picture of every torch of a building, by tile (version 16)."""
         self._designs: dict[tuple[int, int], VaultDesign] = {}
         self._bounds: dict[int, int] = {}
         self._land: dict[tuple[int, int, int], bool] = {}
@@ -1382,7 +1408,7 @@ class Terrain:
             blocks = self._ground(columns, rows, heights, names)
             self._alcoves(blocks, x0, y0)
             self._ore_into(blocks, x0, y0)
-            self._flood(blocks, rows, heights)
+            self._flood(blocks, columns, rows, heights)
             self._aquifer(blocks, columns, rows)
             self._lava(blocks, columns, rows)
             self._vaults(blocks, x0, y0)
@@ -1391,7 +1417,7 @@ class Terrain:
             self._mushrooms(blocks, columns, rows)
             if self.version >= 2:  # ruff: ignore[magic-value-comparison]
                 self._stalactites(blocks, columns, rows)
-        self._freeze(blocks, rows, names)
+        self._freeze(blocks, columns, rows, names)
         if self.version >= FLOOR_VERSION:
             self._lay_floor(blocks, columns, rows)
         if self.decorate:
@@ -1413,6 +1439,7 @@ class Terrain:
         chunk.variants = np.zeros_like(chunk.variants)
         self._variants(chunk, x0, y0)
         self._cling_variants(chunk)
+        self._mount_variants(chunk, x0, y0)
         self._water_surface(chunk, rows)
         return chunk
 
@@ -1451,7 +1478,7 @@ class Terrain:
         )
         self._alcoves(blocks, x0, y0)
         self._ore_into(blocks, x0, y0, window)
-        self._flood(blocks, rows, heights)
+        self._flood(blocks, columns, rows, heights)
         if window is None:
             return blocks
         for liquid, mask in self._caves.liquids(
@@ -1877,6 +1904,18 @@ class Terrain:
                     spans.append((well[0], well[0] + WELL_WIDTH))
         return [span for span in spans if span[0] < right and left < span[1]]
 
+    def is_built(self, column: int) -> bool:
+        """Tell whether a hut, shrine or well stands on a column.
+
+        Returns:
+            bool: True for one; always false before terrain version 16,
+            whose spawn point keeps clear of them.
+
+        """
+        return self.version >= STRUCTURES_VERSION and bool(
+            self._standing(column, column + 1, ("hut", "shrine", "well"))
+        )
+
     def _built_columns(self, x0: int, reach: int = 0) -> set[int]:
         """Find the columns a building stands on, in a chunk and `reach` more.
 
@@ -2011,6 +2050,43 @@ class Terrain:
         self._shrines_made[cell] = found
         return found
 
+    def _shrine_design(self, kind: str) -> tuple[tuple[str, ...], str]:
+        """Pick the picture of the shrine of a biome.
+
+        Returns:
+            tuple[tuple[str, ...], str]: Its rows and wall block.
+
+        """
+        if self.version >= STRUCTURES_VERSION and kind in SHRINES_TIDY:
+            return SHRINES_TIDY[kind]
+        return SHRINES[kind]
+
+    def _mount_torches(self, plan: dict[tuple[int, int], int]) -> None:
+        """Note the picture of each torch of a building, by what holds it.
+
+        A torch in the world gets its picture when it is put there, by
+        `mount_variant`; the buildings did not, and showed it at random.
+        """
+        if self.version < STRUCTURES_VERSION:
+            return
+        torch = self._ids["torch"]
+        solid = self.blocks.solid
+        for (x, y), block in plan.items():
+            if block != torch:
+                continue
+            if len(self._mounts) > MOUNTS_KEPT:
+                self._mounts.clear()
+            held = [
+                solid[plan.get(tile, AIR)]
+                for tile in ((x, y + 1), (x, y - 1), (x - 1, y), (x + 1, y))
+            ]
+            if held[0] or held[1]:
+                self._mounts[x, y] = MOUNT_FLOOR
+            elif held[2]:
+                self._mounts[x, y] = MOUNT_LEFT
+            else:
+                self._mounts[x, y] = MOUNT_RIGHT if held[3] else MOUNT_FLOOR
+
     def _shrines(self, blocks: np.ndarray, x0: int, y0: int) -> None:
         """Build the small structures of the cold, wet and hot biomes."""
         first = (x0 - SHRINE_CELL // 4) // SHRINE_CELL - 1
@@ -2021,7 +2097,7 @@ class Terrain:
             if spot is None:
                 continue
             left, floor, kind = spot
-            rows, wall = SHRINES[kind]
+            rows, wall = self._shrine_design(kind)
             legend = {
                 "s": ids[wall],
                 "o": AIR,
@@ -2036,6 +2112,7 @@ class Terrain:
                 for dy, row in enumerate(reversed(rows)):
                     if row[dx] != " ":
                         plan[column, floor - dy] = legend[row[dx]]
+            self._mount_torches(plan)
             for (x, y), block in plan.items():
                 lx, ly = x - x0, y - y0
                 if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
@@ -2162,8 +2239,11 @@ class Terrain:
             plan[left, floor - 1] = ids["wooden_door_open"]
             plan[left, floor - 2] = ids["wooden_door_open"]
             plan[left + HUT_WIDTH // 2, floor - 1] = ids["treasure_chest"]
-            plan[left + 1, floor - 2] = ids["torch"]
+            # Beside the open door the torch hung in the air.
+            hung = 3 if self.version >= STRUCTURES_VERSION else 2
+            plan[left + 1, floor - hung] = ids["torch"]
             plan[left + HUT_WIDTH - 2, floor - 1] = ids["campfire"]
+            self._mount_torches(plan)
             for (x, y), block in plan.items():
                 lx, ly = x - x0, y - y0
                 if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
@@ -2353,7 +2433,39 @@ class Terrain:
         row = cell_y * MINE_CELL[1] + 4 + (bits >> 24) % (MINE_CELL[1] - 8)
         if not MINE_ROWS[0] <= row <= MINE_ROWS[1]:
             return None
+        if self.version >= STRUCTURES_VERSION and self._vault_near(
+            left, row - 3, left + length, row + 2
+        ):
+            return None
         return left, row, length
+
+    def _vault_near(
+        self, left: int, top: int, right: int, bottom: int
+    ) -> bool:
+        """Tell whether a vault, with a tile around it, touches a box.
+
+        Returns:
+            bool: True if one does.
+
+        """
+        wide, high = VAULT_BOX
+        cell = VAULT_CELL_V5
+        for cell_x in range(
+            (left - wide - 1) // cell[0], (right + 1) // cell[0] + 1
+        ):
+            for cell_y in range(
+                (top - high - 1) // cell[1], (bottom + 1) // cell[1] + 1
+            ):
+                corner = self._vault_at(cell_x, cell_y)
+                if (
+                    corner is not None
+                    and corner[0] - 1 < right
+                    and left < corner[0] + wide + 1
+                    and corner[1] - 1 < bottom
+                    and top < corner[1] + high + 1
+                ):
+                    return True
+        return False
 
     def _mines(  # ruff: ignore[complex-structure]
         self, blocks: np.ndarray, x0: int, y0: int
@@ -2387,6 +2499,7 @@ class Terrain:
                     if dx % MINE_TORCH_EVERY == MINE_TORCH_EVERY // 2:
                         plan[x, row] = ids["torch"]
                 plan[left + length - 1, row] = ids["treasure_chest"]
+                self._mount_torches(plan)
                 if self.version >= DEEP_VERSION:
                     self._unhang(blocks, x0, y0, (left, row - 3, length))
                 for (x, y), block in plan.items():
@@ -2502,12 +2615,26 @@ class Terrain:
         blocks[sprout & (crystal >= CRYSTAL_CHANCE)] = self._ids["mushroom"]
 
     def _freeze(
-        self, blocks: np.ndarray, rows: np.ndarray, names: list[str]
+        self,
+        blocks: np.ndarray,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        names: list[str],
     ) -> None:
-        """Cover lakes in the tundra with a skin of ice."""
+        """Cover lakes in the tundra with a skin of ice.
+
+        From terrain version 16 a single column of the tundra among other
+        ground leaves its water open: a lone tile of ice held by nothing.
+        """
         if not rows[0] <= WATER_LEVEL <= rows[-1]:
             return
         cold = np.array([name == "tundra" for name in names])
+        if self.version >= STRUCTURES_VERSION and cold.any():
+            around = self.biome_names(
+                np.arange(int(columns[0]) - 1, int(columns[-1]) + 2)
+            )
+            wide = np.array([name == "tundra" for name in around])
+            cold &= wide[:-2] | wide[2:]
         top = blocks[WATER_LEVEL - rows[0]]
         top[cold & (top == self._ids["water"])] = self._ids["ice"]
 
@@ -2523,9 +2650,31 @@ class Terrain:
         )
         blocks[wet] = self._ids["water"]
 
+    def _puddles(self, columns: np.ndarray, heights: np.ndarray) -> np.ndarray:
+        """Find the columns of a dip with a single tile of water in it.
+
+        Returns:
+            np.ndarray: True for a column deep enough for one tile of
+            water, with dry land on both sides (terrain version 16 leaves
+            it dry).
+
+        """
+        if self.version < STRUCTURES_VERSION:
+            return np.zeros(len(columns), dtype=np.bool_)
+        wet = np.concatenate((
+            [self.surface(int(columns[0]) - 1)],
+            heights,
+            [self.surface(int(columns[-1]) + 1)],
+        ))
+        lone = (wet > WATER_LEVEL)[1:-1]
+        lone &= wet[:-2] <= WATER_LEVEL
+        lone &= wet[2:] <= WATER_LEVEL
+        return lone & (heights == WATER_LEVEL + 1)
+
     def _flood(
         self,
         blocks: np.ndarray,
+        columns: np.ndarray,
         rows: np.ndarray,
         heights: np.ndarray,
     ) -> None:
@@ -2541,7 +2690,9 @@ class Terrain:
         )
         blocks[bed & soil] = ids["sand"]
         lake = (
-            (heights > WATER_LEVEL)[None, :]
+            ((heights > WATER_LEVEL) & ~self._puddles(columns, heights))[
+                None, :
+            ]
             & (rows[:, None] >= WATER_LEVEL)
             & (depth < 0)
             & (blocks == AIR)
@@ -2585,15 +2736,42 @@ class Terrain:
         return known
 
     def _find_dry(self, near: int, reach: int) -> int:
-        for room, shore, limit in (
-            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH),
-            (2, 1, reach),
-        ):
+        passes = [
+            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, False),
+            (2, 1, reach, False),
+        ]
+        if self.version >= STRUCTURES_VERSION:
+            # Dry land first on level ground: a lake at the home column
+            # sent the spawn point up a cliff or a peak.
+            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, True))
+        for room, shore, limit, level in passes:
             for step in range(limit):
                 for column in (near + step, near - step):
-                    if self.is_land(column, room, shore):
+                    if self.is_land(column, room, shore) and (
+                        not level or self._is_level(column)
+                    ):
                         return column
         return near
+
+    def _is_level(self, column: int) -> bool:
+        """Tell whether the ground around a column rises and falls little.
+
+        Returns:
+            bool: True if the surface within `SPAWN_LEVEL` columns spans no
+            more than `SPAWN_LEVEL` rows.
+
+        """
+        reach, rows = SPAWN_LEVEL
+        tops = [self.surface(column + d) for d in range(-reach, reach + 1)]
+        return max(tops) - min(tops) <= rows
+
+    def _mount_variants(self, chunk: Chunk, x0: int, y0: int) -> None:
+        """Give the torches of buildings the picture `_mount_torches` noted."""
+        if self.version < STRUCTURES_VERSION:
+            return
+        torches = np.nonzero(chunk.blocks == self._ids["torch"])
+        for y, x in zip(*(a.tolist() for a in torches), strict=True):
+            chunk.variants[y, x] = self._mounts.get((x0 + x, y0 + y), 0)
 
     def _cling_variants(self, chunk: Chunk) -> None:
         """Turn clinging blocks (crystals) without a floor upside down."""
@@ -3159,10 +3337,13 @@ class Terrain:
             else built
         )
         taken = self._trees(blocks, wide, x0, y0)
+        puddles = self._puddles(columns, heights)
         spots = []
         for index, name in enumerate(names):
             ground = int(heights[index])
-            wet = ground > WATER_LEVEL  # a lake: lilies float on top
+            wet = (
+                ground > WATER_LEVEL and not puddles[index]
+            )  # a lake: lilies float on top
             row = WATER_LEVEL if wet else ground
             if int(columns[index]) not in built and (
                 y0 < row < y0 + CHUNK_SIZE + MAX_STACK
@@ -3252,6 +3433,7 @@ class Terrain:
             return
         snow = self._ids["snow"]
         swell = noise1(self._salts["drift"], columns, DRIFT_WAVE)
+        rest = None
         for index, name in enumerate(names):
             ground = int(heights[index])
             if name not in DRIFT_BIOMES and not (
@@ -3265,6 +3447,13 @@ class Terrain:
                 if swell[index] > DRIFT_TALL
                 else int(swell[index] > DRIFT_LEVEL)
             )
+            if height and self.version >= STRUCTURES_VERSION:
+                # The ground under a drift may be gone: caves cut off a
+                # peak, and the rock the anchoring cleared, leave air there.
+                if rest is None:
+                    rest = self._resting(blocks, columns, heights, names, y0)
+                if not self.blocks.solid[rest[index]]:
+                    continue
             for lift in range(1, height + 1):
                 ly = ground - lift - y0
                 if 0 <= ly < CHUNK_SIZE and blocks[ly, index] == AIR:
@@ -3312,7 +3501,7 @@ class Terrain:
             tiles = self._ground(
                 columns, rows, heights, names, hollow=hollow, rim=rim
             )
-            self._flood(tiles, rows, heights)
+            self._flood(tiles, columns, rows, heights)
             rest[beyond] = tiles[ground[beyond] - CHUNK_SIZE, beyond]
         return rest
 
