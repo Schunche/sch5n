@@ -273,16 +273,15 @@ def test_a_cap_ends_in_a_tuft_over_bare_soil(content: Content) -> None:
     assert not uvs_in(rows_at(instances, 6, 5), table.tuft_uv, WEST)
 
 
-def test_a_cap_climbs_the_foot_of_a_higher_neighbor(content: Content) -> None:
-    """Grass at the foot of a dirt step sends a tuft up the step's side."""
+def test_a_cap_does_not_climb_a_higher_neighbor(content: Content) -> None:
+    """Grass at the foot of a dirt step leaves the step's side clean."""
     table = build(content)
     ids = lay(
         content,
         {(5, 5): "grass", (6, 5): "dirt", (6, 4): "dirt", (6, 3): "dirt"},
     )
     instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
-    assert uvs_in(rows_at(instances, 6, 4), table.foot_uv, WEST)
-    assert not uvs_in(rows_at(instances, 6, 3), table.foot_uv, WEST)
+    assert not uvs_in(rows_at(instances, 6, 4), table.tuft_uv, WEST)
 
 
 def test_blending_goes_by_material(content: Content) -> None:

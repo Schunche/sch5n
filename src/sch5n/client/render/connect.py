@@ -19,8 +19,7 @@ overlays that go over it:
 - Capped soil with `overhang` lets its cap creep down an open side. Where
   its cap ends against a natural neighbour (one of its material, or one it
   blends with), a tuft of the cap spills onto that neighbour: over its top
-  corner when both are open above, or up the foot of the neighbour's side
-  when that rises above the cap.
+  corner when both are open above.
 - A notch in a wall gets a dark inner corner.
 - Leaves are cut into a ragged, rounded outline where they meet the air:
   tiles of leafy blocks get a version of their texture with the open sides
@@ -217,19 +216,6 @@ def _tuft(pattern: int) -> np.ndarray:
     art = np.zeros((ART, ART))
     for row, reach in enumerate(TUFT_ROWS[pattern]):
         art[row, :reach] = 1.0
-    return art
-
-
-def _foot(pattern: int) -> np.ndarray:
-    """Make a tuft of cap climbing the bottom of the left side of a tile.
-
-    Returns:
-        np.ndarray: An art grid.
-
-    """
-    art = np.zeros((ART, ART))
-    for column, reach in enumerate(FOOT_ROWS[pattern]):
-        art[ART - reach :, column] = 1.0
     return art
 
 
@@ -475,7 +461,6 @@ def overlay_images(size: int) -> dict[str, np.ndarray]:
         for kind, art in (
             ("hang", _hang(pattern)),
             ("tuft", _tuft(pattern)),
-            ("foot", _foot(pattern)),
         ):
             images[f"{PREFIX}{kind}/{WEST}/{pattern}"] = _scaled(art, size)
             images[f"{PREFIX}{kind}/{EAST}/{pattern}"] = _scaled(
@@ -598,7 +583,7 @@ def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
 
     Returns:
         dict[str, np.ndarray]: The `rim_uv`, `corner_uv`, `fade_uv`,
-        `hang_uv`, `tuft_uv` and `foot_uv` tables.
+        `hang_uv` and `tuft_uv` tables.
 
     """
     uvs = {name: region.uv for name, region in regions.items()}
@@ -630,7 +615,7 @@ def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
                 ],
                 dtype=np.float32,
             )
-            for kind in ("hang", "tuft", "foot")
+            for kind in ("hang", "tuft")
         },
     }
 
@@ -752,8 +737,6 @@ class ConnectTable:
     tuft_uv: np.ndarray
     """`tuft_uv[side, pattern]`: a cap spilling over the top corner on that
     side; only east and west are used."""
-    foot_uv: np.ndarray
-    """`foot_uv[side, pattern]`: a cap climbing the foot of that side."""
     fringe: np.ndarray
     """Colour per block of the fringe it makes in the blocks that fade into
     it: its own colour, or under a cap the soil's."""
@@ -1029,17 +1012,13 @@ def _tufts(table: ConnectTable, near: Surroundings, pieces: Pieces) -> None:
 
     Where capped soil and its neighbour both lie open above, the cap spills
     over the neighbour's top corner rather than stopping in a straight cut.
-    Where the neighbour rises above the cap, the cap climbs the foot of the
-    neighbour's open side.
     """
     centre = near.centre
     outlined = table.outlined[centre]
     open_above = ~table.outlined[near.around[NORTH]]
-    standing = table.outlined[near.around[SOUTH]]
-    for side, above, below in ((EAST, 0, 1), (WEST, 3, 2)):
+    for side, above in ((EAST, 0), (WEST, 3)):
         beside = near.around[side]
         over = near.diagonals[above]
-        under = near.diagonals[below]
         spill = (
             outlined
             & ~table.hangs[centre]
@@ -1048,25 +1027,14 @@ def _tufts(table: ConnectTable, near: Surroundings, pieces: Pieces) -> None:
             & ~table.outlined[over]
             & _natural(table, centre, beside)
         )
-        climb = (
-            outlined
-            & standing
-            & ~table.outlined[beside]
-            & table.hangs[under]
-            & _natural(table, centre, under)
-        )
-        for which, uv, cap in (
-            (spill, table.tuft_uv, beside),
-            (climb, table.foot_uv, under),
-        ):
-            tiles = np.nonzero(which)
-            if len(tiles[0]):
-                pieces.add(
-                    tiles,
-                    uv[side, pieces.pick(tiles, side)],
-                    _color(table.cap[cap[tiles]], 1.0),
-                    capped=True,
-                )
+        tiles = np.nonzero(spill)
+        if len(tiles[0]):
+            pieces.add(
+                tiles,
+                table.tuft_uv[side, pieces.pick(tiles, side)],
+                _color(table.cap[beside[tiles]], 1.0),
+                capped=True,
+            )
 
 
 def chunk_overlays(
