@@ -11,7 +11,7 @@ from sch5n import i18n
 from sch5n.utility import path
 
 TEXT_KEYS = {"name", "description", "flavour", "title", "label"}
-SKIPPED_KEYS = {"fonts", "variants"}  # proper names; creature variant ids
+SKIPPED_KEYS = {"fonts", "variants", "fidgets"}  # names; creature ids
 SKIPPED_FILES = {"game"}  # holds only the game's own name
 PLACEHOLDER = re.compile(r"\{\w+\}")
 
