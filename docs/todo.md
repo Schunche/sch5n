@@ -6,8 +6,7 @@ steps are in `android.md`.
 1. **Android: get the APK running on a phone.** It crashes on start; the
    emulator test in CI (`.github/workflows/android.yml`, job `smoke`)
    shows the app's log.
-2. **Merge `android` into `auto`, then localization on `auto`.** Switch
-   the branch rule in `CLAUDE.md` to `auto`. All player-facing text
+2. **Localization.** All player-facing text
    translatable (menus, HUD, tips, chat lines from the game, settings,
    achievements, item and block names). English and Hungarian only, for
    now. On the first launch, on desktops and phones, the game asks which

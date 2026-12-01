@@ -8,7 +8,7 @@ Standing rules for working in this repo.
 - No file should tie to an exact machine (no absolute local paths, usernames or hostnames); keep paths broad and repo-relative.
 - Run only the tests relevant to a change. Never run the full suite unless the user asks.
 - Run those relevant tests automatically after every change, without asking.
-- Never commit, merge or push to `main`/`master`. Work happens on the `android` branch; commits there may be pushed without asking.
+- Never commit, merge or push to `main`/`master`. Work happens on the `auto` branch; commits there may be pushed without asking.
 - If a subagent or thread can't do something because of a permission or environment limit, the main agent does that work itself instead of handing it back to the user.
 - The README must not explain how to play or beat the game (recipes, creatures, progression): players discover that themselves. Keep it to running, settings, controls and technical notes.
 
