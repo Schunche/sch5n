@@ -48,6 +48,8 @@ FRAME_BUDGET = 0.1
 SLOW_JOB = 0.6
 """How long the fake generator takes, in seconds."""
 STAGES = 4
+WARM_UP_FRAMES = 3
+"""Frames drawn before timing, for the one-time costs of the first ones."""
 ANSWER = 7
 
 
@@ -184,8 +186,27 @@ def test_errors_are_worded_for_the_player() -> None:
 # The screen.
 
 
+def warm_up(app: App) -> None:
+    """Draw the loading screen once, so first-use costs are not timed.
+
+    The first frames of the screen build its text and shaders; a test of
+    how long a frame takes should not count them.
+    """
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    deadline = time.perf_counter() + SHOW_AFTER * 3
+    while not scene.shown and time.perf_counter() < deadline:
+        time.sleep(0.01)
+    for _ in range(WARM_UP_FRAMES):
+        frame(app, scene)
+    release.set()
+    assert scene.job.task.wait(WAIT)
+
+
 def test_the_scene_switch_does_not_block(app: App) -> None:
     """Frames keep coming while the generator is slow, and the game follows."""
+    warm_up(app)
     release = threading.Event()
     menu = MainMenu(app)
     scene = LoadingScene(app, slow_job(release, menu), menu, menu)

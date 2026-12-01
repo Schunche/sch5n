@@ -216,6 +216,46 @@ def test_plants_have_variants(content: Content) -> None:
             assert (TEXTURES / f"{texture}.png").exists(), texture
 
 
+MANY_VARIANTS = {
+    "stone_bricks": 6,
+    "mud_bricks": 6,
+    "bone_block": 6,
+    "deep_basalt": 6,
+    "tall_grass": 6,
+    "cactus": 5,
+    "fern": 4,
+    "cattail": 4,
+    "cobweb": 2,
+    "lily_pad": 2,
+}
+"""Blocks drawn with more pictures than the minimum, and how many."""
+WALL_VARIANTS = 6
+
+
+def test_blocks_keep_their_extra_variants(content: Content) -> None:
+    """The extra pictures are all in use, distinct, and on disk."""
+    for name, count in MANY_VARIANTS.items():
+        textures = [str(t) for t in content.blocks.by_name(name).spec.textures]
+        assert len(textures) == count, name
+        images = [pixels(TEXTURES / f"{t}.png").tobytes() for t in textures]
+        assert len(set(images)) == count, name
+
+
+def test_background_walls_have_many_variants(content: Content) -> None:
+    """Dirt, stone, plank and brick walls show six pictures."""
+    for name in (
+        "dirt_backwall",
+        "stone_backwall",
+        "plank_backwall",
+        "stone_brick_backwall",
+    ):
+        spec = next(w for w in content.blocks.walls if w.name == name).spec
+        pictures = [spec.texture, *spec.variants]
+        assert len(pictures) == WALL_VARIANTS, name
+        images = [pixels(TEXTURES / f"{t}.png").tobytes() for t in pictures]
+        assert len(set(images)) == WALL_VARIANTS, name
+
+
 def test_background_walls_have_variants(content: Content) -> None:
     """Every kind of background wall has at least three pictures."""
     for wall in content.blocks.walls:
@@ -226,7 +266,16 @@ def test_background_walls_have_variants(content: Content) -> None:
 
 def test_variants_differ() -> None:
     """The variants of a block are not copies of each other."""
-    for folder in ("oakPlanks", "stone_bricks", "hay_bale", "glass", "acaciaPlanks", "fence", "poppy", "mushroom"):
+    for folder in (
+        "oakPlanks",
+        "stone_bricks",
+        "hay_bale",
+        "glass",
+        "acaciaPlanks",
+        "fence",
+        "poppy",
+        "mushroom",
+    ):
         images = [
             pixels(TEXTURES / f"tile/{folder}/{i}.png").tobytes()
             for i in range(MIN_VARIANTS)
