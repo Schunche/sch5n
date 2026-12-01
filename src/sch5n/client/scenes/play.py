@@ -13,6 +13,8 @@ from dataclasses import replace
 from itertools import starmap
 from typing import TYPE_CHECKING, ClassVar
 
+import numpy as np
+
 from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
@@ -3533,6 +3535,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     f"chunk {tile_x >> CHUNK_SHIFT}, {tile_y >> CHUNK_SHIFT}"
                 ),
                 f"velocity {body.vx:.2f}, {body.vy:.2f}",
+                self._biome_line(tile_x),
             ]
         lines += [
             (
@@ -3563,6 +3566,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.lan_address is not None:
             lines.append(f"open to LAN at {self.lan_address}")
         return lines
+
+    def _biome_line(self, column: int) -> str:
+        """Name the biome the player stands in, for F3.
+
+        The host's server knows it from the world's terrain. A client of
+        another host does not, so it names the biome the ground in view
+        suggests, as the sky's colour does.
+
+        Returns:
+            str: The line.
+
+        """
+        terrain = (
+            None if self.server is None else self.server.game.tilemap.terrain
+        )
+        if terrain is not None:
+            return f"biome {terrain.biome_names(np.array([column]))[0]}"
+        weights = self.renderer.biome_sky.weights
+        if not weights:
+            return "biome unknown"
+        name = max(weights, key=lambda n: weights[n])
+        return f"biome {name}? (judged from the ground in view)"
 
     def _ping_text(self) -> str:
         ping = self.session.ping_meter.ping

@@ -2292,6 +2292,8 @@ def test_debug_lines_show_the_time_of_day(app: App) -> None:
     )
     assert any(line.endswith("creatures") for line in lines)
     assert any(line.startswith("ping ") for line in lines)
+    # The test map is drawn by hand, not generated: it has no biomes.
+    assert "biome unknown" in lines
     play.debug = True
     play.render()
     play.leave()
