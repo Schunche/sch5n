@@ -50,6 +50,7 @@ from sch5n.client.hud_layout import (
     HudPlan,
     HudSpec,
     column_width,
+    factor,
     plan_hud,
     reserved_column,
     scaled,
@@ -687,7 +688,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 cells=(),
             )
         slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
-        frame_w = max(slots.w, self._title_width()) + 2 * PANEL_PAD
+        frame_w = max(slots.w, self._title_width()) + 2 * self._panel_pad
         crafting = self.crafting_layout.bounds()
         armor = self.armor_layout.bounds(hotbar_only=False)
         trash = self.trash.main
@@ -715,8 +716,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return replace(
             shape,
             origin=(
-                left + PANEL_PAD + layout.border,
-                top + PANEL_TITLE + PANEL_PAD + layout.border,
+                left + self._panel_pad + layout.border,
+                top + self._panel_title + self._panel_pad + layout.border,
             ),
         )
 
@@ -729,7 +730,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         bottom = self.app.screen[1] - self.app.ui.outer_padding
         step = shape.slot_size + shape.padding
-        room = bottom - top - PANEL_TITLE - 2 * (PANEL_PAD + shape.border)
+        room = (
+            bottom
+            - top
+            - self._panel_title
+            - 2 * (self._panel_pad + shape.border)
+        )
         return max(1, int((room + shape.padding) // step))
 
     def _roomiest_spot(
@@ -800,8 +806,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             float: Pixels.
 
         """
-        size = self.app.ui.button.font_size
+        size = self.app.ui.font(self.app.ui.button.font_size)
         return self.app.text.measure(self._chest_title(), size)[0]
+
+    def _panel_px(self, size: float) -> float:
+        """Scale a panel size meant for the 100% GUI scale, like the slots.
+
+        Returns:
+            float: Whole UI pixels, so the frame stays on the slots' grid.
+
+        """
+        layout = self.inventory_layout
+        return layout.snap(size * factor(layout.unit))
+
+    @property
+    def _panel_pad(self) -> float:
+        """Space between a container's frame and its slots."""
+        return self._panel_px(PANEL_PAD)
+
+    @property
+    def _panel_title(self) -> float:
+        """Height of the title strip of a container's frame."""
+        return self._panel_px(PANEL_TITLE)
 
     def _is_furnace(self) -> bool:
         """Check whether the open chest is a furnace.
@@ -823,12 +849,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         area = self.chest_layout.bounds(hotbar_only=False)
-        pad = PANEL_PAD
+        pad, title = self._panel_pad, self._panel_title
         return Rect(
             area.x - pad,
-            area.y - pad - PANEL_TITLE,
+            area.y - pad - title,
             max(area.w, self._title_width()) + 2 * pad,
-            area.h + 2 * pad + PANEL_TITLE,
+            area.h + 2 * pad + title,
         )
 
     def _lay_out_crafting(self) -> None:
@@ -2137,10 +2163,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         layout = self.armor_layout
-        w, h = self.app.text.measure(self._defense_text(), ARMOR_LABEL.size)
+        label = self._armor_label
+        w, h = self.app.text.measure(self._defense_text(), label.size)
         right = layout.bounds(hotbar_only=False).right
-        bottom = layout.slot_rect(0).y - layout.border - 2
+        bottom = layout.slot_rect(0).y - layout.border - self.app.ui.px(2)
         return Rect(right - w, bottom - h, w, h)
+
+    @property
+    def _armor_label(self) -> TextStyle:
+        """Style of the text above the armor slots, at the GUI scale."""
+        return replace(ARMOR_LABEL, size=self.app.ui.font(ARMOR_LABEL.size))
 
     def _defense_text(self) -> str:
         return f"Defense {self.world.inventory.defense}"
@@ -2177,10 +2209,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         layout = self.crafting_layout
         x, y = layout.station_pos
         size = round(layout.inventory.slot_size)
-        font = self.app.ui.button.font_size
+        px = self.app.ui.px
+        font = self.app.ui.font(self.app.ui.button.font_size)
         width = max(
             self.app.assets.slot_icon(item, size).width
-            + TOOLTIP_PADDING
+            + px(TOOLTIP_PADDING)
             + self.app.text.measure(item.spec.name, font)[0]
             for item in stations
         )
@@ -2368,7 +2401,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         return [
-            ("You died", DEATH_SIZE),
+            ("You died", self.app.ui.font(DEATH_SIZE)),
             ("Back at the start, fed and well", self._notice_size),
         ]
 
@@ -2566,14 +2599,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen
+        width = self.app.ui.px(LEAVE_BED_W)
         return Button(
             "leave_bed",
             "Leave bed",
             Rect(
-                w / 2 - LEAVE_BED_W / 2,
+                w / 2 - width / 2,
                 h * LEAVE_BED_SHARE,
-                LEAVE_BED_W,
-                LEAVE_BED_H,
+                width,
+                self.app.ui.px(LEAVE_BED_H),
             ),
         )
 
@@ -2622,7 +2656,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             f"Sleeping... {asleep}/{len(self.world.players)}",
             (w / 2, h * SLEEP_TEXT_SHARE),
             TextStyle(
-                size=NOTICE_SIZE,
+                size=app.ui.font(NOTICE_SIZE),
                 color=rgba(app.ui.color("text"), self.sleep_fade),
                 anchor=Anchor.CENTER,
             ),
@@ -2856,7 +2890,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         app = self.app
-        size = app.ui.button.font_size
+        size = app.ui.font(app.ui.button.font_size)
         mark = app.text.measure(f" {HOST_MARK}", size)[0]
         names = max(
             app.text.measure(row.name, size)[0] + (mark if row.host else 0)
@@ -2875,18 +2909,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         app = self.app
-        size = app.ui.button.font_size
+        px = app.ui.px
+        size = app.ui.font(app.ui.button.font_size)
+        pad = px(PANEL_PAD)
         lines = self.player_list_lines()
         columns = self._player_list_columns(lines)
-        row = app.text.measure("Hg", size)[1] + PLAYER_LIST_GAP
+        row = app.text.measure("Hg", size)[1] + px(PLAYER_LIST_GAP)
         title = app.text.measure(self._player_list_title(len(lines)), size)[0]
         return FlowItem(
             "players",
             max(
-                sum(columns) + (len(columns) + 1) * PANEL_PAD,
-                title + 2 * PANEL_PAD,
+                sum(columns) + (len(columns) + 1) * pad,
+                title + 2 * pad,
             ),
-            PANEL_TITLE + 2 * PANEL_PAD,
+            px(PANEL_TITLE) + 2 * pad,
             len(lines),
             row,
             keep=1,
@@ -2901,33 +2937,35 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         `rows` is how many players fit; the others are left out.
         """
         app = self.app
-        size = app.ui.button.font_size
+        size = app.ui.font(app.ui.button.font_size)
+        pad = app.ui.px(PANEL_PAD)
         lines = self.player_list_lines()
-        row = app.text.measure("Hg", size)[1] + PLAYER_LIST_GAP
-        title = self._player_list_title(len(lines))
+        row = app.text.measure("Hg", size)[1] + app.ui.px(PLAYER_LIST_GAP)
         self.hud.draw_panel(
             app.batch,
             area,
-            app.text.fit(title, size, area.w - 2 * PANEL_PAD),
+            app.text.fit(
+                self._player_list_title(len(lines)), size, area.w - 2 * pad
+            ),
         )
         names, _places, _pings = self._player_list_columns(lines)
         text = rgba(app.ui.color("text"))
         dim = rgba(app.ui.color("text_dim"))
         accent = rgba(app.ui.color("accent"))
-        place_x = area.x + 2 * PANEL_PAD + names
-        y = area.y + PANEL_TITLE + PANEL_PAD
+        place_x = area.x + 2 * pad + names
+        y = area.y + app.ui.px(PANEL_TITLE) + pad
         for line in lines[:rows]:
             drawn = app.text.draw(
                 app.batch,
                 line.name,
-                (area.x + PANEL_PAD, y),
+                (area.x + pad, y),
                 TextStyle(size=size, color=rgba(player_color(line.name))),
             )[0]
             if line.host:
                 app.text.draw(
                     app.batch,
                     f" {HOST_MARK}",
-                    (area.x + PANEL_PAD + drawn, y),
+                    (area.x + pad + drawn, y),
                     TextStyle(size=size, color=accent),
                 )
             app.text.draw(
@@ -2939,7 +2977,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.text.draw(
                 app.batch,
                 line.ping,
-                (area.right - PANEL_PAD, y),
+                (area.right - pad, y),
                 TextStyle(size=size, color=text, anchor=Anchor.TOP_RIGHT),
             )
             y += row
@@ -3097,9 +3135,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._defense_text(),
             (
                 layout.bounds(hotbar_only=False).right,
-                first.y - layout.border - 2,
+                first.y - layout.border - self.app.ui.px(2),
             ),
-            ARMOR_LABEL,
+            self._armor_label,
         )
 
     def _draw_maps(self, plan: HudPlan) -> None:
@@ -3262,11 +3300,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         slots = layout.bounds(hotbar_only=False)
         height = slots.h * layout.rows_shown / layout.rows
         top = slots.y + (slots.h - height) * layout.scroll / layout.max_scroll
-        x = area.right - (PANEL_PAD + SCROLLBAR_WIDTH) / 2
+        width = self.app.ui.px(SCROLLBAR_WIDTH)
+        x = area.right - (self._panel_pad + width) / 2
         self.app.batch.shape(
-            (x, top, SCROLLBAR_WIDTH, height),
+            (x, top, width, height),
             rgba(self.app.ui.color("text_dim"), 0.6),
-            radius=SCROLLBAR_WIDTH / 2,
+            radius=width / 2,
         )
 
     def _draw_furnace(self, layout: InventoryLayout) -> None:
@@ -3284,22 +3323,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             time.monotonic(),
         )
         gap = layout.padding + layout.border
+        size = app.ui.font(FURNACE_LABEL_SIZE)
+        margin = app.ui.px(FURNACE_LABEL_MARGIN)
         for index, label in enumerate(FURNACE_SLOTS):
             rect = rects[index]
             beside = index < FURNACE_LABELS_BESIDE
-            half = app.text.measure(label, FURNACE_LABEL_SIZE)[0] / 2
+            half = app.text.measure(label, size)[0] / 2
             # A label under a slot stays inside the frame.
-            below_x = min(
-                rect.x + rect.w / 2, area.right - FURNACE_LABEL_MARGIN - half
-            )
+            below_x = min(rect.x + rect.w / 2, area.right - margin - half)
             app.text.draw(
                 app.batch,
                 label,
                 (rect.right + gap, rect.y + rect.h / 2)
                 if beside
-                else (below_x, rect.bottom + gap + 8),
+                else (below_x, rect.bottom + gap + app.ui.px(8)),
                 TextStyle(
-                    size=FURNACE_LABEL_SIZE,
+                    size=size,
                     color=rgba(app.ui.color("text_dim")),
                     anchor=Anchor.MIDDLE_LEFT if beside else Anchor.CENTER,
                 ),

@@ -95,41 +95,64 @@ class SignBox:
         *,
         caret: bool,
     ) -> None:
-        """Queue the box in the upper middle of the screen."""
+        """Queue the box in the upper middle of the screen.
+
+        Its sizes follow the GUI scale (`style.px`).
+        """
         if self.tile is None:
             return
-        width = min(WIDTH, screen[0] - 2 * PADDING)
-        line_h = text.measure("Mg", TEXT_SIZE)[1]
-        height = 3 * PADDING + 2 * line_h + 8
+        px = style.px
+        size, padding = style.font(TEXT_SIZE), px(PADDING)
+        width = min(px(WIDTH), screen[0] - 2 * padding)
+        line_h = text.measure("Mg", size)[1]
+        height = 3 * padding + 2 * line_h + px(8)
         left = (screen[0] - width) / 2
         top = screen[1] * 0.3
         batch.shape(
             (left, top, width, height),
             rgba(style.color("button_inner"), 0.9),
-            radius=6,
+            radius=px(6),
         )
         text.draw(
             batch,
             self.title,
-            (left + PADDING, top + PADDING),
-            TextStyle(size=TEXT_SIZE, color=rgba(style.color("text_dim"))),
+            (left + padding, top + padding),
+            TextStyle(size=size, color=rgba(style.color("text_dim"))),
         )
-        field_y = top + 2 * PADDING + line_h
-        self.field_rect = Rect(
-            left + PADDING, field_y, width - 2 * PADDING, line_h + 8
+        field = Rect(
+            left + padding,
+            top + 2 * padding + line_h,
+            width - 2 * padding,
+            line_h + px(8),
         )
+        self.field_rect = field
+        self._draw_field(batch, text, style, field, caret=caret)
+
+    def _draw_field(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+        *,
+        caret: bool,
+    ) -> None:
+        """Queue the framed field with the text, selection and caret."""
+        px = style.px
+        size = style.font(TEXT_SIZE)
+        line_h = text.measure("Mg", size)[1]
         batch.shape(
-            (left + PADDING, field_y, width - 2 * PADDING, line_h + 8),
+            (field.x, field.y, field.w, field.h),
             rgba(style.color("accent")),
-            radius=4,
-            border=1.5,
+            radius=px(4),
+            border=1.5 * style.scale,
         )
         edit = self.edit
-        x, y = left + PADDING + 6, field_y + (line_h + 8) / 2
+        x, y = field.x + px(6), field.center[1]
         start, end = edit.selection
         if start != end:
-            a = text.measure(edit.text[:start], TEXT_SIZE)[0] if start else 0
-            b = text.measure(edit.text[:end], TEXT_SIZE)[0]
+            a = text.measure(edit.text[:start], size)[0] if start else 0
+            b = text.measure(edit.text[:end], size)[0]
             batch.shape(
                 (x + a, y - line_h / 2, b - a, line_h),
                 rgba(style.color("accent"), 0.4),
@@ -139,18 +162,18 @@ class SignBox:
             edit.text,
             (x, y),
             TextStyle(
-                size=TEXT_SIZE,
+                size=size,
                 color=rgba(style.color("text")),
                 anchor=Anchor.MIDDLE_LEFT,
             ),
         )
         if caret:
             cx = (
-                text.measure(edit.text[: edit.caret], TEXT_SIZE)[0]
+                text.measure(edit.text[: edit.caret], size)[0]
                 if edit.caret
                 else 0
             )
             batch.shape(
-                (x + cx, y - line_h / 2, 2, line_h),
+                (x + cx, y - line_h / 2, px(2), line_h),
                 rgba(style.color("text")),
             )

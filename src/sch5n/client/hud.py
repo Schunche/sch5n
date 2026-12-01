@@ -15,6 +15,7 @@ from sch5n.client.hud_layout import (
     BUBBLES,
     EFFECT_SPACE,
     GAP,
+    factor,
     scaled,
 )
 from sch5n.client.render.batch import rgba
@@ -412,7 +413,7 @@ class Hud:
     ) -> None:
         """Write a stack size with a dark outline, so it reads on any icon."""
         step = max(1, round(batch.ui_pixel / 2))
-        size = self.style.slot.amount_font_size
+        size = self.style.font(self.style.slot.amount_font_size)
         for dx, dy in OUTLINE:
             self.text.draw(
                 batch,
@@ -525,25 +526,36 @@ class Hud:
         )
 
     def draw_panel(self, batch: SpriteBatch, rect: Rect, title: str) -> None:
-        """Frame an area on its own, with a title strip on top."""
+        """Frame an area on its own, with a title strip on top.
+
+        The frame and title follow the GUI scale (`Style.px`).
+        """
         style = self.style
+        px = style.px
+        # Pad and title strip on the slots' UI pixel grid, like the
+        # frames that `CraftingLayout` and the item palette lay out.
+        unit = max(1, round(batch.ui_pixel))
+        pad, strip = (
+            round(size * factor(unit) / unit) * unit
+            for size in (PANEL_PAD, PANEL_TITLE)
+        )
         batch.shape(
             (rect.x, rect.y, rect.w, rect.h),
             rgba(style.color("button_inner"), GAME_PANEL_ALPHA),
-            radius=6,
+            radius=px(6),
         )
         batch.shape(
             (rect.x, rect.y, rect.w, rect.h),
             rgba(style.color("accent"), 0.6),
-            radius=6,
-            border=2,
+            radius=px(6),
+            border=px(2),
         )
         self.text.draw(
             batch,
             title,
-            (rect.x + PANEL_PAD, rect.y + PANEL_TITLE / 2 + 2),
+            (rect.x + pad, rect.y + strip / 2 + px(2)),
             TextStyle(
-                size=style.button.font_size,
+                size=style.font(style.button.font_size),
                 color=rgba(style.color("accent")),
                 anchor=Anchor.MIDDLE_LEFT,
             ),
@@ -617,9 +629,9 @@ class Hud:
             self.text.draw(
                 batch,
                 station.spec.name,
-                (x + icon.width + TOOLTIP_PADDING, cy),
+                (x + icon.width + self.style.px(TOOLTIP_PADDING), cy),
                 TextStyle(
-                    size=self.style.button.font_size,
+                    size=self.style.font(self.style.button.font_size),
                     color=rgba(self.style.color("accent")),
                     anchor=Anchor.MIDDLE_LEFT,
                 ),

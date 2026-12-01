@@ -176,16 +176,17 @@ def fits(
     if crafting.bottom + pad > screen[1]:
         return False
     step = layout.slot_size + layout.padding
+    panel_pad = layout.snap(PANEL_PAD * factor(unit))
     frame_w = (
         FURNACE_SLOTS_ACROSS * step
         + layout.slot_size
-        + 2 * (layout.border + PANEL_PAD)
+        + 2 * (layout.border + panel_pad)
     )
     frame_h = (
-        PANEL_TITLE
+        layout.snap(PANEL_TITLE * factor(unit))
         + FURNACE_SLOTS_DOWN * step
         + layout.slot_size
-        + 2 * (layout.border + PANEL_PAD)
+        + 2 * (layout.border + panel_pad)
     )
     inventory = layout.bounds(hotbar_only=False)
     if inventory.right + 2 * pad + frame_w <= screen[0] - pad - column - gap:

@@ -27,7 +27,7 @@ from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.scenes import map_tools
-from sch5n.client.scenes.achievements import ROW_HEIGHT, AchievementsScene
+from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
@@ -3860,10 +3860,11 @@ def test_achievements_list_ends_on_a_whole_row(app: App) -> None:
     screen = AchievementsScene(app, back=play, game=play)
     rows = len(screen.listed)
     assert screen.area.h > 0
-    assert (screen.area.h + GAP) % ROW_HEIGHT == 0
-    assert screen.is_visible(round((screen.area.h + GAP) / ROW_HEIGHT) - 1)
+    gap, row = app.ui.px(GAP), screen.row_height
+    assert (screen.area.h + gap) % row == 0
+    assert screen.is_visible(round((screen.area.h + gap) / row) - 1)
     assert screen.back_button.rect.y == pytest.approx(
-        screen.panel.bottom + FOOTER_MARGIN
+        screen.panel.bottom + app.ui.px(FOOTER_MARGIN)
     )
     screen.scroll = screen.max_scroll
     assert screen.is_visible(rows - 1)

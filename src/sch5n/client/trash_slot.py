@@ -120,14 +120,15 @@ class TrashSlots:
         main = self.main
         if main is not None:
             rect = main.slot_rect(0)
+            px = hud.style.px
             hud.text.draw_shadowed(
                 batch,
                 LABEL,
                 (
-                    rect.x - main.border - LABEL_GAP,
-                    rect.center[1] + LABEL_DROP,
+                    rect.x - main.border - px(LABEL_GAP),
+                    rect.center[1] + px(LABEL_DROP),
                 ),
-                LABEL_STYLE,
+                replace(LABEL_STYLE, size=hud.style.font(LABEL_STYLE.size)),
             )
 
     @staticmethod
