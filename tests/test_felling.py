@@ -315,3 +315,20 @@ def test_a_chop_over_the_network_fells_the_logs_above(
 ) -> None:
     """The server brings the trunk above the cut down."""
     assert chop_on_server(server, content) == 0
+
+
+def test_floating_crown_beside_a_stump_falls(content: Content) -> None:
+    """Leaves joined to a felled crown but far from any trunk come down."""
+    tilemap, tiles = stand(content, "oak")
+    leaf = content.blocks.id_of("oak_leaf")
+    top = min(y for _, y, _ in tiles)
+    for dx in range(-14, 15):  # a long canopy through the oak's crown
+        tilemap.set(BASE[0] + dx, top, leaf)
+    tilemap.set(BASE[0] + 12, BASE[1], content.blocks.id_of("oak_log"))
+    fell_tree(tilemap, BASE[0], BASE[1] - 1)
+    left = [
+        (x, y)
+        for x, y in tree_blocks(tilemap)
+        if tilemap.blocks.get(tilemap.get(x, y)).spec.tree.value == "crown"
+    ]
+    assert left == []

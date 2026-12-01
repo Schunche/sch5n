@@ -291,7 +291,70 @@ def fell_tree(
         removed.append((block, (tx, ty)))
         tilemap.set(tx, ty, AIR)
         todo += [(tx, ty - 1), (tx - 1, ty), (tx + 1, ty), (tx, ty + 1)]
+    removed += _drop_orphans(tilemap, removed)
     return removed
+
+
+LEAF_HOLD = CROWN_REACH + 2
+"""Most crown blocks a leaf may be from a trunk and still be held."""
+_SIDES = ((0, -1), (0, 1), (-1, 0), (1, 0))
+
+
+def _drop_orphans(
+    tilemap: TileMap, removed: list[tuple[BlockDef, tuple[int, int]]]
+) -> list[tuple[BlockDef, tuple[int, int]]]:
+    """Take down the leaves left beside a felled tree that no trunk holds.
+
+    Crown blocks next to the felled tiles are followed through other crown
+    blocks; those further than `LEAF_HOLD` blocks from any trunk fall, so
+    no canopy is left floating in the air (a stump holds only what touches
+    it).
+
+    Returns:
+        list[tuple[BlockDef, tuple[int, int]]]: The removed blocks and
+        where they were.
+
+    """
+    blocks = tilemap.blocks
+
+    def part(tile: tuple[int, int]) -> TreePart | None:
+        block = blocks.get(tilemap.get(*tile))
+        return None if block is None else block.spec.tree
+
+    todo = [
+        (x + dx, y + dy) for _, (x, y) in removed for dx, dy in _SIDES
+    ]
+    crown: set[tuple[int, int]] = set()
+    while todo and len(crown) < MAX_FELLED:
+        tile = todo.pop()
+        if tile in crown or part(tile) is not TreePart.CROWN:
+            continue
+        crown.add(tile)
+        todo += [(tile[0] + dx, tile[1] + dy) for dx, dy in _SIDES]
+    held = {
+        tile
+        for tile in crown
+        if any(
+            part((tile[0] + dx, tile[1] + dy)) is TreePart.TRUNK
+            for dx, dy in _SIDES
+        )
+    }
+    frontier = set(held)
+    for _ in range(LEAF_HOLD):
+        frontier = {
+            (x + dx, y + dy)
+            for x, y in frontier
+            for dx, dy in _SIDES
+            if (x + dx, y + dy) in crown
+        } - held
+        held |= frontier
+    fallen: list[tuple[BlockDef, tuple[int, int]]] = []
+    for tile in crown - held:
+        block = blocks.get(tilemap.get(*tile))
+        if block is not None:
+            fallen.append((block, tile))
+            tilemap.set(*tile, AIR)
+    return fallen
 
 
 def log_of(blocks: BlockRegistry, block: BlockDef) -> str | None:
