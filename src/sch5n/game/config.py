@@ -239,13 +239,20 @@ class CameraConfig(_Model):
 class FloatingItemConfig(_Model):
     """Dropped item physics."""
 
-    magnet_range: float = 3
-    """In tiles."""
-    magnet_strength: tuple[float, float] = (0.4, 0.45)
+    magnet_range: float = Field(default=5.0, gt=0)
+    """How far, in tiles between middles, a player's magnet reaches. It
+    only pulls items it can see and the player has room for."""
+    magnet_speed: float = Field(default=9.0, gt=0)
+    """Top speed, in pixels a tick, of an item flying to a player."""
+    magnet_ease: float = Field(default=0.15, gt=0, le=1)
+    """Share of the way to top speed a pulled item speeds up each tick."""
+    pickup_reach: float = Field(default=0.5, ge=0)
+    """How far, in tiles, an item may be from a player's body and still be
+    picked up."""
     terminal_velocity: float = 8.0
     gravity: float = 0.3
     air_resistance: float = 0.03
-    pickup_delay: int = 20
+    pickup_delay: int = 15
     """Ticks after dropping before a player can pick an item up."""
     owner_delay: int = 105
     """Ticks after a player drops or throws an item before that player's

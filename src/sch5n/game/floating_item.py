@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.physics import Body, approach, move_and_collide
 from sch5n.math.rect import Rect
-from sch5n.math.scalar import clamp, sign_or_zero
+from sch5n.math.scalar import clamp
 
 if TYPE_CHECKING:
     from sch5n.game.config import FloatingItemConfig
@@ -22,26 +22,23 @@ WATER_DRAG = 0.85
 """Share of the sideways speed an item keeps each tick in water."""
 
 
-MAGNET_EDGE = 0.3
-"""Share of its full strength the magnet pulls with at the edge of its range,
-enough that an item lying there still starts to come."""
-
-
-def magnet_pull(offset: float) -> float:
-    """Attraction towards the player along one axis.
+def homing_step(
+    offset: tuple[float, float], speed: float
+) -> tuple[float, float]:
+    """Move straight at a point, never past it.
 
     Args:
-        offset: Item position minus player position, divided by the
-            magnet range. Meaningful in [-1, 1].
+        offset: The point minus the item's position, in pixels.
+        speed: How far the item may go this tick.
 
     Returns:
-        float: Acceleration in [-1, 1], pointing towards the player.
-        A gentle tug at the edge of range, strongest halfway, and none
-        right at the player.
+        tuple[float, float]: The step, along `offset` and at most as long.
 
     """
-    ease = MAGNET_EDGE + (1.0 - MAGNET_EDGE) * math.sin(math.pi * offset) ** 2
-    return -ease * sign_or_zero(offset)
+    gap = math.hypot(*offset)
+    if gap <= speed:
+        return offset
+    return (offset[0] / gap * speed, offset[1] / gap * speed)
 
 
 class FloatingItem:
@@ -67,6 +64,8 @@ class FloatingItem:
         self.size = size
         self.age = 0
         """Ticks since it dropped. It cannot be picked up at first."""
+        self.pulled = False
+        """Whether a player's magnet held it last tick."""
         self.body = Body(
             pos[0] + size / 4, pos[1] + size / 4, size / 2, size / 2
         )
@@ -96,14 +95,38 @@ class FloatingItem:
         x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
         return tilemap.any_liquid(x, y, x + 1, y + 1)
 
+    def in_reach(
+        self, target: tuple[float, float], tile_size: int, magnet_range: float
+    ) -> bool:
+        """Tell whether a magnet at `target` is close enough to pull.
+
+        Returns:
+            bool: True within `magnet_range` tiles of the item's middle.
+
+        """
+        return math.dist(self.body.center, target) <= magnet_range * tile_size
+
     def tick(
         self,
         tilemap: TileMap,
         tile_size: int,
         config: FloatingItemConfig,
         target: tuple[float, float] | None,
+        carry: tuple[float, float] = (0.0, 0.0),
     ) -> None:
-        """Advance one tick, pulled towards `target` when it is in range."""
+        """Advance one tick, pulled towards `target` when it is in range.
+
+        A pulled item flies straight at the magnet, through whatever lies in
+        the way, speeding up smoothly; the caller makes sure the magnet can
+        see it. `carry` is how far the magnet moves each tick, so the item
+        keeps up with a player on the run.
+        """
+        if target is not None and self.in_reach(
+            target, tile_size, config.magnet_range
+        ):
+            self._home(target, carry, config)
+            return
+        self.pulled = False
         body = self.body
         hits = move_and_collide(body, body.vx, body.vy, tilemap, tile_size)
         if hits.horizontal:
@@ -113,20 +136,6 @@ class FloatingItem:
         body.vx = (
             approach(body.vx, 0.0, resist) if abs(body.vx) > resist else 0.0
         )
-
-        if target is not None:
-            reach = tile_size * config.magnet_range
-            cx, cy = body.center
-            if math.hypot(cx - target[0], cy - target[1]) <= reach:
-                pull_x = magnet_pull((cx - target[0]) / reach)
-                pull_y = magnet_pull((cy - target[1]) / reach)
-                strength_x, strength_y = config.magnet_strength
-                body.vx += pull_x * strength_x
-                body.vy += pull_y * strength_y
-                if not hits.vertical:
-                    # Partially cancel gravity so items can float up.
-                    body.vy -= config.gravity * abs(pull_y) * 0.5
-
         limit = config.terminal_velocity
         body.vx = clamp(body.vx, -limit, limit)
         body.vy = clamp(body.vy + config.gravity, -limit, limit)
@@ -135,3 +144,38 @@ class FloatingItem:
             body.vy = min(body.vy, WATER_SINK)
         if hits.vertical:
             body.vy = 0.0
+
+    def _home(
+        self,
+        target: tuple[float, float],
+        carry: tuple[float, float],
+        config: FloatingItemConfig,
+    ) -> None:
+        """Fly one tick straight at the magnet, moving along with it.
+
+        Only the part of its old speed that already went towards the magnet
+        is kept, so the item never swings round it, and the speed eases up
+        to `magnet_speed`.
+        """
+        body = self.body
+        cx, cy = body.center
+        aim = (target[0] - cx, target[1] - cy)
+        gap = math.hypot(*aim)
+        if gap > 0:
+            if self.pulled:
+                own = (body.vx - carry[0], body.vy - carry[1])
+                towards = (own[0] * aim[0] + own[1] * aim[1]) / gap
+            else:
+                towards = 0.0
+            towards = clamp(towards, 0.0, config.magnet_speed)
+            speed = (
+                towards + (config.magnet_speed - towards) * config.magnet_ease
+            )
+            step = homing_step(aim, speed)
+        else:
+            step = (0.0, 0.0)
+        body.vx = step[0] + carry[0]
+        body.vy = step[1] + carry[1]
+        body.x += body.vx
+        body.y += body.vy
+        self.pulled = True

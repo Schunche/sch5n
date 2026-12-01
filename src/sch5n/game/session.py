@@ -69,7 +69,7 @@ from sch5n.game.mobs import (
 from sch5n.game.plants import Garden, can_stand
 from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
-from sch5n.game.sight import rect_in_sight
+from sch5n.game.sight import eye_of, line_of_sight, rect_in_sight
 from sch5n.game.smelting import Furnace, tick_furnace
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.vitals import MAX_HEALTH
@@ -2531,45 +2531,92 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Drop what a plant leaves when it loses its ground."""
         self._broken(block, tile)
 
-    def _nearest_player(
-        self,
-        pos: tuple[float, float],
-        floating: FloatingItem | None = None,
-    ) -> Player | None:
+    def _nearest_player(self, pos: tuple[float, float]) -> Player | None:
         """Find the player closest to a spot.
 
         Returns:
-            Player | None: The player, leaving out the one an item keeps
-            clear of when `floating` is given. None with nobody there.
+            Player | None: The player, or None with nobody there.
 
         """
-        delay = self.config.floating_item.owner_delay
         return min(
-            (
-                p
-                for p in self.players.values()
-                if floating is None or not floating.ignores(p, delay)
-            ),
+            self.players.values(),
             key=lambda p: math.dist(p.body.center, pos),
             default=None,
+        )
+
+    def _magnet_of(self, floating: FloatingItem) -> Player | None:
+        """Find the player whose magnet pulls an item this tick.
+
+        Returns:
+            Player | None: The nearest player in range who sees the item and
+            has room for it, leaving out the one it still keeps clear of.
+            None when nobody pulls it.
+
+        """
+        config = self.config.floating_item
+        if floating.age < config.pickup_delay:
+            return None
+        size = self.config.tile_size
+        near = sorted(
+            (
+                player
+                for player in self.players.values()
+                if floating.in_reach(
+                    player.body.center, size, config.magnet_range
+                )
+                and not floating.ignores(player, config.owner_delay)
+            ),
+            key=lambda player: math.dist(
+                player.body.center, floating.body.center
+            ),
+        )
+        return next(
+            (
+                player
+                for player in near
+                if player.inventory.room_for(floating.stack.item)
+                and self._sees_item(player, floating)
+            ),
+            None,
+        )
+
+    def _sees_item(self, player: Player, floating: FloatingItem) -> bool:
+        """Tell whether nothing solid lies between a player and an item.
+
+        The magnet does not reach through walls into another cave.
+
+        Returns:
+            bool: True with a clear line from the player's eye to the tile
+            the item's middle is in, or from the item's middle to a tile the
+            player stands in. The first looks over a step, the second up out
+            of a pit at the player's feet.
+
+        """
+        size = self.config.tile_size
+        cx, cy = floating.body.center
+        tile = (math.floor(cx / size), math.floor(cy / size))
+        return line_of_sight(
+            self.tilemap, eye_of(player.body), tile, size
+        ) or rect_in_sight(
+            self.tilemap, floating.body.center, player.body.rect, size
         )
 
     def _tick_floating_items(self) -> None:
         remaining: list[FloatingItem] = []
         for floating in self.floating_items:
-            nearest = self._nearest_player(floating.body.center, floating)
-            ready = floating.age >= self.config.floating_item.pickup_delay
+            magnet = self._magnet_of(floating)
             floating.tick(
                 self.tilemap,
                 self.config.tile_size,
                 self.config.floating_item,
-                nearest.body.center if nearest and ready else None,
+                magnet.body.center if magnet else None,
+                (magnet.body.vx, magnet.body.vy) if magnet else (0.0, 0.0),
             )
             floating.age += 1
             if (
                 floating.body.y > self.void_y
                 or floating.age > ITEM_LIFETIME * self.config.tick_rate
-                or self._burns(floating)
+                or (not floating.pulled and self._burns(floating))
                 or self._pick_up(floating)
             ):
                 continue
@@ -2648,20 +2695,26 @@ class Game:  # ruff: ignore[too-many-public-methods]
         )
 
     def _pick_up(self, floating: FloatingItem) -> bool:
-        """Give an item to a player touching it.
+        """Give an item to a player it touches or nearly touches.
+
+        Within `pickup_reach` of a player's body the item is taken, unless
+        a block lies between them.
 
         Returns:
             bool: Whether all of it was picked up.
 
         """
-        if floating.age < self.config.floating_item.pickup_delay:
+        config = self.config.floating_item
+        if floating.age < config.pickup_delay:
             return False
         rect = floating.body.rect
-        delay = self.config.floating_item.owner_delay
+        reach = config.pickup_reach * self.config.tile_size
         for player in self.players.values():
+            body = player.body.rect
             if (
-                not floating.ignores(player, delay)
-                and rect.collides(player.body.rect)
+                not floating.ignores(player, config.owner_delay)
+                and body.inflated(reach).collides(rect)
+                and (rect.collides(body) or self._sees_item(player, floating))
                 and player.inventory.add(floating.stack) is None
             ):
                 return True

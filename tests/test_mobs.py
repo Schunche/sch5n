@@ -935,8 +935,14 @@ def test_shears_take_wool_from_a_sheep_once_in_a_while(
         game.tick(TickInput(place=True, target=(3, 9)))
     assert 1 in game.mobs
     assert sheep.fleece > 0
-    cloth = [f for f in game.floating_items if f.stack.item.name == "cloth"]
-    assert sum(f.stack.amount for f in cloth) == 2  # ruff: ignore[magic-value-comparison]
+    # The magnet may already have brought some of it in.
+    lying = [f.stack for f in game.floating_items]
+    cloth = [
+        s
+        for s in [*lying, *game.inventory.slots]
+        if s and s.item.name == "cloth"
+    ]
+    assert sum(s.amount for s in cloth) == 2  # ruff: ignore[magic-value-comparison]
 
 
 def test_a_shorn_sheep_drops_no_cloth(content: Content) -> None:

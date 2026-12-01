@@ -46,12 +46,14 @@
         "smoothing": 2.0
     },
     "floating_item": {
-        "magnet_range": 3,
-        "magnet_strength": [0.4, 0.45],
+        "magnet_range": 5.0,
+        "magnet_speed": 9.0,
+        "magnet_ease": 0.15,
+        "pickup_reach": 0.5,
         "terminal_velocity": 8.0,
         "gravity": 0.3,
         "air_resistance": 0.03,
-        "pickup_delay": 20,
+        "pickup_delay": 15,
         "owner_delay": 105
     },
     "inventory": {
