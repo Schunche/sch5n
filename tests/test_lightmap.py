@@ -132,6 +132,20 @@ def test_dark_ground_is_black_by_day() -> None:
     assert lit[0, 39, 3] < pixels[0, 39, 3]  # a torch still shows it
 
 
+def test_a_dark_cave_still_shows_its_tiles_faintly() -> None:
+    """Out of torch light a white tile keeps a few percent, in a cool tint."""
+    from sch5n.client.render.lightmap import CAVE_SHADE  # ruff: ignore[import-outside-top-level]
+
+    light = np.zeros((1, 4), dtype=np.float32)
+    pixels = night_pixels(light, 0.0, np.zeros((1, 4), dtype=np.float32))
+    alpha = pixels[0, 0, 3] / 255.0
+    assert alpha == pytest.approx(CAVE_SHADE, abs=0.01)
+    seen = 255 * (1.0 - alpha) + pixels[0, 0, :3].astype(float) * alpha
+    assert seen[0] > 8  # ruff: ignore[magic-value-comparison]
+    # Cool: more blue than red.
+    assert seen[2] > seen[0]
+
+
 def test_the_edge_of_the_sun_fades_over_several_tiles() -> None:
     """Between full sun and full dark the shade steps through many values."""
     light = np.zeros((1, 40), dtype=np.float32)

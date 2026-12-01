@@ -36,8 +36,12 @@ SKY_FADE = 2
 """Levels the sun's light loses with every tile it seeps into a cave."""
 SKY_BLUR = 4
 """Tiles over which the edge of the sunlight is softened."""
-CAVE_SHADE = 0.97
-"""How opaque the dark is where no sunlight reaches, day or night."""
+CAVE_SHADE = 0.95
+"""How opaque the dark is where no sunlight reaches, day or night. A little
+of the tile still shows through, so ore seams and edges beyond the torch
+light can be made out."""
+CAVE_TINT = (6, 8, 18)
+"""Color of that dark: a cool near-black instead of dead black."""
 SKY_SLANTS = ((1, 15), (2, 13), (4, 11))
 """Columns a slanting sunbeam moves sideways for every row it falls, and the
 light (of `SKY_STEPS`) it brings: the sky seen from the side lights open air
@@ -404,7 +408,8 @@ def night_pixels(
     if sky is not None:
         # Light bleeds into the dark, but open sky never dims.
         sky = np.maximum(soften(sky), sky)
-        base = tint * sky[..., None]
+        cave = np.array(CAVE_TINT, dtype=np.float32)
+        base = tint * sky[..., None] + cave * (1.0 - sky[..., None])
         tile_shade = shade * sky + CAVE_SHADE * (1.0 - sky)
     else:
         tile_shade = np.full(light.shape, shade, dtype=np.float32)
