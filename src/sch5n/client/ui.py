@@ -904,12 +904,6 @@ class CraftingLayout:
         )
 
     @property
-    def station_pos(self) -> tuple[float, float]:
-        """Left middle of the note naming the station that enlarges it."""
-        result = self.result_rect
-        return (result.right + self._px(CRAFTING_GAP), result.center[1])
-
-    @property
     def arrow_center(self) -> tuple[float, float]:
         """Middle of the space between the grid and the result."""
         left = self.slot_rect(self.side - 1).right
