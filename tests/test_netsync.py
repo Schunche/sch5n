@@ -1,0 +1,284 @@
+# Copyright (c) 2026 Schunche
+"""Three clients play in one world and must always agree with the server."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pytest
+
+from sch5n.game.inventory import ItemStack
+from sch5n.game.session import TickInput
+from sch5n.net.client import ClientSession
+from sch5n.net.protocol import InventoryAction
+from tests.test_server import SURFACE, join, server, step
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+    from sch5n.game.player import Player
+    from sch5n.server.server import Server
+
+__all__ = ["server"]
+
+TILE = 32
+BUILD_TICKS = 40
+"""Long enough for one block to go up."""
+MINE_TICKS = 200
+SETTLE = 20
+"""Ticks for the last changes to reach every client."""
+IRON = 30
+"""Ingots one player puts in a chest."""
+SMELT_TICKS = 400
+"""A little over the six seconds an ore takes."""
+ROW = SURFACE - 1
+OTHERS = 2
+"""Players left when one of three goes."""
+"""Row of the tiles above the ground."""
+
+
+class Table:
+    """A server and three joined clients."""
+
+    def __init__(self, server: Server, content: Content) -> None:
+        """Join Ann, Bob and Cat."""
+        self.server = server
+        self.content = content
+        self.sessions = {
+            name: join(server, content, name) for name in ("ann", "bob", "cat")
+        }
+
+    def step(self, ticks: int = 1) -> None:
+        """Run the server and every client."""
+        step(self.server, list(self.sessions.values()), ticks)
+
+    def player(self, name: str) -> Player:
+        """Find a player in the server's game.
+
+        Returns:
+            Player: The player.
+
+        """
+        world = self.sessions[name].world
+        assert world is not None
+        return self.server.game.players[world.local_id]
+
+    def give(self, name: str, item: str, amount: int = 1) -> None:
+        """Hand a player items and hold them, as the first hotbar slot."""
+        inventory = self.player(name).inventory
+        inventory.slots[0] = ItemStack(self.content.items[item], amount)
+        inventory.select(0)
+        self.step(2)
+
+    def tile(self, name: str, dx: int) -> tuple[int, int]:
+        """Name the tile `dx` columns from a player, on the ground's row.
+
+        Returns:
+            tuple[int, int]: Column and row.
+
+        """
+        column = int(self.player(name).body.center[0] // TILE)
+        return column + dx, ROW
+
+    def use(
+        self, name: str, tile: tuple[int, int], ticks: int, *, place: bool
+    ) -> None:
+        """Hold the mouse button on a tile for a while."""
+        session = self.sessions[name]
+        for _ in range(ticks):
+            session.send_input(
+                TickInput(place=place, use=not place, target=tile)
+            )
+            self.step()
+        session.send_input(TickInput())
+        self.step(SETTLE)
+
+    def disagreements(self) -> list[str]:
+        """Compare every client's world with the server's.
+
+        Returns:
+            list[str]: What differs, empty when all agree.
+
+        """
+        found: list[str] = []
+        game = self.server.game
+        for name, session in self.sessions.items():
+            world = session.world
+            assert world is not None
+            for key, chunk in world.tilemap.chunks.items():
+                here = game.tilemap.chunks[key]
+                found.extend(
+                    f"{name} {key} {layer}"
+                    for layer in ("blocks", "variants", "walls")
+                    if not np.array_equal(
+                        getattr(chunk, layer), getattr(here, layer)
+                    )
+                )
+            if (world.clock, world.weather) != (game.clock, game.sky.override):
+                found.append(f"{name} time or weather")
+            if set(world.players) != set(game.players):
+                found.append(f"{name} players")
+            mine = [
+                (s.item.name, s.amount) if s else None
+                for s in world.inventory.slots
+            ]
+            theirs = [
+                (s.item.name, s.amount) if s else None
+                for s in self.player(name).inventory.slots
+            ]
+            if mine != theirs:
+                found.append(f"{name} inventory")
+        return found
+
+
+@pytest.fixture
+def table(server: Server, content: Content) -> Table:
+    """Seat three players at a server.
+
+    Returns:
+        Table: The server and its clients.
+
+    """
+    return Table(server, content)
+
+
+def count(table: Table, item: str) -> int:
+    """Count an item everywhere: carried, in chests and on the ground.
+
+    Returns:
+        int: How many exist.
+
+    """
+    game = table.server.game
+    stacks = [
+        stack
+        for player in game.players.values()
+        for stack in (*player.inventory.slots, player.inventory.cursor)
+    ]
+    stacks += [
+        stack
+        for chest in game.chests.values()
+        for stack in (*chest.slots, chest.cursor)
+    ]
+    stacks += [floating.stack for floating in game.floating_items]
+    return sum(
+        s.amount for s in stacks if s is not None and s.item.name == item
+    )
+
+
+def test_building_and_digging_together_keeps_every_world_equal(
+    table: Table,
+) -> None:
+    """Blocks, doors and background walls built by three players agree."""
+    table.give("ann", "stone_block", 8)
+    for dx in (2, 3, 4):
+        table.use("ann", table.tile("ann", dx), BUILD_TICKS, place=True)
+    table.give("bob", "wooden_door", 2)
+    table.use("bob", table.tile("bob", -3), BUILD_TICKS, place=True)
+    table.give("cat", "dirt_backwall", 4)
+    for dx in (-5, -4):
+        table.use("cat", table.tile("cat", dx), BUILD_TICKS, place=True)
+    assert table.disagreements() == []
+    door = table.tile("bob", -3)
+    for name in ("ann", "bob", "cat", "bob"):
+        table.sessions[name].open_chest(*door)
+        table.step(3)
+    table.give("cat", "iron_pickaxe")
+    table.use("cat", table.tile("cat", 3), MINE_TICKS, place=False)
+    assert table.disagreements() == []
+
+
+def test_two_players_racing_for_a_chest_slot_lose_nothing(
+    table: Table,
+) -> None:
+    """The stack is taken by one of them and nothing is made or lost."""
+    table.give("ann", "chest")
+    spot = table.tile("ann", 3)
+    table.use("ann", spot, BUILD_TICKS, place=True)
+    table.player("ann").inventory.slots[1] = ItemStack(
+        table.content.items["iron_ingot"], IRON
+    )
+    table.step(2)
+    for name in ("ann", "bob"):
+        table.sessions[name].open_chest(*spot)
+    table.step(4)
+    table.sessions["ann"].inventory(InventoryAction.LEFT_CLICK, 1)
+    table.step(3)
+    table.sessions["ann"].click_chest(0)
+    table.step(4)
+    chest = table.sessions["bob"].world and table.sessions["bob"].world.chest
+    assert chest is not None
+    assert chest.slots[0] is not None
+    assert chest.slots[0].amount == IRON
+    for name in ("ann", "bob"):
+        table.sessions[name].click_chest(0)
+    table.step(SETTLE)
+    assert count(table, "iron_ingot") == IRON
+    assert table.disagreements() == []
+
+
+def test_a_furnace_shows_its_progress_to_everyone_who_looks(
+    table: Table,
+) -> None:
+    """Two players at one furnace see the same fire, ore and ingots."""
+    table.give("ann", "furnace")
+    spot = table.tile("ann", 3)
+    table.use("ann", spot, BUILD_TICKS, place=True)
+    inventory = table.player("ann").inventory
+    inventory.slots[1] = ItemStack(table.content.items["iron_ore"], 4)
+    inventory.slots[2] = ItemStack(table.content.items["oak_log"], 2)
+    table.step(2)
+    for name in ("ann", "bob"):
+        table.sessions[name].open_chest(*spot)
+    table.step(4)
+    table.sessions["ann"].fill_furnace("iron_ore", maximum=True)
+    table.step(3)
+    table.sessions["ann"].inventory(InventoryAction.LEFT_CLICK, 2)
+    table.step(2)
+    table.sessions["ann"].click_chest(1)
+    table.step(SMELT_TICKS)
+    ann, bob = (table.sessions[name].world for name in ("ann", "bob"))
+    assert ann is not None
+    assert bob is not None
+    assert ann.furnace == bob.furnace
+    assert ann.furnace[0] > 0
+    assert ann.chest is not None
+    assert bob.chest is not None
+    assert [s and (s.item.name, s.amount) for s in ann.chest.slots] == [
+        s and (s.item.name, s.amount) for s in bob.chest.slots
+    ]
+    assert table.disagreements() == []
+
+
+def test_time_weather_and_chat_reach_everyone(table: Table) -> None:
+    """The host's commands show in every client and in their chat."""
+    table.server.host = "ann"
+    ann = table.sessions["ann"]
+    ann.say("/time set night")
+    table.step(5)
+    ann.say("/weather rain")
+    table.step(5)
+    assert table.disagreements() == []
+    for session in table.sessions.values():
+        assert session.world is not None
+        assert session.world.weather == "rain"
+        assert any("night" in line.text for line in session.chat)
+
+
+def test_leaving_and_coming_back_keeps_the_inventory(table: Table) -> None:
+    """Others see a player go, and the same player returns with its items."""
+    table.give("cat", "oak_log", 7)
+    table.sessions["cat"].close()
+    table.step(5)
+    others = [table.sessions[name].world for name in ("ann", "bob")]
+    assert all(
+        world is not None and len(world.players) == OTHERS for world in others
+    )
+    del table.sessions["cat"]
+    table.sessions["cat"] = back = join(table.server, table.content, "cat")
+    table.step(SETTLE)
+    assert isinstance(back, ClientSession)
+    held = table.player("cat").inventory.slots[0]
+    assert held is not None
+    assert (held.item.name, held.amount) == ("oak_log", 7)
+    assert table.disagreements() == []
