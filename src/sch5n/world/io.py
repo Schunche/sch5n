@@ -274,21 +274,38 @@ def _block_lookup(
 
     Returns:
         np.ndarray: The id of each palette entry, shifted by one so that
-        index 0 stays air; unknown names are air.
+        index 0 stays air; names the game no longer has are air. Old
+        names and aliases work like in a map file.
 
     """
-    known = {block.name: block.id for block in blocks}
-    for old, new in renames.items():
-        known[old] = known[new]
+    ids = [0]
+    unknown: list[str] = []
+    for name in palette:
+        try:
+            ids.append(blocks.id_of(renames.get(str(name), str(name))))
+        except KeyError:
+            ids.append(0)
+            unknown.append(str(name))
+    if unknown:
+        LOGGER.warning("Blocks this game lacks became air: %s", unknown)
+    return np.array(ids, dtype=np.uint16)
+
+
+def _wall_lookup(palette: Json, blocks: BlockRegistry) -> np.ndarray:
+    """Map the wall palette indices of a save to wall ids.
+
+    Returns:
+        np.ndarray: The id of each palette entry, shifted by one so that
+        index 0 stays no wall; walls the game lacks are no wall. Saves
+        before walls have no palette.
+
+    """
+    saved = palette if isinstance(palette, list) else []
+    known = {wall.name: wall.id for wall in blocks.walls}
+    if lost := [str(name) for name in saved if str(name) not in known]:
+        LOGGER.warning("Walls this game lacks were taken down: %s", lost)
     return np.array(
-        [
-            0,
-            *(
-                known.get(name, 0) if isinstance(name, str) else 0
-                for name in palette
-            ),
-        ],
-        dtype=np.uint16,
+        [0, *(known.get(str(name), 0) for name in saved)], dtype=np.uint8
     )
 
 
@@ -318,20 +335,7 @@ def terrain_from_json(
         msg = "Invalid terrain data"
         raise ParseError(msg)
     lookup = _block_lookup(palette, blocks, renames or {})
-    wall_palette = data.get("wall_palette")  # Saves before walls have none.
-    known_walls = {wall.name: wall.id for wall in blocks.walls}
-    wall_lookup = np.array(
-        [
-            0,
-            *(
-                known_walls.get(name, 0) if isinstance(name, str) else 0
-                for name in (
-                    wall_palette if isinstance(wall_palette, list) else ()
-                )
-            ),
-        ],
-        dtype=np.uint8,
-    )
+    wall_lookup = _wall_lookup(data.get("wall_palette"), blocks)
     tilemap = TileMap(blocks)
     version = data.get("terrain_version", 1)  # Saves before biomes say none.
     tilemap.terrain = Terrain(

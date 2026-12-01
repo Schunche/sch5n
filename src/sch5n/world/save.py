@@ -262,8 +262,7 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
     }
     if inventory.achievements:
         data["achievements"] = [*sorted(inventory.achievements)]
-    if inventory.seen:
-        data["seen"] = [*sorted(inventory.seen)]
+    data["seen"] = [*sorted(inventory.seen)]
     if inventory.death is not None:
         data["death"] = list(inventory.death)
     if inventory.waypoints:
@@ -339,12 +338,20 @@ def _restore_worn(
     seen = data.get("seen")
     if isinstance(seen, list):
         inventory.seen = {entry for entry in seen if isinstance(entry, str)}
+    else:
+        # Saves from before the game kept what a player had held show the
+        # whole recipe book, as it always was.
+        inventory.seen = {item.name for item in items}
     armor = data.get("armor", [])
     if isinstance(armor, list):
         for index, slot in enumerate(armor[: len(inventory.armor)]):
             stack = _slot_from_json(slot, items)
             if stack is None or stack.item.spec.armor == ARMOR_PARTS[index]:
                 inventory.armor[index] = stack
+            else:
+                # An item that is not armor of that kind any more goes into
+                # the bag instead of being lost.
+                inventory.add(stack)
 
 
 def _restore_effects(inventory: Inventory, data: dict[str, Json]) -> None:
@@ -702,6 +709,8 @@ def _chests_from_json(
             slots = value["slots"] if isinstance(value, dict) else None
             size = len(slots) if isinstance(slots, list) else 0
             chests[tile] = inventory_from_json(value, content.items, size)
+            # Only players have held things; a chest has seen nothing.
+            chests[tile].seen = set()
         except ValueError, KeyError, TypeError, ParseError:
             LOGGER.warning("Skipping unreadable chest %r", key)
     return chests

@@ -3,12 +3,19 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from sch5n.game.achievements import load_achievements
 from sch5n.game.config import (
@@ -997,11 +1004,43 @@ def load_settings(data_dir: Path, user_file: Path | None = None) -> Settings:
     """
     if user_file is not None and user_file.exists():
         try:
-            return load_model(Settings, user_file)
+            return _lenient_settings(user_file)
         except OSError, ValueError:
             LOGGER.exception("Ignoring broken settings file %s", user_file)
     path = data_dir / "settings.json"
     return load_model(Settings, path) if path.exists() else Settings()
+
+
+def _lenient_settings(user_file: Path) -> Settings:
+    """Read a settings file, dropping the entries that do not fit.
+
+    A key this version does not know (one a newer or older version wrote, or
+    a typo) or a value that is out of range costs only that entry, which goes
+    back to its default, never the whole file.
+
+    Returns:
+        Settings: The settings, with the default for every dropped entry.
+
+    Raises:
+        ValidationError: The file is not a JSON object.
+
+    """
+    data = json.loads(user_file.read_text(encoding="utf-8"))
+    while True:
+        try:
+            return Settings.model_validate(data)
+        except ValidationError as error:
+            bad = {
+                str(problem["loc"][0])
+                for problem in error.errors()
+                if problem["loc"]
+            }
+            if not isinstance(data, dict) or not bad & data.keys():
+                raise
+            LOGGER.warning(
+                "Ignoring settings %s in %s", sorted(bad), user_file.name
+            )
+            data = {key: v for key, v in data.items() if key not in bad}
 
 
 def save_settings(settings: Settings, user_file: Path) -> None:
