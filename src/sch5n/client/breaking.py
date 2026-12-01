@@ -398,6 +398,31 @@ def art_alpha(pixels: np.ndarray, uvs: np.ndarray) -> np.ndarray:
     return alpha.reshape((*uvs.shape[:-1], ART, ART))
 
 
+def _chip_uvs(
+    chips: Sequence[Chip],
+    walled: np.ndarray,
+    block_uvs: np.ndarray,
+    wall_uvs: np.ndarray | None,
+) -> np.ndarray:
+    """Texture rectangle of the picture each chip was broken from.
+
+    Returns:
+        np.ndarray: `(n, 4)` texture coordinates.
+
+    """
+    ids = np.array([c.block for c in chips])
+    variants = np.array([c.variant for c in chips])
+    # A wall's id means nothing among the blocks: look up the first one.
+    uv = block_uvs[
+        np.where(walled, 0, ids),
+        np.minimum(variants, block_uvs.shape[1] - 1),
+    ].astype(np.float64)
+    if wall_uvs is not None and walled.any():
+        pick = np.minimum(variants[walled], wall_uvs.shape[1] - 1)
+        uv[walled] = wall_uvs[ids[walled], pick]
+    return uv
+
+
 def chip_rows(
     chips: Sequence[Chip],
     block_uvs: np.ndarray,
@@ -420,30 +445,18 @@ def chip_rows(
     if not chips:
         return rows
     pixel = tile_size / ART
-    last = block_uvs.shape[1] - 1
     walled = np.array([c.wall for c in chips])
-    # A wall's id means nothing among the blocks: look up the first one.
-    blocks = np.where(walled, 0, [c.block for c in chips])
-    variants = np.minimum(np.array([c.variant for c in chips]), last)
     cells = np.maximum(
         np.rint(np.array([c.size for c in chips]) / pixel), 1
     ).astype(np.int64)
+    room = ART - cells
     cols = np.minimum(
-        np.floor(np.array([c.u for c in chips]) * ART).astype(np.int64),
-        ART - cells,
+        np.floor(np.array([c.u for c in chips]) * ART).astype(np.int64), room
     )
     lines = np.minimum(
-        np.floor(np.array([c.v for c in chips]) * ART).astype(np.int64),
-        ART - cells,
+        np.floor(np.array([c.v for c in chips]) * ART).astype(np.int64), room
     )
-    uv = block_uvs[blocks, variants].astype(np.float64)
-    if wall_uvs is not None and walled.any():
-        ids = np.array([c.block for c in chips])[walled]
-        pick = np.minimum(
-            np.array([c.variant for c in chips])[walled],
-            wall_uvs.shape[1] - 1,
-        )
-        uv[walled] = wall_uvs[ids, pick]
+    uv = _chip_uvs(chips, walled, block_uvs, wall_uvs)
     du = (uv[:, 2] - uv[:, 0]) / ART
     dv = (uv[:, 3] - uv[:, 1]) / ART
     side = cells * pixel

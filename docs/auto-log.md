@@ -2096,3 +2096,6 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 
 - Ores in sandstone, terracotta, mud, ice and the other deep rocks showed a grey stone square (the ore textures are stone with a vein). The vein is now split off each ore texture at load time (every pixel that is not a colour of its host's textures, `render.veins.vein_image`, so it works for every variant and for resource packs) and drawn over the host's own picture; the host is the rock with most tiles in the two tiles around the ore (nearer tiles count more, ties and no rock around go to stone), and ores join that rock for rim and fade edges instead of stone. `BlockSpec.hosts` on the eight ores lists the rocks (same as `strata.HOSTS`, tested). No new art, drops and mining untouched. Tests: `tests/test_veins.py`, `test_an_ore_is_drawn_over_the_rock_it_sits_in`.
 - Left: the crumbs of a broken ore are still grey pieces of its texture; an ore between two rocks may change host when a neighbour is mined.
+
+## Polish balance, sync and commands (2026-12-02)
+- `chip_rows` split (`_chip_uvs`) to clear the last ruff too-many-locals error.
