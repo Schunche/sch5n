@@ -125,6 +125,6 @@ class LanguageScene(Scene):
                 app.text,
                 style,
                 mouse,
-                selected=button.id == focused,
+                focused=button.id == focused,
             )
         app.draw_cursor()

@@ -426,6 +426,6 @@ class NewWorldScene(Scene):
             )
         for button in self.buttons:
             button.draw(
-                app.batch, app.text, style, mouse, selected=button.id == active
+                app.batch, app.text, style, mouse, focused=button.id == active
             )
         app.draw_cursor()

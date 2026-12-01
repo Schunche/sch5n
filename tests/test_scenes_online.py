@@ -175,7 +175,7 @@ def test_steam_join_fills_in_a_name_and_waits(
     app: App, screen: MultiplayerScene, steam: FakeSteam
 ) -> None:
     """No saved name: the Steam one is used; the screen shows it waits."""
-    app.update_settings(player_name=" ")
+    screen.name.text = " "
     screen.join_steam(LOBBY)
     assert steam.joined == [LOBBY]
     assert screen.joining

@@ -2040,7 +2040,8 @@ class SettingsScene(Scene):
                 app.text,
                 style,
                 mouse,
-                selected=page is self.page or button.id == active,
+                selected=page is self.page,
+                focused=button.id == active,
             )
 
         for index, row in enumerate(self.rows):
@@ -2054,7 +2055,7 @@ class SettingsScene(Scene):
         self._draw_message()
         for button in self.buttons:
             button.draw(
-                app.batch, app.text, style, mouse, selected=button.id == active
+                app.batch, app.text, style, mouse, focused=button.id == active
             )
         if self.page is Page.INTERFACE:
             self._draw_preview()

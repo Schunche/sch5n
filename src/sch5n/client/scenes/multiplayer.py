@@ -423,7 +423,7 @@ class MultiplayerScene(Scene):
         """Join a Steam friend's game through its lobby."""
         if self.joining:
             self.cancel()
-        if not self.app.settings.player_name.strip():
+        if not self.name.text.strip():
             name = self.app.steam.player_name() or tr("Player")
             self.app.update_settings(player_name=name)
             self.name.text = name
@@ -667,7 +667,7 @@ class MultiplayerScene(Scene):
         # A row that cannot be joined does not light up under the mouse.
         hover = mouse if row.usable else (-1.0, -1.0)
         row.button.draw(
-            app.batch, app.text, style, hover, selected=row.button.id == active
+            app.batch, app.text, style, hover, focused=row.button.id == active
         )
         text = rgba(style.color("text" if row.usable else "text_dim"))
         dim = rgba(style.color("text_dim"))
@@ -831,7 +831,7 @@ class MultiplayerScene(Scene):
         active = self.focus.focused(self._stops())
         for button in self.buttons:
             button.draw(
-                app.batch, app.text, style, mouse, selected=button.id == active
+                app.batch, app.text, style, mouse, focused=button.id == active
             )
         app.draw_cursor()
 

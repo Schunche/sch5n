@@ -588,7 +588,7 @@ class AchievementsScene(Scene):
                 app.text,
                 style,
                 mouse,
-                selected=(button.id == "clear" and self.confirming)
-                or button.id == focused,
+                selected=button.id == "clear" and self.confirming,
+                focused=button.id == focused,
             )
         app.draw_cursor()

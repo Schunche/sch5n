@@ -136,7 +136,7 @@ class Button:
         room = self.rect.w - 2 * style.px(BUTTON_PADDING)
         return text.fit(self.label, style.font(style.button.font_size), room)
 
-    def draw(
+    def draw(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
         text: TextRenderer,
@@ -144,12 +144,20 @@ class Button:
         mouse: tuple[float, float],
         *,
         selected: bool = False,
+        focused: bool = False,
     ) -> None:
-        """Queue the button for drawing. `selected` adds an accent border."""
+        """Queue the button for drawing.
+
+        `selected` adds an accent border, for a button that is on. `focused`
+        is where the keyboard is: the accent border too, and lit like under
+        the mouse, so it shows even on a button that is on.
+        """
         b = style.button
         r = self.rect
         rect = (r.x, r.y, r.w, r.h)
-        inner = "button_hover" if self.contains(mouse) else "button_inner"
+        selected = selected or focused
+        lit = focused or self.contains(mouse)
+        inner = "button_hover" if lit else "button_inner"
         radius = style.px(b.border_radius)
         batch.shape(rect, rgba(style.color(inner)), radius=radius)
         border = "accent" if selected else "button_border"

@@ -159,6 +159,23 @@ def test_labels_tell_mode_difficulty_and_cheats(screen: WorldsScene) -> None:
     assert info.mode is GameMode.SURVIVAL
 
 
+def test_a_narrow_row_keeps_the_name_before_the_details(
+    screen: WorldsScene,
+) -> None:
+    """The time, then the difficulty, then the rest go before the name does."""
+    info = WorldInfo("Seaside", screen.worlds[0].path, time.time())
+    wide = screen.world_label(info, time.time(), 400)
+    assert wide.startswith("Seaside")
+    assert "just now" in wide
+    for row in range(120, 400, 10):
+        label = screen.world_label(info, time.time(), row)
+        # Never a bare "..." for a short name while it still fits.
+        assert not label.startswith("..."), (row, label)
+    narrow = screen.world_label(info, time.time(), 150)
+    assert narrow.startswith("Seaside")
+    assert "(" not in narrow
+
+
 def test_favorite_toggles_and_blocks_deleting(screen: WorldsScene) -> None:
     """A favorite goes on top, and cannot be deleted until unpinned."""
     last = screen.worlds[-1].name

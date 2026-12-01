@@ -279,9 +279,9 @@ class MainMenu(Scene):
                 app.text,
                 style,
                 mouse,
-                selected=button.id == focused,
+                focused=button.id == focused,
             )
-        self._draw_trophy(mouse, selected=focused == self.trophy.id)
+        self._draw_trophy(mouse, focused=focused == self.trophy.id)
 
         shown = " ".join(
             filter(None, (translate_line(self.notice), self.problems))
@@ -312,12 +312,12 @@ class MainMenu(Scene):
         app.draw_cursor()
 
     def _draw_trophy(
-        self, mouse: tuple[float, float], *, selected: bool = False
+        self, mouse: tuple[float, float], *, focused: bool = False
     ) -> None:
         """Draw the achievements button: a trophy, whole art pixels big."""
         app = self.app
         button = self.trophy
-        button.draw(app.batch, app.text, app.ui, mouse, selected=selected)
+        button.draw(app.batch, app.text, app.ui, mouse, focused=focused)
         cell = max(1, round(button.rect.h * TROPHY_SHARE / TROPHY_PIXELS))
         side = TROPHY_PIXELS * cell
         x, y = button.rect.center

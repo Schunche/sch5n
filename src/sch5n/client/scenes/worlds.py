@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from sch5n.client import keys
 from sch5n.client.button_focus import ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
-from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     BUTTON_PADDING,
@@ -93,6 +93,8 @@ HEART_ROWS = (
 `o` the light reflected on its upper left."""
 HEART_PIXEL = 2
 HEART_COLORS = {"#": (255, 82, 122), "o": (255, 214, 224)}
+MIN_NAME = "WWWWWW"
+"""The least of a world's name worth showing beside its details."""
 HEART_GAP = 8
 """Space between the heart and the world name."""
 
@@ -338,11 +340,24 @@ class WorldsScene(Scene):
         heart = len(HEART_ROWS[0]) * cell
         room = row_width - 2 * (px(BUTTON_PADDING) + px(HEART_GAP) + heart)
         measure = self.app.text.measure
-        suffix = f"  ({", ".join([*parts, last_played(world.modified, now)])})"
-        if measure(world.name, font)[0] > room - measure(suffix, font)[0]:
-            suffix = f"  ({", ".join(parts)})"  # no room for the time
-        room -= measure(suffix, font)[0]
-        return self.app.text.fit(world.name, font, room) + suffix
+        name = measure(world.name, font)[0]
+        # What follows the name, most first; the name matters most, so what
+        # follows goes before the name is cut much.
+        difficulty = tr(world.difficulty.label)
+        extras = [part for part in parts if part != difficulty]
+        suffixes = [
+            f"  ({", ".join([*parts, last_played(world.modified, now)])})",
+            f"  ({", ".join(parts)})",
+            f"  ({", ".join(extras)})" if extras else "",
+            "",
+        ]
+        enough = measure(MIN_NAME + ELLIPSIS, font)[0]
+        left, suffix = room, ""
+        for suffix in suffixes:
+            left = room - measure(suffix, font)[0]
+            if name <= left or (suffix != suffixes[0] and left >= enough):
+                break
+        return self.app.text.fit(world.name, font, left) + suffix
 
     def play(self, world: WorldInfo) -> None:
         """Load a saved world and play it."""
@@ -583,7 +598,7 @@ class WorldsScene(Scene):
                 )
         for button in self.world_buttons + self.side_buttons:
             button.draw(
-                app.batch, app.text, style, mouse, selected=button.id == active
+                app.batch, app.text, style, mouse, focused=button.id == active
             )
         for button, world in zip(
             self.world_buttons, self.worlds, strict=False
@@ -603,6 +618,6 @@ class WorldsScene(Scene):
             )
         for button in self.buttons:
             button.draw(
-                app.batch, app.text, style, mouse, selected=button.id == active
+                app.batch, app.text, style, mouse, focused=button.id == active
             )
         app.draw_cursor()
