@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -47,6 +48,8 @@ class LanguageScene(Scene):
         self.then = then
         self.buttons: list[Button] = []
         self.panel = Rect(0, 0, 0, 0)
+        self.focus = ButtonFocus()
+        """Where the keyboard is on the languages."""
         self.update_layout()
 
     def layout(self) -> None:
@@ -90,7 +93,7 @@ class LanguageScene(Scene):
             ):
                 self.on_button(hit_button(self.buttons, event.pos))
             case _:
-                pass
+                self.on_button(self.focus.handle(event, self.buttons))
 
     def on_button(self, code: str | None) -> None:
         """Save the language and go on."""
@@ -115,6 +118,13 @@ class LanguageScene(Scene):
         )
         draw_panel(app.batch, self.panel, style)
         mouse = app.window.mouse_pos
+        focused = self.focus.focused(self.buttons)
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
+            button.draw(
+                app.batch,
+                app.text,
+                style,
+                mouse,
+                selected=button.id == focused,
+            )
         app.draw_cursor()

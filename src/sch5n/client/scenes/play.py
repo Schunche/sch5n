@@ -179,6 +179,8 @@ LEAVE_BED_SHARE = 0.68
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
+DEATH_FADE_IN = 0.3
+"""Seconds the red and the words of the death screen take to come in."""
 ARMOR_LABEL = TextStyle(
     size=14, color=rgba((220, 220, 230)), anchor=Anchor.BOTTOM_RIGHT
 )
@@ -2538,7 +2540,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_death(self, area: Rect) -> None:
         """Dim the game and say the player died, fading away."""
         app = self.app
-        fade = min(1.0, self.death_ticks / app.tick_rate)
+        rate = app.tick_rate
+        # In over a moment, then out over the last second.
+        appear = min(
+            1.0, (DEATH_TICKS - self.death_ticks + 1) / (DEATH_FADE_IN * rate)
+        )
+        fade = min(1.0, self.death_ticks / rate, appear)
         w, h = app.screen
         app.batch.shape((0, 0, w, h), rgba((120, 0, 0), 0.45 * fade))
         y = area.y
@@ -3704,7 +3711,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         app = self.app
         world = self.world
-        lines = [f"{app.fps:.0f} fps, {app.batch.draw_calls} draw calls"]
+        lines = [f"{app.fps:.0f} fps, {app.frame_draw_calls} draw calls"]
         player = self.player
         if player is not None:
             body = player.body

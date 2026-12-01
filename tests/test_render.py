@@ -2351,6 +2351,24 @@ def test_the_death_message_fits_a_phone_sized_window(
         play.leave()
 
 
+def test_the_death_screen_comes_in_and_fades_out(app: App) -> None:
+    """The red is faint on the first tick, full in between, gone at the end."""
+    play = PlayScene.singleplayer(app)
+    try:
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        redness = []
+        for ticks in (DEATH_TICKS, DEATH_TICKS // 2, 1):
+            play.death_ticks = ticks
+            pixels = draw(app, play).astype(float)
+            redness.append(pixels[..., 0].mean() - pixels[..., 1].mean())
+        first, middle, last = redness
+        assert first < middle
+        assert last < middle
+    finally:
+        play.leave()
+
+
 def test_the_baron_and_its_puddles_draw(app: App) -> None:
     """The baron has a picture for every warning, and puddles are drawn."""
     for kind in ("slime_baron", "slime_baronet"):
@@ -2462,6 +2480,19 @@ def test_taking_damage_flashes_the_screen(app: App) -> None:
         play.tick()
     assert play.hurt_ticks == 0
     play.leave()
+
+
+def test_debug_lines_count_the_draw_calls_of_a_whole_frame(app: App) -> None:
+    """F3 shows the last finished frame, not the part drawn so far."""
+    play = PlayScene.singleplayer(app)
+    before = app.frame_draw_calls
+    try:
+        app.frame_draw_calls = 7
+        app.batch.draw_calls = 2
+        assert play.debug_lines()[0].endswith("7 draw calls")
+    finally:
+        app.frame_draw_calls = before
+        play.leave()
 
 
 def test_debug_lines_show_the_time_of_day(app: App) -> None:

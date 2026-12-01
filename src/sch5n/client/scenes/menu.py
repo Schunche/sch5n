@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.about import __full_version__
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.camera import Camera
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
@@ -155,6 +156,8 @@ class MainMenu(Scene):
         self.buttons: list[Button] = []
         self.trophy = Button("achievements", "", Rect(0, 0, 0, 0))
         """Square button in the top right corner that opens the list."""
+        self.focus = ButtonFocus()
+        """Where the keyboard is on the buttons, trophy last."""
         self.panel = Rect(0, 0, 0, 0)
         self.update_layout()
 
@@ -207,7 +210,9 @@ class MainMenu(Scene):
                     hit_button([*self.buttons, self.trophy], event.pos)
                 )
             case _:
-                pass
+                self.on_button(
+                    self.focus.handle(event, [*self.buttons, self.trophy])
+                )
 
     def notify(self, text: str) -> None:
         """Show a message under the buttons."""
@@ -265,9 +270,16 @@ class MainMenu(Scene):
 
         draw_panel(app.batch, self.panel, style)
         mouse = app.window.mouse_pos
+        focused = self.focus.focused([*self.buttons, self.trophy])
         for button in self.buttons:
-            button.draw(app.batch, app.text, style, mouse)
-        self._draw_trophy(mouse)
+            button.draw(
+                app.batch,
+                app.text,
+                style,
+                mouse,
+                selected=button.id == focused,
+            )
+        self._draw_trophy(mouse, selected=focused == self.trophy.id)
 
         if self.notice:
             size = style.font(NOTICE_SIZE)
@@ -294,11 +306,13 @@ class MainMenu(Scene):
         self._draw_version()
         app.draw_cursor()
 
-    def _draw_trophy(self, mouse: tuple[float, float]) -> None:
+    def _draw_trophy(
+        self, mouse: tuple[float, float], *, selected: bool = False
+    ) -> None:
         """Draw the achievements button: a trophy, whole art pixels big."""
         app = self.app
         button = self.trophy
-        button.draw(app.batch, app.text, app.ui, mouse)
+        button.draw(app.batch, app.text, app.ui, mouse, selected=selected)
         cell = max(1, round(button.rect.h * TROPHY_SHARE / TROPHY_PIXELS))
         side = TROPHY_PIXELS * cell
         x, y = button.rect.center

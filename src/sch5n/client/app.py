@@ -189,6 +189,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self._next_scene: Scene | None = None
         self.frame = 0
         self.fps = 0.0
+        self.frame_draw_calls = 0
+        """Draw calls of the last whole frame, for the F3 lines: the count of
+        the frame being drawn is partial while its overlay is made."""
         self._update_viewport()
 
     def _open_window(self) -> None:
@@ -628,6 +631,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                     time.sleep(tick)
                     continue
 
+                self.frame_draw_calls = self.batch.draw_calls
                 self.batch.draw_calls = 0
                 scene.update_layout()
                 scene.render()
