@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING
 from sch5n.client.recipe_book import RecipeBook, station_label
 from sch5n.game.crafting import craft, fill_recipe
 from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
+from sch5n.game.mining import can_place
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.world.tilemap import TileMap
+from tests.test_full_hand import beside, game_holding, use_until_gone
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
@@ -311,3 +314,23 @@ def test_the_recipe_book_filters_by_station(content: Content) -> None:
     assert "Alembic" in book.heading
     assert station_label("cooking_pot") == "Cooking pot"
     assert not station_label("")
+
+
+def test_stations_stand_on_the_ground(content: Content) -> None:
+    """A station needs a floor, not a wall, and drops when it goes."""
+    tilemap = TileMap(content.blocks)
+    stone = content.blocks.id_of("stone")
+    tilemap.set(1, 0, stone)
+    for block in content.blocks:
+        if block.spec.station is None:
+            continue
+        assert block.spec.stands, block.name
+        assert not can_place(tilemap, 2, 0, block), block.name
+        assert can_place(tilemap, 1, -1, block), block.name
+    game = game_holding(content, "wooden_shovel")
+    x, y = beside(game)
+    bench = content.blocks.id_of("crafting_bench")
+    game.tilemap.set(x, y, bench)
+    floor = game.tilemap.get(x, y + 1)
+    assert use_until_gone(game, (x, y + 1), floor)
+    assert game.tilemap.get(x, y) != bench
