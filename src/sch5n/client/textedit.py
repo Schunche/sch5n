@@ -34,6 +34,9 @@ class TextEdit:
         self.caret = len(text)
         self.anchor = self.caret
         """The other end of the selection; equal to `caret` for none."""
+        self.locked = False
+        """Whether the text cannot be changed; it can still be selected
+        and copied."""
 
     @property
     def text(self) -> str:
@@ -62,7 +65,7 @@ class TextEdit:
 
     def _delete_selection(self) -> bool:
         start, end = self.selection
-        if start == end:
+        if start == end or self.locked:
             return False
         self._text = self._text[:start] + self._text[end:]
         self.caret = self.anchor = start
@@ -71,8 +74,10 @@ class TextEdit:
     def type(self, chars: str) -> None:
         """Insert printable characters at the caret, up to `max_length`.
 
-        A selection is replaced.
+        A selection is replaced. Nothing changes while `locked`.
         """
+        if self.locked:
+            return
         clean = "".join(c for c in chars if c.isprintable())
         self._delete_selection()
         room = self.max_length - len(self._text)
@@ -83,7 +88,7 @@ class TextEdit:
 
     def backspace(self, *, word: bool = False) -> None:
         """Delete the selection, or the character or word before the caret."""
-        if self._delete_selection() or self.caret == 0:
+        if self._delete_selection() or self.caret == 0 or self.locked:
             return
         start = self.word_left(self.caret) if word else self.caret - 1
         self._text = self._text[:start] + self._text[self.caret :]
@@ -91,7 +96,11 @@ class TextEdit:
 
     def delete(self, *, word: bool = False) -> None:
         """Delete the selection, or the character or word after the caret."""
-        if self._delete_selection() or self.caret >= len(self._text):
+        if (
+            self._delete_selection()
+            or self.caret >= len(self._text)
+            or self.locked
+        ):
             return
         end = self.word_right(self.caret) if word else self.caret + 1
         self._text = self._text[: self.caret] + self._text[end:]

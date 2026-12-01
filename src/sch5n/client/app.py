@@ -332,23 +332,28 @@ class App:  # ruff: ignore[too-many-public-methods]
         return trophies
 
     def _use_steam_name(self) -> None:
-        """Take the Steam name while the player name is still the default.
+        """Take the Steam name as the player name, with Steam signed in.
 
-        A name typed in the game always wins over it.
+        It cannot be changed in the game then (`steam_name`); a name
+        changed in Steam is picked up on the next start.
         """
-        default = Settings.model_fields["player_name"].default
-        name = self.steam.player_name()
-        if name and self.settings.player_name == default:
+        self.steam_name = self.steam.player_name()
+        """The player's Steam name, which is their name in the game, or
+        `None` without Steam."""
+        if self.steam_name and self.settings.player_name != self.steam_name:
             self.settings = self.settings.model_copy(
-                update={"player_name": name}
+                update={"player_name": self.steam_name}
             )
 
     def update_settings(self, **changes: object) -> None:
         """Change settings, apply them to the window and save them.
 
-        The current keybinds are always included.
+        The current keybinds are always included. With Steam signed in the
+        player name stays the Steam name.
         """
         previous = self.settings
+        if self.steam_name:
+            changes["player_name"] = self.steam_name
         mode = changes.get("display_mode")
         if isinstance(mode, DisplayMode) and mode.fullscreen:
             changes.setdefault("fullscreen_kind", mode)

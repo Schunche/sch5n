@@ -226,3 +226,24 @@ def test_help_explains_one_command() -> None:
     assert help_lines("/w") == ("/msg <player> <text>",)
     assert "Did you mean /time?" in unknown_command("tiem")
     assert "Try /help" in unknown_command("zzzz")
+
+
+def test_locked_text_can_be_selected_and_copied_but_not_changed() -> None:
+    """A locked edit ignores typing, deleting, cutting and pasting."""
+    clip = Clip("pasted")
+    edit = TextEdit("Gabe", 20)
+    edit.locked = True
+    edit.type("x")
+    key(edit, keys.KEY_BACKSPACE, clip=clip)
+    key(edit, keys.KEY_HOME, clip=clip)
+    key(edit, keys.KEY_DELETE, clip=clip)
+    key(edit, keys.KEY_DELETE, CTRL, clip=clip)
+    key(edit, keys.KEY_V, CTRL, clip=clip)
+    assert edit.text == "Gabe"
+    key(edit, keys.KEY_A, CTRL, clip=clip)
+    key(edit, keys.KEY_X, CTRL, clip=clip)
+    assert clip.text == "Gabe"
+    assert edit.text == "Gabe"
+    edit.type("new")
+    key(edit, keys.KEY_BACKSPACE, CTRL, clip=clip)
+    assert edit.text == "Gabe"

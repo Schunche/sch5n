@@ -56,6 +56,7 @@ from sch5n.client.ui import (
     FOOTER_MARGIN,
     GAP,
     SLOT_PIXELS,
+    STEAM_NAME_NOTE,
     Button,
     TextField,
 )
@@ -1686,6 +1687,34 @@ def test_hosts_name_themselves(app: App) -> None:
     assert stack.item.name == "oak_log"
     renamed.leave()
     app.update_settings(player_name=default)
+
+
+def test_steam_name_is_the_player_name(app: App) -> None:
+    """With Steam the name fields are locked and settings keep its name."""
+    default = Settings().player_name
+    app.steam_name = "Gabe"
+    try:
+        app.update_settings(player_name="Someone")
+        assert app.settings.player_name == "Gabe"
+        worlds = WorldsScene(app, back=MainMenu(app))
+        joining = MultiplayerScene(app, back=MainMenu(app))
+        for field in (worlds.player_name, joining.name):
+            assert field.locked
+            assert field.text == "Gabe"
+            assert STEAM_NAME_NOTE in field.label
+        worlds.on_event(press(keys.KEY_BACKSPACE))
+        worlds.on_event(CharEvent("x"))
+        assert worlds.player_name.text == "Gabe"
+        settings = SettingsScene(
+            app, back=MainMenu(app), page=Page.MULTIPLAYER
+        )
+        click_value(settings, Option.PLAYER_NAME)
+        assert STEAM_NAME_NOTE in settings.message
+        assert settings.editing is None
+    finally:
+        app.steam_name = None
+        app.update_settings(player_name=default)
+    assert not WorldsScene(app, back=MainMenu(app)).player_name.locked
 
 
 def test_cursor_can_be_the_system_pointer(app: App) -> None:

@@ -29,6 +29,7 @@ from sch5n.client.ui import (
     footer_buttons,
     group_width,
     hit_button,
+    lock_to_steam,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_start import plan_for, read_source
@@ -112,6 +113,7 @@ class WorldsScene(Scene):
             settings.player_name,
             MAX_PLAYER_NAME_LENGTH,
         )
+        lock_to_steam(self.player_name, app)
         self.focused = self.player_name
         """The field typing goes to."""
         self.panel = Rect(0, 0, 0, 0)

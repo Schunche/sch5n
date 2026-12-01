@@ -29,6 +29,7 @@ from sch5n.client.ui import (
     FOOTER_MARGIN,
     GAP,
     PANEL_PADDING,
+    STEAM_NAME_NOTE,
     TABLE_WIDTH,
     Button,
     ButtonSpec,
@@ -1137,7 +1138,9 @@ class SettingsScene(Scene):
         if not self.value_rect(index).contains_point(*event.pos):
             return
         if option in TEXT_OPTIONS:
-            if event.button == keys.MOUSE_BUTTON_LEFT:
+            if option is Option.PLAYER_NAME and self.app.steam_name:
+                self.message = f"Your name comes {STEAM_NAME_NOTE}"
+            elif event.button == keys.MOUSE_BUTTON_LEFT:
                 self._start_editing(option)
             return
         step = 1 if event.button == keys.MOUSE_BUTTON_LEFT else -1

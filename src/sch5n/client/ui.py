@@ -19,6 +19,7 @@ from sch5n.math.rect import Rect
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
+    from sch5n.client.app import App
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
@@ -507,6 +508,21 @@ def wrap_to_width(
         else:
             current = joined
     return [*lines, current]
+
+
+STEAM_NAME_NOTE = "from Steam: change it in Steam"
+"""Added to the label of a name field the Steam name fills."""
+
+
+def lock_to_steam(field: TextField, app: App) -> None:
+    """Show the Steam name in a player name field, which cannot change it.
+
+    Does nothing without Steam.
+    """
+    if app.steam_name:
+        field.text = app.steam_name
+        field.locked = True
+        field.label = f"{field.label}, {STEAM_NAME_NOTE}"
 
 
 class TextField(TextEdit):

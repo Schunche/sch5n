@@ -19,6 +19,7 @@ from sch5n.client.ui import (
     fitted_width,
     footer_buttons,
     hit_button,
+    lock_to_steam,
     wrap_to_width,
 )
 from sch5n.client.window import (
@@ -148,6 +149,7 @@ class MultiplayerScene(Scene):
             settings.player_name,
             MAX_NAME_LENGTH,
         )
+        lock_to_steam(self.name, app)
         self.address = TextField(
             "address", "Server address", Rect(0, 0, 0, 0), settings.last_server
         )
