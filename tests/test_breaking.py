@@ -28,6 +28,12 @@ TILE = 32
 PIXEL = TILE // ART
 MIN_STAGES, MAX_STAGES = 5, 8
 SPOT = (3, 2)
+SOLID_ALPHA = 0.9
+"""A crack pixel at least this opaque is a solid line."""
+DARK_COLOR = 0.1
+"""Every colour channel of a solid crack pixel is below this."""
+FAINT_ALPHA = 0.4
+"""A crack pixel at least this opaque still shows."""
 """The tile that is mined."""
 
 
@@ -226,6 +232,6 @@ def test_cracks_are_clearly_visible(tilemap: TileMap) -> None:
     alpha = np.ones((stone + 1, 1, ART, ART), dtype=np.bool_)
     rows = breaking.crack_rows(tilemap, alpha)
     alphas = rows[:, 11]
-    assert alphas.max() >= 0.9
-    assert (rows[alphas >= 0.9][:, 8:11] < 0.1).all()
-    assert (alphas >= 0.4).sum() > len(rows) // 3
+    assert alphas.max() >= SOLID_ALPHA
+    assert (rows[alphas >= SOLID_ALPHA][:, 8:11] < DARK_COLOR).all()
+    assert (alphas >= FAINT_ALPHA).sum() > len(rows) // 3

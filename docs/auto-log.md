@@ -2023,3 +2023,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 
 - Spawn audit on generated worlds (6 seeds, ~9000 hostile spawns in 40 places each): creatures never started in rock, water, lava or in the air, but 65 started inside a cactus (a hurting block that is not solid, so the room check let them in). `_body_fits` now refuses blocks that hurt too. Test: `test_nothing_comes_up_inside_a_cactus`.
 - Despawn range: creatures vanish beyond 48 tiles of every player, but they come out just past the edge of the view, which at a wide window (4000 px, a big screen zoomed out) is farther than 48 tiles, so they were born only to be deleted at once. The range (`Game._despawn_range`) now grows with the widest view of the players: half the view plus the spawn margin and spread plus `DESPAWN_SLACK`. Test: `test_a_very_wide_view_does_not_make_creatures_vanish_at_birth`.
+
+
+## Polish lint, UI and animations, round 2 (2026-12-02)
+
+- `ruff check src tests` is clean again (it reported 82): long methods split (`App.__init__`, `Server.step`, `Server._inventory`, `Client._handle`), `draw_plate` split into `plate_rect` plus a drawing call (six arguments), missing docstring sections and test docstrings added, constants for magic numbers in tests, imports moved to the top, `noqa` comments turned into the repo's `ruff: ignore[...]`. The language reset of the i18n tests is one autouse fixture in `tests/conftest.py`. `Game._tick_mobs` only got `too-many-statements` added to its existing ignore (mob AI is being reworked by another worker).
+- `test_every_data_string_is_translated` failed since the critter variants: `variants` in `animations.json` holds creature ids, not text, and is skipped.

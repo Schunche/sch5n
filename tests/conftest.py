@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from sch5n.game.content import (
@@ -12,8 +14,12 @@ from sch5n.game.content import (
     ItemRegistry,
     ItemsFile,
 )
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language
 from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -22,6 +28,13 @@ def pytest_configure(config: pytest.Config) -> None:
         base = path.GAME_DIR / "dev" / "tmp" / "pytest"
         base.parent.mkdir(parents=True, exist_ok=True)
         config.option.basetemp = base
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _english() -> Iterator[None]:
+    """Put the language back to English after every test."""
+    yield
+    set_language(DEFAULT_LANGUAGE)
 
 
 @pytest.fixture(scope="session")

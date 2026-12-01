@@ -85,8 +85,10 @@ def test_sunlight_stops_at_the_ground() -> None:
 
 
 def test_open_air_under_a_floating_island_stays_lit() -> None:
-    """The sky seen from the side lights the air under an island; only a
-    short shade is left right under it, and a walled room stays dark."""
+    """The sky seen from the side lights the air under an island.
+
+    Only a short shade is left right under it, and a walled room stays dark.
+    """
     solid = np.zeros((80, 140), dtype=bool)
     solid[10:16, 30:110] = True  # an island 80 tiles wide
     sky = sky_light(solid)
@@ -105,8 +107,10 @@ LIT = 0.9
 
 
 def test_air_below_a_cliff_edge_is_lit() -> None:
-    """Open air just under the surface (a valley beside a plateau) is as lit
-    as the sky; only buried ground stays dark."""
+    """Open air just under the surface is as lit as the sky.
+
+    That is a valley beside a plateau; only buried ground stays dark.
+    """
     solid = np.zeros((40, 60), dtype=bool)
     solid[20:, :30] = True
     solid[30:, 30:] = True

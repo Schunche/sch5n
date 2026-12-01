@@ -2,22 +2,21 @@
 """Chat lines and client text follow the language."""
 
 import json
-
-import pytest
+from typing import TYPE_CHECKING
 
 from sch5n.client.chat import format_line
 from sch5n.game.chat import ChatKind
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language
+from sch5n.i18n import set_language
 from sch5n.net.protocol import ChatMessage
 
-
-@pytest.fixture(autouse=True)
-def _english():
-    yield
-    set_language(DEFAULT_LANGUAGE)
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
-def test_system_line_is_translated_through_its_template(tmp_path) -> None:
+def test_system_line_is_translated_through_its_template(
+    tmp_path: Path,
+) -> None:
+    """A system line is matched to a template and its values kept."""
     folder = tmp_path / "lang" / "hu"
     folder.mkdir(parents=True)
     (folder / "x.json").write_text(
@@ -33,7 +32,8 @@ def test_system_line_is_translated_through_its_template(tmp_path) -> None:
     assert format_line(line) == "Ann used /time"
 
 
-def test_player_chat_is_never_translated(tmp_path) -> None:
+def test_player_chat_is_never_translated(tmp_path: Path) -> None:
+    """What players type is shown as they typed it."""
     folder = tmp_path / "lang" / "hu"
     folder.mkdir(parents=True)
     (folder / "x.json").write_text(
@@ -45,6 +45,7 @@ def test_player_chat_is_never_translated(tmp_path) -> None:
 
 
 def test_join_and_whisper_follow_the_language() -> None:
+    """Join and whisper lines are built from the language in use."""
     join = ChatMessage(kind=ChatKind.JOIN, sender="Ann")
     set_language("hu")
     assert format_line(join) == "Ann csatlakozott a játékhoz"

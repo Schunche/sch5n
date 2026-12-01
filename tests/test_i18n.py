@@ -2,22 +2,25 @@
 """The translation helpers and the language question."""
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from sch5n import i18n
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr, translate_line
+from sch5n.i18n import set_language, tr, translate_line
 
-
-@pytest.fixture(autouse=True)
-def _english():
-    yield
-    set_language(DEFAULT_LANGUAGE)
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.fixture
 def data(tmp_path: Path) -> Path:
+    """Write a small Hungarian catalog in two files.
+
+    Returns:
+        Path: The folder the language folder is in.
+
+    """
     folder = tmp_path / "lang" / "hu"
     folder.mkdir(parents=True)
     (folder / "a.json").write_text(
@@ -28,18 +31,21 @@ def data(tmp_path: Path) -> Path:
 
 
 def test_english_is_the_source_text(data: Path) -> None:
+    """English needs no catalog: the text is its own translation."""
     set_language("en", data)
     assert tr("Exit") == "Exit"
     assert tr("{name} joined", name="Bo") == "Bo joined"
 
 
 def test_catalog_files_merge(data: Path) -> None:
+    """Every file of a language is read into one catalog."""
     set_language("hu", data)
     assert (tr("Exit"), tr("Hello")) == ("Kilépés", "Szia")
     assert i18n.language() == "hu"
 
 
 def test_missing_text_and_unknown_language_stay_english(data: Path) -> None:
+    """Untranslated text and an unknown language stay English."""
     set_language("hu", data)
     assert tr("Nothing like it") == "Nothing like it"
     set_language("xx", data)
@@ -47,11 +53,13 @@ def test_missing_text_and_unknown_language_stay_english(data: Path) -> None:
 
 
 def test_placeholders_are_filled(data: Path) -> None:
+    """The values go into the translated template."""
     set_language("hu", data)
     assert tr("{name} joined", name="Bo") == "Bo csatlakozott"
 
 
 def test_finished_lines_match_templates(data: Path) -> None:
+    """A line already filled in is matched back to its template."""
     set_language("hu", data)
     assert translate_line("Bo joined") == "Bo csatlakozott"
     assert translate_line("Exit") == "Kilépés"

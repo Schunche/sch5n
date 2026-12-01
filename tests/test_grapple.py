@@ -15,7 +15,7 @@ from sch5n.game.crafting import crafted
 from sch5n.game.grapple import Hook, HookState
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import Game, TickInput
-from sch5n.net.protocol import PROTOCOL_VERSION
+from sch5n.net.protocol import PROTOCOL_VERSION, InventoryAction
 from sch5n.server.server import Server, player_state
 from tests import test_server as net
 from tests.test_mobs import make_game
@@ -389,8 +389,6 @@ def test_hotbar_changes_wait_for_inputs_sent_before_them(
     content: Content,
 ) -> None:
     """A hook in hand stays in hand for the inputs queued ahead of a switch."""
-    from sch5n.net.protocol import InventoryAction
-
     server = Server(content, flat_world(content), net.SETUP, name="test")
     session = net.join(server, content)
     player = server.game.players[server.clients[0].player_id or 0]

@@ -11,12 +11,12 @@ from sch5n import i18n
 from sch5n.utility import path
 
 TEXT_KEYS = {"name", "description", "flavour", "title", "label"}
-SKIPPED_KEYS = {"fonts"}  # font labels are proper names
+SKIPPED_KEYS = {"fonts", "variants"}  # proper names; creature variant ids
 SKIPPED_FILES = {"game"}  # holds only the game's own name
 PLACEHOLDER = re.compile(r"\{\w+\}")
 
 
-def _collect(node: Any, found: set[str]) -> None:  # noqa: ANN401
+def _collect(node: Any, found: set[str]) -> None:  # ruff: ignore[any-type]
     if isinstance(node, dict):
         for key, value in node.items():
             if key in SKIPPED_KEYS:
@@ -39,6 +39,7 @@ def _english_strings() -> set[str]:
 
 
 def test_every_data_string_is_translated() -> None:
+    """Each name, description and label in the data is translated."""
     catalog = i18n.load_catalog("hu")
     strings = _english_strings()
     assert strings
@@ -49,6 +50,7 @@ def test_every_data_string_is_translated() -> None:
 
 
 def test_placeholders_match() -> None:
+    """A translation keeps the placeholders of its English text."""
     catalog = i18n.load_catalog("hu")
     bad = [
         english

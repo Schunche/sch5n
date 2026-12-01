@@ -13,8 +13,8 @@ from sch5n.game.session import (
     BOSS_LEASH,
     DESPAWN_TILES,
     LATER_BOSSES,
-    SLIMES_FOR_BOSS,
     SHOT_REACH,
+    SLIMES_FOR_BOSS,
     SPAWN_EVERY,
     TickInput,
 )
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 NAMES = ("frost_warden", "dune_pharaoh", "bog_hag", "abyss_wyrm")
 SUMMONERS = ("frost_totem", "sun_sigil", "bog_idol", "abyss_beacon")
+BOSS_ID = 700
+"""The id the test gives the mob it adds."""
 
 
 def test_the_line_up_is_complete_and_consistent(content: Content) -> None:
@@ -212,12 +214,12 @@ def test_a_boss_does_not_fade_at_dawn(content: Content, name: str) -> None:
     kind = KINDS[name]
     game.ticks = NOON
     mob = Mob(kind, (game.player.body.x + 200, GROUND - kind.size[1]))
-    game.mobs[700] = mob
+    game.mobs[BOSS_ID] = mob
     for _ in range(2000):
         game.tick(TickInput())
-        if 700 not in game.mobs:
+        if BOSS_ID not in game.mobs:
             break
-    assert 700 in game.mobs
+    assert BOSS_ID in game.mobs
 
 
 MOB_ID = 800

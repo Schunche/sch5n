@@ -6,7 +6,9 @@ import pytest
 from sch5n.game.config import GameConfig, GameMode
 from sch5n.game.inventory import Inventory
 from sch5n.game.player import WEB_SPEED, Action, Player
+from sch5n.game.session import TickInput, face_target
 from tests.conftest import floor
+from tests.test_mobs import make_game
 lazy from sch5n.game.content import Content
 lazy from sch5n.world.tilemap import TileMap
 
@@ -373,9 +375,6 @@ def test_mining_and_placing_turn_the_player_to_the_target(
     content: Content,
 ) -> None:
     """Facing follows the target even when out of reach or mid-walk."""
-    from sch5n.game.session import TickInput, face_target
-    from tests.test_mobs import make_game
-
     game = make_game(content)
     player = game.player
     size = game.config.tile_size
@@ -393,7 +392,7 @@ def test_mining_and_placing_turn_the_player_to_the_target(
     assert player.facing_left
     # Walking the other way while mining a tile on the left keeps it facing.
     game.step_player(
-        game.local_id if hasattr(game, "local_id") else next(iter(game.players)),
+        next(iter(game.players)),
         TickInput(move_x=1, use=True, target=(cx - 3, 3)),
     )
     assert player.facing_left

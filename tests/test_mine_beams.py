@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Schunche
 """Mineshaft beams hang from solid ground, never in the air of a cave."""
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ def test_no_beam_floats_in_a_cave(content: Content) -> None:
     for seed in SEEDS:
         terrain = Terrain(content.blocks, seed)
         for cell_x in range(-6, 6):
-            for cell_y in range(0, 6):
-                spot = terrain._mine_at(cell_x, cell_y)  # noqa: SLF001
+            for cell_y in range(6):
+                spot = terrain._mine_at(cell_x, cell_y)  # ruff: ignore[private-member-access]
                 if spot is None:
                     continue
                 left, row, length = spot

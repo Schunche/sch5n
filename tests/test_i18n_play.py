@@ -2,25 +2,18 @@
 """The in-game text follows the language."""
 
 import json
-
-import pytest
+import re
 
 from sch5n.client import hints
 from sch5n.client.hints import Controls, readable, tip_text
+from sch5n.client.hud import _tags  # ruff: ignore[import-private-name]
 from sch5n.client.player_list import place_text
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr
+from sch5n.i18n import set_language, tr
 from sch5n.utility import path
 
 
-@pytest.fixture(autouse=True)
-def _english():
-    yield
-    set_language(DEFAULT_LANGUAGE)
-
-
 def test_play_catalog_is_valid_and_keeps_placeholders() -> None:
-    import re
-
+    """The play catalog is valid JSON and keeps every placeholder."""
     file = path.DATA_DIR / "lang" / "hu" / "play.json"
     catalog = json.loads(file.read_text(encoding="utf-8"))
     names = re.compile(r"\{(\w+)")
@@ -29,6 +22,7 @@ def test_play_catalog_is_valid_and_keeps_placeholders() -> None:
 
 
 def test_death_and_pause_text_change_with_language() -> None:
+    """The death and pause screens speak the language in use."""
     assert tr("You died") == "You died"
     set_language("hu")
     assert tr("You died") == "Meghaltál"
@@ -39,8 +33,7 @@ def test_death_and_pause_text_change_with_language() -> None:
 
 
 def test_tooltip_stats_translate() -> None:
-    from sch5n.client.hud import _tags  # noqa: PLC2701
-
+    """The stat lines of a tooltip are translated."""
     assert tr("Damage {damage}", damage=7) == "Damage 7"
     set_language("hu")
     assert tr("Damage {damage}", damage=7) == "Sebzés 7"
@@ -48,6 +41,7 @@ def test_tooltip_stats_translate() -> None:
 
 
 def test_tips_and_key_names_translate() -> None:
+    """The tips and the names of keys are translated."""
     english = tip_text(hints.BASICS)
     assert "Space jumps" in english
     set_language("hu")
@@ -59,6 +53,7 @@ def test_tips_and_key_names_translate() -> None:
 
 
 def test_player_place_translates() -> None:
+    """The place shown in the player list is translated."""
     assert place_text("forest", cave=False) == "Forest, surface"
     set_language("hu")
     assert place_text("forest", cave=True) == "Erdő, barlang"

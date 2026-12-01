@@ -11,7 +11,7 @@ import pytest
 
 from sch5n.game.chat import ChatKind
 from sch5n.game.session import GameSetup
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language, translate_line
+from sch5n.i18n import set_language, translate_line
 from sch5n.net.notices import describe_connect_error, describe_end
 from sch5n.utility import path
 from tests.test_cheats import hosted, said, type_lines
@@ -26,26 +26,37 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 CATALOG = path.DATA_DIR / "lang" / "hu" / "game.json"
 
 
-@pytest.fixture(autouse=True)
-def hungarian(tmp_path: Path):
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def hungarian(tmp_path: Path) -> None:
     """Use this catalog alone, so other files' templates cannot shadow it."""
     folder = tmp_path / "lang" / "hu"
     folder.mkdir(parents=True)
     (folder / "game.json").write_text(CATALOG.read_text(encoding="utf-8"))
     set_language("hu", tmp_path)
-    yield
-    set_language(DEFAULT_LANGUAGE)
 
 
 def catalog() -> dict[str, str]:
+    """Read the catalog the tests check.
+
+    Returns:
+        dict[str, str]: English text to Hungarian.
+
+    """
     return json.loads(CATALOG.read_text(encoding="utf-8"))
 
 
 def sample(template: str) -> str:
+    """Fill a template's placeholders with made up values.
+
+    Returns:
+        str: A line the template would match.
+
+    """
     return PLACEHOLDER.sub(lambda found: f"v{found.group(1)}", template)
 
 
 def test_placeholders_match_in_every_pair() -> None:
+    """A translation keeps the placeholders of its English text."""
     for english, hungarian in catalog().items():
         assert set(PLACEHOLDER.findall(english)) == set(
             PLACEHOLDER.findall(hungarian)
@@ -60,6 +71,7 @@ def test_every_template_resolves_to_itself() -> None:
 
 
 def test_templates_keep_their_values() -> None:
+    """Values in a line carry over to the translation."""
     assert translate_line("Gave 3 Stick to Bob.") == (
         "Átadva Bob játékosnak: 3 Stick."
     )
@@ -68,6 +80,7 @@ def test_templates_keep_their_values() -> None:
 
 
 def test_command_replies_translate(content: Content) -> None:
+    """Every reply to a command has a translation."""
     server, alice, bob = hosted(content, GameSetup(seed=1, cheats=True))
     lines = (
         "/help",
@@ -116,6 +129,7 @@ def test_command_replies_translate(content: Content) -> None:
 
 
 def test_chosen_server_lines() -> None:
+    """Some lines the server sends come out as written."""
     cases = {
         "You are muted.": "Némítva vagy.",
         "The server is full.": "A szerver megtelt.",
@@ -136,6 +150,7 @@ def test_chosen_server_lines() -> None:
 
 
 def test_deaths_and_achievements_from_a_game(content: Content) -> None:
+    """A death line a real game sends is translated."""
     server, alice, bob = hosted(content, GameSetup(seed=1))
     game = server.game
     player = game.players[next(iter(game.players))]
@@ -147,6 +162,7 @@ def test_deaths_and_achievements_from_a_game(content: Content) -> None:
 
 
 def test_join_notices_translate() -> None:
+    """The notices about joining and leaving are translated."""
     kicked = describe_end("Kicked by the host: spam", joined=True)
     assert kicked == "A házigazda kirúgott: spam"
     assert describe_end("The server closed", joined=True) == (
