@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import struct
 import wave
 import zipfile
 from typing import TYPE_CHECKING
@@ -17,6 +18,7 @@ import pytest
 
 from sch5n.client.app import App, Options
 from sch5n.client.audio import Audio, find_audio
+from sch5n.client.render.image import check_size
 from sch5n.client.resourcepacks import (
     ResourceStack,
     clean,
@@ -243,6 +245,42 @@ def test_a_broken_picture_in_a_pack_uses_the_games(
     pack = make_folder(tmp_path / "p", {"textures/tile/stone.png": b"junk"})
     textures = TextureSource(ResourceStack(base, [open_stack_entry(pack)]))
     assert tuple(textures.load("tile/stone")[0, 0]) == RED
+
+
+def png_claiming(width: int, height: int) -> bytes:
+    """Make the start of a PNG that says it is `width` by `height`.
+
+    Returns:
+        bytes: A header with nothing behind it, as a small file that would
+        take gigabytes to unpack.
+
+    """
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", len(header))
+        + b"IHDR"
+        + header
+        + b"\0\0\0\0"
+    )
+
+
+def test_a_picture_claiming_to_be_huge_is_not_unpacked(
+    tmp_path: Path, base: Path
+) -> None:
+    """The header is read first; the game's own picture is used instead."""
+    for size in ((30000, 30000), (1, 5000), (4096, 4096)):
+        pack = make_folder(
+            tmp_path / f"p{size[0]}x{size[1]}",
+            {"textures/tile/stone.png": png_claiming(*size)},
+        )
+        textures = TextureSource(ResourceStack(base, [open_stack_entry(pack)]))
+        assert tuple(textures.load("tile/stone")[0, 0]) == RED
+    with pytest.raises(ValueError, match="too big"):
+        check_size(png_claiming(30000, 30000))
+    # A normal HD picture is fine.
+    check_size(png_claiming(512, 512))
+    check_size(b"not a png at all, but long enough to be looked at")
 
 
 def test_animations_come_whole_from_one_pack(

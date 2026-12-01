@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import struct
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,35 @@ import pygame
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+HEADER_BYTES = 24
+"""Bytes of a PNG that hold its signature and its size."""
+MAX_SIDE = 4096
+MAX_PIXELS = 4096 * 2048
+"""Most a picture may be across, and in all. A resource pack can hold a PNG
+that is a few kilobytes and claims to be tens of thousands of pixels wide,
+which would take gigabytes of memory to unpack."""
+
+
+def check_size(header: bytes) -> None:
+    """Refuse a PNG whose header claims an absurd size, before unpacking it.
+
+    Other formats, and headers that are not PNG, pass: the decoder deals
+    with those.
+
+    Raises:
+        ValueError: The picture is wider or taller than `MAX_SIDE`, or has
+            more than `MAX_PIXELS` pixels.
+
+    """
+    if len(header) < HEADER_BYTES or not header.startswith(PNG_SIGNATURE):
+        return
+    width, height = struct.unpack(">II", header[16:HEADER_BYTES])
+    if max(width, height) > MAX_SIDE or width * height > MAX_PIXELS:
+        msg = f"The picture is {width} x {height} pixels, which is too big"
+        raise ValueError(msg)
 
 
 def surface_to_rgba(surface: pygame.Surface) -> np.ndarray:
@@ -66,8 +96,11 @@ def load_rgba(
 
     """
     if isinstance(path, bytes):
+        check_size(path[:HEADER_BYTES])
         surface = pygame.image.load(BytesIO(path), "image.png")
     else:
+        with path.open("rb") as file:
+            check_size(file.read(HEADER_BYTES))
         surface = pygame.image.load(str(path))
     if size is not None and surface.get_size() != size:
         surface = pygame.transform.scale(surface, size)

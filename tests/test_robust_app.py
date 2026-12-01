@@ -11,6 +11,7 @@ import pytest
 
 from sch5n.client import app as app_module
 from sch5n.client.app import App, Options
+from sch5n.client.render.text import TextStyle
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.window import WindowError
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 TWO = 2
+ROOM = 150
 
 
 def make_app(user: Path) -> App:
@@ -103,3 +105,59 @@ def test_closing_goes_on_after_a_step_fails(tmp_path: Path) -> None:
     application.at_exit(fail)
     application.release()
     assert ran == ["first"]
+
+
+ODD_TEXTS = (
+    "😀🎉 hello 👨‍👩‍👧‍👦 🇭🇺",
+    "日本語のテキスト 한국어 中文",
+    "مرحبا بالعالم שלום",
+    "e" + chr(0x301) * 300,
+    "a\u200bb‍c﻿d",
+    "a\x00b\x07c\x1b[31md\x7f",
+    "\ud800 lone \udfff",
+    "".join(map(chr, (0x202E, 101, 118, 0x202C))),
+    "w" * 3000,
+    "",
+    " " * 50,
+)
+
+
+def test_any_text_can_be_measured_fitted_and_drawn(tmp_path: Path) -> None:
+    """Emoji, other scripts, controls, lone surrogates and huge texts."""
+    application = make_app(tmp_path)
+    try:
+        text = application.text
+        for odd in ODD_TEXTS:
+            for size in (8, 16, 64):
+                text.measure(odd, size)
+                fitted = text.fit(odd, size, ROOM)
+                assert text.measure(fitted, size)[0] <= ROOM or fitted == "..."
+                text.draw(application.batch, odd, (5, 5), TextStyle(size))
+        application.batch.flush()
+    finally:
+        application.release()
+
+
+def test_fit_finds_what_trying_every_length_found(tmp_path: Path) -> None:
+    """Halving gives the same text as cutting one character at a time."""
+    application = make_app(tmp_path)
+    try:
+        text, size = application.text, 16
+
+        def slowly(line: str, room: int) -> str:
+            if text.measure(line, size)[0] <= room:
+                return line
+            for end in range(len(line), 0, -1):
+                shown = f"{line[:end].rstrip()}..."
+                if text.measure(shown, size)[0] <= room:
+                    return shown
+            return "..."
+
+        for line in (
+            "the quick brown fox jumps over the lazy dog",
+            "iiii WWWW",
+        ):
+            for room in range(0, 400, 7):
+                assert text.fit(line, size, room) == slowly(line, room)
+    finally:
+        application.release()

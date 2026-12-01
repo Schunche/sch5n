@@ -117,6 +117,23 @@ def system_font(names: Sequence[str]) -> str | None:
     return substitute
 
 
+def printable(text: str) -> str:
+    """Make text safe for the font.
+
+    Lone surrogates, which no font takes and which a damaged file or a
+    careless sender can leave in a name, become question marks.
+
+    Returns:
+        str: `text`, or a copy without the surrogates.
+
+    """
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "replace").decode("utf-8")
+    return text
+
+
 class TextRenderer:
     """Renders strings with pygame and keeps recently used ones on the GPU.
 
@@ -239,6 +256,7 @@ class TextRenderer:
             tuple[int, int]: Width and height.
 
         """
+        text = printable(text)
         if self.pixelated:
             w, h = self._native_size(text)
             k = self.scale(size)
@@ -272,6 +290,7 @@ class TextRenderer:
             tuple[moderngl.Texture, tuple[int, int]]: Texture and size.
 
         """
+        text = printable(text)
         k = self.scale(size)
         key = (text, k if self.pixelated else size)
         cached = self._cache.get(key)
@@ -339,15 +358,23 @@ class TextRenderer:
             str: `text` if it fits, else its start followed by `...`.
 
         """
+        text = printable(text)
         if self.measure(text, size)[0] <= max_width:
             return text
-        end = len(text)
-        while end > 0:
-            shown = f"{text[:end].rstrip()}{ELLIPSIS}"
+        # The longest start that still fits: a longer start is never
+        # narrower, so it is found by halving, not by trying each length
+        # (text of thousands of characters was slow).
+        low, high = 0, len(text)
+        while low < high:
+            middle = (low + high + 1) // 2
+            shown = f"{text[:middle].rstrip()}{ELLIPSIS}"
             if self.measure(shown, size)[0] <= max_width:
-                return shown
-            end -= 1
-        return ELLIPSIS
+                low = middle
+            else:
+                high = middle - 1
+        if low == 0:
+            return ELLIPSIS
+        return f"{text[:low].rstrip()}{ELLIPSIS}"
 
     def release(self) -> None:
         """Free all cached textures."""

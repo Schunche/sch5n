@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
+from sch5n.game.chat import sanitize
 from sch5n.game.config import Difficulty, GameMode
 from sch5n.game.effects import EffectKind
 from sch5n.game.inventory import (
@@ -91,11 +92,14 @@ def user_worlds_dir() -> Path:
 def clean_name(name: str) -> str:
     """Make a world name presentable: single spaces, limited length.
 
+    Control and invisible characters go (a world file may be edited by
+    hand); emoji and other scripts stay.
+
     Returns:
         str: The name, "World" if nothing is left.
 
     """
-    return " ".join(name.split())[:MAX_NAME_LENGTH] or "World"
+    return sanitize(name, MAX_NAME_LENGTH) or "World"
 
 
 def world_path(directory: Path, name: str) -> Path:
