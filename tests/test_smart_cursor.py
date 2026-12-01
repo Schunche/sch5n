@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import math
 import random
+from dataclasses import replace
 from operator import itemgetter
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -771,12 +773,17 @@ def stone_left(game: Game) -> int:
 
 
 def run_tunnel(
-    content: Content, way: tuple[int, int], ticks: int
+    content: Content,
+    way: tuple[int, int],
+    ticks: int,
+    *,
+    bob: bool = False,
 ) -> tuple[Game, int, float]:
     """Dig along a heading with the use button held, like Ctrl and left click.
 
     The mouse is held far off in the heading and the player holds the keys
-    that way: left or right, and jump for the headings that go up.
+    that way: left or right, and jump for the headings that go up, or all
+    the way if `bob`.
 
     Returns:
         tuple[Game, int, float]: The game, how many blocks were dug out,
@@ -790,7 +797,7 @@ def run_tunnel(
     game.inventory.slots[game.inventory.selected] = ItemStack(held)
     smart = SmartAim()
     before = stone_left(game)
-    up = way[1] < 0
+    up = way[1] < 0 or bob
     highest = game.player.body.center[1]
     for _ in range(ticks):
         body = game.player.body
@@ -841,14 +848,7 @@ def test_the_player_tunnels_on_in_every_direction(
     tunnel = Tunnel(way, START)
     for n in range(1, CLEAR_STEPS + 1):
         assert all(game.tilemap.get(*t) == AIR for t in tunnel.step(n)), n
-    path = set(START).union(*(tunnel.step(n) for n in range(1, STONE_BOTTOM)))
-    dug_out = {
-        (x, y)
-        for x in range(STONE_FROM, STONE_TO)
-        for y in range(STONE_TOP, STONE_BOTTOM)
-        if game.tilemap.get(x, y) == AIR
-    }
-    assert dug_out <= path
+    assert not dug_off(game, way)
     start_x, start_y = 0.5 * SIZE, (HEAD + FEET + 1) / 2 * SIZE
     cx, cy = game.player.body.center
     if way == (0, -1):
@@ -860,6 +860,135 @@ def test_the_player_tunnels_on_in_every_direction(
         if step
     ]
     assert min(walked) >= MIN_WALKED
+
+
+def dug_off(game: Game, way: tuple[int, int]) -> set[tuple[int, int]]:
+    """Find the blocks of the stone mass dug out off a tunnel's line.
+
+    Returns:
+        set[tuple[int, int]]: Air in the mass outside the tunnel from the
+        player's first place.
+
+    """
+    tunnel = Tunnel(way, START)
+    path = set(START).union(*(tunnel.step(n) for n in range(1, STONE_BOTTOM)))
+    return {
+        (x, y)
+        for x in range(STONE_FROM, STONE_TO)
+        for y in range(STONE_TOP, STONE_BOTTOM)
+        if game.tilemap.get(x, y) == AIR and (x, y) not in path
+    }
+
+
+@pytest.mark.parametrize("way", [(1, 0), (-1, 0)])
+def test_the_tunnel_stays_straight_while_the_player_bobs(
+    content: Content, way: tuple[int, int]
+) -> None:
+    """Jumping all the way does not move the tunnel's line up or down."""
+    game, _dug, _highest = run_tunnel(content, way, TUNNEL_TICKS, bob=True)
+    assert not dug_off(game, way)
+    walked = (game.player.body.center[0] / SIZE - 0.5) * way[0]
+    assert walked >= MIN_WALKED
+
+
+def at_angle(game: Game, degrees: float) -> tuple[float, float]:
+    """Make a mouse position far off at an angle from the player.
+
+    Returns:
+        tuple[float, float]: World pixels; 0 is right, 90 down.
+
+    """
+    cx, cy = game.player.body.center
+    turn = math.radians(degrees)
+    return (cx + 8 * SIZE * math.cos(turn), cy + 8 * SIZE * math.sin(turn))
+
+
+def angle_of(way: tuple[int, int]) -> float:
+    """Tell the angle of a heading.
+
+    Returns:
+        float: Degrees, 0 right and 90 down.
+
+    """
+    return math.degrees(math.atan2(way[1], way[0]))
+
+
+def dig_at_angles(
+    content: Content, angles: list[float]
+) -> tuple[Game, list[tuple[int, int]]]:
+    """Dig with the mouse at each angle in turn, a block each.
+
+    Returns:
+        tuple[Game, list[tuple[int, int]]]: The game and the blocks dug.
+
+    """
+    game = start(content)
+    solid_mass(game, content)
+    smart = SmartAim()
+    pickaxe = content.items["iron_pickaxe"]
+    dug: list[tuple[int, int]] = []
+    for degrees in angles:
+        aim = Aim(game.tilemap, game.player, at_angle(game, degrees), SIZE)
+        tile = smart.target(replace(aim, held=pickaxe), digging=True)
+        assert tile is not None
+        dug.append(tile)
+        game.tilemap.set(*tile, AIR)
+    return game, dug
+
+
+STRAIGHTS = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+
+
+@pytest.mark.parametrize("way", STRAIGHTS)
+@pytest.mark.parametrize("off", [-20, -15, 15, 20])
+def test_an_aim_a_little_off_straight_digs_straight(
+    content: Content, way: tuple[int, int], off: float
+) -> None:
+    """15 to 20 degrees off left, right, up or down is still that way."""
+    steps = len(NEXT_STEP[way])
+    _game, dug = dig_at_angles(content, [angle_of(way) + off] * steps)
+    assert set(dug) == NEXT_STEP[way]
+
+
+WOBBLES = 4
+"""Blocks dug with the mouse wobbling, as many as a shaft has in reach."""
+
+
+@pytest.mark.parametrize("first", [-5, 5])
+@pytest.mark.parametrize("edge", [25, 65, 115, 155, -25, -65, -115, -155])
+def test_a_mouse_wobbling_on_an_edge_keeps_one_heading(
+    content: Content, edge: float, first: float
+) -> None:
+    """The tunnel goes on the way the first aim gave.
+
+    The mouse goes five degrees either side of the edge of two headings,
+    in turn.
+    """
+    angles = [edge + first * (-1) ** n for n in range(WOBBLES)]
+    game, _dug = dig_at_angles(content, angles)
+    aim = Aim(game.tilemap, game.player, at_angle(game, edge + first), SIZE)
+    way = heading(aim)
+    assert way is not None
+    assert not dug_off(game, way)
+
+
+def test_the_heading_turns_once_clearly_past_the_edge(
+    content: Content,
+) -> None:
+    """Ten degrees past the edge of the heading held, it turns."""
+    game = start(content)
+
+    def way_at(degrees: float, held: tuple[int, int] | None = None) -> object:
+        aim = Aim(game.tilemap, game.player, at_angle(game, degrees), SIZE)
+        return heading(aim, held)
+
+    assert way_at(24) == (1, 0)
+    assert way_at(26) == (1, 1)
+    assert way_at(34, (1, 0)) == (1, 0)
+    assert way_at(36, (1, 0)) == (1, 1)
+    assert way_at(16, (1, 1)) == (1, 1)
+    assert way_at(14, (1, 1)) == (1, 0)
+    assert way_at(180, (1, 0)) == (-1, 0)
 
 
 def test_a_diagonal_up_is_a_staircase_of_one_block_steps() -> None:

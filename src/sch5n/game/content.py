@@ -96,6 +96,12 @@ class TrunkEnds(_Model):
     """Shown by the lowest block of a stack: the trunk flares into roots."""
     top: str
     """Shown by the highest block of a stack, where the crown starts."""
+    alone: str | None = None
+    """Shown by a block with none of its kind above or below it; without
+    one, such a block shows its own texture."""
+    lies: bool = True
+    """Whether a row of the block with none of it above or below is drawn
+    lying on its side, like a fallen log."""
 
 
 class BlockSpec(_Model):

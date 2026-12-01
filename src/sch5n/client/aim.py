@@ -66,8 +66,15 @@ the mouse is on (`pick`), and only the blocks after it follow the heading."""
 STRAY = 2.0
 """Tiles the player may get to one side of a tunnel's line before digging
 starts a new tunnel from where the player is."""
-OCTANT = math.pi / 4
-"""Angle between two of the eight tunnelling headings."""
+STRAIGHT_SPREAD = math.radians(25)
+"""Angle either side of left, right, up and down that still gives that
+heading: a little more than an eighth of the circle, so a tunnel goes
+straight unless the mouse is clearly on a slant."""
+SLANT_SPREAD = math.pi / 4 - STRAIGHT_SPREAD
+"""Angle either side of a diagonal that gives that heading."""
+HOLD_SPREAD = math.radians(10)
+"""Angle the mouse may stray past the edge of the heading being dug before
+the tunnel turns, so a mouse wobbling on an edge keeps one heading."""
 HEADINGS = (
     (1, 0),
     (1, 1),
@@ -619,8 +626,36 @@ def _footprint(aim: Aim) -> tuple[Tile, ...]:
     )
 
 
-def heading(aim: Aim) -> tuple[int, int] | None:
+def _spread(way: tuple[int, int]) -> float:
+    """Tell how far either side of a heading the mouse gives it.
+
+    Returns:
+        float: The angle, in radians.
+
+    """
+    return SLANT_SPREAD if way[0] and way[1] else STRAIGHT_SPREAD
+
+
+def _off(angle: float, way: tuple[int, int]) -> float:
+    """Tell how far an angle is from a heading, either way round.
+
+    Returns:
+        float: The angle between them, in radians, up to half a turn.
+
+    """
+    turn = 2 * math.pi
+    gap = (angle - math.atan2(way[1], way[0])) % turn
+    return min(gap, turn - gap)
+
+
+def heading(
+    aim: Aim, held: tuple[int, int] | None = None
+) -> tuple[int, int] | None:
     """Tell which of the eight directions the mouse is in, from the player.
+
+    The straight headings take `STRAIGHT_SPREAD` either side, the diagonals
+    the rest. A heading already `held` is kept until the mouse is
+    `HOLD_SPREAD` past its edge.
 
     Returns:
         tuple[int, int] | None: A step like `(1, -1)`, up and right (y
@@ -631,8 +666,10 @@ def heading(aim: Aim) -> tuple[int, int] | None:
     dx, dy = aim.mouse[0] - cx, aim.mouse[1] - cy
     if math.hypot(dx, dy) < MIN_HEADING * aim.tile_size:
         return None
-    index = round(math.atan2(dy, dx) / OCTANT) % len(HEADINGS)
-    return HEADINGS[index]
+    angle = math.atan2(dy, dx)
+    if held is not None and _off(angle, held) <= _spread(held) + HOLD_SPREAD:
+        return held
+    return min(HEADINGS, key=lambda way: _off(angle, way) - _spread(way))
 
 
 def far_off(aim: Aim) -> bool:
@@ -762,13 +799,17 @@ class SmartAim:
     eight directions. With the mouse far off (`far_off`) the tunnel is laid
     out from where the player stood (`Tunnel`), and once it has met rock
     nothing off it is dug: where the next block is out of reach, it waits
-    for the player to follow. Turning the mouse to another heading, or
-    straying off the line, starts a new tunnel from the player.
+    for the player to follow. The heading holds while the mouse wobbles
+    (see `heading`); turning the mouse clearly to another one, or straying
+    off the line, starts a new tunnel from the player. The line stays where
+    it began, so the player bobbing up and down does not move it.
     """
 
     _dug: Tile | None = field(default=None, init=False)
     """The block being dug, with the id it had."""
     _id: int = field(default=0, init=False)
+    _way: tuple[int, int] | None = field(default=None, init=False)
+    """The heading being dug along, kept while the mouse wobbles."""
     _tunnel: Tunnel | None = field(default=None, init=False)
     """The tunnel being dug with the mouse far off."""
     _tunnelling: bool = field(default=False, init=False)
@@ -778,6 +819,7 @@ class SmartAim:
     def reset(self) -> None:
         """Let go of the block being dug."""
         self._dug = None
+        self._way = None
         self._tunnel = None
         self._tunnelling = False
 
@@ -809,7 +851,8 @@ class SmartAim:
             and aim.reachable(dug)
         ):
             return dug
-        way = heading(aim)
+        way = heading(aim, self._way)
+        self._way = way or self._way
         if way is not None and far_off(aim):
             tunnel = self._tunnel
             if (
@@ -824,7 +867,12 @@ class SmartAim:
                 chosen = pick(aim)
         else:
             self._tunnel = None
-            chosen = pick(aim) if dug is None else tunnel_pick(aim)
+            if dug is None:
+                chosen = pick(aim)
+            elif way is None:
+                chosen = None
+            else:
+                chosen = Tunnel.at(aim, way).next(aim)[0]
         self._dug = chosen
         if chosen is not None:
             self._id = aim.tilemap.get(*chosen)

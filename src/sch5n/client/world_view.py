@@ -306,8 +306,14 @@ class TileRenderer:
             placed[order[ending], 4:8] = self.assets.end_uvs[
                 centre[ending], which
             ]
+        alone = (
+            self.assets.has_alone[centre]
+            & (above != centre)
+            & (below != centre)
+        )
+        placed[order[alone], 4:8] = self.assets.alone_uvs[centre[alone]]
         flat = np.where(
-            ends,
+            ends & self.assets.lies[centre],
             lying(centre, (above, ids[1:-1, 2:], below, ids[1:-1, :-2])),
             -1,
         )

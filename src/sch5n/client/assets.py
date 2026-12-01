@@ -195,7 +195,8 @@ def add_block_textures(
                 for shape, image in cut.items():
                     builder.add(shape, image)
         if block.spec.ends is not None:
-            for name in (block.spec.ends.root, block.spec.ends.top):
+            ends = block.spec.ends
+            for name in (ends.root, ends.top, *filter(None, [ends.alone])):
                 source = textures.load(name, colorkey)
                 tile = fit_to_tile(source, content.game.tile_size)
                 keys[name] = (
@@ -303,6 +304,31 @@ def trunk_ends(
             uvs[block.id, 0] = tiles[ends.root].uv
             uvs[block.id, 1] = tiles[ends.top].uv
     return has, uvs
+
+
+def lone_ends(
+    content: Content, tiles: Mapping[Key, Region]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Find what stacking blocks show when alone, and which of them lie.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, np.ndarray]: Which blocks have an
+        `alone` texture, its texture coordinates, shaped `(blocks, 4)`, and
+        which blocks lie on their side in a row.
+
+    """
+    has = np.zeros(len(content.blocks), dtype=np.bool_)
+    uvs = np.zeros((len(content.blocks), 4), dtype=np.float32)
+    lies = np.zeros(len(content.blocks), dtype=np.bool_)
+    for block in content.blocks:
+        ends = block.spec.ends
+        if ends is None:
+            continue
+        lies[block.id] = ends.lies
+        if ends.alone is not None:
+            has[block.id] = True
+            uvs[block.id] = tiles[ends.alone].uv
+    return has, uvs, lies
 
 
 def content_region(region: Region, pixels: np.ndarray) -> Region:
@@ -628,6 +654,11 @@ class ClientAssets:
         self.has_ends, self.end_uvs = trunk_ends(content, self.tiles)
         """Whether a block has root and top textures, and their texture
         coordinates: `end_uvs[block, 0 or 1]`."""
+        self.has_alone, self.alone_uvs, self.lies = lone_ends(
+            content, self.tiles
+        )
+        """Whether a block has a texture for standing alone, its texture
+        coordinates, and whether a row of it lies on its side."""
         self.lying_uvs, self.cut_uvs = lying_uvs(content, self.tiles, variants)
         """Texture coordinates of trunks lying on their side:
         `lying_uvs[block, variant]`, and `cut_uvs[block, end]` for the ends
