@@ -399,13 +399,18 @@ def art_alpha(pixels: np.ndarray, uvs: np.ndarray) -> np.ndarray:
 
 
 def chip_rows(
-    chips: Sequence[Chip], block_uvs: np.ndarray, tile_size: int
+    chips: Sequence[Chip],
+    block_uvs: np.ndarray,
+    tile_size: int,
+    wall_uvs: np.ndarray | None = None,
+    wall_shade: float = 1.0,
 ) -> np.ndarray:
     """Instance rows of chips, each whole art pixels of its block's picture.
 
     A chip is placed on the art pixel grid of the world and shows the same
     number of art pixels of the block's texture, so it looks like a piece
-    broken off the block.
+    broken off the block. A chip of a background wall takes its picture from
+    `wall_uvs` and is dimmed by `wall_shade` like the wall was.
 
     Returns:
         np.ndarray: `(n, INSTANCE_FLOATS)` rows, in world pixels.
@@ -416,7 +421,9 @@ def chip_rows(
         return rows
     pixel = tile_size / ART
     last = block_uvs.shape[1] - 1
-    blocks = np.array([c.block for c in chips])
+    walled = np.array([c.wall for c in chips])
+    # A wall's id means nothing among the blocks: look up the first one.
+    blocks = np.where(walled, 0, [c.block for c in chips])
     variants = np.minimum(np.array([c.variant for c in chips]), last)
     cells = np.maximum(
         np.rint(np.array([c.size for c in chips]) / pixel), 1
@@ -430,6 +437,13 @@ def chip_rows(
         ART - cells,
     )
     uv = block_uvs[blocks, variants].astype(np.float64)
+    if wall_uvs is not None and walled.any():
+        ids = np.array([c.block for c in chips])[walled]
+        pick = np.minimum(
+            np.array([c.variant for c in chips])[walled],
+            wall_uvs.shape[1] - 1,
+        )
+        uv[walled] = wall_uvs[ids, pick]
     du = (uv[:, 2] - uv[:, 0]) / ART
     dv = (uv[:, 3] - uv[:, 1]) / ART
     side = cells * pixel
@@ -443,6 +457,6 @@ def chip_rows(
     rows[:, 5] = uv[:, 1] + lines * dv
     rows[:, 6] = uv[:, 0] + (cols + cells) * du
     rows[:, 7] = uv[:, 1] + (lines + cells) * dv
-    rows[:, 8:11] = 1.0
+    rows[:, 8:11] = np.where(walled, wall_shade, 1.0)[:, None]
     rows[:, 11] = [c.fade for c in chips]
     return rows

@@ -102,6 +102,8 @@ class Chip:
     age: int = 0
     size: float = 4.0
     """Width and height in world pixels."""
+    wall: bool = False
+    """Whether `block` is a background wall rather than a block."""
 
     @property
     def fade(self) -> float:
@@ -307,8 +309,11 @@ class Ambience:
         count: int,
         *,
         hitter: tuple[float, float] | None = None,
+        wall: bool = False,
     ) -> None:
         """Toss `count` pieces out of a tile that was hit or broken.
+
+        With `wall`, `block` is the id of a background wall that came down.
 
         With a `hitter`, the tile took a blow from there: chips fly off the
         side facing it. Without one it broke, and bursts apart. A piece
@@ -325,7 +330,7 @@ class Ambience:
             face = (dx / length, dy / length)
         for _ in range(count):
             chip = self._piece(tile_size, face)
-            chip.block, chip.variant = block, variant
+            chip.block, chip.variant, chip.wall = block, variant, wall
             chip.x += tile[0] * tile_size
             chip.y += tile[1] * tile_size
             self.chips.append(chip)

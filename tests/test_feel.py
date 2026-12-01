@@ -16,7 +16,7 @@ from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, Mob
 from sch5n.game.player import STRIKE_AT
 from sch5n.game.session import Game, GameSetup, TickInput
-from sch5n.net.client import CRUMBS_HIT
+from sch5n.net.client import CRUMBS_HIT, CRUMBS_WALL
 from sch5n.server.server import Server
 from sch5n.world.tilemap import TileMap
 from tests.test_server import SETUP, join, step
@@ -157,6 +157,24 @@ def test_hits_and_breaks_crumble_on_the_client(
     assert hit_seen
     assert broke
     assert most >= CRUMBS_HIT
+
+
+def test_a_wall_taken_down_crumbles_on_the_client(
+    server: Server, content: Content
+) -> None:
+    """Pulling down a background wall tosses crumbs of the wall."""
+    alice = join(server, content)
+    assert alice.world is not None
+    step(server, [alice], 60)
+    wall = content.blocks.wall_id_of("stone_backwall")
+    server.game.tilemap.set_wall(1, SURFACE_ROW + 4, wall)
+    step(server, [alice], 3)
+    assert not any(c.wall for c in alice.world.ambience.chips)
+    server.game.tilemap.set_wall(1, SURFACE_ROW + 4, 0)
+    step(server, [alice], 3)
+    chips = [c for c in alice.world.ambience.chips if c.wall]
+    assert len(chips) >= CRUMBS_WALL
+    assert {c.block for c in chips} == {wall}
 
 
 def test_the_damage_a_creature_takes_floats_up(

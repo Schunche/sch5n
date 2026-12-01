@@ -166,6 +166,8 @@ CRUMBS_HIT = 4
 """Crumbs a block gives off when it is hit but holds."""
 CRUMBS_BROKEN = 22
 """Crumbs a block bursts into when it breaks."""
+CRUMBS_WALL = 12
+"""Crumbs a background wall bursts into when it is taken down."""
 """Ticks of mood a client gives a creature the server says is in love."""
 """Pixels a creature may move in a tick and still be the same one."""
 
@@ -528,12 +530,7 @@ class ClientWorld:
             if block == AIR:
                 self._crumble((x, y), old, CRUMBS_BROKEN)
             self.tilemap.set(x, y, block, variant)
-        known_walls = self.content.blocks.wall_count()
-        for x, y, wall in snapshot.walls:
-            if not 0 <= wall < known_walls:
-                msg = "Unknown wall"
-                raise ProtocolError(msg)
-            self.tilemap.set_wall(x, y, wall)
+        self._apply_walls(snapshot.walls)
         try:
             mobs = {
                 state.id: self._mob(state, self.mobs.get(state.id))
@@ -601,6 +598,28 @@ class ClientWorld:
                 if hit
                 else None,
             )
+
+    def _apply_walls(self, walls: list[tuple[int, int, int]]) -> None:
+        """Take over the walls that changed; one pulled down crumbles.
+
+        Raises:
+            ProtocolError: A wall the content does not know.
+
+        """
+        known = self.content.blocks.wall_count()
+        for x, y, wall in walls:
+            if not 0 <= wall < known:
+                msg = "Unknown wall"
+                raise ProtocolError(msg)
+            if wall == 0:
+                self._crumble_wall((x, y), self.tilemap.get_wall(x, y))
+            self.tilemap.set_wall(x, y, wall)
+
+    def _crumble_wall(self, tile: tuple[int, int], wall: int) -> None:
+        """Toss crumbs out of a background wall that came down."""
+        if wall:
+            size = self.config.tile_size
+            self.ambience.crumble(tile, wall, 0, size, CRUMBS_WALL, wall=True)
 
     def _note_hits(self, damage: dict[tuple[int, int], float]) -> None:
         """Find the tiles that took a blow but held, and crumble them."""

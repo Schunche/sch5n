@@ -179,6 +179,23 @@ def test_debris_shows_the_blocks_own_picture(content: Content) -> None:
     assert ((rows[:, 0:2] % PIXEL) == 0).all()
 
 
+def test_a_wall_chip_shows_the_walls_picture_dimmed(
+    content: Content,
+) -> None:
+    """Crumbs of a wall take their picture from the wall textures."""
+    ambience = Ambience(content.game, np.random.default_rng(3))
+    wall = content.blocks.wall_id_of("stone_backwall")
+    ambience.crumble((0, 0), wall, 0, TILE, 12, wall=True)
+    uvs = np.zeros((2, 1, 4), dtype=np.float32)
+    walls = np.zeros((wall + 1, 2, 4), dtype=np.float32)
+    walls[wall, 0] = (0.5, 0.5, 0.625, 0.625)
+    shade = 0.6
+    rows = chip_rows(ambience.chips, uvs, TILE, walls, shade)
+    assert (rows[:, 4] >= 0.5 - 1e-6).all()
+    assert (rows[:, 6] <= 0.625 + 1e-6).all()
+    assert np.allclose(rows[:, 8:11], shade)
+
+
 def test_chips_fly_towards_the_player_who_hit(content: Content) -> None:
     """Chips of a blow come off the side facing the player."""
     ambience = Ambience(content.game, np.random.default_rng(2))

@@ -1443,7 +1443,13 @@ def draw_chips(
     if ambience.chips:
         batch.extend(
             assets.atlas,
-            chip_rows(ambience.chips, assets.block_uvs, tile_size),
+            chip_rows(
+                ambience.chips,
+                assets.block_uvs,
+                tile_size,
+                assets.wall_uvs,
+                WALL_SHADE,
+            ),
         )
 
 
