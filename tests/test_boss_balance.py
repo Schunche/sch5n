@@ -145,6 +145,43 @@ def test_early_gear_does_not_win_the_later_fights(
     assert fight(name, sword, armor, content)[1] > 2 * MAX_HEALTH
 
 
+def damage_rate(name: str, content: Content) -> float:
+    """Work out the health a tool takes off a creature in a second.
+
+    Returns:
+        float: Damage over the use time, in a second of ticks.
+
+    """
+    spec = content.items[name].spec
+    return spec.damage * TICKS / spec.use_time
+
+
+SWORDS = ("wooden", "stone", "copper", "iron", "silver", "gold", "platinum")
+"""Sword materials in the order of their damage rate. Lead (heavy), tin
+(quick) and tungsten (lasting) trade rate for something else and sit between
+their neighbours."""
+
+
+def test_sword_tiers_rise_in_damage_rate(content: Content) -> None:
+    """Each sword hurts more a second; gold stays below platinum."""
+    rates = [damage_rate(f"{tier}_sword", content) for tier in SWORDS]
+    for before, after in pairwise(rates):
+        assert after > before
+    for name in ("lead", "tin", "tungsten"):
+        assert rates[1] < damage_rate(f"{name}_sword", content) < rates[-1]
+    assert damage_rate("frost_blade", content) > rates[-1]
+
+
+@pytest.mark.parametrize("kind", ["pickaxe", "axe", "shovel", "lopper"])
+def test_a_gold_tool_is_no_weapon_next_to_its_sword(
+    content: Content, kind: str
+) -> None:
+    """A fast gold pick or axe strikes less than the iron sword does."""
+    assert damage_rate(f"gold_{kind}", content) < damage_rate(
+        "iron_sword", content
+    )
+
+
 def main() -> None:
     """Print each boss's intended fight."""
     from sch5n.game.content import Content  # ruff: ignore[import-outside-top-level]
