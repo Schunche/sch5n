@@ -8,7 +8,14 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sch5n.game.mob_ground import Ahead, landing, scout, wall_rise
+from sch5n.game.mob_ground import (
+    GAP_RISE,
+    Ahead,
+    gap_leap,
+    landing,
+    scout,
+    wall_rise,
+)
 from sch5n.game.physics import Body, move_and_collide
 
 if TYPE_CHECKING:
@@ -885,6 +892,16 @@ KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
 BOSS_WALL = 3
 """Blocks high a wall may be for a walking boss to jump over it."""
+CHASER_WALL = 2
+"""Blocks high a wall may be for a hostile creature chasing a player to jump
+over it; anything else hops up one block only."""
+GAP_WIDTH = 2
+"""Widest gap, in tiles, a hostile chaser leaps to get at a player."""
+BLOCK_LIMIT = 150
+"""Ticks a chaser may stand held up by something in its way, before it gives
+up on that player for a while."""
+SULK_TICKS = 180
+"""Ticks a chaser that gave up walks away from the obstacle."""
 WALL_CLEAR = 8.0
 """Pixels a boss's jump over a wall rises beyond the wall's top."""
 OVERLAP_ZONE = 5.0
@@ -1023,6 +1040,10 @@ class Mob:
         """Ticks a hostile creature keeps hunting a player it lost sight of."""
         self.detour = 0
         """Ticks a flying chaser still climbs, round something in its way."""
+        self.blocked = 0
+        """Ticks a chasing walker has stood held up by a wall or a drop."""
+        self.sulk = 0
+        """Ticks a walker that gave up the chase still walks away."""
         self.cast_ready = False
         """Whether a boss's windup ended this tick: its volley goes now."""
 
@@ -1105,6 +1126,19 @@ class Mob:
                 return 0.0
         return math.copysign(speed, dx)
 
+    def _climb(self, *, chasing: bool) -> int:
+        """Work out how high a wall this creature jumps when walking.
+
+        Returns:
+            int: Blocks: a boss and a hostile chaser jump more than one.
+
+        """
+        if not chasing:
+            return 1
+        if self.kind.boss:
+            return BOSS_WALL
+        return CHASER_WALL if self.kind.hostile else 1
+
     def _hop(  # ruff: ignore[too-many-arguments]
         self,
         walk: float,
@@ -1115,6 +1149,7 @@ class Mob:
         gravity: float,
         fleeing: bool = False,
         drops: bool = False,
+        climb: int = 1,
     ) -> float:
         """Rest on the ground, jump when rested, and travel only in the air.
 
@@ -1142,9 +1177,21 @@ class Mob:
         self.hop_speed = math.copysign(speed, direction)
         self.facing_left = direction < 0
         lift = self.kind.jump * HOP_BOOST
-        ahead = scout(tilemap, self.body, direction, tile_size, drop=IDLE_DROP)
+        ahead = scout(
+            tilemap,
+            self.body,
+            direction,
+            tile_size,
+            drop=IDLE_DROP,
+            climb=climb,
+        )
         if ahead is Ahead.STEP:
             lift = max(lift, STEP_HOP)
+        elif ahead is Ahead.WALL and climb > 1:
+            lift = max(
+                lift,
+                self._wall_lift(tilemap, direction, tile_size, gravity, climb),
+            )
         verdict = Ahead.OPEN
         if not self._feet_wet(tilemap, tile_size):
             verdict = landing(
@@ -1154,6 +1201,7 @@ class Mob:
                 + self.hop_speed * 2 * lift / max(gravity, 0.01),
                 tile_size,
                 drop=IDLE_DROP,
+                climb=climb,
             )
         if verdict is Ahead.HAZARD or (verdict is Ahead.CLIFF and not drops):
             # Not into a pit or lava: wait for another try.
@@ -1643,6 +1691,26 @@ class Mob:
         body = self.body
         return target[1] - (body.y + body.h) > CHASE_DROP * tile_size
 
+    def _wall_lift(
+        self,
+        tilemap: TileMap,
+        walk: float,
+        tile_size: int,
+        gravity: float,
+        limit: int,
+    ) -> float:
+        """Work out the hop that gets over a wall of up to `limit` blocks.
+
+        Returns:
+            float: Upward speed that clears its top, 0 if it is too high or
+            there is no room to jump up it.
+
+        """
+        rise = wall_rise(tilemap, self.body, walk, tile_size, limit)
+        if not rise:
+            return 0.0
+        return math.sqrt(2 * gravity * (rise * tile_size + WALL_CLEAR))
+
     def _look_ahead(  # ruff: ignore[too-many-arguments]
         self,
         walk: float,
@@ -1658,7 +1726,9 @@ class Mob:
         A creature stops at a wall, at lava and deep water, and at a drop
         it will not take. One that chases a player standing lower jumps
         down a cliff, but never into a hazard. A boss that chases jumps
-        over a wall of up to `BOSS_WALL` blocks.
+        over a wall of up to `BOSS_WALL` blocks, a hostile chaser over one
+        of `CHASER_WALL`, and the latter also leaps a gap of up to
+        `GAP_WIDTH` tiles with ground on the far side.
 
         Returns:
             tuple[float, float]: The speed to walk at, and the upward speed
@@ -1674,21 +1744,71 @@ class Mob:
         ):
             return walk, 0.0
         body = self.body
-        ahead = scout(tilemap, body, walk, tile_size, drop=IDLE_DROP)
+        climb = self._climb(chasing=chasing)
+        ahead = scout(
+            tilemap, body, walk, tile_size, drop=IDLE_DROP, climb=climb
+        )
         if ahead is Ahead.STEP:
             return walk, STEP_HOP
-        if ahead is Ahead.WALL and kind.boss and chasing:
-            rise = wall_rise(tilemap, body, walk, tile_size, BOSS_WALL)
-            if rise:
-                height = rise * tile_size + WALL_CLEAR
-                return walk, math.sqrt(2 * gravity * height)
-        if ahead is Ahead.CLIFF and self._chases_down(
-            target, tile_size, chasing=chasing
+        if ahead is Ahead.WALL and climb > 1:
+            lift = self._wall_lift(tilemap, walk, tile_size, gravity, climb)
+            if lift:
+                return walk, lift
+        down = self._chases_down(target, tile_size, chasing=chasing)
+        if ahead is Ahead.CLIFF and not down and chasing and kind.hostile:
+            speed = gap_leap(
+                tilemap,
+                body,
+                walk,
+                tile_size,
+                width=GAP_WIDTH,
+                gravity=gravity,
+            )
+            if speed:
+                self.hop_speed = speed
+                return speed, GAP_RISE
+        stopped = ahead in {Ahead.WALL, Ahead.HAZARD} or (
+            ahead is Ahead.CLIFF and not down
+        )
+        return (0.0 if stopped else walk), 0.0
+
+    def _leaping(self, walk: float, *, grounded: bool) -> float:
+        """Keep a walker's leap over a gap going at its own speed.
+
+        Returns:
+            float: The speed to walk at: the leap's while in the air.
+
+        """
+        if self.kind.hops:
+            return walk
+        if grounded:
+            self.hop_speed = 0.0
+        elif self.hop_speed:
+            return self.hop_speed
+        return walk
+
+    def _give_up(
+        self, target: tuple[float, float] | None, *, held_up: bool
+    ) -> None:
+        """Count the ticks a chaser is held up, and turn it away at the limit.
+
+        Having waited `BLOCK_LIMIT` ticks at a wall or a gap it cannot pass,
+        it walks the other way for `SULK_TICKS` and then tries again. A boss
+        never gives up.
+        """
+        if (
+            not held_up
+            or target is None
+            or not self.kind.hostile
+            or self.kind.boss
         ):
-            return walk, 0.0
-        if ahead in {Ahead.WALL, Ahead.CLIFF, Ahead.HAZARD}:
-            return 0.0, 0.0
-        return walk, 0.0
+            self.blocked = 0
+            return
+        self.blocked += 1
+        if self.blocked >= BLOCK_LIMIT:
+            self.blocked = 0
+            self.sulk = SULK_TICKS
+            self.facing_left = target[0] > self.body.center[0]
 
     def _react(
         self,
@@ -1761,7 +1881,7 @@ class Mob:
         self.cast_ready = self.casting == ACT_CAST_VOLLEY
         return False
 
-    def tick(  # ruff: ignore[complex-structure]
+    def tick(  # ruff: ignore[complex-structure, too-many-branches]
         self,
         tilemap: TileMap,
         physics: PhysicsConfig,
@@ -1792,9 +1912,17 @@ class Mob:
             tilemap, physics, tile_size, target
         ):
             return
+        sulking = self.sulk > 0
+        if sulking:
+            # Having given up on a player, it does not look at them for now.
+            self.sulk -= 1
+            target = None
         walk, fleeing, noticed = self._react(target, tile_size, lured=lured)
         strolling = False
-        if not noticed and self.kind.strolls:
+        if sulking:
+            walk = -self.kind.speed if self.facing_left else self.kind.speed
+            strolling = True
+        elif not noticed and self.kind.strolls:
             walk = self._stroll()
             strolling = bool(walk)
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
@@ -1804,14 +1932,18 @@ class Mob:
             walk *= WATER_WALK
         wet = self._feet_wet(tilemap, tile_size)
         grounded = body.collisions.down
+        walk = self._leaping(walk, grounded=grounded)
+        asked = walk
+        chasing = not fleeing and not strolling
         walk, hop_lift = self._look_ahead(
             walk,
             tilemap,
             tile_size,
             target,
             physics.gravity,
-            chasing=not fleeing and not strolling,
+            chasing=chasing,
         )
+        self._give_up(target, held_up=bool(asked) and not walk and chasing)
         if strolling and not walk:
             # Something in the way: turn round, and go that way next time.
             self.stroll = 0
@@ -1827,6 +1959,7 @@ class Mob:
                 drops=self._chases_down(
                     target, tile_size, chasing=not fleeing
                 ),
+                climb=self._climb(chasing=chasing),
             )
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size

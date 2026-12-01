@@ -7,14 +7,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sch5n.game.mob_ground import Ahead, scout
+from sch5n.game.mob_ground import Ahead, gap_leap, scout
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.physics import Body
+from sch5n.world.terrain import Terrain
+from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
-    from sch5n.world.tilemap import TileMap
 
 TILE = 32
 GROUND = 10 * TILE
@@ -85,8 +86,9 @@ def test_a_walker_hops_up_a_single_block(content: Content) -> None:
 def test_a_walker_stops_at_a_cliff_and_at_lava(content: Content) -> None:
     """Nothing chases a player on the same level over an edge or into lava."""
     tilemap = flat_world(content)
-    for y in range(10, 20):
-        tilemap.set(4, y, 0)
+    for x in range(4, 7):
+        for y in range(10, 20):
+            tilemap.set(x, y, 0)
     mob = zombie(tilemap, 0)
     physics = content.game.physics
     goal = (10 * TILE, GROUND - 23)
@@ -159,10 +161,10 @@ def test_a_hopper_does_not_hop_into_a_deep_pit(content: Content) -> None:
 
 
 def test_a_walking_boss_jumps_a_wall_a_walker_cannot(content: Content) -> None:
-    """A two block wall stops a zombie, but not a boss chasing a player."""
+    """A three block wall stops a zombie, but not a boss chasing a player."""
     tilemap = flat_world(content)
     stone = content.blocks.id_of("stone")
-    for y in (8, 9):
+    for y in (7, 8, 9):
         tilemap.set(6, y, stone)
     physics = content.game.physics
     goal = (12 * TILE, GROUND - 23)
@@ -192,9 +194,7 @@ def test_a_weapon_shoves_by_its_knockback_and_a_boss_hardly_moves() -> None:
 def test_grazing_animals_wander_and_stay_on_the_ground(
     content: Content, name: str
 ) -> None:
-    """With no player near, a farm animal walks about slowly and never off
-    an edge.
-    """
+    """With no player near, a farm animal walks about, never off an edge."""
     tilemap = flat_world(content)
     for x in range(8, 10):
         for y in range(10, 14):
@@ -209,3 +209,135 @@ def test_grazing_animals_wander_and_stay_on_the_ground(
         assert mob.body.y + mob.body.h <= GROUND
     assert max(xs) - min(xs) > TILE
     assert min(xs) > 9 * TILE
+
+
+def test_a_chasing_walker_jumps_a_two_block_wall(content: Content) -> None:
+    """A zombie after a player gets over a wall of two blocks, not three."""
+    stone = content.blocks.id_of("stone")
+    physics = content.game.physics
+    goal = (12 * TILE, GROUND - 23)
+    for height, over in ((2, True), (3, False)):
+        tilemap = flat_world(content)
+        for y in range(10 - height, 10):
+            tilemap.set(6, y, stone)
+        walker = zombie(tilemap, 2 * TILE)
+        for _ in range(3 * WALK):
+            walker.tick(tilemap, physics, TILE, goal)
+        assert (walker.body.center[0] > 7 * TILE) is over, height
+
+
+def test_a_stroller_does_not_jump_a_two_block_wall(content: Content) -> None:
+    """Only a creature chasing a player jumps more than a block."""
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("stone")
+    for y in (8, 9):
+        tilemap.set(6, y, stone)
+    kind = KINDS["cow"]
+    cow = Mob(kind, (4 * TILE, GROUND - kind.size[1]))
+    cow.facing_left = False
+    cow.hop_wait = 0
+    physics = content.game.physics
+    for _ in range(3 * WALK):
+        cow.tick(tilemap, physics, TILE, None)
+        assert cow.body.center[0] < 6 * TILE
+
+
+@pytest.mark.parametrize(("gap", "across"), [(1, True), (2, True), (3, False)])
+def test_a_chaser_leaps_a_gap_to_a_player(
+    content: Content, gap: int, *, across: bool
+) -> None:
+    """A zombie leaps a gap of two tiles, but waits at one of three."""
+    tilemap = flat_world(content)
+    for x in range(6, 6 + gap):
+        for y in range(10, 14):
+            tilemap.set(x, y, 0)
+    walker = zombie(tilemap, 2 * TILE)
+    physics = content.game.physics
+    goal = (14 * TILE, GROUND - 23)
+    for _ in range(4 * WALK):
+        walker.tick(tilemap, physics, TILE, goal)
+        assert walker.body.y + walker.body.h <= GROUND
+    assert (walker.body.center[0] > (7 + gap) * TILE) is across
+
+
+def test_a_leap_needs_ground_on_the_far_side(content: Content) -> None:
+    """No leap is made at a gap with nothing to land on, or a wall across."""
+    tilemap = flat_world(content)
+    for x in range(6, 8):
+        for y in range(10, 14):
+            tilemap.set(x, y, 0)
+    body = body_at(5 * TILE + 8)
+    gravity = content.game.physics.gravity
+    reach = {"width": 2, "gravity": gravity}
+    assert gap_leap(tilemap, body, 1, TILE, **reach) > 0
+    tilemap.set(8, 9, content.blocks.id_of("dirt"))
+    tilemap.set(8, 8, content.blocks.id_of("dirt"))
+    assert gap_leap(tilemap, body, 1, TILE, **reach) == 0
+    assert gap_leap(tilemap, body, -1, TILE, **reach) == 0
+
+
+def test_a_pit_with_no_way_out_is_a_cliff(content: Content) -> None:
+    """A three deep pit is not stepped into, a wide one with stairs is."""
+    tilemap = flat_world(content)
+    for x in (5, 6, 7):
+        for y in range(10, 13):
+            tilemap.set(x, y, 0)
+    body = body_at(4 * TILE + 10)
+    assert scout(tilemap, body, 1, TILE, drop=DROP, climb=2) is Ahead.CLIFF
+    # A stair down the near side gives a way out.
+    dirt = content.blocks.id_of("dirt")
+    for x, y in ((5, 10), (6, 10), (6, 11), (7, 10), (7, 11), (7, 12)):
+        tilemap.set(x, y, dirt)
+    assert scout(tilemap, body, 1, TILE, drop=DROP, climb=2) is Ahead.OPEN
+
+
+def test_a_chaser_held_up_for_long_gives_up_and_walks_away(
+    content: Content,
+) -> None:
+    """Held at a wall it cannot pass, a zombie turns away for a while."""
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("stone")
+    for y in (7, 8, 9):
+        tilemap.set(6, y, stone)
+    walker = zombie(tilemap, 2 * TILE)
+    physics = content.game.physics
+    goal = (12 * TILE, GROUND - 23)
+    xs = []
+    for _ in range(3 * WALK):
+        walker.tick(tilemap, physics, TILE, goal)
+        xs.append(walker.body.x)
+    # It comes to the wall, waits, then walks back from it before trying again.
+    wall = max(xs[:420])
+    assert wall > 5 * TILE
+    assert min(xs[420:700]) < wall - TILE
+
+
+def test_generated_land_lets_a_chaser_through(content: Content) -> None:
+    """Walkers get past two block walls and gaps on real terrain.
+
+    Each case is a zombie started on the ground of a generated world, with
+    a player standing on the ground up to sixteen tiles away; the walls of
+    two blocks on these slopes held them up before.
+    """
+    cases = [(1, -325, -14), (1, 584, -11), (4, 128, 11), (4, -512, -6)]
+    kind = KINDS["zombie"]
+    physics = content.game.physics
+    for seed, start, distance in cases:
+        tilemap = TileMap(content.blocks)
+        tilemap.terrain = Terrain(content.blocks, seed)
+        tilemap.ensure_area(start - 60, -80, start + 60, 80)
+        rows = []
+        for x in (start, start + distance):
+            surface = tilemap.terrain.surface(x)
+            rows.append(
+                next(
+                    y
+                    for y in range(surface - 12, surface + 20)
+                    if tilemap.is_solid(x, y)
+                )
+            )
+        mob = Mob(kind, (start * TILE + 6, rows[0] * TILE - kind.size[1]))
+        goal = ((start + distance) * TILE + 16, rows[1] * TILE - 23)
+        for _ in range(2400):
+            mob.tick(tilemap, physics, TILE, goal)
+        assert abs(mob.body.center[0] - goal[0]) < 1.5 * TILE, (seed, start)
