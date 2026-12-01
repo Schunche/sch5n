@@ -24,6 +24,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.minimap import block_colors
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.signbox import SignBox
+from sch5n.client.ui import wrap_to_width
 from sch5n.client.window import (
     KeyEvent,
     MouseButtonEvent,
@@ -824,14 +825,17 @@ class WorldMap:
         self._draw_pings()
         self._draw_players()
         self._draw_readout()
-        hint = app.text.fit(
-            self._hint_line(), HINT_SIZE, screen[0] - 4 * HINT_PAD
+        # A narrow window wraps the hint instead of cutting it off.
+        lines = wrap_to_width(
+            app.text, self._hint_line(), HINT_SIZE, screen[0] - 4 * HINT_PAD
         )
-        self._label(
-            hint,
-            (screen[0] / 2, screen[1] - HINT_PAD),
-            rgba(app.ui.color("text_dim")),
-        )
+        height = app.text.measure("Ag", HINT_SIZE)[1]
+        for number, line in enumerate(reversed(lines)):
+            self._label(
+                line,
+                (screen[0] / 2, screen[1] - HINT_PAD - number * height),
+                rgba(app.ui.color("text_dim")),
+            )
         self.box.draw(
             batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
         )
