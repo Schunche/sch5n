@@ -3674,6 +3674,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         dist = math.dist(target.body.center, mob.body.center)
         if mob.shoot_wait or dist > mob.kind.sight * size:
             return
+        # No shot through rock: it waits for a clear line.
+        if not rect_in_sight(
+            self.tilemap, eye_of(mob.body), target.body.rect, size
+        ):
+            return
         mob.shoot_wait = SHOOT_EVERY
         start = (mob.body.center[0], mob.body.y + size / 2)
         vx, vy = aim(start, target.body.center, ARROW_SPEED)

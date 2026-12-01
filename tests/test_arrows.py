@@ -12,7 +12,7 @@ from sch5n.game.mobs import KINDS, SHOOT_EVERY, Mob
 from sch5n.game.projectiles import MAX_AGE, Projectile, aim
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH
-from tests.test_mobs import GROUND, SLIME, TILE, add_slime, make_game
+from tests.test_mobs import GROUND, MIDNIGHT, SLIME, TILE, add_slime, make_game
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
@@ -131,6 +131,30 @@ def test_a_skeleton_shoots_keeps_away_and_drops_arrows(
         shots = max(shots, len(game.projectiles))
     assert shots >= 1
     assert game.player.deaths == 0
+
+
+def test_a_skeleton_does_not_shoot_through_rock(content: Content) -> None:
+    """With a wall between them a skeleton holds its fire."""
+    kind = KINDS["skeleton"]
+    game = make_game(content)
+    stone = content.blocks.id_of("stone")
+    wall_x = int((game.player.body.x + 3 * TILE) // TILE)
+    for y in range(4, 10):
+        game.tilemap.set(wall_x, y, stone)
+    mob = Mob(kind, (game.player.body.x + 8 * TILE, GROUND - kind.size[1]))
+    game.mobs[900] = mob
+    # At night, so that daylight does not melt it away.
+    game.ticks = MIDNIGHT
+    for _ in range(SHOOT_EVERY * 3):
+        game.tick(TickInput())
+        assert not game.projectiles
+    for y in range(4, 10):
+        game.tilemap.set(wall_x, y, 0)
+    shot = False
+    for _ in range(SHOOT_EVERY * 2):
+        game.tick(TickInput())
+        shot = shot or bool(game.projectiles)
+    assert shot
 
 
 def test_arrows_are_synced_to_clients(content: Content) -> None:
