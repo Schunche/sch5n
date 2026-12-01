@@ -66,6 +66,16 @@ demand (Actions tab, "Android APK", "Run workflow"). The APK is the
 is just `sch5n-android-apk`), a zip with the APK inside, kept for 30
 days.
 
+The builds sign with a debug key kept in the Actions cache, so a new APK
+installs over the last one as an update. GitHub drops a cache unused for
+a week; the next build then makes a new key, and that one APK has to be
+installed after uninstalling the old app (which removes its worlds).
+
+After the build, a second job starts the APK on an Android emulator for
+90 seconds and fails if the app is gone by then. Its log (the app's
+output is tagged `python`) is in the job's output and, with a
+screenshot, in the `...-smoke` artifact.
+
 ## Install
 
 With the phone connected over USB and USB debugging on:

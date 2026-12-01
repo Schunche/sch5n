@@ -72,6 +72,15 @@ jobs:
             buildozer-build-${{ hashFiles('android/buildozer.spec',
             'android/recipes/**', 'android/p4a_hook.py') }}
 
+      - name: Keep the signing key from build to build
+        # Debug APKs are signed with ~/.android/debug.keystore, made fresh on
+        # a new machine. Android only installs an APK over one signed with
+        # the same key, so the key is kept between builds.
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
+
       - name: Build the APK
         working-directory: android
         env:
