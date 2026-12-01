@@ -253,6 +253,7 @@ TOUCH_CONTROLS = Controls(
     jump="Jump",
     use="Holding",
     place="a tap",
+    smart_cursor=None,
 )
 """The controls the tips name with the touch controls on."""
 

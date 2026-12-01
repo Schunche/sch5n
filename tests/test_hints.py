@@ -3,13 +3,18 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 from sch5n.client.hints import (
     AIM,
+    AIM_SECONDS,
     BASICS,
     BASICS_SECONDS,
     NIGHT,
+    QUIET_SECONDS,
     RESPAWN,
     SHOW_SECONDS,
+    START,
     Controls,
     Hints,
     Situation,
@@ -19,6 +24,8 @@ from sch5n.client.hints import (
 )
 
 RATE = 10
+EMPTY_SECONDS = 90
+"""How long the new player in the first minutes test owns nothing."""
 
 
 def situation(**changes: object) -> Situation:
@@ -29,7 +36,7 @@ def situation(**changes: object) -> Situation:
 
     """
     base = {
-        "seconds_played": 100.0,
+        "seconds_played": 1000.0,
         "night": False,
         "deaths": 0,
         "armed": False,
@@ -65,8 +72,6 @@ def test_each_tip_shows_once_for_a_while() -> None:
 
 def test_an_empty_handed_player_is_told_where_to_start() -> None:
     """With nothing in the inventory, the first steps are suggested."""
-    from sch5n.client.hints import START  # ruff: ignore[import-outside-top-level]
-
     assert pick(situation(empty=True)) is START
     assert pick(situation(empty=True, night=True)) is NIGHT
     assert pick(situation(empty=False)) is None
@@ -86,6 +91,8 @@ def test_tips_shown_in_an_earlier_game_do_not_come_back() -> None:
     assert first.tick(situation(seconds_played=1.0)) == BASICS.key
     assert first.tick(situation(seconds_played=1.0)) is None
     second = Hints(RATE, first.shown)
+    assert second.tick(situation(seconds_played=1.0)) == AIM.key
+    second = Hints(RATE, {BASICS.key, AIM.key})
     assert second.tick(situation(seconds_played=1.0)) is None
     assert not second.text
     assert second.tick(situation(night=True)) == NIGHT.key
@@ -102,3 +109,48 @@ def test_the_controls_tip_names_the_keys_that_are_set() -> None:
     hints = Hints(RATE)
     hints.tick(situation(seconds_played=1.0, controls=keys))
     assert hints.text == ("Left and Right move, W jumps. Z mines, X places.")
+
+
+def test_quiet_follows_a_tip_but_danger_does_not_wait() -> None:
+    """After a tip, the next calm one waits; one about danger comes now."""
+    hints = Hints(RATE)
+    early = situation(seconds_played=1.0, empty=True)
+    assert hints.tick(early) == BASICS.key
+    for _ in range(SHOW_SECONDS * RATE):
+        assert hints.tick(early) is None
+    for _ in range(QUIET_SECONDS * RATE - 1):
+        assert hints.tick(situation(empty=True)) is None
+    assert hints.tick(situation(empty=True)) == START.key
+
+    hints = Hints(RATE)
+    hints.tick(early)
+    for _ in range(SHOW_SECONDS * RATE):
+        hints.tick(early)
+    assert hints.tick(situation(night=True)) == NIGHT.key
+
+
+def test_a_new_player_gets_few_tips_at_first() -> None:
+    """The first minutes of a new world hold a handful of tips, spaced."""
+    hints = Hints(RATE)
+    starts: list[tuple[float, str]] = []
+    for tick in range(5 * 60 * RATE):
+        seconds = tick / RATE
+        key = hints.tick(
+            situation(seconds_played=seconds, empty=seconds < EMPTY_SECONDS)
+        )
+        if key is not None:
+            starts.append((seconds, key))
+    assert [key for _, key in starts] == [BASICS.key, START.key, AIM.key]
+    gaps = [b - a for (a, _), (b, _) in pairwise(starts)]
+    assert all(gap >= SHOW_SECONDS + QUIET_SECONDS for gap in gaps)
+    assert starts[-1][0] < BASICS_SECONDS + AIM_SECONDS
+
+
+def test_no_smart_cursor_tip_without_one() -> None:
+    """Touch screens have no smart cursor key, so it is not suggested."""
+    touch = Controls(smart_cursor=None)
+    assert pick(situation(seconds_played=1.0, controls=touch)) is BASICS
+    assert (
+        pick(situation(seconds_played=30.0, controls=touch), {BASICS.key})
+        is None
+    )

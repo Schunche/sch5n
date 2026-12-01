@@ -7,14 +7,18 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
 SHOW_SECONDS = 8
 """How long a tip stays on screen."""
+QUIET_SECONDS = 45
+"""Quiet after a tip, so a new player is not handed one after another.
+Tips about danger (`URGENT`) do not wait."""
 BASICS_SECONDS = 20
 """The controls tip is only useful in this first stretch of play."""
-AIM_SECONDS = 20
-"""The smart cursor tip follows the controls tip for this long."""
+AIM_SECONDS = 160
+"""The smart cursor tip stays useful this long after the controls tip; long
+enough to come after the quiet that follows the first tips."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +30,8 @@ class Controls:
     jump: str = "Space"
     use: str = "Left click"
     place: str = "Right click"
+    smart_cursor: str | None = "Ctrl"
+    """`None` without one, like on touch screens: no tip about it."""
 
 
 def readable(label: str) -> str:
@@ -91,7 +97,8 @@ CLAWS = _Tip(
 )
 AIM = _Tip(
     "aim",
-    "Hold Ctrl for the smart cursor: it picks what your item works on.",
+    "Hold {smart_cursor} for the smart cursor: it picks what your item works"
+    " on.",
 )
 RESPAWN = _Tip(
     "respawn",
@@ -99,8 +106,20 @@ RESPAWN = _Tip(
 )
 
 
-def pick(situation: Situation) -> _Tip | None:
+URGENT = frozenset({RESPAWN, NIGHT, HUNGRY})
+"""Tips about something that hurts now; they skip the quiet."""
+
+
+def pick(
+    situation: Situation,
+    shown: Collection[str] = (),
+    *,
+    urgent_only: bool = False,
+) -> _Tip | None:
     """Choose the tip that fits now, most urgent first.
+
+    Tips in `shown` are skipped, so one already told does not hold back the
+    next that fits.
 
     Returns:
         _Tip | None: A tip, or `None` if nothing is worth saying.
@@ -121,9 +140,18 @@ def pick(situation: Situation) -> _Tip | None:
             START,
         ),
         (early, BASICS),
-        (aiming, AIM),
+        (aiming and situation.controls.smart_cursor is not None, AIM),
     )
-    return next((tip for when, tip in ordered if when), None)
+    return next(
+        (
+            tip
+            for when, tip in ordered
+            if when
+            and tip.key not in shown
+            and (tip in URGENT or not urgent_only)
+        ),
+        None,
+    )
 
 
 def tip_text(tip: _Tip, controls: Controls = Controls()) -> str:
@@ -137,9 +165,10 @@ def tip_text(tip: _Tip, controls: Controls = Controls()) -> str:
 
 
 class Hints:
-    """Shows one tip at a time, each only once.
+    """Shows one tip at a time, each only once, with quiet in between.
 
     Tips that were shown before, in any game, are passed in and stay quiet.
+    After a tip only `URGENT` ones may follow for `QUIET_SECONDS`.
     """
 
     def __init__(self, tick_rate: int, seen: Iterable[str] = ()) -> None:
@@ -149,6 +178,8 @@ class Hints:
         self.text = ""
         self.left = 0
         """Ticks the current tip stays."""
+        self.quiet = 0
+        """Ticks left in which only urgent tips may come."""
 
     def tick(self, situation: Situation) -> str | None:
         """Advance one tick, starting a new tip when the last is done.
@@ -161,9 +192,12 @@ class Hints:
             self.left -= 1
             if not self.left:
                 self.text = ""
+                self.quiet = QUIET_SECONDS * self.tick_rate
             return None
-        tip = pick(situation)
-        if tip is None or tip.key in self.shown:
+        if self.quiet:
+            self.quiet -= 1
+        tip = pick(situation, self.shown, urgent_only=bool(self.quiet))
+        if tip is None:
             return None
         self.shown.add(tip.key)
         self.text = tip_text(tip, situation.controls)
