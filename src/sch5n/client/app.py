@@ -608,6 +608,12 @@ class App:  # ruff: ignore[too-many-public-methods]
                 follow_steam(self, scene)
 
                 self.frame += 1
+                if self.frame == 1:
+                    LOGGER.info(
+                        "First frame shown: %s at %dx%d",
+                        type(scene).__name__,
+                        *self.screen,
+                    )
                 fps_frames += 1
                 if now - fps_timer >= 1.0:
                     self.fps = fps_frames / (now - fps_timer)

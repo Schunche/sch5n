@@ -3,9 +3,11 @@
 Queued work, in order. Done items are removed; the Android port's own
 steps are in `android.md`.
 
-1. **Android: get the APK running on a phone.** It crashes on start; the
-   emulator test in CI (`.github/workflows/android.yml`, job `smoke`)
-   shows the app's log.
+1. **Android: get the APK running on a phone.** It crashed on start.
+   Since the `ctypes.util` stand-in (`3563edc`) the emulator test in CI
+   (`.github/workflows/android.yml`, job `smoke`) passes: the app keeps
+   running and the game logs its first frame. Still to confirm on a real
+   phone; if it still crashes there, its log (`adb logcat`) is needed.
 2. **Localization.** All player-facing text
    translatable (menus, HUD, tips, chat lines from the game, settings,
    achievements, item and block names). English and Hungarian only, for

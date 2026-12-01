@@ -27,9 +27,27 @@ adb shell run-as "$package" cat files/app/native-crash.txt \
     | tee "$out/native-crash.txt"
 echo "::endgroup::"
 
+# The game's own log (latest.log.jsonl, wherever platformdirs puts it on
+# Android): it says whether a frame was ever drawn.
+log=$(adb shell run-as "$package" find . -name latest.log.jsonl | head -n 1 | tr -d '\r')
+if [ -n "$log" ]; then
+    adb shell run-as "$package" cat "$log" > "$out/game-log.jsonl"
+fi
+echo "::group::Game log (info and above)"
+grep -v '"level": "DEBUG"' "$out/game-log.jsonl" 2> /dev/null | tail -n 200
+echo "::endgroup::"
+
+status=0
 if adb shell pidof "$package" > /dev/null; then
     echo "The app is still running after 90 seconds."
 else
     echo "::error::The app is not running 90 seconds after it started."
-    exit 1
+    status=1
 fi
+if grep -q "First frame shown" "$out/game-log.jsonl" 2> /dev/null; then
+    grep -o '"message": "First frame shown[^"]*"' "$out/game-log.jsonl"
+else
+    echo "::error::The game never showed a frame."
+    status=1
+fi
+exit $status
