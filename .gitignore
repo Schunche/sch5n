@@ -19,3 +19,6 @@ dist/
 
 android/.buildozer/
 android/bin/
+.coverage
+coverage.xml
+htmlcov/

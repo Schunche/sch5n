@@ -48,7 +48,16 @@ jobs:
 
       - name: Run tests (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a uv run pytest -rs
+        run: xvfb-run -a uv run pytest -rs --cov=sch5n --cov-report=term --cov-report=xml --cov-report=html --cov-fail-under=93
+
+      - name: Keep the coverage report (Linux)
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov
 
       - name: Run tests (macOS)
         if: runner.os == 'macOS'

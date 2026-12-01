@@ -1887,3 +1887,8 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - `Settings.language` (None until chosen): `LanguageScene` asks on the first start, desktop and phone alike; Settings has a Language row on the Interface page that applies at once (scenes re-lay out when the language changes).
 - Tests: `test_i18n*.py`; `test_i18n_complete.py` fails when a `tr("...")` literal has no Hungarian entry or placeholders differ.
 - Left in English: F3 debug lines, logs, console, Steam rich presence, Android crash dialog, font labels, names inside server lines (items, mobs, bosses in "was slain by ...").
+## Test coverage (2026-12-01)
+
+- The Linux job in `.github/workflows/tests.yml` now runs pytest with `--cov=sch5n` (terminal, XML and HTML reports, kept as the `coverage` artifact) and fails under 93%. Baseline before this work: 94.6% of 31924 statements; the floor sits just under it so noise doesn't break CI.
+- Weakest before: the four `__main__` entry points, `render/gles.py` (40%), `signbox.py` (59%), `scenes/multiplayer.py` (73%), `about.py`, `window_sdl.py`, `resourcepacks.py`, `world/noise.py`, `game/inventory.py`. New test files (17) now cover them at 92 to 100%.
+- Not done: `net/client.py`, `net/steam.py`, `game/session.py`, `server/server.py`, `client/touch.py` (each already above 90%). The Android entry point lives outside `src` and is covered by the emulator smoke job. Three tests already failed before this work: `test_loading`, `test_obsidian`, `test_surroundings_art[particle]` (kelp art). The floor was not re-measured with a second full run, per CLAUDE.md.

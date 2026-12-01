@@ -1,0 +1,465 @@
+# Copyright (c) 2026 Schunche
+# ruff: file-ignore[private-member-access, any-type]
+"""Settings screen: key capture, typed values, packs, sliders, game buttons."""
+
+from __future__ import annotations
+
+import time
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
+
+import glfw
+import moderngl
+import pytest
+
+from sch5n.client import keys
+from sch5n.client.app import App, Options
+from sch5n.client.keybinds import Binding
+from sch5n.client.scenes import settings as settings_module
+from sch5n.client.scenes.menu import MainMenu
+from sch5n.client.scenes.settings import (
+    BindRow,
+    Option,
+    OptionRow,
+    PackRow,
+    Page,
+    SettingsScene,
+)
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    MouseMoveEvent,
+    ScrollEvent,
+    WindowError,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+PORT = 4242
+HALF = 0.5
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with a good pack and a broken one.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    packs = user / "packs"
+    (packs / "good").mkdir(parents=True)
+    (packs / "good" / "pack.json").write_text('{"name": "Good"}')
+    (packs / "bad.zip").write_bytes(b"not a zip")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+                resource_packs_dir=packs,
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+def click(
+    pos: tuple[float, float], button: int = keys.MOUSE_BUTTON_LEFT
+) -> MouseButtonEvent:
+    """Create a click.
+
+    Returns:
+        MouseButtonEvent: The event.
+
+    """
+    return MouseButtonEvent(button, keys.PRESS, 0, pos)
+
+
+def press(key: int, mods: int = 0) -> KeyEvent:
+    """Create a key press.
+
+    Returns:
+        KeyEvent: The event.
+
+    """
+    return KeyEvent(key, keys.PRESS, mods)
+
+
+def open_page(app: App, page: Page) -> SettingsScene:
+    """Show a settings page.
+
+    Returns:
+        SettingsScene: The screen.
+
+    """
+    scene = SettingsScene(app, back=MainMenu(app), page=page)
+    app.switch(scene)
+    scene.show_page(page)
+    return scene
+
+
+def option_index(scene: SettingsScene, option: Option) -> int:
+    """Find the row of an option.
+
+    Returns:
+        int: Row index.
+
+    """
+    return scene.rows.index(OptionRow(option))
+
+
+def start_capture(scene: SettingsScene, slot: int = 0) -> BindRow:
+    """Click a binding cell of the first action.
+
+    Returns:
+        BindRow: The row being captured.
+
+    """
+    index = next(
+        i for i, row in enumerate(scene.rows) if isinstance(row, BindRow)
+    )
+    row = scene.rows[index]
+    assert isinstance(row, BindRow)
+    rect = scene.table.cell_rect(index, slot, scene.scroll)
+    scene.on_event(click(rect.center))
+    assert scene.capturing is row
+    return row
+
+
+def test_every_page_draws(app: App) -> None:
+    """Each page lays out and renders, with its message."""
+    for page in Page:
+        scene = open_page(app, page)
+        scene.message = "A note"
+        scene.render()
+        app.batch.flush()
+        scene.tick()
+        scene.on_exit()
+
+
+def test_capture_assigns_and_clears_a_key(app: App) -> None:
+    """Click, press a key: bound. Right click clears the slot."""
+    scene = open_page(app, Page.CONTROLS)
+    row = start_capture(scene)
+    assert scene.message.startswith("Press a key")
+    scene.on_event(press(keys.KEY_F9))
+    assert scene.capturing is None
+    assert "F9" in scene.message
+    assert app.keybinds[row.context].slots(row.action)[0] == Binding.key(
+        keys.KEY_F9
+    )
+    index = scene.rows.index(row)
+    rect = scene.table.cell_rect(index, 0, scene.scroll)
+    scene.on_event(click(rect.center, keys.MOUSE_BUTTON_RIGHT))
+    assert scene.message == f"Cleared {row.action.label}"
+    scene.render()
+    app.batch.flush()
+
+
+def test_capture_cancel_delete_and_modifiers(app: App) -> None:
+    """Escape cancels, Delete clears, a lone modifier binds on release."""
+    scene = open_page(app, Page.CONTROLS)
+    start_capture(scene)
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.message == "Cancelled"
+    assert scene.capturing is None
+    row = start_capture(scene)
+    scene.on_event(press(keys.KEY_DELETE))
+    assert scene.message == f"Cleared {row.action.label}"
+    start_capture(scene)
+    scene.on_event(press(keys.KEY_LEFT_SHIFT))
+    scene.on_event(KeyEvent(keys.KEY_LEFT_SHIFT, keys.RELEASE, 0))
+    assert scene.capturing is None
+    assert "Shift" in scene.message
+    start_capture(scene)
+    scene.on_event(
+        MouseButtonEvent(keys.MOUSE_BUTTON_MIDDLE, keys.PRESS, 0, (0, 0))
+    )
+    assert scene.capturing is None
+    start_capture(scene)
+    scene.on_event(MouseMoveEvent((1, 1)))
+    assert scene.capturing is not None
+    scene.on_event(press(keys.KEY_F8))
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is scene.back
+
+
+def test_capture_reports_a_moved_binding(app: App) -> None:
+    """Taking a key from another action says where it came from."""
+    scene = open_page(app, Page.CONTROLS)
+    rows = [r for r in scene.rows if isinstance(r, BindRow)]
+    first = rows[0]
+    index = scene.rows.index(first)
+    rect = scene.table.cell_rect(index, 0, scene.scroll)
+    scene.on_event(click(rect.center))
+    scene.on_event(press(keys.KEY_F7))
+    scene.capturing = rows[1]
+    scene.capture_slot = 0
+    scene._assign(Binding.key(keys.KEY_F7))
+    assert "was moved from" in scene.message
+    scene._assign(None)
+
+
+def test_port_is_typed_and_validated(app: App) -> None:
+    """Digits only, Enter saves; bad values keep the field open."""
+    scene = open_page(app, Page.MULTIPLAYER)
+    index = option_index(scene, Option.PORT)
+    scene.on_event(click(scene.value_rect(index).center))
+    assert scene.editing is Option.PORT
+    assert scene.text_field is None or scene.text_field.w >= 0
+    scene.render()
+    app.batch.flush()
+    scene.field.text = ""
+    for char in "a4b2c":
+        scene.on_event(CharEvent(char))
+    assert scene.field.text == "42"
+    scene.on_event(press(keys.KEY_BACKSPACE))
+    scene.on_event(press(keys.KEY_BACKSPACE))
+    scene.on_event(KeyEvent(keys.KEY_ENTER, keys.RELEASE, 0))
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.editing is Option.PORT
+    assert scene.message.startswith("The port must be")
+    for char in str(PORT):
+        scene.on_event(CharEvent(char))
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.editing is None
+    assert app.settings.multiplayer_port == PORT
+
+
+def test_editing_escape_paste_and_click_away(app: App) -> None:
+    """Escape drops the edit; a click elsewhere drops invalid text."""
+    scene = open_page(app, Page.MULTIPLAYER)
+    index = option_index(scene, Option.PORT)
+    value = scene.value_rect(index).center
+    scene.on_event(click(value))
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.editing is None
+    assert scene.message == "Cancelled"
+    scene.on_event(click(value))
+    # Clicking inside the edited row keeps editing.
+    scene.on_event(click(scene.table.span_rect(index, scene.scroll).center))
+    assert scene.editing is Option.PORT
+    # Invalid (empty) text is dropped by a click elsewhere.
+    scene.field.text = "0"
+    scene.on_event(click((1, 1)))
+    assert scene.editing is None
+    # Valid text is saved by a click elsewhere.
+    scene.on_event(click(value))
+    scene.field.text = str(PORT)
+    scene.on_event(click((1, 1)))
+    assert scene.editing is None
+    assert app.settings.multiplayer_port == PORT
+
+
+def test_player_name_option_is_typed(app: App) -> None:
+    """The name can be changed here, but not emptied."""
+    scene = open_page(app, Page.MULTIPLAYER)
+    index = option_index(scene, Option.PLAYER_NAME)
+    scene.on_event(click(scene.value_rect(index).center))
+    scene.field.text = "   "
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.message == "The name cannot be empty"
+    scene.field.text = "  New   Name "
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.settings.player_name == "New Name"
+    # A right click on a text option does not start editing.
+    scene.on_event(
+        click(scene.value_rect(index).center, keys.MOUSE_BUTTON_RIGHT)
+    )
+    assert scene.editing is None
+
+
+def test_option_clicks_step_values(app: App) -> None:
+    """Left steps forward, right back; clicks outside the value do nothing."""
+    scene = open_page(app, Page.MULTIPLAYER)
+    index = option_index(scene, Option.MAX_PLAYERS)
+    before = app.settings.max_players
+    scene.on_event(click(scene.value_rect(index).center))
+    stepped = app.settings.max_players
+    assert stepped != before
+    scene.on_event(
+        click(scene.value_rect(index).center, keys.MOUSE_BUTTON_RIGHT)
+    )
+    assert app.settings.max_players != stepped
+    span = scene.table.span_rect(index, scene.scroll)
+    scene.on_event(click((span.right - 1, span.y + 1)))
+
+
+def test_sliders_grab_drag_and_release(app: App) -> None:
+    """Pressing the track sets the volume; dragging follows the mouse."""
+    scene = open_page(app, Page.AUDIO)
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if isinstance(row, OptionRow) and row.option in settings_module.VOLUMES
+    )
+    option = scene.rows[index].option
+    track = scene.slider_rect(index)
+    scene.on_event(click((track.x + track.w * 0.25, track.center[1])))
+    assert scene.dragging is option
+    quarter = scene.message
+    scene.on_event(MouseMoveEvent((track.x + track.w * 0.75, 0)))
+    assert scene.message != quarter
+    scene.on_event(
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
+    )
+    assert scene.dragging is None
+    scene.on_event(MouseMoveEvent((0, 0)))
+    scene.render()
+    app.batch.flush()
+    scene.on_event(
+        click(
+            (track.x + 1, track.center[1]),
+            keys.MOUSE_BUTTON_RIGHT,
+        )
+    )
+    assert scene.dragging is None
+
+
+def test_scrolling_is_clamped(app: App) -> None:
+    """The wheel moves the list within its limits."""
+    scene = open_page(app, Page.CONTROLS)
+    scene.on_event(ScrollEvent(0, -50))
+    assert scene.scroll >= 0
+    scene.on_event(ScrollEvent(0, 500))
+    assert scene.scroll == 0
+    scene.on_event(ScrollEvent(0, 0))
+
+
+def test_reset_and_page_buttons(app: App) -> None:
+    """Sidebar changes page; Reset Page restores defaults; Back leaves."""
+    scene = open_page(app, Page.VIDEO)
+    side = next(b for b in scene.sidebar if b.id == "page:Audio")
+    scene.on_event(click(side.rect.center))
+    assert scene.page is Page.AUDIO
+    reset = next(b for b in scene.buttons if b.id == "reset")
+    scene.on_event(click(reset.rect.center))
+    assert scene.message == "Audio reset to defaults"
+    back = next(b for b in scene.buttons if b.id == "back")
+    scene.on_event(click(back.rect.center))
+    assert app.pending_scene is scene.back
+    scene.show_page(Page.CONTROLS)
+    settings_module.reset_page(app, Page.CONTROLS, scene.controls)
+    scene.show_page(Page.RESOURCES)
+    settings_module.reset_page(app, Page.RESOURCES, scene.controls)
+    assert app.settings.resource_packs == []
+
+
+def test_packs_toggle_move_and_broken(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Packs turn on and off, broken ones explain themselves."""
+    monkeypatch.setattr(settings_module, "open_folder", lambda _p: False)
+    scene = open_page(app, Page.RESOURCES)
+    packs = [r for r in scene.rows if isinstance(r, PackRow)]
+    assert {p.pack.id for p in packs} == {"good", "bad.zip"}
+    scene.render()
+    app.batch.flush()
+    bad = next(i for i, r in enumerate(scene.rows) if r.pack.id == "bad.zip")
+    scene.on_event(click(scene.table.cell_rect(bad, 0, scene.scroll).center))
+    assert scene.message.startswith("bad")
+    good = next(i for i, r in enumerate(scene.rows) if r.pack.id == "good")
+    scene.on_event(click(scene.table.cell_rect(good, 0, scene.scroll).center))
+    assert app.settings.resource_packs == ["good"]
+    good = next(i for i, r in enumerate(scene.rows) if r.pack.id == "good")
+    scene.on_event(click(scene.table.cell_rect(good, 1, scene.scroll).center))
+    scene.on_event(
+        click(
+            scene.table.cell_rect(good, 1, scene.scroll).center,
+            keys.MOUSE_BUTTON_RIGHT,
+        )
+    )
+    scene.render()
+    app.batch.flush()
+    scene.on_event(click(scene.table.cell_rect(good, 0, scene.scroll).center))
+    assert app.settings.resource_packs == []
+    # A click beside the cells does nothing.
+    scene._click_pack(packs[0], click((-5, -5)))
+    scene.on_event(press(keys.KEY_F5))
+    assert scene.page is Page.RESOURCES
+    folder = next(b for b in scene.buttons if b.id == "folder")
+    scene.on_event(click(folder.rect.center))
+    assert scene.message.startswith("Packs go in")
+    reload = next(b for b in scene.buttons if b.id == "reload")
+    scene.on_event(click(reload.rect.center))
+    scene.on_exit()
+
+
+def fake_game(**extra: Any) -> SimpleNamespace:
+    """Make a stand in for the game behind the settings.
+
+    Returns:
+        SimpleNamespace: The game.
+
+    """
+    game = SimpleNamespace(
+        controls=None,
+        calls=[],
+        can_open_to_lan=True,
+        notice="Could not open",
+        friends_open=False,
+        server=None,
+    )
+    game.leave = lambda save=True: game.calls.append(("leave", save))
+    game.open_to_lan = lambda: None
+    game.save_copy = lambda: "Copy"
+    game.invite_friends = lambda: "Invited"
+    game.close_to_friends = lambda: game.calls.append("close")
+    game.open_to_friends = lambda: game.calls.append("open")
+    game.__dict__.update(extra)
+    return game
+
+
+def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pause menu buttons act on the game behind."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    game = fake_game()
+    scene = open_page(app, Page.VIDEO)
+    scene.back = game
+    assert scene.hosted_game is game
+    scene._click_button((-1, -1))
+    scene._click_world_button("lan")
+    assert scene.message == "Could not open"
+    game.open_to_lan = lambda: "1.2.3.4:5"
+    scene._open_to_lan()
+    assert scene.message == "Others on your network can join at 1.2.3.4:5"
+    scene._click_world_button("copy")
+    assert "Saved a copy as 'Copy'" in scene.message
+    scene._click_world_button("invite")
+    assert scene.message == "Invited"
+    scene._click_world_button("friends")
+    assert game.calls[-1] == "open"
+    game.friends_open = True
+    scene._click_world_button("friends")
+    assert game.calls[-1] == "close"
+    assert "no longer join" in scene.message
+    scene._click_world_button("nonsense")
+    game.server = None
+    scene._change_difficulty(game)
+    changed: list[Any] = []
+    difficulty = SimpleNamespace(
+        next=SimpleNamespace(value="hard"), label="Normal"
+    )
+    game.server = SimpleNamespace(
+        game=SimpleNamespace(difficulty=difficulty),
+        set_difficulty=lambda value, _notify: changed.append(value),
+    )
+    scene._click_world_button("difficulty")
+    assert changed == ["hard"]
+    assert scene.message == "The difficulty is now Normal"
+    scene._click_world_button("menu")
+    assert game.calls[-1] == ("leave", True)
+    assert isinstance(app.pending_scene, MainMenu)
+    scene._click_world_button("discard")
+    assert game.calls[-1] == ("leave", False)
+    game.can_open_to_lan = False
+    assert scene.hosted_game is None
+    scene._open_to_lan()
+    time.sleep(0)

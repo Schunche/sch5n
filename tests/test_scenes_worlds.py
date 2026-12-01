@@ -1,0 +1,282 @@
+# Copyright (c) 2026 Schunche
+# ruff: file-ignore[private-member-access]
+"""Singleplayer world list: labels, favorites, deleting, keys, drawing."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
+import pytest
+
+from sch5n.client import keys
+from sch5n.client.app import App, Options
+from sch5n.client.scenes.loading import LoadingScene
+from sch5n.client.scenes.menu import MainMenu
+from sch5n.client.scenes.newworld import NewWorldScene
+from sch5n.client.scenes.worlds import WorldsScene, last_played
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    WindowError,
+)
+from sch5n.game.config import GameMode
+from sch5n.world.save import SUFFIX, WorldInfo
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+MINUTE = 60
+HOUR = 3600
+DAY = 86400
+REMAINING = 2
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with its own settings file.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+def add_world(directory: Path, name: str, **extra: object) -> Path:
+    """Write a minimal world file.
+
+    Returns:
+        Path: The file.
+
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    file = directory / f"{name}{SUFFIX}"
+    file.write_text(json.dumps({"name": name, **extra}), encoding="utf-8")
+    return file
+
+
+@pytest.fixture
+def screen(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> WorldsScene:
+    """Show the screen over a folder of three worlds.
+
+    Returns:
+        WorldsScene: The screen.
+
+    """
+    monkeypatch.setattr(app, "worlds_dir", tmp_path)
+    app.update_settings(player_name="Guest")
+    now = time.time()
+    for age, (name, extra) in enumerate([
+        ("Alpha", {}),
+        ("Beta", {"mode": "creative", "cheats": True}),
+        ("Gamma", {"difficulty": "hard"}),
+    ]):
+        file = add_world(tmp_path, name, **extra)
+        os.utime(file, (now - age * DAY, now - age * DAY))
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    return scene
+
+
+def click(pos: tuple[float, float]) -> MouseButtonEvent:
+    """Create a left click.
+
+    Returns:
+        MouseButtonEvent: The event.
+
+    """
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos)
+
+
+def press(key: int) -> KeyEvent:
+    """Create a key press.
+
+    Returns:
+        KeyEvent: The event.
+
+    """
+    return KeyEvent(key, keys.PRESS, 0)
+
+
+def button(scene: WorldsScene, button_id: str) -> tuple[float, float]:
+    """Find the middle of a button of the screen.
+
+    Returns:
+        tuple[float, float]: Where to click.
+
+    """
+    every = scene.buttons + scene.world_buttons + scene.side_buttons
+    return next(b for b in every if b.id == button_id).rect.center
+
+
+def test_last_played_is_rough() -> None:
+    """Units are days, hours and minutes, singular for one."""
+    assert last_played(0, 10) == "just now"
+    assert last_played(100, 0) == "just now"
+    assert last_played(0, MINUTE) == "1 minute ago"
+    assert last_played(0, 5 * MINUTE) == "5 minutes ago"
+    assert last_played(0, HOUR) == "1 hour ago"
+    assert last_played(0, 3 * DAY) == "3 days ago"
+
+
+def test_labels_tell_mode_difficulty_and_cheats(screen: WorldsScene) -> None:
+    """Survival and no cheats are left out; the time is dropped if tight."""
+    labels = {
+        w.name: b.label
+        for w, b in zip(screen.worlds, screen.world_buttons, strict=True)
+    }
+    assert "Normal" in labels["Alpha"]
+    assert "Creative" in labels["Beta"]
+    assert "Cheats" in labels["Beta"]
+    assert "Hard" in labels["Gamma"]
+    assert "Survival" not in labels["Alpha"]
+    info = WorldInfo("W" * 300, screen.worlds[0].path, time.time())
+    tight = screen.world_label(info, time.time(), 200)
+    assert "ago" not in tight
+    assert "just now" not in tight
+    assert info.mode is GameMode.SURVIVAL
+
+
+def test_favorite_toggles_and_blocks_deleting(screen: WorldsScene) -> None:
+    """A favorite goes on top, and cannot be deleted until unpinned."""
+    last = screen.worlds[-1].name
+    screen.on_event(click(button(screen, "fav:2")))
+    assert screen.worlds[0].name == last
+    assert screen.worlds[0].favorite
+    screen.on_event(click(button(screen, "del:0")))
+    assert screen.message == f"Unfavorite {last} before deleting it"
+    assert screen.confirming is None
+    screen.on_event(click(button(screen, "fav:0")))
+    assert not screen.worlds[0].favorite or screen.worlds[0].name != last
+
+
+def test_delete_needs_a_second_click(screen: WorldsScene) -> None:
+    """The first click asks, another elsewhere or Escape forgets."""
+    name = screen.worlds[0].name
+    screen.on_event(click(button(screen, "del:0")))
+    assert screen.confirming == 0
+    assert next(b for b in screen.side_buttons if b.id == "del:0").label == (
+        "Sure?"
+    )
+    screen.on_event(press(keys.KEY_ESCAPE))
+    assert screen.confirming is None
+    assert screen.app.pending_scene is screen
+    screen.on_event(click(button(screen, "del:0")))
+    screen.on_event(click((-9, -9)))
+    assert screen.confirming is None
+    screen.on_event(click(button(screen, "del:0")))
+    screen.on_event(click(button(screen, "del:0")))
+    assert screen.message == f"Deleted {name}"
+    assert name not in [w.name for w in screen.worlds]
+    assert len(screen.worlds) == REMAINING
+
+
+def test_delete_failure_is_reported(
+    screen: WorldsScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A world that cannot be removed says why."""
+
+    def refuse(_path: Path) -> None:
+        msg = "locked"
+        raise PermissionError(msg)
+
+    monkeypatch.setattr("sch5n.client.scenes.worlds.delete_world", refuse)
+    screen.delete(0)
+    screen.delete(0)
+    assert screen.message.startswith("Cannot delete")
+    assert "locked" in screen.message
+
+
+def test_name_is_required(screen: WorldsScene) -> None:
+    """Without a name, neither New world nor a world opens."""
+    screen.player_name.text = "  "
+    screen.on_event(click(button(screen, "new")))
+    assert screen.message == "Type your name first"
+    assert screen.app.pending_scene is screen
+    screen.play(screen.worlds[0])
+    assert screen.app.pending_scene is screen
+    screen.on_event(press(keys.KEY_ENTER))
+    assert screen.app.pending_scene is screen
+
+
+def test_name_is_saved_and_new_world_opens(
+    app: App, screen: WorldsScene
+) -> None:
+    """The typed name is cleaned, saved, and New world is shown."""
+    screen.player_name.text = "  Some   One "
+    screen.on_event(click(button(screen, "new")))
+    assert app.settings.player_name == "Some One"
+    assert isinstance(app.pending_scene, NewWorldScene)
+
+
+def test_play_starts_loading(app: App, screen: WorldsScene) -> None:
+    """Clicking a world loads it behind a loading screen."""
+    screen.on_event(click(button(screen, "world:0")))
+    assert isinstance(app.pending_scene, LoadingScene)
+
+
+def test_keys_and_typing(app: App, screen: WorldsScene) -> None:
+    """Typing edits the name; Escape without a question leaves."""
+    screen.player_name.text = ""
+    screen.on_event(CharEvent("Z"))
+    assert screen.player_name.text == "Z"
+    screen.on_event(press(keys.KEY_BACKSPACE))
+    assert not screen.player_name.text
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.RELEASE, 0))
+    assert app.pending_scene is screen
+    assert screen.text_field is screen.player_name.rect
+    screen.on_event(click(screen.player_name.rect.center))
+    assert screen.focused is screen.player_name
+    screen.on_event(click((-9, -9)))
+    screen.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, 1, 0, (0, 0)))
+    screen.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is screen.back
+
+
+def test_back_button_and_tick(app: App, screen: WorldsScene) -> None:
+    """Back leaves; ticking counts."""
+    screen.tick()
+    assert screen.ticks == 1
+    screen.on_event(click(button(screen, "back")))
+    assert app.pending_scene is screen.back
+
+
+def test_drawing_with_hearts_messages_and_no_worlds(
+    app: App, screen: WorldsScene, tmp_path: Path
+) -> None:
+    """Favorites get hearts; an empty list says so."""
+    screen.toggle_favorite(screen.worlds[0])
+    screen.message = "Hello"
+    screen.render()
+    app.batch.flush()
+    for world in screen.worlds:
+        world.path.unlink()
+    (tmp_path / "favorites.json").unlink()
+    screen.notify("Gone")
+    screen._refresh(keep_message=True)
+    assert not screen.world_buttons
+    assert screen.message == "Gone"
+    screen.render()
+    app.batch.flush()
