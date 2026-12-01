@@ -359,7 +359,9 @@ def test_pets_command_lists_and_calls_wolves(content: Content) -> None:
     from sch5n.net.protocol import ChatSend  # ruff: ignore[import-outside-top-level]
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
 
-    server = Server(content, streamed(content), GameSetup(), name="t")
+    server = Server(
+        content, streamed(content), GameSetup(cheats=True), name="t"
+    )
     session = ClientSession(server.connect_local(), content, "alice")
     server.step()
     session.poll()

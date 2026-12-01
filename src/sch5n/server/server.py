@@ -31,6 +31,7 @@ from sch5n.game.commands import (
     DAY_TICKS,
     MAX_TIME_SPEED,
     TIMES,
+    needs_cheats,
     run_command,
     usage,
 )
@@ -152,7 +153,7 @@ class _Placed(Protocol):
 
 MAX_RAIN_LOOKAHEAD = 10
 """Days `/weather` looks ahead."""
-CHEATS_OFF = "Cheats are off in this world"
+CHEATS_OFF = "Cheats are off in this world."
 """What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
@@ -1060,8 +1061,6 @@ class Server:
         """
         word, _, rest = argument.strip().lower().partition(" ")
         rest = rest.strip()
-        if word in {"set", "add", "speed"} and not self._cheating(client):
-            return
         if not self._host_only(client):
             return
         if not word:
@@ -1132,6 +1131,9 @@ class Server:
     def _cheating(self, client: _Client) -> bool:
         """Check the world has cheats on, telling the sender if not.
 
+        Every command goes through here first when `needs_cheats` calls it
+        a cheat, before the host check, so a guest hears the same answer.
+
         Returns:
             bool: Whether the cheat may go on.
 
@@ -1166,7 +1168,7 @@ class Server:
 
     def _give(self, client: _Client, argument: str) -> None:
         """Give items: `/give [player] <item> [amount]`, to oneself if none."""
-        if not self._cheating(client) or not self._host_only(client):
+        if not self._host_only(client):
             return
         target, rest = self._split_player(argument)
         target = target or client
@@ -1192,7 +1194,7 @@ class Server:
 
     def _effect(self, client: _Client, argument: str) -> None:
         """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
-        if not self._cheating(client) or not self._host_only(client):
+        if not self._host_only(client):
             return
         target, rest = self._split_player(argument)
         target = target or client
@@ -1222,7 +1224,7 @@ class Server:
 
     def _teleport(self, client: _Client, argument: str) -> None:
         """Move a player: `/tp <player>` goes there, `/tp <who> <player>`."""
-        if not self._cheating(client) or not self._host_only(client):
+        if not self._host_only(client):
             return
         first, rest = self._split_player(argument)
         second, extra = self._split_player(rest) if rest else (None, "")
@@ -1243,12 +1245,10 @@ class Server:
     def _clear(self, client: _Client, argument: str = "") -> None:
         """Empty an inventory: `/clear [player]`, one's own if none.
 
-        Emptying somebody else's is a cheat.
+        A cheat, like every way of using it.
         """
         target, rest = self._split_player(argument)
         target = target or client
-        if target is not client and not self._cheating(client):
-            return
         if not self._host_only(client):
             return
         if rest or target.player_id is None:
@@ -1278,7 +1278,7 @@ class Server:
         """
         word = argument.strip().lower()
         if word:
-            if not self._cheating(client) or not self._host_only(client):
+            if not self._host_only(client):
                 return
             if word not in {*KINDS, "auto"}:
                 _tell(client, f"Use {usage("weather")}.")
@@ -1355,11 +1355,11 @@ class Server:
     def _go_home(self, client: _Client, argument: str = "") -> None:
         """Send a player to their spawn: `/home`, or `/home <player>`.
 
-        Sending somebody else is a cheat.
+        A cheat, like every way of using it.
         """
         target = client
         if argument.strip():
-            if not self._cheating(client) or not self._host_only(client):
+            if not self._host_only(client):
                 return
             found, rest = self._split_player(argument)
             if found is None or rest:
@@ -1376,6 +1376,8 @@ class Server:
         _tell(target, "You were sent home.")
 
     def _command(self, client: _Client, text: str) -> None:
+        if needs_cheats(text) and not self._cheating(client):
+            return
         command, _, argument = text.removeprefix("/").partition(" ")
         command = ALIASES.get(command.lower(), command.lower())
         handlers = {
@@ -1446,7 +1448,7 @@ class Server:
             _tell(client, "No sign within reach.")
 
     def _pets(self, client: _Client, argument: str) -> None:
-        """List the tamed wolves, or `/pets call` them to the player."""
+        """List the tamed wolves, or `/pets call` them over (a cheat)."""
         if client.player_id is None:
             return
         player = self.game.players[client.player_id]
@@ -1472,7 +1474,7 @@ class Server:
 
     def _locate(self, client: _Client, argument: str) -> None:
         """Point to the nearest vault, hut, mine, well, shrine or biome."""
-        if not self._cheating(client) or not self._host_only(client):
+        if not self._host_only(client):
             return
         if client.player_id is None:
             return

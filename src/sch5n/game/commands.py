@@ -99,11 +99,13 @@ NOTES = {
     "difficulty": "Look at or change how hard the world is (host)",
 }
 """One line on what each command does, shown beside its suggestion."""
-CHEAT_COMMANDS = frozenset({"give", "effect", "tp", "locate"})
-"""Commands that do nothing unless the world has cheats on."""
-PLAIN_USAGE = {"time": "query", "weather": "", "home": "", "clear": ""}
+CHEAT_COMMANDS = frozenset({"give", "effect", "tp", "locate", "clear", "home"})
+"""Commands that do nothing unless the world has cheats on: they change the
+world or give an advantage, whoever they are aimed at."""
+PLAIN_USAGE = {"time": "query", "weather": "", "pets": ""}
 """What the commands that are only partly cheats take without cheats: the
-rest of their use needs them."""
+rest of their use (setting the time or the sky, calling the wolves over)
+needs them."""
 ALIASES = {
     "?": "help",
     "list": "players",
@@ -192,6 +194,27 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
     if len(found) > len(shown):
         shown.append(f"...and {len(found) - len(shown)} more. Be specific.")
     return tuple(shown)
+
+
+def needs_cheats(text: str) -> bool:
+    """Tell whether a command line is a cheat, refused in a world without.
+
+    The server asks this before running any command, whoever sent it, so a
+    cheat is refused the same way for the host and for guests. Moderation,
+    `/difficulty` and the commands that only tell something are no cheats.
+
+    Returns:
+        bool: Whether the line needs a world with cheats on.
+
+    """
+    command, _, argument = text.strip().removeprefix("/").partition(" ")
+    command = ALIASES.get(command.lower(), command.lower())
+    if command in CHEAT_COMMANDS:
+        return True
+    if command not in PLAIN_USAGE:
+        return False
+    word = argument.strip().lower().partition(" ")[0]
+    return word not in {"", *PLAIN_USAGE[command].split()}
 
 
 def usage(command: str, *, cheats: bool = True) -> str:
@@ -350,10 +373,11 @@ def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     """Say what a suggested word is, if it is a command.
 
     Returns:
-        str: Its arguments and what it does; empty for other words.
+        str: Its arguments and what it does; empty for other words and,
+        without `cheats`, for the cheat commands.
 
     """
-    if " " in before or word not in COMMANDS:
+    if " " in before or word not in listed(cheats=cheats):
         return ""
     args = usage(word, cheats=cheats).removeprefix(f"/{word}").strip()
     note = NOTES.get(word, "")
@@ -365,14 +389,15 @@ def usage_line(text: str, *, cheats: bool = True) -> str:
     """Find the usage of the command being typed, for a hint.
 
     Returns:
-        str: Empty if `text` is not a known command.
+        str: Empty if `text` is not a known command, or is a cheat command
+        and `cheats` is off.
 
     """
     if not text.startswith("/"):
         return ""
     name = text[1:].split(" ", maxsplit=1)[0].lower()
     name = ALIASES.get(name, name)
-    return usage(name, cheats=cheats) if name in COMMANDS else ""
+    return usage(name, cheats=cheats) if name in listed(cheats=cheats) else ""
 
 
 def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
