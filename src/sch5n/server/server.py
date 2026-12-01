@@ -201,6 +201,11 @@ class _Client:
     """Ticks since a message of the client last arrived."""
     player_id: int | None = None
     name: str = ""
+    local: bool = False
+    """Whether the client runs in this process: the host's own."""
+    steam_id: int | None = None
+    """The player's Steam id when Steam vouches for it: through a Steam
+    connection, or the host's own client saying so."""
     inputs: deque[InputMessage] = field(default_factory=deque)
     """Inputs not applied yet, oldest first."""
     received: int = -1
@@ -448,18 +453,20 @@ def inventory_state(inventory: Inventory) -> InventoryState:
     )
 
 
-def player_state(
+def player_state(  # ruff: ignore[too-many-arguments]
     player_id: int,
     player: Player,
     ping: int | None = None,
     place: tuple[str, bool] = ("", False),
     *,
     host: bool = False,
+    steam_id: int | None = None,
 ) -> PlayerState:
     """Describe a player for everyone.
 
     `place` is the biome and whether the player is deep underground, `host`
-    whether the player hosts the game.
+    whether the player hosts the game, `steam_id` the Steam id Steam vouches
+    for.
 
     Returns:
         PlayerState: The description.
@@ -498,6 +505,7 @@ def player_state(
         biome=place[0],
         cave=place[1],
         host=host,
+        steam_id=steam_id,
         wall_slide=player.wall_slide,
         sleeping=player.sleeping,
         use_cooldown=player.use_cooldown,
@@ -665,7 +673,12 @@ class Server:
         ] = local_pair()
         client_end, server_end = ends
         self.clients.append(
-            _Client(server_end, self.game.ticks, record=self._record_reply)
+            _Client(
+                server_end,
+                self.game.ticks,
+                local=True,
+                record=self._record_reply,
+            )
         )
         return client_end
 
@@ -719,6 +732,9 @@ class Server:
             _reject(client, refusal)
             return
         client.name = self._unique_name(wanted)
+        client.steam_id = client.connection.steam_peer or (
+            hello.steam_id if client.local else None
+        )
         client.player_id = self.game.add_player(client.name)
         # Both sides speak this protocol now, so the rest is compressed.
         client.connection.compress()
@@ -2145,6 +2161,11 @@ class Server:
             and self.host
             and fold(client.name) == fold(self.host)
         }
+        steam_ids = {
+            client.player_id: client.steam_id
+            for client in self.clients
+            if client.player_id is not None
+        }
         return Snapshot(
             tick=game.ticks,
             clock=game.clock,
@@ -2158,6 +2179,7 @@ class Server:
                     pings.get(player_id),
                     places[player_id],
                     host=player_id in hosts,
+                    steam_id=steam_ids.get(player_id),
                 )
                 for player_id, player in game.players.items()
             ],

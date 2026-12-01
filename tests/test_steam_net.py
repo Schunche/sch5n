@@ -293,3 +293,42 @@ def test_stream_framing(steam_network: FakeSteamNetwork) -> None:
     assert server_end.closed
     assert server_end.reason == "bye now"
     assert alice.sent > len(big) * 5000 // MAX_CHUNK
+
+
+def steam_ids_seen(session: ClientSession) -> dict[str, int]:
+    """Read the Steam ids a client was told, by player name.
+
+    Returns:
+        dict[str, int]: The ids.
+
+    """
+    world = session.world
+    assert world is not None
+    return {
+        world.players[player_id].name: steam_id
+        for player_id, steam_id in world.roster.steam_ids.items()
+    }
+
+
+def test_steam_ids_are_only_believed_when_steam_vouches(
+    content: Content, steam_network: FakeSteamNetwork
+) -> None:
+    """The host's own id and ids of Steam connections reach everyone.
+
+    A player joining over Steam is known by the connection, whatever id
+    it claims, so nobody can wear a friend's nickname.
+    """
+    host = steam_network.join(HOST)
+    server, _ = host_server(content, host, {ALICE})
+    own = ClientSession(server.connect_local(), content, "host", HOST)
+    alice = ClientSession(
+        SteamHub(steam_network.join(ALICE)).connect(HOST),
+        content,
+        "alice",
+        BOB,
+    )
+    step(server, [own, alice], 20)
+    assert alice.state is SessionState.PLAYING
+    assert steam_ids_seen(own) == {"host": HOST, "alice": ALICE}
+    assert steam_ids_seen(alice) == {"host": HOST, "alice": ALICE}
+    server.close()

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sch5n.net.client import ClientWorld
 
 HOST_MARK = "host"
@@ -20,12 +22,21 @@ class PlayerRow:
     """One line of the player list."""
 
     name: str
+    """The name shown: the viewer's Steam nickname for the player, if any."""
     host: bool
     """Whether this player hosts the game."""
     place: str
     """The biome and whether the player is in a cave or on the surface."""
     ping: str
     """Round trip, as text."""
+    real_name: str = ""
+    """The player's own name, which gives their colour; empty when it is
+    `name`."""
+
+    @property
+    def color_name(self) -> str:
+        """The name the player's colour comes from."""
+        return self.real_name or self.name
 
 
 def place_text(biome: str, *, cave: bool) -> str:
@@ -42,8 +53,12 @@ def place_text(biome: str, *, cave: bool) -> str:
     return f"{biome.replace("_", " ").title()}, {depth}"
 
 
-def player_rows(world: ClientWorld) -> list[PlayerRow]:
+def player_rows(
+    world: ClientWorld, shown: Callable[[str], str] = str
+) -> list[PlayerRow]:
     """Describe who is playing.
+
+    `shown` gives the name shown for a player (a nickname).
 
     Returns:
         list[PlayerRow]: This player first, then the others by name.
@@ -59,10 +74,11 @@ def player_rows(world: ClientWorld) -> list[PlayerRow]:
         biome, cave = world.roster.places.get(player_id, ("", False))
         rows.append(
             PlayerRow(
-                player.name,
+                shown(player.name),
                 player_id in world.roster.hosts,
                 place_text(biome, cave=cave),
                 NO_PING if ping is None else f"{ping} ms",
+                player.name,
             )
         )
     return rows

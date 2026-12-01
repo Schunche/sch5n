@@ -21,7 +21,7 @@ from sch5n.game.sight import eye_of, rect_in_sight
 from sch5n.game.vitals import MAX_HEALTH
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from sch5n.client.camera import Camera
     from sch5n.client.render.batch import SpriteBatch
@@ -143,6 +143,7 @@ class NameTags:
         players: Mapping[int, Player],
         local_id: int,
         view: TagView,
+        shown: Callable[[str], str] = str,
     ) -> list[Tag]:
         """Decide the tags of a frame.
 
@@ -150,6 +151,7 @@ class NameTags:
             players: Everyone in the game, by id.
             local_id: The player looking; they get no tag.
             view: The camera, the screen and the world.
+            shown: The name shown for a player's name (a nickname).
 
         Returns:
             list[Tag]: Tags that show, farthest first so near ones end up
@@ -181,7 +183,7 @@ class NameTags:
             health = player.vitals.health
             tags.append(
                 Tag(
-                    player.name,
+                    shown(player.name),
                     player_color(player.name),
                     strength,
                     head,

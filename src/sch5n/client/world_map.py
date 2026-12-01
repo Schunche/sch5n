@@ -17,6 +17,7 @@ import numpy as np
 from sch5n.client import keys
 from sch5n.client.hints import readable
 from sch5n.client.keybinds import Action, Context
+from sch5n.client.nicknames import Nicknames
 from sch5n.client.player_colors import player_color
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
@@ -437,6 +438,9 @@ class WorldMap:
         self.app = app
         self.session = session
         self.world = world
+        self.nicknames = Nicknames()
+        """The viewer's Steam nicknames for the players, shown in place of
+        their names."""
         self.open = False
         self.view = MapView()
         self.layer: MapLayer | None = None
@@ -724,7 +728,9 @@ class WorldMap:
             _draw_dot(self.app.batch, at, color, radius)
             if player.name:
                 self._label(
-                    player.name, (at[0], at[1] - radius - 3), rgba(color)
+                    self.nicknames.shown(player.name),
+                    (at[0], at[1] - radius - 3),
+                    rgba(color),
                 )
 
     def live_pings(self) -> list[tuple[MapPingMark, float]]:
@@ -758,7 +764,11 @@ class WorldMap:
                 pixel=0,
             )
         _draw_dot(batch, at, PING_COLOR, DOT)
-        name = f"{ping.sender} pinged" if ping.sender else "Ping"
+        name = (
+            f"{self.nicknames.shown(ping.sender)} pinged"
+            if ping.sender
+            else "Ping"
+        )
         self._label(
             name,
             (at[0], at[1] - DOT - RING_GROWTH * 0.4),

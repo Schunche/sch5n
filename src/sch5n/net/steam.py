@@ -116,6 +116,11 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """The peer's Steam id."""
         return f"steam:{self.peer}"
 
+    @property
+    def steam_peer(self) -> int | None:
+        """The peer's Steam id, which Steam checked."""
+        return self.peer
+
     def send(self, message: Out) -> None:
         """Queue a message and try to send it."""
         if self.closed:

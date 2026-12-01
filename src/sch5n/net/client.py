@@ -301,6 +301,8 @@ class Roster:
     """Biome and whether deep underground."""
     hosts: set[int] = field(default_factory=set)
     """Players who host the game."""
+    steam_ids: dict[int, int] = field(default_factory=dict)
+    """Steam ids Steam vouches for."""
 
     @classmethod
     def of(cls, states: Iterable[PlayerState]) -> Roster:
@@ -315,6 +317,11 @@ class Roster:
             {state.id: state.ping for state in listed},
             {state.id: (state.biome, state.cave) for state in listed},
             {state.id for state in listed if state.host},
+            {
+                state.id: state.steam_id
+                for state in listed
+                if state.steam_id is not None
+            },
         )
 
 
@@ -877,6 +884,7 @@ class ClientSession:
         connection: ClientSide,
         content: Content,
         name: str,
+        steam_id: int | None = None,
     ) -> None:
         """Say hello to the server.
 
@@ -884,6 +892,8 @@ class ClientSession:
             connection: Connection to the server.
             content: Game data; it must match the server's.
             name: Player name.
+            steam_id: The player's Steam id, which only the server running
+                in this process believes.
 
         """
         self.connection = connection
@@ -917,6 +927,7 @@ class ClientSession:
                 protocol=PROTOCOL_VERSION,
                 content=content_fingerprint(content),
                 name=name,
+                steam_id=steam_id,
             )
         )
         connection.flush()

@@ -57,6 +57,7 @@ class FakeSteam:  # ruff: ignore[too-many-public-methods]
         self.invited: list[int] = []
         self.joins: list[int] = []
         self.achievements: list[tuple[str, bool]] = []
+        self.nicknames: dict[int, str] = {}
 
     def _maybe_fail(self, call: str) -> None:
         if self.fail == call:
@@ -82,6 +83,16 @@ class FakeSteam:  # ruff: ignore[too-many-public-methods]
         """
         self._maybe_fail("persona_name")
         return self.name
+
+    def nickname(self, steam_id: int) -> str:
+        """Give the fake nickname.
+
+        Returns:
+            str: The nickname, empty for none.
+
+        """
+        self._maybe_fail("nickname")
+        return self.nicknames.get(steam_id, "")
 
     def set_presence(self, key: str, value: str) -> None:
         """Record a status."""
@@ -752,3 +763,18 @@ def test_closing_before_the_lobby_is_made() -> None:
     assert not steam.hosting
     assert fake.left == [LOBBY]
     assert CONNECT_KEY not in fake.presence
+
+
+def test_nicknames_are_cleaned_and_optional() -> None:
+    """Nicknames fit player names; none, no Steam or an error give `None`."""
+    fake = FakeSteam()
+    fake.nicknames[7] = "  Little \t Bro "
+    steam = Steam(fake)
+    assert steam.nickname(7) == "Little Bro"
+    assert steam.nickname(8) is None
+    fake.nicknames[9] = "   "
+    assert steam.nickname(9) is None
+    assert Steam(None).nickname(7) is None
+    fake.fail = "nickname"
+    assert steam.nickname(7) is None
+    assert not steam.available

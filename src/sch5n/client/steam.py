@@ -76,6 +76,10 @@ class SteamBackend(Protocol):  # ruff: ignore[too-many-public-methods]
         """Name of the signed in Steam user."""
         ...
 
+    def nickname(self, steam_id: int) -> str:
+        """Give the nickname the player gave the user `steam_id`, or empty."""
+        ...
+
     def set_presence(self, key: str, value: str) -> None:
         """Set one rich presence value."""
         ...
@@ -249,6 +253,9 @@ class SteamworksBackend:  # ruff: ignore[too-many-public-methods]
 
     def persona_name(self) -> str:  # ruff: ignore[undocumented-public-method]
         return str(self._friends().GetPersonaName())
+
+    def nickname(self, steam_id: int) -> str:  # ruff: ignore[undocumented-public-method]
+        return self._friends().GetPlayerNickname(self._id(steam_id)) or ""
 
     def set_presence(self, key: str, value: str) -> None:  # ruff: ignore[undocumented-public-method]
         self._friends().SetRichPresence(key, value)
@@ -523,6 +530,17 @@ class Steam:
             self._fail(e)
             return None
         return name or None
+
+    def nickname(self, steam_id: int) -> str | None:
+        """Look up the nickname the player gave another Steam user.
+
+        Returns:
+            str | None: The nickname fitted to the game's names, `None`
+            without Steam or a nickname.
+
+        """
+        name = self._call(lambda backend: backend.nickname(steam_id))
+        return (clean_name(name) or None) if name else None
 
     def set_status(self, text: str) -> None:
         """Show `text` to friends. Unchanged text is not sent again."""

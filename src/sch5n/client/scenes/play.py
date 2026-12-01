@@ -314,6 +314,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.minimap_open = False
         self.world_map = WorldMap(app, session, self.world)
         """The full screen map, opened with the world map key."""
+        self.world_map.nicknames = self.chat.nicknames
         self._explored_at: tuple[int, int, int, int] | None = None
         """Tile area last marked as explored, so standing still costs
         nothing."""
@@ -2695,8 +2696,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.batch, app.text, app.ui, self._pointer()
         )
 
+    def _look_up_nicknames(self) -> None:
+        """Keep the viewer's Steam nicknames for the other players fresh."""
+        world = self.world
+        ids = {
+            world.players[player_id].name: steam_id
+            for player_id, steam_id in world.roster.steam_ids.items()
+            if player_id != world.local_id and player_id in world.players
+        }
+        if ids:
+            self.chat.nicknames.update(ids, self.app.steam.nickname)
+
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""
+        self._look_up_nicknames()
         session = self.session
         new = min(session.chat_count - self._chat_seen, len(session.chat))
         if new > 0:
@@ -2922,7 +2935,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             they are and their round trip; this player first, then by name.
 
         """
-        return player_rows(self.world)
+        return player_rows(self.world, self.chat.nicknames.shown)
 
     def _player_list_columns(self, lines: list[PlayerRow]) -> tuple[int, ...]:
         """Measure the columns of the player list.
@@ -3002,7 +3015,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.batch,
                 line.name,
                 (area.x + pad, y),
-                TextStyle(size=size, color=rgba(player_color(line.name))),
+                TextStyle(
+                    size=size, color=rgba(player_color(line.color_name))
+                ),
             )[0]
             if line.host:
                 app.text.draw(
@@ -3052,6 +3067,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             world.players,
             world.local_id,
             TagView(self.camera, app.screen, world.tilemap, self.tile_size),
+            self.chat.nicknames.shown,
         )
         look = Look(self._unit, self.ticks)
         for tag in sorted(tags, key=lambda t: -t.alpha):

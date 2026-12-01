@@ -18,6 +18,7 @@ from sch5n.client.chat_style import (
     clock_text,
     name_marks,
 )
+from sch5n.client.nicknames import Nicknames
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
@@ -548,6 +549,9 @@ class ChatBox:
         """Draws an item's picture in a square `(x, y, size)`."""
         self.titles: dict[str, str] = {}
         """Title of every achievement by id, for achievement links."""
+        self.nicknames = Nicknames()
+        """The viewer's Steam nicknames for the players, shown in place of
+        their names."""
         self.link_rects: list[
             tuple[tuple[float, float, float, float], ChatLink]
         ] = []
@@ -703,7 +707,9 @@ class ChatBox:
     # Drawing
 
     def _format(self, message: ChatMessage) -> str:
-        return format_line(message, self.labels, self.titles)
+        return format_line(
+            self.nicknames.message(message), self.labels, self.titles
+        )
 
     def _wrapped(
         self, tick: int, tick_rate: int, fits: int
@@ -726,7 +732,7 @@ class ChatBox:
                 alpha = min(1.0, left)
                 if alpha <= 0:
                     continue
-            marks = name_marks(entry.message)
+            marks = name_marks(entry.message, self.nicknames.shown)
             for index, line in enumerate(
                 carry_titles(wrap(self._format(entry.message), fits))
             ):

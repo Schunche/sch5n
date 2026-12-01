@@ -457,8 +457,10 @@ def test_hosts_may_admit_fewer_players(
 # Over TCP.
 
 
-def connect_tcp(server: Server, content: Content, name: str) -> ClientSession:
-    """Join a listening server over TCP on this computer.
+def connect_tcp(
+    server: Server, content: Content, name: str, steam_id: int | None = None
+) -> ClientSession:
+    """Join a listening server over TCP on this computer, saying `steam_id`.
 
     Returns:
         ClientSession: The joined session.
@@ -472,11 +474,29 @@ def connect_tcp(server: Server, content: Content, name: str) -> ClientSession:
         assert time.monotonic() < deadline, "could not connect"
         server.step()
         time.sleep(0.002)
-    session = ClientSession(connection, content, name)
+    session = ClientSession(connection, content, name, steam_id)
     wait_until(
         lambda: session.state is not SessionState.JOINING, server, [session]
     )
     return session
+
+
+def test_steam_ids_claimed_over_tcp_are_ignored(
+    server: Server, content: Content
+) -> None:
+    """Only Steam vouches for an id: one said over TCP is not passed on."""
+    server.listen("127.0.0.1", 0, announce=False)
+    host = ClientSession(server.connect_local(), content, "host", 1)
+    step(server, [host])
+    guest = connect_tcp(server, content, "guest", 2)
+    world = host.world
+    assert world is not None
+    wait_until(lambda: len(world.players) == PLAYERS, server, [host, guest])
+    step(server, [host, guest])
+    for session in (host, guest):
+        assert session.world is not None
+        assert session.world.roster.steam_ids == {world.local_id: 1}
+    server.close()
 
 
 def test_tcp_clients_play_together(server: Server, content: Content) -> None:

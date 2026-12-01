@@ -11,6 +11,8 @@ from sch5n.client.player_colors import player_color
 from sch5n.game.chat import ChatKind
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sch5n.net.protocol import ChatMessage
 
 WHISPER_VERB = " whispers to "
@@ -40,8 +42,13 @@ class Mark:
     color: Color
 
 
-def name_marks(message: ChatMessage) -> tuple[Mark, ...]:
+def name_marks(
+    message: ChatMessage, shown: Callable[[str], str] = str
+) -> tuple[Mark, ...]:
     """Find the player names of a line, which get the player's colour.
+
+    `shown` gives the name shown for a player (a nickname); the colour
+    stays that of the real name.
 
     Returns:
         tuple[Mark, ...]: Where each name stands in the line as
@@ -51,18 +58,19 @@ def name_marks(message: ChatMessage) -> tuple[Mark, ...]:
     sender = message.sender
     if not sender:
         return ()
+    size = len(shown(sender))
     match message.kind:
         case ChatKind.CHAT:
-            return (Mark(1, len(sender), player_color(sender)),)
+            return (Mark(1, size, player_color(sender)),)
         case ChatKind.JOIN | ChatKind.LEAVE:
-            return (Mark(0, len(sender), player_color(sender)),)
+            return (Mark(0, size, player_color(sender)),)
         case ChatKind.WHISPER:
             target = message.target
             return (
-                Mark(0, len(sender), player_color(sender)),
+                Mark(0, size, player_color(sender)),
                 Mark(
-                    len(sender) + len(WHISPER_VERB),
-                    len(target),
+                    size + len(WHISPER_VERB),
+                    len(shown(target)),
                     player_color(target),
                 ),
             )

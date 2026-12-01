@@ -14,12 +14,7 @@ steps are in `android.md`.
    achievements, item and block names). English and Hungarian only, for
    now. On the first launch, on desktops and phones, the game asks which
    language to use; the choice is saved and Settings can change it.
-3. **Show players by their Steam nickname.** When the viewer and another
-   player are both signed in to Steam and the viewer has a Steam nickname
-   for that player, the viewer sees that nickname wherever the player's
-   name shows (name tag, chat, player list, map, join and death lines).
-   Only the viewer sees it. Desktop only.
-4. **Test coverage.** `pytest-cov` is a dependency but nothing measures
+3. **Test coverage.** `pytest-cov` is a dependency but nothing measures
    coverage. Have the Linux test job in `.github/workflows/tests.yml`
    (already under `xvfb-run`, so the OpenGL tests count) report coverage
    per module and keep the report as an artifact. Then find the important
@@ -27,7 +22,7 @@ steps are in `android.md`.
    input, the SDL window backend, the Android entry point) and add tests
    for it. Once the numbers settle, set a floor so CI fails when coverage
    drops.
-5. **More bosses.** Add bosses beyond the Slime Baron. Find out first
+4. **More bosses.** Add bosses beyond the Slime Baron. Find out first
    what the game already has (boss data, the boss bar, summoning, arenas,
    music, drops), then add several, each tied to a biome or depth, with
    its own attack patterns, a summoning item or condition, a death

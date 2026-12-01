@@ -53,6 +53,8 @@ class WorldPlan:
     name: str
     """The world's name, for messages."""
     player_name: str
+    steam_id: int | None
+    """The player's Steam id, `None` without Steam."""
     game_mode: GameMode
     """The mode asked for on the command line, which beats the world's."""
     seed: int | None
@@ -107,6 +109,7 @@ def plan_for(
         content=app.content,
         name=name,
         player_name=app.settings.player_name,
+        steam_id=app.steam.own_id(),
         game_mode=app.options.game_mode,
         seed=app.options.seed,
         source=source,
@@ -285,7 +288,10 @@ def launch(plan: WorldPlan, progress: Progress | None = None) -> Launch:
         world.tilemap.on_generate = None
         progress.advance("Starting the game", TERRAIN_END)
         session = ClientSession(
-            server.connect_local(), plan.content, plan.player_name
+            server.connect_local(),
+            plan.content,
+            plan.player_name,
+            plan.steam_id,
         )
         server.step()
         session.poll()

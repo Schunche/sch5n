@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 46
+PROTOCOL_VERSION = 47
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -66,6 +66,9 @@ class Hello(_Message):
     content: str
     """`content_fingerprint` of the client's blocks and items."""
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    steam_id: int | None = Field(default=None, ge=0, lt=2**64)
+    """The player's Steam id. Only believed from the host's own client;
+    players joining through Steam are known by the connection."""
 
 
 class InputMessage(_Message):
@@ -405,6 +408,9 @@ class PlayerState(_Message):
     """Whether the player is deep underground."""
     host: bool = False
     """Whether the player hosts the game."""
+    steam_id: int | None = None
+    """The player's Steam id when Steam vouches for it, so viewers can show
+    their own nickname for the player."""
 
 
 class ItemState(_Message):

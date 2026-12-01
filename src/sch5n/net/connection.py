@@ -238,6 +238,11 @@ class Connection[Out: BaseModel, In: BaseModel]:
         """Where the peer is, for logs."""
         return "local"
 
+    @property
+    def steam_peer(self) -> int | None:
+        """The peer's Steam id, when Steam vouches for it."""
+        return None
+
 
 class _Pipe[T]:
     """One direction of an in-memory connection."""
