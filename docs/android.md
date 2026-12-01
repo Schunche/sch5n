@@ -9,10 +9,14 @@ Work in progress on the `claude/android` branch.
 - Touch controls in joystick style: an on-screen stick to move, buttons
   for jump and other actions, tap or hold on blocks to mine and place.
 - Distribution: a sideloaded APK. No Play Store for now.
-- Oldest Android version: whatever the packaging tool and OpenGL ES 3.0
-  need; no extra effort for older devices.
-- Packaging tool: to be chosen by which one supports Python 3.15
-  (python-for-android, Briefcase or Chaquopy).
+- Packaging tool: python-for-android through Buildozer, with its SDL2
+  bootstrap. It is the only tool that ships the SDL activity pygame-ce
+  needs and has recipes for moderngl, numpy and pydantic-core. Its
+  Python 3.15 support is an open pull request (kivy/python-for-android
+  #3416), so the build pins that branch or a local recipe; pygame-ce gets
+  a local recipe (pygame-ce 2.5.x, built the legacy setup.py way).
+  Fallback if that stalls: Chaquopy, which has Python 3.15 but no SDL.
+- Minimum Android version: 7.0 (API 24), what numpy and Python need.
 
 ## Steps
 
@@ -25,3 +29,14 @@ Work in progress on the `claude/android` branch.
    OpenGL ES 3.0.
 4. Touch controls.
 5. APK packaging.
+
+## Known gaps
+
+- moderngl calls a few more desktop-only GL functions without checking
+  them (`glDrawBuffer` for framebuffers without a colour attachment,
+  `glGetTexImage` in `Texture.read`, `glPolygonMode`). The game uses none
+  of these paths today; `render/gles.py` would need stand-ins if it does.
+- psutil has no Android build; on Android, LAN discovery should find the
+  network interfaces another way (zeroconf already depends on `ifaddr`).
+- pygame-ce cannot find system fonts on Android; the game bundles its
+  fonts already.
