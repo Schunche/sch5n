@@ -303,6 +303,7 @@ def plan(content: Content) -> WorldPlan:
         content=content,
         name="Test",
         player_name="Sam",
+        steam_id=None,
         game_mode=GameMode.SURVIVAL,
         seed=None,
         source=generated_source(spec, content),
