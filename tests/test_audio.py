@@ -20,6 +20,7 @@ from sch5n.client.synth import (
     ACTIVE_SHARE,
     BED_SECONDS,
     BEDS,
+    BLOWS,
     NAMES,
     PEAK,
     SAMPLE_RATE,
@@ -146,6 +147,40 @@ def test_every_kind_of_ground_has_a_step() -> None:
     for surface in Surface:
         assert f"step_{surface.value}" in NAMES
     assert f"step_{WATER_STEP}" in NAMES
+
+
+def test_every_material_breaks_places_and_is_hit_in_its_own_way() -> None:
+    """Each kind of ground has all three sounds, and no two are alike."""
+    for action in BLOWS:
+        names = [
+            f"{action}_{ground}"
+            for ground in STEPS
+            if ground != "stone" and f"{action}_{ground}" != "break_glass"
+        ]
+        names.append(action)
+        if action == "break":
+            names.append("break_glass")
+        assert all(name in NAMES for name in names)
+        waves = [synthesize(name) for name in names]
+        for first in range(len(waves)):
+            for second in range(first + 1, len(waves)):
+                assert not np.array_equal(waves[first], waves[second]), (
+                    names[first],
+                    names[second],
+                )
+
+
+def test_wood_knocks_lower_than_metal_rings() -> None:
+    """A log is darker than ore: the centre of the sound's pitch differs."""
+
+    def centre(name: str) -> float:
+        wave = render(name)
+        power = np.abs(np.fft.rfft(wave))
+        freqs = np.fft.rfftfreq(len(wave), 1.0 / SAMPLE_RATE)
+        return float((power * freqs).sum() / power.sum())
+
+    assert centre("place_wood") < centre("place_metal") < centre("place_sand")
+    assert centre("break_mud") < centre("break_dirt") < centre("break_sand")
 
 
 def test_sounds_are_the_same_every_time() -> None:

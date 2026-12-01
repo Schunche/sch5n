@@ -300,14 +300,18 @@ A pack mirrors the game's `assets` folder:
   (`VT323.ttf`, `Jersey10.ttf`, `PixelifySans.ttf`) replaces it.
 - **Rigs** (`textures/mob/player/rig.json`) can be replaced too, which a
   differently shaped player needs.
-- **Sounds** replace the effects `break`, `break_glass`, `place`, `hit`,
+- **Sounds** replace the effects `break`, `place` and `hit` (stone, and
+  everything that says nothing), the same by what a block is made of
+  (`break_grass`, `break_dirt`, `break_sand`, `break_snow`, `break_mud`,
+  `break_wood`, `break_metal` and `break_glass`, likewise `place_...` and
+  `hit_...`; a pack's plain `break` serves every one it has no file for),
   `thud`, `thump`, `jab`, `hurt`, `splash`, `splash_out`, `bubble`, `growl`,
   `chat`, `whisper`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
   `chisel`, `eat`, `drink`, `boss_windup`, `boss_volley`, `boss_roar`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
-  `step_stone`, `step_sand`, `step_snow`, `step_wood`, `step_metal`,
-  `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`
+  `step_stone`, `step_sand`, `step_snow`, `step_mud`, `step_wood`,
+  `step_metal`, `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`
   and `bird`. The ambience beds that loop under them are `wind`,
   `rain_open`, `rain_roof` and `rumble` (a bed should loop without a seam).
   **Music** replaces the tracks `day`, `night` and `cave`, which loop.

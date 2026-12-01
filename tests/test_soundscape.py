@@ -202,7 +202,7 @@ def test_blocks_sound_like_what_they_are_made_of(content: Content) -> None:
     expected = {
         "grass": "grass",
         "dirt": "dirt",
-        "mud": "dirt",
+        "mud": "mud",
         "stone": "stone",
         "deep_basalt": "stone",
         "sand": "sand",
@@ -536,9 +536,35 @@ def test_blocks_break_place_hit_and_glass_shatters(content: Content) -> None:
     assert tile_sound(blocks, ids("obsidian"), 0) == "break_glass"
     assert tile_sound(blocks, ids("glass"), 0) == "break_glass"
     assert tile_sound(blocks, ids("ice"), 0) == "break_glass"
-    assert tile_sound(blocks, 0, ids("obsidian")) == "place"
-    assert tile_sound(blocks, ids("oak_log"), ids("oak_planks")) == "hit"
-    assert tile_sound(blocks, ids("oak_leaf"), 0) == "break"
+    assert tile_sound(blocks, 0, ids("obsidian")) == "place_glass"
+    assert tile_sound(blocks, ids("oak_log"), ids("oak_planks")) == "hit_wood"
+    assert tile_sound(blocks, ids("oak_leaf"), 0) == "break_grass"
+
+
+def test_every_material_sounds_its_own_way(content: Content) -> None:
+    """Breaking, placing and hitting follow what a block is made of."""
+    blocks = content.blocks
+    ids = blocks.id_of
+    for name, ground in {
+        "dirt": "dirt",
+        "mud": "mud",
+        "sand": "sand",
+        "gravel": "sand",
+        "snow": "snow",
+        "oak_planks": "wood",
+        "iron": "metal",
+        "poppy": "grass",
+        "tall_grass": "grass",
+        "torch": "wood",
+    }.items():
+        assert tile_sound(blocks, ids(name), 0) == f"break_{ground}", name
+        assert tile_sound(blocks, 0, ids(name)) == f"place_{ground}", name
+    # Stone, and what says nothing, keeps the plain sounds.
+    assert tile_sound(blocks, ids("stone"), 0) == "break"
+    assert tile_sound(blocks, 0, ids("furnace")) == "place"
+    # Liquids are silent in the events; the name never asks for a sound
+    # that does not exist.
+    assert tile_sound(blocks, ids("water"), 0) == "break"
 
 
 def test_every_sound_the_events_name_exists(content: Content) -> None:
@@ -618,7 +644,7 @@ def test_placed_sand_is_a_place_not_a_landing(world: FakeWorld) -> None:
     sand = block(world, "sand")
     world.tilemap.set(5, GROUND - 1, sand)
     world.tile_changes = [(5, GROUND - 1, 0, sand)]
-    assert list(block_cues(world, (5 * TILE, 0), [])) == ["place"]
+    assert list(block_cues(world, (5 * TILE, 0), [])) == ["place_sand"]
 
 
 def test_blocks_are_heard_from_where_they_are(world: FakeWorld) -> None:

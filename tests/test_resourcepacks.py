@@ -391,6 +391,10 @@ def test_packs_replace_sounds_music_and_variants(
     assert len(audio.sounds["break"]) == 1  # the made one, the file is junk
     assert "sounds/hit" in audio.replaced
     assert "sounds/break" not in audio.replaced
+    # The plain `hit` of a pack also stands for the hit of every ground.
+    assert len(audio.sounds["hit_wood"]) == len(audio.sounds["hit"])
+    assert "sounds/hit_wood" in audio.replaced
+    assert "sounds/break_wood" not in audio.replaced
     settings = Settings()
     audio.music("day", settings)
     assert "music/day" in audio.replaced

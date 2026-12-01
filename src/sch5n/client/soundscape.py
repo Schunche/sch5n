@@ -322,11 +322,26 @@ def _falls(blocks: BlockRegistry, block_id: int) -> bool:
     return block is not None and block.spec.falls
 
 
+def block_sound(blocks: BlockRegistry, action: str, block_id: int) -> str:
+    """Name the sound of breaking, placing or hitting a block.
+
+    Returns:
+        str: `action` for stone, the plain ground, and for liquids, else
+        `action_ground` by what the block is made of.
+
+    """
+    ground = surface_of(blocks, block_id)
+    if ground in {STONE_STEP, WATER_STEP}:
+        return action
+    return f"{action}_{ground}"
+
+
 def tile_sound(blocks: BlockRegistry, old: int, new: int) -> str:
     """Pick the sound of a block changing: break, place or hit.
 
-    Taking the leaves off a leafy log counts as breaking them. Glass and
-    obsidian shatter.
+    The sound follows what the block is made of: a log knocks, sand
+    hisses, ore chinks. Taking the leaves off a leafy log counts as
+    breaking them. Glass and obsidian shatter.
 
     Returns:
         str: The sound's name.
@@ -334,18 +349,16 @@ def tile_sound(blocks: BlockRegistry, old: int, new: int) -> str:
     """
     before = blocks.get(old)
     if new == 0:
-        if before is not None and before.spec.surface is Surface.GLASS:
-            return "break_glass"
-        return "break"
+        return block_sound(blocks, "break", old)
     if old == 0:
-        return "place"
+        return block_sound(blocks, "place", new)
     after = blocks.get(new)
     if before is not None and after is not None:
         spec = before.spec
         stripped = spec.trim is not None and spec.trim.into == after.name
         if stripped or spec.transform_to == after.name:
-            return "break"
-    return "hit"
+            return block_sound(blocks, "break", old)
+    return block_sound(blocks, "hit", new)
 
 
 def landings(
@@ -610,7 +623,10 @@ def _block_sounds(
         if (x, y) not in moving
         and not (blocks.liquid[new] or (blocks.liquid[old] and new == 0))
     )  # running water is silent
-    sounds.extend(("hit", tile) for tile in world.tile_hits)
+    sounds.extend(
+        (block_sound(blocks, "hit", tilemap.get(*tile)), tile)
+        for tile in world.tile_hits
+    )
     return sounds
 
 
@@ -913,7 +929,7 @@ class Soundscape:
         """Play the sounds of the blocks that changed or were hit."""
         heard = block_cues(world, listener, hurt)
         for name in sorted(heard):
-            if name == "hit":
+            if name == "hit" or name.startswith("hit_"):
                 if self.ticks - self._hit_heard < HIT_GAP:
                     continue
                 self._hit_heard = self.ticks

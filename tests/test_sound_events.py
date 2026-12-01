@@ -203,7 +203,7 @@ def test_sand_lands_with_a_thud_and_crushes_what_is_under_it(
     assert "sand_land" in names
     assert "crush" not in names
     assert "break" not in names  # falling is silent
-    assert names.count("place") == 1  # only the block that was put there
+    assert names.count("place_sand") == 1  # only the block that was put there
 
 
 def test_sand_crushes_a_creature_with_a_crush_sound(

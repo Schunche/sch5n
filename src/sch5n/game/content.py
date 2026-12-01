@@ -51,6 +51,7 @@ class Surface(StrEnum):
     STONE = "stone"
     SAND = "sand"
     SNOW = "snow"
+    MUD = "mud"
     WOOD = "wood"
     METAL = "metal"
     GLASS = "glass"

@@ -2714,10 +2714,11 @@ def test_stripping_leaves_sounds_like_breaking_them(app: App) -> None:
     play = PlayScene.singleplayer(app)
     ids = app.content.blocks.id_of
     blocks = app.content.blocks
-    assert tile_sound(blocks, ids("oak_leaf"), 0) == "break"
-    assert tile_sound(blocks, ids("oak_log_leaf"), ids("oak_log")) == "break"
-    assert tile_sound(blocks, 0, ids("oak_log")) == "place"
-    assert tile_sound(blocks, ids("oak_log"), ids("oak_planks")) == "hit"
+    assert tile_sound(blocks, ids("oak_leaf"), 0) == "break_grass"
+    log_leaf = tile_sound(blocks, ids("oak_log_leaf"), ids("oak_log"))
+    assert log_leaf == "break_grass"
+    assert tile_sound(blocks, 0, ids("oak_log")) == "place_wood"
+    assert tile_sound(blocks, ids("oak_log"), ids("oak_planks")) == "hit_wood"
     play.leave()
 
 

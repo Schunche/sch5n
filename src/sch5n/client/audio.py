@@ -28,6 +28,7 @@ from sch5n.client.synth import (
     SAMPLE_RATE,
     SOUNDS,
     Bus,
+    plain_of,
     synthesize,
 )
 
@@ -244,6 +245,11 @@ class Audio:
         self.sounds.clear()
         for name in NAMES:
             files = find_variants(self.resources, SOUNDS_FOLDER, name)
+            plain = plain_of(name)
+            if not files and plain is not None:
+                # The pack's plain `break` serves every ground it has no
+                # sound of its own for.
+                files = find_variants(self.resources, SOUNDS_FOLDER, plain)
             decoded = [
                 sound
                 for data in files

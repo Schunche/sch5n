@@ -15,7 +15,7 @@ with resource packs.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING
@@ -207,6 +207,10 @@ class _Step:
     rings: tuple[tuple[float, float, float], ...] = ()
     """Pitch, loudness and decay of what rings: wood, metal and glass."""
     attack: float = 0.004
+    thump_time: float = 0.1
+    """Seconds the knock lasts."""
+    ring_time: float = 0.12
+    """Seconds the rings last."""
 
 
 def _step(voice: _Step, variant: int) -> np.ndarray:
@@ -217,7 +221,7 @@ def _step(voice: _Step, variant: int) -> np.ndarray:
         parts.append((
             0.0,
             _tone(
-                0.1,
+                voice.thump_time,
                 voice.thump * pitch,
                 voice.thump * pitch * 0.6,
                 voice.thump_decay,
@@ -237,7 +241,7 @@ def _step(voice: _Step, variant: int) -> np.ndarray:
     parts.extend(
         (
             0.0,
-            _ring(0.12, freq * pitch, ((1.0, gain, decay),)),
+            _ring(voice.ring_time, freq * pitch, ((1.0, gain, decay),)),
         )
         for freq, gain, decay in voice.rings
     )
@@ -333,12 +337,120 @@ STEPS = {
         ),
         attack=0.001,
     ),
+    "mud": _Step(
+        thump=55,
+        thump_gain=0.8,
+        thump_decay=12,
+        hiss=0.13,
+        hiss_decay=6.0,
+        hiss_gain=0.55,
+        hiss_low=0.88,
+        hiss_high=0.95,
+        grain=0.02,
+        rings=((190.0, 0.12, 14.0),),
+        attack=0.02,
+    ),
 }
 """Footsteps by the kind of ground. Water is made apart, in `_wade`."""
-NOISY_STEPS = ("grass", "stone", "sand", "snow")
+NOISY_STEPS = ("grass", "stone", "sand", "snow", "mud")
 """Footsteps that are mostly noise and need a duller top."""
 WATER_STEP = "water"
 """The surface of wading, which has its own recipe."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Blow:
+    """How a block sounds when it is broken, put down or hit.
+
+    Every number is a multiple of what a footstep on the same stuff has.
+    """
+
+    length: float
+    """Multiple of the rustle's length."""
+    decay: float
+    """Multiple of the rustle's decay: under 1 dies away more slowly."""
+    thump: float
+    """Multiple of the knock's loudness."""
+    rings: float
+    """Multiple of the rings' loudness."""
+    ring_decay: float
+    """Multiple of the rings' decay."""
+    thump_time: float
+    ring_time: float
+    level: float
+    """Loudness of the sound against the rest."""
+
+
+BLOWS = {
+    "break": _Blow(
+        length=2.4,
+        decay=0.45,
+        thump=1.6,
+        rings=1.3,
+        ring_decay=0.5,
+        thump_time=0.14,
+        ring_time=0.22,
+        level=1.0,
+    ),
+    "place": _Blow(
+        length=1.0,
+        decay=1.2,
+        thump=2.2,
+        rings=0.8,
+        ring_decay=1.0,
+        thump_time=0.08,
+        ring_time=0.1,
+        level=0.85,
+    ),
+    "hit": _Blow(
+        length=1.4,
+        decay=0.8,
+        thump=1.4,
+        rings=1.0,
+        ring_decay=0.9,
+        thump_time=0.1,
+        ring_time=0.12,
+        level=0.85,
+    ),
+}
+"""The sounds a block makes, by what is done to it: `break_<ground>`,
+`place_<ground>` and `hit_<ground>`. Stone, the plain ground, keeps the bare
+names `break`, `place` and `hit`."""
+PLAIN_BLOCK_SURFACE = "stone"
+"""The ground whose block sounds have no suffix."""
+
+
+def _blow(voice: _Step, blow: _Blow, variant: int) -> np.ndarray:
+    # A step on the stuff, longer and heavier by what is done to it.
+    return _step(
+        replace(
+            voice,
+            hiss=voice.hiss * blow.length,
+            hiss_decay=voice.hiss_decay * blow.decay,
+            thump_gain=voice.thump_gain * blow.thump,
+            thump_time=blow.thump_time,
+            ring_time=blow.ring_time,
+            rings=tuple(
+                (freq, gain * blow.rings, decay * blow.ring_decay)
+                for freq, gain, decay in voice.rings
+            ),
+        ),
+        variant,
+    )
+
+
+def plain_of(name: str) -> str | None:
+    """Find the plain sound a sound of one kind of ground stands for.
+
+    A resource pack that only has `break` still changes `break_wood`.
+
+    Returns:
+        str | None: The bare name (`break`), or `None` for a sound that is
+        not one of the block sounds.
+
+    """
+    action, _, ground = name.partition("_")
+    return action if ground and action in BLOWS else None
 
 
 def _wade(variant: int) -> np.ndarray:
@@ -916,6 +1028,18 @@ def _recipes() -> dict[str, Sound]:
             soften=DULL if name in NOISY_STEPS else SOFTEN,
         )
     sounds[f"step_{WATER_STEP}"] = Sound(_wade, variants=3, level=0.3)
+    for action, blow in BLOWS.items():
+        for name, voice in STEPS.items():
+            if name == PLAIN_BLOCK_SURFACE or (
+                action == "break" and name == "glass"
+            ):
+                continue  # stone is the bare name; glass shatters apart
+            sounds[f"{action}_{name}"] = Sound(
+                partial(_blow, voice, blow),
+                variants=3,
+                level=blow.level,
+                soften=DULL if name in NOISY_STEPS else SOFTEN,
+            )
     return sounds
 
 
