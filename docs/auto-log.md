@@ -1928,3 +1928,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
   of the same kind. Creatures have an `undead` flag (zombie, skeleton,
   frostbone, dune shambler).
 - Test: `tests/test_traits.py`.
+
+## Dirt/sand seam without dithering (2026-12-01)
+
+- Blocks that blend into each other (dirt and sand, stone and mud...) each crept ragged pixels onto the other, which made a dark dithered seam. Now only the block with the lower id fades (`_sides` in `connect.py`); the other keeps its side clean. Test: `test_blocks_that_blend_both_ways_fade_only_one_way`.

@@ -628,3 +628,24 @@ def test_no_walls_no_rims(content: Content) -> None:
     nothing = np.zeros((BORDER, BORDER), dtype=np.uint8)
     rows = wall_overlays(table, nothing, lay(content, {}), (0, 0), SIZE)
     assert len(rows) == 0
+
+
+def test_blocks_that_blend_both_ways_fade_only_one_way(
+    content: Content,
+) -> None:
+    """Dirt and sand blend into each other, but only one fringe is drawn."""
+    table = build(content)
+    blocks = content.blocks
+    dirt, sand = blocks.id_of("dirt"), blocks.id_of("sand")
+    assert table.blends[dirt, sand]
+    assert table.blends[sand, dirt]
+    ids = lay(content, {(5, 5): "dirt", (6, 5): "sand"})
+    instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
+    fades = {
+        (x, side)
+        for x in (5, 6)
+        for row in rows_at(instances, x, 5)
+        for side in (EAST, WEST)
+        if row[4:8].tolist() in table.fade_uv[side].tolist()
+    }
+    assert len({x for x, _ in fades}) == 1

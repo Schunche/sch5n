@@ -943,8 +943,16 @@ def _sides(
     for side, neighbor in enumerate(near.around):
         solid = table.outlined[neighbor]
         same = table.group[neighbor] == table.group[centre]
-        fades = solid & table.blends[centre, neighbor] & ~same
         faded_by = table.blends[neighbor, centre]
+        # Two blocks that blend into each other (dirt and sand) would each
+        # creep ragged pixels onto the other and make a dithered seam, so
+        # only the one with the lower id fades.
+        fades = (
+            solid
+            & table.blends[centre, neighbor]
+            & ~same
+            & (~faded_by | (centre < neighbor))
+        )
         usable = outlined & ((table.sides[centre] >> side) & 1 == 1)
         bit = np.uint8(1 << side)
         open_mask |= np.where(usable & ~solid, bit, 0).astype(np.uint8)
