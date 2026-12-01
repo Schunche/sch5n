@@ -336,14 +336,17 @@ def test_rivers_beaches_and_shrines(content: Content) -> None:
 def test_big_caves_are_lined_by_biome(
     content: Content, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Deep tundra caves have icy walls that the lining adds."""
+    """Deep tundra caves have icy walls that the lining adds (up to version
+    7; later caves are coated by `sch5n.world.caves`)."""
     from sch5n.world import terrain as terrain_module  # ruff: ignore[import-outside-top-level]
 
     ice = content.blocks.id_of("ice")
 
     def deep_ice() -> int:
         tiles = TileMap(content.blocks)
-        tiles.terrain = terrain_module.Terrain(content.blocks, 6)
+        tiles.terrain = terrain_module.Terrain(
+            content.blocks, 6, version=terrain_module.SHAPED_TREES_VERSION
+        )
         total = 0
         for x in range(-2000, 2000, 32):
             tiles.ensure_area(x, 60, x + 32, 200)
@@ -434,14 +437,17 @@ def test_tree_variants_have_trunks_and_grow_in_their_biomes(
 def test_cave_ceilings_grow_stalactites(
     content: Content, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Stalactites add stone under ceilings, and never fill a passage."""
+    """Stalactites add stone under ceilings, and never fill a passage (up to
+    version 7; later caves grow dripstone)."""
     from sch5n.world import terrain as terrain_module  # ruff: ignore[import-outside-top-level]
 
     stone = content.blocks.id_of("stone")
 
     def region() -> np.ndarray:
         tiles = TileMap(content.blocks)
-        tiles.terrain = terrain_module.Terrain(content.blocks, 6)
+        tiles.terrain = terrain_module.Terrain(
+            content.blocks, 6, version=terrain_module.SHAPED_TREES_VERSION
+        )
         tiles.ensure_area(-200, 60, 200, 160)
         return tiles.region(-200, 60, 200, 160)
 

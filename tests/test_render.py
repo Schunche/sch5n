@@ -105,7 +105,7 @@ from sch5n.server.server import Server
 from sch5n.world.chatlog import chat_log_path, read_recent
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
 from sch5n.world.save import World, WorldInfo, list_worlds, load_world
-from sch5n.world.terrain import Terrain
+from sch5n.world.terrain import SHAPED_TREES_VERSION, Terrain
 from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
@@ -3258,7 +3258,9 @@ def test_menu_backdrop_is_not_tinted_by_biomes(app: App) -> None:
     assert sum(renderer.biome_sky.tint().values()) < 0.2  # ruff: ignore[magic-value-comparison]
 
 
-def scenery_scene(app: App) -> tuple[PlayScene, Terrain]:
+def scenery_scene(
+    app: App, version: int | None = None
+) -> tuple[PlayScene, Terrain]:
     """Start a game on generated land, settled on its home plains.
 
     Returns:
@@ -3266,7 +3268,11 @@ def scenery_scene(app: App) -> tuple[PlayScene, Terrain]:
 
     """
     tiles = TileMap(app.content.blocks)
-    terrain = Terrain(app.content.blocks, 6)
+    terrain = (
+        Terrain(app.content.blocks, 6)
+        if version is None
+        else Terrain(app.content.blocks, 6, version=version)
+    )
     tiles.terrain = terrain
     play = PlayScene.singleplayer(app, World("s", tiles, {}))
     for _ in range(WARMUP_TICKS):
@@ -3312,8 +3318,10 @@ def test_a_dug_out_valley_keeps_the_sky_open(app: App) -> None:
     """Deep in a pit the hills melt into the haze instead of walling it off.
 
     Without the fix the body of the nearest band filled the whole opening.
+    Measured on the land of terrain version 7, where the pit breaks into
+    the cave under home.
     """
-    play, terrain = scenery_scene(app)
+    play, terrain = scenery_scene(app, SHAPED_TREES_VERSION)
     place_on_land(play, terrain, 0)
     tiles = play.world.tilemap
     size = play.tile_size

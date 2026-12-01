@@ -15,7 +15,7 @@ and ores.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -30,6 +30,8 @@ from sch5n.world.biomes import (
     SNOW_LINE,
     TREE_GAP,
 )
+from sch5n.world.caves import CAVE_COAT, DRY_BIOMES, MARGIN, Caves
+from sch5n.world.noise import hash2, noise1, noise2, unit
 from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk
 from sch5n.world.vaults import Dice, VaultDesign, design_vault, walls_around
 
@@ -39,7 +41,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 7
+TERRAIN_VERSION = 8
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -53,7 +55,10 @@ little; and the layers under the surface vary in thickness and thicken under
 the edge of high ground, so they never meet the stone in a straight line;
 lakes in the badlands lie in shelving basins instead of boxes; woods and
 plains no longer carry stray pillars of cobblestone; and every tree grows a
-shape of its own (`SHAPED_TREES_VERSION`)."""
+shape of its own (`SHAPED_TREES_VERSION`). Version 8 digs new caves
+(`sch5n.world.caves`): big caverns with pillars and ledges, linked by
+passages and reached from cave mouths at the surface, with lakes, moss,
+stalactites, mushrooms and glow vines, and ore along their walls."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -67,6 +72,13 @@ SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
 SHAPED_TREES_VERSION = 7
 """First terrain version whose trees each have a shape of their own."""
+CAVES_VERSION = 8
+"""First terrain version with caverns, cave mouths, cave lakes, decorated
+caves and ore along cave walls, instead of the noise caves, the flooded
+depths and the layer of lava."""
+ORE_TRIES = 4
+"""Other places in its cell a vein may start at, from terrain version 8:
+the first one on the wall of a cave wins."""
 FLOOR_VERSION = 5
 """First terrain version with the layer of deep basalt at the bottom."""
 FLOOR_ROWS = (4, 8)
@@ -462,6 +474,10 @@ ORE_BANDS = ((0.0, 0.6), (0.2, 0.8), (0.5, 1.0), (0.7, 1.0))
 """Share of the stone, from its top, where each pair of ores lies."""
 ORE_CELL = 10
 ORE_CHANCE = 0.12
+CAVE_ORE_SHARE = 0.8
+"""Share of `ORE_CHANCE` from terrain version 8: its veins bend away from
+caves instead of running into them and being lost, so fewer are needed for
+about as much ore."""
 """Chance per cell of tiles that a vein starts in it."""
 VEIN_STEPS = (4, 10)
 VEIN_REACH = 12
@@ -477,8 +493,6 @@ FOREST = 70.0
 TREE_REACH = 4
 """Furthest a tree reaches sideways from its trunk."""
 
-_MASK = np.uint64(0xFFFFFFFF)
-_SCALE = 2.0**32
 _FEATURES = {
     name: index
     for index, name in enumerate((
@@ -541,154 +555,23 @@ _FEATURES = {
         "strata_fine",
         "strata_base",
         "dirt_fine",
+        "cave_cell",
+        "cave_warp_x",
+        "cave_warp_y",
+        "cave_rough",
+        "cave_rough_fine",
+        "cave_pillar",
+        "cave_link",
+        "cave_mouth",
+        "cave_wall",
+        "cave_ledge",
+        "cave_drip",
+        "cave_vine",
+        "cave_shroom",
+        "cave_moss",
+        "cave_bulge",
     ))
 }
-
-
-def _mix(value: np.ndarray) -> np.ndarray:
-    first = value ^ (value >> np.uint64(16))
-    second = (first * np.uint64(0x7FEB352D)) & _MASK
-    third = second ^ (second >> np.uint64(15))
-    fourth = (third * np.uint64(0x846CA68B)) & _MASK
-    shaped: np.ndarray = fourth ^ (fourth >> np.uint64(16))
-    return shaped
-
-
-def _mix32(value: np.ndarray) -> np.ndarray:
-    """Do `_mix` on values below 2**32 in 32 bits, so nothing is masked.
-
-    Returns:
-        np.ndarray: The mixed values, as 32 bit numbers.
-
-    """
-    first = value ^ (value >> _SHIFT_16)
-    third = first * _MIX_A
-    third ^= third >> _SHIFT_15
-    fourth = third * _MIX_B
-    fourth ^= fourth >> _SHIFT_16
-    return fourth
-
-
-def _mix_int(value: int) -> int:
-    """Do `_mix` on one whole number below 2**32, in plain Python.
-
-    Returns:
-        int: The mixed number.
-
-    """
-    value ^= value >> 16
-    value = (value * 0x7FEB352D) & 0xFFFFFFFF
-    value ^= value >> 15
-    value = (value * 0x846CA68B) & 0xFFFFFFFF
-    return value ^ (value >> 16)
-
-
-_SHIFT_15 = np.uint32(15)
-_SHIFT_16 = np.uint32(16)
-_MIX_A = np.uint32(0x7FEB352D)
-_MIX_B = np.uint32(0x846CA68B)
-_HASH_A = np.uint32(0x9E3779B1)
-_HASH_B = np.uint32(0x85EBCA6B)
-
-
-def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
-    """Mix two whole numbers and a salt into 32 random bits.
-
-    Returns:
-        np.ndarray: uint64 values below 2**32, shaped like the inputs.
-
-    """
-    first = np.asarray(a)
-    second = np.asarray(b)
-    if first.dtype.kind in "iu" and second.dtype.kind in "iu":
-        # Only the low 32 bits of the inputs matter, and 32 bit numbers
-        # wrap around by themselves, which is what the masks are for.
-        if not first.ndim:
-            mixed = np.uint32(
-                _mix_int((int(first) * 0x9E3779B1 + salt) & 0xFFFFFFFF)
-            )
-            if not second.ndim:
-                other = (int(second) * 0x85EBCA6B) & 0xFFFFFFFF
-                # Like any numpy sum of scalars, one number, not an array.
-                return cast(
-                    "np.ndarray", np.uint64(_mix_int(int(mixed) ^ other))
-                )
-        else:
-            mixed = _mix32(
-                first.astype(np.uint32) * _HASH_A
-                + np.uint32(salt & 0xFFFFFFFF)
-            )
-        if second.ndim:
-            other = second.astype(np.uint32) * _HASH_B
-        else:
-            other = np.uint32((int(second) * 0x85EBCA6B) & 0xFFFFFFFF)
-        return _mix32(np.asarray(mixed ^ other)).astype(np.uint64)
-    first = first.astype(np.uint64)
-    second = second.astype(np.uint64)
-    with np.errstate(over="ignore"):
-        mixed = _mix(
-            (first * np.uint64(0x9E3779B1) + np.uint64(salt & 0xFFFFFFFF))
-            & _MASK
-        )
-        return _mix(
-            (mixed ^ ((second * np.uint64(0x85EBCA6B)) & _MASK)) & _MASK
-        )
-
-
-def unit(bits: np.ndarray) -> np.ndarray:
-    """Turn hash bits into numbers in `[0, 1)`.
-
-    Returns:
-        np.ndarray: float64 values.
-
-    """
-    return bits.astype(np.float64) / _SCALE
-
-
-def _smooth(t: np.ndarray) -> np.ndarray:
-    shaped: np.ndarray = t * t * (3.0 - 2.0 * t)
-    return shaped
-
-
-def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
-    """Smooth noise along a line, between -1 and 1.
-
-    Returns:
-        np.ndarray: One value per position in `x`.
-
-    """
-    scaled = x.astype(np.float64) / wavelength
-    cell = np.floor(scaled)
-    t = _smooth(scaled - cell)
-    index = cell.astype(np.int64)
-    low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
-    high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
-    shaped: np.ndarray = low + (high - low) * t
-    return shaped
-
-
-def noise2(
-    salt: int, x: np.ndarray, y: np.ndarray, wavelength: float
-) -> np.ndarray:
-    """Smooth noise over a plane, between -1 and 1.
-
-    Returns:
-        np.ndarray: Values shaped like the broadcast of `x` and `y`.
-
-    """
-    sx = x.astype(np.float64) / wavelength
-    sy = y.astype(np.float64) / wavelength
-    cx, cy = np.floor(sx), np.floor(sy)
-    tx, ty = _smooth(sx - cx), _smooth(sy - cy)
-    ix, iy = cx.astype(np.int64), cy.astype(np.int64)
-
-    def corner(dx: int, dy: int) -> np.ndarray:
-        return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
-
-    top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx
-    bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx
-    shaped: np.ndarray = top + (bottom - top) * ty
-    return shaped
 
 
 def _share(
@@ -716,6 +599,31 @@ def _fade(share: np.ndarray) -> np.ndarray:
     inside = np.clip((share - 0.5) * 2.0, 0.0, 1.0)
     shaped: np.ndarray = inside * inside * (3.0 - 2.0 * inside)
     return shaped
+
+
+class _Window:
+    """The caves around a chunk, looked up by tile."""
+
+    __slots__ = ("_left", "_open", "_top")
+
+    def __init__(self, hollow: np.ndarray, x0: int, y0: int) -> None:
+        """Wrap the hollow tiles around the chunk at `(x0, y0)`."""
+        self._open = hollow
+        self._left = x0 - MARGIN
+        self._top = y0 - MARGIN
+
+    def hollow(self, x: int, y: int) -> bool:
+        """Tell whether a tile is open; tiles outside count as rock.
+
+        Returns:
+            bool: True for an open tile.
+
+        """
+        lx, ly = x - self._left, y - self._top
+        height, width = self._open.shape
+        return (
+            0 <= lx < width and 0 <= ly < height and bool(self._open[ly, lx])
+        )
 
 
 def _shape_land(
@@ -796,6 +704,19 @@ class Terrain:
         }
         self._shapes: dict[str, list[tuple[int, int, int]]] = {}
         self._heights: dict[tuple[int, int], np.ndarray] = {}
+        self._open: dict[int, np.ndarray] = {}
+        """Columns of a chunk column that a cave mouth opens (version 8)."""
+        self._caves: Caves | None = None
+        if version >= CAVES_VERSION:
+            self._caves = Caves(
+                self._salts,
+                self._surface_rows,
+                self._ravine_mask,
+                self._structure_mask,
+                cave_from=CAVE_FROM,
+                lowest=BOTTOM - CAVE_FLOOR,
+                dry=WATER_LEVEL - 3,
+            )
 
     # Biomes
 
@@ -1122,6 +1043,20 @@ class Terrain:
         """
         return int(self.heights(x >> 5)[x & (CHUNK_SIZE - 1)])
 
+    def _surface_rows(self, columns: np.ndarray) -> np.ndarray:
+        """Find the surface row of each of a run of columns.
+
+        Returns:
+            np.ndarray: int64, one per column.
+
+        """
+        first, last = int(columns.min()), int(columns.max())
+        rows = np.concatenate([
+            self.heights(cx) for cx in range(first >> 5, (last >> 5) + 1)
+        ])
+        found: np.ndarray = rows[columns - (first >> 5) * CHUNK_SIZE]
+        return found
+
     # Ores
 
     def _pick_ores(self) -> list[str]:
@@ -1136,8 +1071,14 @@ class Terrain:
         """The ore of each pair this world contains."""
         return list(self._ores)
 
-    def _ore_veins(self, x0: int, y0: int) -> list[tuple[int, int, str]]:  # ruff: ignore[too-many-locals]
+    def _ore_veins(  # ruff: ignore[complex-structure, too-many-branches, too-many-locals, too-many-statements]
+        self, x0: int, y0: int, window: np.ndarray | None = None
+    ) -> list[tuple[int, int, str]]:
         """List ore tiles, in no biome in particular, that touch a chunk.
+
+        From terrain version 8 `window` holds the caves around the chunk:
+        a vein starts on a cave wall if a place in its cell is on one, and
+        wanders along the wall instead of into the open.
 
         Returns:
             list[tuple[int, int, str]]: Absolute tile and ore name.
@@ -1157,6 +1098,7 @@ class Terrain:
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             wide = self.biome_names(gx[0] * ORE_CELL + ORE_CELL // 2)
             rich = np.array([ORE_RICH.get(n, 1.0) for n in wide])[None, :]
+        cave = None if window is None else _Window(window, x0, y0)
         for index, name in enumerate(self._ores):
             near, far = ORE_BANDS[index]
             low = stone_top + near * rows
@@ -1164,23 +1106,41 @@ class Terrain:
             salt = self._salts["ore"] + 104729 * (index + 1)
             chance = unit(hash2(salt, gx, gy))
             limit = ORE_CHANCE * rich
-            for cell_x, cell_y in zip(
-                gx[chance < limit].tolist(),
-                gy[chance < limit].tolist(),
-                strict=True,
+            if self.version >= CAVES_VERSION:
+                limit *= CAVE_ORE_SHARE
+            picked = chance < limit
+            cells_x, cells_y = gx[picked], gy[picked]
+            if not len(cells_x):
+                continue
+            all_bits = hash2(salt + 1, cells_x, cells_y).astype(np.int64)
+            starts = cells_x * ORE_CELL + all_bits % ORE_CELL
+            places = (
+                self.biome_names(starts)
+                if self.version >= 2  # ruff: ignore[magic-value-comparison]
+                else []
+            )
+            for vein, (cell_x, cell_y) in enumerate(
+                zip(cells_x.tolist(), cells_y.tolist(), strict=True)
             ):
-                bits = int(hash2(salt + 1, cell_x, cell_y))
+                bits = int(all_bits[vein])
                 x = cell_x * ORE_CELL + bits % ORE_CELL
                 y = cell_y * ORE_CELL + (bits >> 8) % ORE_CELL
                 top = low
                 if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-                    where = self._biome_at(x).name
+                    where = places[vein]
                     if where == "mountains":
                         top = stone_top - MOUNTAIN_ORE_REACH
                     elif index == GOLD_PAIR and where in GOLD_SHALLOW:
                         top = stone_top + GOLD_SHALLOW[where] * rows
                 if not top <= y < high:
                     continue
+                if cave is not None:
+                    x, y = self._wall_start(
+                        cave,
+                        (salt, cell_x, cell_y),
+                        (x, y),
+                        (top, high),
+                    )
                 steps = VEIN_STEPS[0] + (bits >> 16) % (
                     VEIN_STEPS[1] - VEIN_STEPS[0] + 1
                 )
@@ -1188,9 +1148,48 @@ class Terrain:
                 for _ in range(steps):
                     found.append((x, y, name))
                     walk = int(hash2(salt + 3, walk, 1))
-                    x += walk % 3 - 1
-                    y += (walk >> 8) % 3 - 1
+                    dx, dy = walk % 3 - 1, (walk >> 8) % 3 - 1
+                    if cave is not None and cave.hollow(x + dx, y + dy):
+                        dx, dy = -dx, -dy
+                        if cave.hollow(x + dx, y + dy):
+                            dx = dy = 0
+                    x += dx
+                    y += dy
         return found
+
+    @staticmethod
+    def _wall_start(
+        window: _Window,
+        cell: tuple[int, int, int],
+        start: tuple[int, int],
+        band: tuple[float, float],
+    ) -> tuple[int, int]:
+        """Pick the place in its cell where an ore vein starts.
+
+        Returns:
+            tuple[int, int]: `start` if it lies on a cave wall or no other
+            place does, else the first of `ORE_TRIES` others that does.
+
+        """
+        salt, cell_x, cell_y = cell
+        places = [start]
+        for k in range(ORE_TRIES):
+            bits = int(hash2(salt + 4, cell_x * 8 + k, cell_y))
+            places.append((
+                cell_x * ORE_CELL + bits % ORE_CELL,
+                cell_y * ORE_CELL + (bits >> 8) % ORE_CELL,
+            ))
+        for x, y in places:
+            if (
+                band[0] <= y < band[1]
+                and not window.hollow(x, y)
+                and any(
+                    window.hollow(x + dx, y + dy)
+                    for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
+                )
+            ):
+                return x, y
+        return start
 
     # Trees
 
@@ -1264,7 +1263,7 @@ class Terrain:
                 ):
                     continue
             ground = self.surface(x)
-            near_ravine = any(self.ravine_at(x + d) for d in range(-2, 3))
+            near_ravine = any(self.opening_at(x + d) for d in range(-2, 3))
             beach = self.version >= 2 and ground >= WATER_LEVEL - BEACH_ROWS  # ruff: ignore[magic-value-comparison]
             if (
                 (wood in TREES or wood in VARIANTS)
@@ -1305,18 +1304,21 @@ class Terrain:
         columns = np.arange(x0, x0 + CHUNK_SIZE)
         rows = np.arange(y0, y0 + CHUNK_SIZE)
         names = self.biome_names(columns)
-        blocks = self._ground(columns, rows, heights, names)
-        self._alcoves(blocks, x0, y0)
-        self._ore_into(blocks, x0, y0)
-        self._flood(blocks, rows, heights)
-        self._aquifer(blocks, columns, rows)
-        self._lava(blocks, columns, rows)
-        self._vaults(blocks, x0, y0)
-        self._mines(blocks, x0, y0)
-        self._crystals(blocks, columns, rows)
-        self._mushrooms(blocks, columns, rows)
-        if self.version >= 2:  # ruff: ignore[magic-value-comparison]
-            self._stalactites(blocks, columns, rows)
+        if self._caves is not None:
+            blocks = self._cave_chunk(columns, rows, heights, names)
+        else:
+            blocks = self._ground(columns, rows, heights, names)
+            self._alcoves(blocks, x0, y0)
+            self._ore_into(blocks, x0, y0)
+            self._flood(blocks, rows, heights)
+            self._aquifer(blocks, columns, rows)
+            self._lava(blocks, columns, rows)
+            self._vaults(blocks, x0, y0)
+            self._mines(blocks, x0, y0)
+            self._crystals(blocks, columns, rows)
+            self._mushrooms(blocks, columns, rows)
+            if self.version >= 2:  # ruff: ignore[magic-value-comparison]
+                self._stalactites(blocks, columns, rows)
         self._freeze(blocks, rows, names)
         if self.version >= FLOOR_VERSION:
             self._lay_floor(blocks, columns, rows)
@@ -1341,6 +1343,122 @@ class Terrain:
         self._cling_variants(chunk)
         self._water_surface(chunk, rows)
         return chunk
+
+    def _cave_chunk(
+        self,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+    ) -> np.ndarray:
+        """Lay out the tiles of a chunk the way terrain version 8 does.
+
+        The caves are worked out a little way past the chunk's edges, so
+        ore veins and what grows on cave walls run on across them.
+
+        Returns:
+            np.ndarray: The block ids of the chunk's tiles.
+
+        """
+        assert self._caves is not None  # ruff: ignore[assert]
+        x0, y0 = int(columns[0]), int(rows[0])
+        size = CHUNK_SIZE + 2 * MARGIN
+        window = None
+        if y0 + CHUNK_SIZE > int(heights.min()) - 4:
+            window = self._caves.carved(x0 - MARGIN, y0 - MARGIN, size, size)
+        inner = (
+            None if window is None else window[MARGIN:-MARGIN, MARGIN:-MARGIN]
+        )
+        blocks = self._ground(columns, rows, heights, names, hollow=inner)
+        self._alcoves(blocks, x0, y0)
+        self._ore_into(blocks, x0, y0, window)
+        self._flood(blocks, rows, heights)
+        if window is None:
+            return blocks
+        for liquid, mask in self._caves.liquids(
+            x0, y0, CHUNK_SIZE, CHUNK_SIZE
+        ).items():
+            blocks[mask & (blocks == AIR)] = self._ids[liquid]
+        self._vaults(blocks, x0, y0)
+        self._mines(blocks, x0, y0)
+        self._cave_decor(blocks, window, x0, y0, names)
+        return blocks
+
+    def _cave_decor(
+        self,
+        blocks: np.ndarray,
+        window: np.ndarray,
+        x0: int,
+        y0: int,
+        names: list[str],
+    ) -> None:
+        """Coat cave walls and grow what grows in caves (version 8).
+
+        Moss covers patches of the bare stone around caves (ice under the
+        tundra, mud under the swamp, nothing under the dry lands);
+        stalactites and stalagmites, glow vines, mushrooms and crystals
+        only go into free air, where they have their rock to hold on to.
+        """
+        assert self._caves is not None  # ruff: ignore[assert]
+        plan = self._caves.plan(window, x0 - MARGIN, y0 - MARGIN)
+        ids = self._ids
+        stone = blocks == ids["stone"]
+        coats = np.array([
+            ids[CAVE_COAT.get(name, "mossy_stone")]
+            if name not in DRY_BIOMES
+            else ids["stone"]
+            for name in names
+        ])
+        coat = plan.coat & stone
+        blocks[coat] = np.broadcast_to(coats[None, :], blocks.shape)[coat]
+        free = blocks == AIR
+        blocks[plan.stone & free] = ids["stone"]
+        for mask, name in (
+            (plan.drip, "dripstone"),
+            (plan.vine, "glow_vine"),
+            (plan.shroom, "mushroom"),
+            (plan.crystal, "glow_crystal"),
+        ):
+            blocks[mask & free] = ids[name]
+
+    def _structure_mask(
+        self, left: int, top: int, width: int, height: int
+    ) -> np.ndarray:
+        """Find the tiles of a box that mineshafts and vaults are built on.
+
+        Returns:
+            np.ndarray: Shape (height, width), True on such a tile.
+
+        """
+        out = np.zeros((height, width), dtype=bool)
+
+        def mark(x0: int, y0: int, x1: int, y1: int) -> None:
+            out[
+                max(0, y0 - top) : max(0, min(height, y1 - top)),
+                max(0, x0 - left) : max(0, min(width, x1 - left)),
+            ] = True
+
+        right, bottom = left + width, top + height
+        for cell_x in range(
+            (left - MINE_CELL[0]) // MINE_CELL[0], right // MINE_CELL[0] + 1
+        ):
+            for cell_y in range(
+                top // MINE_CELL[1] - 1, bottom // MINE_CELL[1] + 1
+            ):
+                spot = self._mine_at(cell_x, cell_y)
+                if spot is not None:
+                    x, row, length = spot
+                    mark(x, row - 2, x + length, row + 2)
+        wide, high = VAULT_BOX
+        cell = VAULT_CELL_V5
+        for cell_x in range((left - wide) // cell[0], right // cell[0] + 1):
+            for cell_y in range(
+                (top - high) // cell[1], bottom // cell[1] + 1
+            ):
+                corner = self._vault_at(cell_x, cell_y)
+                if corner is not None:
+                    mark(*corner, corner[0] + wide, corner[1] + high)
+        return out
 
     def _cliffs(self, x0: int) -> list[tuple[int, int, int, int]]:
         """Find the tall cliffs of the badlands that reach into a chunk.
@@ -1627,7 +1745,7 @@ class Terrain:
         tops = [self.surface(x) for x in range(left, right)]
         if max(tops) > WATER_LEVEL - 3 or max(tops) - min(tops) > HUT_SLOPE:
             return None
-        if any(self.ravine_at(x) for x in range(left - 1, right + 1)):
+        if any(self.opening_at(x) for x in range(left - 1, right + 1)):
             return None
         names = self.biome_names(np.arange(left, right))
         if any(name not in HUT_BIOMES for name in names):
@@ -1656,7 +1774,7 @@ class Terrain:
         tops = [self.surface(x) for x in range(left, right)]
         if max(tops) > WATER_LEVEL - 3 or max(tops) - min(tops) > HUT_SLOPE:
             return None
-        if any(self.ravine_at(x) for x in range(left - 1, right + 1)):
+        if any(self.opening_at(x) for x in range(left - 1, right + 1)):
             return None
         names = self.biome_names(np.arange(left, right))
         if any(name != "desert" for name in names):
@@ -1719,7 +1837,7 @@ class Terrain:
                     and max(tops) - min(tops) <= HUT_SLOPE
                     and all(n == kind for n in names)
                     and not any(
-                        self.ravine_at(x) for x in range(left - 1, right + 1)
+                        self.opening_at(x) for x in range(left - 1, right + 1)
                     )
                     and not self._standing(left, right, ("hut",))
                 ):
@@ -2250,6 +2368,7 @@ class Terrain:
         if known is None:
             known = self._land[key] = all(
                 self.surface(column + d) <= WATER_LEVEL - shore
+                and (self._caves is None or not self.opening_at(column + d))
                 for d in range(-room, room + 1)
             )
         return known
@@ -2302,14 +2421,20 @@ class Terrain:
             bits % counts[chunk.blocks[ys, xs]].astype(np.uint64)
         ).astype(np.uint8)
 
-    def _ground(
+    def _ground(  # ruff: ignore[too-many-locals]
         self,
         columns: np.ndarray,
         rows: np.ndarray,
         heights: np.ndarray,
         names: list[str],
+        *,
+        hollow: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Lay out dirt, stone, caves and pockets for a chunk's tiles."""  # ruff: ignore[docstring-missing-returns]
+        """Lay out dirt, stone, caves and pockets for a chunk's tiles.
+
+        From terrain version 8 the caves are `hollow`, or worked out here
+        when it is not given.
+        """  # ruff: ignore[docstring-missing-returns]
         ids = self._ids
         depth = rows[:, None] - heights[None, :]
         out = np.zeros((len(rows), len(columns)), dtype=np.uint16)
@@ -2359,6 +2484,13 @@ class Terrain:
             out[column == 0, index] = ids[top]
         if self.version >= SNOW_VERSION:
             self._lay_snow(out, depth, columns, heights, names)
+        if self._caves is not None:
+            if hollow is None:
+                hollow = self._caves.carved(
+                    int(columns[0]), int(rows[0]), len(columns), len(rows)
+                )
+            out[hollow] = AIR
+            return out
         self._carve(out, grid_x, grid_y, depth)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._line_caves(out, names, grid_x, grid_y, depth)
@@ -2556,6 +2688,17 @@ class Terrain:
         depth: np.ndarray,
     ) -> None:
         """Split the ground open where the ravine noise is high."""
+        out[self._ravine_mask(grid_x, grid_y, depth)] = AIR
+
+    def _ravine_mask(
+        self, grid_x: np.ndarray, grid_y: np.ndarray, depth: np.ndarray
+    ) -> np.ndarray:
+        """Find the tiles of a grid that ravines cut open.
+
+        Returns:
+            np.ndarray: True where the ground is split open.
+
+        """
         columns = grid_x[0]
         ravine_depth = self._ravine_depth(columns)
         narrow = RAVINE_LEVEL + (1.0 - RAVINE_LEVEL) * RAVINE_TAPER * (
@@ -2566,7 +2709,7 @@ class Terrain:
         crack &= (depth >= 0) & (depth < ravine_depth[None, :])
         crack &= surface <= WATER_LEVEL - 3
         crack &= (np.abs(grid_x) > RAVINE_SPAWN) & (grid_y < BOTTOM - 4)
-        out[crack] = AIR
+        return crack
 
     def _ravine_noise(self, columns: np.ndarray) -> np.ndarray:
         """Find how far each column is into a ravine, 1 being the middle.
@@ -2602,9 +2745,37 @@ class Terrain:
             value > RAVINE_LEVEL and self.surface(column) <= WATER_LEVEL - 3
         )
 
-    def _ore_into(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+    def opening_at(self, column: int) -> bool:
+        """Whether a ravine or a cave mouth opens the ground at a column.
+
+        Returns:
+            bool: True where the surface tile is cut away.
+
+        """
+        if self.ravine_at(column):
+            return True
+        if self._caves is None:
+            return False
+        cx = column >> 5
+        known = self._open.get(cx)
+        if known is None:
+            if len(self._open) > 256:  # ruff: ignore[magic-value-comparison]
+                self._open.clear()
+            known = self._open[cx] = self._caves.openings(
+                np.arange(cx * CHUNK_SIZE, (cx + 1) * CHUNK_SIZE),
+                self.heights(cx),
+            )
+        return bool(known[column & (CHUNK_SIZE - 1)])
+
+    def _ore_into(
+        self,
+        blocks: np.ndarray,
+        x0: int,
+        y0: int,
+        window: np.ndarray | None = None,
+    ) -> None:
         stone = self._ids["stone"]
-        for x, y, name in self._ore_veins(x0, y0):
+        for x, y, name in self._ore_veins(x0, y0, window):
             lx, ly = x - x0, y - y0
             if (
                 0 <= lx < CHUNK_SIZE
@@ -2647,7 +2818,7 @@ class Terrain:
         for index, name, ground, row, wet in spots:
             x = int(columns[index])
             below = self._ids["water"] if wet else int(rest[index])
-            if self.ravine_at(x):
+            if self.opening_at(x):
                 continue
             for stack in self._candidates(x, ground, name, wet=wet):
                 ids = [self._ids[block] for block in stack]
@@ -2725,7 +2896,7 @@ class Terrain:
                 name == "mountains" and ground <= BASE - SNOW_LINE
             ):
                 continue
-            if self.ravine_at(int(columns[index])):
+            if self.opening_at(int(columns[index])):
                 continue
             height = (
                 2

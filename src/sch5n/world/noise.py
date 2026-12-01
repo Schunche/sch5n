@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Schunche
+"""Integer hashes and smooth noise that come out the same on every machine.
+
+Everything is done with whole numbers and numpy, so a seed makes the same
+world on any computer, with or without a graphics card.
+"""
+
+from __future__ import annotations
+
+from typing import cast
+
+import numpy as np
+
+_MASK = np.uint64(0xFFFFFFFF)
+_SCALE = 2.0**32
+
+
+def _mix(value: np.ndarray) -> np.ndarray:
+    first = value ^ (value >> np.uint64(16))
+    second = (first * np.uint64(0x7FEB352D)) & _MASK
+    third = second ^ (second >> np.uint64(15))
+    fourth = (third * np.uint64(0x846CA68B)) & _MASK
+    shaped: np.ndarray = fourth ^ (fourth >> np.uint64(16))
+    return shaped
+
+
+def _mix32(value: np.ndarray) -> np.ndarray:
+    """Do `_mix` on values below 2**32 in 32 bits, so nothing is masked.
+
+    Returns:
+        np.ndarray: The mixed values, as 32 bit numbers.
+
+    """
+    first = value ^ (value >> _SHIFT_16)
+    third = first * _MIX_A
+    third ^= third >> _SHIFT_15
+    fourth = third * _MIX_B
+    fourth ^= fourth >> _SHIFT_16
+    return fourth
+
+
+def _mix_int(value: int) -> int:
+    """Do `_mix` on one whole number below 2**32, in plain Python.
+
+    Returns:
+        int: The mixed number.
+
+    """
+    value ^= value >> 16
+    value = (value * 0x7FEB352D) & 0xFFFFFFFF
+    value ^= value >> 15
+    value = (value * 0x846CA68B) & 0xFFFFFFFF
+    return value ^ (value >> 16)
+
+
+_SHIFT_15 = np.uint32(15)
+_SHIFT_16 = np.uint32(16)
+_MIX_A = np.uint32(0x7FEB352D)
+_MIX_B = np.uint32(0x846CA68B)
+_HASH_A = np.uint32(0x9E3779B1)
+_HASH_B = np.uint32(0x85EBCA6B)
+
+
+def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
+    """Mix two whole numbers and a salt into 32 random bits.
+
+    Returns:
+        np.ndarray: uint64 values below 2**32, shaped like the inputs.
+
+    """
+    first = np.asarray(a)
+    second = np.asarray(b)
+    if first.dtype.kind in "iu" and second.dtype.kind in "iu":
+        # Only the low 32 bits of the inputs matter, and 32 bit numbers
+        # wrap around by themselves, which is what the masks are for.
+        if not first.ndim:
+            mixed = np.uint32(
+                _mix_int((int(first) * 0x9E3779B1 + salt) & 0xFFFFFFFF)
+            )
+            if not second.ndim:
+                other = (int(second) * 0x85EBCA6B) & 0xFFFFFFFF
+                # Like any numpy sum of scalars, one number, not an array.
+                return cast(
+                    "np.ndarray", np.uint64(_mix_int(int(mixed) ^ other))
+                )
+        else:
+            mixed = _mix32(
+                first.astype(np.uint32) * _HASH_A
+                + np.uint32(salt & 0xFFFFFFFF)
+            )
+        if second.ndim:
+            other = second.astype(np.uint32) * _HASH_B
+        else:
+            other = np.uint32((int(second) * 0x85EBCA6B) & 0xFFFFFFFF)
+        return _mix32(np.asarray(mixed ^ other)).astype(np.uint64)
+    first = first.astype(np.uint64)
+    second = second.astype(np.uint64)
+    with np.errstate(over="ignore"):
+        mixed = _mix(
+            (first * np.uint64(0x9E3779B1) + np.uint64(salt & 0xFFFFFFFF))
+            & _MASK
+        )
+        return _mix(
+            (mixed ^ ((second * np.uint64(0x85EBCA6B)) & _MASK)) & _MASK
+        )
+
+
+def unit(bits: np.ndarray) -> np.ndarray:
+    """Turn hash bits into numbers in `[0, 1)`.
+
+    Returns:
+        np.ndarray: float64 values.
+
+    """
+    return bits.astype(np.float64) / _SCALE
+
+
+def _smooth(t: np.ndarray) -> np.ndarray:
+    shaped: np.ndarray = t * t * (3.0 - 2.0 * t)
+    return shaped
+
+
+def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
+    """Smooth noise along a line, between -1 and 1.
+
+    Returns:
+        np.ndarray: One value per position in `x`.
+
+    """
+    scaled = x.astype(np.float64) / wavelength
+    cell = np.floor(scaled)
+    t = _smooth(scaled - cell)
+    index = cell.astype(np.int64)
+    low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
+    high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
+    shaped: np.ndarray = low + (high - low) * t
+    return shaped
+
+
+def noise2(
+    salt: int, x: np.ndarray, y: np.ndarray, wavelength: float
+) -> np.ndarray:
+    """Smooth noise over a plane, between -1 and 1.
+
+    Returns:
+        np.ndarray: Values shaped like the broadcast of `x` and `y`.
+
+    """
+    sx = x.astype(np.float64) / wavelength
+    sy = y.astype(np.float64) / wavelength
+    cx, cy = np.floor(sx), np.floor(sy)
+    tx, ty = _smooth(sx - cx), _smooth(sy - cy)
+    ix, iy = cx.astype(np.int64), cy.astype(np.int64)
+
+    def corner(dx: int, dy: int) -> np.ndarray:
+        return 2.0 * unit(hash2(salt, ix + dx, iy + dy)) - 1.0
+
+    top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx
+    bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx
+    shaped: np.ndarray = top + (bottom - top) * ty
+    return shaped
