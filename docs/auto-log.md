@@ -2219,7 +2219,7 @@ Keyboard focus now looks different from a button that is switched on (an outline
 ## Polish tests, cleanup, packaging and scripts (2026-12-02, worker A6)
 
 - Uninstall scripts left things behind: `uninstall.sh` now also removes the Desktop shortcut that `install-desktop.sh --desktop` makes (only when it starts this game folder); `uninstall.bat` removes the Start menu and Desktop `sch5n.lnk` and the `%APPDATA%\sch5n\shortcuts-asked` note `play.bat` writes. CI checks both.
-- Tests: the full suite passes (3500+ tests, one skipped, coverage 97% against the 93% floor in CI, which stays). It takes about 14 minutes on one core with coverage; `uv run --with pytest-xdist pytest -n 4` ran it in 8 minutes on a busy 4 core machine, all passed (documented in the README, xdist is not a dependency).
+- Tests: the full suite passes (3500+ tests, one skipped, coverage 97%; the CI floor went from 93% to 95%). It takes about 14 minutes on one core with coverage; `uv run --with pytest-xdist pytest -n 4` ran it in 8 minutes on a busy 4 core machine, all passed (documented in the README, xdist is not a dependency).
 - `test_no_tile_texture_shows_the_colour_key` took 57 s because its image loader called `pygame.init()` for each of the 541 tiles (0.1 s each, mostly a failing audio device probe); it takes 0.1 s now.
 - Speed tests (`test_a_chunk_is_made_quickly`, the chunk and server tick budgets in `test_performance.py`) now count the process's CPU time instead of wall time: the first one failed under xdist on a busy machine.
 - `test_display_windowed_resizing_and_modes` asked the real glfw which platform it runs on (a `GLFWError` warning); the platform is faked now.

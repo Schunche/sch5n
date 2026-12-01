@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import errno
+import os
 import socket
 import time
 from typing import TYPE_CHECKING, override
@@ -55,8 +56,10 @@ if TYPE_CHECKING:
 
 TIMEOUT = 10.0
 """Seconds a network step of a test may take."""
-PORT = 47131
-"""Port announced in the discovery tests."""
+PORT = 40000 + os.getpid() % 10000 * 2
+"""Port announced in the discovery tests. It differs between test processes,
+so games announced by another run on the same network are not mistaken for
+this one's."""
 SHORT_TIMEOUT = 1
 """Seconds the join screen waits in the tests about giving up."""
 WARMUP_TICKS = 3

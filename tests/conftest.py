@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import random
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,6 +42,16 @@ def _english() -> Iterator[None]:
     """Put the language back to English after every test."""
     yield
     set_language(DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _seeded_random() -> None:
+    """Start every test with the same state of the `random` module.
+
+    Creatures hop and rest by it, so without this a test would depend on
+    how many tests ran before it.
+    """
+    random.seed(0)
 
 
 @pytest.fixture(scope="session")

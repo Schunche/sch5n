@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import multiprocessing
+import os
 import socket
 import sys
 import time
@@ -74,7 +75,9 @@ SURFACE = 10
 """Top row of `flat_world`."""
 HOTBAR_PICK = 4
 PLAYERS = 2
-DISCOVERY_PORT = 47124
+# Differs between test processes, so games announced by another run on the
+# same network are not mistaken for this one's.
+DISCOVERY_PORT = 41000 + os.getpid() % 10000 * 2
 DISCOVERY_TIMEOUT = 15.0
 
 
