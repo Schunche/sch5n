@@ -1151,7 +1151,7 @@ class TableLayout:
 
     @property
     def label_room(self) -> float:
-        """Width a label may take: its column, or the whole table if stacked."""
+        """Width a label may take: its column, or the table if stacked."""
         return self.area.w if self.stacked else self.label_width
 
     @classmethod
