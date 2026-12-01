@@ -4,8 +4,15 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  # A newer push of the same branch makes the older run pointless.
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    # A hung test would otherwise run for six hours.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
