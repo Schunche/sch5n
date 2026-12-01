@@ -326,7 +326,9 @@ class WorldsScene(Scene):
 
         """
         parts = [tr(world.difficulty.label)]
-        if world.mode is not GameMode.SURVIVAL:
+        if world.damaged:
+            parts = [tr("Damaged")]
+        elif world.mode is not GameMode.SURVIVAL:
             parts.insert(0, tr(world.mode.label))
         if world.cheats:
             parts.append(tr("Cheats"))

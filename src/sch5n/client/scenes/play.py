@@ -132,7 +132,7 @@ from sch5n.game.session import (
 )
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.game.worldmap import view_area
-from sch5n.i18n import tr
+from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
@@ -394,6 +394,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Where the world was tapped, and the action that uses for one
         tick: `PLACE_BLOCK`, or `USE_ITEM` with a weapon."""
         self._left = False
+        self._save_failed = False
+        """Whether the last save did not work, so a failure is told once."""
         self._steam_listener: SteamListener | None = None
         """Lets invited Steam friends into the hosted game."""
         self.save_path: Path | None = None
@@ -449,6 +451,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         scene.save_path = started.save_path
         if started.server.friends_open:
             scene.open_to_friends()
+        if started.world.recovered:
+            scene.show_notice(
+                tr(
+                    "{name} was damaged, so the save before it was opened",
+                    name=started.world.name,
+                )
+            )
         return scene
 
     @property
@@ -595,9 +604,39 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.server is not None:
             self.server.close("The host left the game")
             if save:
-                self.save()
+                self._save_telling(leaving=True)
         self.app.cancel_at_exit(self.leave)
         self.app.cancel_at_pause(self._on_pause)
+
+    def _save_telling(self, *, leaving: bool = False) -> bool:
+        """Save the hosted world; a failure is logged and told, not raised.
+
+        A disk that is full or cannot be written to must not take the game
+        down with it: the world stays in memory, and the next save may work.
+        On leaving, the main menu says what was lost.
+
+        Returns:
+            bool: Whether it was saved.
+
+        """
+        try:
+            self.save()
+        except Exception as error:  # ruff: ignore[blind-except]
+            LOGGER.exception("Saving the world failed")
+            line = f"Could not save {self.server_name}: {error}"
+            if leaving:
+                self.app.notices.append(line)
+            elif not self._save_failed:
+                self.show_notice(translate_line(line))
+            self._save_failed = True
+            return False
+        self._save_failed = False
+        return True
+
+    @property
+    def server_name(self) -> str:
+        """The name of the world, for messages."""
+        return self.world.server_name
 
     def save(self) -> Path | None:
         """Save the hosted world where it was loaded from.
@@ -2901,10 +2940,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Save a hosted world now and then, so a crash loses little."""
         if self._left or self.server is None:
             return
-        try:
-            self.save()
-        except OSError:
-            LOGGER.exception("Autosave failed")
+        self._save_telling()
 
     def tick_backdrop(self) -> None:
         """Keep the game going behind the settings.

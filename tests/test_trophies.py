@@ -66,7 +66,13 @@ def test_a_broken_file_starts_an_empty_list(tmp_path: Path) -> None:
     """A damaged file does not stop the game."""
     file = tmp_path / "achievements.json"
     file.write_text("{not json", encoding="utf-8")
-    assert not Trophies(file).earned
+    trophies = Trophies(file)
+    assert not trophies.earned
+    # It is kept, not written over, and worlds are counted again.
+    assert (tmp_path / "achievements.json.bad").read_text() == "{not json"
+    assert not trophies.started
+    trophies.add(["first_log"])
+    assert (tmp_path / "achievements.json.bad").read_text() == "{not json"
 
 
 def test_steam_unlocks_and_clears_by_id() -> None:

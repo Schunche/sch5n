@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
 
@@ -31,6 +32,8 @@ class _Server:
 def _scene(server: _Server | None) -> PlayScene:
     scene = object.__new__(PlayScene)
     scene._left = False
+    scene._save_failed = False
+    scene.world = SimpleNamespace(server_name="Home")  # type: ignore[assignment]
     scene.server = server  # type: ignore[assignment]
     scene.save_path = Path("world.json")
     scene.player_name = "alice"
@@ -48,4 +51,6 @@ def test_autosave_writes_a_hosted_world() -> None:
 def test_autosave_skips_guests_and_survives_a_full_disk() -> None:
     """Guests host nothing, and a failing save does not end the game."""
     _scene(None)._autosave()  # ruff: ignore[private-member-access]
-    _scene(_Server(fail=True))._autosave()  # ruff: ignore[private-member-access]
+    failing = _scene(_Server(fail=True))
+    failing._autosave()  # ruff: ignore[private-member-access]
+    assert failing.notice == "Could not save Home: disk full"

@@ -97,7 +97,10 @@ def test_listing_and_names(tmp_path: Path, content: Content) -> None:
     save_world(second, "Second", flat_world(content), {})
     os.utime(first, (OLDER, OLDER))
     (tmp_path / f"junk{SUFFIX}").write_text("not json", encoding="utf-8")
-    assert [w.name for w in list_worlds(tmp_path)] == ["Second", "First"]
+    # A file that cannot be read stays in the list, last, marked damaged.
+    listed = list_worlds(tmp_path)
+    assert [w.name for w in listed] == ["Second", "First", "junk"]
+    assert [w.damaged for w in listed] == [False, False, True]
 
     assert unique_name(tmp_path, "First") == "First 2"
     assert unique_name(tmp_path, "  Third   one ") == "Third one"

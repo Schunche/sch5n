@@ -277,5 +277,8 @@
  "Could not read {file}, so the defaults are used.": "A(z) {file} nem olvasható, ezért az alapértékek lépnek életbe.",
  "These settings in {file} were not valid and went back to their defaults: {names}": "A(z) {file} következő beállításai érvénytelenek voltak, ezért visszaálltak az alapértékre: {names}",
  "Could not save the settings to {file}: they are lost when the game closes.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek.",
- "(takes effect on the next start)": "(a következő indításkor lép életbe)"
+ "(takes effect on the next start)": "(a következő indításkor lép életbe)",
+ "Damaged": "Sérült",
+ "{name} was damaged, so the save before it was opened": "A(z) {name} sérült volt, ezért az előző mentést nyitottuk meg",
+ "Could not save {name}: {error}": "Nem menthető: {name}: {error}"
 }

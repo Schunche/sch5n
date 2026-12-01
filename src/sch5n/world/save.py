@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,7 @@ from sch5n.game.worldmap import (
     waypoints_to_json,
 )
 from sch5n.log.logger import LOGGER
+from sch5n.utility.files import BACKUP_SUFFIX, set_aside, write_atomic
 from sch5n.utility.path import user_dirs
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
@@ -70,6 +72,10 @@ RENAMED_ACHIEVEMENTS = {
 }
 """Achievements saved under an old id, by the id they have now."""
 _UNSAFE = re.compile(r"[^\w\- ]+")
+
+
+class DamagedWorldError(ParseError):
+    """A world file is cut off or garbled, not just of another version."""
 
 
 def user_worlds_dir() -> Path:
@@ -130,6 +136,9 @@ class WorldInfo:
     mode: GameMode = GameMode.SURVIVAL
     difficulty: Difficulty = Difficulty.NORMAL
     cheats: bool = False
+    damaged: bool = False
+    """Whether the file could not be read. It is listed all the same, so the
+    world does not seem to have vanished, and can be deleted."""
 
 
 def _difficulty_from_json(value: Json) -> Difficulty:
@@ -182,10 +191,7 @@ def set_favorite(path: Path, *, favorite: bool) -> None:
         names.add(path.name)
     else:
         names.discard(path.name)
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / FAVORITES_FILE).write_text(
-        json.dumps(sorted(names)), encoding="utf-8"
-    )
+    write_atomic(directory / FAVORITES_FILE, json.dumps(sorted(names)))
 
 
 def delete_world(path: Path) -> None:
@@ -199,6 +205,7 @@ def delete_world(path: Path) -> None:
         msg = f"{path.name} is a favorite"
         raise PermissionError(msg)
     path.unlink(missing_ok=True)
+    path.with_name(path.name + BACKUP_SUFFIX).unlink(missing_ok=True)
     chat_log_path(path).unlink(missing_ok=True)
     bans_path(path).unlink(missing_ok=True)
     LOGGER.info("Deleted world %s", path)
@@ -208,7 +215,8 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
     """List the saved worlds: favorites first, then most recently played.
 
     Returns:
-        list[WorldInfo]: The worlds. Unreadable files are left out.
+        list[WorldInfo]: The worlds. A file that cannot be read is listed
+        as damaged, under its file name, unless it is a stray file.
 
     """
     worlds: list[WorldInfo] = []
@@ -216,26 +224,49 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
         return worlds
     favorites = _read_favorites(directory)
     for file in directory.glob(f"*{SUFFIX}"):
-        try:
-            data = json.loads(file.read_text(encoding="utf-8"))
-            name = data["name"]
-            modified = file.stat().st_mtime
-        except OSError, ValueError, KeyError, TypeError:
-            LOGGER.warning("Skipping unreadable world %s", file)
-            continue
-        if isinstance(name, str):
-            worlds.append(
-                WorldInfo(
-                    name,
-                    file,
-                    modified,
-                    file.name in favorites,
-                    _mode_from_json(data.get("mode")),
-                    _difficulty_from_json(data.get("difficulty")),
-                    data.get("cheats") is True,
-                )
-            )
-    return sorted(worlds, key=lambda w: (not w.favorite, -w.modified))
+        info = _world_info(file, file.name in favorites)
+        if info is not None:
+            worlds.append(info)
+    return sorted(
+        worlds, key=lambda w: (not w.favorite, w.damaged, -w.modified)
+    )
+
+
+def _world_info(file: Path, favorite: bool) -> WorldInfo | None:  # ruff: ignore[boolean-type-hint-positional-argument]
+    """Describe a world file for the list.
+
+    Returns:
+        WorldInfo | None: The world; damaged if it could not be read,
+        `None` if there is not even a file.
+
+    """
+    try:
+        modified = file.stat().st_mtime
+    except OSError:
+        return None
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        name = data["name"]
+    except OSError, ValueError, KeyError, TypeError:
+        LOGGER.warning("Listing the unreadable world %s as damaged", file)
+        return WorldInfo(
+            file.name.removesuffix(SUFFIX),
+            file,
+            modified,
+            favorite,
+            damaged=True,
+        )
+    if not isinstance(name, str):
+        return None
+    return WorldInfo(
+        name,
+        file,
+        modified,
+        favorite,
+        _mode_from_json(data.get("mode")),
+        _difficulty_from_json(data.get("difficulty")),
+        data.get("cheats") is True,
+    )
 
 
 def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
@@ -443,6 +474,8 @@ class World:
     """How hard the creatures and hunger are, as the host last set it."""
     cheats: bool = False
     """Whether the host may use cheat commands, chosen when it was made."""
+    recovered: bool = False
+    """Whether the world file was damaged and the save before it was read."""
 
     def play_mode(self, override: GameMode) -> GameMode:
         """Tell the mode to play in, with the command line's say.
@@ -494,6 +527,9 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
+    The save before stays beside it (`.bak`), for when this one turns out
+    to be damaged: `load_world` falls back to it.
+
     `owner` is the player whose single player world it is, if any.
     `friends_open` is whether Steam friends may join it, `mode` how it is
     played, `difficulty` how hard it is and `cheats` whether cheat commands
@@ -529,31 +565,105 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         data["terrain"] = terrain
     else:
         data["map"] = tilemap_to_json(tilemap)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    temporary.replace(path)
+    write_atomic(path, json.dumps(data, indent=1), backup=True)
     LOGGER.info("Saved world %r to %s", name, path)
 
 
 def load_world(path: Path, content: Content) -> World:
     """Read a world file.
 
+    A file that is cut off or garbled is replaced by the save before it
+    (`.bak`) when there is one: the damaged file is set aside (`.bad`) and
+    the world comes back with `recovered` set.
+
+    Returns:
+        World: The world.
+
+    A file that is damaged with no earlier save to stand in for it raises
+    `DamagedWorldError`.
+
+    """
+    try:
+        return _load_world(path, content)
+    except DamagedWorldError as error:
+        return _recover(path, content, error)
+
+
+def _recover(path: Path, content: Content, error: DamagedWorldError) -> World:
+    """Read the save before a damaged one, and put it in its place.
+
+    Returns:
+        World: The world as the earlier save had it; `error` is raised
+        again if there is none, or it is no good either.
+
+    """
+    backup = path.with_name(path.name + BACKUP_SUFFIX)
+    if not backup.is_file():
+        raise error
+    try:
+        world = _load_world(backup, content)
+    except ParseError:
+        raise error from None
+    LOGGER.warning("%s; read the save before it", error)
+    if set_aside(path) is not None:
+        try:
+            shutil.copyfile(backup, path)
+        except OSError as problem:
+            LOGGER.warning("Could not restore %s: %s", path.name, problem)
+    world.recovered = True
+    return world
+
+
+def _load_world(path: Path, content: Content) -> World:
+    """Read a world file as it is.
+
     Returns:
         World: The world.
 
     Raises:
+        DamagedWorldError: The file is cut off, or its content is not as
+            this game writes it.
         ParseError: The file is not a world this game can read.
 
     """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+    except ValueError as error:
+        msg = f"{path.name} is damaged: {error}"
+        raise DamagedWorldError(msg) from error
+    except OSError as error:
         msg = f"Cannot read {path}: {error}"
         raise ParseError(msg) from error
     if not isinstance(data, dict) or data.get("format") != WORLD_FORMAT:
         msg = f"{path} is not a world, or from another game version"
         raise ParseError(msg)
+    try:
+        return _world_from_json(path, data, content)
+    except (
+        ParseError,
+        KeyError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        IndexError,
+        OverflowError,
+    ) as error:
+        msg = f"{path.name} is damaged: {type(error).__name__}: {error}"
+        raise DamagedWorldError(msg) from error
+
+
+def _world_from_json(
+    path: Path, data: dict[str, Json], content: Content
+) -> World:
+    """Build a world from its file's content.
+
+    Returns:
+        World: The world.
+
+    Raises:
+        ParseError: The inventories are not an object.
+
+    """
     inventories = data.get("inventories", {})
     if not isinstance(inventories, dict):
         msg = "Inventories must be an object"

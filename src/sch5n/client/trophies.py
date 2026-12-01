@@ -12,6 +12,7 @@ import json
 from typing import TYPE_CHECKING
 
 from sch5n.log.logger import LOGGER
+from sch5n.utility.files import set_aside, write_atomic
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -34,8 +35,16 @@ class Trophies:
         if self.started:
             try:
                 data = json.loads(file.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as e:
+            except OSError as e:
                 LOGGER.warning("Could not read %s: %s", file, e)
+                return
+            except ValueError as e:
+                # Keep what is left of it, so the next save does not
+                # write over it.
+                LOGGER.warning("Could not read %s: %s", file, e)
+                set_aside(file)
+                # The worlds played so far are counted again.
+                self.started = False
                 return
             if isinstance(data, list):
                 self.earned = {str(entry) for entry in data}
@@ -67,10 +76,8 @@ class Trophies:
 
     def _save(self) -> None:
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(
-                json.dumps(sorted(self.earned), indent=2) + "\n",
-                encoding="utf-8",
+            write_atomic(
+                self.file, json.dumps(sorted(self.earned), indent=2) + "\n"
             )
         except OSError as e:
             LOGGER.warning("Could not save %s: %s", self.file, e)
