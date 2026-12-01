@@ -18,12 +18,6 @@ steps are in `android.md`.
    (the fights happen wherever the call finds room), and tuning of health,
    damage and spawn counts by play (`tests/test_boss_balance.py` prints
    the worked-out fights).
-3. **Creature terrain sense** (movement only so far, see the log): hoppers
-   and fliers still ignore cliffs and water when wandering.
-4. **Cave carving can strand land.** Caves may still cut a hill clear of
-   the ground in places the anchoring pass (terrain version 13) does not
-   reach; no check yet for every case.
-
 ## Paused (resume here)
 
 Work stopped on request; these are open, in this order:
