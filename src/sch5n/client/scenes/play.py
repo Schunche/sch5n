@@ -18,6 +18,7 @@ import numpy as np
 from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
+from sch5n.client.boss_bar import boss_bar
 from sch5n.client.camera import Camera
 from sch5n.client.chat import (
     ChatBox,
@@ -3487,24 +3488,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_boss(self, area: Rect) -> None:
         """Show the health of the boss that is around.
 
-        Its heirs share the bar: it shows what is left of all of them.
+        Its heirs share the bar: it shows what is left of all of them. With
+        several bosses it is the closest one's.
         """
-        bosses = self._bosses()
-        whole = max(
-            1,
-            round(
-                KINDS[BOSS].health
-                * self.app.content.game.rules(
-                    self.world.difficulty
-                ).boss_health
-            ),
+        player = self.player
+        bar = boss_bar(
+            self._bosses(),
+            player.body.center if player is not None else (0.0, 0.0),
+            self.app.content.game.rules(self.world.difficulty).boss_health,
         )
-        share = max(0.0, min(1.0, sum(m.health for m in bosses) / whole))
+        if bar is None:
+            return
+        kind, share = bar
         draw_boss(
             self.app.batch,
             self.app.text,
             (area, self._unit),
-            (tr(KINDS[BOSS].display_name), share),
+            (tr(KINDS[kind].display_name), share),
         )
 
     def _draw_chest(self, mouse: tuple[float, float]) -> None:
