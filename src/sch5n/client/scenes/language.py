@@ -64,7 +64,7 @@ class LanguageScene(Scene):
             self.app.ui,
             px(MENU_BUTTON_MINIMUM),
         )
-        bh = px(BUTTON_HEIGHT)
+        bh = self.app.ui.fit_height(BUTTON_HEIGHT)
         spacing = px(self.app.ui.main_menu.button_spacing)
         height = (len(group) - 1) * spacing + bh + 2 * pad
         self.panel = Rect(

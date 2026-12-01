@@ -118,7 +118,7 @@ class LoadingScene[T](Scene):
         w, h = self.app.screen
         style = self.app.ui
         px = style.px
-        height = px(style.button.height)
+        height = style.button_height()
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = aligned_rect(
             ((w - width) / 2, px(PANEL_TOP)), (width, px(PANEL_HEIGHT))

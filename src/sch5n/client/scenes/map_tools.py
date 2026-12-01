@@ -326,7 +326,7 @@ class MapScene(Scene):
         pad, gap = px(PANEL_PADDING), px(GAP)
         group = specs((id_, tr(label)) for id_, label in PROMPT_ENTRIES)
         width = group_width(app.text, group, app.ui)
-        step = px(app.ui.button.height) + gap
+        step = app.ui.button_height() + gap
         title = app.ui.font(PROMPT_TITLE_SIZE) + pad
         w, h = app.screen
         height = title + len(PROMPT_ENTRIES) * step - gap

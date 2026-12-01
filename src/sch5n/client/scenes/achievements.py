@@ -171,7 +171,7 @@ class AchievementsScene(Scene):
         px = self.app.ui.px
         pad, gap = px(PANEL_PADDING), px(GAP)
         top, margin = px(PANEL_TOP), px(FOOTER_MARGIN)
-        height = px(self.app.ui.button.height)
+        height = self.app.ui.button_height()
         room = h - top - height - 2 * margin
         width = min(px(LIST_WIDTH) + 2 * pad, w - 2 * pad)
         self._lines = self._most_lines(width - 2 * pad)

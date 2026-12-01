@@ -26,8 +26,8 @@ from sch5n.client.scenes.settings import (
     SettingsScene,
 )
 from sch5n.client.scenes.worlds import EMPTY_SIZE, WorldsScene
+from sch5n.client.style import BUTTON_LABEL_PADDING
 from sch5n.client.ui import (
-    BUTTON_LABEL_PADDING,
     FIELD_LABEL_OFFSET,
     FIELD_LABEL_SIZE,
     MENU_BUTTON_MINIMUM,

@@ -13,7 +13,6 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
-    FIELD_HEIGHT,
     GAP,
     PANEL_PADDING,
     PANEL_WIDTH,
@@ -202,7 +201,7 @@ class NewWorldScene(Scene):
         w, h = self.app.screen
         text, style = self.app.text, self.app.ui
         px = style.px
-        pad, field = px(PANEL_PADDING), px(FIELD_HEIGHT)
+        pad, field = px(PANEL_PADDING), style.field_height()
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         left = (w - width) / 2 + pad
         inner = width - 2 * pad
@@ -220,7 +219,7 @@ class NewWorldScene(Scene):
         self.panel = Rect((w - width) / 2, top, width, y - top)
         footer_y = min(
             self.panel.bottom + pad,
-            h - px(style.button.height) - px(GAP),
+            h - style.button_height() - px(GAP),
         )
         self.buttons = [
             *toggles,

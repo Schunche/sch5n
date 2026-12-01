@@ -12,10 +12,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
-    BUTTON_PADDING,
-    FIELD_HEIGHT,
     GAP,
-    LIST_ROW_HEIGHT,
     PANEL_PADDING,
     PANEL_WIDTH,
     SIDE_BUTTON_WIDTH,
@@ -204,14 +201,14 @@ class WorldsScene(Scene):
         lines = self._empty_lines()
         # An empty list is a few lines of text.
         list_height = (
-            listed * (px(LIST_ROW_HEIGHT) + gap) - gap
+            listed * (style.field_height() + gap) - gap
             if listed
             else len(lines) * self._empty_line_height()
         )
         height = (
             2 * px(PANEL_PADDING)
             + 2 * label_gap(self.app.text, style)
-            + px(FIELD_HEIGHT)
+            + style.field_height()
             + list_height
             + px(MESSAGE_ROOM)
         )
@@ -250,7 +247,7 @@ class WorldsScene(Scene):
         w, h = self.app.screen
         text, style = self.app.text, self.app.ui
         px = style.px
-        pad, gap, field = px(PANEL_PADDING), px(GAP), px(FIELD_HEIGHT)
+        pad, gap, field = px(PANEL_PADDING), px(GAP), style.field_height()
         self._place_panel()
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
@@ -266,7 +263,7 @@ class WorldsScene(Scene):
         side = group_width(text, side_specs(), style, px(SIDE_BUTTON_WIDTH))
         self._place_worlds(left, inner - 2 * side - 2 * gap, side)
         footer_y = min(
-            self.panel.bottom + pad, h - px(style.button.height) - gap
+            self.panel.bottom + pad, h - style.button_height() - gap
         )
         self.buttons = [
             new,
@@ -281,7 +278,7 @@ class WorldsScene(Scene):
         """Place a button for each world, with its favorite and delete ones."""
         now = time.time()
         px = self.app.ui.px
-        gap, row = px(GAP), px(LIST_ROW_HEIGHT)
+        gap, row = px(GAP), self.app.ui.field_height()
         self.world_buttons = []
         self.side_buttons = []
         for index, world in enumerate(self.worlds[:MAX_LISTED_WORLDS]):
@@ -338,7 +335,9 @@ class WorldsScene(Scene):
         font = self.app.ui.font(self.app.ui.button.font_size)
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
         heart = len(HEART_ROWS[0]) * cell
-        room = row_width - 2 * (px(BUTTON_PADDING) + px(HEART_GAP) + heart)
+        room = row_width - 2 * (
+            self.app.ui.button_padding() + px(HEART_GAP) + heart
+        )
         measure = self.app.text.measure
         name = measure(world.name, font)[0]
         # What follows the name, most first; the name matters most, so what

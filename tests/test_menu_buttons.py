@@ -5,9 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from sch5n.client.style import Style
+from sch5n.client.style import BUTTON_LABEL_PADDING, Style
 from sch5n.client.ui import (
-    BUTTON_LABEL_PADDING,
     GAP,
     ButtonSpec,
     Justify,
@@ -184,3 +183,20 @@ def test_the_footer_is_a_row_in_the_middle_of_the_screen(ui: Style) -> None:
     assert back.rect.center[0] == pytest.approx(SCREEN / 2)
     assert back.rect.y == FOOTER_TOP
     assert back.rect.w == ui.button.width
+
+
+def test_a_pixel_font_never_touches_the_button_it_is_in(ui: Style) -> None:
+    """At the smallest scale the font cannot shrink, so the buttons grow."""
+    scale, step = ui.scale, ui.font_step
+    ui.scale, ui.font_step = 2 / 3, 20.0
+    try:
+        font = ui.font(ui.button.font_size)
+        assert font > ui.px(ui.button.font_size)
+        pad = ui.button_padding()
+        assert ui.button_height() >= font + 2 * pad
+        assert ui.field_height() >= ui.button_height()
+        assert ui.fit_height(40) >= font + 2 * pad
+        ui.scale, ui.font_step = 1.0, 0.0
+        assert ui.button_height() == ui.button.height
+    finally:
+        ui.scale, ui.font_step = scale, step

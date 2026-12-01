@@ -49,7 +49,6 @@ PANEL_WIDTH = 560
 PADDING = 24
 TITLE_Y = 44
 PANEL_TOP = 76
-FIELD_HEIGHT = 36
 FIELD_GAP = 30
 """Space above a field, for its label."""
 ROW_HEIGHT = 32
@@ -255,10 +254,10 @@ class MultiplayerScene(Scene):
     def _place(self) -> None:
         style = self.app.ui
         px = style.px
-        pad, field = px(PADDING), px(FIELD_HEIGHT)
+        pad, field = px(PADDING), style.field_height()
         gap = label_gap(self.app.text, style, FIELD_GAP)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
-        row = px(ROW_HEIGHT) + px(ROW_GAP)
+        row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         self._place_panel()
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
@@ -300,10 +299,10 @@ class MultiplayerScene(Scene):
         gap = label_gap(self.app.text, self.app.ui, FIELD_GAP)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
-        row = px(ROW_HEIGHT) + px(ROW_GAP)
+        row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         return round(
             2 * px(PADDING)
-            + 2 * (gap + px(FIELD_HEIGHT))
+            + 2 * (gap + self.app.ui.field_height())
             + gap
             + games * row
             + (gap + recent * row if recent else 0)
@@ -326,13 +325,13 @@ class MultiplayerScene(Scene):
         )
         top = min(
             self.panel.bottom + style.px(PADDING),
-            h - style.px(style.button.height) - style.px(8),
+            h - style.button_height() - style.px(8),
         )
         return footer_buttons([spec], self.app.text, style, w, top)
 
     def _row_rect(self, top: float, index: int) -> Rect:
         px = self.app.ui.px
-        pad, height = px(PADDING), px(ROW_HEIGHT)
+        pad, height = px(PADDING), self.app.ui.fit_height(ROW_HEIGHT)
         return Rect(
             self.panel.x + pad,
             top + index * (height + px(ROW_GAP)),
@@ -733,7 +732,10 @@ class MultiplayerScene(Scene):
         if not self.game_rows:
             self._text(
                 tr("Looking for games..."),
-                (left, self.games_top + px(ROW_HEIGHT) / 2),
+                (
+                    left,
+                    self.games_top + self.app.ui.fit_height(ROW_HEIGHT) / 2,
+                ),
                 TextStyle(
                     style.font(HEADER_SIZE), dim_color, Anchor.MIDDLE_LEFT
                 ),

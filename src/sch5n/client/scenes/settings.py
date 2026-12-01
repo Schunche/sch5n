@@ -1051,7 +1051,7 @@ class SettingsScene(Scene):
         w, h = self.app.screen
         style = self.app.ui
         px = style.px
-        pitch = px(style.button.height) + px(GAP)
+        pitch = style.button_height() + px(GAP)
         sidebar_width = self._sidebar_width()
         width = self._panel_width()
         self.gutter = (

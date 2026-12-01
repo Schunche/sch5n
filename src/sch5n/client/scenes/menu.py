@@ -176,7 +176,7 @@ class MainMenu(Scene):
             self.app.ui,
             px(MENU_BUTTON_MINIMUM),
         )
-        bh = px(MENU_BUTTON_HEIGHT)
+        bh = self.app.ui.fit_height(MENU_BUTTON_HEIGHT)
         height = (len(ENTRIES) - 1) * spacing + bh + 2 * pad
         self.panel = Rect(
             (w - bw) / 2 - pad,

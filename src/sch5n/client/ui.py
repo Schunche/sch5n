@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.style import BUTTON_LABEL_PADDING, FIELD_HEIGHT
 from sch5n.client.textedit import TextEdit
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import HOTBAR_SIZE
@@ -52,12 +53,8 @@ PANEL_TITLE = 24
 GAME_PANEL_ALPHA = 0.92
 """Opacity of panels over the game world, high enough to keep their text
 readable on any background."""
-BUTTON_PADDING = 4
-"""Pixels kept free between a button's edge and its label."""
 MENU_BUTTON_MINIMUM = 160
 """Least width of the buttons of the main menu, which are its focus."""
-BUTTON_LABEL_PADDING = 12
-"""Pixels beside a label in a button sized to it, each side."""
 PANEL_PADDING = 24
 """Pixels between a menu panel's frame and what is inside."""
 FOOTER_MARGIN = 16
@@ -66,8 +63,6 @@ PANEL_WIDTH = 560
 """Width of the panels of the single player screens."""
 FOOTER_WIDTH = 160
 """Width of the buttons under a panel, like Back."""
-FIELD_HEIGHT = 36
-"""Height of text fields, and of the list rows beside them."""
 LIST_ROW_HEIGHT = FIELD_HEIGHT
 SIDE_BUTTON_WIDTH = 80
 """Width of the small buttons at the end of a list row."""
@@ -133,7 +128,7 @@ class Button:
             str: The text that fits the button.
 
         """
-        room = self.rect.w - 2 * style.px(BUTTON_PADDING)
+        room = self.rect.w - 2 * style.button_padding()
         return text.fit(self.label, style.font(style.button.font_size), room)
 
     def draw(  # ruff: ignore[too-many-arguments]
@@ -261,7 +256,7 @@ def button_at(
         Button: The button.
 
     """
-    size = (style.px(style.button.width), style.px(style.button.height))
+    size = (style.px(style.button.width), style.button_height())
     return Button(button_id, label, aligned_rect(pos, size, align))
 
 
@@ -348,7 +343,9 @@ def fitted_width(
     floor = style.px(style.button.width) if minimum is None else minimum
     size = style.font(style.button.font_size)
     widest = max((text.measure(label, size)[0] for label in labels), default=0)
-    padding = style.px(BUTTON_LABEL_PADDING)
+    padding = max(
+        style.px(BUTTON_LABEL_PADDING), math.ceil(2.5 * style.button_padding())
+    )
     return max(floor, math.ceil(widest + 2 * padding))
 
 
@@ -404,9 +401,7 @@ def button_row(
     count = len(group)
     if not count:
         return []
-    high = (
-        style.px(style.button.height) if area.height is None else area.height
-    )
+    high = style.button_height() if area.height is None else area.height
     gap = style.px(GAP) if area.gap is None else area.gap
     each = min(group_width(text, group, style, area.minimum), area.width)
     first = len(button_rows([each] * count, area.width, gap)[0])
@@ -463,9 +458,7 @@ def button_stack(
         list[Button]: The buttons, top to bottom.
 
     """
-    high = (
-        style.px(style.button.height) if area.height is None else area.height
-    )
+    high = style.button_height() if area.height is None else area.height
     each = (
         group_width(text, group, style, area.minimum)
         if area.width is None

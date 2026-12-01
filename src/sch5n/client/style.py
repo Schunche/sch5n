@@ -19,6 +19,14 @@ if TYPE_CHECKING:
     )
 
 COLOR_NAMES = frozenset(ThemeColors.model_fields)
+BUTTON_PADDING = 4
+"""Pixels kept free between a button's edge and its label, at the 100% GUI
+scale."""
+FIELD_HEIGHT = 36
+"""Height of text fields, and of the list rows beside them, at the 100% GUI
+scale."""
+BUTTON_LABEL_PADDING = 12
+"""Pixels beside a label in a button sized to it, each side."""
 
 
 class Style:
@@ -66,6 +74,51 @@ class Style:
             return self.px(size)
         whole = max(1, round(size / self.font_step))
         return round(max(1, round(whole * self.scale)) * self.font_step)
+
+    def button_padding(self) -> int:
+        """Give the space kept free round a button's label.
+
+        It never shrinks so far that a chunky pixel font touches the border.
+
+        Returns:
+            int: Whole pixels.
+
+        """
+        return max(
+            self.px(BUTTON_PADDING),
+            round(self.font(self.button.font_size) / 5),
+        )
+
+    def fit_height(self, base: float) -> int:
+        """Give the height of a button-like row of `base` at the 100% scale.
+
+        That, or what a label needs with the padding above and below where a
+        pixel font cannot shrink as far as the scale does.
+
+        Returns:
+            int: Whole pixels.
+
+        """
+        label = self.font(self.button.font_size) + 2 * self.button_padding()
+        return max(self.px(base), label)
+
+    def button_height(self) -> int:
+        """Give the height of a standard button.
+
+        Returns:
+            int: Whole pixels (see `fit_height`).
+
+        """
+        return self.fit_height(self.button.height)
+
+    def field_height(self) -> int:
+        """Give the height of a text field and of the list rows beside it.
+
+        Returns:
+            int: Whole pixels (see `fit_height`).
+
+        """
+        return self.fit_height(FIELD_HEIGHT)
 
     @property
     def theme(self) -> Theme:

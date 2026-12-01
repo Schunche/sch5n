@@ -58,8 +58,8 @@ from sch5n.client.scenes.settings import (
 )
 from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.soundscape import tile_sound
+from sch5n.client.style import BUTTON_PADDING
 from sch5n.client.ui import (
-    BUTTON_PADDING,
     FOOTER_MARGIN,
     GAP,
     PLATE_PAD,
