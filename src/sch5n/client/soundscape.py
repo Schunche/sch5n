@@ -7,7 +7,8 @@ every tick and hands the sounds to `Audio`:
 
 - block changes (breaking, placing, hits, falling sand landing or crushing),
 - footsteps by the ground a player stands on, landings, wading,
-- punches, blows on creatures, the grappling hook, climbing claws,
+- punches, blows on creatures, the grappling hook, climbing claws, ladders,
+  eating and drinking, the windups, volleys and deaths of bosses,
 - the ambience: beds of wind, rain and rumble that swell and fade with the
   place, the weather and the time, and now and then a bird, a cricket or a
   drip.
@@ -29,7 +30,15 @@ from sch5n.client.synth import BEDS, WATER_STEP
 from sch5n.game.content import Surface
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.grapple import HookState
-from sch5n.game.player import GROUND_REACH, Action
+from sch5n.game.mobs import (
+    ACT_BOUNCE,
+    ACT_CAST,
+    ACT_CAST_VOLLEY,
+    ACT_PUFF,
+    ACT_SPLIT,
+    ACT_WOBBLE,
+)
+from sch5n.game.player import CONSUME_STYLE, GROUND_REACH, Action
 from sch5n.game.weather import weather_at
 
 if TYPE_CHECKING:
@@ -38,6 +47,7 @@ if TYPE_CHECKING:
     from sch5n.client.audio import Audio
     from sch5n.game.config import GameConfig, Settings
     from sch5n.game.content import BlockRegistry
+    from sch5n.game.mobs import Mob
     from sch5n.game.physics import Body
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
@@ -249,6 +259,10 @@ HOOK_GAP = 20
 own hook and the server's word for it are one throw."""
 CLAW_GAP = 14
 """Ticks between the scrapes of claws on a wall."""
+RUNG_TILES = 0.9
+"""Tiles climbed between two knocks on a ladder."""
+RUNG_GAIN = 0.8
+"""Loudness of a knock on a rung, against a step on wood."""
 
 
 def hook_sound(
@@ -620,6 +634,74 @@ class Watch:
     hooked: int = -HOOK_GAP
     scraped: int = -CLAW_GAP
     health: int | None = None
+    bite: int | None = None
+    """Age of the bite or sip being shown, `None` if there is none."""
+    y: float | None = None
+    climbed: float = 0.0
+    """Pixels climbed since the last knock on a rung."""
+
+
+# Bosses
+
+WINDUPS = frozenset({
+    ACT_WOBBLE,
+    ACT_PUFF,
+    ACT_SPLIT,
+    ACT_CAST,
+    ACT_CAST_VOLLEY,
+})
+"""Moves a boss warns of before it makes the next one."""
+LETTING_GO = frozenset({ACT_PUFF, ACT_CAST, ACT_CAST_VOLLEY})
+"""Windups that end in something thrown: globs, a volley, helpers."""
+BOSS_LANDING_GAIN = 0.7
+"""Loudness of a bouncing boss touching down."""
+
+
+@dataclass(frozen=True, slots=True)
+class BossSeen:
+    """What was last seen of a boss: its move and where it was."""
+
+    act: str
+    where: Point
+
+
+def boss_sounds(
+    before: Mapping[int, BossSeen], mobs: Mapping[int, Mob]
+) -> tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]:
+    """Find the sounds of what bosses did since they were last seen.
+
+    A boss that starts a windup is heard gathering itself, one whose windup
+    ended lets go, one that bounces comes down heavily, and one that is
+    gone (but did not split in two) roars its last.
+
+    Returns:
+        tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]: What is
+        now seen of each boss, and the sounds with the place and gain of
+        each.
+
+    """
+    now: dict[int, BossSeen] = {}
+    sounds: list[tuple[str, Point, float]] = []
+    for mob_id, mob in mobs.items():
+        if not mob.kind.boss:
+            continue
+        where = mob.body.center
+        now[mob_id] = BossSeen(mob.act, where)
+        old = before.get(mob_id)
+        if old is None or old.act == mob.act:
+            continue
+        if mob.act in WINDUPS:
+            sounds.append(("boss_windup", where, 1.0))
+        elif old.act in LETTING_GO:
+            sounds.append(("boss_volley", where, 1.0))
+        elif old.act == ACT_BOUNCE:
+            sounds.append(("crush", where, BOSS_LANDING_GAIN))
+    sounds.extend(
+        ("boss_roar", old.where, 1.0)
+        for mob_id, old in before.items()
+        if mob_id not in mobs and old.act != ACT_SPLIT
+    )
+    return now, sounds
 
 
 def player_sounds(
@@ -659,6 +741,36 @@ def player_sounds(
     if player.wall_slide and ticks - seen.scraped >= CLAW_GAP:
         seen.scraped = ticks
         sounds.append(("claw", 1.0))
+    sounds.extend(_ladder_and_food(player, seen, size))
+    return sounds
+
+
+def _ladder_and_food(
+    player: Player, seen: Watch, tile_size: float
+) -> list[tuple[str, float]]:
+    # A knock for every rung climbed, and a bite or a sip when one starts.
+    sounds: list[tuple[str, float]] = []
+    moved = 0.0 if seen.y is None else abs(player.body.y - seen.y)
+    seen.y = player.body.y
+    if moved > TELEPORT_TILES * tile_size:
+        moved = 0.0
+    if player.action is Action.CLIMB:
+        seen.climbed += moved
+        if seen.climbed >= RUNG_TILES * tile_size:
+            seen.climbed -= RUNG_TILES * tile_size
+            sounds.append((f"step_{Surface.WOOD.value}", RUNG_GAIN))
+    else:
+        seen.climbed = 0.0
+    swing = player.swing
+    age = (
+        swing.age
+        if swing is not None and swing.style == CONSUME_STYLE
+        else None
+    )
+    if jab_began(seen.bite, age) and swing is not None and swing.item:
+        drinks = swing.item.spec.effect is not None
+        sounds.append(("drink" if drinks else "eat", 1.0))
+    seen.bite = age
     return sounds
 
 
@@ -678,6 +790,7 @@ class Soundscape:
         self._thudded = -THUD_GAP
         self._hurt: list[tuple[int, Point]] = []
         """When and where bodies were hurt lately, for crushing."""
+        self._bosses: dict[int, BossSeen] = {}
 
     def tick(
         self,
@@ -695,6 +808,7 @@ class Soundscape:
         listener = player.body.center
         fresh = self._watch_players(world, listener, settings)
         fresh.extend(self._creature_hits(world, listener, settings))
+        self._boss_moves(world, listener, settings)
         self._hurt = [
             (when, place)
             for when, place in self._hurt
@@ -762,6 +876,17 @@ class Soundscape:
             if cue is not None:
                 self.audio.cue(cue, settings)
         return places
+
+    def _boss_moves(
+        self, world: ClientWorld, listener: Point, settings: Settings
+    ) -> None:
+        """Play what bosses do: windups, volleys, landings and deaths."""
+        self._bosses, sounds = boss_sounds(self._bosses, world.mobs)
+        size = world.config.tile_size
+        for name, where, gain in sounds:
+            cue = heard_from(name, listener, where, size, gain)
+            if cue is not None:
+                self.audio.cue(cue, settings)
 
     def _blocks(
         self,

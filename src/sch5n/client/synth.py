@@ -759,6 +759,65 @@ def _rumble(_variant: int) -> np.ndarray:
     return deep * _swell(count, (1, 0.3, 0.2), (2, 0.15, 2.4))
 
 
+def _eat(variant: int) -> np.ndarray:
+    # A few bites of something crisp: crunches with a soft knock under each.
+    pitch = _pitch(variant)
+    bite = _layers(
+        (0.0, _crunchy(0.09, 0.16, 131 + variant) * 1.6),
+        (0.0, _tone(0.07, 150 * pitch, 90 * pitch, 14.0) * 0.5),
+    )
+    return _layers((0.0, bite), (0.15, bite * 0.8), (0.29, bite * 0.9))
+
+
+def _drink(variant: int) -> np.ndarray:
+    # Gulps: a few quick low blips falling in pitch, with a wet hush.
+    pitch = _pitch(variant)
+    gulps = [
+        (
+            0.14 * index,
+            _tone(0.09, (330 - 30 * index) * pitch, 160 * pitch, 11.0) * 0.6,
+        )
+        for index in range(3)
+    ]
+    hush = _softened(_noise(0.4, 3.5, low=0.8, seed=137 + variant) * 0.3, 0.05)
+    return _layers((0.0, hush), *gulps)
+
+
+def _boss_windup(_variant: int) -> np.ndarray:
+    # A boss gathering itself: a low swelling moan with a growl in it.
+    count = int(SAMPLE_RATE * 0.7)
+    rise = np.sin(np.linspace(0.0, np.pi / 2, count)) ** 2
+    moan = _tone(0.7, 70, 150, 0.0) * rise
+    growl = _noise(0.7, 0.0, low=0.9, seed=139) * rise * 0.8
+    return moan + growl
+
+
+def _boss_volley(_variant: int) -> np.ndarray:
+    # A boss letting go: a heavy rush that opens and dies away.
+    count = int(SAMPLE_RATE * 0.4)
+    rush = _band(_white(count, 141), below=0.8, above=0.35)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 2 * _envelope(count, 2.0)
+    return _layers(
+        (0.0, rush * swell * 3.0),
+        (0.0, _tone(0.3, 200, 90, 6.0) * 0.6),
+    )
+
+
+def _boss_roar(_variant: int) -> np.ndarray:
+    # A boss going down: a long low roar sinking to a rumble.
+    count = int(SAMPLE_RATE * 0.85)
+    t = np.arange(count) / SAMPLE_RATE
+    freq = np.linspace(150, 45, count) * (
+        1.0 + 0.06 * np.sin(2 * np.pi * 9 * t)
+    )
+    voice = np.sin(np.cumsum(freq) * 2 * np.pi / SAMPLE_RATE)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 0.8 * _envelope(
+        count, 2.0
+    )
+    grit = _noise(0.85, 0.0, low=0.85, seed=143)
+    return (voice + 0.6 * grit) * swell
+
+
 def _recipes() -> dict[str, Sound]:
     sounds = {
         "break": Sound(lambda _v: _noise(0.14, 6.0, low=0.5)),
@@ -836,6 +895,11 @@ def _recipes() -> dict[str, Sound]:
         "brew": Sound(_brew, level=0.7),
         "simmer": Sound(_simmer, level=0.6),
         "chisel": Sound(_chisel, level=0.85),
+        "eat": Sound(_eat, variants=3, level=0.55, soften=DULL),
+        "drink": Sound(_drink, variants=3, level=0.55),
+        "boss_windup": Sound(_boss_windup, level=0.8),
+        "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
+        "boss_roar": Sound(_boss_roar, level=0.95),
         "bird": Sound(_bird, variants=3, level=0.35, bus=Bus.AMBIENCE),
         "wind": Sound(_wind, level=0.55, bus=Bus.AMBIENCE, loop=True),
         "rain_open": Sound(_rain_open, level=0.5, bus=Bus.AMBIENCE, loop=True),

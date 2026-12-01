@@ -19,16 +19,19 @@ from sch5n.client.soundscape import (
     LANDING_MAX,
     MAX_PAN,
     NEAR,
+    RUNG_TILES,
     SHELTER_EVENTS,
     STRIDE_TILES,
     TELEPORT_TILES,
     Blend,
+    BossSeen,
     Stride,
     Surroundings,
     Watch,
     ambience_targets,
     ambient_cues,
     block_cues,
+    boss_sounds,
     craft_sound,
     footing,
     heard_from,
@@ -45,9 +48,17 @@ from sch5n.client.synth import BEDS, NAMES, WATER_STEP
 from sch5n.game.config import GameMode
 from sch5n.game.content import Surface
 from sch5n.game.grapple import Hook, HookState
-from sch5n.game.inventory import Inventory
+from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.game.mobs import (
+    ACT_BOUNCE,
+    ACT_CAST,
+    ACT_PUFF,
+    ACT_SPLIT,
+    KINDS,
+    Mob,
+)
 from sch5n.game.physics import Body
-from sch5n.game.player import Action, Player, Swing
+from sch5n.game.player import CONSUME_STYLE, Action, Player, Swing
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -55,6 +66,10 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 TILE = 32
+CLIMB_TICKS = 120
+CLIMB_SPEED = 1.5
+BITE_TICKS = 20
+X_OF_BOSS = 50.0
 GROUND = 10
 """Row of the floor in the tests."""
 SECONDS = 1000.0
@@ -419,6 +434,95 @@ def test_claws_scrape_while_sliding_down_a_wall(world: FakeWorld) -> None:
     assert "claw" not in [
         n for n, _ in sounds(world, player, seen, SLIDE_TICKS * 2)
     ]
+
+
+def test_each_rung_of_a_ladder_knocks(world: FakeWorld) -> None:
+    """Climbing makes a wooden knock every so often; standing on one none."""
+    player = player_at(world)
+    seen = Watch()
+    knocks = 0
+    for tick in range(CLIMB_TICKS):
+        player.action = Action.CLIMB
+        player.body.y -= CLIMB_SPEED
+        knocks += [n for n, _ in sounds(world, player, seen, tick)].count(
+            "step_wood"
+        )
+    expected = CLIMB_TICKS * CLIMB_SPEED / (RUNG_TILES * TILE)
+    assert knocks == pytest.approx(expected, abs=1)
+    for tick in range(CLIMB_TICKS):
+        assert not sounds(world, player, seen, CLIMB_TICKS + tick)
+
+
+def test_a_bite_or_a_sip_sounds_as_it_starts(
+    world: FakeWorld, content: Content
+) -> None:
+    """Food is eaten and potions drunk, once for each, not every tick."""
+    player = player_at(world)
+    seen = Watch()
+    for item, name in (("apple", "eat"), ("swiftness_potion", "drink")):
+        player.swing = Swing(
+            ItemStack(content.items[item], 1).item,
+            20,
+            style=CONSUME_STYLE,
+        )
+        heard: list[str] = []
+        for tick in range(BITE_TICKS):
+            player.swing.age = tick
+            heard.extend(n for n, _ in sounds(world, player, seen, tick))
+        assert heard == [name]
+        player.swing = None
+        sounds(world, player, seen)
+
+
+# Bosses
+
+
+def boss(name: str, act: str = "") -> Mob:
+    """Make a boss in the middle of a move.
+
+    Returns:
+        Mob: The creature.
+
+    """
+    mob = Mob(KINDS[name], (X_OF_BOSS, 0.0))
+    mob.act = act
+    return mob
+
+
+def test_a_boss_is_heard_winding_up_letting_go_and_falling() -> None:
+    """Each move a boss warns of, and its end, has a sound; a rest none."""
+    seen: dict[int, BossSeen] = {}
+    steps = (
+        ({1: boss("slime_baron")}, []),
+        ({1: boss("slime_baron")}, []),
+        ({1: boss("slime_baron", ACT_PUFF)}, ["boss_windup"]),
+        ({1: boss("slime_baron", ACT_PUFF)}, []),
+        ({1: boss("slime_baron")}, ["boss_volley"]),
+        ({1: boss("slime_baron", ACT_BOUNCE)}, []),
+        ({1: boss("slime_baron")}, ["crush"]),
+        ({}, ["boss_roar"]),
+        ({}, []),
+    )
+    for mobs, expected in steps:
+        seen, heard = boss_sounds(seen, mobs)
+        assert [name for name, _, _ in heard] == expected
+
+
+def test_a_boss_that_splits_in_two_does_not_roar() -> None:
+    """The baron breaking into baronets is not a death."""
+    seen, _ = boss_sounds({}, {1: boss("slime_baron", ACT_SPLIT)})
+    _, heard = boss_sounds(seen, {2: boss("slime_baronet")})
+    assert heard == []
+
+
+def test_only_bosses_and_only_their_own_moves_are_heard() -> None:
+    """Ordinary creatures coming and going make no boss sound."""
+    seen, heard = boss_sounds({}, {1: Mob(KINDS["zombie"], (0.0, 0.0))})
+    assert not seen
+    assert not heard
+    mob = boss("slime_baron")
+    _, heard = boss_sounds({1: BossSeen(ACT_CAST, (1.0, 2.0))}, {1: mob})
+    assert [(n, w) for n, w, _ in heard] == [("boss_volley", mob.body.center)]
 
 
 # Blocks
