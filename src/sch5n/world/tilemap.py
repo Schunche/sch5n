@@ -51,6 +51,10 @@ class Chunk:
     """Background wall ids, 0 for none."""
     walled: int = 0
     """Number of tiles with a wall."""
+    packed: tuple[int, object] | None = None
+    """What the network layer last made of the chunk, and the `revision` it
+    was at then; theirs to use, so that a chunk nobody changed is packed
+    once."""
 
     def count_walls(self) -> None:
         """Count the walls again after `walls` was replaced."""

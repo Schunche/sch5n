@@ -15,7 +15,8 @@ import hashlib
 import json
 import zlib
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Literal
+from itertools import starmap
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
@@ -749,33 +750,51 @@ def _unpack(text: str, dtype: str) -> np.ndarray:
     return array.reshape(CHUNK_SIZE, CHUNK_SIZE).copy()
 
 
+def _packed(key: tuple[int, int], chunk: Chunk) -> ChunkData:
+    """Pack a chunk, or take what it was packed to if it has not changed.
+
+    Returns:
+        ChunkData: The chunk as it is now.
+
+    """
+    saved = chunk.packed
+    if saved is not None and saved[0] == chunk.revision:
+        return cast("ChunkData", saved[1])
+    data = ChunkData(
+        x=key[0],
+        y=key[1],
+        blocks=_pack(chunk.blocks.astype("<u2")),
+        variants=_pack(chunk.variants),
+        walls=_pack(chunk.walls) if chunk.walled else "",
+    )
+    chunk.packed = (chunk.revision, data)
+    return data
+
+
 def encode_chunks(
     tilemap: TileMap, keys: Iterable[tuple[int, int]] | None = None
 ) -> list[ChunkData]:
     """Pack chunks of a tilemap: all, or those at `keys` that exist.
 
+    A chunk that has not changed since it was last packed is not packed
+    again, so every welcome after the first is cheap, also in a big world.
+
     Returns:
         list[ChunkData]: The chunks.
 
     """
-    return [
-        ChunkData(
-            x=cx,
-            y=cy,
-            blocks=_pack(chunk.blocks.astype("<u2")),
-            variants=_pack(chunk.variants),
-            walls=_pack(chunk.walls) if chunk.walled else "",
-        )
-        for (cx, cy), chunk in (
+    return list(
+        starmap(
+            _packed,
             tilemap.chunks.items()
             if keys is None
             else (
                 (key, tilemap.chunks[key])
                 for key in keys
                 if key in tilemap.chunks
-            )
+            ),
         )
-    ]
+    )
 
 
 def decode_chunks(chunks: list[ChunkData], tilemap: TileMap) -> None:
@@ -802,4 +821,8 @@ def decode_chunks(chunks: list[ChunkData], tilemap: TileMap) -> None:
             if walls is not None:
                 chunk.walls = walls
                 chunk.count_walls()
+            # A renderer that cached a mesh of the chunk this one replaces
+            # must see a newer revision, or it would keep the old picture.
+            if (before := tilemap.chunks.get((data.x, data.y))) is not None:
+                chunk.revision = before.revision + 1
             tilemap.chunks[data.x, data.y] = chunk
