@@ -36,6 +36,10 @@ _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 NAMED_VALUES = frozenset({"mob", "boss"})
 """Placeholders that hold a creature's name, which a line's translation
 translates too ("a zombie", "Slime Baron") instead of keeping it."""
+ITEM_VALUES = frozenset({"made", "source", "needs"})
+"""Placeholders that hold item names of a recipe line: a name with an
+amount ("2 Oak Planks"), or names joined by "/", ", " and " = "."""
+_ITEM_SEPARATORS = re.compile(r"(, |/| = )")
 
 
 def language() -> str:
@@ -105,6 +109,52 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     return result.format(**values) if values else result
 
 
+def _translated_value(name: str, value: str) -> str:
+    """Translate what a line's placeholder holds, if it holds names.
+
+    Returns:
+        str: The value with its creature or item names translated; any
+        other value as it is.
+
+    """
+    if name in NAMED_VALUES:
+        return _catalog.get(value, value)
+    if name not in ITEM_VALUES:
+        return value
+    parts = _ITEM_SEPARATORS.split(value)
+    for index in range(0, len(parts), 2):
+        amount, _, item = parts[index].partition(" ")
+        if not amount.isdigit():
+            amount, item = "", parts[index]
+        else:
+            amount += " "
+        parts[index] = amount + _catalog.get(item, item)
+    return "".join(parts)
+
+
+def _shapeless_recipe(line: str) -> str | None:
+    """Translate a recipe line of items put together, "4 Torch: 1 Stick".
+
+    Only a line whose every name is an item of the catalog counts, so no
+    other line with a colon is touched.
+
+    Returns:
+        str | None: The translated line, `None` if it is not such a line.
+
+    """
+    made, colon, needs = line.partition(": ")
+    if not colon:
+        return None
+    names = [
+        part.partition(" ")[2] if part.split(" ")[0].isdigit() else part
+        for part in (made, *needs.split(", "))
+    ]
+    if not all(name in _catalog for name in names):
+        return None
+    made = _translated_value("made", made)
+    return f"{made}: {_translated_value("needs", needs)}"
+
+
 def translate_line(line: str) -> str:
     """Translate a finished line by the catalog's exact texts and templates.
 
@@ -118,12 +168,12 @@ def translate_line(line: str) -> str:
     """
     if line in _catalog:
         return _catalog[line]
+    if recipe := _shapeless_recipe(line):
+        return recipe
     for pattern, translated in _templates:
         if found := pattern.match(line):
             values = {
-                name: _catalog.get(value, value)
-                if name in NAMED_VALUES
-                else value
+                name: _translated_value(name, value)
                 for name, value in found.groupdict().items()
             }
             return translated.format(**values)
