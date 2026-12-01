@@ -6,6 +6,7 @@ from __future__ import annotations
 import itertools
 import math
 
+import numpy as np
 import pydantic
 import pytest
 
@@ -507,3 +508,115 @@ def test_lopper_halves_share_their_hinge(rig: Rig, progress: float) -> None:
     assert lopper_opening(rig, progress, facing_left=True) == pytest.approx(
         lopper_opening(rig, progress, facing_left=False)
     )
+
+
+SHOVELS = [
+    f"{material}_shovel"
+    for material in (
+        "wooden",
+        "stone",
+        "copper",
+        "tin",
+        "iron",
+        "lead",
+        "silver",
+        "tungsten",
+        "gold",
+        "platinum",
+    )
+]
+STEP_CONTACT = 2
+"""Columns, at least, where the boot's sole rests on the shovel's step."""
+ABOVE_STEP = 4
+"""Rows above the sole where only the shaft would be."""
+
+
+def drawn_pixels(
+    pose: HeldItemPose, image: np.ndarray, area: tuple[int, int]
+) -> np.ndarray:
+    """Pixels of the body sprite's grid the item covers, at zoom 1.
+
+    Each pixel shows the item pixel under its centre, as the renderer
+    samples it.
+
+    Returns:
+        np.ndarray: Booleans, `area` (width, height) of them from the corner.
+
+    """
+    x, y, w, h = pose.item_rect
+    t = pose.item_transform
+    gy, gx = np.mgrid[0 : area[1], 0 : area[0]] + 0.5
+    gx -= x + t.pivot[0] * w
+    gy -= y + t.pivot[1] * h
+    c, s = math.cos(t.rotation), math.sin(t.rotation)
+    u = t.pivot[0] + (gx * c + gy * s) / w
+    v = t.pivot[1] + (gy * c - gx * s) / h
+    if t.flip_x:
+        u = 1 - u
+    inside = (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
+    rows, cols = image.shape[:2]
+    u = np.clip((u * cols).astype(int), 0, cols - 1)
+    v = np.clip((v * rows).astype(int), 0, rows - 1)
+    return inside & (image[v, u, 3] > 0)
+
+
+def stepping_poses(
+    rig: Rig, item_size: int, *, facing_left: bool
+) -> list[tuple[np.ndarray, HeldItemPose]]:
+    """Body silhouette and shovel placement of each frame stepping on it.
+
+    Returns:
+        list[tuple[np.ndarray, HeldItemPose]]: Opaque body pixels, as
+        drawn, and the pose.
+
+    """
+    tool_use = load_animations(path.DATA_DIR).tool_use["player"]
+    keys = tool_use.styles["shovel"]
+    poses = []
+    for key in keys:
+        if key.body not in {"dig_step", "dig_press"}:
+            continue
+        frame = swing_frame(keys, key.at)
+        image = path.TEXTURES_DIR / tool_use.armless / key.body / "0.png"
+        body = load_rgba(image)[..., 3] > 0
+        if facing_left:
+            body = body[:, ::-1]
+        at = SwingMoment(
+            progress=key.at,
+            shoulder=rig.shoulders[key.body][0],
+            frame_width=body.shape[1],
+            item_size=(item_size, item_size),
+            facing_left=facing_left,
+        )
+        poses.append((body, keyframe_pose(rig, tool_use, at, frame)))
+    return poses
+
+
+@pytest.mark.parametrize("facing_left", [False, True])
+@pytest.mark.parametrize("item", SHOVELS)
+def test_foot_rests_on_the_shovels_step(
+    rig: Rig, content: Content, item: str, *, facing_left: bool
+) -> None:
+    """Stepping on the shovel, the boot's sole sits on the blade's top edge.
+
+    The sole touches the step beside the shaft, and the shovel crosses
+    no other part of the body: not the toe, not the leg.
+    """
+    spec = content.items[item].spec
+    image = load_rgba(path.TEXTURES_DIR / f"{spec.icon}.png")
+    poses = stepping_poses(rig, spec.drop_size, facing_left=facing_left)
+    assert poses
+    for body, pose in poses:
+        height, width = body.shape
+        # Room below the sprite for the blade, dug into the ground.
+        shovel = drawn_pixels(pose, image, (width, height + spec.drop_size))
+        columns = np.arange(width)
+        sole = height - 1 - np.argmax(body[::-1], axis=0)
+        overlap = shovel[:height] & body
+        rows, cols = np.nonzero(overlap)
+        # Only the sole's bottom row may be hidden under the step's edge.
+        assert (rows == sole[cols]).all(), list(zip(cols, rows, strict=True))
+        resting = shovel[sole + 1, columns] | overlap[sole, columns]
+        touching = columns[resting & body.any(axis=0)]
+        on_step = touching[~shovel[sole[touching] - ABOVE_STEP, touching]]
+        assert len(on_step) >= STEP_CONTACT, touching

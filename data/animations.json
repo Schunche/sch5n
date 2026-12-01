@@ -104,9 +104,9 @@
                 ],
                 "shovel": [
                     {"at": 0.0, "arm": "down_forward", "item": 75, "body": "dig_hold"},
-                    {"at": 0.18, "arm": "down", "item": 90, "body": "dig_hold"},
-                    {"at": 0.38, "arm": "down", "item": 90, "body": "dig_step"},
-                    {"at": 0.6, "arm": "down", "item": 90, "body": "dig_press"},
+                    {"at": 0.18, "arm": "down_forward", "item": 90, "body": "dig_hold"},
+                    {"at": 0.38, "arm": "down_forward", "item": 90, "body": "dig_step"},
+                    {"at": 0.6, "arm": "down_forward", "item": 90, "body": "dig_press"},
                     {"at": 0.8, "arm": "down_forward", "item": 60, "body": "dig_hold"},
                     {"at": 1.0, "arm": "down_forward", "item": 70, "body": "dig_hold"}
                 ],
