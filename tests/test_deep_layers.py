@@ -1,0 +1,142 @@
+# Copyright (c) 2026 Schunche
+"""Biomes keep their own rock far below the surface (terrain version 11)."""
+
+from __future__ import annotations
+
+from collections import Counter
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from sch5n.game.content import AIR
+from sch5n.world import strata
+from sch5n.world.terrain import DEEP_VERSION, Terrain
+from sch5n.world.tilemap import CHUNK_SIZE
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+
+SEEDS = (1, 2, 3)
+"""Worlds searched."""
+SPAN = range(-45, 45, 2)
+"""Chunk columns searched, a little over two thousand tiles."""
+DEEP = 12
+"""Rows under the surface from which the deep rock is looked at."""
+SHALLOW = 2
+"""Rows under the surface that deep rock never reaches."""
+MIN_TILES = 20
+"""Tiles of a kind of rock that a biome must show."""
+MIN_SHIFTS = 8
+"""Different shifts a border must show."""
+MAX_STEP = 4
+"""Most columns two neighbouring tiles' lookups may differ by."""
+ROWS = range(8)
+"""Chunk rows searched."""
+
+
+def deep_blocks(content: Content, seed: int) -> dict[str, Counter[str]]:
+    """Count the blocks deep under every biome of a world.
+
+    Returns:
+        dict[str, Counter[str]]: Block names by biome of the column.
+
+    """
+    terrain = Terrain(content.blocks, seed)
+    names = {block.id: block.name for block in content.blocks}
+    names[AIR] = "air"
+    found: dict[str, Counter[str]] = {}
+    for cx in SPAN:
+        columns = np.arange(cx * CHUNK_SIZE, (cx + 1) * CHUNK_SIZE)
+        biomes = terrain.biome_names(columns)
+        heights = terrain.heights(cx)
+        for cy in ROWS:
+            chunk = terrain.chunk(cx, cy)
+            if chunk is None:
+                continue
+            rows = np.arange(cy * CHUNK_SIZE, (cy + 1) * CHUNK_SIZE)
+            deep = rows[:, None] - heights[None, :] >= DEEP
+            for index, biome in enumerate(biomes):
+                tiles = chunk.blocks[deep[:, index], index]
+                found.setdefault(biome, Counter()).update(
+                    names[int(tile)] for tile in tiles
+                )
+    return found
+
+
+def test_each_biome_has_its_own_rock_deep_down(content: Content) -> None:
+    """Under every kind of land the rock named for it turns up deep down."""
+    total: dict[str, Counter[str]] = {}
+    for seed in SEEDS:
+        for biome, counts in deep_blocks(content, seed).items():
+            total.setdefault(biome, Counter()).update(counts)
+    expected = {
+        "desert": {"sandstone", "sand"},
+        "badlands": {"terracotta", "red_sandstone"},
+        "tundra": {"ice", "snow"},
+        "jungle": {"mud", "mossy_stone"},
+        "swamp": {"mud"},
+        "forest": {"mossy_stone", "gravel"},
+        "plains": {"gravel"},
+    }
+    for biome, blocks in expected.items():
+        assert biome in total, biome
+        for block in blocks:
+            assert total[biome][block] > MIN_TILES, (biome, block)
+
+
+def test_the_surface_does_not_change(content: Content) -> None:
+    """The ground near the surface is the same as in version 10."""
+    before = Terrain(content.blocks, 2, version=DEEP_VERSION - 1)
+    after = Terrain(content.blocks, 2)
+    differs = False
+    for cx in range(-20, 20):
+        heights = after.heights(cx)
+        old, new = before.chunk(cx, 0), after.chunk(cx, 0)
+        assert old is not None
+        assert new is not None
+        rows = np.arange(CHUNK_SIZE)
+        near = rows[:, None] - heights[None, :] < SHALLOW
+        assert np.array_equal(old.blocks[near], new.blocks[near])
+        differs |= not np.array_equal(old.blocks, new.blocks)
+    assert differs
+
+
+def test_layers_cross_biome_borders_raggedly(content: Content) -> None:
+    """Near a border the lookup of a tile's biome is shifted by noise."""
+    terrain = Terrain(content.blocks, 3)
+    columns = np.arange(-400, 400)
+    rows = np.arange(40, 72)
+    grid_x = np.broadcast_to(columns[None, :], (len(rows), len(columns)))
+    grid_y = np.broadcast_to(rows[:, None], grid_x.shape)
+    first = int(columns[0]) - strata.REACH
+    shifted = strata.kinds(first, grid_x, grid_y, terrain._deep_salts)  # ruff: ignore[private-member-access]
+    moved = shifted - (grid_x - first)
+    assert abs(int(moved.min())) <= strata.REACH
+    assert int(moved.max()) <= strata.REACH
+    assert len(np.unique(moved)) > MIN_SHIFTS
+    # Two tiles side by side shift by almost the same amount: no cliffs.
+    assert int(np.abs(np.diff(moved, axis=1)).max()) <= MAX_STEP
+
+
+def test_cave_floors_are_covered_and_nothing_loose_hangs(
+    content: Content,
+) -> None:
+    """Desert caves have sand floors, and no sand hangs over open air."""
+    ids = content.blocks
+    sand = ids.id_of("sand")
+    falls = np.array([block.id for block in ids if block.spec.falls])
+    floors = 0
+    for seed in SEEDS:
+        terrain = Terrain(ids, seed)
+        for cx in SPAN:
+            for cy in range(2, 7):
+                chunk = terrain.chunk(cx, cy)
+                if chunk is None:
+                    continue
+                blocks = chunk.blocks
+                loose = np.isin(blocks[:-1], falls) & (blocks[1:] == AIR)
+                assert not loose.any(), (seed, cx, cy)
+                floors += int(
+                    ((blocks[1:] == sand) & (blocks[:-1] == AIR)).sum()
+                )
+    assert floors

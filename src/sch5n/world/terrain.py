@@ -21,6 +21,7 @@ import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
+from sch5n.world import strata
 from sch5n.world.biomes import (
     BASE_ROWS,
     BIOMES,
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 10
+TERRAIN_VERSION = 11
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -58,7 +59,8 @@ plains no longer carry stray pillars of cobblestone; and every tree grows a
 shape of its own (`SHAPED_TREES_VERSION`). Version 8 digs new caves
 (`sch5n.world.caves`): big caverns with pillars and ledges, linked by
 passages and reached from cave mouths at the surface, with lakes, moss,
-stalactites, mushrooms and glow vines, and ore along their walls."""
+stalactites, mushrooms and glow vines, and ore along their walls. Version 11
+keeps each biome's own rock far below the surface (`sch5n.world.strata`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -82,9 +84,16 @@ fallen logs and plants keep a column clear of a tree's base."""
 BEAMS_VERSION = 10
 """First terrain version whose mineshaft beams are only set where solid
 ground is above them, so none hangs in a cave."""
+DEEP_VERSION = 11
+"""First terrain version whose biomes keep their own rock deep underground:
+sandstone and sand under the deserts, banded rock under the badlands, ice in
+the tundra, mud in the swamp and the jungle, and pockets of gravel and moss
+in the woods; with the caves' floors and rock to match."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
+DEEP_FROM = 8
+"""Rows under the surface where the deep rock may start."""
 FLOOR_VERSION = 5
 """First terrain version with the layer of deep basalt at the bottom."""
 FLOOR_ROWS = (4, 8)
@@ -576,6 +585,7 @@ _FEATURES = {
         "cave_shroom",
         "cave_moss",
         "cave_bulge",
+        "deep",
     ))
 }
 
@@ -694,6 +704,13 @@ class Terrain:
         """Answers of `dry_column`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
+        self._deep_salts = strata.salts(self._salts["deep"])
+        self._hosts = np.array([
+            self._ids[name] for name in strata.HOSTS if name in self._ids
+        ])
+        self._falls = np.array([
+            block.id for block in blocks if block.spec.falls
+        ])
         self._textures = np.ones(max(self._ids.values()) + 1, dtype=np.int64)
         for block in blocks:
             self._textures[block.id] = max(1, len(block.spec.textures))
@@ -1377,7 +1394,14 @@ class Terrain:
         inner = (
             None if window is None else window[MARGIN:-MARGIN, MARGIN:-MARGIN]
         )
-        blocks = self._ground(columns, rows, heights, names, hollow=inner)
+        rim = (
+            None
+            if window is None
+            else window[MARGIN - 2 : -MARGIN + 2, MARGIN:-MARGIN]
+        )
+        blocks = self._ground(
+            columns, rows, heights, names, hollow=inner, rim=rim
+        )
         self._alcoves(blocks, x0, y0)
         self._ore_into(blocks, x0, y0, window)
         self._flood(blocks, rows, heights)
@@ -1420,7 +1444,14 @@ class Terrain:
         coat = plan.coat & stone
         blocks[coat] = np.broadcast_to(coats[None, :], blocks.shape)[coat]
         free = blocks == AIR
-        blocks[plan.stone & free] = ids["stone"]
+        if self.version >= DEEP_VERSION:
+            rocks = np.array([
+                ids[strata.ROCK.get(name, "stone")] for name in names
+            ])
+            rock = np.broadcast_to(rocks[None, :], blocks.shape)
+            blocks[plan.stone & free] = rock[plan.stone & free]
+        else:
+            blocks[plan.stone & free] = ids["stone"]
         for mask, name in (
             (plan.drip, "dripstone"),
             (plan.vine, "glow_vine"),
@@ -2197,7 +2228,9 @@ class Terrain:
             return None
         return left, row, length
 
-    def _mines(self, blocks: np.ndarray, x0: int, y0: int) -> None:
+    def _mines(  # ruff: ignore[complex-structure]
+        self, blocks: np.ndarray, x0: int, y0: int
+    ) -> None:
         """Dig long timbered corridors, a chest at the end of each."""
         first = (x0 - MINE_CELL[0]) // MINE_CELL[0]
         last = (x0 + CHUNK_SIZE) // MINE_CELL[0]
@@ -2229,10 +2262,31 @@ class Terrain:
                     if dx % MINE_TORCH_EVERY == MINE_TORCH_EVERY // 2:
                         plan[x, row] = ids["torch"]
                 plan[left + length - 1, row] = ids["treasure_chest"]
+                if self.version >= DEEP_VERSION:
+                    self._unhang(blocks, x0, y0, (left, row - 3, length))
                 for (x, y), block in plan.items():
                     lx, ly = x - x0, y - y0
                     if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
                         blocks[ly, lx] = block
+
+    def _unhang(
+        self,
+        blocks: np.ndarray,
+        x0: int,
+        y0: int,
+        span: tuple[int, int, int],
+    ) -> None:
+        """Turn sand and gravel into stone along a row of tiles.
+
+        Used above a corridor, where loose blocks would hang over it.
+        """
+        left, row, length = span
+        y = row - y0
+        if not 0 <= y < CHUNK_SIZE:
+            return
+        for x in range(max(left, x0), min(left + length, x0 + CHUNK_SIZE)):
+            if blocks[y, x - x0] in self._falls:
+                blocks[y, x - x0] = self._ids["stone"]
 
     def nearest_mine(self, column: int, row: int) -> tuple[int, int]:
         """Find the chest at the end of the mineshaft closest to a tile.
@@ -2437,7 +2491,7 @@ class Terrain:
             bits % counts[chunk.blocks[ys, xs]].astype(np.uint64)
         ).astype(np.uint8)
 
-    def _ground(  # ruff: ignore[too-many-locals]
+    def _ground(  # ruff: ignore[too-many-locals, complex-structure, too-many-arguments]
         self,
         columns: np.ndarray,
         rows: np.ndarray,
@@ -2445,11 +2499,14 @@ class Terrain:
         names: list[str],
         *,
         hollow: np.ndarray | None = None,
+        rim: np.ndarray | None = None,
     ) -> np.ndarray:
         """Lay out dirt, stone, caves and pockets for a chunk's tiles.
 
         From terrain version 8 the caves are `hollow`, or worked out here
-        when it is not given.
+        when it is not given. `rim` is the caves of the chunk with two more
+        rows above and below, which terrain version 11 needs to tell cave
+        floors.
         """  # ruff: ignore[docstring-missing-returns]
         ids = self._ids
         depth = rows[:, None] - heights[None, :]
@@ -2500,17 +2557,101 @@ class Terrain:
             out[column == 0, index] = ids[top]
         if self.version >= SNOW_VERSION:
             self._lay_snow(out, depth, columns, heights, names)
+        lands = None
+        if self.version >= DEEP_VERSION and int(depth.max()) >= DEEP_FROM:
+            lands = self._deepen(out, depth, columns, rows)
         if self._caves is not None:
             if hollow is None:
                 hollow = self._caves.carved(
                     int(columns[0]), int(rows[0]), len(columns), len(rows)
                 )
             out[hollow] = AIR
+            if lands is not None and rim is not None:
+                self._floors(out, depth, lands, rim, columns, rows)
             return out
         self._carve(out, grid_x, grid_y, depth)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             self._line_caves(out, names, grid_x, grid_y, depth)
         return out
+
+    def _deepen(
+        self,
+        out: np.ndarray,
+        depth: np.ndarray,
+        columns: np.ndarray,
+        rows: np.ndarray,
+    ) -> np.ndarray:
+        """Turn the stone of a chunk into each biome's own deep rock.
+
+        Returns:
+            np.ndarray: The biome name each tile took its rock from.
+
+        """
+        first = int(columns[0]) - strata.REACH
+        wide = np.array(
+            self.biome_names(
+                np.arange(first, int(columns[-1]) + strata.REACH + 1)
+            )
+        )
+        grid_x = np.broadcast_to(columns[None, :], depth.shape)
+        grid_y = np.broadcast_to(rows[:, None], depth.shape)
+        lands = wide[strata.kinds(first, grid_x, grid_y, self._deep_salts)]
+        stone = out == self._ids["stone"]
+        for name in np.unique(lands):
+            if name not in strata.STEPS:
+                continue
+            block, hit = strata.layer(
+                str(name), depth, grid_x, grid_y, self._deep_salts, self._ids
+            )
+            mask = stone & hit & (lands == name)
+            out[mask] = block[mask]
+        return lands
+
+    def _floors(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        self,
+        out: np.ndarray,
+        depth: np.ndarray,
+        lands: np.ndarray,
+        rim: np.ndarray,
+        columns: np.ndarray,
+        rows: np.ndarray,
+    ) -> None:
+        """Cover cave floors with their biome's ground, and drop no sand.
+
+        Sand in the desert, snow in the tundra and so on; and no sand or
+        gravel is left hanging over a cave.
+        """
+        ids = self._ids
+        height = out.shape[0]
+        above, above2 = rim[1 : height + 1], rim[0:height]
+        below = rim[3 : height + 3]
+        solid = ~rim[2 : height + 2]
+        host = np.isin(out, self._hosts)
+        # Sand and gravel over air would fall: it becomes the rock around it.
+        loose = (
+            np.isin(out, self._falls) & below & (depth >= strata.FLOOR_FROM)
+        )
+        out[loose] = np.where(
+            lands[loose] == "desert", ids["sandstone"], ids["stone"]
+        )
+        thick = (
+            noise2(
+                self._deep_salts["floor"],
+                np.broadcast_to(columns[None, :], out.shape),
+                np.broadcast_to(rows[:, None], out.shape),
+                strata.FLOOR_WAVE,
+            )
+            > strata.FLOOR_DEEP
+        )
+        deep = depth >= strata.FLOOR_FROM
+        for name, block in strata.FLOORS.items():
+            mine = (lands == name) & deep & solid & host
+            top = mine & above & ~below
+            out[top] = ids[block]
+            # A second tile under it where the floor is thick.
+            second = np.zeros_like(top)
+            second[1:] = top[:-1] & thick[:-1]
+            out[second & mine & ~above & above2 & ~below] = ids[block]
 
     def _layering(
         self,
@@ -2791,12 +2932,13 @@ class Terrain:
         window: np.ndarray | None = None,
     ) -> None:
         stone = self._ids["stone"]
+        hosts = self._hosts if self.version >= DEEP_VERSION else [stone]
         for x, y, name in self._ore_veins(x0, y0, window):
             lx, ly = x - x0, y - y0
             if (
                 0 <= lx < CHUNK_SIZE
                 and 0 <= ly < CHUNK_SIZE
-                and blocks[ly, lx] == stone
+                and blocks[ly, lx] in hosts
             ):
                 blocks[ly, lx] = self._ids[name]
 

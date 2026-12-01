@@ -1963,3 +1963,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Left: walkers still wait at a 2-block wall or a gap (no path finding); a 3-deep pit counts as a safe step down (`IDLE_DROP`), so walkers still fall into it and cannot climb out.
 - Walking bosses jump over walls of up to `BOSS_WALL` (3) blocks when chasing (`mob_ground.wall_rise`), so a player can no longer kite one from behind a 2-block wall. Ordinary walkers still stop.
 - The Knockback stat shown on weapons was never applied: every hit shoved the same. `Mob.hit` now takes `push` (weapon knockback over `DEFAULT_PUSH`, 3), so lead weapons shove further and loppers barely. Bosses feel `BOSS_PUSH` (35%) of a shove and are not popped up by each hit.
+## Polish world generation: biome underground (2026-12-02)
+
+- Terrain version 11 (`DEEP_VERSION`): each biome keeps its own rock far below the surface (`world/strata.py`), not just in the top rows. Desert: sandstone band with sand pockets; badlands: stripes of terracotta, red sandstone and stone; tundra: ice, snow and gravel pockets; jungle and swamp: mud (a mud band under the swamp), moss and dirt pockets; forest and plains: moss, gravel and dirt pockets. Mountains keep plain stone. Existing worlds keep their saved version (fingerprints for versions 9 and 10 are now in `test_terrain_polish.py`).
+- Borders: the biome a deep tile takes its rock from is looked up at a column shifted by 2D noise (up to 14 columns), and layer edges are shaken by a couple of rows, so layers finger into each other instead of ending in a vertical wall. `stone` now blends into `ice` too.
+- Caves: floors are covered with the biome's ground (sand, red sand, snow, mud); pillars and points are made of the biome's rock; ores may grow in the deep rock; no sand or gravel hangs over a cave or mine corridor.
+- Tests: `tests/test_deep_layers.py`.
