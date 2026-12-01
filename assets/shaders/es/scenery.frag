@@ -55,7 +55,7 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
     vec4 sum = vec4(0.0);
     for (int i = 0; i < u_count; i++) {
         float weight = u_weight[i];
-        if (weight > 0.0) {
+        {
             vec4 texel = texelFetch(tex, ivec3(x, y, u_slot[i]), 0);
             sum += weight * vec4(texel.rgb * texel.a, texel.a);
         }
