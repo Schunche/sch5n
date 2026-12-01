@@ -166,6 +166,23 @@ def test_wheat_grows_in_stages_and_is_harvested(content: Content) -> None:
     assert content.items["bread"].spec.food > content.items["apple"].spec.food
 
 
+def test_a_crop_keeps_its_picture_as_it_grows(content: Content) -> None:
+    """The next stage of a crop shows the variant its seedling had."""
+    game = make(content)
+    tiles = game.tilemap
+    tiles.set(3, 10, content.blocks.id_of("dirt"))
+    seedling = content.blocks.id_of("wheat_seedling")
+    tiles.set(3, 9, seedling, 2)
+    game.garden.plant(3, 9)
+    ripe = content.blocks.id_of("wheat_ripe")
+    for _ in range(12000):
+        game.tick(TickInput())
+        if tiles.get(3, 9) == ripe:
+            break
+    assert tiles.get(3, 9) == ripe
+    assert tiles.get_variant(3, 9) == 2  # ruff: ignore[magic-value-comparison]
+
+
 def test_compost_brings_a_crop_on_at_once(content: Content) -> None:
     """Using compost on a growing crop skips its wait, and costs one."""
     game = make(content)

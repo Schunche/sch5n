@@ -220,16 +220,53 @@ MANY_VARIANTS = {
     "stone_bricks": 6,
     "mud_bricks": 6,
     "bone_block": 6,
-    "deep_basalt": 6,
+    "deep_basalt": 8,
     "tall_grass": 6,
     "cactus": 5,
-    "fern": 4,
-    "cattail": 4,
-    "cobweb": 2,
-    "lily_pad": 2,
+    "fern": 6,
+    "cattail": 6,
+    "cobweb": 4,
+    "lily_pad": 4,
+    "dirt": 8,
+    "stone": 8,
+    "sand": 8,
+    "red_sand": 8,
+    "mud": 8,
+    "snow": 8,
+    "ice": 8,
+    "terracotta": 8,
+    "sandstone": 8,
+    "red_sandstone": 8,
+    "mossy_stone": 8,
+    "obsidian": 8,
+    "farmland": 8,
+    "copper": 8,
+    "tin": 8,
+    "iron": 8,
+    "lead": 8,
+    "silver": 8,
+    "tungsten": 8,
+    "gold": 8,
+    "platinum": 8,
+    "oak_planks": 6,
+    "birch_planks": 6,
+    "pine_planks": 6,
+    "jungle_planks": 6,
+    "acacia_planks": 6,
+    "cloth_block": 5,
+    "red_cloth_block": 5,
+    "yellow_cloth_block": 5,
+    "blue_cloth_block": 5,
+    "white_cloth_block": 5,
+    "poppy": 6,
+    "dandelion": 6,
+    "bluebell": 6,
+    "daisy": 6,
+    "dead_bush": 6,
+    "mushroom": 6,
 }
 """Blocks drawn with more pictures than the minimum, and how many."""
-WALL_VARIANTS = 6
+WALL_VARIANTS = 8
 
 
 def test_blocks_keep_their_extra_variants(content: Content) -> None:
@@ -242,7 +279,7 @@ def test_blocks_keep_their_extra_variants(content: Content) -> None:
 
 
 def test_background_walls_have_many_variants(content: Content) -> None:
-    """Dirt, stone, plank, brick and biome walls show six pictures."""
+    """Dirt, stone, plank, brick and biome walls show eight pictures."""
     for name in (
         "dirt_backwall",
         "stone_backwall",
@@ -258,6 +295,26 @@ def test_background_walls_have_many_variants(content: Content) -> None:
         assert len(pictures) == WALL_VARIANTS, name
         images = [pixels(TEXTURES / f"{t}.png").tobytes() for t in pictures]
         assert len(set(images)) == WALL_VARIANTS, name
+
+
+CROPS = ("wheat", "carrot", "potato")
+CROP_STAGES = ("seedling", "sprout", "growing", "ripe")
+CROP_VARIANTS = 4
+
+
+def test_every_growth_stage_of_a_crop_has_variants(content: Content) -> None:
+    """Each stage of each crop shows four distinct pictures."""
+    for crop in CROPS:
+        for stage in CROP_STAGES:
+            name = f"{crop}_{stage}"
+            textures = [
+                str(t) for t in content.blocks.by_name(name).spec.textures
+            ]
+            assert len(textures) == CROP_VARIANTS, name
+            images = [
+                pixels(TEXTURES / f"{t}.png").tobytes() for t in textures
+            ]
+            assert len(set(images)) == CROP_VARIANTS, name
 
 
 def test_background_walls_have_variants(content: Content) -> None:

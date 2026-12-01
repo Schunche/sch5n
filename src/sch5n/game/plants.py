@@ -680,8 +680,12 @@ class Garden:
                 self.waiting[x, y] = max(1, left - (RAIN_GROWTH if wet else 1))
             elif block.spec.grows_into is not None:
                 del self.waiting[x, y]
+                # The next stage keeps the picture its plant was put with.
                 self.tilemap.set(
-                    x, y, self.tilemap.blocks.id_of(block.spec.grows_into)
+                    x,
+                    y,
+                    self.tilemap.blocks.id_of(block.spec.grows_into),
+                    self.tilemap.get_variant(x, y),
                 )
                 self.plant(x, y)
             elif grow_tree(self.tilemap, x, y):
