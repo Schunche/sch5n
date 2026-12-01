@@ -499,6 +499,10 @@ class ClientWorld:
 
         """
         predicted = self._predicted_position()
+        # Players are updated in place, so what they had is kept aside.
+        had = {
+            pid: (p.vitals.health, p.deaths) for pid, p in self.players.items()
+        }
         try:
             players = {
                 state.id: self._player(state) for state in snapshot.players
@@ -540,6 +544,7 @@ class ClientWorld:
             msg = f"Unknown creature {error}"
             raise ProtocolError(msg) from error
         self._note_mobs(mobs, players, snapshot.deaths)
+        self._float_player_damage(had, players)
         self.mobs = mobs
         self.projectiles = {
             index: Projectile(
@@ -641,6 +646,25 @@ class ClientWorld:
                 self.ambience.float_number(
                     str(old.health - mob.health),
                     (mob.body.center[0], mob.body.y),
+                )
+
+    def _float_player_damage(
+        self, had: dict[int, tuple[int, int]], after: dict[int, Player]
+    ) -> None:
+        """Let the damage each player took float up from them.
+
+        `had` is each player's health and deaths a snapshot ago. A player
+        who died and came back at full health, or was only just seen, shows
+        nothing.
+        """
+        for player_id, player in after.items():
+            old = had.get(player_id)
+            if old is None or player.deaths != old[1]:
+                continue
+            lost = old[0] - player.vitals.health
+            if lost > 0:
+                self.ambience.float_number(
+                    str(lost), (player.body.center[0], player.body.y)
                 )
 
     def _note_mob_hits(

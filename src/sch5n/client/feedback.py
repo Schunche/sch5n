@@ -1,0 +1,144 @@
+# Copyright (c) 2026 Schunche
+"""Small signs that something did not work, or went.
+
+A refused block, a full inventory, a tool giving out.
+
+The server decides all of it and says nothing; the client works out the same
+from what it mirrors, as the rules are the ones the server's own are written
+from.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from sch5n.client.placement import placement_refused
+
+if TYPE_CHECKING:
+    from sch5n.game.player import Player
+    from sch5n.game.session import TickInput
+    from sch5n.net.client import ClientWorld
+
+REFUSED_TICKS = 14
+"""Ticks the tile of a refused block glows red."""
+FULL_TICKS = 24
+"""Ticks an item must lie within reach of a full inventory before the
+player is told: a tick or two on a dropped item is not the news."""
+TOOL_MARGIN = 3
+"""Uses a tool may have left when it vanishes for it to count as broken:
+digging may spend more than one at once."""
+
+
+@dataclass(frozen=True, slots=True)
+class HeldTool:
+    """The tool in hand, as of a tick ago."""
+
+    slot: int
+    item: str
+    wear: int
+    uses: int
+
+
+class Feedback:
+    """Watches the own player for what deserves a sign."""
+
+    def __init__(self) -> None:
+        """Start with nothing to show."""
+        self.refused: tuple[tuple[int, int], int] | None = None
+        """The tile a block was refused at, and ticks of glow left."""
+        self._placing = False
+        self._near_full = 0
+        self._warned = False
+        self._tool: HeldTool | None = None
+
+    def tick(self) -> None:
+        """Let the red glow fade."""
+        if self.refused is not None:
+            tile, left = self.refused
+            self.refused = (tile, left - 1) if left > 1 else None
+
+    def glow(self) -> float:
+        """Tell how strongly the refused tile glows.
+
+        Returns:
+            float: 0 to 1.
+
+        """
+        return 0.0 if self.refused is None else self.refused[1] / REFUSED_TICKS
+
+    def placement(
+        self, world: ClientWorld, player: Player, inp: TickInput
+    ) -> bool:
+        """Notice a click to build where building is turned down.
+
+        Only the press counts, not holding the button down.
+
+        Returns:
+            bool: True the tick a refused build is asked for.
+
+        """
+        pressed = inp.place and not self._placing
+        self._placing = inp.place
+        item = world.inventory.held
+        if not pressed or inp.target is None or item is None:
+            return False
+        if not placement_refused(world, player, item.item, inp.target):
+            return False
+        self.refused = (inp.target, REFUSED_TICKS)
+        return True
+
+    def full(self, world: ClientWorld, player: Player, reach: float) -> bool:
+        """Notice items lying at the feet of a player with no room for them.
+
+        Returns:
+            bool: True once, after they have lain there a while; again only
+            after the player has been clear of such items.
+
+        """
+        inventory = world.inventory
+        if inventory.endless:
+            return False
+        body = player.body.rect.inflated(reach)
+        stuck = any(
+            body.collides(floating.body.rect)
+            and inventory.room_for(floating.stack.item) == 0
+            for floating in world.floating_items
+        )
+        if not stuck:
+            self._near_full = 0
+            self._warned = False
+            return False
+        self._near_full += 1
+        if self._near_full < FULL_TICKS or self._warned:
+            return False
+        self._warned = True
+        return True
+
+    def tool_broke(self, world: ClientWorld, *, moving: bool) -> bool:
+        """Notice the tool in hand wearing out and going.
+
+        `moving` says the inventory is open: stacks that go from the
+        selected slot then were put away, not broken.
+
+        Returns:
+            bool: True the tick it goes.
+
+        """
+        inventory = world.inventory
+        now = inventory.slots[inventory.selected]
+        before, self._tool = self._tool, None
+        if now is not None and now.item.spec.uses is not None:
+            self._tool = HeldTool(
+                inventory.selected, now.item.name, now.wear, now.item.spec.uses
+            )
+        if before is None or moving or inventory.cursor is not None:
+            return False
+        if inventory.selected != before.slot or (
+            now is not None and now.item.name == before.item
+        ):
+            return False
+        # A tool dropped, not broken, lies on the ground.
+        if any(f.stack.item.name == before.item for f in world.floating_items):
+            return False
+        return before.wear + TOOL_MARGIN >= before.uses

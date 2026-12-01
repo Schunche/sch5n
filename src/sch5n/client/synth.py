@@ -596,6 +596,25 @@ def _splat(variant: int) -> np.ndarray:
     )
 
 
+def _deny(_variant: int) -> np.ndarray:
+    # "Not that": two short low notes, the second lower.
+    return _layers(
+        (0.0, _tone(0.07, 230, 210, 14.0)),
+        (0.08, _tone(0.09, 170, 140, 12.0)),
+    )
+
+
+def _tool_break(variant: int) -> np.ndarray:
+    # A tool giving up: a sharp snap, a splintering crackle and a clunk.
+    pitch = _pitch(variant)
+    return _layers(
+        (0.0, _noise(0.04, 14.0, low=0.2, seed=161 + variant) * 1.2),
+        (0.0, _ring(0.12, 1400 * pitch, ((1.0, 0.4, 30.0), (1.7, 0.2, 34.0)))),
+        (0.03, _crunchy(0.18, 0.12, 163 + variant) * 1.4),
+        (0.05, _tone(0.14, 140 * pitch, 80 * pitch, 12.0) * 0.8),
+    )
+
+
 def _waypoint(_variant: int) -> np.ndarray:
     # A marker set down: two soft bell notes, the second higher.
     return _layers(
@@ -1051,6 +1070,8 @@ def _recipes() -> dict[str, Sound]:
         "chisel": Sound(_chisel, level=0.85),
         "eat": Sound(_eat, variants=3, level=0.55, soften=DULL),
         "drink": Sound(_drink, variants=3, level=0.55),
+        "deny": Sound(_deny, level=0.5),
+        "tool_break": Sound(_tool_break, variants=3, level=0.85),
         "shoot": Sound(_shoot, variants=3, level=0.6),
         "throw": Sound(_throw, variants=3, level=0.45, soften=DULL),
         "arrow_hit": Sound(_arrow_hit, variants=3, level=0.7),

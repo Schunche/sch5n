@@ -193,6 +193,22 @@ def test_the_damage_a_creature_takes_floats_up(
     assert [n.text for n in numbers] == [str(health - slime.health)]
 
 
+def test_the_damage_a_player_takes_floats_up_too(
+    server: Server, content: Content
+) -> None:
+    """Hurt players, others and the own, show the health they lost."""
+    alice = join(server, content)
+    bob = join(server, content, "bob")
+    assert alice.world is not None
+    step(server, [alice, bob], 30)
+    hurt = server.game.players[alice.world.local_id].inventory.vitals
+    hurt.health -= 4
+    step(server, [alice, bob])
+    for session in (alice, bob):
+        assert session.world is not None
+        assert [n.text for n in session.world.ambience.numbers] == ["4"]
+
+
 def test_a_hurt_player_blinks_and_flashes() -> None:
     """Fresh hits tint the player red; the protection after it blinks."""
     assert hurt_tint(0) == WHITE

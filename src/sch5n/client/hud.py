@@ -455,6 +455,11 @@ VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
 BAR_NUMBER_SIZE = 12
 """Font size of the number on a bar, at the 100% scale."""
 BAR_RADIUS = 3
+LOW_SHARE = 0.3
+"""Share of a bar under which it warns: health and hunger, like the point
+below which the player can no longer sprint."""
+WARNING_COLOR = (255, 70, 60)
+"""What a low bar's border and number turn towards, pulsing."""
 BREATH_COLOR = (170, 215, 250)
 BOSS_COLOR = (200, 50, 60)
 BOSS_NAME_SIZE = 16
@@ -462,6 +467,16 @@ BOSS_BAR = 12
 """Height of the boss bar's fill at the 100% scale."""
 BOSS_FRAME = 2
 BOSS_NAME_GAP = 4
+
+
+def _toward(
+    color: tuple[int, ...], goal: tuple[int, ...], share: float
+) -> tuple[int, ...]:
+    # A colour `share` of the way to another, keeping the alpha if it has one.
+    mixed = [
+        round(a + (b - a) * share) for a, b in zip(color, goal, strict=False)
+    ]
+    return (*mixed, *color[len(mixed) :])
 
 
 def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
@@ -472,11 +487,14 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
     health: tuple[int, int],
     hunger: tuple[int, int],
     unit: float,
+    pulse: float = 0.0,
 ) -> None:
     """Draw two bars side by side in `area`, health left and hunger right.
 
     `health` and `hunger` are current and maximum values; each bar shows
-    its number.
+    its number. A bar that is low (`LOW_SHARE`) lights its border and number
+    in `WARNING_COLOR` by `pulse`, 0 to 1, which the caller makes rise and
+    fall.
     """
     gap = scaled(GAP, unit)
     width = (area.w - gap) / 2
@@ -496,11 +514,13 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
                 rgba(VITAL_COLORS[name]),
                 radius=BAR_RADIUS,
             )
+        low = value <= top * LOW_SHARE
+        warn = pulse if low else 0.0
         batch.shape(
             box,
-            rgba(style.color("button_border")),
+            rgba(_toward(style.color("button_border"), WARNING_COLOR, warn)),
             radius=BAR_RADIUS,
-            border=1.5,
+            border=1.5 + warn,
         )
         text.draw(
             batch,
@@ -508,7 +528,7 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
             (x + width / 2, area.y + area.h / 2),
             TextStyle(
                 size=scaled(BAR_NUMBER_SIZE, unit),
-                color=rgba(style.color("text")),
+                color=rgba(_toward(style.color("text"), WARNING_COLOR, warn)),
                 anchor=Anchor.CENTER,
             ),
         )

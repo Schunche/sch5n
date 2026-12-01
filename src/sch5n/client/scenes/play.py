@@ -27,6 +27,7 @@ from sch5n.client.chat import (
     chat_width,
     wrap,
 )
+from sch5n.client.feedback import Feedback
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
@@ -70,7 +71,7 @@ from sch5n.client.name_tags import Look, NameTags, TagView, draw_tag
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.player_colors import player_color
 from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
-from sch5n.client.recipe_book import RecipeBook
+from sch5n.client.recipe_book import RecipeBook, can_fill
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
 from sch5n.client.render.minimap import (
@@ -155,6 +156,12 @@ if TYPE_CHECKING:
     from sch5n.net.client import ClientWorld
     from sch5n.server.server import Server
 
+REFUSED_COLOR = (235, 60, 50)
+"""Outline of a tile a block was turned down at."""
+FULL_NOTICE_TICKS = 180
+"""How long "Your inventory is full" stays up."""
+WARNING_SECONDS = 1.0
+"""Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
 NOTICE_SIZE = 16
@@ -344,6 +351,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._in_bed = False
         self.minimap: MiniMap | None = None
         self._minimap_generation = 0
+        self.feedback = Feedback()
+        """Signs of a refused block, a full inventory and a broken tool."""
         self.hurt_ticks = 0
         """Ticks left of the red flash after taking damage."""
         self._health_seen: int | None = None
@@ -559,10 +568,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._steam_listener = None
         self.app.steam.leave_lobby()
 
-    def show_notice(self, text: str) -> None:
+    def show_notice(self, text: str, ticks: int = NOTICE_TICKS) -> None:
         """Show a message over the game for a while."""
         self.notice = text
-        self.notice_ticks = NOTICE_TICKS
+        self.notice_ticks = ticks
 
     def leave(self, *, save: bool = True) -> None:
         """Disconnect, and stop the server if this game hosts one.
@@ -1419,6 +1428,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     return True
                 index = self.book.entry_at(pos)
                 if index is not None:
+                    if not can_fill(
+                        self.book.entries[index], self.world.inventory
+                    ):
+                        self.app.audio.play("deny", self.app.settings)
                     self.session.inventory(
                         InventoryAction.FILL_RECIPE_ALL
                         if shift
@@ -1934,7 +1947,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
 
     def _draw_smart_cursor(self) -> None:
-        """Outline the block the smart cursor aims at, and the one it uses."""
+        """Outline the block the smart cursor aims at, and the one it uses.
+
+        A block turned down at a tile outlines it in red for a moment, also
+        with the outlines turned off.
+        """
+        refused = self.feedback.refused
+        if refused is not None:
+            self._outline(
+                refused[0], rgba(REFUSED_COLOR, self.feedback.glow())
+            )
         if not self.block_preview_shown:
             return
         tile = self.smart_tile
@@ -2550,6 +2572,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.soundscape.blow_on_the_unbreakable(
                 self.world, inp.target, settings
             )
+        self._give_signs(player, inp)
         if (
             player.in_water != self._was_wet
             and self.ticks - self._splashed >= SPLASH_GAP
@@ -2590,6 +2613,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             and message.sender != self.player_name
             for message in list(session.chat)[len(session.chat) - new :]
         )
+
+    def _give_signs(self, player: Player, inp: TickInput) -> None:
+        """Tell the player of a refused build, a full pack, a broken tool."""
+        audio, settings = self.app.audio, self.app.settings
+        feedback, world = self.feedback, self.world
+        feedback.tick()
+        if feedback.placement(world, player, inp):
+            audio.play("deny", settings)
+        reach = self.app.content.game.floating_item.pickup_reach
+        if feedback.full(world, player, reach * self.tile_size):
+            self.show_notice(tr("Your inventory is full"), FULL_NOTICE_TICKS)
+            audio.play("deny", settings)
+        if feedback.tool_broke(world, moving=self.inventory_open):
+            audio.play("tool_break", settings)
 
     def _tick_pickups(self) -> None:
         """Note what the player gained, as popups."""
@@ -3203,6 +3240,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.batch, line, (sx, sy - box_h + pad + i * line_h), style
             )
 
+    def _warning_pulse(self) -> float:
+        """Make the glow of a low health or hunger bar rise and fall.
+
+        Returns:
+            float: 0 to 1, a slow wave.
+
+        """
+        wave = math.sin(
+            2 * math.pi * self.ticks / (WARNING_SECONDS * self.app.tick_rate)
+        )
+        return 0.5 + 0.5 * wave
+
     @property
     def _vitals_hidden(self) -> bool:
         """Whether there are no health and hunger bars: nothing can hurt."""
@@ -3228,6 +3277,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 (vitals.health, MAX_HEALTH),
                 (vitals.hunger, MAX_HUNGER),
                 unit,
+                self._warning_pulse(),
             )
         self.hud.draw_effects(
             app.batch,

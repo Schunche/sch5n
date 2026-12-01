@@ -231,6 +231,21 @@ def have(inventory: Inventory) -> dict[str, int]:
     return totals
 
 
+def can_fill(entry: Entry, inventory: Inventory) -> bool:
+    """Whether laying a recipe out in the crafting grid can work.
+
+    The inventory must hold what it uses and, if it needs a station, have
+    one in reach.
+
+    Returns:
+        bool: True if the server would fill the grid.
+
+    """
+    if entry.station and entry.station not in inventory.stations:
+        return False
+    return can_make(entry, have(inventory))
+
+
 def can_make(entry: Entry, totals: dict[str, int]) -> bool:
     """Whether the inventory holds everything a recipe uses.
 
