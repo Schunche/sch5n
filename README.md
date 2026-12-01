@@ -194,6 +194,24 @@ Each save that changes it first copies the previous version to
 `data/maps/map1.json`. `sch5n generate map1` likewise needs
 `--overwrite-default`.
 
+### Chat
+
+Every line, command and reply is also appended with a timestamp to `<world>.chat.log` next to the world file (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
+
+New worlds are set up on the New World screen: terrain, mode, difficulty (Peaceful, Easy, Normal, Hard; the host can change it later from the pause menu or with `/difficulty`) and cheats. Cheats are off unless you turn them on, and are saved with the world. Without them the cheat commands are refused, hidden from `/help` and from completion. Cheats do not affect achievements.
+
+`T`, Enter or `/` opens the chat (`/` prefills it). Lines starting with `/` are commands (`/help`
+lists them); typing `/` pops up a live list of commands (with usage), then players and
+items; Up/Down/Shift+Tab move the highlight, Tab or Enter takes it, Esc hides
+it, and grey ghost text previews the completion. With cheats on, the host has `/time set <day|night|ticks>`, `/time add <ticks>`,
+`/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
+Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
+and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
+an item to put a link to it in the chat (a plain click does it once the chat
+is open); everyone sees it as `[Item Name]` with a tooltip on hover.
+
+Each player name keeps one colour in the chat, over the player's head, on the map and in the player list. Lines the game writes (joins, leaves, deaths, achievements, whispers) have a coloured bar at their left edge, and with the chat open hovering a line shows the time it was said. Holding P shows the player list: each player's ping, biome and whether they are in a cave or on the surface, with the host marked. Name tags over other players stay one size at every zoom, fade with distance, hide behind solid blocks and show "typing" while the player has the chat open; the client tells the server about that with a small, rate limited flag.
+
 ### Settings
 
 The settings screen (main menu, Esc in game, F1 in the map tools) has a page
@@ -414,6 +432,11 @@ is still writing `latest.log.jsonl`, the new one adds to it instead.
 
     uv run pytest                 # logic tests; rendering tests are skipped without a display
     xvfb-run -a uv run pytest     # everything, headless
+    xvfb-run -a uv run --with pytest-xdist pytest -n auto   # the same on every core
+
+The full suite takes several minutes on one core. `pytest-xdist` is not a
+dependency; `--with` borrows it for one run, and each worker gets its own
+temporary folder under `dev/tmp/pytest`.
 
 The suite runs on every push (`.github/workflows/tests.yml`).
 
@@ -424,20 +447,3 @@ The suite runs on every push (`.github/workflows/tests.yml`).
 - [Map generation](https://www.youtube.com/watch?v=Pgt82G4Jxac)
 
 - [Logging](https://www.youtube.com/watch?v=9L77QExPmI0)
-### Chat
-
-Every line, command and reply is also appended with a timestamp to `<world>.chat.log` next to the world file (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
-
-New worlds are set up on the New World screen: terrain, mode, difficulty (Peaceful, Easy, Normal, Hard; the host can change it later from the pause menu or with `/difficulty`) and cheats. Cheats are off unless you turn them on, and are saved with the world. Without them the cheat commands are refused, hidden from `/help` and from completion. Cheats do not affect achievements.
-
-`T`, Enter or `/` opens the chat (`/` prefills it). Lines starting with `/` are commands (`/help`
-lists them); typing `/` pops up a live list of commands (with usage), then players and
-items; Up/Down/Shift+Tab move the highlight, Tab or Enter takes it, Esc hides
-it, and grey ghost text previews the completion. With cheats on, the host has `/time set <day|night|ticks>`, `/time add <ticks>`,
-`/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
-Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
-and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
-an item to put a link to it in the chat (a plain click does it once the chat
-is open); everyone sees it as `[Item Name]` with a tooltip on hover.
-
-Each player name keeps one colour in the chat, over the player's head, on the map and in the player list. Lines the game writes (joins, leaves, deaths, achievements, whispers) have a coloured bar at their left edge, and with the chat open hovering a line shows the time it was said. Holding P shows the player list: each player's ping, biome and whether they are in a cave or on the surface, with the host marked. Name tags over other players stay one size at every zoom, fade with distance, hide behind solid blocks and show "typing" while the player has the chat open; the client tells the server about that with a small, rate limited flag.
