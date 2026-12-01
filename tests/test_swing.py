@@ -21,11 +21,13 @@ from sch5n.client.world_view import (
     scissor_pose,
     swing_direction,
     swing_frame,
+    swing_kind,
     tool_kind,
 )
 from sch5n.game.config import Rig, SwingKey, ToolUseConfig, load_model
 from sch5n.game.content import AIR, Content, ItemDef, load_animations
 from sch5n.game.inventory import ItemStack
+from sch5n.game.player import CONSUME_STYLE, Swing
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
@@ -146,6 +148,58 @@ def test_placing_blocks_swings(game: Game, content: Content) -> None:
     started = swings(game, 40, TickInput(place=True, target=(3, 9)))
     assert started
     assert game.tilemap.get(3, 9) != AIR
+
+
+def test_eating_and_drinking_show_a_swing(
+    game: Game, content: Content
+) -> None:
+    """A bite or a sip raises the item to the mouth, the food is gone."""
+    game.player.vitals.hunger = 0
+    for name in ("apple", "regeneration_potion"):
+        item = content.items[name]
+        game.player.swing = None
+        game.player.use_cooldown = 99
+        game.inventory.slots[3] = ItemStack(item, 2)
+        game.inventory.select(3)
+        game.tick(TickInput(use=True, target=(0, 5)))
+        swing = game.player.swing
+        assert swing is not None, name
+        assert (swing.item, swing.style) == (item, CONSUME_STYLE)
+        assert swing.duration == item.spec.use_time
+        assert game.inventory.slots[3] == ItemStack(item, 1)
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("iron_hammer", "hammer"),
+        ("iron_hoe", "hoe"),
+        ("shears", "shears"),
+        ("fishing_rod", "cast"),
+        ("dirt_block", "place"),
+        ("dirt_backwall", "place"),
+        ("torch", "place"),
+        ("stick", ""),
+    ],
+)
+def test_every_kind_of_swing_has_its_own_keyframes(
+    content: Content, name: str, kind: str
+) -> None:
+    """Each thing an item can do has a name, and a swing of its own."""
+    swing = Swing(content.items[name], 20)
+    assert swing_kind(swing) == kind
+    if kind:
+        styles = load_animations(path.DATA_DIR).tool_use["player"].styles
+        assert kind in styles
+
+
+def test_consuming_swings_are_eat_and_drink(content: Content) -> None:
+    """Potions are drunk and everything else eaten."""
+    styles = load_animations(path.DATA_DIR).tool_use["player"].styles
+    for name, kind in (("apple", "eat"), ("regeneration_potion", "drink")):
+        swing = Swing(content.items[name], 20, style=CONSUME_STYLE)
+        assert swing_kind(swing) == kind
+        assert kind in styles
 
 
 # Drawing

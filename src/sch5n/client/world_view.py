@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
-from sch5n.client.animation import Animator
+from sch5n.client.animation import Animator, fidget_clip
 from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.mob_look import Look, MobLooks
@@ -76,7 +76,7 @@ from sch5n.game.mobs import (
     CONTACT_COOLDOWN,
     KINDS,
 )
-from sch5n.game.player import Action
+from sch5n.game.player import CONSUME_STYLE, Action
 from sch5n.game.swordplay import STYLES
 from sch5n.game.weather import lightning, weather_at
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
@@ -558,6 +558,34 @@ def tool_kind(item: ItemDef) -> str | None:
     return next(iter(item.spec.tool_power), None)
 
 
+def swing_kind(swing: Swing) -> str:
+    """Tell what a swing does, which picks its keyframes.
+
+    Returns:
+        str: The tool kind (`axe`, `hammer`, ...); `eat` or `drink` for a
+        bite or sip; `hoe`, `shears`, `cast` (a fishing rod) or `place` for
+        the other things an item does; empty for the rest.
+
+    """
+    item = swing.item
+    if item is None or swing.punch:
+        return ""
+    spec = item.spec
+    if swing.style == CONSUME_STYLE:
+        return "drink" if spec.effect is not None else "eat"
+    if kind := tool_kind(item):
+        return kind
+    for kind, used in (
+        ("hoe", spec.tills),
+        ("shears", spec.shears),
+        ("cast", spec.fishes),
+        ("place", spec.places is not None or spec.places_wall is not None),
+    ):
+        if used:
+            return kind
+    return ""
+
+
 def overhead_arms(rig: Rig, tool_use: ToolUseConfig) -> list[int]:
     """Arm poses the overhead swing chooses from.
 
@@ -864,6 +892,8 @@ class PlayerRenderer:
 
         """
         styles = self.tool_use.styles if self.tool_use is not None else {}
+        if swing.style == CONSUME_STYLE and kind in styles:
+            return styles[kind]
         if swimming and SWIM_STYLE in styles:
             return styles[SWIM_STYLE]
         if swing.punch and PUNCH_STYLE in styles:
@@ -893,12 +923,13 @@ class PlayerRenderer:
             raise RuntimeError(msg)
         rig = self.assets.rigs["player"]
         item = swing.item
-        kind = "" if item is None or swing.punch else tool_kind(item) or ""
+        kind = swing_kind(swing)
         keys = self.swing_keys(
             kind, swing, swimming=player.action is Action.SWIM
         )
         frame = None if keys is None else swing_frame(keys, swing.progress)
-        clip = animator.clip
+        # A fidget has no armless body: the swing starts from the action.
+        clip = animator.action if animator.fidgeting else animator.clip
         index = None
         if frame is not None and frame.body and player.action is Action.IDLE:
             # Standing still, the whole body joins in, like stepping on a
@@ -2073,14 +2104,22 @@ class WorldRenderer:
         animator = self.animators.get(player_id)
         if animator is None:
             assets = self.app.assets
+            fidgets = self.app.animations.fidgets.get("player", ())
+            clips = {
+                action: animation
+                for (mob, action), animation in assets.mobs.items()
+                if mob == "player"
+            }
+            clips |= {
+                fidget_clip(fidget): assets.fidgets["player", fidget.name]
+                for fidget in fidgets
+            }
             animator = self.animators[player_id] = Animator(
-                {
-                    action: animation
-                    for (mob, action), animation in assets.mobs.items()
-                    if mob == "player"
-                },
+                clips,
                 self.app.animations.transitions.get("player", ()),
                 player.action.value,
+                fidgets,
+                seed=player_id,
             )
         return animator
 
@@ -2117,6 +2156,7 @@ class WorldRenderer:
                 player.action.value,
                 paused=player.action is Action.CLIMB
                 and player.body.vy > -CLIMB_MOVING,
+                busy=player.swing is not None or player.sleeping,
             )
 
     def _draw_numbers(self, ambience: Ambience) -> None:

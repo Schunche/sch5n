@@ -3238,6 +3238,26 @@ def test_punches_and_swims_draw(app: App) -> None:
     play.leave()
 
 
+def test_a_swing_during_a_fidget_draws(app: App) -> None:
+    """A fidget draws, and a tool swung in the middle of one still does."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    player.action = PlayerAction.IDLE
+    animators = list(play.renderer.animators.values())
+    assert animators
+    for animator in animators:
+        animator.update("idle")
+        while not animator.fidgeting:
+            animator.update("idle")
+    draw(app, play)
+    player.swing = Swing(app.content.items["iron_pickaxe"], 20, 6)
+    draw(app, play)
+    play.leave()
+
+
 def test_a_punch_is_heard_as_a_jab(app: App) -> None:
     """A new jab near the player whooshes once, not again as it goes on."""
     play = PlayScene.singleplayer(app)

@@ -61,6 +61,10 @@ class Action(StrEnum):
     """In water, the middle of the body under the surface."""
 
 
+CONSUME_STYLE = 10
+"""`Swing.style` of eating or drinking: not one of the sword combo's."""
+
+
 @dataclass(slots=True)
 class Swing:
     """The player swinging an item, or punching.
@@ -75,7 +79,8 @@ class Swing:
     """Ticks the swing takes."""
     age: int = 0
     style: int = 0
-    """Which swing of a sword combo this is, see `swordplay.STYLES`."""
+    """Which swing of a sword combo this is, see `swordplay.STYLES`; or
+    `CONSUME_STYLE` for a bite or a sip of the item."""
     punch: bool = False
     """Whether this is a quick jab of the fist (holding `item`, if any)
     instead of a swing of the item."""
@@ -318,6 +323,15 @@ class Player:
         self.since_swing = 0
         self.swing = Swing(item, item.spec.use_time, style=style)
         self.face(toward_x)
+
+    def start_consuming(self, item: ItemDef) -> None:
+        """Show `item` being eaten or drunk, facing the way it already does.
+
+        The picture lasts the item's use time. It is only a picture: the
+        food or the potion has already done its work.
+        """
+        self.since_swing = 0
+        self.swing = Swing(item, item.spec.use_time, style=CONSUME_STYLE)
 
     def face(self, toward_x: float) -> None:
         """Turn to face `toward_x` (world pixels).

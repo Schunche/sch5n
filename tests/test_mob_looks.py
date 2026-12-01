@@ -136,3 +136,15 @@ def test_sequences_only_name_frames_that_exist() -> None:
         for action, clip in clips.items():
             frames = len(list((TEXTURES.parent / clip.path).glob("*.png")))
             assert max(clip.sequence, default=0) < frames, (mob, action)
+
+
+def test_fidget_sequences_only_name_frames_that_exist() -> None:
+    """A fidget has frames on disk, and its sequence stays inside them."""
+    animations = load_animations(path.DATA_DIR)
+    for mob, fidgets in animations.fidgets.items():
+        assert fidgets, mob
+        for fidget in fidgets:
+            assert fidget.action in animations.mobs[mob], (mob, fidget.name)
+            frames = len(list((TEXTURES.parent / fidget.path).glob("*.png")))
+            assert frames, (mob, fidget.name)
+            assert max(fidget.sequence, default=0) < frames, fidget.name

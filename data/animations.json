@@ -1,7 +1,7 @@
 {
     "mobs": {
         "player": {
-            "idle": {"path": "mob/player/idle", "frame_ticks": 18, "loop": true},
+            "idle": {"path": "mob/player/idle", "frame_ticks": 18, "loop": true, "sequence": [0, 1, 0, 1, 2, 2, 1, 0, 1, 0, 0, 1, 2, 3, 2, 1]},
             "run": {"path": "mob/player/run", "frame_ticks": 5, "loop": true},
             "jump": {"path": "mob/player/jump", "frame_ticks": 8, "loop": false},
             "fall": {"path": "mob/player/fall", "frame_ticks": 10, "loop": true},
@@ -391,6 +391,15 @@
             {"name": "chicken_brown", "weight": 2}
         ]
     },
+    "fidgets": {
+        "player": [
+            {"name": "blink", "path": "mob/player/blink", "frame_ticks": 3, "sequence": [0, 1, 1, 0], "weight": 8},
+            {"name": "blink_twice", "path": "mob/player/blink", "frame_ticks": 3, "sequence": [0, 1, 0, 0, 0, 1, 1, 0], "weight": 3},
+            {"name": "glance", "path": "mob/player/glance", "frame_ticks": 9, "sequence": [0, 0, 0, 0, 1, 1, 1], "after": 240, "weight": 3},
+            {"name": "tap", "path": "mob/player/tap", "frame_ticks": 7, "sequence": [0, 1, 0, 1, 0, 1, 1], "after": 600, "weight": 2},
+            {"name": "stretch", "path": "mob/player/stretch", "frame_ticks": 8, "sequence": [1, 0, 0, 0, 0, 0, 0, 0, 0, 1], "after": 900, "weight": 2}
+        ]
+    },
     "tool_use": {
         "player": {
             "armless": "mob/player/armless",
@@ -463,6 +472,60 @@
                     {"at": 0.7, "arm": "front_short", "item": 20},
                     {"at": 0.85, "arm": "forward", "item": 0},
                     {"at": 1.0, "arm": "forward", "item": 0}
+                ],
+                "hammer": [
+                    {"at": 0.0, "arm": "up", "item": -95},
+                    {"at": 0.4, "arm": "up", "item": -108},
+                    {"at": 0.55, "arm": "up", "item": -100},
+                    {"at": 0.68, "arm": "forward", "item": -30},
+                    {"at": 0.8, "arm": "down_forward", "item": 70},
+                    {"at": 0.9, "arm": "down_forward", "item": 90},
+                    {"at": 1.0, "arm": "down_forward", "item": 70}
+                ],
+                "hoe": [
+                    {"at": 0.0, "arm": "forward", "item": -60},
+                    {"at": 0.3, "arm": "up", "item": -100},
+                    {"at": 0.5, "arm": "up", "item": -95},
+                    {"at": 0.65, "arm": "forward", "item": 0},
+                    {"at": 0.8, "arm": "down_forward", "item": 55},
+                    {"at": 1.0, "arm": "down_forward", "item": 40}
+                ],
+                "shears": [
+                    {"at": 0.0, "arm": "front_short", "item": -20},
+                    {"at": 0.3, "arm": "forward", "item": -10},
+                    {"at": 0.45, "arm": "forward", "item": 10},
+                    {"at": 0.6, "arm": "forward", "item": -10},
+                    {"at": 0.75, "arm": "forward", "item": 10},
+                    {"at": 1.0, "arm": "front_short", "item": -20}
+                ],
+                "cast": [
+                    {"at": 0.0, "arm": "forward", "item": -40},
+                    {"at": 0.3, "arm": "up", "item": -120},
+                    {"at": 0.5, "arm": "up", "item": -130},
+                    {"at": 0.65, "arm": "forward", "item": -50},
+                    {"at": 0.8, "arm": "forward", "item": -25},
+                    {"at": 1.0, "arm": "forward", "item": -30}
+                ],
+                "place": [
+                    {"at": 0.0, "arm": "front_short", "item": -10},
+                    {"at": 0.35, "arm": "forward", "item": 0},
+                    {"at": 0.7, "arm": "forward", "item": 0},
+                    {"at": 1.0, "arm": "front_short", "item": -10}
+                ],
+                "eat": [
+                    {"at": 0.0, "arm": "down_forward", "item": 30},
+                    {"at": 0.3, "arm": "front_short", "item": -70},
+                    {"at": 0.45, "arm": "front_short", "item": -80},
+                    {"at": 0.55, "arm": "front_short", "item": -60},
+                    {"at": 0.7, "arm": "front_short", "item": -80},
+                    {"at": 1.0, "arm": "down_forward", "item": 30}
+                ],
+                "drink": [
+                    {"at": 0.0, "arm": "down_forward", "item": 20},
+                    {"at": 0.25, "arm": "front_short", "item": -50},
+                    {"at": 0.5, "arm": "front_short", "item": -110},
+                    {"at": 0.75, "arm": "front_short", "item": -110},
+                    {"at": 1.0, "arm": "down_forward", "item": 20}
                 ],
                 "sword_stab": [
                     {"at": 0.0, "arm": "back_short", "item": 0},

@@ -1746,6 +1746,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             spec.effect_seconds * self.config.tick_rate,
             spec.effect_strength,
         )
+        player.start_consuming(held.item)
         player.inventory.consume_held()
         player.use_cooldown = 0
         self._hand_over(player, spec.becomes)
@@ -1863,6 +1864,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             and player.use_cooldown >= held.item.spec.use_time
             and player.vitals.eat(held.item.spec.food)
         ):
+            player.start_consuming(held.item)
             player.inventory.consume_held()
             player.use_cooldown = 0
             self._hand_over(player, held.item.spec.becomes)

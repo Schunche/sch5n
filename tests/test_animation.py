@@ -6,10 +6,15 @@ from __future__ import annotations
 import pydantic
 import pytest
 
-from sch5n.client.animation import Animator
+from sch5n.client.animation import Animator, fidget_clip
 from sch5n.client.assets import Animation
 from sch5n.client.render.atlas import Region
-from sch5n.game.config import AnimationClip, AnimationsConfig, Transition
+from sch5n.game.config import (
+    AnimationClip,
+    AnimationsConfig,
+    Fidget,
+    Transition,
+)
 from sch5n.game.content import load_animations
 from sch5n.utility import path
 
@@ -132,3 +137,99 @@ def test_a_paused_clip_holds_its_frame() -> None:
     assert walker.age == 1
     walker.update("run")
     assert walker.age == RESUMED
+
+
+BLINK = Fidget(name="blink", path="x", frame_ticks=TICKS, sequence=(0, 1))
+YAWN = Fidget(name="yawn", path="x", frame_ticks=TICKS, after=1000)
+FIDGET_CLIPS = {
+    **CLIPS,
+    fidget_clip(BLINK): clip(2, loop=False),
+    fidget_clip(YAWN): clip(2, loop=False),
+}
+CALM_TICKS = 400
+"""More than the longest wait between two fidgets."""
+
+
+def fidgeter(seed: int = 0) -> Animator:
+    """Create an idle animator with a blink and a late yawn.
+
+    Returns:
+        Animator: Showing `idle`.
+
+    """
+    return Animator(FIDGET_CLIPS, [LAND], "idle", [BLINK, YAWN], seed)
+
+
+def played(anim: Animator, ticks: int, **flags: bool) -> list[str]:
+    """Run an animator, keeping the clips that played in turn.
+
+    Returns:
+        list[str]: Each clip once, as it came up.
+
+    """
+    seen: list[str] = []
+    for _ in range(ticks):
+        anim.update("idle", **flags)
+        if not seen or seen[-1] != anim.clip:
+            seen.append(anim.clip)
+    return seen
+
+
+def test_idling_plays_a_fidget_and_goes_back() -> None:
+    """A fidget interrupts the idle once, then the idle resumes."""
+    anim = fidgeter()
+    seen = played(anim, CALM_TICKS)
+    assert fidget_clip(BLINK) in seen
+    assert seen[0] == "idle"
+    assert seen.count("idle") > 1
+
+
+def test_a_fidget_waits_for_its_calm() -> None:
+    """A fidget that needs a long idle does not play early."""
+    for seed in range(20):
+        seen = played(fidgeter(seed), 1000 - 1)
+        assert fidget_clip(YAWN) not in seen
+    late = {
+        clip for seed in range(20) for clip in played(fidgeter(seed), 20_000)
+    }
+    assert fidget_clip(YAWN) in late
+
+
+def test_fidgets_differ_between_individuals_but_repeat_for_one() -> None:
+    """The same seed fidgets the same way, another seed on its own beat."""
+    assert played(fidgeter(1), 3000) == played(fidgeter(1), 3000)
+    assert played(fidgeter(1), 3000) != played(fidgeter(2), 3000)
+
+
+def test_a_busy_mob_shows_no_fidget() -> None:
+    """Swinging a tool cancels the fidget and keeps the next one away."""
+    anim = fidgeter()
+    assert played(anim, CALM_TICKS, busy=True) == ["idle"]
+    anim = fidgeter()
+    for _ in range(CALM_TICKS):
+        anim.update("idle")
+        if anim.fidgeting:
+            break
+    assert anim.fidgeting
+    anim.update("idle", busy=True)
+    assert not anim.fidgeting
+    assert anim.clip == "idle"
+
+
+def test_moving_off_ends_a_fidget() -> None:
+    """A fidget gives way to another action at once."""
+    anim = fidgeter()
+    while not anim.fidgeting:
+        anim.update("idle")
+    anim.update("run")
+    assert anim.clip == "run"
+    assert not anim.fidgeting
+
+
+def test_a_sequenced_clip_lasts_its_sequence() -> None:
+    """A clip that shows frames in an order lasts as many steps as it has."""
+    sequenced = Animation(
+        AnimationClip(path="x", frame_ticks=TICKS, sequence=(0, 0, 0, 1)),
+        clip(2, loop=False).frames,
+    )
+    assert sequenced.duration == 4 * TICKS

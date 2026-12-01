@@ -915,6 +915,18 @@ class AnimationClip(_Model):
         return min(index, frame_count - 1)
 
 
+class Fidget(AnimationClip):
+    """A short clip played now and then while a mob keeps to one action."""
+
+    name: str
+    action: str = "idle"
+    """The action it interrupts, which resumes when the clip is over."""
+    after: int = Field(default=0, ge=0)
+    """Ticks the mob must have kept to the action before it may play."""
+    weight: int = Field(default=1, ge=1)
+    """How often it is picked, next to the others that may play."""
+
+
 class Variant(_Model):
     """A colouring a creature may come in."""
 
@@ -1097,6 +1109,8 @@ class AnimationsConfig(_Model):
         default_factory=dict
     )
     """Per mob, clips that bridge changes between animations."""
+    fidgets: dict[str, tuple[Fidget, ...]] = Field(default_factory=dict)
+    """Per mob, clips it plays at random while it stands about."""
     tool_use: dict[str, ToolUseConfig] = Field(default_factory=dict)
     """Per mob, how it swings items."""
     variants: dict[str, tuple[Variant, ...]] = Field(default_factory=dict)

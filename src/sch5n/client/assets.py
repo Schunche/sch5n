@@ -441,7 +441,8 @@ class Animation:
     @property
     def duration(self) -> int:
         """Ticks until a non looping clip reaches its last frame's end."""
-        return len(self.frames) * max(self.clip.frame_ticks, 1)
+        steps = len(self.clip.sequence) or len(self.frames)
+        return steps * max(self.clip.frame_ticks, 1)
 
 
 def body_copies(
@@ -518,6 +519,11 @@ class ClientAssets:
             for mob, actions in animations.mobs.items()
             for action, clip in actions.items()
         }
+        fidget_keys = {
+            (mob, fidget.name): (fidget, add_clip(fidget))
+            for mob, fidgets in animations.fidgets.items()
+            for fidget in fidgets
+        }
         body_keys = {
             key: (clip, add_clip(clip))
             for key, clip in body_copies(animations).items()
@@ -569,6 +575,12 @@ class ClientAssets:
             key: Animation(clip, tuple(regions[k] for k in keys))
             for key, (clip, keys) in mob_keys.items()
         }
+        self.fidgets = {
+            key: Animation(clip, tuple(regions[k] for k in keys))
+            for key, (clip, keys) in fidget_keys.items()
+        }
+        """Clips mobs play now and then while standing about, by mob and
+        name, see `AnimationsConfig.fidgets`."""
         self.shots = {name: regions[key] for name, key in shot_keys.items()}
         """What a projectile looks like in flight, drawn pointing right."""
         self.mob_sprites = {
