@@ -173,7 +173,223 @@
         "glowfish": {
             "idle": {"path": "mob/glowfish/idle", "frame_ticks": 16, "loop": true},
             "walk": {"path": "mob/glowfish/walk", "frame_ticks": 8, "loop": true}
+        },
+        "bird_cardinal": {
+            "fly": {"path": "mob/bird_cardinal/fly", "frame_ticks": 5, "loop": true}
+        },
+        "bird_parakeet": {
+            "fly": {"path": "mob/bird_parakeet/fly", "frame_ticks": 5, "loop": true}
+        },
+        "bird_sparrow": {
+            "fly": {"path": "mob/bird_sparrow/fly", "frame_ticks": 5, "loop": true}
+        },
+        "bird_snow": {
+            "fly": {"path": "mob/bird_snow/fly", "frame_ticks": 5, "loop": true}
+        },
+        "butterfly_white": {
+            "fly": {"path": "mob/butterfly_white/fly", "frame_ticks": 6, "loop": true}
+        },
+        "butterfly_blue": {
+            "fly": {"path": "mob/butterfly_blue/fly", "frame_ticks": 6, "loop": true}
+        },
+        "butterfly_purple": {
+            "fly": {"path": "mob/butterfly_purple/fly", "frame_ticks": 6, "loop": true}
+        },
+        "butterfly_pink": {
+            "fly": {"path": "mob/butterfly_pink/fly", "frame_ticks": 6, "loop": true}
+        },
+        "firefly_amber": {
+            "fly": {"path": "mob/firefly_amber/fly", "frame_ticks": 5, "loop": true}
+        },
+        "firefly_blue": {
+            "fly": {"path": "mob/firefly_blue/fly", "frame_ticks": 5, "loop": true}
+        },
+        "fish_golden": {
+            "idle": {"path": "mob/fish_golden/idle", "frame_ticks": 12, "loop": true},
+            "walk": {"path": "mob/fish_golden/walk", "frame_ticks": 6, "loop": true}
+        },
+        "fish_green": {
+            "idle": {"path": "mob/fish_green/idle", "frame_ticks": 12, "loop": true},
+            "walk": {"path": "mob/fish_green/walk", "frame_ticks": 6, "loop": true}
+        },
+        "fish_red": {
+            "idle": {"path": "mob/fish_red/idle", "frame_ticks": 12, "loop": true},
+            "walk": {"path": "mob/fish_red/walk", "frame_ticks": 6, "loop": true}
+        },
+        "minnow_sand": {
+            "idle": {"path": "mob/minnow_sand/idle", "frame_ticks": 14, "loop": true},
+            "walk": {"path": "mob/minnow_sand/walk", "frame_ticks": 6, "loop": true}
+        },
+        "minnow_mud": {
+            "idle": {"path": "mob/minnow_mud/idle", "frame_ticks": 14, "loop": true},
+            "walk": {"path": "mob/minnow_mud/walk", "frame_ticks": 6, "loop": true}
+        },
+        "carp_koi": {
+            "idle": {"path": "mob/carp_koi/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/carp_koi/walk", "frame_ticks": 16, "loop": true}
+        },
+        "carp_silver": {
+            "idle": {"path": "mob/carp_silver/idle", "frame_ticks": 30, "loop": true},
+            "walk": {"path": "mob/carp_silver/walk", "frame_ticks": 16, "loop": true}
+        },
+        "jellyfish_blue": {
+            "idle": {"path": "mob/jellyfish_blue/idle", "frame_ticks": 50, "loop": true},
+            "walk": {"path": "mob/jellyfish_blue/walk", "frame_ticks": 50, "loop": true}
+        },
+        "jellyfish_pale": {
+            "idle": {"path": "mob/jellyfish_pale/idle", "frame_ticks": 50, "loop": true},
+            "walk": {"path": "mob/jellyfish_pale/walk", "frame_ticks": 50, "loop": true}
+        },
+        "glowfish_pink": {
+            "idle": {"path": "mob/glowfish_pink/idle", "frame_ticks": 16, "loop": true},
+            "walk": {"path": "mob/glowfish_pink/walk", "frame_ticks": 8, "loop": true}
+        },
+        "glowfish_green": {
+            "idle": {"path": "mob/glowfish_green/idle", "frame_ticks": 16, "loop": true},
+            "walk": {"path": "mob/glowfish_green/walk", "frame_ticks": 8, "loop": true}
+        },
+        "crab_sand": {
+            "idle": {"path": "mob/crab_sand/idle", "frame_ticks": 28, "loop": true},
+            "walk": {"path": "mob/crab_sand/walk", "frame_ticks": 6, "loop": true}
+        },
+        "crab_blue": {
+            "idle": {"path": "mob/crab_blue/idle", "frame_ticks": 28, "loop": true},
+            "walk": {"path": "mob/crab_blue/walk", "frame_ticks": 6, "loop": true}
+        },
+        "frog_yellow": {
+            "idle": {"path": "mob/frog_yellow/idle", "frame_ticks": 30, "loop": true},
+            "jump": {"path": "mob/frog_yellow/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/frog_yellow/fall", "frame_ticks": 8, "loop": true}
+        },
+        "frog_brown": {
+            "idle": {"path": "mob/frog_brown/idle", "frame_ticks": 30, "loop": true},
+            "jump": {"path": "mob/frog_brown/jump", "frame_ticks": 8, "loop": true},
+            "fall": {"path": "mob/frog_brown/fall", "frame_ticks": 8, "loop": true}
+        },
+        "lizard_green": {
+            "idle": {"path": "mob/lizard_green/idle", "frame_ticks": 40, "loop": true},
+            "walk": {"path": "mob/lizard_green/walk", "frame_ticks": 3, "loop": true}
+        },
+        "lizard_red": {
+            "idle": {"path": "mob/lizard_red/idle", "frame_ticks": 40, "loop": true},
+            "walk": {"path": "mob/lizard_red/walk", "frame_ticks": 3, "loop": true}
+        },
+        "snail_pink": {
+            "idle": {"path": "mob/snail_pink/idle", "frame_ticks": 50, "loop": true},
+            "walk": {"path": "mob/snail_pink/walk", "frame_ticks": 30, "loop": true}
+        },
+        "squirrel_grey": {
+            "idle": {"path": "mob/squirrel_grey/idle", "frame_ticks": 26, "loop": true},
+            "walk": {"path": "mob/squirrel_grey/walk", "frame_ticks": 5, "loop": true}
+        },
+        "squirrel_black": {
+            "idle": {"path": "mob/squirrel_black/idle", "frame_ticks": 26, "loop": true},
+            "walk": {"path": "mob/squirrel_black/walk", "frame_ticks": 5, "loop": true}
+        },
+        "cow_black": {
+            "idle": {"path": "mob/cow_black/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 0, 0]},
+            "walk": {"path": "mob/cow_black/walk", "frame_ticks": 9, "loop": true}
+        },
+        "sheep_grey": {
+            "idle": {"path": "mob/sheep_grey/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 2, 2, 0, 1, 0, 0, 2, 0]},
+            "walk": {"path": "mob/sheep_grey/walk", "frame_ticks": 8, "loop": true}
+        },
+        "sheep_brown": {
+            "idle": {"path": "mob/sheep_brown/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 2, 2, 0, 1, 0, 0, 2, 0]},
+            "walk": {"path": "mob/sheep_brown/walk", "frame_ticks": 8, "loop": true}
+        },
+        "chicken_brown": {
+            "idle": {"path": "mob/chicken_brown/idle", "frame_ticks": 9, "loop": true, "sequence": [0, 0, 0, 2, 0, 2, 0, 0, 1, 0, 0, 2, 2, 0]},
+            "walk": {"path": "mob/chicken_brown/walk", "frame_ticks": 5, "loop": true}
         }
+    },
+    "variants": {
+        "bird": [
+            {"name": "bird", "grounds": ["grass", "jungle_grass", "mud"], "weight": 3},
+            {"name": "bird_cardinal", "grounds": ["grass"], "weight": 2},
+            {"name": "bird_parakeet", "grounds": ["jungle_grass", "mud"], "weight": 4},
+            {"name": "bird_sparrow", "grounds": ["sand", "red_sand", "dirt", "stone", "gravel"], "weight": 4},
+            {"name": "bird_snow", "grounds": ["snow", "snowy_grass", "ice"], "weight": 4}
+        ],
+        "butterfly": [
+            {"name": "butterfly", "grounds": ["grass"], "weight": 3},
+            {"name": "butterfly", "grounds": ["jungle_grass"]},
+            {"name": "butterfly_white", "grounds": ["grass"], "weight": 2},
+            {"name": "butterfly_blue", "grounds": ["grass"]},
+            {"name": "butterfly_blue", "grounds": ["jungle_grass"], "weight": 3},
+            {"name": "butterfly_purple", "grounds": ["jungle_grass"], "weight": 2},
+            {"name": "butterfly_pink", "grounds": ["grass", "jungle_grass"]}
+        ],
+        "firefly": [
+            {"name": "firefly", "grounds": ["grass", "jungle_grass"], "weight": 3},
+            {"name": "firefly", "grounds": ["mud"]},
+            {"name": "firefly_amber", "grounds": ["grass", "jungle_grass", "mud"], "weight": 2},
+            {"name": "firefly_blue", "grounds": ["mud", "jungle_grass"], "weight": 3}
+        ],
+        "fish": [
+            {"name": "fish", "grounds": ["sand", "mud", "dirt", "grass"]},
+            {"name": "fish", "grounds": ["stone", "gravel"], "weight": 2},
+            {"name": "fish_golden", "grounds": ["sand"], "weight": 3},
+            {"name": "fish_green", "grounds": ["mud", "dirt", "grass"], "weight": 3},
+            {"name": "fish_red", "grounds": ["stone", "gravel"], "weight": 2}
+        ],
+        "minnow": [
+            {"name": "minnow", "grounds": ["sand", "mud", "dirt", "stone", "gravel", "grass"]},
+            {"name": "minnow_sand", "grounds": ["sand", "gravel"], "weight": 3},
+            {"name": "minnow_mud", "grounds": ["mud", "dirt", "grass"], "weight": 3}
+        ],
+        "carp": [
+            {"name": "carp", "grounds": ["sand", "mud", "dirt", "grass", "stone", "gravel"], "weight": 4},
+            {"name": "carp_koi", "grounds": ["sand", "mud", "dirt", "grass"]},
+            {"name": "carp_silver", "grounds": ["stone", "gravel", "sand"], "weight": 2}
+        ],
+        "jellyfish": [
+            {"name": "jellyfish", "weight": 3},
+            {"name": "jellyfish_blue", "weight": 2},
+            {"name": "jellyfish_pale"}
+        ],
+        "glowfish": [
+            {"name": "glowfish", "weight": 2},
+            {"name": "glowfish_pink"},
+            {"name": "glowfish_green"}
+        ],
+        "crab": [
+            {"name": "crab", "weight": 2},
+            {"name": "crab_sand", "weight": 3},
+            {"name": "crab_blue"}
+        ],
+        "frog": [
+            {"name": "frog", "grounds": ["grass", "mud", "jungle_grass"], "weight": 3},
+            {"name": "frog_yellow", "grounds": ["jungle_grass", "mud"], "weight": 2},
+            {"name": "frog_brown", "grounds": ["mud", "dirt"], "weight": 2}
+        ],
+        "lizard": [
+            {"name": "lizard", "grounds": ["sand", "red_sand"], "weight": 3},
+            {"name": "lizard_green", "grounds": ["sand"]},
+            {"name": "lizard_red", "grounds": ["red_sand"], "weight": 3}
+        ],
+        "snail": [
+            {"name": "snail", "grounds": ["mud", "grass"], "weight": 3},
+            {"name": "snail_pink", "grounds": ["mud", "grass"]}
+        ],
+        "squirrel": [
+            {"name": "squirrel", "weight": 4},
+            {"name": "squirrel_grey", "weight": 2},
+            {"name": "squirrel_black"}
+        ],
+        "cow": [
+            {"name": "cow", "weight": 3},
+            {"name": "cow_black", "weight": 2}
+        ],
+        "sheep": [
+            {"name": "sheep", "weight": 4},
+            {"name": "sheep_grey"},
+            {"name": "sheep_brown"}
+        ],
+        "chicken": [
+            {"name": "chicken", "weight": 3},
+            {"name": "chicken_brown", "weight": 2}
+        ]
     },
     "tool_use": {
         "player": {

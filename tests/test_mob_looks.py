@@ -87,14 +87,18 @@ def test_phases_and_variants_are_stable_and_spread() -> None:
 
 def test_variants_follow_the_ground() -> None:
     """A variant tied to some ground is only picked on it."""
-    plain = Variant(name="bird")
+    plain = Variant(name="bird", grounds=("grass",))
     snowy = Variant(name="bird_snow", grounds=("snow",))
+    anywhere = Variant(name="bird_red", weight=2)
     variants = (plain, snowy)
-    picked = {pick(variants, "grass", bits) for bits in range(50)}
-    assert picked == {"bird"}
-    picked = {pick(variants, "snow", bits) for bits in range(50)}
-    assert picked == {"bird", "bird_snow"}
+    assert {pick(variants, "grass", bits) for bits in range(50)} == {"bird"}
+    assert {pick(variants, "snow", bits) for bits in range(50)} == {
+        "bird_snow"
+    }
+    assert {pick(variants, "sand", bits) for bits in range(50)} == {"bird"}
     assert {pick(variants, None, bits) for bits in range(50)} == {"bird"}
+    both = {pick((plain, anywhere), "grass", bits) for bits in range(50)}
+    assert both == {"bird", "bird_red"}
 
 
 def test_every_variant_is_drawn() -> None:
@@ -108,3 +112,18 @@ def test_every_variant_is_drawn() -> None:
                 base = animations.mobs[kind][action]
                 have = sorted((TEXTURES.parent / base.path).glob("*.png"))
                 assert len(frames) == len(have), (variant.name, action)
+
+
+def test_variants_suit_where_they_live() -> None:
+    """Looks are picked by ground: snow birds on snow, none in the desert."""
+    animations = load_animations(path.DATA_DIR)
+    birds = animations.variants["bird"]
+    on = {
+        ground: {pick(birds, ground, bits) for bits in range(200)}
+        for ground in ("snow", "sand", "jungle_grass", "grass")
+    }
+    assert on["snow"] == {"bird_snow"}
+    assert on["sand"] == {"bird_sparrow"}
+    assert "bird_parakeet" in on["jungle_grass"]
+    assert "bird_snow" not in on["grass"]
+    assert len(on["grass"]) > 1

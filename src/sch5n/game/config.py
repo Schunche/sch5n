@@ -1100,7 +1100,9 @@ class AnimationsConfig(_Model):
     tool_use: dict[str, ToolUseConfig] = Field(default_factory=dict)
     """Per mob, how it swings items."""
     variants: dict[str, tuple[Variant, ...]] = Field(default_factory=dict)
-    """Per kind, the colourings individuals come in."""
+    """Per kind, the colourings individuals come in. The first is the plain
+    kind, which is also what a creature gets where no other variant is at
+    home."""
     particles: dict[str, AnimationClip]
     clouds: str
     cursor: str
@@ -1120,11 +1122,14 @@ class AnimationsConfig(_Model):
         """
         for kind, variants in self.variants.items():
             names = [variant.name for variant in variants]
-            if kind not in names:
-                msg = f"{kind} variants leave out the plain {kind}"
+            if names[0] != kind:
+                msg = f"{kind} variants must begin with the plain {kind}"
                 raise ValueError(msg)
             for name in names:
-                if self.mobs.get(name, {}).keys() != self.mobs.get(kind, {}).keys():
+                if (
+                    self.mobs.get(name, {}).keys()
+                    != self.mobs.get(kind, {}).keys()
+                ):
                     msg = f"{name} does not play the clips of {kind}"
                     raise ValueError(msg)
         return self

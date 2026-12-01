@@ -55,7 +55,8 @@ def pick(variants: tuple[Variant, ...], ground: str | None, bits: int) -> str:
     """Choose a colouring for a creature on some ground.
 
     Returns:
-        str: Name of the variant, by weight among those at home there.
+        str: Name of the variant, by weight among those at home there; the
+        first (the plain kind) when none is, or the ground is unknown.
 
     """
     fitting = [
@@ -64,7 +65,7 @@ def pick(variants: tuple[Variant, ...], ground: str | None, bits: int) -> str:
         if not variant.grounds or ground in variant.grounds
     ]
     if not fitting:
-        fitting = [variant for variant in variants if not variant.grounds]
+        fitting = [variants[0]]
     point = bits % sum(variant.weight for variant in fitting)
     for variant in fitting:
         point -= variant.weight
