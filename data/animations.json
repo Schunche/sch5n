@@ -226,7 +226,6 @@
         "seaweed": {"path": "particle/seaweed", "frame_ticks": 1, "loop": false},
         "kelp": {"path": "particle/kelp", "frame_ticks": 1, "loop": false}
     },
-    "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
     "clouds": "cloud",
     "cursor": "icon/cursor",
     "window_icon": "icon/main",

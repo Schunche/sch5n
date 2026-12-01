@@ -34,19 +34,18 @@ older picture was kept: the tiles grass, dirt, stone, cobblestone, iron,
 oak planks, crafting bench (both pictures) and oak log; the pickaxes,
 shovels and hoes, and every axe except `tool/copper_axe.png` (which the
 author drew by hand, and which the other axes follow); the items apple and
-oak sapling; the crack pictures in `assets/textures/tileBreakage`; and
+oak sapling; and
 the creatures in `assets/textures/mob` (except the player and the slime
 baron), all drawn from scratch as 2x2-pixel art.
 
-oak sapling; and the crack pictures in `assets/textures/tileBreakage`.
 In a later pass all crafted and built block art was drawn again at one
 pixel density (one art pixel is 2x2 world pixels): the planks of every
 wood, stone and mud bricks, stone wall, bone block, hay bale, cloth
 blocks, glass, doors, trapdoor, fence, gate, ladder, sign, beds, chests,
-crafting bench, furnace, torch, lantern, campfire, cobweb, the background
-walls and the crack pictures, each with its own shapes and palette.
+crafting bench, furnace, torch, lantern, campfire, cobweb and the
+background walls, each with its own shapes and palette.
 
-oak sapling; the crack pictures in `assets/textures/tileBreakage`; and every
+oak sapling; and every
 natural tile (terrain, ores, logs, leaves, plants, crops, water, lava), each
 with several variants, drawn by scripts written for this project.
 The leaf textures were drawn again from scratch the same way, as one wrap

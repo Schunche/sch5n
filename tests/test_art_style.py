@@ -18,7 +18,6 @@ TEXTURES = Path(__file__).resolve().parent.parent / "assets/textures"
 WORLD_FOLDERS = (
     "tile",
     "wall",
-    "tileBreakage",
     "mob",
     "particle",
     "projectile",

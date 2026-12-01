@@ -1067,7 +1067,6 @@ class AnimationsConfig(_Model):
     tool_use: dict[str, ToolUseConfig] = Field(default_factory=dict)
     """Per mob, how it swings items."""
     particles: dict[str, AnimationClip]
-    tile_breakage: AnimationClip
     clouds: str
     cursor: str
     window_icon: str

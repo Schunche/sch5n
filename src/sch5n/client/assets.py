@@ -111,20 +111,6 @@ def fit_to_tile(pixels: np.ndarray, size: int) -> np.ndarray:
     return pixels[top : top + size, left : left + size]
 
 
-def fit_images(
-    builder: AtlasBuilder[Key], keys: list[Key], size: int
-) -> list[Key]:
-    """Make packed images cover a tile, like the cracks of a damaged one.
-
-    Returns:
-        list[Key]: The same keys.
-
-    """
-    for key in keys:
-        builder.add(key, fit_to_tile(builder.images[key], size))
-    return keys
-
-
 def layer_tiles(layers: list[np.ndarray]) -> np.ndarray:
     """Draw tiles of one size over each other, the first one at the bottom.
 
@@ -549,11 +535,6 @@ class ClientAssets:
             name: (clip, add_clip(clip))
             for name, clip in animations.particles.items()
         }
-        breakage_keys = fit_images(
-            builder,
-            add_clip(animations.tile_breakage),
-            content.game.tile_size,
-        )
         cloud_keys = [add(k) for k in textures.frames(animations.clouds)]
         gui_keys = (add(animations.cursor), add(ARROW))
         effect_keys = {
@@ -633,7 +614,6 @@ class ClientAssets:
             name: Animation(clip, tuple(regions[k] for k in keys))
             for name, (clip, keys) in particle_keys.items()
         }
-        self.breakage = tuple(regions[k] for k in breakage_keys)
         self.clouds = tuple(
             sorted(
                 (regions[k] for k in cloud_keys),
