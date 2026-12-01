@@ -19,6 +19,9 @@ from pythonforandroid.util import BuildInterruptingException
 SETUP_TEMPLATE = Path("buildconfig", "Setup.Android.SDL2.in")
 FREETYPE_LINE = "#_freetype src_c/freetype/"
 """The start of the commented-out line of pygame's freetype module."""
+GET_VERSION = Path("buildconfig", "get_version.py")
+READ_CONFIG = "config_file.read_text()"
+"""How the version script reads pyproject.toml."""
 
 
 class PygameCeRecipe(CompiledComponentsPythonRecipe):
@@ -56,8 +59,19 @@ class PygameCeRecipe(CompiledComponentsPythonRecipe):
         """
         super().prebuild_arch(arch)
         build_dir = Path(self.get_build_dir(arch.arch))
-        # Without pyproject.toml pip builds with setup.py, not meson.
+        # Without pyproject.toml pip builds with setup.py, not meson. But
+        # setup.py reads its version from pyproject.toml, so the version
+        # script gets it written in instead.
         (build_dir / "pyproject.toml").unlink(missing_ok=True)
+        get_version = build_dir / GET_VERSION
+        script = get_version.read_text(encoding="utf-8")
+        if READ_CONFIG not in script:
+            message = f"{GET_VERSION} no longer reads {READ_CONFIG!r}"
+            raise BuildInterruptingException(message)
+        config = f'"[project]\\nversion = \\"{self.version}\\"\\n"'
+        get_version.write_text(
+            script.replace(READ_CONFIG, config), encoding="utf-8"
+        )
 
         template = (build_dir / SETUP_TEMPLATE).read_text(encoding="utf-8")
         if FREETYPE_LINE not in template:
