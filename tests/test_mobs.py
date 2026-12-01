@@ -1461,7 +1461,7 @@ def test_a_hostile_behind_rock_does_not_hunt_a_blind_target(
     """A zombie walled off and out of earshot idles; in the open it walks."""
     game = make_game(content)
     stone = content.blocks.id_of("stone")
-    for y in range(0, 10):
+    for y in range(10):
         game.tilemap.set(6, y, stone)
     start = game.player.body.x + 12 * TILE
     hidden = Mob(KINDS["zombie"], (start, GROUND - 46))
@@ -1469,7 +1469,7 @@ def test_a_hostile_behind_rock_does_not_hunt_a_blind_target(
     for _ in range(120):
         game.tick(TickInput())
     assert hidden.body.x == pytest.approx(start)
-    for y in range(0, 10):
+    for y in range(10):
         game.tilemap.set(6, y, 0)
     for _ in range(120):
         game.tick(TickInput())
