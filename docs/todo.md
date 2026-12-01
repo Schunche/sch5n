@@ -10,9 +10,10 @@ steps are in `android.md`.
    phone. No log comes from the phone: if the game crashes, it shows the
    error in a dialog with a button that copies it, to be pasted here.
 2. **Boss polish.** The four later bosses (Frost Warden, Dune Pharaoh,
-   Bog Hag, Abyss Wyrm) are in with placeholder art and plain walk or fly
-   movement. Still to do: walk/attack animations and death art, boss
-   music, arenas, and tuning of health, damage and spawn counts by play.
+   Bog Hag, Abyss Wyrm) have shaded art, idle, walk or fly and a cast
+   animation shown during the windup before a volley. Still to do: boss
+   music, arenas, and tuning of health, damage and spawn counts by play
+   (`tests/test_boss_balance.py` prints the worked-out fights).
 
 ## Paused (resume here)
 
