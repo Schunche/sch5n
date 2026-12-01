@@ -27,6 +27,7 @@ from sch5n.client.scenes.achievements import (
     ROW_HEIGHT,
     AchievementsScene,
 )
+from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.window import (
@@ -962,37 +963,56 @@ def click(pos: tuple[float, float]) -> MouseButtonEvent:
 
 
 def open_screen(app: App, play: PlayScene) -> AchievementsScene:
-    """Open the achievements the way a player does: from the pause menu.
+    """Open the list of a game's player, with the game running behind.
 
     Returns:
         AchievementsScene: The screen.
 
     """
-    settings = SettingsScene(app, back=play, in_game=True)
-    (button,) = [b for b in settings.buttons if b.id == "achievements"]
-    assert button.label == "Achievements"
-    settings.on_event(click(button.rect.center))
-    screen = app.pending_scene
-    assert isinstance(screen, AchievementsScene)
-    assert screen.back is settings
+    screen = AchievementsScene(app, play, play)
     screen.update_layout()
     return screen
 
 
-def test_the_pause_menu_opens_the_screen_and_back(app: App) -> None:
-    """The settings opened in game lead to the list, and Escape returns."""
+def test_settings_no_longer_lead_to_the_list(app: App) -> None:
+    """The list is opened from the main menu, not from the settings."""
     play = PlayScene.singleplayer(app)
     try:
-        screen = open_screen(app, play)
-        assert draw(app, screen).std() > 0
-        screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
-        assert app.pending_scene is screen.back
-        screen.on_event(click(screen.back_button.rect.center))
-        assert app.pending_scene is screen.back
-        outside = SettingsScene(app, back=PlayScene.singleplayer(app))
-        assert all(b.id != "achievements" for b in outside.buttons)
+        settings = SettingsScene(app, back=play, in_game=True)
+        assert all(b.id != "achievements" for b in settings.buttons)
     finally:
         play.leave()
+
+
+def test_the_main_menu_trophy_opens_the_list_and_back(app: App) -> None:
+    """The trophy button opens every world's achievements; Escape returns."""
+    menu = MainMenu(app)
+    menu.on_event(click(menu.trophy.rect.center))
+    screen = app.pending_scene
+    assert isinstance(screen, AchievementsScene)
+    assert screen.back is menu
+    assert screen.game is None
+    screen.update_layout()
+    assert draw(app, screen).std() > 0
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
+    assert app.pending_scene is menu
+
+
+def test_clearing_takes_two_clicks_and_clears_steam_too(app: App) -> None:
+    """The first click asks; the second empties the list, here and on Steam."""
+    app.trophies.add(["first_log"])
+    screen = AchievementsScene(app, MainMenu(app))
+    clear = next(b for b in screen.buttons if b.id == "clear")
+    with patch.object(app.steam, "clear_achievements") as steam_clear:
+        screen.on_event(click(clear.rect.center))
+        assert screen.confirming
+        assert "first_log" in app.trophies.earned
+        clear = next(b for b in screen.buttons if b.id == "clear")
+        screen.on_event(click(clear.rect.center))
+    assert not app.trophies.earned
+    assert not screen.confirming
+    cleared = steam_clear.call_args.args[0]
+    assert set(cleared) == {a.id for a in app.content.achievements}
 
 
 def test_the_screen_counts_and_greys_out(app: App) -> None:

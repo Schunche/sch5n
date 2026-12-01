@@ -29,6 +29,7 @@ from sch5n.client.world_view import WorldRenderer, load_start_map
 from sch5n.game.config import MenuBackground
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.math.rect import Rect
+lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
 lazy from sch5n.client.scenes.settings import SettingsScene
 lazy from sch5n.client.scenes.worlds import WorldsScene
@@ -51,6 +52,13 @@ NOTICE_WIDTH = 640
 NOTICE_LINE_GAP = 4
 VERSION_SIZE = 14
 VERSION_ICON_GAP = 6
+TROPHY_BUTTON = 40
+"""Side of the achievements button, at the 100% GUI scale."""
+TROPHY_IMAGE = "gui/trophy"
+TROPHY_PIXELS = 16
+"""Art pixels across the trophy picture."""
+TROPHY_SHARE = 0.7
+"""How much of the button the trophy fills, at most."""
 
 DRIFT_PERIOD = (2400, 3700)
 """Ticks for one camera sway, horizontally and vertically."""
@@ -142,6 +150,8 @@ class MainMenu(Scene):
         self.notice = notice
         self.world = MenuWorld(app)
         self.buttons: list[Button] = []
+        self.trophy = Button("achievements", "", Rect(0, 0, 0, 0))
+        """Square button in the top right corner that opens the list."""
         self.panel = Rect(0, 0, 0, 0)
         self.update_layout()
 
@@ -178,6 +188,9 @@ class MainMenu(Scene):
                 height=bh,
             ),
         )
+        side = px(TROPHY_BUTTON)
+        edge = px(self.app.ui.outer_padding)
+        self.trophy.rect = Rect(w - edge - side, edge, side, side)
 
     def on_event(self, event: Event) -> None:
         """Handle clicks and escape."""
@@ -187,7 +200,9 @@ class MainMenu(Scene):
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
-                self.on_button(hit_button(self.buttons, event.pos))
+                self.on_button(
+                    hit_button([*self.buttons, self.trophy], event.pos)
+                )
             case _:
                 pass
 
@@ -204,6 +219,8 @@ class MainMenu(Scene):
                 self.app.switch(MultiplayerScene(self.app, back=self))
             case "settings":
                 self.app.switch(SettingsScene(self.app, back=self))
+            case "achievements":
+                self.app.switch(AchievementsScene(self.app, back=self))
             case "exit":
                 self.app.quit()
             case _:
@@ -247,6 +264,7 @@ class MainMenu(Scene):
         mouse = app.window.mouse_pos
         for button in self.buttons:
             button.draw(app.batch, app.text, style, mouse)
+        self._draw_trophy(mouse)
 
         if self.notice:
             size = style.font(NOTICE_SIZE)
@@ -269,6 +287,19 @@ class MainMenu(Scene):
                 )
         self._draw_version()
         app.draw_cursor()
+
+    def _draw_trophy(self, mouse: tuple[float, float]) -> None:
+        """Draw the achievements button: a trophy, whole art pixels big."""
+        app = self.app
+        button = self.trophy
+        button.draw(app.batch, app.text, app.ui, mouse)
+        cell = max(1, round(button.rect.h * TROPHY_SHARE / TROPHY_PIXELS))
+        side = TROPHY_PIXELS * cell
+        x, y = button.rect.center
+        app.batch.sprite(
+            app.texture(TROPHY_IMAGE),
+            (round(x - side / 2), round(y - side / 2), side, side),
+        )
 
     def _draw_version(self) -> None:
         """Draw the game icon and version in the bottom right corner."""

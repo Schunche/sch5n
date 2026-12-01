@@ -77,7 +77,6 @@ from sch5n.game.config import (
 from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.math.rect import Rect
-lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 
@@ -926,14 +925,8 @@ class SettingsScene(Scene):
         if not self.in_game or not isinstance(back, PlayScene):
             return []
         if back.server is None:
-            return [
-                ("achievements", "Achievements"),
-                ("copy", "Save World Copy"),
-                ("menu", "Main Menu"),
-            ]
-        entries = [("achievements", "Achievements")]
-        if back.can_open_to_lan:
-            entries.append(("lan", "Open to LAN"))
+            return [("copy", "Save World Copy"), ("menu", "Main Menu")]
+        entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
         entries.append((
             "difficulty",
             f"Difficulty: {back.server.game.difficulty.label}",
@@ -1209,7 +1202,6 @@ class SettingsScene(Scene):
                 | "menu"
                 | "discard"
                 | "copy"
-                | "achievements"
             ):
                 self._click_world_button(button_id)
             case _:
@@ -1230,8 +1222,6 @@ class SettingsScene(Scene):
             case "discard":
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
-            case "achievements" if isinstance(self.back, PlayScene):
-                self.app.switch(AchievementsScene(self.app, self, self.back))
             case "copy" if isinstance(self.back, PlayScene):
                 name = self.back.save_copy()
                 self.message = f"Saved a copy as {name!r}, under Singleplayer"

@@ -28,6 +28,8 @@ from sch5n.client.steam import Steam
 from sch5n.client.style import Style
 from sch5n.client.textures import TextureSource
 from sch5n.client.touch import TouchScreen
+from sch5n.client.trophies import FILE_NAME as TROPHIES_FILE
+from sch5n.client.trophies import Trophies
 from sch5n.client.video import apply_display
 from sch5n.client.window import (
     AppLowMemoryEvent,
@@ -135,6 +137,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             enabled=self.settings.steam and not self.options.hidden
         )
         self._use_steam_name()
+        self.trophies = self._load_trophies()
         if self.options.steam_lobby is not None:
             self.steam.request_join(self.options.steam_lobby)
         self.worlds_dir = self.options.worlds_dir or user_worlds_dir()
@@ -314,6 +317,17 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.text.release()
         self.text = self._text_renderer()
         return failed
+
+    def _load_trophies(self) -> Trophies:
+        """Load the player's achievements and make sure Steam has them.
+
+        Returns:
+            Trophies: Every achievement earned, in any world.
+
+        """
+        trophies = Trophies(self.settings_file.with_name(TROPHIES_FILE))
+        self.steam.unlock_achievements(sorted(trophies.earned))
+        return trophies
 
     def _use_steam_name(self) -> None:
         """Take the Steam name while the player name is still the default.

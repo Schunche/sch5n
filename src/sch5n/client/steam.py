@@ -165,6 +165,10 @@ class SteamBackend(Protocol):  # ruff: ignore[too-many-public-methods]
         """Users the connection to broke, with why, since the last call."""
         ...
 
+    def set_achievements(self, names: list[str], *, unlocked: bool) -> None:
+        """Unlock or clear Steam achievements, by API name, and store them."""
+        ...
+
 
 class SteamworksBackend:  # ruff: ignore[too-many-public-methods]
     """`SteamBackend` on top of `steamworks-bindings` (`import steamworks`).
@@ -261,6 +265,20 @@ class SteamworksBackend:  # ruff: ignore[too-many-public-methods]
             msg = "Steam friends are not available"
             raise RuntimeError(msg)
         return friends
+
+    def set_achievements(  # ruff: ignore[undocumented-public-method]
+        self, names: list[str], *, unlocked: bool
+    ) -> None:
+        stats = self._sw.SteamUserStats()
+        if stats is None:
+            msg = "Steam achievements are not available"
+            raise RuntimeError(msg)
+        for name in names:
+            if unlocked:
+                stats.SetAchievement(name)
+            else:
+                stats.ClearAchievement(name)
+        stats.StoreStats()
 
     def shutdown(self) -> None:  # ruff: ignore[undocumented-public-method]
         for handler in self._handlers:
@@ -516,6 +534,27 @@ class Steam:
             self._fail(e)
             return
         self._status = text
+
+    def unlock_achievements(self, names: list[str]) -> None:
+        """Unlock achievements on Steam too; already unlocked ones stay.
+
+        Their Steam API names are the game's achievement ids, so the app's
+        achievements on Steamworks must use those names.
+        """
+        self._set_achievements(names, unlocked=True)
+
+    def clear_achievements(self, names: list[str]) -> None:
+        """Lock achievements on Steam again."""
+        self._set_achievements(names, unlocked=False)
+
+    def _set_achievements(self, names: list[str], *, unlocked: bool) -> None:
+        if self._backend is None or not names:
+            return
+        try:
+            self._backend.set_achievements(names, unlocked=unlocked)
+        except Exception as e:  # ruff: ignore[blind-except]
+            # Achievements missing on Steamworks should not end the rest.
+            LOGGER.warning("Steam achievements failed: %s", e)
 
     def tick(self) -> None:
         """Let Steam do its work. Call once per frame."""

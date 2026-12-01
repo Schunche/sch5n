@@ -2720,7 +2720,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         for name in fresh:
             self.toasts.push(name)
             self.app.audio.play("achievement", self.app.settings)
+        self._keep_trophies(fresh)
         self.toasts.tick()
+
+    def _keep_trophies(self, fresh: list[str]) -> None:
+        """Add achievements earned here to the player's list, and Steam's.
+
+        The first time the list is kept at all, the ones this world had
+        already given join it too.
+        """
+        trophies = self.app.trophies
+        earned = fresh
+        if not trophies.started:
+            earned = [*self.session.achievements, *fresh]
+        new = trophies.add(
+            name for name in earned if name in self._achievements
+        )
+        self.app.steam.unlock_achievements(new)
 
     def tick(self) -> None:
         """Advance the game by one tick."""

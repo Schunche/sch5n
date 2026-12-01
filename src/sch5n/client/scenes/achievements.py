@@ -57,6 +57,9 @@ COUNT_SIZE = 16
 NAME_SIZE = 18
 DESCRIPTION_SIZE = 14
 NOTE_SIZE = 14
+CLEAR = "Clear All"
+CONFIRM_CLEAR = "Click Again to Clear"
+"""Clear asks for a second click: it cannot be undone."""
 SCROLLBAR_GAP = 8
 SCROLLBAR_WIDTH = 4
 
@@ -71,14 +74,18 @@ class AchievementsScene(Scene):
 
     drag_scrolls = True
 
-    def __init__(self, app: App, back: Scene, game: PlayScene) -> None:
+    def __init__(
+        self, app: App, back: Scene, game: PlayScene | None = None
+    ) -> None:
         """Create the screen.
 
         Args:
             app: The application.
             back: Screen shown again when leaving.
-            game: The game whose player's achievements are listed. It is
-                kept running behind the screen, as the settings do.
+            game: The game whose player's achievements are listed, kept
+                running behind the screen. Without one, the player's
+                achievements from every world are listed, and can be
+                cleared.
 
         """
         super().__init__(app)
@@ -92,11 +99,16 @@ class AchievementsScene(Scene):
         self.area = Rect(0, 0, 0, 0)
         """Where the rows are, between the count and the panel's bottom."""
         self.back_button = Button("back", "Back", Rect(0, 0, 0, 0))
+        self.buttons: list[Button] = []
+        self.confirming = False
+        """Whether Clear was clicked once and waits for a second click."""
         self.update_layout()
 
     @property
     def unlocked(self) -> set[str]:
         """Ids of the achievements the player has."""
+        if self.game is None:
+            return self.app.trophies.earned
         return self.game.session.achievements
 
     @property
@@ -149,13 +161,14 @@ class AchievementsScene(Scene):
             self.panel.w - 2 * pad,
             list_height,
         )
-        (self.back_button,) = footer_buttons(
-            [ButtonSpec("back", "Back")],
+        self.buttons = footer_buttons(
+            self._footer_specs(),
             self.app.text,
             self.app.ui,
             w,
             self.panel.bottom + margin,
         )
+        self.back_button = self.buttons[-1]
         self.scroll = self.clamp_scroll(self.scroll)
 
     @property
@@ -215,8 +228,7 @@ class AchievementsScene(Scene):
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
-                if hit_button([self.back_button], event.pos) == "back":
-                    self._leave()
+                self._click(hit_button(self.buttons, event.pos))
             case ScrollEvent(dy=dy) if dy:
                 self.scroll = self.clamp_scroll(
                     self.scroll - dy * self.row_height
@@ -224,17 +236,57 @@ class AchievementsScene(Scene):
             case _:
                 pass
 
+    def _footer_specs(self) -> list[ButtonSpec]:
+        """Buttons under the list: Clear, from the main menu, and Back.
+
+        Returns:
+            list[ButtonSpec]: Left to right.
+
+        """
+        back = ButtonSpec("back", "Back")
+        if self.game is not None:
+            return [back]
+        clear = ButtonSpec("clear", self._clear_label, (CLEAR, CONFIRM_CLEAR))
+        return [clear, back]
+
+    @property
+    def _clear_label(self) -> str:
+        return CONFIRM_CLEAR if self.confirming else CLEAR
+
+    def _click(self, button_id: str | None) -> None:
+        """Go back, or clear the list on a second click of Clear."""
+        match button_id:
+            case "back":
+                self._leave()
+            case "clear" if self.confirming:
+                self.app.trophies.clear()
+                self.app.steam.clear_achievements([
+                    a.id for a in self.app.content.achievements
+                ])
+                self.confirming = False
+                self.scroll = 0.0
+                self.layout()
+            case "clear":
+                self.confirming = True
+                self.layout()
+            case _:
+                self.confirming = False
+                self.layout()
+
     def _follow_rows(self) -> None:
         """Lay the screen out again if the list has grown."""
         if len(self.listed) != self._rows:
             self.layout()
 
     def tick(self) -> None:
-        """Keep the game behind running, as the settings do.
+        """Keep the game or menu world behind running, as the settings do.
 
         A hidden achievement unlocked meanwhile joins the list.
         """
-        self.back.tick()
+        if self.game is not None:
+            self.back.tick()
+        else:
+            self.back.tick_backdrop()
         self._follow_rows()
 
     # Drawing
@@ -333,7 +385,7 @@ class AchievementsScene(Scene):
         w = app.screen[0]
         mouse = app.window.mouse_pos
 
-        draw_menu_background(app, self.game, BACKDROP_DIM)
+        draw_menu_background(app, self.game or self.back, BACKDROP_DIM)
         app.text.draw(
             app.batch,
             "Achievements",
@@ -374,5 +426,12 @@ class AchievementsScene(Scene):
                 self._draw_row(index, achievement)
         if self.max_scroll > 0:
             self._draw_scrollbar()
-        self.back_button.draw(app.batch, app.text, style, mouse)
+        for button in self.buttons:
+            button.draw(
+                app.batch,
+                app.text,
+                style,
+                mouse,
+                selected=button.id == "clear" and self.confirming,
+            )
         app.draw_cursor()
