@@ -32,5 +32,5 @@ Work stopped on request; these are open, in this order:
   weakest, lead heavy, iron baseline, silver quick, tungsten durable,
   gold very fast and fragile, platinum strong); optional silver bonus
   against undead needs an undead flag on creatures.
-- **Texture variants, batches 2 and 3:** building blocks, then plants.
+- **Texture variants:** batches 2 and 3 done (acacia planks, fence, ladder, flowers, dead bush, mushroom). Not varied on purpose: stations, chests, doors, gates, trapdoors, torches (single pieces of furniture). Left: tall grass and fern already have several.
 

@@ -1909,3 +1909,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Five bands now, furthest first: `distant` (parallax 0.04, haze 0.8), `far`, `mid`, `hill` (0.25, haze 0.22, new), `near`; `scenery.LAYERS`, `SceneryConfig`, `data/game.json` and both `scenery.frag` shaders (arrays `u_base`, `u_shift`, `u_haze`, a sampler per band) follow. Cost is one more full-screen pass worth of texel fetches per extra band, still one draw call; a band only fetches the biomes in view.
 - Art per biome: `distant` is two pale ridges with a mist stripe (jagged range, dunes, far buttes, a saw of tree tips); `hill` is near rolling ground with texture (grass tufts and flowers, leafy bumps, swamp puddle dashes, dune ripples, snow drifts, scree, strata). Badlands `far` and `mid` are redrawn as mesas of many sizes with stepped cliffs, level strata and a shaded face, instead of one band of equal stripes.
 - All pictures stay at art resolution (drawn at `scale` 2) with at most 32 flat colours, tiling without a seam; checked by `test_scenery.py` and `test_surroundings_art.py`. `test_small_art_is_made_of_whole_art_pixels[particle]` already failed before this change (`particle/kelp/0.png`).
+
+## Texture variants, batches 2 and 3 (2026-12-01)
+
+- Building blocks: acacia planks (4), fence (4) and ladder (3) join the other planks and bricks. Plants: poppy, dandelion, bluebell, daisy, dead bush and mushroom get 4 pictures each. Stations, chests, doors, gates and trapdoors stay single, they are one piece of furniture.
+- Made from the original pictures by a throwaway script: mirrored or shifted by one art pixel (plants, which keep their outer columns clear; planks roll sideways or flip so they still tile), plus a few pixels moved to a neighbouring shade the picture already has. Same pixel density, no new colours.
+- Tests: `test_art_style.py` (`VARIED_BLOCKS`, `test_plants_have_variants`, `test_variants_differ`).

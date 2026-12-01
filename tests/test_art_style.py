@@ -177,6 +177,9 @@ VARIED_BLOCKS = [
     "yellow_cloth_block",
     "blue_cloth_block",
     "glass",
+    "acacia_planks",
+    "fence",
+    "ladder",
 ]
 """Building blocks that come in a few subtle variants."""
 MIN_VARIANTS = 3
@@ -185,6 +188,27 @@ MIN_VARIANTS = 3
 def test_building_blocks_have_variants(content: Content) -> None:
     """Planks, bricks, cloth and the like show at least three pictures."""
     for name in VARIED_BLOCKS:
+        textures = content.blocks.by_name(name).spec.textures
+        assert len(textures) >= MIN_VARIANTS, name
+        assert len(set(map(str, textures))) == len(textures), name
+        for texture in textures:
+            assert (TEXTURES / f"{texture}.png").exists(), texture
+
+
+PLANTS_WITH_VARIANTS = [
+    "poppy",
+    "dandelion",
+    "bluebell",
+    "daisy",
+    "dead_bush",
+    "mushroom",
+]
+"""Single-block plants that come in a few pictures."""
+
+
+def test_plants_have_variants(content: Content) -> None:
+    """Flowers, dead bushes and mushrooms show at least three pictures."""
+    for name in PLANTS_WITH_VARIANTS:
         textures = content.blocks.by_name(name).spec.textures
         assert len(textures) >= MIN_VARIANTS, name
         assert len(set(map(str, textures))) == len(textures), name
@@ -202,7 +226,7 @@ def test_background_walls_have_variants(content: Content) -> None:
 
 def test_variants_differ() -> None:
     """The variants of a block are not copies of each other."""
-    for folder in ("oakPlanks", "stone_bricks", "hay_bale", "glass"):
+    for folder in ("oakPlanks", "stone_bricks", "hay_bale", "glass", "acaciaPlanks", "fence", "poppy", "mushroom"):
         images = [
             pixels(TEXTURES / f"tile/{folder}/{i}.png").tobytes()
             for i in range(MIN_VARIANTS)
