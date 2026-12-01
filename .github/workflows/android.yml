@@ -76,10 +76,17 @@ jobs:
         run: yes | buildozer android debug
 
       - name: Name the artifact after the branch
-        # Artifact names cannot hold slashes: feature/x -> feature-x.
+        # Artifact names cannot hold slashes: feature/x -> feature-x. The
+        # android branch gives plain sch5n-android-apk, not android twice.
         env:
           BRANCH: ${{ github.ref_name }}
-        run: echo "ARTIFACT=sch5n-${BRANCH//\//-}-android-apk" >> "$GITHUB_ENV"
+        run: |
+          if [ "$BRANCH" = android ]; then
+            name=sch5n-android-apk
+          else
+            name="sch5n-${BRANCH//\//-}-android-apk"
+          fi
+          echo "ARTIFACT=$name" >> "$GITHUB_ENV"
 
       - name: Keep the APK
         uses: actions/upload-artifact@v4
