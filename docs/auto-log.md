@@ -1835,7 +1835,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Interface: HUD planned as one layout (vitals by the minimap, nothing overlaps from 800x600 to 2560x1440), GUI scale, a loading screen instead of freezes, world map on M with pings and waypoints and minimap on N, shift-drag, tool-aware smart cursor, middle-click sorting, slot silhouettes, compact menu buttons, windowed/borderless/exclusive fullscreen, readable F3.
 - Multiplayer: compressed stream, per-player interest area, jitter buffer and ping, player list, fake lag for testing, join flow with LAN details and bans, two lagged soak tests (no crashes or desyncs; hook prediction fixed), name tags with health and typing bubbles, chat colours, rally banner.
 - Sound and speed: generated footsteps, ambience and sounds for every new feature with an Ambience slider; the per-frame Python cost roughly halved.
-- Known open items (from the coordinator's playtest, not started): dashed-looking UI borders, translucent hotbar slots and menu panels, labels without plates, stray dots at menu screen edges, pause-menu footer layout, faint breaking cracks, the player not facing its target, the claws tip on 1-block steps, daylight darkness right under the surface, the cobblestone rock decoration, scenery/sky shader fill cost in software GL, hotbar switching ahead of queued inputs while hooked.
+- Known open items (from the coordinator's playtest, not started): faint breaking cracks, the player not facing its target, the claws tip on 1-block steps, daylight darkness right under the surface, the cobblestone rock decoration, scenery/sky shader fill cost in software GL, hotbar switching ahead of queued inputs while hooked.
 
 ## Item magnet
 - The magnet (`game/floating_item.py`, `Game._magnet_of`, `_sees_item`, `_pick_up`) was weak: a 3-tile range measured between middles, so an item lying 3 tiles away was never pulled, per-axis forces left items stuck on a one-block step or in a pit, mid-pull items stalled against terrain, items the pack could not hold were dragged onto the player, and the pull reached through walls. There is no magnet item or accessory in the data.
@@ -1864,3 +1864,12 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Breaking cracks: the crack line is now near black and 0.9 to 1.0 opaque, its shade 0.5 and its lip 0.35 (were 0.55 to 0.8, 0.24, 0.16), so even the first stage reads clearly. Test: `test_breaking.py::test_cracks_are_clearly_visible`.
 - Facing: `Player.face` turns toward a point but ignores one less than a quarter tile off the body's middle (mining straight down no longer flips the player); `face_target` (session.py) runs after the tick on the server and in client prediction whenever use or place has a target, so walking the other way or aiming out of reach still faces the target. Test: `test_player.py::test_mining_and_placing_turn_the_player_to_the_target`.
 - Hotbar: server-side SELECT and SCROLL used to apply on arrival, ahead of inputs still queued (a hook in hand dropped early). They now wait until the inputs sent before them are used (`_Client.hotbar_waits`). Test: `test_grapple.py::test_hotbar_changes_wait_for_inputs_sent_before_them`.
+
+## UI legibility pass (2026-12-01)
+
+- Dashed borders: the pixel shape shader (`assets/shaders/*/sprite.frag`) no longer drops edge cells, which showed through the translucent border as dashes; the chips are gone, the uneven fill shade stays.
+- Opaque enough: theme `panel` alpha 245, `button_inner` and `button_hover` 255, hotbar `slot.alpha` 235, vitals bar backs 0.95 (`data/ui.json`, `hud.py`).
+- Plates: `ui.draw_plate` puts a dark plate under a label; used for the screen titles (menu screens, Settings, Achievements), the held item name and darker effect plates (0.6).
+- Stray dots at screen edges: they were the full-screen menu dim (`dim_screen`) losing its edge cells to the chips; it is now a smooth rect (`pixel=0`). Clouds also fade out over the wrap-around edge (`place_cloud`).
+- Pause footer: a little more space between the page's button row and the game's row (`GROUP_GAP`).
+- Checked by rendering the menu, singleplayer, settings, pause menu and play screens into an offscreen framebuffer at 800x600, 1280x720, 1920x1080 and 2560x1440 and looking at them.

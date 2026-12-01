@@ -23,6 +23,7 @@ from sch5n.client.ui import (
     Button,
     ButtonSpec,
     draw_panel,
+    draw_plate,
     footer_buttons,
     hit_button,
 )
@@ -386,8 +387,9 @@ class AchievementsScene(Scene):
         mouse = app.window.mouse_pos
 
         draw_menu_background(app, self.game or self.back, BACKDROP_DIM)
-        app.text.draw(
+        draw_plate(
             app.batch,
+            app.text,
             "Achievements",
             (w / 2, px(TITLE_Y)),
             TextStyle(
@@ -395,6 +397,7 @@ class AchievementsScene(Scene):
                 rgba(style.color("text")),
                 Anchor.CENTER,
             ),
+            style,
         )
         draw_panel(app.batch, self.panel, style)
         unlocked, total = self.count

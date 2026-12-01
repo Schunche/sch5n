@@ -35,6 +35,10 @@ TABLE_WIDTH = TABLE_LABEL_WIDTH + TABLE_COLUMNS * (
     TABLE_CELL_WIDTH + TABLE_GAP
 )
 PANEL_RADIUS = 10
+PLATE_PAD = 6
+"""Space a label plate keeps round its text, at the 100% GUI scale."""
+PLATE_ALPHA = 0.6
+"""Opacity of the dark plate under a label."""
 FIELD_PADDING = 10
 FIELD_LABEL_SIZE = 14
 PANEL_BORDER = 2
@@ -164,6 +168,40 @@ class Button:
                 anchor=Anchor.CENTER,
             ),
         )
+
+
+def draw_plate(
+    batch: SpriteBatch,
+    text: TextRenderer,
+    label: str,
+    pos: tuple[float, float],
+    text_style: TextStyle,
+    style: Style,
+) -> None:
+    """Write `label` on a dark plate, so it reads on any background.
+
+    `pos` and the anchor in `text_style` place the text as `text.draw` does.
+    """
+    width, height = text.measure(label, text_style.size)
+    pad = style.px(PLATE_PAD)
+    anchor = text_style.anchor
+    name = anchor.name
+    x = pos[0] - width / 2
+    if name.endswith("LEFT"):
+        x = pos[0]
+    elif name.endswith("RIGHT"):
+        x = pos[0] - width
+    y = pos[1] - height / 2
+    if name.startswith("TOP"):
+        y = pos[1]
+    elif name.startswith("BOTTOM"):
+        y = pos[1] - height
+    batch.shape(
+        (x - pad, y - pad / 2, width + 2 * pad, height + pad),
+        (0.0, 0.0, 0.0, PLATE_ALPHA),
+        radius=style.px(PANEL_RADIUS) / 2,
+    )
+    text.draw(batch, label, pos, text_style)
 
 
 def draw_panel(batch: SpriteBatch, rect: Rect, style: Style) -> None:

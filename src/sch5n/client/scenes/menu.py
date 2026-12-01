@@ -73,7 +73,9 @@ def dim_screen(app: App, alpha: float) -> None:
     """Darken the whole screen with the theme's background color."""
     app.batch.begin(app.screen)
     app.batch.shape(
-        (0, 0, *app.screen), rgba(app.ui.color("background"), alpha)
+        (0, 0, *app.screen),
+        rgba(app.ui.color("background"), alpha),
+        pixel=0,
     )
 
 

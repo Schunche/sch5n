@@ -42,6 +42,7 @@ from sch5n.client.ui import (
     button_row,
     button_stack,
     draw_panel,
+    draw_plate,
     fitted_width,
     group_width,
     hit_button,
@@ -105,6 +106,8 @@ PLAYER_LIMITS = tuple(range(MIN_PLAYERS, MAX_PLAYERS + 1))
 CARET_BLINK_TICKS = 30
 
 TITLE_Y = 44
+GROUP_GAP = 12
+"""Space between the footer's page row and the game's row."""
 PANEL_TOP = 84
 MESSAGE_HEIGHT = 28
 MESSAGE_SIZE = 14
@@ -777,7 +780,7 @@ class SettingsScene(Scene):
                 continue
             row = button_row(group, text, style, replace(area, top=top))
             buttons += row
-            top += block_height(row) + style.px(GAP)
+            top += block_height(row) + style.px(GROUP_GAP)
         return buttons
 
     def _panel_width(self) -> float:
@@ -1496,12 +1499,15 @@ class SettingsScene(Scene):
         mouse = app.window.mouse_pos
 
         draw_menu_background(app, self.back, BACKDROP_DIM)
-        self._text(
+        draw_plate(
+            app.batch,
+            app.text,
             "Settings",
             (w / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
             ),
+            style,
         )
         draw_panel(app.batch, self.panel, style)
         for button, page in zip(self.sidebar, Page, strict=True):

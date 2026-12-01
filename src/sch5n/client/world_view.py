@@ -1436,6 +1436,12 @@ def place_cloud(
     if y > height or y + h < 0:
         return None
     opacity = 0.35 + 0.65 * cloud.depth
+    # Fade over the screen edge, where it wraps, so a sliver of a cloud
+    # never shows up as a stray dot.
+    seen = min(x + w, width - x, w)
+    opacity *= max(0.0, min(1.0, seen / max(w * 0.5, 1.0)))
+    if opacity <= 0.0:
+        return None
     return (round(x), round(y), w, h), opacity
 
 

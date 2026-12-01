@@ -25,6 +25,7 @@ from sch5n.client.ui import (
     TextField,
     button_row,
     draw_panel,
+    draw_plate,
     fitted_width,
     footer_buttons,
     group_width,
@@ -440,12 +441,15 @@ class WorldsScene(Scene):
         dim_color = rgba(style.color("text_dim"))
 
         draw_menu_background(app, self.back, DIM)
-        self._text(
+        draw_plate(
+            app.batch,
+            app.text,
             "Singleplayer",
             (app.screen[0] / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
             ),
+            style,
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0

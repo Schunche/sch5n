@@ -24,6 +24,7 @@ from sch5n.client.ui import (
     GAME_PANEL_ALPHA,
     PANEL_PAD,
     PANEL_TITLE,
+    draw_plate,
     wrap_to_width,
 )
 from sch5n.game.content import SWORD
@@ -276,7 +277,7 @@ def _tags(item: ItemDef, content: Content | None) -> list[str]:
     return tags
 
 
-EFFECT_PLATE_ALPHA = 0.35
+EFFECT_PLATE_ALPHA = 0.6
 """Opacity of the dark plate behind an effect, for reading it on the sky."""
 EFFECT_LABEL_SIZE = 12
 """Font size of an effect's time left, at the 100% scale."""
@@ -449,7 +450,7 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
         x = area.x + index * (width + gap)
         box = (x, area.y, width, area.h)
         batch.shape(
-            box, rgba(style.color("button_inner"), 0.8), radius=BAR_RADIUS
+            box, rgba(style.color("button_inner"), 0.95), radius=BAR_RADIUS
         )
         fill = width * max(0, min(value, top)) / max(1, top)
         if fill > 0:
@@ -713,11 +714,13 @@ class Hud:
         held = inventory[inventory.selected]
         if held is not None:
             area, size = where
-            self.text.draw_shadowed(
+            draw_plate(
                 batch,
+                self.text,
                 held.display_name,
                 (area.x, area.y),
                 TextStyle(size=size, color=rgba(self.style.color("text"))),
+                self.style,
             )
 
     def draw_slot(

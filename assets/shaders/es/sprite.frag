@@ -28,8 +28,7 @@ float hash(vec2 p) {
 }
 
 // Chunky pixel shape: whole cells of v_pixel screen pixels, corners that
-// step instead of curving, and a few chipped edge cells and slightly
-// uneven fills, so it looks drawn by hand.
+// step instead of curving, and slightly uneven fills.
 vec4 pixel_shape() {
     float step_size = v_pixel;
     vec2 cells = floor(v_size / step_size + 0.5);
@@ -57,12 +56,6 @@ vec4 pixel_shape() {
         return vec4(0.0);
     }
     vec3 rgb = v_color.rgb;
-    // The outermost cells are sometimes missing on straight edges.
-    bool edge = dist > -1.0;
-    bool corner = q.x > 0.0 && q.y > 0.0;
-    if (edge && !corner && cells.x > 8.0 && cells.y > 4.0 && noise < 0.03) {
-        return vec4(0.0);
-    }
     if (!outlined) {
         rgb *= 0.96 + 0.08 * noise;
     }

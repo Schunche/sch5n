@@ -13,10 +13,10 @@
             "label": "Dusk",
             "colors": {
                 "background": [20, 16, 40],
-                "panel": [18, 12, 34, 200],
-                "button_inner": [44, 30, 76, 230],
+                "panel": [18, 12, 34, 245],
+                "button_inner": [44, 30, 76, 255],
                 "button_border": [112, 82, 168],
-                "button_hover": [86, 58, 138, 240],
+                "button_hover": [86, 58, 138, 255],
                 "text": [246, 232, 255],
                 "text_dim": [178, 160, 204],
                 "accent": [255, 170, 92]
@@ -32,10 +32,10 @@
             "label": "Forest",
             "colors": {
                 "background": [10, 24, 16],
-                "panel": [8, 22, 14, 205],
-                "button_inner": [22, 52, 32, 230],
+                "panel": [8, 22, 14, 245],
+                "button_inner": [22, 52, 32, 255],
                 "button_border": [74, 130, 72],
-                "button_hover": [44, 92, 54, 240],
+                "button_hover": [44, 92, 54, 255],
                 "text": [234, 246, 222],
                 "text_dim": [160, 190, 150],
                 "accent": [236, 214, 96]
@@ -51,10 +51,10 @@
             "label": "Ocean",
             "colors": {
                 "background": [8, 18, 36],
-                "panel": [6, 16, 34, 205],
-                "button_inner": [18, 44, 80, 230],
+                "panel": [6, 16, 34, 245],
+                "button_inner": [18, 44, 80, 255],
                 "button_border": [64, 132, 190],
-                "button_hover": [34, 82, 136, 240],
+                "button_hover": [34, 82, 136, 255],
                 "text": [226, 244, 255],
                 "text_dim": [150, 186, 214],
                 "accent": [96, 230, 220]
@@ -70,10 +70,10 @@
             "label": "Ember",
             "colors": {
                 "background": [30, 10, 8],
-                "panel": [26, 8, 6, 205],
-                "button_inner": [70, 24, 16, 230],
+                "panel": [26, 8, 6, 245],
+                "button_inner": [70, 24, 16, 255],
                 "button_border": [178, 82, 46],
-                "button_hover": [120, 44, 26, 240],
+                "button_hover": [120, 44, 26, 255],
                 "text": [255, 236, 222],
                 "text_dim": [212, 162, 140],
                 "accent": [255, 206, 84]
@@ -89,7 +89,7 @@
             "label": "Classic",
             "colors": {
                 "background": [7, 7, 7],
-                "panel": [7, 7, 7, 190],
+                "panel": [7, 7, 7, 245],
                 "button_inner": [15, 15, 15],
                 "button_border": [31, 31, 31],
                 "button_hover": [63, 63, 63],
@@ -116,7 +116,7 @@
     "slot": {
         "border_width": 4,
         "padding": 12,
-        "alpha": 159,
+        "alpha": 235,
         "amount_font_size": 12
     },
     "main_menu": {
