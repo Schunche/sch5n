@@ -19,6 +19,7 @@ from sch5n.client.breaking import (
     crack_stage,
 )
 from sch5n.client.render.connect import ART
+from sch5n.client.render.veins import VeinTable
 from sch5n.game.ambient import DEBRIS_LIFE, MAX_CHIPS, Ambience
 from tests.conftest import floor
 lazy from sch5n.game.content import Content
@@ -252,3 +253,34 @@ def test_cracks_are_clearly_visible(tilemap: TileMap) -> None:
     assert alphas.max() >= SOLID_ALPHA
     assert (rows[alphas >= SOLID_ALPHA][:, 8:11] < DARK_COLOR).all()
     assert (alphas >= FAINT_ALPHA).sum() > len(rows) // 3
+
+
+def test_ore_crumbs_are_the_rock_with_the_vein_over_it(
+    content: Content,
+) -> None:
+    """A crumb of an ore in sandstone shows sandstone, then the vein."""
+    iron = content.blocks.id_of("iron")
+    sandstone = content.blocks.id_of("sandstone")
+    count = len(content.blocks)
+    table = VeinTable.build(
+        content.blocks, np.zeros((count, 2, 4), np.float32)
+    )
+    uvs = np.zeros((count, 2, 4), dtype=np.float32)
+    uvs[iron, 1] = (0.5, 0.5, 0.625, 0.625)
+    uvs[sandstone, 1] = (0.25, 0.0, 0.375, 0.125)
+    table.uvs[iron, 1] = (0.75, 0.25, 0.875, 0.375)
+    ambience = Ambience(content.game, np.random.default_rng(2))
+    ambience.crumble((0, 0), iron, 1, TILE, 20, host=sandstone)
+    rows = chip_rows(ambience.chips, uvs, TILE, veins=table)
+    assert len(rows) == 2 * len(ambience.chips)
+    rock, vein = rows[: len(ambience.chips)], rows[len(ambience.chips) :]
+    assert (rock[:, 4] >= 0.25 - 1e-6).all()
+    assert (rock[:, 6] <= 0.375 + 1e-6).all()
+    assert (vein[:, 4] >= 0.75 - 1e-6).all()
+    assert (vein[:, 6] <= 0.875 + 1e-6).all()
+    # The same piece of both pictures, in the same place on screen.
+    assert np.allclose(rock[:, 0:4], vein[:, 0:4])
+    assert np.allclose(
+        (rock[:, 4] - 0.25) / 0.125, (vein[:, 4] - 0.75) / 0.125
+    )
+    assert np.allclose((rock[:, 5] - 0.0) / 0.125, (vein[:, 5] - 0.25) / 0.125)

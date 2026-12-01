@@ -80,3 +80,27 @@ def test_a_vein_at_the_border_is_left_alone(content: Content) -> None:
     ids = np.zeros((SIDE, SIDE), dtype=np.uint16)
     ids[REACH - 1, 4] = gold
     assert host_ids(table(content), ids)[REACH - 1, 4] == gold
+
+
+def test_the_host_of_a_broken_ore_is_read_from_the_tiles_around_it(
+    content: Content,
+) -> None:
+    """An ore tile gone from the map still has the rock it sat in."""
+    from sch5n.game.ore_host import ore_host  # ruff: ignore[import-outside-top-level]
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    tiles = TileMap(content.blocks)
+    iron = content.blocks.id_of("iron")
+    sandstone = content.blocks.id_of("sandstone")
+    stone = content.blocks.id_of("stone")
+    for x in range(-2, 3):
+        for y in range(-2, 3):
+            tiles.set(x, y, sandstone)
+    tiles.set(2, 2, stone)
+    tiles.set(0, 0, 0)
+    assert ore_host(content.blocks, tiles, (0, 0), iron) == sandstone
+    assert ore_host(content.blocks, tiles, (0, 0), stone) == 0
+    assert (
+        ore_host(content.blocks, TileMap(content.blocks), (9, 9), iron)
+        == stone
+    )

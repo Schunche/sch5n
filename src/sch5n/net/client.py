@@ -43,6 +43,7 @@ from sch5n.game.inventory import (
 )
 from sch5n.game.jelly import Puddle
 from sch5n.game.mobs import KINDS, Mob
+from sch5n.game.ore_host import ore_host
 from sch5n.game.player import Action, Player, Swing
 from sch5n.game.player_particles import PlayerParticles
 from sch5n.game.projectiles import Projectile
@@ -602,6 +603,7 @@ class ClientWorld:
                 )
                 if hit
                 else None,
+                host=ore_host(blocks, self.tilemap, tile, block),
             )
 
     def _apply_walls(self, walls: list[tuple[int, int, int]]) -> None:

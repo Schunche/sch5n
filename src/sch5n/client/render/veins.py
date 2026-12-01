@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from sch5n.game.ore_host import REACH, STEP, WEIGHTS
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -22,14 +24,6 @@ if TYPE_CHECKING:
 
 PREFIX = "vein/"
 """Start of the names of the vein images in the atlas."""
-REACH = 2
-"""Tiles around an ore its host is looked for in."""
-_STEP = np.arange(-REACH, REACH + 1)
-_WEIGHTS = np.where(
-    (np.abs(_STEP)[:, None] <= 1) & (np.abs(_STEP)[None, :] <= 1), 3, 1
-)
-"""Rock next to the ore counts three times as much as rock a tile further."""
-_WEIGHTS[REACH, REACH] = 0
 
 
 def vein_name(texture: str) -> str:
@@ -136,11 +130,11 @@ def host_ids(table: VeinTable, ids: np.ndarray) -> np.ndarray:
     if len(rows) == 0:
         return out
     around = ids[
-        rows[:, None, None] + _STEP[None, :, None],
-        columns[:, None, None] + _STEP[None, None, :],
+        rows[:, None, None] + STEP[None, :, None],
+        columns[:, None, None] + STEP[None, None, :],
     ]
     options = table.hosts[ids[rows, columns]]
-    counts = ((around[:, None] == options[:, :, None, None]) * _WEIGHTS).sum(
+    counts = ((around[:, None] == options[:, :, None, None]) * WEIGHTS).sum(
         axis=(2, 3)
     )
     # A padding slot is air, which the tiles around may be.

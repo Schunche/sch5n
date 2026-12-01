@@ -1515,6 +1515,7 @@ def draw_chips(
                 tile_size,
                 assets.wall_uvs,
                 WALL_SHADE,
+                assets.veins,
             ),
         )
 

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     import moderngl
 
     from sch5n.client.render.batch import SpriteBatch
+    from sch5n.client.render.veins import VeinTable
     from sch5n.game.ambient import Chip
     from sch5n.world.tilemap import TileMap
 
@@ -403,8 +404,12 @@ def _chip_uvs(
     walled: np.ndarray,
     block_uvs: np.ndarray,
     wall_uvs: np.ndarray | None,
+    veins: VeinTable | None = None,
 ) -> np.ndarray:
     """Texture rectangle of the picture each chip was broken from.
+
+    A crumb of an ore comes from the rock it sat in; its vein is drawn over
+    that (see `chip_rows`).
 
     Returns:
         np.ndarray: `(n, 4)` texture coordinates.
@@ -412,6 +417,12 @@ def _chip_uvs(
     """
     ids = np.array([c.block for c in chips])
     variants = np.array([c.variant for c in chips])
+    if veins is not None:
+        veined = veins.is_vein[ids] & ~walled
+        if veined.any():
+            hosts = np.array([c.host for c in chips])
+            first = veins.hosts[ids, 0]
+            ids = np.where(veined, np.where(hosts > 0, hosts, first), ids)
     # A wall's id means nothing among the blocks: look up the first one.
     uv = block_uvs[
         np.where(walled, 0, ids),
@@ -423,12 +434,13 @@ def _chip_uvs(
     return uv
 
 
-def chip_rows(
+def chip_rows(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     chips: Sequence[Chip],
     block_uvs: np.ndarray,
     tile_size: int,
     wall_uvs: np.ndarray | None = None,
     wall_shade: float = 1.0,
+    veins: VeinTable | None = None,
 ) -> np.ndarray:
     """Instance rows of chips, each whole art pixels of its block's picture.
 
@@ -456,7 +468,7 @@ def chip_rows(
     lines = np.minimum(
         np.floor(np.array([c.v for c in chips]) * ART).astype(np.int64), room
     )
-    uv = _chip_uvs(chips, walled, block_uvs, wall_uvs)
+    uv = _chip_uvs(chips, walled, block_uvs, wall_uvs, veins)
     du = (uv[:, 2] - uv[:, 0]) / ART
     dv = (uv[:, 3] - uv[:, 1]) / ART
     side = cells * pixel
@@ -472,4 +484,47 @@ def chip_rows(
     rows[:, 7] = uv[:, 1] + (lines + cells) * dv
     rows[:, 8:11] = np.where(walled, wall_shade, 1.0)[:, None]
     rows[:, 11] = [c.fade for c in chips]
-    return rows
+    if veins is None:
+        return rows
+    return _with_veins(chips, rows, uv, walled, veins)
+
+
+def _with_veins(
+    chips: Sequence[Chip],
+    rows: np.ndarray,
+    uv: np.ndarray,
+    walled: np.ndarray,
+    veins: VeinTable,
+) -> np.ndarray:
+    """Add the vein of every crumb of an ore over its piece of rock.
+
+    Returns:
+        np.ndarray: `rows` and then one row for each crumb with a vein, the
+        same part of the vein's picture over the same part of the rock's.
+
+    """
+    ids = np.array([c.block for c in chips])
+    veined = veins.is_vein[ids] & ~walled
+    if not veined.any():
+        return rows
+    variants = np.array([c.variant for c in chips])[veined]
+    vein_uv = veins.uvs[
+        ids[veined], np.minimum(variants, veins.uvs.shape[1] - 1)
+    ]
+    over = rows[veined].copy()
+    # Same piece, in the vein's picture instead of the rock's.
+    for column in (4, 6):
+        part = (over[:, column] - uv[veined, 0]) / (
+            uv[veined, 2] - uv[veined, 0]
+        )
+        over[:, column] = vein_uv[:, 0] + part * (
+            vein_uv[:, 2] - vein_uv[:, 0]
+        )
+    for column in (5, 7):
+        part = (over[:, column] - uv[veined, 1]) / (
+            uv[veined, 3] - uv[veined, 1]
+        )
+        over[:, column] = vein_uv[:, 1] + part * (
+            vein_uv[:, 3] - vein_uv[:, 1]
+        )
+    return np.concatenate([rows, over])
