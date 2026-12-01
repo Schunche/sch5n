@@ -11,7 +11,6 @@ from sch5n.client.achievements import (
     HIDDEN_TITLE,
     LOCKED_TINT,
     TOAST_ICON,
-    draw_icon,
 )
 from sch5n.client.render.batch import WHITE, rgba
 from sch5n.client.render.text import Anchor, TextStyle
@@ -33,6 +32,7 @@ from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
+    from sch5n.client.render.batch import RGBA
     from sch5n.client.scenes.play import PlayScene
     from sch5n.client.window import Event
     from sch5n.game.achievements import AchievementDef
@@ -52,6 +52,13 @@ there are some, never how many."""
 NOTE_GAP = 8
 """Pixels between the count and the note."""
 NOTE_ALPHA = 0.55
+TITLE_SIZE = 32
+COUNT_SIZE = 16
+NAME_SIZE = 18
+DESCRIPTION_SIZE = 14
+NOTE_SIZE = 14
+SCROLLBAR_GAP = 8
+SCROLLBAR_WIDTH = 4
 
 
 class AchievementsScene(Scene):
@@ -125,20 +132,21 @@ class AchievementsScene(Scene):
         Only whole rows are shown: the panel ends right under the last.
         """
         w, h = self.app.screen
-        height = self.app.ui.button.height
-        room = h - PANEL_TOP - height - 2 * FOOTER_MARGIN
-        width = min(LIST_WIDTH + 2 * PANEL_PADDING, w - 2 * PANEL_PADDING)
-        chrome = 2 * PANEL_PADDING + COUNT_HEIGHT
+        px = self.app.ui.px
+        pad, gap, row = px(PANEL_PADDING), px(GAP), self.row_height
+        top, margin = px(PANEL_TOP), px(FOOTER_MARGIN)
+        height = px(self.app.ui.button.height)
+        room = h - top - height - 2 * margin
+        width = min(px(LIST_WIDTH) + 2 * pad, w - 2 * pad)
+        chrome = 2 * pad + px(COUNT_HEIGHT)
         total = self._rows = len(self.listed)
-        shown = max(1, min(total, int((room - chrome + GAP) // ROW_HEIGHT)))
-        list_height = shown * ROW_HEIGHT - GAP
-        self.panel = Rect(
-            (w - width) / 2, PANEL_TOP, width, chrome + list_height
-        )
+        shown = max(1, min(total, int((room - chrome + gap) // row)))
+        list_height = shown * row - gap
+        self.panel = Rect((w - width) / 2, top, width, chrome + list_height)
         self.area = Rect(
-            self.panel.x + PANEL_PADDING,
-            self.panel.y + PANEL_PADDING + COUNT_HEIGHT,
-            self.panel.w - 2 * PANEL_PADDING,
+            self.panel.x + pad,
+            self.panel.y + pad + px(COUNT_HEIGHT),
+            self.panel.w - 2 * pad,
             list_height,
         )
         (self.back_button,) = footer_buttons(
@@ -146,14 +154,20 @@ class AchievementsScene(Scene):
             self.app.text,
             self.app.ui,
             w,
-            self.panel.bottom + FOOTER_MARGIN,
+            self.panel.bottom + margin,
         )
         self.scroll = self.clamp_scroll(self.scroll)
 
     @property
+    def row_height(self) -> int:
+        """Distance from one row's top to the next's, at the GUI scale."""
+        return self.app.ui.px(ROW_HEIGHT)
+
+    @property
     def max_scroll(self) -> float:
         """Largest useful scroll offset."""
-        return max(0.0, self._rows * ROW_HEIGHT - GAP - self.area.h)
+        content = self._rows * self.row_height - self.app.ui.px(GAP)
+        return max(0.0, content - self.area.h)
 
     def clamp_scroll(self, scroll: float) -> float:
         """Limit a scroll offset to the list.
@@ -173,9 +187,9 @@ class AchievementsScene(Scene):
         """
         return Rect(
             self.area.x,
-            self.area.y + index * ROW_HEIGHT - self.scroll,
+            self.area.y + index * self.row_height - self.scroll,
             self.area.w,
-            ROW_HEIGHT - GAP,
+            self.row_height - self.app.ui.px(GAP),
         )
 
     def is_visible(self, index: int) -> bool:
@@ -204,7 +218,9 @@ class AchievementsScene(Scene):
                 if hit_button([self.back_button], event.pos) == "back":
                     self._leave()
             case ScrollEvent(dy=dy) if dy:
-                self.scroll = self.clamp_scroll(self.scroll - dy * ROW_HEIGHT)
+                self.scroll = self.clamp_scroll(
+                    self.scroll - dy * self.row_height
+                )
             case _:
                 pass
 
@@ -226,44 +242,49 @@ class AchievementsScene(Scene):
     def _draw_row(self, index: int, achievement: AchievementDef) -> None:
         app = self.app
         style = app.ui
+        px = style.px
         have = achievement.id in self.unlocked
         row = self.row_rect(index)
         box = (row.x, row.y, row.w, row.h)
+        radius = px(style.button.border_radius)
         app.batch.shape(
             box,
             rgba(style.color("button_inner"), 0.9 if have else 0.5),
-            radius=style.button.border_radius,
+            radius=radius,
         )
         app.batch.shape(
             box,
             rgba(style.color("accent" if have else "button_border"), 0.9),
-            radius=style.button.border_radius,
-            border=style.button.border_width / 2,
+            radius=radius,
+            border=px(style.button.border_width / 2),
         )
         hidden = achievement.secrecy is Secrecy.VEILED and not have
+        icon = px(TOAST_ICON)
+        padding = px(ROW_PADDING)
         if not hidden:
-            draw_icon(
-                app.batch,
-                app.assets,
-                app.content.items,
+            self._draw_icon(
                 achievement,
-                (row.x + ROW_PADDING + TOAST_ICON / 2, row.center[1]),
+                (row.x + padding + icon / 2, row.center[1]),
                 WHITE if have else LOCKED_TINT,
             )
-        left = row.x + 2 * ROW_PADDING + TOAST_ICON
+        left = row.x + 2 * padding + icon
         title = "accent" if have else "text_dim"
         app.text.draw(
             app.batch,
             HIDDEN_TITLE if hidden else achievement.title,
             (left, row.y + row.h * 0.32),
-            TextStyle(18, rgba(style.color(title)), Anchor.MIDDLE_LEFT),
+            TextStyle(
+                style.font(NAME_SIZE),
+                rgba(style.color(title)),
+                Anchor.MIDDLE_LEFT,
+            ),
         )
         app.text.draw(
             app.batch,
             HIDDEN_HINT if hidden else achievement.description,
             (left, row.y + row.h * 0.7),
             TextStyle(
-                14,
+                style.font(DESCRIPTION_SIZE),
                 rgba(
                     style.color("text" if have else "text_dim"),
                     1.0 if have else 0.7,
@@ -272,15 +293,35 @@ class AchievementsScene(Scene):
             ),
         )
 
+    def _draw_icon(
+        self,
+        achievement: AchievementDef,
+        center: tuple[float, float],
+        tint: RGBA,
+    ) -> None:
+        """Draw the picture of an achievement, `TOAST_ICON` at the scale."""
+        app = self.app
+        item = app.content.items[achievement.icon]
+        region = app.assets.slot_icon(item, app.ui.px(TOAST_ICON))
+        w, h = region.width, region.height
+        app.batch.sprite(
+            app.assets.atlas,
+            (round(center[0] - w / 2), round(center[1] - h / 2), w, h),
+            region,
+            tint,
+        )
+
     def _draw_scrollbar(self) -> None:
         area = self.area
-        content = self._rows * ROW_HEIGHT - GAP
+        px = self.app.ui.px
+        content = self._rows * self.row_height - px(GAP)
         height = area.h * area.h / content
         top = area.y + (area.h - height) * (self.scroll / self.max_scroll)
+        width = px(SCROLLBAR_WIDTH)
         self.app.batch.shape(
-            (area.right + 8, top, 4, height),
+            (area.right + px(SCROLLBAR_GAP), top, width, height),
             rgba(self.app.ui.color("text_dim"), 0.5),
-            radius=2,
+            radius=width / 2,
         )
 
     def render(self) -> None:
@@ -288,6 +329,7 @@ class AchievementsScene(Scene):
         self._follow_rows()
         app = self.app
         style = app.ui
+        px = style.px
         w = app.screen[0]
         mouse = app.window.mouse_pos
 
@@ -295,29 +337,34 @@ class AchievementsScene(Scene):
         app.text.draw(
             app.batch,
             "Achievements",
-            (w / 2, TITLE_Y),
-            TextStyle(32, rgba(style.color("text")), Anchor.CENTER),
+            (w / 2, px(TITLE_Y)),
+            TextStyle(
+                style.font(TITLE_SIZE),
+                rgba(style.color("text")),
+                Anchor.CENTER,
+            ),
         )
         draw_panel(app.batch, self.panel, style)
         unlocked, total = self.count
         count = f"{unlocked}/{total} unlocked"
-        line = self.panel.y + PANEL_PADDING + COUNT_HEIGHT / 2 - 4
+        size = style.font(COUNT_SIZE)
+        line = self.panel.y + px(PANEL_PADDING) + px(COUNT_HEIGHT) / 2 - px(4)
         app.text.draw(
             app.batch,
             count,
             (self.area.x, line),
-            TextStyle(16, rgba(style.color("text_dim")), Anchor.MIDDLE_LEFT),
+            TextStyle(size, rgba(style.color("text_dim")), Anchor.MIDDLE_LEFT),
         )
         if self.has_hidden:
+            note_x = (
+                self.area.x + app.text.measure(count, size)[0] + px(NOTE_GAP)
+            )
             app.text.draw(
                 app.batch,
                 HIDDEN_NOTE,
-                (
-                    self.area.x + app.text.measure(count, 16)[0] + NOTE_GAP,
-                    line,
-                ),
+                (note_x, line),
                 TextStyle(
-                    14,
+                    style.font(NOTE_SIZE),
                     rgba(style.color("text_dim"), NOTE_ALPHA),
                     Anchor.MIDDLE_LEFT,
                 ),

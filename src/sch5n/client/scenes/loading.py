@@ -115,11 +115,16 @@ class LoadingScene[T](Scene):
     def layout(self) -> None:
         """Place the panel and the cancel button."""
         w, h = self.app.screen
-        height = self.app.ui.button.height
+        style = self.app.ui
+        px = style.px
+        height = px(style.button.height)
+        width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = aligned_rect(
-            ((w - PANEL_WIDTH) / 2, PANEL_TOP), (PANEL_WIDTH, PANEL_HEIGHT)
+            ((w - width) / 2, px(PANEL_TOP)), (width, px(PANEL_HEIGHT))
         )
-        footer_y = min(self.panel.bottom + PANEL_PADDING, h - height - GAP)
+        footer_y = min(
+            self.panel.bottom + px(PANEL_PADDING), h - height - px(GAP)
+        )
         self.buttons = footer_buttons(
             [ButtonSpec("cancel", "Cancel")],
             self.app.text,
@@ -177,68 +182,71 @@ class LoadingScene[T](Scene):
     def _draw_bar(self, left: float, top: float, width: float) -> None:
         batch = self.app.batch
         style = self.app.ui
-        box = (left, top, width, BAR_HEIGHT)
-        batch.shape(
-            box, rgba(style.color("background"), 0.8), radius=BAR_RADIUS
-        )
-        fill = max(0.0, min(1.0, self.bar)) * (width - 2 * BAR_BORDER)
+        px = style.px
+        high, edge, radius = px(BAR_HEIGHT), px(BAR_BORDER), px(BAR_RADIUS)
+        box = (left, top, width, high)
+        batch.shape(box, rgba(style.color("background"), 0.8), radius=radius)
+        fill = max(0.0, min(1.0, self.bar)) * (width - 2 * edge)
         if fill > 0:
             batch.shape(
-                (
-                    left + BAR_BORDER,
-                    top + BAR_BORDER,
-                    fill,
-                    BAR_HEIGHT - 2 * BAR_BORDER,
-                ),
+                (left + edge, top + edge, fill, high - 2 * edge),
                 rgba(style.color("accent"), FILL_ALPHA),
-                radius=BAR_RADIUS,
+                radius=radius,
             )
         batch.shape(
             box,
             rgba(style.color("button_border"), 0.8),
-            radius=BAR_RADIUS,
-            border=BAR_BORDER,
+            radius=radius,
+            border=edge,
         )
 
     def _draw_progress(self) -> None:
         app = self.app
         style = app.ui
+        px = style.px
+        heading_size, stage_size = (
+            style.font(HEADING_SIZE),
+            style.font(STAGE_SIZE),
+        )
+        hint_size, gap, pad = (
+            style.font(HINT_SIZE),
+            px(STAGE_GAP),
+            px(PANEL_PADDING),
+        )
         task = self.job.task
         self.bar += (task.fraction - self.bar) * BAR_EASING
-        left = self.panel.x + PANEL_PADDING
-        width = self.panel.w - 2 * PANEL_PADDING
         middle = self.panel.x + self.panel.w / 2
         dots = int((Window.time() - self.started) / DOT_PERIOD) % DOT_CYCLE
         heading = self.job.heading + "." * dots
         full = app.text.measure(
-            self.job.heading + "." * (DOT_CYCLE - 1), HEADING_SIZE
+            self.job.heading + "." * (DOT_CYCLE - 1), heading_size
         )
-        y = self.panel.y + PANEL_PADDING + HEADING_SIZE / 2
+        y = self.panel.y + pad + heading_size / 2
         app.text.draw(
             app.batch,
             heading,
             (middle - full[0] / 2, y),
             TextStyle(
-                HEADING_SIZE, rgba(style.color("text")), Anchor.MIDDLE_LEFT
+                heading_size, rgba(style.color("text")), Anchor.MIDDLE_LEFT
             ),
         )
-        y += HEADING_SIZE / 2 + STAGE_GAP
-        self._draw_bar(left, y, width)
-        y += BAR_HEIGHT + STAGE_GAP + STAGE_SIZE / 2
+        y += heading_size / 2 + gap
+        self._draw_bar(self.panel.x + pad, y, self.panel.w - 2 * pad)
+        y += px(BAR_HEIGHT) + gap + stage_size / 2
         app.text.draw(
             app.batch,
             task.stage,
             (middle, y),
             TextStyle(
-                STAGE_SIZE, rgba(style.color("text_dim")), Anchor.CENTER
+                stage_size, rgba(style.color("text_dim")), Anchor.CENTER
             ),
         )
-        y += STAGE_SIZE / 2 + STAGE_GAP + HINT_SIZE / 2
+        y += stage_size / 2 + gap + hint_size / 2
         app.text.draw(
             app.batch,
             "Esc cancels",
             (middle, y),
-            TextStyle(HINT_SIZE, rgba(style.color("text_dim")), Anchor.CENTER),
+            TextStyle(hint_size, rgba(style.color("text_dim")), Anchor.CENTER),
         )
 
     def render(self) -> None:

@@ -1115,7 +1115,7 @@ def test_a_secret_stays_hidden_until_it_is_unlocked(
             play.tick()
         screen = open_screen(app, play)
         index = screen.listed.index(secret)
-        screen.scroll = screen.clamp_scroll(index * ROW_HEIGHT)
+        screen.scroll = screen.clamp_scroll(index * screen.row_height)
         assert screen.is_visible(index)
         locked = shown_text(app, screen)
         assert HIDDEN_TITLE in locked
@@ -1267,3 +1267,22 @@ def test_locked_hidden_ones_never_reach_a_client(
         assert achievement.description not in wire
         if achievement.id != "hard_landing":
             assert achievement.id not in wire
+
+
+def test_the_screen_follows_the_gui_scale(app: App) -> None:
+    """At twice the scale, rows and the panel are twice as big."""
+    play = PlayScene.singleplayer(app)
+    try:
+        screen = open_screen(app, play)
+        assert screen.row_height == ROW_HEIGHT
+        normal = screen.row_rect(0)
+        app.ui.scale = 2.0
+        screen.update_layout()
+        assert screen.row_height == 2 * ROW_HEIGHT
+        big = screen.row_rect(0)
+        assert big.h == 2 * normal.h
+        assert big.w > normal.w
+        assert screen.back_button.rect.h == 2 * app.ui.button.height
+    finally:
+        app.ui.scale = 1.0
+        play.leave()

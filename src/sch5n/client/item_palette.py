@@ -11,6 +11,7 @@ from sch5n.client.recipe_book import Entry, sort_key
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, TextField
+from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
 from sch5n.math.rect import Rect
 
@@ -29,6 +30,8 @@ SEARCH_GAP = 4
 MAX_SEARCH = 32
 SCROLLBAR_WIDTH = 4
 HINT_SIZE = 12
+HINT_INDENT = 8
+"""Pixels between the search field's edge and its placeholder."""
 Area = tuple[float, float, float, float]
 """Left, top, right and bottom of the free space on screen."""
 
@@ -41,6 +44,16 @@ def _words(item: ItemDef) -> str:
 
     """
     return f"{item.name.replace("_", " ")} {item.spec.name}".lower()
+
+
+def _scaled(base: InventoryLayout, size: float) -> float:
+    """Scale a size for the 100% GUI scale to the scale of the slots.
+
+    Returns:
+        float: Whole UI pixels.
+
+    """
+    return base.snap(size * base.unit / GUI_PIXELS_AT_ONE)
 
 
 class ItemPalette:
@@ -79,15 +92,19 @@ class ItemPalette:
         """
         self._base, self._area = base, area
         left, top, right, bottom = area
+        pad = _scaled(base, PANEL_PAD)
+        field_top = (
+            top + _scaled(base, PANEL_TITLE) + _scaled(base, SEARCH_GAP)
+        )
         border = base.border
         step = base.slot_size + base.padding
-        inside = 2 * (PANEL_PAD + border)
+        inside = 2 * (pad + border)
         columns = min(
             COLUMNS, int((right - left - inside + base.padding) // step)
         )
-        grid_top = top + PANEL_TITLE + SEARCH_GAP + SEARCH_HEIGHT + PANEL_PAD
+        grid_top = field_top + _scaled(base, SEARCH_HEIGHT) + pad
         fit = int(
-            (bottom - grid_top - PANEL_PAD - 2 * border + base.padding) // step
+            (bottom - grid_top - pad - 2 * border + base.padding) // step
         )
         if columns < MIN_COLUMNS or fit < 1:
             self.grid = None
@@ -101,7 +118,7 @@ class ItemPalette:
             columns=columns,
             slot_count=len(self.shown),
             cells=(),
-            origin=(left + PANEL_PAD + border, grid_top + border),
+            origin=(left + pad + border, grid_top + border),
             rows_shown=visible,
             scroll=self.scroll,
         )
@@ -109,18 +126,13 @@ class ItemPalette:
             left,
             top,
             columns * step - base.padding + inside,
-            grid_top
-            - top
-            + visible * step
-            - base.padding
-            + 2 * border
-            + PANEL_PAD,
+            grid_top - top + visible * step - base.padding + 2 * border + pad,
         )
         self.search.rect = Rect(
-            left + PANEL_PAD,
-            top + PANEL_TITLE + SEARCH_GAP,
-            self.frame.w - 2 * PANEL_PAD,
-            SEARCH_HEIGHT,
+            left + pad,
+            field_top,
+            self.frame.w - 2 * pad,
+            grid_top - pad - field_top,
         )
 
     def refresh(self) -> None:
@@ -194,14 +206,20 @@ class ItemPalette:
         hud.draw_panel(batch, self.frame, "Items")
         self.search.track_mouse(mouse)
         self.search.draw(batch, text, style, focused=self.focused, caret=caret)
+        px = style.px
         dim = TextStyle(
-            size=HINT_SIZE,
+            size=style.font(HINT_SIZE),
             color=rgba(style.color("text_dim")),
             anchor=Anchor.MIDDLE_LEFT,
         )
         rect = self.search.rect
         if not self.search.text and not self.focused:
-            text.draw(batch, "Search", (rect.x + 8, rect.center[1]), dim)
+            text.draw(
+                batch,
+                "Search",
+                (rect.x + px(HINT_INDENT), rect.center[1]),
+                dim,
+            )
         if not self.shown:
             text.draw(
                 batch,
@@ -222,9 +240,10 @@ class ItemPalette:
             slots = grid.bounds(hotbar_only=False)
             height = slots.h * grid.rows_shown / grid.rows
             top = slots.y + (slots.h - height) * grid.scroll / grid.max_scroll
-            x = self.frame.right - (PANEL_PAD + SCROLLBAR_WIDTH) / 2
+            bar = px(SCROLLBAR_WIDTH)
+            x = self.frame.right - (px(PANEL_PAD) + bar) / 2
             batch.shape(
-                (x, top, SCROLLBAR_WIDTH, height),
+                (x, top, bar, height),
                 rgba(style.color("text_dim"), 0.6),
-                radius=SCROLLBAR_WIDTH / 2,
+                radius=bar / 2,
             )

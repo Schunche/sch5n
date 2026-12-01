@@ -78,6 +78,10 @@ TOAST_SECONDS = 2.5
 TOAST_ERROR_SECONDS = 8.0
 ERROR_COLOR = (255, 96, 96)
 
+STATUS_SIZE = 14
+STATUS_MARGIN = 8
+SELECTED_SIZE = 16
+
 
 @dataclass(slots=True)
 class Toast:
@@ -205,6 +209,17 @@ class MapScene(Scene):
         ticks = round(seconds * self.app.tick_rate)
         self.toast = Toast(text, error, ticks)
 
+    @property
+    def icon_size(self) -> int:
+        """Size of a block picture in the interface.
+
+        Returns:
+            int: The tile size, enlarged by a whole factor at large GUI
+            scales so the block is still drawn in whole pixels.
+
+        """
+        return self.tile_size * max(1, math.floor(self.app.ui.scale))
+
     def palette_grid(self) -> GridLayout:
         """Where the palette's blocks are on screen.
 
@@ -213,19 +228,20 @@ class MapScene(Scene):
 
         """
         w, h = self.app.screen
-        step = PALETTE_CELL + PALETTE_GAP
-        width = PALETTE_COLUMNS * step - PALETTE_GAP
-        chrome = 2 * (PALETTE_MARGIN + PALETTE_PADDING + PALETTE_LABEL)
+        px = self.app.ui.px
+        cell, gap = px(PALETTE_CELL), px(PALETTE_GAP)
+        margin, pad = px(PALETTE_MARGIN), px(PALETTE_PADDING)
+        label = px(PALETTE_LABEL)
+        step = cell + gap
+        width = PALETTE_COLUMNS * step - gap
+        chrome = 2 * (margin + pad + label)
         return GridLayout(
             count=len(self.palette),
             columns=PALETTE_COLUMNS,
-            visible_rows=max(int((h - chrome + PALETTE_GAP) // step), 1),
-            origin=(
-                w - PALETTE_MARGIN - PALETTE_PADDING - width,
-                PALETTE_MARGIN + PALETTE_PADDING + PALETTE_LABEL,
-            ),
-            cell=PALETTE_CELL,
-            gap=PALETTE_GAP,
+            visible_rows=max(int((h - chrome + gap) // step), 1),
+            origin=(w - margin - pad - width, margin + pad + label),
+            cell=cell,
+            gap=gap,
         )
 
     def palette_panel(self) -> Rect:
@@ -236,11 +252,13 @@ class MapScene(Scene):
 
         """
         area = self.palette_grid().area
+        px = self.app.ui.px
+        pad, label = px(PALETTE_PADDING), px(PALETTE_LABEL)
         return Rect(
-            area.x - PALETTE_PADDING,
-            area.y - PALETTE_LABEL - PALETTE_PADDING,
-            area.w + 2 * PALETTE_PADDING,
-            area.h + 2 * (PALETTE_LABEL + PALETTE_PADDING),
+            area.x - pad,
+            area.y - label - pad,
+            area.w + 2 * pad,
+            area.h + 2 * (label + pad),
         )
 
     def over_palette(self, pos: tuple[float, float]) -> bool:
@@ -303,25 +321,27 @@ class MapScene(Scene):
             self.palette_scroll
         )
         app = self.app
+        px = app.ui.px
+        pad, gap = px(PANEL_PADDING), px(GAP)
         group = specs(PROMPT_ENTRIES)
         width = group_width(app.text, group, app.ui)
-        step = app.ui.button.height + GAP
-        title = PROMPT_TITLE_SIZE + PANEL_PADDING
+        step = px(app.ui.button.height) + gap
+        title = app.ui.font(PROMPT_TITLE_SIZE) + pad
         w, h = app.screen
-        height = title + len(PROMPT_ENTRIES) * step - GAP
+        height = title + len(PROMPT_ENTRIES) * step - gap
         self.panel = Rect(
-            (w - width) / 2 - PANEL_PADDING,
-            (h - height) / 2 - PANEL_PADDING,
-            width + 2 * PANEL_PADDING,
-            height + 2 * PANEL_PADDING,
+            (w - width) / 2 - pad,
+            (h - height) / 2 - pad,
+            width + 2 * pad,
+            height + 2 * pad,
         )
         self.buttons = button_stack(
             group,
             app.text,
             app.ui,
             StackArea(
-                self.panel.x + PANEL_PADDING,
-                self.panel.y + PANEL_PADDING + title,
+                self.panel.x + pad,
+                self.panel.y + pad + title,
                 width=width,
             ),
         )
@@ -484,13 +504,15 @@ class MapScene(Scene):
             self._draw_ghost()
 
         app.batch.begin(app.screen)
+        px = app.ui.px
         color = rgba(app.ui.color("text"))
-        y = app.screen[1] - 8
+        size, margin = app.ui.font(STATUS_SIZE), px(STATUS_MARGIN)
+        y = app.screen[1] - margin
         for line in reversed(self.status_lines()):
-            _, h = app.text.measure(line, 14)
+            _, h = app.text.measure(line, size)
             y -= h
             app.text.draw(
-                app.batch, line, (8, y), TextStyle(size=14, color=color)
+                app.batch, line, (margin, y), TextStyle(size=size, color=color)
             )
         if self.editing:
             self._draw_selected()
@@ -536,9 +558,10 @@ class MapScene(Scene):
         if grid.max_scroll:
             self._draw_scrollbar(grid)
 
+        px = app.ui.px
         color = rgba(app.ui.color("text"))
         middle = panel.center[0]
-        edge = PALETTE_PADDING + PALETTE_LABEL / 2
+        edge = px(PALETTE_PADDING) + px(PALETTE_LABEL) / 2
         name = self._block_name(self.selected if hovered is None else hovered)
         for text, y in (
             ("Blocks", panel.top + edge),
@@ -548,28 +571,31 @@ class MapScene(Scene):
                 app.batch,
                 text,
                 (middle, y),
-                TextStyle(PALETTE_TEXT_SIZE, color, Anchor.CENTER),
+                TextStyle(
+                    app.ui.font(PALETTE_TEXT_SIZE), color, Anchor.CENTER
+                ),
             )
 
     def _draw_cell(self, index: int, cell: Rect, *, hovered: bool) -> None:
         """Draw one block of the palette."""
         app = self.app
         style = app.ui.button
+        px = app.ui.px
         box = (cell.x, cell.y, cell.w, cell.h)
         fill = "button_hover" if hovered else "button_inner"
-        app.batch.shape(
-            box, rgba(app.ui.color(fill)), radius=style.border_radius
-        )
+        radius = px(style.border_radius)
+        app.batch.shape(box, rgba(app.ui.color(fill)), radius=radius)
         selected = index == self.selected
         app.batch.shape(
             box,
             rgba(app.ui.color("accent" if selected else "button_border")),
-            radius=style.border_radius,
-            border=style.border_width if selected else style.border_width / 2,
+            radius=radius,
+            border=px(
+                style.border_width if selected else style.border_width / 2
+            ),
         )
         block, variant = self.palette[index]
-        # Already tile sized, so it is drawn pixel for pixel.
-        size = self.tile_size
+        size = self.icon_size
         x, y = cell.center
         app.batch.sprite(
             app.assets.atlas,
@@ -580,8 +606,10 @@ class MapScene(Scene):
     def _draw_scrollbar(self, grid: GridLayout) -> None:
         """Show which part of the palette is visible."""
         app = self.app
+        px = app.ui.px
         area = grid.area
-        x = area.right + (PALETTE_PADDING - PALETTE_SCROLLBAR) / 2
+        bar = px(PALETTE_SCROLLBAR)
+        x = area.right + (px(PALETTE_PADDING) - bar) / 2
         height = area.h * grid.visible_rows / grid.rows
         top = area.y + area.h * self.palette_scroll / grid.rows
         for y, h, color in (
@@ -589,9 +617,9 @@ class MapScene(Scene):
             (top, height, "accent"),
         ):
             app.batch.shape(
-                (x, y, PALETTE_SCROLLBAR, h),
+                (x, y, bar, h),
                 rgba(app.ui.color(color)),
-                radius=PALETTE_SCROLLBAR / 2,
+                radius=bar / 2,
             )
 
     def _draw_toast(self) -> None:
@@ -600,28 +628,28 @@ class MapScene(Scene):
         if toast is None:
             return
         app = self.app
-        w, h = app.text.measure(toast.text, TOAST_TEXT_SIZE)
-        width = w + 2 * TOAST_PADDING
-        height = h + 2 * TOAST_PADDING
+        px = app.ui.px
+        size = app.ui.font(TOAST_TEXT_SIZE)
+        w, h = app.text.measure(toast.text, size)
+        width = w + 2 * px(TOAST_PADDING)
+        height = h + 2 * px(TOAST_PADDING)
         # Centered in the room left of the palette, when it fits there.
         room = self.palette_panel().x if self.editing else app.screen[0]
         x = max((room - width) / 2, 0)
-        rect = Rect(x, TOAST_TOP, width, height)
+        rect = Rect(x, px(TOAST_TOP), width, height)
         draw_panel(app.batch, rect, app.ui)
         edge = ERROR_COLOR if toast.error else app.ui.color("accent")
         app.batch.shape(
             (rect.x, rect.y, rect.w, rect.h),
             rgba(edge),
-            radius=app.ui.button.border_radius,
-            border=app.ui.button.border_width,
+            radius=px(app.ui.button.border_radius),
+            border=px(app.ui.button.border_width),
         )
         app.text.draw(
             app.batch,
             toast.text,
             rect.center,
-            TextStyle(
-                TOAST_TEXT_SIZE, rgba(app.ui.color("text")), Anchor.CENTER
-            ),
+            TextStyle(size, rgba(app.ui.color("text")), Anchor.CENTER),
         )
 
     def _draw_prompt(self) -> None:
@@ -633,10 +661,14 @@ class MapScene(Scene):
             PROMPT_TITLE,
             (
                 app.screen[0] / 2,
-                self.panel.y + PANEL_PADDING + PROMPT_TITLE_SIZE / 2,
+                self.panel.y
+                + app.ui.px(PANEL_PADDING)
+                + app.ui.font(PROMPT_TITLE_SIZE) / 2,
             ),
             TextStyle(
-                PROMPT_TITLE_SIZE, rgba(app.ui.color("text")), Anchor.CENTER
+                app.ui.font(PROMPT_TITLE_SIZE),
+                rgba(app.ui.color("text")),
+                Anchor.CENTER,
             ),
         )
         mouse = app.window.mouse_pos
@@ -657,7 +689,7 @@ class MapScene(Scene):
     def _draw_selected(self) -> None:
         """Preview of the selected tile in the corner."""
         app = self.app
-        size = self.tile_size
+        size = self.icon_size
         pad = size // 2
         app.batch.sprite(
             app.assets.atlas, (pad, pad, size, size), self._selected_region()
@@ -666,5 +698,8 @@ class MapScene(Scene):
             app.batch,
             self._block_name(self.selected),
             (pad * 2 + size, pad + size / 4),
-            TextStyle(size=16, color=rgba(app.ui.color("text"))),
+            TextStyle(
+                size=app.ui.font(SELECTED_SIZE),
+                color=rgba(app.ui.color("text")),
+            ),
         )
