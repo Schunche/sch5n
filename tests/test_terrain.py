@@ -136,10 +136,12 @@ def test_the_surface_is_covered_and_trees_cross_chunk_seams(
 def test_a_chunk_is_made_quickly(content: Content) -> None:
     """Streaming needs cheap chunks: well under a frame on average."""
     terrain = Terrain(content.blocks, SEED)
-    start = time.perf_counter()
+    # CPU time of this process, so other programs on a busy machine do
+    # not count.
+    start = time.process_time()
     count = 0
     for cx in range(20, 30):
         for cy in range(MIN_CY, MAX_CY + 1):
             terrain.chunk(cx, cy)
             count += 1
-    assert (time.perf_counter() - start) / count < 0.03  # ruff: ignore[magic-value-comparison]
+    assert (time.process_time() - start) / count < 0.03  # ruff: ignore[magic-value-comparison]

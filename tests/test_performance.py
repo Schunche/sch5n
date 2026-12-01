@@ -236,10 +236,12 @@ def test_chunks_are_made_quickly(content: Content) -> None:
     """A chunk of land takes a fraction of a second, never seconds."""
     tilemap = TileMap(content.blocks)
     tilemap.terrain = Terrain(content.blocks, 3)
-    started = time.perf_counter()
+    # CPU time of this process, so other programs on a busy machine do
+    # not count.
+    started = time.process_time()
     for cx in range(CHUNKS):
         tilemap.ensure(cx, 1)
-    assert (time.perf_counter() - started) / CHUNKS < CHUNK_BUDGET
+    assert (time.process_time() - started) / CHUNKS < CHUNK_BUDGET
 
 
 def test_the_spawn_column_is_found_once(content: Content) -> None:
@@ -310,7 +312,9 @@ def test_a_server_with_four_players_ticks_quickly(
         server.step()
         for session in sessions:
             session.poll()
-    started = time.perf_counter()
+    # CPU time of this process, so other programs on a busy machine do
+    # not count.
+    started = time.process_time()
     for _ in range(TICKS):
         if walking:
             for player in server.game.players.values():
@@ -318,4 +322,4 @@ def test_a_server_with_four_players_ticks_quickly(
         server.step()
         for session in sessions:
             session.poll()
-    assert (time.perf_counter() - started) / TICKS < TICK_BUDGET
+    assert (time.process_time() - started) / TICKS < TICK_BUDGET
