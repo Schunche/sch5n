@@ -39,3 +39,9 @@ steps are in `android.md`.
    input, the SDL window backend, the Android entry point) and add tests
    for it. Once the numbers settle, set a floor so CI fails when coverage
    drops.
+7. **More bosses.** Add bosses beyond the Slime Baron. Find out first
+   what the game already has (boss data, the boss bar, summoning, arenas,
+   music, drops), then add several, each tied to a biome or depth, with
+   its own attack patterns, a summoning item or condition, a death
+   animation (bosses already get a bigger one), and loot that unlocks
+   something. Ask the user for the line-up before building it.
