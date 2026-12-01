@@ -533,6 +533,9 @@ class Settings(_Model):
     of the window."""
     theme: str = "dusk"
     """Name of a theme in `ui.json`."""
+    language: str | None = None
+    """Code of the language of the text (`sch5n.i18n.LANGUAGES`); `None`
+    until the player picked one on the first start."""
     menu_background: MenuBackground = MenuBackground.WORLD
     cursor: CursorStyle = CursorStyle.GAME
     font: str = "vt323"

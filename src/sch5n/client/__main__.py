@@ -18,6 +18,7 @@ from sch5n.log.logger import init as init_logging
 from sch5n.utility.path import is_developing
 from sch5n.world.io import DEFAULT_MAP, is_protected, map_file
 lazy from sch5n.client.app import App, Options
+lazy from sch5n.client.scenes.language import LanguageScene
 lazy from sch5n.client.scenes.map_tools import MapScene
 lazy from sch5n.client.scenes.menu import MainMenu
 lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
@@ -130,9 +131,11 @@ def first_scene(app: App) -> Scene:
         Scene: The scene to start with.
 
     """
-    menu = MainMenu(app)
     if app.options.connect is None:
-        return menu
+        if app.settings.language is None:
+            return LanguageScene(app, lambda: MainMenu(app))
+        return MainMenu(app)
+    menu = MainMenu(app)
     scene = MultiplayerScene(app, back=menu)
     scene.join(app.options.connect)
     return scene

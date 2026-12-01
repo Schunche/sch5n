@@ -57,6 +57,7 @@ from sch5n.game.content import (
     load_ui,
     save_settings,
 )
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import finish_closing
 from sch5n.utility import path
@@ -133,6 +134,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             self.options.settings_file or path.user_settings_file()
         )
         self.settings = load_settings(path.DATA_DIR, self.settings_file)
+        set_language(self.settings.language or DEFAULT_LANGUAGE)
         self.steam = Steam.start(
             enabled=self.settings.steam and not self.options.hidden
         )
@@ -357,6 +359,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         })
         self._apply_video(previous)
         self.ui.set_theme(self.settings.theme)
+        if previous.language != self.settings.language:
+            set_language(self.settings.language or DEFAULT_LANGUAGE)
         self._apply_cursor(previous)
         if previous.gui_scale != self.settings.gui_scale:
             self._update_viewport()
