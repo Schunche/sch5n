@@ -140,7 +140,6 @@ def load(path: Path) -> np.ndarray:
         np.ndarray: RGBA pixels, shape `(height, width, 4)`.
 
     """
-    pygame.init()
     surface = pygame.image.load(str(path))
     data = pygame.image.tobytes(surface, "RGBA")
     width, height = surface.get_size()

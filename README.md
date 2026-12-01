@@ -29,7 +29,9 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
     uv sync --python 3.15
     uv run sch5n
 
-`uv build` builds the wheel and source distribution.
+`uv build` builds the wheel and source distribution. Both hold only the
+code (`src/sch5n`): `assets/` and `data/` stay in the game folder, so run the
+game from it, or point `SCH5N_ASSETS` and `SCH5N_DATA` at them.
 
 [android/README.md](android/README.md) builds an Android APK.
 
