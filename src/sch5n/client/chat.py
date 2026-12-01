@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
+    from sch5n.client.ui import Measures
     from sch5n.client.window import Event
     from sch5n.net.protocol import ChatMessage
 
@@ -222,6 +223,42 @@ def show_links(
         return title_label(ids.index(name), titles[name])
 
     return ACHIEVEMENT_LINK.sub(title, ITEM_LINK.sub(label, text))
+
+
+def cell_positions(
+    text: Measures, line: str, links: list[int], char_w: float
+) -> Callable[[int], float]:
+    """Find where each character of a chat line starts.
+
+    Text is measured, so a name or title drawn over its place lines up in
+    any font, not only in one whose letters are all as wide. An item link
+    is `LINK_CELLS` cells of `char_w`.
+
+    Returns:
+        Callable[[int], float]: Pixels from the line's start to the
+        character at an index.
+
+    """
+    starts = sorted(links)
+
+    def x_at(index: int) -> float:
+        width = 0.0
+        done = 0
+        for start in starts:
+            if start >= index:
+                break
+            width += (
+                text.measure(line[done:start], TEXT_SIZE)[0]
+                if start > done
+                else 0
+            )
+            width += LINK_CELLS * char_w
+            done = start + LINK_CELLS
+        if index > done:
+            width += text.measure(line[done:index], TEXT_SIZE)[0]
+        return width
+
+    return x_at
 
 
 def split_titles(
@@ -994,34 +1031,32 @@ class ChatBox:
             for found in LINK_RUN.finditer(line)
             if ord(found.group(1)) - LINK_BASE < len(names)
         ]
-        plain = LINK_RUN.sub(" " * LINK_CELLS, line)
-        for mark in shown.marks:
-            end = mark.start + mark.length
-            plain = plain[: mark.start] + " " * mark.length + plain[end:]
-        for start, title, _name in titles:
-            plain = (
-                plain[:start] + " " * len(title) + plain[start + len(title) :]
-            )
-        text.draw(
-            batch,
-            plain,
-            (x, y),
-            TextStyle(
-                size=TEXT_SIZE,
-                color=rgba(self._line_color(style, shown.kind), alpha),
-            ),
+        x_at = cell_positions(text, line, [s for s, _ in links], char_w)
+        special = sorted([
+            *((m.start, m.length) for m in shown.marks),
+            *((start, len(title)) for start, title, _ in titles),
+            *((start, LINK_CELLS) for start, _ in links),
+        ])
+        plain = TextStyle(
+            size=TEXT_SIZE,
+            color=rgba(self._line_color(style, shown.kind), alpha),
         )
+        done = 0
+        for start, length in [*special, (len(line), 0)]:
+            if start > done:
+                text.draw(batch, line[done:start], (x + x_at(done), y), plain)
+            done = max(done, start + length)
         for mark in shown.marks:
             text.draw(
                 batch,
                 line[mark.start : mark.start + mark.length],
-                (x + mark.start * char_w, y),
+                (x + x_at(mark.start), y),
                 TextStyle(size=TEXT_SIZE, color=rgba(mark.color, alpha)),
             )
         line_h = text.measure("Mg", TEXT_SIZE)[1]
         for start, title, name in titles:
-            left = x + start * char_w
-            width = len(title) * char_w
+            left = x + x_at(start)
+            width = x_at(start + len(title)) - x_at(start)
             text.draw(
                 batch,
                 title,
@@ -1040,7 +1075,7 @@ class ChatBox:
                     ChatLink(LinkKind.ACHIEVEMENT, name),
                 ))
         for start, item in links:
-            left = x + start * char_w
+            left = x + x_at(start)
             width = LINK_CELLS * char_w
             self.draw_icon(
                 batch,

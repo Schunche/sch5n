@@ -8,6 +8,7 @@ from sch5n.client.chat import (
     SHOW_SECONDS,
     TIP_PREFIX,
     ChatBox,
+    cell_positions,
     format_line,
     wrap,
 )
@@ -150,3 +151,27 @@ def test_paste_and_scrollback() -> None:
     assert 0 < box.scroll <= total
     box.handle(ScrollEvent(0, -1000), lambda: "")
     assert box.scroll == 0
+
+
+class NarrowSpaces:
+    """A font whose spaces are narrower than its letters."""
+
+    def measure(  # ruff: ignore[no-self-use]
+        self, text: str, size: int
+    ) -> tuple[int, int]:
+        """Measure text: letters 8 pixels, spaces 3.
+
+        Returns:
+            tuple[int, int]: Width and height.
+
+        """
+        return (sum(3 if c == " " else 8 for c in text), size)
+
+
+def test_names_line_up_in_a_font_with_narrow_spaces() -> None:
+    """The rest of a join line starts after the name, not under it."""
+    line = "Schunche left the game"
+    x_at = cell_positions(NarrowSpaces(), line, [], 8)
+    name_end = x_at(len("Schunche"))
+    assert name_end == NarrowSpaces().measure("Schunche", 16)[0]
+    assert x_at(len("Schunche ")) > name_end
