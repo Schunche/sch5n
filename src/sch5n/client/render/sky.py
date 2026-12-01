@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sch5n.client.render.program import uniform
+from sch5n.client.render.program import load_program, uniform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,13 +39,8 @@ class SkyRenderer:
     def __init__(self, ctx: moderngl.Context, shader_dir: Path) -> None:
         """Compile the sky shader."""
         self.ctx = ctx
-        self.program = ctx.program(
-            vertex_shader=(shader_dir / "fullscreen.vert").read_text(
-                encoding="utf-8"
-            ),
-            fragment_shader=(shader_dir / "sky.frag").read_text(
-                encoding="utf-8"
-            ),
+        self.program = load_program(
+            ctx, shader_dir, "fullscreen.vert", "sky.frag"
         )
         # The vertices come from gl_VertexID, no buffers are needed.
         self.vao = ctx.vertex_array(self.program, [])

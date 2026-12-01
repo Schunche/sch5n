@@ -12,7 +12,7 @@ import numpy as np
 lazy import moderngl
 
 from sch5n.client.render.atlas import FULL, Region
-from sch5n.client.render.program import uniform
+from sch5n.client.render.program import load_program, uniform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -100,13 +100,8 @@ class SpriteBatch:
     ) -> None:
         """Compile the shader and allocate buffers."""
         self.ctx = ctx
-        self.program = ctx.program(
-            vertex_shader=(shader_dir / "sprite.vert").read_text(
-                encoding="utf-8"
-            ),
-            fragment_shader=(shader_dir / "sprite.frag").read_text(
-                encoding="utf-8"
-            ),
+        self.program = load_program(
+            ctx, shader_dir, "sprite.vert", "sprite.frag"
         )
         self._quad = ctx.buffer(
             np.array([0, 0, 1, 0, 0, 1, 1, 1], dtype=np.float32).tobytes()

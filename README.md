@@ -296,7 +296,7 @@ Look at `assets/textures` for the names of every texture.
 Themes live in `data/ui.json`: Dusk (default), Forest, Ocean,
 Ember and Classic (the original look). A theme sets the GUI colors and the
 menu background: an animated, pixelated shader in three colors
-(`assets/shaders/background.frag`), an image, or a solid color. Add your
+(`assets/shaders/*/background.frag`), an image, or a solid color. Add your
 own by copying an entry.
 
 ## Dependencies
@@ -325,7 +325,9 @@ own by copying an entry.
 
     assets/              what draws the game
         textures/        images
-        shaders/         GLSL shaders
+        shaders/         GLSL shaders, the same files in two versions:
+            desktop/     OpenGL 3.3 core (`#version 330 core`)
+            es/          OpenGL ES 3.0 for Android (`#version 300 es`), same body plus precision lines
         fonts/           pixel fonts and their licenses
     data/                what defines the game: rules, blocks, items, animations, UI style, default settings (JSON)
         maps/            bundled maps, and the ones made with the editor
@@ -342,13 +344,13 @@ own by copying an entry.
         math/, log/, utility/, ...
     tests/
 
-The sky behind the world is a shader too (`assets/shaders/sky.frag`): a
+The sky behind the world is a shader too (`assets/shaders/*/sky.frag`): a
 smooth gradient from a bright horizon to a deep blue zenith with a soft
 sun glow, moving with slight parallax, that turns dark navy deep
 underground. Its colors, sun and sizes are under `sky` in `game.json`.
 
 In front of it stand three bands of distant hills, mountains and trees
-(`assets/shaders/scenery.frag`, textures in `assets/textures/background`,
+(`assets/shaders/*/scenery.frag`, textures in `assets/textures/background`,
 named `<biome>_<far|mid|near>.png`). They repeat sideways, move at different
 speeds, follow the biome the camera is in, take on the colors of the sky
 and the time of day, and fade out underground. Their speeds, haze and sizes
