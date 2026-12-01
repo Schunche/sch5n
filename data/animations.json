@@ -173,7 +173,6 @@
         "bubble": {"path": "particle/bubble", "frame_ticks": 45, "loop": true},
         "puddle": {"path": "particle/puddle", "frame_ticks": 1, "loop": false}
     },
-    "tile_breakage": {"path": "tileBreakage", "frame_ticks": 1, "loop": false},
     "clouds": "cloud",
     "cursor": "icon/cursor",
     "window_icon": "icon/main",

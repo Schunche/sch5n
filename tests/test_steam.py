@@ -56,6 +56,7 @@ class FakeSteam:  # ruff: ignore[too-many-public-methods]
         self.left: list[int] = []
         self.invited: list[int] = []
         self.joins: list[int] = []
+        self.achievements: list[tuple[str, bool]] = []
 
     def _maybe_fail(self, call: str) -> None:
         if self.fail == call:
@@ -222,6 +223,10 @@ class FakeSteam:  # ruff: ignore[too-many-public-methods]
 
         """
         return []
+
+    def set_achievements(self, names: list[str], *, unlocked: bool) -> None:
+        """Record achievements set or cleared."""
+        self.achievements.extend((name, unlocked) for name in names)
 
 
 def test_without_steam_everything_is_a_no_op() -> None:
