@@ -774,21 +774,26 @@ class InventoryLayout:
     def slot_at(
         self, pos: tuple[float, float], *, hotbar_only: bool
     ) -> int | None:
-        """Slot whose border box contains `pos`.
+        """Slot under `pos`, or the nearest one in a gap between slots.
 
         Returns:
             int | None: Slot index, if any.
 
         """
+        reach = self.reach
         for index in self.shown(hotbar_only=hotbar_only):
-            if (
-                self
-                .slot_rect(index)
-                .inflated(self.border)
-                .contains_point(*pos)
-            ):
+            if self.slot_rect(index).inflated(reach).contains_point(*pos):
                 return index
         return None
+
+    @property
+    def reach(self) -> float:
+        """How far around its inside a slot takes clicks.
+
+        Its border, and half the gap to the next slot, so a click between
+        two slots goes to the nearer one.
+        """
+        return max(self.border, self.padding / 2)
 
     def bounds(self, *, hotbar_only: bool) -> Rect:
         """Area covered by the visible slots, borders included.
@@ -923,15 +928,15 @@ class CraftingLayout:
         return Rect(round(x - width / 2), round(y - height / 2), width, height)
 
     def slot_at(self, pos: tuple[float, float]) -> int | None:
-        """Grid slot whose border box contains `pos`.
+        """Grid slot under `pos`, or the nearest one in a gap.
 
         Returns:
             int | None: Slot index, if any.
 
         """
-        border = self.inventory.border
+        reach = self.inventory.reach
         for index in range(self.side**2):
-            if self.slot_rect(index).inflated(border).contains_point(*pos):
+            if self.slot_rect(index).inflated(reach).contains_point(*pos):
                 return index
         return None
 
@@ -1052,7 +1057,8 @@ class GridLayout:
 
         """
         for index in self.visible(scroll):
-            if self.cell_rect(index, scroll).contains_point(*pos):
+            box = self.cell_rect(index, scroll).inflated(self.gap / 2)
+            if box.contains_point(*pos):
                 return index
         return None
 

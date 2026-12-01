@@ -235,8 +235,19 @@ def test_inventory_layout(ui: Style) -> None:
     assert below.y == first.y + first.h + ui.slot.padding
     assert layout.slot_at(below.center, hotbar_only=False) == columns
     assert layout.slot_at(below.center, hotbar_only=True) is None
-    gap = (first.right + layout.slot_rect(1).x) / 2
-    assert layout.slot_at((gap, first.center[1]), hotbar_only=True) is None
+    # A click between two slots goes to the nearer one.
+    second = layout.slot_rect(1)
+    near_first = first.right + 1
+    near_second = second.x - 1
+    assert layout.slot_at((near_first, first.center[1]), hotbar_only=True) == 0
+    assert (
+        layout.slot_at((near_second, first.center[1]), hotbar_only=True) == 1
+    )
+    middle = (first.right + second.x) / 2
+    assert layout.slot_at((middle, first.center[1]), hotbar_only=True) in {
+        0,
+        1,
+    }
     hotbar = layout.bounds(hotbar_only=True)
     assert hotbar.contains_point(*layout.slot_rect(9).center)
 
@@ -369,7 +380,8 @@ def test_grid_layout_scrolls_by_rows() -> None:
     assert grid.scroll_to(0, 1) == 0
     assert grid.cell_at((101, 51), 0) == 0
     assert grid.cell_at((101, 51), 1) == grid.columns
-    assert grid.cell_at((142, 51), 0) is None  # the gap
+    assert grid.cell_at((141, 51), 0) == 0  # the gap: the nearer cell
+    assert grid.cell_at((143, 51), 0) == 1
     assert grid.cell_at((101, 139), 0) is None  # a hidden row
     assert grid.cell_at((101 + 2 * 44, 95), 1) is None  # past the last cell
     assert (grid.area.w, grid.area.h) == (172, 84)
