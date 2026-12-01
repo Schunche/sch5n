@@ -63,6 +63,9 @@ REPEAT_INTERVAL_MS = 33
 """Time between repeats of a held key."""
 
 WINDOWED_ORIGIN = (100, 100)
+MIN_VISIBLE = (64, 32)
+"""Least part of a window, across and down, that must be on a monitor for
+it to be put back where it was."""
 """Where a window that never was windowed appears when leaving fullscreen."""
 
 _SCANCODE_APPLICATION = 101
@@ -503,6 +506,52 @@ class SdlDisplay:
         # desktop fullscreen.
         self._window.set_mode((0, 0), pygame.FULLSCREEN)
         self._fullscreen = True
+
+    @staticmethod
+    def _knows_position() -> bool:
+        """Check whether SDL can tell and set where the window is.
+
+        Returns:
+            bool: False on Android, where it covers the screen, and on
+            Wayland, which never tells.
+
+        """
+        return not IS_ANDROID and pygame.display.get_driver() != "wayland"
+
+    def windowed_position(self) -> tuple[int, int] | None:
+        """Tell where the window is, or comes back to from fullscreen.
+
+        Returns:
+            tuple[int, int] | None: Its top left; `None` where SDL cannot
+            tell, or fullscreen without a windowed place to return to.
+
+        """
+        if not self._knows_position():
+            return None
+        if self.is_fullscreen:
+            return None if self._windowed is None else self._windowed[:2]
+        x, y = pygame.display.get_window_position()
+        return x, y
+
+    def place(self, pos: tuple[int, int]) -> None:
+        """Move the window to `pos`, if enough of it is then on a monitor.
+
+        SDL does not tell where monitors are, so they count as side by
+        side, left to right.
+        """
+        if not self._knows_position():
+            return
+        sizes = pygame.display.get_desktop_sizes()
+        right = sum(w for w, _ in sizes)
+        bottom = max((h for _, h in sizes), default=0)
+        width, _ = pygame.display.get_window_size()
+        x, y = pos
+        if (
+            x + width >= MIN_VISIBLE[0]
+            and x <= right - MIN_VISIBLE[0]
+            and 0 <= y <= bottom - MIN_VISIBLE[1]
+        ):
+            pygame.display.set_window_position(pos)
 
 
 class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]

@@ -403,6 +403,17 @@ class Display(Protocol):
         """Cover the monitor with an undecorated window at its desktop mode."""
         ...
 
+    def windowed_position(self) -> tuple[int, int] | None:
+        """Tell where the window is, or comes back to from fullscreen.
+
+        `None` where that is not known, like on Wayland, which never tells.
+        """
+        ...
+
+    def place(self, pos: tuple[int, int]) -> None:
+        """Move the window to `pos`, if it is then on a monitor."""
+        ...
+
 
 class Window:  # ruff: ignore[too-many-public-methods]
     """A window whose OpenGL context is current. Input arrives via `poll`.

@@ -13,7 +13,7 @@ import moderngl
 from sch5n.client import keys
 from sch5n.client.assets import ClientAssets
 from sch5n.client.audio import Audio
-from sch5n.client.hud_layout import effective_pixel, fitting_pixels
+from sch5n.client.hud_layout import effective_pixel, factor, fitting_pixels
 from sch5n.client.keybinds import Keybinds
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.background import BackgroundRenderer
@@ -184,6 +184,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             )
         )
         self._apply_cursor(None)
+        self._restore_position()
         self._apply_video(None)
         self._textures: dict[str, moderngl.Texture] = {}
         self._exit_callbacks: list[Callable[[], None]] = []
@@ -403,6 +404,7 @@ class App:  # ruff: ignore[too-many-public-methods]
         fb_w, fb_h = self.window.framebuffer_size
         self.ctx.viewport = (0, 0, fb_w, fb_h)
         self.batch.ui_pixel = self.gui_pixel()
+        self.ui.scale = factor(self.batch.ui_pixel)
 
     def gui_pixel(self) -> int:
         """Size the UI pixel for the GUI scale and the window.
@@ -477,12 +479,14 @@ class App:  # ruff: ignore[too-many-public-methods]
             )
         else:
             file = system_font(font.system)
-        return TextRenderer(
+        text = TextRenderer(
             self.ctx,
             file,
             pixel_grid=font.pixel_grid,
             scale_step=font.scale_step,
         )
+        self.ui.font_step = text.scale_step if text.pixelated else 0
+        return text
 
     @property
     def draws_cursor(self) -> bool:
@@ -707,11 +711,29 @@ class App:  # ruff: ignore[too-many-public-methods]
                 return False
         return True
 
+    def _restore_position(self) -> None:
+        """Open the window where it was when the game last closed."""
+        s = self.settings
+        if s.window_x is not None and s.window_y is not None:
+            self.window.display.place((s.window_x, s.window_y))
+
+    def _remember_position(self) -> None:
+        """Save where the window is, to open it there next time."""
+        pos = self.window.display.windowed_position()
+        s = self.settings
+        if pos is None or pos == (s.window_x, s.window_y):
+            return
+        self.settings = s.model_copy(
+            update={"window_x": pos[0], "window_y": pos[1]}
+        )
+        save_settings(self.settings, self.settings_file)
+
     def release(self) -> None:
         """Run exit callbacks, free resources and close the window."""
         for callback in list(reversed(self._exit_callbacks)):
             callback()
         self._exit_callbacks.clear()
+        self._remember_position()
         self.steam.close()
         finish_closing()
         for texture in self._textures.values():

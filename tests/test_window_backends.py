@@ -8,10 +8,11 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs our own i
 import sys
 from typing import TYPE_CHECKING, override
 
+import glfw
 import pygame
 import pytest
 
-from sch5n.client import keys, window
+from sch5n.client import keys, window, window_glfw
 from sch5n.client.__main__ import add_common_arguments
 from sch5n.client.window import (
     CharEvent,
@@ -376,3 +377,21 @@ def test_sdl_touches_become_touch_events(sdl_window: Window) -> None:
             keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, (7.0, 8.0), touch=True
         ),
     ]
+
+
+def test_glfw_never_asks_wayland_where_the_window_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wayland cannot tell or set a window's position; glfw warns if asked."""
+
+    def refuse(*_: object) -> None:
+        pytest.fail("asked Wayland for the window position")
+
+    monkeypatch.setattr(window_glfw, "_on_wayland", lambda: True)
+    monkeypatch.setattr(glfw, "get_window_pos", refuse)
+    monkeypatch.setattr(glfw, "set_window_pos", refuse)
+    display = object.__new__(window_glfw.GlfwDisplay)
+    display._window = None
+    assert display.windowed_position() is None
+    display.place((1, 2))
+    display._move(1, 2)

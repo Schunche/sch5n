@@ -730,11 +730,12 @@ class SettingsScene(Scene):
         if self.page is Page.VIDEO:
             self.rows = page_rows(self.app, self.page, self.controls)
         footer = specs(self._footer_entries())
-        area = RowArea(style.outer_padding, 0, w - 2 * style.outer_padding)
+        edge = style.px(style.outer_padding)
+        area = RowArea(edge, 0, w - 2 * edge)
         block = block_height(button_row(footer, text, style, area))
-        margin = block + 2 * FOOTER_MARGIN
+        margin = block + 2 * style.px(FOOTER_MARGIN)
         self._place_panel(margin)
-        top = self.panel.bottom + FOOTER_MARGIN
+        top = self.panel.bottom + style.px(FOOTER_MARGIN)
         self.buttons = button_row(
             footer,
             text,
@@ -753,25 +754,34 @@ class SettingsScene(Scene):
 
         """
         pages = len(Page)
-        sidebar = pages * pitch - GAP
+        px = self.app.ui.px
+        sidebar = pages * pitch - px(GAP)
         if self.in_game and isinstance(self.back, PlayScene):
             sidebar = (pages + SHORTCUT_GAP) * pitch + height
         rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
-        return max(sidebar, rows * pitch + MESSAGE_HEIGHT)
+        return max(sidebar, rows * pitch + px(MESSAGE_HEIGHT))
 
     def _place_panel(self, bottom_margin: float) -> None:
         """Place the panel, the sidebar in it and the table beside that."""
         w, h = self.app.screen
-        edge = self.app.ui.outer_padding
-        height = self.app.ui.button.height
-        pitch = height + GAP
+        style = self.app.ui
+        px = style.px
+        edge = px(style.outer_padding)
+        height = px(style.button.height)
+        pitch = height + px(GAP)
         sidebar_width = self._sidebar_width()
-        ideal = sidebar_width + TABLE_WIDTH + 3 * PANEL_PADDING
+        ideal = (
+            sidebar_width
+            + round(TABLE_WIDTH * style.scale)
+            + 3 * px(PANEL_PADDING)
+        )
         width = min(ideal, w - 2 * edge)
-        self.gutter = PANEL_PADDING if width == ideal else edge
-        room = max(h - PANEL_TOP - bottom_margin, 0)
+        self.gutter = px(PANEL_PADDING) if width == ideal else edge
+        room = max(h - px(PANEL_TOP) - bottom_margin, 0)
         wanted = 2 * self.gutter + self._content_height(pitch, height)
-        self.panel = Rect((w - width) / 2, PANEL_TOP, width, min(wanted, room))
+        self.panel = Rect(
+            (w - width) / 2, px(PANEL_TOP), width, min(wanted, room)
+        )
         left = self.panel.x + self.gutter
         top = self.panel.y + self.gutter
         self.sidebar = button_stack(
@@ -787,9 +797,13 @@ class SettingsScene(Scene):
                 table_left,
                 top,
                 self.panel.right - self.gutter - table_left,
-                max(self.panel.bottom - self.gutter - MESSAGE_HEIGHT - top, 0),
+                max(
+                    self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) - top,
+                    0,
+                ),
             ),
             pitch,
+            scale=style.scale,
         )
         self.value_width = self._value_width()
         self.scroll = self.table.clamp_scroll(self.scroll)
@@ -1276,18 +1290,15 @@ class SettingsScene(Scene):
 
         """
         span = self.table.span_rect(index, self.scroll)
-        return Rect(span.x, span.y, span.w - SLIDER_LABEL_WIDTH, span.h)
+        label = self.app.ui.px(SLIDER_LABEL_WIDTH)
+        return Rect(span.x, span.y, span.w - label, span.h)
 
     def _draw_slider(self, rect: Rect, option: Option) -> None:
         app = self.app
         value = getattr(app.settings, VOLUMES[option])
-        track = Rect(
-            rect.x,
-            rect.center[1] - SLIDER_HEIGHT / 2,
-            rect.w,
-            SLIDER_HEIGHT,
-        )
-        radius = SLIDER_HEIGHT / 2
+        thick = app.ui.px(SLIDER_HEIGHT)
+        track = Rect(rect.x, rect.center[1] - thick / 2, rect.w, thick)
+        radius = thick / 2
         app.batch.shape(
             (track.x, track.y, track.w, track.h),
             rgba(app.ui.color("button_inner")),
@@ -1300,7 +1311,7 @@ class SettingsScene(Scene):
                 rgba(app.ui.color("accent")),
                 radius=radius,
             )
-        knob = SLIDER_KNOB
+        knob = app.ui.px(SLIDER_KNOB)
         app.batch.shape(
             (track.x + fill - knob / 2, rect.center[1] - knob / 2, knob, knob),
             rgba(app.ui.color("text")),
@@ -1314,17 +1325,23 @@ class SettingsScene(Scene):
             str: The label that fits.
 
         """
+        ui = self.app.ui
         return self.app.text.fit(
-            label, ROW_LABEL_SIZE, table.label_width - LABEL_GAP
+            label,
+            ui.font(ROW_LABEL_SIZE),
+            table.label_width - ui.px(LABEL_GAP),
         )
 
     def _draw_row(
         self, index: int, row: Row, mouse: tuple[float, float]
     ) -> None:
         app = self.app
+        px = app.ui.px
         table = self.table
         label_style = TextStyle(
-            ROW_LABEL_SIZE, rgba(app.ui.color("text")), Anchor.MIDDLE_LEFT
+            app.ui.font(ROW_LABEL_SIZE),
+            rgba(app.ui.color("text")),
+            Anchor.MIDDLE_LEFT,
         )
         anchor = table.label_anchor(index, self.scroll)
         match row:
@@ -1335,11 +1352,13 @@ class SettingsScene(Scene):
                     rect = self.slider_rect(index)
                     self._draw_slider(rect, option)
                     value = TextStyle(
-                        14, rgba(app.ui.color("text_dim")), Anchor.MIDDLE_LEFT
+                        app.ui.font(14),
+                        rgba(app.ui.color("text_dim")),
+                        Anchor.MIDDLE_LEFT,
                     )
                     self._text(
                         option_value(app, option),
-                        (rect.right + SLIDER_HEIGHT * 2, rect.center[1]),
+                        (rect.right + px(SLIDER_HEIGHT * 2), rect.center[1]),
                         value,
                     )
                 elif option is self.editing:
@@ -1384,6 +1403,7 @@ class SettingsScene(Scene):
         mouse: tuple[float, float],
     ) -> None:
         app = self.app
+        px = app.ui.px
         table = self.table
         dim = rgba(app.ui.color("text_dim"))
         text = rgba(app.ui.color("text" if info.usable else "text_dim"))
@@ -1391,23 +1411,26 @@ class SettingsScene(Scene):
         icon = self.icons.get(info.id)
         shift = table.row_height if icon is not None else 0
         if icon is not None:
-            side = table.row_height - GAP
+            side = table.row_height - px(GAP)
             app.batch.sprite(
                 icon, (anchor[0], anchor[1] - side / 2, side, side)
             )
         anchor = (anchor[0] + shift, anchor[1])
         name = info.name
-        while len(name) > 1 and app.text.measure(name, 16)[0] > (
-            table.label_width - 8 - shift
+        size = app.ui.font(16)
+        while len(name) > 1 and app.text.measure(name, size)[0] > (
+            table.label_width - px(8) - shift
         ):
             name = name[:-2]
         if name != info.name:
             name = f"{name}..."
-        self._text(name, anchor, TextStyle(16, text, Anchor.MIDDLE_LEFT))
+        self._text(name, anchor, TextStyle(size, text, Anchor.MIDDLE_LEFT))
         if not info.usable:
             rect = table.cell_rect(index, 0, self.scroll)
             self._text(
-                "Broken", rect.center, TextStyle(14, dim, Anchor.CENTER)
+                "Broken",
+                rect.center,
+                TextStyle(app.ui.font(14), dim, Anchor.CENTER),
             )
             return
         label = "Off" if position is None else f"On  #{position + 1}"
@@ -1427,24 +1450,28 @@ class SettingsScene(Scene):
         content = table.rows * table.row_height
         height = area.h * area.h / content
         top = area.y + (area.h - height) * (self.scroll / table.max_scroll)
+        px = self.app.ui.px
         self.app.batch.shape(
-            (area.right + 8, top, 4, height),
+            (area.right + px(8), top, px(4), height),
             rgba(self.app.ui.color("text_dim"), 0.5),
-            radius=2,
+            radius=px(2),
         )
 
     def render(self) -> None:
         """Draw the screen."""
         app = self.app
         style = app.ui
+        px = style.px
         w = app.screen[0]
         mouse = app.window.mouse_pos
 
         draw_menu_background(app, self.back, BACKDROP_DIM)
         self._text(
             "Settings",
-            (w / 2, TITLE_Y),
-            TextStyle(32, rgba(style.color("text")), Anchor.CENTER),
+            (w / 2, px(TITLE_Y)),
+            TextStyle(
+                style.font(32), rgba(style.color("text")), Anchor.CENTER
+            ),
         )
         draw_panel(app.batch, self.panel, style)
         for button, page in zip(self.sidebar, Page, strict=True):
@@ -1463,11 +1490,15 @@ class SettingsScene(Scene):
 
         if self.message:
             area = self.table.area
+            size = style.font(MESSAGE_SIZE)
             self._text(
-                app.text.fit(self.message, MESSAGE_SIZE, area.w),
-                (area.x, self.panel.bottom - self.gutter - MESSAGE_HEIGHT / 2),
+                app.text.fit(self.message, size, area.w),
+                (
+                    area.x,
+                    self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) / 2,
+                ),
                 TextStyle(
-                    MESSAGE_SIZE,
+                    size,
                     rgba(style.color("text_dim")),
                     Anchor.MIDDLE_LEFT,
                 ),
@@ -1492,10 +1523,10 @@ class SettingsScene(Scene):
         gap = scaled(HUD_GAP, unit)
         hotbar = layout.bounds(hotbar_only=True)
         bars = scaled(BAR_HEIGHT, unit)
-        top = max(b.rect.bottom for b in self.buttons) + 2 * GAP
+        top = max(b.rect.bottom for b in self.buttons) + 2 * app.ui.px(GAP)
         width, height = hotbar.w, hotbar.h + gap + bars
         left = (app.screen[0] - width) / 2
-        if top + height + app.ui.outer_padding > app.screen[1]:
+        if top + height + app.ui.px(app.ui.outer_padding) > app.screen[1]:
             return
         layout = replace(
             layout,

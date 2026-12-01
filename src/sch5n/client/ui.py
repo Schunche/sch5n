@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Protocol
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
+from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.math.rect import Rect
 
@@ -124,8 +125,8 @@ class Button:
             str: The text that fits the button.
 
         """
-        room = self.rect.w - 2 * BUTTON_PADDING
-        return text.fit(self.label, style.button.font_size, room)
+        room = self.rect.w - 2 * style.px(BUTTON_PADDING)
+        return text.fit(self.label, style.font(style.button.font_size), room)
 
     def draw(
         self,
@@ -141,20 +142,23 @@ class Button:
         r = self.rect
         rect = (r.x, r.y, r.w, r.h)
         inner = "button_hover" if self.contains(mouse) else "button_inner"
-        batch.shape(rect, rgba(style.color(inner)), radius=b.border_radius)
+        radius = style.px(b.border_radius)
+        batch.shape(rect, rgba(style.color(inner)), radius=radius)
         border = "accent" if selected else "button_border"
         batch.shape(
             rect,
             rgba(style.color(border)),
-            radius=b.border_radius,
-            border=b.border_width if selected else b.border_width / 2,
+            radius=radius,
+            border=style.px(
+                b.border_width if selected else b.border_width / 2
+            ),
         )
         text.draw(
             batch,
             self.shown_label(text, style),
             r.center,
             TextStyle(
-                size=b.font_size,
+                size=style.font(b.font_size),
                 color=rgba(style.color("text")),
                 anchor=Anchor.CENTER,
             ),
@@ -164,12 +168,13 @@ class Button:
 def draw_panel(batch: SpriteBatch, rect: Rect, style: Style) -> None:
     """Queue a translucent rounded panel with a thin border."""
     box = (rect.x, rect.y, rect.w, rect.h)
-    batch.shape(box, rgba(style.color("panel")), radius=PANEL_RADIUS)
+    radius = style.px(PANEL_RADIUS)
+    batch.shape(box, rgba(style.color("panel")), radius=radius)
     batch.shape(
         box,
         rgba(style.color("button_border"), 0.6),
-        radius=PANEL_RADIUS,
-        border=PANEL_BORDER,
+        radius=radius,
+        border=style.px(PANEL_BORDER),
     )
 
 
@@ -186,7 +191,7 @@ def button_at(
         Button: The button.
 
     """
-    size = (style.button.width, style.button.height)
+    size = (style.px(style.button.width), style.px(style.button.height))
     return Button(button_id, label, aligned_rect(pos, size, align))
 
 
@@ -283,18 +288,18 @@ def fitted_width(
     """Width of a button that shows the widest of `labels`, with padding.
 
     `minimum` defaults to the standard button width: labels that are
-    shorter do not make buttons narrower than that.
+    shorter do not make buttons narrower than that. Like every size given
+    to the layout functions, it is in pixels at the GUI scale in use.
 
     Returns:
         float: Whole pixels.
 
     """
-    floor = style.button.width if minimum is None else minimum
-    widest = max(
-        (text.measure(label, style.button.font_size)[0] for label in labels),
-        default=0,
-    )
-    return max(floor, math.ceil(widest + 2 * BUTTON_LABEL_PADDING))
+    floor = style.px(style.button.width) if minimum is None else minimum
+    size = style.font(style.button.font_size)
+    widest = max((text.measure(label, size)[0] for label in labels), default=0)
+    padding = style.px(BUTTON_LABEL_PADDING)
+    return max(floor, math.ceil(widest + 2 * padding))
 
 
 def group_width(
@@ -323,7 +328,8 @@ class RowArea:
     justify: Justify = Justify.CENTER
     stretch: bool = False
     """Grow the buttons to fill each row, for a layout that wants that."""
-    gap: float = GAP
+    gap: float | None = None
+    """Space between buttons; `GAP` at the GUI scale if `None`."""
     minimum: float | None = None
     """Least button width; the standard width if `None`."""
     height: float | None = None
@@ -348,15 +354,18 @@ def button_row(
     count = len(group)
     if not count:
         return []
-    high = style.button.height if area.height is None else area.height
+    high = (
+        style.px(style.button.height) if area.height is None else area.height
+    )
+    gap = style.px(GAP) if area.gap is None else area.gap
     each = min(group_width(text, group, style, area.minimum), area.width)
-    first = len(button_rows([each] * count, area.width, area.gap)[0])
+    first = len(button_rows([each] * count, area.width, gap)[0])
     rows = math.ceil(count / first)
     per_row = math.ceil(count / rows)
     buttons: list[Button] = []
     for row in range(rows):
         chunk = group[row * per_row : (row + 1) * per_row]
-        gaps = (len(chunk) - 1) * area.gap
+        gaps = (len(chunk) - 1) * gap
         size = (area.width - gaps) / len(chunk) if area.stretch else each
         free = area.width - (len(chunk) * size + gaps)
         x = (
@@ -367,11 +376,11 @@ def button_row(
                 Justify.END: free,
             }[area.justify]
         )
-        y = area.top + row * (high + area.gap)
+        y = area.top + row * (high + gap)
         for spec in chunk:
             rect = aligned_rect((x, y), (size, high))
             buttons.append(Button(spec.id, spec.label, rect))
-            x += size + area.gap
+            x += size + gap
     return buttons
 
 
@@ -404,13 +413,15 @@ def button_stack(
         list[Button]: The buttons, top to bottom.
 
     """
-    high = style.button.height if area.height is None else area.height
+    high = (
+        style.px(style.button.height) if area.height is None else area.height
+    )
     each = (
         group_width(text, group, style, area.minimum)
         if area.width is None
         else area.width
     )
-    step = high + GAP if area.spacing is None else area.spacing
+    step = high + style.px(GAP) if area.spacing is None else area.spacing
     return [
         Button(
             spec.id,
@@ -436,7 +447,7 @@ def footer_buttons(
         list[Button]: The buttons, in order.
 
     """
-    edge = style.outer_padding
+    edge = style.px(style.outer_padding)
     area = RowArea(edge, top, screen_width - 2 * edge)
     return button_row(group, text, style, area)
 
@@ -543,40 +554,56 @@ class TextField(TextEdit):
 
         The field lights up like a button while `hovered` is set.
         """
-        b = style.button
+        px = style.px
         r = self.rect
         box = (r.x, r.y, r.w, r.h)
         inner = "button_hover" if self.hovered else "button_inner"
-        batch.shape(box, rgba(style.color(inner)), radius=4)
+        batch.shape(box, rgba(style.color(inner)), radius=px(4))
         batch.shape(
             box,
             rgba(style.color("accent" if focused else "button_border")),
-            radius=4,
-            border=b.border_width / 2,
+            radius=px(4),
+            border=px(style.button.border_width / 2),
         )
         text.draw(
             batch,
             self.label,
-            (r.x, r.y - 4),
+            (r.x, r.y - px(4)),
             TextStyle(
-                size=FIELD_LABEL_SIZE,
+                size=style.font(FIELD_LABEL_SIZE),
                 color=rgba(style.color("text_dim")),
                 anchor=Anchor.BOTTOM_LEFT,
             ),
         )
-        left = r.x + FIELD_PADDING
-        first, shown = self.visible(text, b.font_size, r.w - 2 * FIELD_PADDING)
+        self._draw_text(batch, text, style, focused=focused, caret=caret)
+
+    def _draw_text(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        *,
+        focused: bool,
+        caret: bool,
+    ) -> None:
+        """Queue the typed text, its selection and the text cursor."""
+        px = style.px
+        size = style.font(style.button.font_size)
+        r = self.rect
+        padding = px(FIELD_PADDING)
+        left = r.x + padding
+        first, shown = self.visible(text, size, r.w - 2 * padding)
         last = first + len(shown)
         start, end = (min(max(edge, first), last) for edge in self.selection)
         if focused and start != end:
             x0 = left + (
-                text.measure(self.text[first:start], b.font_size)[0]
+                text.measure(self.text[first:start], size)[0]
                 if start > first
                 else 0
             )
-            x1 = left + text.measure(self.text[first:end], b.font_size)[0]
+            x1 = left + text.measure(self.text[first:end], size)[0]
             batch.shape(
-                (x0, r.y + 4, x1 - x0, r.h - 8),
+                (x0, r.y + px(4), x1 - x0, r.h - px(8)),
                 rgba(style.color("accent"), 0.4),
             )
         text.draw(
@@ -584,15 +611,18 @@ class TextField(TextEdit):
             shown,
             (left, r.center[1]),
             TextStyle(
-                size=b.font_size,
+                size=size,
                 color=rgba(style.color("text")),
                 anchor=Anchor.MIDDLE_LEFT,
             ),
         )
         if focused and caret:
             behind = self.text[first : min(max(self.caret, first), last)]
-            x = left + (text.measure(behind, b.font_size)[0] if behind else 0)
-            batch.shape((x, r.y + 5, 2, r.h - 10), rgba(style.color("text")))
+            x = left + (text.measure(behind, size)[0] if behind else 0)
+            batch.shape(
+                (x, r.y + px(5), px(2), r.h - px(10)),
+                rgba(style.color("text")),
+            )
 
     def visible(
         self, text: TextRenderer, size: int, room: float
@@ -804,15 +834,36 @@ class CraftingLayout:
     def _step(self) -> float:
         return self.inventory.slot_size + self.inventory.padding
 
+    def _px(self, size: float) -> float:
+        """Scale a size meant for the 100% GUI scale to the slots' scale.
+
+        Returns:
+            float: Whole UI pixels.
+
+        """
+        return self.inventory.snap(
+            size * self.inventory.unit / GUI_PIXELS_AT_ONE
+        )
+
+    @property
+    def _pad(self) -> float:
+        """Space between the panel's frame and the slots."""
+        return self._px(PANEL_PAD)
+
+    @property
+    def title(self) -> float:
+        """Height of the title strip at the top of the panel."""
+        return self._px(PANEL_TITLE)
+
     @property
     def _top(self) -> float:
         slots = self.inventory.bounds(hotbar_only=False)
         return (
             slots.bottom
-            + CRAFTING_GAP
+            + self._px(CRAFTING_GAP)
             + self.inventory.border
-            + PANEL_PAD
-            + PANEL_TITLE
+            + self._pad
+            + self.title
         )
 
     def slot_rect(self, index: int) -> Rect:
@@ -826,7 +877,7 @@ class CraftingLayout:
         size = self.inventory.slot_size
         layout = self.inventory
         return Rect(
-            layout.snap(layout.origin[0] + PANEL_PAD)
+            layout.snap(layout.origin[0] + self._pad)
             + layout.snap(column * self._step),
             layout.snap(self._top) + layout.snap(row * self._step),
             size,
@@ -839,7 +890,7 @@ class CraftingLayout:
         layout = self.inventory
         size = layout.slot_size
         return Rect(
-            layout.snap(layout.origin[0] + PANEL_PAD)
+            layout.snap(layout.origin[0] + self._pad)
             + layout.snap((self.side + 1) * self._step),
             layout.snap(self._top)
             + layout.snap((self.side - 1) * self._step / 2),
@@ -851,7 +902,7 @@ class CraftingLayout:
     def station_pos(self) -> tuple[float, float]:
         """Left middle of the note naming the station that enlarges it."""
         result = self.result_rect
-        return (result.right + CRAFTING_GAP, result.center[1])
+        return (result.right + self._px(CRAFTING_GAP), result.center[1])
 
     @property
     def arrow_center(self) -> tuple[float, float]:
@@ -902,13 +953,14 @@ class CraftingLayout:
 
         """
         border = self.inventory.border
+        pad, title = self._pad, self.title
         first = self.slot_rect(0)
         last = self.slot_rect(self.side**2 - 1)
         return Rect(
-            first.x - border - PANEL_PAD,
-            first.y - border - PANEL_PAD - PANEL_TITLE,
-            self.result_rect.right - first.x + 2 * (border + PANEL_PAD),
-            last.bottom - first.y + 2 * (border + PANEL_PAD) + PANEL_TITLE,
+            first.x - border - pad,
+            first.y - border - pad - title,
+            self.result_rect.right - first.x + 2 * (border + pad),
+            last.bottom - first.y + 2 * (border + pad) + title,
         )
 
 
@@ -1024,46 +1076,60 @@ class TableLayout:
     """Vertical space between a row's edge and its buttons."""
 
     @classmethod
-    def centered(
+    def centered(  # ruff: ignore[too-many-arguments]
         cls,
         rows: int,
         screen: tuple[float, float],
         top: float,
         bottom: float,
         row_height: float = TABLE_ROW_HEIGHT,
+        *,
+        scale: float = 1.0,
     ) -> TableLayout:
         """Lay out a table with the default column widths.
 
-        It is centered horizontally and fills `top` to `bottom`.
+        It is centered horizontally and fills `top` to `bottom`. The
+        columns are `scale` times as wide as at the 100% GUI scale, and
+        `row_height` is taken as already scaled.
 
         Returns:
             TableLayout: The layout.
 
         """
-        left = (screen[0] - TABLE_WIDTH) / 2
-        area = Rect(left, top, TABLE_WIDTH, max(bottom - top, 0))
-        return cls.placed(rows, area, row_height)
+        width = round(TABLE_WIDTH * scale)
+        left = (screen[0] - width) / 2
+        area = Rect(left, top, width, max(bottom - top, 0))
+        return cls.placed(rows, area, row_height, scale=scale)
 
     @classmethod
     def placed(
-        cls, rows: int, area: Rect, row_height: float = TABLE_ROW_HEIGHT
+        cls,
+        rows: int,
+        area: Rect,
+        row_height: float = TABLE_ROW_HEIGHT,
+        *,
+        scale: float = 1.0,
     ) -> TableLayout:
         """Lay out a table with the default button columns in `area`.
 
-        An area narrower than `TABLE_WIDTH` gets a narrower label column.
+        An area narrower than `TABLE_WIDTH` (at `scale`) gets a narrower
+        label column.
 
         Returns:
             TableLayout: The layout.
 
         """
+        cell = round(TABLE_CELL_WIDTH * scale)
+        gap = round(TABLE_GAP * scale)
         return cls(
             rows=rows,
             area=area,
             row_height=row_height,
-            label_width=area.w - TABLE_WIDTH + TABLE_LABEL_WIDTH,
-            cell_width=TABLE_CELL_WIDTH,
+            label_width=area.w - TABLE_COLUMNS * (cell + gap),
+            cell_width=cell,
             columns=TABLE_COLUMNS,
-            gap=TABLE_GAP,
+            gap=gap,
+            padding=round(GAP / 2 * scale),
         )
 
     @property

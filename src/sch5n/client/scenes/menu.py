@@ -148,20 +148,22 @@ class MainMenu(Scene):
     def layout(self) -> None:
         """Place the panel and buttons for the window size."""
         w, h = self.app.screen
-        spacing = self.app.ui.main_menu.button_spacing
+        px = self.app.ui.px
+        spacing = px(self.app.ui.main_menu.button_spacing)
+        pad = px(PANEL_PADDING)
         group = specs(ENTRIES)
         bw = fitted_width(
             self.app.text,
             [spec.label for spec in group],
             self.app.ui,
-            MENU_BUTTON_MINIMUM,
+            px(MENU_BUTTON_MINIMUM),
         )
-        bh = MENU_BUTTON_HEIGHT
-        height = (len(ENTRIES) - 1) * spacing + bh + 2 * PANEL_PADDING
+        bh = px(MENU_BUTTON_HEIGHT)
+        height = (len(ENTRIES) - 1) * spacing + bh + 2 * pad
         self.panel = Rect(
-            (w - bw) / 2 - PANEL_PADDING,
+            (w - bw) / 2 - pad,
             h * 0.55 - height / 2,
-            bw + 2 * PANEL_PADDING,
+            bw + 2 * pad,
             height,
         )
         self.buttons = button_stack(
@@ -169,8 +171,8 @@ class MainMenu(Scene):
             self.app.text,
             self.app.ui,
             StackArea(
-                self.panel.x + PANEL_PADDING,
-                self.panel.y + PANEL_PADDING,
+                self.panel.x + pad,
+                self.panel.y + pad,
                 width=bw,
                 spacing=spacing,
                 height=bh,
@@ -223,17 +225,22 @@ class MainMenu(Scene):
         """Draw the screen."""
         app = self.app
         style = app.ui
+        px = style.px
         w, h = app.screen
         draw_menu_background(app, self, DIM)
 
         title = app.content.game.title
-        shadow = TextStyle(TITLE_SIZE, (0.0, 0.0, 0.0, 0.5), Anchor.CENTER)
-        app.text.draw(app.batch, title, (w / 2 + 3, h * 0.22 + 3), shadow)
+        size = style.font(TITLE_SIZE)
+        shadow = TextStyle(size, (0.0, 0.0, 0.0, 0.5), Anchor.CENTER)
+        drop = px(3)
+        app.text.draw(
+            app.batch, title, (w / 2 + drop, h * 0.22 + drop), shadow
+        )
         app.text.draw(
             app.batch,
             title,
             (w / 2, h * 0.22),
-            TextStyle(TITLE_SIZE, rgba(style.color("accent")), Anchor.CENTER),
+            TextStyle(size, rgba(style.color("accent")), Anchor.CENTER),
         )
 
         draw_panel(app.batch, self.panel, style)
@@ -242,8 +249,9 @@ class MainMenu(Scene):
             button.draw(app.batch, app.text, style, mouse)
 
         if self.notice:
+            size = style.font(NOTICE_SIZE)
             lines = wrap_to_width(
-                app.text, self.notice, NOTICE_SIZE, min(w, NOTICE_WIDTH)
+                app.text, self.notice, size, min(w, px(NOTICE_WIDTH))
             )
             for index, line in enumerate(lines):
                 app.text.draw(
@@ -252,11 +260,11 @@ class MainMenu(Scene):
                     (
                         w / 2,
                         self.panel.bottom
-                        + PANEL_PADDING
-                        + index * (NOTICE_SIZE + NOTICE_LINE_GAP),
+                        + px(PANEL_PADDING)
+                        + index * (size + px(NOTICE_LINE_GAP)),
                     ),
                     TextStyle(
-                        NOTICE_SIZE, rgba(style.color("accent")), Anchor.CENTER
+                        size, rgba(style.color("accent")), Anchor.CENTER
                     ),
                 )
         self._draw_version()
@@ -268,22 +276,21 @@ class MainMenu(Scene):
         style = app.ui
         w, h = app.screen
         text = f"v{__full_version__}"
-        right = w - style.outer_padding
-        bottom = h - style.outer_padding
+        size = style.font(VERSION_SIZE)
+        right = w - style.px(style.outer_padding)
+        bottom = h - style.px(style.outer_padding)
         app.text.draw(
             app.batch,
             text,
             (right, bottom),
-            TextStyle(
-                VERSION_SIZE, rgba(style.color("text")), Anchor.BOTTOM_RIGHT
-            ),
+            TextStyle(size, rgba(style.color("text")), Anchor.BOTTOM_RIGHT),
         )
-        width, height = app.text.measure(text, VERSION_SIZE)
+        width, height = app.text.measure(text, size)
         icon = app.texture(app.animations.window_icon, (height, height))
         app.batch.sprite(
             icon,
             (
-                round(right - width - VERSION_ICON_GAP - height),
+                round(right - width - style.px(VERSION_ICON_GAP) - height),
                 round(bottom - height),
                 height,
                 height,

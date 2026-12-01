@@ -44,6 +44,9 @@ _set_cursor: Callable[..., None] = glfw.set_cursor
 
 WINDOWED_ORIGIN = (100, 100)
 """Where a window that never was windowed first appears."""
+MIN_VISIBLE = (64, 32)
+"""Least part of a window, across and down, that must be on a monitor for
+it to be put back where it was."""
 
 
 def _on_wayland() -> bool:
@@ -171,6 +174,27 @@ class GlfwDisplay:
         elif self._windowed is not None:
             self._windowed = (*self._windowed[:2], *size)
 
+    def _position(self) -> tuple[int, int] | None:
+        """Ask where the window is, where the platform can tell.
+
+        Wayland never tells, and glfw warns on every try, so it is not
+        asked there.
+
+        Returns:
+            tuple[int, int] | None: The window's top left; `None` on
+            Wayland.
+
+        """
+        if _on_wayland():
+            return None
+        x, y = glfw.get_window_pos(self._window)
+        return x, y
+
+    def _move(self, x: int, y: int) -> None:
+        """Move the window, except on Wayland, which cannot place windows."""
+        if not _on_wayland():
+            glfw.set_window_pos(self._window, x, y)
+
     def _monitor(self) -> _Monitor | None:
         """Find the monitor the window is mostly on.
 
@@ -181,18 +205,62 @@ class GlfwDisplay:
         covered = glfw.get_window_monitor(self._window)
         if covered:
             return _Monitor(covered)
-        x, y = glfw.get_window_pos(self._window)
+        pos = self._position()
+        found = None if pos is None else self._most_covered(pos)
+        best = found[0] if found else glfw.get_primary_monitor()
+        return _Monitor(best) if best else None
+
+    def _most_covered(
+        self, pos: tuple[int, int]
+    ) -> tuple[Any, tuple[int, int]] | None:
+        """Find the monitor the window would mostly be on at `pos`.
+
+        Returns:
+            tuple[Any, tuple[int, int]] | None: The monitor, and how much
+            of the window is on it across and down; `None` if the window
+            would be on none.
+
+        """
+        x, y = pos
         width, height = glfw.get_window_size(self._window)
-        best, most = glfw.get_primary_monitor(), 0
+        best, most = None, (0, 0)
         for handle in glfw.get_monitors():
             monitor = _Monitor(handle)
             mode = monitor.desktop()
             left, top = monitor.origin()
             across = min(x + width, left + mode.width) - max(x, left)
             down = min(y + height, top + mode.height) - max(y, top)
-            if across > 0 and down > 0 and across * down > most:
-                best, most = handle, across * down
-        return _Monitor(best) if best else None
+            if across > 0 and down > 0 and across * down > most[0] * most[1]:
+                best, most = handle, (across, down)
+        return None if best is None else (best, most)
+
+    def windowed_position(self) -> tuple[int, int] | None:
+        """Tell where the window is, or comes back to from fullscreen.
+
+        Returns:
+            tuple[int, int] | None: Its top left; `None` on Wayland, or
+            fullscreen without a windowed place to return to.
+
+        """
+        if _on_wayland():
+            return None
+        if self.is_fullscreen:
+            return None if self._windowed is None else self._windowed[:2]
+        return self._position()
+
+    def place(self, pos: tuple[int, int]) -> None:
+        """Move the window to `pos`, if enough of it is then on a monitor.
+
+        A monitor that was unplugged since does not take the window away.
+        """
+        if _on_wayland():
+            return
+        found = self._most_covered(pos)
+        if found is None:
+            return
+        across, down = found[1]
+        if across >= MIN_VISIBLE[0] and down >= MIN_VISIBLE[1]:
+            self._move(*pos)
 
     def desktop_mode(self) -> VideoMode | None:
         """Get the mode the monitor the window is on runs at now.
@@ -228,7 +296,7 @@ class GlfwDisplay:
         """
         if self.is_fullscreen or self._windowed is not None:
             return
-        x, y = glfw.get_window_pos(self._window)
+        x, y = self._position() or WINDOWED_ORIGIN
         width, height = glfw.get_window_size(self._window)
         self._windowed = (x, y, width, height)
 
@@ -259,7 +327,7 @@ class GlfwDisplay:
         if self._borderless:
             x, y, width, height = self._windowed_rect(size)
             glfw.set_window_size(self._window, width, height)
-            glfw.set_window_pos(self._window, x, y)
+            self._move(x, y)
         self._borderless = False
         self._windowed = None
 

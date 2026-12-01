@@ -505,6 +505,10 @@ class Settings(_Model):
 
     window_width: int = 1280
     window_height: int = 720
+    window_x: int | None = None
+    window_y: int | None = None
+    """Where the window was when the game last closed; `None` lets the
+    system place it."""
     vsync: bool = True
     fps_limit: int = 0
     """Frame cap when vsync is off. 0 means unlimited."""

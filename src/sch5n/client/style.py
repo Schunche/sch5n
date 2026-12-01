@@ -32,7 +32,40 @@ class Style:
         """Use `theme`, or the default theme if it does not exist."""
         self.config = config
         self.theme_name = config.default_theme
+        self.scale = 1.0
+        """How much bigger than at the 100% GUI scale menus are drawn; the
+        app sets it from the GUI scale."""
+        self.font_step = 0.0
+        """Font size per whole magnification of the pixel font in use; 0
+        for a smooth font. The app sets it with the font."""
         self.set_theme(theme)
+
+    def px(self, size: float) -> int:
+        """Scale a size meant for the 100% GUI scale to the scale in use.
+
+        Returns:
+            int: Whole pixels, at least 1 for a size above 0.
+
+        """
+        if size <= 0:
+            return round(size * self.scale)
+        return max(1, round(size * self.scale))
+
+    def font(self, size: float) -> int:
+        """Scale a font size meant for the 100% GUI scale.
+
+        A pixel font only grows by whole magnifications, so its size is
+        the one at 100% magnified as near to the scale as whole steps go:
+        small text grows along with the rest instead of staying put.
+
+        Returns:
+            int: The size to ask for.
+
+        """
+        if self.font_step <= 0:
+            return self.px(size)
+        whole = max(1, round(size / self.font_step))
+        return round(max(1, round(whole * self.scale)) * self.font_step)
 
     @property
     def theme(self) -> Theme:
