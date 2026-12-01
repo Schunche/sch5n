@@ -2017,3 +2017,8 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - The four boss missile pictures are redrawn on the 8x8 art grid (whole 2x2 art pixels), same shapes and palettes; `test_surroundings_art` failed on the 1 pixel detail.
 - Settings in a small window: when a label does not fit beside its buttons (Hungarian "Képkockaszám-korlát" at 640x480, most labels in a phone-sized window), the page's rows are stacked, each label above its buttons (`TableLayout.stacked`), instead of being cut with an ellipsis. In a window too narrow for the page buttons and the table side by side (under about 250 px for the table) the page buttons form a two column grid above the table. Test: `test_no_label_is_cut_in_a_small_window`. Left: the one line hint under the table is still cut at the window's width.
 - HUD in a narrow window (360 px wide): the bars, breath, effects, map and toast column used to be drawn over the hotbar; with no room beside the hotbar it now hangs under it (and the notices under the column). Left: ten hotbar slots at the smallest GUI pixel are still wider than 360 px, so the last slot is cut off.
+
+
+## Polish mobs, spawns and loot (2026-12-02)
+
+- Spawn audit on generated worlds (6 seeds, ~9000 hostile spawns in 40 places each): creatures never started in rock, water, lava or in the air, but 65 started inside a cactus (a hurting block that is not solid, so the room check let them in). `_body_fits` now refuses blocks that hurt too. Test: `test_nothing_comes_up_inside_a_cactus`.

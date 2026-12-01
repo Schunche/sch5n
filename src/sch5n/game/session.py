@@ -3054,6 +3054,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Tell whether a creature standing on a column touches no solid.
 
         It is centred on the column with its feet at the top of row `bottom`.
+        A cactus or anything else that hurts to touch is no free space.
 
         Returns:
             bool: True if the whole body is in free space.
@@ -3063,12 +3064,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         width, height = kind.size
         left = column * size + (size - width) / 2
         top = bottom * size - height
-        return not self.tilemap.any_solid(
-            math.floor(left / size),
-            math.floor(top / size),
-            math.floor((left + width - 1) / size) + 1,
-            bottom,
-        )
+        x0, x1 = math.floor(left / size), math.floor((left + width - 1) / size)
+        y0 = math.floor(top / size)
+        blocks = self.tilemap.blocks
+        body = self.tilemap.region(x0, y0, x1 + 1, bottom)
+        return not (blocks.solid[body].any() or blocks.hurts[body].any())
 
     def place_of(self, player: Player) -> tuple[str, bool]:
         """Tell where a player is, for the player list.

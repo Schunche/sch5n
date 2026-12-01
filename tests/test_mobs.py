@@ -1474,3 +1474,12 @@ def test_a_hostile_behind_rock_does_not_hunt_a_blind_target(
     for _ in range(120):
         game.tick(TickInput())
     assert hidden.body.x < start - 10
+
+
+def test_nothing_comes_up_inside_a_cactus(content: Content) -> None:
+    """The room a new creature needs is free of blocks that hurt to touch."""
+    game = make_game(content)
+    kind = KINDS["zombie"]
+    assert game._body_fits(kind, 0, 10)  # ruff: ignore[private-member-access]
+    game.tilemap.set(0, 9, content.blocks.id_of("cactus"))
+    assert not game._body_fits(kind, 0, 10)  # ruff: ignore[private-member-access]
