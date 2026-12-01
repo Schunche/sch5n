@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+HOP_WAIT = (25, 55)
+"""Fewest and most ticks a hopping creature rests between jumps."""
 PET_BITE_WAIT = 40
 """Ticks between the bites of a tamed wolf."""
 GROW_TICKS = 2400
@@ -152,6 +154,8 @@ class MobKind:
     """Ticks a walk of a walker with nothing to run from lasts: it rests,
     then walks this long one way or the other, and again. Zero means it
     stands still until something comes near."""
+    rests: tuple[int, int] = HOP_WAIT
+    """Fewest and most ticks it rests between two strolls."""
     glows: bool = False
     """It gives off a faint light of its own, seen in the dark."""
     bottom: bool = False
@@ -270,6 +274,8 @@ KINDS = {
         extra_drop="raw_meat",
         weight=0,
         timid=True,
+        strolls=90,
+        rests=(150, 420),
     ),
     "cow": MobKind(
         name="cow",
@@ -287,6 +293,8 @@ KINDS = {
         timid=True,
         lure="wheat",
         breed_item="wheat",
+        strolls=100,
+        rests=(180, 480),
     ),
     "chicken": MobKind(
         name="chicken",
@@ -303,6 +311,8 @@ KINDS = {
         extra_drop="feather",
         weight=0,
         timid=True,
+        strolls=50,
+        rests=(40, 200),
     ),
     "spider": MobKind(
         name="spider",
@@ -888,8 +898,6 @@ BOSS_PUSH = 0.35
 """Share of a shove a boss feels; it is also not knocked off the ground."""
 KNOCK_STOP = 0.05
 """Push below which a creature stops sliding."""
-HOP_WAIT = (25, 55)
-"""Fewest and most ticks a hopping creature rests between jumps."""
 FLEE_HOP_WAIT = 2
 """Ticks a hopping creature on the run rests between jumps."""
 ROOST_SEARCH = 8
@@ -1729,7 +1737,7 @@ class Mob:
         if self.hop_wait > 0:
             self.hop_wait -= 1
             return 0.0
-        self.hop_wait = random.randint(*HOP_WAIT)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        self.hop_wait = random.randint(*self.kind.rests)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.stroll = self.kind.strolls
         self.facing_left = random.choice((True, False))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         return 0.0

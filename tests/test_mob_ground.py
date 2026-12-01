@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from sch5n.game.mob_ground import Ahead, scout
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.physics import Body
@@ -184,3 +186,26 @@ def test_a_weapon_shoves_by_its_knockback_and_a_boss_hardly_moves() -> None:
     assert heavy.knock > light.knock > boss.knock > 0
     assert light.body.vy < 0
     assert boss.body.vy == 0
+
+
+@pytest.mark.parametrize("name", ["cow", "sheep", "chicken"])
+def test_grazing_animals_wander_and_stay_on_the_ground(
+    content: Content, name: str
+) -> None:
+    """With no player near, a farm animal walks about slowly and never off
+    an edge.
+    """
+    tilemap = flat_world(content)
+    for x in range(8, 10):
+        for y in range(10, 14):
+            tilemap.set(x, y, 0)
+    kind = KINDS[name]
+    mob = Mob(kind, (13 * TILE, GROUND - kind.size[1]))
+    physics = content.game.physics
+    xs = []
+    for _ in range(6000):
+        mob.tick(tilemap, physics, TILE, None)
+        xs.append(mob.body.x)
+        assert mob.body.y + mob.body.h <= GROUND
+    assert max(xs) - min(xs) > TILE
+    assert min(xs) > 9 * TILE
