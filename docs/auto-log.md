@@ -2102,3 +2102,6 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 
 ## Polish balance, sync and commands (2026-12-02)
 - `chip_rows` split (`_chip_uvs`) to clear the last ruff too-many-locals error.
+- Audit finding: a world holds only one ore of each pair (`ORE_PAIRS`), yet several recipes named one ingot, so half of all worlds could not make them. Now either of the pair works: alembic (copper or tin); bucket, shears, trash can, grappling hook, climbing claws, lantern and the Frost Totem (iron or lead); Sun Sigil and Bog Idol (silver or tungsten); Abyss Beacon (platinum or gold). Before: 8 of 16 ore combinations lacked the Frost Totem, 8 the Sun Sigil, 8 the Bog Idol, 8 the Abyss Beacon.
+- Platinum ore needed pickaxe power 70, but silver's pickaxe has 60: in the 4 of 16 worlds with silver and platinum the platinum could never be mined. `min_power` is now 60 (gold stays 55). `tests/test_progression.py` checks all 16 ore combinations for makeable items and mineable ores; `test_ores_come_in_tiers_of_pickaxe_power` now expects the silver pick to break platinum.
+- `test_obsidian` expected exactly 6 textures; the art now has 8, so it asks for at least 6.

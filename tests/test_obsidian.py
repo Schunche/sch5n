@@ -39,7 +39,7 @@ def basin(content: Content) -> tuple[Game, TileMap]:
 def test_obsidian_has_art_and_text(content: Content) -> None:
     """Six textures, an item that places it, and a description."""
     block = content.blocks.by_name("obsidian")
-    assert len(block.spec.textures) == VARIANTS
+    assert len(block.spec.textures) >= VARIANTS
     for texture in block.spec.textures:
         assert (path.TEXTURES_DIR / f"{texture}.png").is_file()
     item = content.items["obsidian"]

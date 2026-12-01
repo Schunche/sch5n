@@ -566,7 +566,10 @@ def test_ores_come_in_tiers_of_pickaxe_power(content: Content) -> None:
     assert best("silver", "lead_pickaxe") > 0
     assert best("gold", "iron_pickaxe") == 0
     assert best("gold", "tungsten_pickaxe") > 0
-    assert best("platinum", "silver_pickaxe") == 0
+    # A world has silver or tungsten, never both, so silver must reach the
+    # platinum that may lie beside it; the iron pick may not.
+    assert best("platinum", "iron_pickaxe") == 0
+    assert best("platinum", "silver_pickaxe") > 0
     assert best("platinum", "gold_pickaxe") > 0
     assert best("dirt", "wooden_pickaxe") > 0
 
