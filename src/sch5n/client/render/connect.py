@@ -95,12 +95,21 @@ CAP_ROWS = (1, 3)
 FADE_ROWS = (0.78, 0.42, 0.12)
 """Share of the columns that a fade covers in its first, second and third
 row, counted from the edge."""
+SPECKS = (0.28, 0.28)
+"""Share of the pixels of a fade that are specks in the neighbour's dark
+tone, and (without overlapping) in its light tone: a fringe of one flat
+colour reads as a smudge against a busy texture like gravel's, specks of
+its darks and lights make it read as that texture creeping in."""
+TONE_SHARE = 0.3
+"""Share of a texture's pixels, darkest and lightest, whose mean colour is
+its dark and light tone."""
 SHAPE_DEPTH = 3
 """Most art rows a ragged crown edge is eaten into."""
 SHAPE_ROUND = 12
 """Art pixels across the quarter circle a corner between two open sides is
 rounded off by; the textures vary it by one either way."""
 SHAPE_SEED = 5171
+SPECK_SEED = 7907
 PROFILE_DOWN = 0.3
 """Chance per step that a ragged edge gets one row shallower, and with
 `PROFILE_UP` the chance that it gets one deeper."""
@@ -191,6 +200,22 @@ def _fade(pattern: int) -> np.ndarray:
         reach &= smooth >= 1 - share
         art[row, :] = reach
     return art
+
+
+def _specks(pattern: int, side: int) -> tuple[np.ndarray, np.ndarray]:
+    """Pick which pixels of a fade are dark and which are light specks.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Two art grids that never overlap,
+        each a part of the fade.
+
+    """
+    rng = np.random.default_rng(SPECK_SEED + 8 * pattern + side)
+    fade = _turned(_fade(pattern), side)
+    roll = rng.random((ART, ART))
+    dark = (fade > 0) & (roll < SPECKS[0])
+    light = (fade > 0) & (roll >= SPECKS[0]) & (roll < sum(SPECKS))
+    return dark.astype(float), light.astype(float)
 
 
 def _hang(pattern: int) -> np.ndarray:
@@ -458,6 +483,10 @@ def overlay_images(size: int) -> dict[str, np.ndarray]:
         for side in range(4):
             fade = _turned(_fade(pattern), side)
             images[f"{PREFIX}fade/{side}/{pattern}"] = _scaled(fade, size)
+            for tone, art in enumerate(_specks(pattern, side)):
+                images[f"{PREFIX}speck/{tone}/{side}/{pattern}"] = _scaled(
+                    art, size
+                )
         for kind, art in (
             ("hang", _hang(pattern)),
             ("tuft", _tuft(pattern)),
@@ -516,6 +545,32 @@ class Look:
     """Bits of the sides whose edge is solid in every variant."""
     corners: int
     """Bits of the corners whose pixel is solid in every variant."""
+    tones: np.ndarray = field(default_factory=lambda: np.zeros((2, 3)))
+    """Dark and light tone of the whole texture, 0 to 1."""
+    body_tones: np.ndarray = field(default_factory=lambda: np.zeros((2, 3)))
+    """Dark and light tone of the bottom half."""
+
+
+def _tones(colors: list[np.ndarray]) -> np.ndarray:
+    """Find the darkest and lightest colours of some textures.
+
+    Returns:
+        np.ndarray: `(2, 3)`: the mean colour of the darkest `TONE_SHARE`
+        of the pixels and of the lightest, 0 to 1.
+
+    """
+    rows = np.concatenate(colors).astype(np.float32)
+    if len(rows) == 0:
+        return np.zeros((2, 3), dtype=np.float32)
+    order = np.argsort(rows @ np.array([0.299, 0.587, 0.114], np.float32))
+    take = max(int(len(rows) * TONE_SHARE), 1)
+    return (
+        np.stack([
+            rows[order[:take]].mean(axis=0),
+            rows[order[-take:]].mean(axis=0),
+        ]).astype(np.float32)
+        / 255
+    )
 
 
 def _opaque(pixels: np.ndarray, fallback: np.ndarray) -> np.ndarray:
@@ -575,7 +630,15 @@ def look_at(patches: Sequence[np.ndarray]) -> Look:
         top = patch[CAP_ROWS[0] * step : CAP_ROWS[1] * step]
         caps.append(_opaque(top, colors[-1]))
         bodies.append(_opaque(patch[size // 2 :], colors[-1]))
-    return Look(_mean(colors), _mean(caps), _mean(bodies), sides, corners)
+    return Look(
+        _mean(colors),
+        _mean(caps),
+        _mean(bodies),
+        sides,
+        corners,
+        _tones(colors),
+        _tones(bodies),
+    )
 
 
 def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
@@ -601,6 +664,19 @@ def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
             [
                 [uvs[f"{PREFIX}fade/{side}/{p}"] for p in range(PATTERNS)]
                 for side in range(4)
+            ],
+            dtype=np.float32,
+        ),
+        "speck_uv": np.array(
+            [
+                [
+                    [
+                        uvs.get(f"{PREFIX}speck/{tone}/{side}/{p}", zero)
+                        for p in range(PATTERNS)
+                    ]
+                    for side in range(4)
+                ]
+                for tone in range(2)
             ],
             dtype=np.float32,
         ),
@@ -732,6 +808,9 @@ class ConnectTable:
     """`corner_uv[mask]` likewise."""
     fade_uv: np.ndarray
     """`fade_uv[side, pattern]` likewise."""
+    speck_uv: np.ndarray
+    """`speck_uv[tone, side, pattern]`: the pixels of a fade that show the
+    dark (0) and the light (1) tone of the neighbour."""
     hang_uv: np.ndarray
     """`hang_uv[side, pattern]` likewise; only east and west are used."""
     tuft_uv: np.ndarray
@@ -740,6 +819,9 @@ class ConnectTable:
     fringe: np.ndarray
     """Colour per block of the fringe it makes in the blocks that fade into
     it: its own colour, or under a cap the soil's."""
+    fringe_tones: np.ndarray
+    """`fringe_tones[block, tone]`: the dark and light colour of the fringe
+    it makes, like `fringe`."""
     leafy: np.ndarray
     """Whether a block is leaves: positioned textures, cut edges."""
     trunk: np.ndarray
@@ -783,6 +865,7 @@ class ConnectTable:
         mean = np.zeros((count, 3), dtype=np.float32)
         cap = np.zeros((count, 3), dtype=np.float32)
         body = np.zeros((count, 3), dtype=np.float32)
+        tones = np.zeros((count, 2, 2, 3), dtype=np.float32)
         pairs: list[tuple[int, int]] = []
         for block in blocks:
             spec = block.spec
@@ -796,6 +879,7 @@ class ConnectTable:
                 look = look_at([_patch(pixels, r) for r in tiles[block.id]])
                 mean[block.id], cap[block.id] = look.mean, look.cap
                 body[block.id] = look.body
+                tones[block.id] = (look.tones, look.body_tones)
                 sides[block.id], corners[block.id] = look.sides, look.corners
         group = _union(count, pairs)
         blends = _by_material(blends, group, hangs)
@@ -812,6 +896,9 @@ class ConnectTable:
             rim=mean * RIM_SHADE,
             cap=cap,
             fringe=np.where(hangs[:, None], body, mean),
+            fringe_tones=np.where(
+                hangs[:, None, None], tones[:, 1], tones[:, 0]
+            ),
             **_overlay_uvs(regions),
             **_leaf_shapes(blocks, tiles, regions),
             **_wall_looks(blocks, pixels, walls or {}),
@@ -944,11 +1031,20 @@ def _sides(
         ).astype(np.uint8)
         tiles = np.nonzero(usable & fades)
         if len(tiles[0]):
+            picks = pieces.pick(tiles, side)
             pieces.add(
                 tiles,
-                table.fade_uv[side, pieces.pick(tiles, side)],
+                table.fade_uv[side, picks],
                 _color(table.fringe[neighbor[tiles]], ALPHA_FADE),
             )
+            for tone in range(2):
+                pieces.add(
+                    tiles,
+                    table.speck_uv[tone, side, picks],
+                    _color(
+                        table.fringe_tones[neighbor[tiles], tone], ALPHA_FADE
+                    ),
+                )
         if side in {EAST, WEST}:
             tiles = np.nonzero(outlined & table.hangs[centre] & ~solid)
             if len(tiles[0]):

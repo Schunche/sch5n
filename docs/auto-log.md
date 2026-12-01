@@ -2227,3 +2227,8 @@ Keyboard focus now looks different from a button that is switched on (an outline
 ## Polish creature and player art, GUI scales (2026-12-02, worker C8)
 
 - Cows, sheep, goats, wolves, chickens (and their colour variants) and spiders floated 2 world pixels above the ground in every frame, because their pictures had two empty rows at the bottom. All their pictures (frames, variants and the single base image) moved down one art pixel, nothing was redrawn; `tests/test_mob_art.py` checks that every grounded clip of every creature has its feet on the bottom row (a lifted foot in a stride may leave a gap, an idle may not).
+
+## Polish tile seams, walls, decoration and stray pixels (2026-12-02, worker B5)
+
+- Tile transitions reviewed by rendering every pair of natural blocks that touch in 24 generated worlds (137 pairs, ores resolved to their host) side by side, stacked and as a 2x2 checker through the real tile renderer. Found 17 pairs with no blend at all (mud with terracotta, sand, ice, snow, red sand and red sandstone; sand and snow; ice and mossy stone; and so on): hard cuts, now blends in `data/blocks.json`. Test: `tests/test_seams.py` (every natural pair that touches in three worlds blends one way or the other).
+- A fringe was one flat colour, which read as a smudge against busy textures (gravel against stone). Each fade now also draws specks of the neighbour's darkest and lightest tones (`Look.tones`, `ConnectTable.speck_uv`, `fringe_tones`) on a part of the fringe's own pixels, so the neighbour's texture seems to creep in. Same draw calls (more instances only along blends).

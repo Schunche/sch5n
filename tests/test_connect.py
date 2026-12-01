@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.connect import (
+    ALPHA_FADE,
     ALPHA_OPEN,
     ALPHA_OTHER,
     BARK_DEPTH,
@@ -207,6 +209,12 @@ def test_a_block_that_blends_fades_into_its_neighbor(
     instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
     stone_rows = rows_at(instances, 5, 5)
     fade = table.fade_uv[EAST].tolist()
+    # The specks of the fringe's dark and light tones belong to the fade.
+    specks = [
+        *table.speck_uv[0, EAST].tolist(),
+        *table.speck_uv[1, EAST].tolist(),
+    ]
+    fade += specks
     assert any(row[4:8].tolist() in fade for row in stone_rows)
     # No rim along the east side of the stone, whichever way it is judged.
     rim = [r for r in stone_rows if r[4:8].tolist() not in fade]
@@ -648,3 +656,51 @@ def test_blocks_that_blend_both_ways_fade_only_one_way(
         if row[4:8].tolist() in table.fade_uv[side].tolist()
     }
     assert len({x for x, _ in fades}) == 1
+
+
+def test_the_specks_of_a_fade_are_part_of_it() -> None:
+    """The dark and light specks sit on fringe pixels and never overlap."""
+    images = overlay_images(SIZE)
+    for side in range(4):
+        for pattern in range(3):
+            fade = images[f"connect/fade/{side}/{pattern}"][..., 3] > 0
+            dark = images[f"connect/speck/0/{side}/{pattern}"][..., 3] > 0
+            light = images[f"connect/speck/1/{side}/{pattern}"][..., 3] > 0
+            assert dark.any()
+            assert light.any()
+            assert not (dark & light).any()
+            assert not (dark & ~fade).any()
+            assert not (light & ~fade).any()
+
+
+def test_a_fringe_shows_the_dark_and_light_of_its_neighbor(
+    content: Content,
+) -> None:
+    """Besides the flat colour, specks of the neighbour's tones are drawn."""
+    blocks = content.blocks
+    table = build(content)
+    stone, dirt = blocks.id_of("stone"), blocks.id_of("dirt")
+    darker = np.array([[10, 10, 10], [250, 250, 250]]) / 255
+    tones = table.fringe_tones.copy()
+    tones[dirt] = darker
+    table = replace(table, fringe_tones=tones)
+    ids = lay(content, {(5, 5): "stone", (6, 5): "dirt"})
+    instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
+    rows = rows_at(instances, 5, 5)
+    for tone in range(2):
+        specks = table.speck_uv[tone, EAST].tolist()
+        row = next(r for r in rows if r[4:8].tolist() in specks)
+        assert row[8:11].tolist() == pytest.approx(darker[tone].tolist())
+        assert row[11] == pytest.approx(ALPHA_FADE)
+    assert stone != dirt
+
+
+def test_look_at_finds_the_dark_and_light_tones() -> None:
+    """The tones are the means of the darkest and lightest pixels."""
+    pixels = np.full((SIZE, SIZE, 4), 255, dtype=np.uint8)
+    pixels[: SIZE // 2, :, :3] = 40
+    pixels[SIZE // 2 :, :, :3] = 200
+    look = look_at([pixels])
+    assert look.tones[0].tolist() == pytest.approx([40 / 255] * 3)
+    assert look.tones[1].tolist() == pytest.approx([200 / 255] * 3)
+    assert look.body_tones[0].tolist() == pytest.approx([200 / 255] * 3)
