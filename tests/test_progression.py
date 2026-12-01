@@ -73,3 +73,52 @@ def test_every_ore_of_a_world_can_be_mined(
     for ore in ores:
         block = content.blocks.by_name(ore)
         assert any(tool_power(pick, block) > 0 for pick in picks), ore
+
+
+PIECES = ("helmet", "chestplate", "leggings", "boots")
+
+
+def defense_of(content: Content, metal: str) -> int:
+    """Add up the defense of a whole suit of one metal.
+
+    Returns:
+        int: Defense points of the four pieces.
+
+    """
+    return sum(
+        content.items[f"{metal}_{piece}"].spec.defense for piece in PIECES
+    )
+
+
+@pytest.mark.parametrize("pair", ORE_PAIRS, ids="-".join)
+def test_armor_of_a_pair_of_ores_is_about_as_good(
+    content: Content, pair: tuple[str, str]
+) -> None:
+    """A world only has one metal of a pair, so neither suit may lag."""
+    first, second = (defense_of(content, metal) for metal in pair)
+    assert abs(first - second) <= 1
+
+
+def test_armor_improves_with_each_pair_of_ores(content: Content) -> None:
+    """Every pair's suits beat those of the pair before, and leather."""
+    suits = [
+        min(defense_of(content, metal) for metal in pair) for pair in ORE_PAIRS
+    ]
+    leather = sum(
+        content.items[name].spec.defense
+        for name in (
+            "leather_cap",
+            "leather_tunic",
+            "leather_pants",
+            "leather_boots",
+        )
+    )
+    assert leather < suits[0]
+    assert suits == sorted(set(suits))
+
+
+def test_stew_is_worth_more_than_the_meat_in_it(content: Content) -> None:
+    """A meal made of cooked meat and more must feed more than the meat."""
+    stew = content.items["stew"].spec.food
+    assert stew > content.items["cooked_meat"].spec.food
+    assert stew > content.items["carrot_cake"].spec.food
