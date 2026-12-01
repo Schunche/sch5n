@@ -237,3 +237,25 @@ def test_the_map_shrinks_clear_of_a_touch_button() -> None:
     assert plan.minimap.w < full.w
     assert plan.minimap.right == full.right
     assert not plan.minimap.collides(button)
+
+
+NARROW = (360, 640)
+"""A window like a phone held upright."""
+
+
+def test_the_column_hangs_under_the_hotbar_in_a_narrow_window() -> None:
+    """With no room beside the hotbar, the bars go under it."""
+    spec = busy_spec(NARROW, 2, debug=None)
+    plan = plan_hud(spec)
+    assert plan.vitals is not None
+    assert plan.vitals.y >= spec.hotbar.bottom
+    assert plan.column.right <= NARROW[0]
+    assert not plan.column.collides(spec.hotbar)
+    assert collisions(plan.rects()) == []
+
+
+def test_the_column_stays_at_the_top_where_it_fits() -> None:
+    """A wide window keeps the bars beside the hotbar, as ever."""
+    plan = plan_hud(busy_spec((1280, 720), 2))
+    assert plan.vitals is not None
+    assert plan.vitals.y == PAD

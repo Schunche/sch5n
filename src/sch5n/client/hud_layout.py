@@ -441,7 +441,12 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     gap = scaled(GAP, unit)
     width = column_width(unit)
     left = spec.screen[0] - pad - width
-    y = float(pad)
+    top = float(pad)
+    if spec.hotbar.right + gap > left:
+        # No room beside the hotbar (a phone held upright): the column
+        # hangs under it and the name of the held item.
+        top = _under_hotbar(spec)
+    y = top
     if spec.vitals:
         plan.vitals = Rect(left, y, width, scaled(BAR_HEIGHT, unit))
         y += plan.vitals.h + gap
@@ -469,7 +474,7 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     )
     if not spec.dead:
         y = _column_tail(spec, plan, taken, (left, y))
-    plan.column = Rect(left, pad, width, y - pad)
+    plan.column = Rect(left, top, width, y - top)
 
 
 def _minimap(spec: HudSpec, corner: tuple[float, float]) -> Rect | None:
@@ -646,6 +651,10 @@ def _flow(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     top = (plan.name.bottom if plan.name else spec.hotbar.bottom) + gap
     bottom = spec.screen[1] - spec.pad
     across = plan.column.x - gap - left
+    if plan.column.y > spec.pad:
+        # The column hangs under the hotbar: the stack goes under it.
+        top = max(top, plan.column.bottom + gap)
+        across = spec.screen[0] - spec.pad - left
     if spec.chat_top:
         limits = (max(top, _under_hotbar(spec)), bottom)
         top, bottom = _pick_gap(
