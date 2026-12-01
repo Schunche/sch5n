@@ -14,6 +14,7 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options
+from sch5n.client.hud_layout import factor
 from sch5n.client.keybinds import Binding
 from sch5n.client.scenes import settings as settings_module
 from sch5n.client.scenes.menu import MainMenu
@@ -33,6 +34,7 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -463,3 +465,29 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     assert scene.hosted_game is None
     scene._open_to_lan()
     time.sleep(0)
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", [(1280, 720), (800, 600)])
+def test_option_labels_and_slider_values_stay_whole(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """Long labels widen the table instead of being cut; values stay inside."""
+    app.update_settings(language=language)
+    app.screen = size
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.MULTIPLAYER):
+            scene = SettingsScene(app, MainMenu(app), page=page)
+            scene.layout()
+            for row in scene.rows:
+                if isinstance(row, OptionRow):
+                    label = tr(row.option)
+                    assert scene._label(label, scene.table) == label
+                    index = scene.rows.index(row)
+                    if row.option in settings_module.VOLUMES:
+                        track = scene.slider_rect(index)
+                        assert track.right <= scene.panel.right
+    finally:
+        app.update_settings(language="en")

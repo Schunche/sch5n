@@ -166,9 +166,7 @@ def test_placed_blocks_show_light_storage_and_tags(content: Content) -> None:
 def test_fuel_materials_and_ammunition(content: Content) -> None:
     """Fuel time is hidden; materials and ammunition are tagged."""
     charcoal = tooltip(content, "charcoal")
-    assert not any(
-        "fuel" in text for text in texts(charcoal, LineKind.STAT)
-    )
+    assert not any("fuel" in text for text in texts(charcoal, LineKind.STAT))
     assert "Material" in texts(charcoal, LineKind.TAG)
     assert "Ammunition" in texts(tooltip(content, "arrow"), LineKind.TAG)
     snowball = texts(tooltip(content, "snowball"), LineKind.STAT)

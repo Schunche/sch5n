@@ -30,6 +30,7 @@ from sch5n.client.ui import (
     GAP,
     PANEL_PADDING,
     STEAM_NAME_NOTE,
+    TABLE_GAP,
     TABLE_WIDTH,
     Button,
     ButtonSpec,
@@ -119,6 +120,10 @@ BACKDROP_DIM = 0.55
 """Opacity of the theme color over the backdrop."""
 SLIDER_HEIGHT = 8
 SLIDER_LABEL_WIDTH = 56
+SLIDER_VALUE_SIZE = 14
+"""Font size of the number beside a volume slider, at the 100% scale."""
+SLIDER_MIN_WIDTH = 64
+"""Narrowest a volume slider gets when long labels take its space."""
 """Room right of a slider for its value."""
 SLIDER_KNOB = SLIDER_HEIGHT * 2
 
@@ -832,13 +837,98 @@ class SettingsScene(Scene):
 
         """
         style = self.app.ui
-        px = style.px
-        ideal = (
-            self._sidebar_width()
-            + round(TABLE_WIDTH * style.scale)
-            + 3 * px(PANEL_PADDING)
+        return min(
+            self._ideal_width(),
+            self.app.screen[0] - 2 * style.px(style.outer_padding),
         )
-        return min(ideal, self.app.screen[0] - 2 * px(style.outer_padding))
+
+    def _ideal_width(self) -> float:
+        """Width the panel would like: the sidebar, the table and padding.
+
+        Returns:
+            float: Pixels.
+
+        """
+        return (
+            self._sidebar_width()
+            + self._table_width()
+            + 3 * self.app.ui.px(PANEL_PADDING)
+        )
+
+    def _table_width(self) -> float:
+        """Width of the table: the usual one, or wider for long text.
+
+        A page of option rows grows to show its longest label beside the
+        widest value, which do not shrink with the GUI scale.
+
+        Returns:
+            float: Pixels.
+
+        """
+        ui = self.app.ui
+        usual = round(TABLE_WIDTH * ui.scale)
+        labels = self._option_labels()
+        if not labels:
+            return usual
+        label = self._label_need(labels)
+        return max(usual, label + ui.px(TABLE_GAP) + self._least_values())
+
+    def _label_need(self, labels: list[str]) -> float:
+        """Width the longest of some row labels needs.
+
+        Returns:
+            float: Pixels, with the gap before the buttons.
+
+        """
+        ui = self.app.ui
+        size = ui.font(ROW_LABEL_SIZE)
+        return ui.px(LABEL_GAP) + max(
+            self.app.text.measure(text, size)[0] for text in labels
+        )
+
+    def _option_labels(self) -> list[str]:
+        """Name the rows of the page, if all of them are options.
+
+        Returns:
+            list[str]: Row labels; empty for a page with other rows.
+
+        """
+        options = [r.option for r in self.rows if isinstance(r, OptionRow)]
+        if not options or len(options) != len(self.rows):
+            return []
+        return [tr(option) for option in options]
+
+    def _least_values(self) -> float:
+        """Room the buttons and sliders of the page need beside the labels.
+
+        Returns:
+            float: Pixels.
+
+        """
+        slider = (
+            self._slider_label_width() + self.app.ui.px(SLIDER_MIN_WIDTH)
+            if any(
+                isinstance(r, OptionRow) and r.option in VOLUMES
+                for r in self.rows
+            )
+            else 0
+        )
+        return max(self._wide_value(), slider)
+
+    def _slider_label_width(self) -> float:
+        """Room right of a slider for its value, at the widest.
+
+        Returns:
+            float: Pixels.
+
+        """
+        ui = self.app.ui
+        widest = self.app.text.measure(
+            f"{MAX_VOLUME} %", ui.font(SLIDER_VALUE_SIZE)
+        )[0]
+        return max(
+            ui.px(SLIDER_LABEL_WIDTH), widest + ui.px(SLIDER_HEIGHT * 2)
+        )
 
     def _content_height(self, pitch: float) -> float:
         """Height the panel's content needs: the sidebar or the page.
@@ -865,13 +955,10 @@ class SettingsScene(Scene):
         height = px(style.button.height)
         pitch = height + px(GAP)
         sidebar_width = self._sidebar_width()
-        ideal = (
-            sidebar_width
-            + round(TABLE_WIDTH * style.scale)
-            + 3 * px(PANEL_PADDING)
-        )
         width = self._panel_width()
-        self.gutter = px(PANEL_PADDING) if width == ideal else edge
+        self.gutter = (
+            px(PANEL_PADDING) if width == self._ideal_width() else edge
+        )
         room = max(h - px(PANEL_TOP) - bottom_margin, 0)
         wanted = 2 * self.gutter + self._content_height(pitch)
         self.panel = Rect(
@@ -901,7 +988,35 @@ class SettingsScene(Scene):
             scale=style.scale,
         )
         self.value_width = self._value_width()
+        self.table = self._with_room_for_labels(self.table)
         self.scroll = self.table.clamp_scroll(self.scroll)
+
+    def _with_room_for_labels(self, table: TableLayout) -> TableLayout:
+        """Give long labels the space the value buttons do not use.
+
+        Only a page of option rows is changed, and only when a label would
+        be cut: the label column grows into the button columns, which keep
+        room for the widest value and for a slider.
+
+        Returns:
+            TableLayout: `table`, with a wider label column if needed.
+
+        """
+        labels = self._option_labels()
+        if not labels:
+            return table
+        wanted = self._label_need(labels)
+        span = table.cell_width * table.columns + table.gap
+        keep = max(self.value_width, self._least_values())
+        extra = min(wanted - table.label_width, span - keep)
+        if extra <= 0:
+            return table
+        cell = (span - extra - table.gap) / table.columns
+        return replace(
+            table,
+            cell_width=cell,
+            label_width=table.area.w - table.columns * (cell + table.gap),
+        )
 
     def _sidebar_width(self) -> float:
         """Fit the page buttons to the longest page name.
@@ -924,15 +1039,23 @@ class SettingsScene(Scene):
             float: Pixels.
 
         """
+        room = self.table.cell_width * self.table.columns + self.table.gap
+        return min(self._wide_value(), room)
+
+    def _wide_value(self) -> float:
+        """Width of the widest value any button on the page can show.
+
+        Returns:
+            float: Pixels.
+
+        """
         labels = [
             label
             for row in self.rows
             if isinstance(row, OptionRow) and row.option not in VOLUMES
             for label in option_choices(self.app, row.option)
         ]
-        wide = fitted_width(self.app.text, labels, self.app.ui)
-        room = self.table.cell_width * self.table.columns + self.table.gap
-        return min(wide, room)
+        return fitted_width(self.app.text, labels, self.app.ui)
 
     def value_rect(self, index: int) -> Rect:
         """Button of the value in an option row.
@@ -1407,8 +1530,9 @@ class SettingsScene(Scene):
 
         """
         span = self.table.span_rect(index, self.scroll)
-        label = self.app.ui.px(SLIDER_LABEL_WIDTH)
-        return Rect(span.x, span.y, span.w - label, span.h)
+        return Rect(
+            span.x, span.y, span.w - self._slider_label_width(), span.h
+        )
 
     def _draw_slider(self, rect: Rect, option: Option) -> None:
         app = self.app
@@ -1469,7 +1593,7 @@ class SettingsScene(Scene):
                     rect = self.slider_rect(index)
                     self._draw_slider(rect, option)
                     value = TextStyle(
-                        app.ui.font(14),
+                        app.ui.font(SLIDER_VALUE_SIZE),
                         rgba(app.ui.color("text_dim")),
                         Anchor.MIDDLE_LEFT,
                     )
@@ -1608,12 +1732,15 @@ class SettingsScene(Scene):
             self._draw_scrollbar()
 
         if self.message:
-            area = self.table.area
+            # Under the sidebar too, where long messages have room.
+            left = self.panel.x + self.gutter
             size = style.font(MESSAGE_SIZE)
             self._text(
-                app.text.fit(self.message, size, area.w),
+                app.text.fit(
+                    self.message, size, self.panel.w - 2 * self.gutter
+                ),
                 (
-                    area.x,
+                    left,
                     self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) / 2,
                 ),
                 TextStyle(

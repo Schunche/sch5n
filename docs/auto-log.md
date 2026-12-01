@@ -1945,3 +1945,5 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Placing in front of walls (2026-12-02)
 
 - Blocks can now be placed in front of a background wall with no neighbouring block: the wall counts as support (`can_place`, test in `test_mining.py`).
+- Settings: long option labels ("Pause when unfocused", Hungarian "Szünet fókuszvesztéskor", "Frame rate limit") were cut with "..." and the slider's "100 %" ran out of the panel at 800x600. The table now grows for the longest label beside the widest value (or takes room from the button columns in a small window), the slider value gets room for its widest text, and the hint line under the table uses the full panel width. Test: `test_option_labels_and_slider_values_stay_whole`. Still cut: windows below about 640x480 (not fixable without wrapping).
+- Tooltip docstring corrected to the real line order.

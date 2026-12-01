@@ -125,15 +125,15 @@ def item_tooltip(
 ) -> list[TooltipLine]:
     """Describe a hovered item: its name, what it does and what it is like.
 
-    The stats come from the item's data, always in the same order: harm,
-    speed and reach, protection, food and effects, then light, storage,
-    wear and stack size. Fuel burn time is a hidden stat. With `content`,
-    the name takes its tier's
-    colour and the lines that need other data (light, storage, materials,
-    ammunition) are added. Lines run title, description, tags, stats, flavour.
+    Lines run title, description, tags, stats, flavour. The stats come
+    from the item's data, always in the same order: harm, speed and
+    reach, trait, protection, food and effects, then light, storage, wear
+    and stack size. Fuel burn time is a hidden stat. With `content`, the
+    name takes its tier's colour and the lines that need other data
+    (light, storage, materials, ammunition) are added.
 
     Returns:
-        list[TooltipLine]: The lines: title, description, tags, stats, then flavour.
+        list[TooltipLine]: The lines in that order.
 
     """
     spec = stack.item.spec
