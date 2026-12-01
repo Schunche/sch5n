@@ -10,7 +10,16 @@ import pytest
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mining import CROWN_REACH, MAX_FELLED, fell_tree
-from sch5n.game.plants import HABITS, REACH, TREES, VARIANTS, grown, tree_tiles
+from sch5n.game.plants import (
+    HABITS,
+    REACH,
+    STRAY_WIDTH,
+    TREES,
+    VARIANTS,
+    Form,
+    grown,
+    tree_tiles,
+)
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.world.biomes import TREE_GAP
 from sch5n.world.tilemap import TileMap
@@ -108,6 +117,8 @@ def test_a_cut_high_up_leaves_the_stump(content: Content, name: str) -> None:
     assert tilemap.get(BASE[0], trunk[-1]) != AIR
 
 
+MIN_SHAPES = 8
+"""Fewest different shapes among the drawn trees of a kind."""
 SEEDS = range(60)
 """Shapes drawn of every kind of tree in the tests of grown trees."""
 
@@ -156,24 +167,45 @@ def test_grown_trees_come_down_whole(content: Content, kind: str) -> None:
         assert all(y > cut for _, y in tree_blocks(tilemap)), (kind, seed)
         assert tilemap.get(*BASE) != AIR
     # Trees of a kind differ.
-    assert len(shapes) > len(SEEDS) // 2
+    assert len(shapes) >= MIN_SHAPES
 
 
 @pytest.mark.parametrize("kind", sorted(HABITS))
 def test_grown_trees_keep_their_kind(kind: str) -> None:
-    """Pines stay cones, jungle trees tall, acacias flat, birches slim."""
+    """Every kind keeps its build, and every crown is full and round.
+
+    Pines stay cones, jungle trees tall, acacias broad and birches slim.
+
+    A crown has no row of one or two stray leaves at its top or bottom
+    when it is wider than that, and no leaf sticks out alone at its side.
+    """
+    habit = HABITS[kind]
     for seed in SEEDS:
         _, shape = grown(kind, seed)
-        widths = [len(row.strip()) for row in shape]
-        bare = sum(row.strip() == "L" for row in shape)
-        if kind in {"pine", "spruce"}:
-            assert widths[0] == 1
+        bare = next(
+            i for i, row in enumerate(shape) if row.strip() in {"L", "B"}
+        )
+        crown = list(shape[:bare])
+        widths = [len(row.strip()) for row in crown]
+        if habit.form is Form.CONE:
+            assert len(shape[0].strip()) == 1
             assert shape[1].strip() == "B"
+            cone = [len(row.strip()) for row in shape if "o" in row[1:-1]]
+            assert cone == sorted(cone)
+            continue
         if kind == "jungle":
-            jungle = HABITS["jungle"]
-            assert len(shape) >= jungle.trunk[0] + jungle.crown[0]
+            middle = len(shape[0]) // 2
+            bare = [
+                i for i, row in enumerate(shape[::-1]) if row[middle] == "L"
+            ]
+            assert max(bare) >= habit.trunk[0] - 2
         if kind == "acacia":
-            assert len(shape) - bare <= HABITS["acacia"].crown[1] + 1
+            assert max(widths) == widths[-1] or widths[-1] >= max(widths) - 2
+        if kind == "birch":
+            assert max(widths) <= len(crown)
+        widest = max(widths)
+        for end in (widths[0], widths[-1]):
+            assert end > STRAY_WIDTH or end >= widest - 2, (kind, seed, shape)
 
 
 def test_the_shape_follows_the_seed() -> None:

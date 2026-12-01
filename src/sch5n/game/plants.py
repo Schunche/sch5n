@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -165,35 +166,38 @@ def tree_tiles(
     ]
 
 
+class Form(StrEnum):
+    """The outline of a kind of tree's crown."""
+
+    ROUND = "round"
+    """A rounded crown, an ellipse: broad on an oak, tall on a birch."""
+    CONE = "cone"
+    """A pointed crown widening downwards, the trunk running to the tip."""
+    UMBRELLA = "umbrella"
+    """A broad crown with a flat underside and a low dome on top."""
+
+
 @dataclass(frozen=True, slots=True)
 class Habit:
     """How a kind of tree grows: the ranges its shapes are drawn from.
 
-    Rows count up from the base of the trunk. Half widths count the leaves
-    on one side of the trunk's column.
+    Sizes are in tiles. A crown is drawn as a smooth outline and filled,
+    so it is full and rounded at every size; trees of a kind differ in
+    their size, their height and a gentle lean.
     """
 
+    form: Form
     trunk: tuple[int, int]
     """Fewest and most plain logs below the crown."""
-    crown: tuple[int, int]
-    """Fewest and most rows of crown."""
-    widths: tuple[int, ...]
-    """Half width of the crown at each of its rows, from the top; the last
-    one repeats for rows beyond. The crown is drawn one narrower or wider
-    on either side at random."""
-    conical: bool = False
-    """The trunk runs up to the tip, and the crown keeps its widths, only
-    ragged: a pine stays a cone."""
-    spread: int = 1
-    """Most a row may be wider or narrower on one side than `widths`."""
+    across: tuple[float, float]
+    """Smallest and largest half width of the crown."""
+    tall: tuple[float, float]
+    """Smallest and largest half height of a round crown or the height of
+    an umbrella's dome; rows of a cone."""
     lean: float = 0.0
-    """Chance that the crown leans a column to one side."""
+    """Most columns the top of the crown leans to one side."""
     branch: float = 0.0
-    """Chance of a side branch with a tuft of leaves below the crown."""
-    gaps: float = 0.0
-    """Chance of a gap in the crown's edge."""
-    fork: float = 0.0
-    """Chance that the top of the crown splits into two."""
+    """Chance of a side branch ending in a small round cluster."""
     stub: float = 0.0
     """Chance that the trunk goes a row into the crown with no leaves
     beside it, like a birch's."""
@@ -201,38 +205,23 @@ class Habit:
 
 HABITS = {
     "oak": Habit(
-        (3, 5),
-        (3, 5),
-        (1, 2, 2, 2, 1),
-        lean=0.3,
-        branch=0.35,
-        gaps=0.4,
-        fork=0.25,
+        Form.ROUND, (3, 5), (2.0, 3.0), (1.5, 2.4), lean=0.8, branch=0.3
     ),
     "birch": Habit(
+        Form.ROUND,
         (4, 7),
-        (5, 8),
-        (0, 1, 1, 2, 1, 2, 1),
-        spread=1,
-        lean=0.25,
-        branch=0.3,
-        gaps=0.3,
-        stub=0.7,
+        (1.2, 1.9),
+        (2.6, 3.6),
+        lean=0.6,
+        branch=0.15,
+        stub=0.6,
     ),
-    "pine": Habit((3, 5), (4, 6), (0, 1, 1, 2, 2, 2), conical=True, gaps=0.3),
-    "spruce": Habit(
-        (2, 4), (5, 8), (0, 1, 1, 2, 2, 3, 3, 3), conical=True, gaps=0.3
-    ),
+    "pine": Habit(Form.CONE, (3, 5), (1.6, 2.6), (4, 7)),
+    "spruce": Habit(Form.CONE, (2, 4), (2.4, 3.4), (6, 9)),
     "jungle": Habit(
-        (8, 12),
-        (3, 5),
-        (2, 3, 4, 3, 2),
-        lean=0.3,
-        branch=0.6,
-        gaps=0.4,
-        fork=0.2,
+        Form.ROUND, (8, 12), (3.0, 4.0), (1.4, 2.0), lean=0.6, branch=0.6
     ),
-    "acacia": Habit((4, 6), (2, 2), (3, 4), lean=0.6, gaps=0.3, fork=0.3),
+    "acacia": Habit(Form.UMBRELLA, (4, 6), (3.2, 4.0), (1.8, 2.8), lean=0.8),
 }
 """How each kind of tree grows, by the names of `TREES` and `VARIANTS`."""
 REACH = 4
@@ -240,18 +229,29 @@ REACH = 4
 felled crown comes down, and as far as the terrain looks for trees beside
 a chunk."""
 
-
 type Rng = np.random.Generator
 type Parts = dict[tuple[int, int], str]
 """Parts of a tree by (column, row), rows counting up from the base of the
 trunk: "o" leaves, "B" leafy log, "L" log."""
 SEED_MASK = (1 << 63) - 1
-CLEFT_ROWS = 3
-"""Fewest rows of crown, and leaves in its top row, for the top to split."""
-SWELL_CHANCE = 0.4
-"""Chance per row and side that a crown grows or shrinks by a leaf."""
-TUFT_CHANCE = 0.6
-"""Chance of each further leaf of a branch's tuft."""
+ROUNDING = 0.45
+"""Tiles an outline reaches past its size: enough that a crown's sides
+are full, little enough that its corners are cut."""
+FULLNESS = 2.6
+"""Power of the superellipse of a crown: 2 is an ellipse, higher fuller."""
+WOBBLE = 0.25
+"""How far a crown's size strays from what the trunk's height suggests."""
+STRAY_WIDTH = 2
+"""Most leaves in an end row of a crown that is taken off as a stray."""
+CORNERED = 4
+"""Fewest leaves across a crown whose full end rows lose their corners."""
+CLUSTER = ((1, 0), (2, 0), (3, 0), (1, 1), (2, 1))
+"""Leaves of the round cluster at the end of a branch, from the trunk to
+the right."""
+BRANCH_LOWEST = 2
+"""Lowest row a branch leaves the trunk at; it is also in its upper half."""
+BRANCH_CLEARANCE = 2
+"""Fewest rows between a branch's cluster and the crown above."""
 
 
 def _chance(rng: Rng, share: float) -> bool:
@@ -264,103 +264,178 @@ def _chance(rng: Rng, share: float) -> bool:
     return float(rng.random()) < share
 
 
-def _extent(
-    habit: Habit, rng: Rng, half: int, swell: list[int]
-) -> tuple[int, int]:
-    """Draw how far a row of crown reaches left and right of its middle.
-
-    Args:
-        habit: How the tree grows.
-        rng: Draws the shape.
-        half: Half width of the row in `habit`.
-        swell: How much wider than that the row above was on the left and
-            on the right. Each side may grow or shrink by one from row to
-            row, within `habit.spread`, so the outline is lopsided but not
-            jagged. Updated for the next row.
+def _between(rng: Rng, low: float, high: float) -> float:
+    """Draw a number in a range.
 
     Returns:
-        tuple[int, int]: Leaves on the left and on the right.
+        float: The number.
 
     """
-    if not habit.conical:
-        for side in range(2):
-            if _chance(rng, SWELL_CHANCE):
-                step = int(rng.choice((-1, 1)))
-                swell[side] = int(
-                    np.clip(swell[side] + step, -habit.spread, habit.spread)
-                )
-        return max(half + swell[0], 0), max(half + swell[1], 0)
-    if half and _chance(rng, habit.gaps):
-        return (half - 1, half) if _chance(rng, 0.5) else (half, half - 1)
-    return half, half
+    return float(rng.uniform(low, high))
 
 
-def _ragged(rng: Rng, leaves: Parts) -> None:
-    """Take a leaf or two off the edge of a crown, beside the trunk."""
-    edge = [
-        spot
-        for spot in leaves
-        if spot[0] != 0
-        and (
-            (spot[0] - 1, spot[1]) not in leaves
-            or (spot[0] + 1, spot[1]) not in leaves
+def _smoothed(leaves: Parts) -> Parts:
+    """Take off the leaves that stick out alone from a crown's side.
+
+    Returns:
+        Parts: The leaves with more than one leaf next to them.
+
+    """
+    return {
+        (x, y): part
+        for (x, y), part in leaves.items()
+        if sum(
+            spot in leaves
+            for spot in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
         )
-    ]
-    for _ in range(int(rng.integers(1, 3))):
-        if edge:
-            leaves.pop(edge.pop(int(rng.integers(len(edge)))), None)
+        > 1
+    }
 
 
-def _crown(habit: Habit, rng: Rng, top: int) -> Parts:
-    """Draw the crown of a tree, its lowest row at row `top` and up.
+def _stray(width: int, widest: int) -> bool:
+    """Tell whether an end row of a crown is too thin to keep.
+
+    Returns:
+        bool: Whether it is one or two leaves on a crown wider than three.
+
+    """
+    return width <= STRAY_WIDTH < widest - 1
+
+
+def _trimmed(leaves: Parts, *, flat: bool = False) -> Parts:
+    """Take off top and bottom rows much narrower than the rest.
+
+    A filled outline ends in a row of one or two leaves, which reads as a
+    stray tile, not the round end of a crown. A small crown may instead end
+    in rows as wide as its middle, a box: those lose their corners, but
+    for a `flat` underside only at the top.
 
     Returns:
         Parts: The leaves.
 
     """
-    rows = int(rng.integers(habit.crown[0], habit.crown[1] + 1))
-    lean = 0
-    if _chance(rng, habit.lean):
-        lean = int(rng.choice((-1, 1)))
+    widths: dict[int, int] = {}
+    for _, row in leaves:
+        widths[row] = widths.get(row, 0) + 1
+    widest = max(widths.values())
+    rows = sorted(widths)
+    while len(rows) > 1 and _stray(widths[rows[0]], widest):
+        rows.pop(0)
+    while len(rows) > 1 and _stray(widths[rows[-1]], widest):
+        rows.pop()
+    kept = {spot: part for spot, part in leaves.items() if spot[1] in rows}
+    if widest >= CORNERED and len(rows) > 1:
+        # Cut the corners of a crown that would end in a full row.
+        for row in (rows[-1],) if flat else (rows[0], rows[-1]):
+            if widths[row] == widest:
+                columns = [x for x, y in kept if y == row]
+                kept.pop((min(columns), row))
+                kept.pop((max(columns), row))
+    return kept
+
+
+def _oval(
+    size: tuple[float, float],
+    lean: float = 0.0,
+    *,
+    dome: bool = False,
+) -> Parts:
+    """Fill a rounded outline with leaves, its middle over the trunk.
+
+    The outline is a superellipse: fuller than an ellipse, with its corners
+    cut, so a crown is full and round at every size.
+
+    Args:
+        size: Half width and half height.
+        lean: Columns its top leans aside; the bottom stays over the trunk.
+        dome: Keep only the top half and the middle row: a dome on a flat
+            underside.
+
+    Returns:
+        Parts: The leaves, the middle row at row 0.
+
+    """
+    across, tall = (part + ROUNDING for part in size)
     leaves: Parts = {}
-    swell = [0, 0]
-    for index in range(rows):
-        row = top + rows - 1 - index
-        half = habit.widths[min(index, len(habit.widths) - 1)]
-        left, right = _extent(habit, rng, half, swell)
-        # All but the lowest row lean, so the crown sits on the trunk.
-        shift = lean if index < rows - 1 and not habit.conical else 0
-        for column in range(shift - left, shift + right + 1):
-            if abs(column) <= REACH:
-                leaves[column, row] = "o"
-    crest = sorted(column for column, row in leaves if row == top + rows - 1)
-    if (
-        not habit.conical
-        and rows >= CLEFT_ROWS
-        and len(crest) >= CLEFT_ROWS
-        and _chance(rng, habit.fork)
-    ):
-        # A cleft splits the top row into two tufts.
-        leaves.pop((crest[len(crest) // 2], top + rows - 1))
-    if _chance(rng, habit.gaps):
-        _ragged(rng, leaves)
-    return leaves
+    for y in range(int(np.floor(-tall)), int(np.ceil(tall)) + 1):
+        if dome and y < 0:
+            continue
+        up = y / tall
+        middle = lean * max(up, 0.0) if not dome else lean * up
+        reach = across * max(1.0 - abs(up) ** FULLNESS, 0.0) ** (1 / FULLNESS)
+        for x in range(int(np.ceil(middle - reach)), int(middle + reach) + 1):
+            if abs(x) <= REACH:
+                leaves[x, y] = "o"
+    return _trimmed(_smoothed(leaves), flat=dome)
+
+
+def _sitting(leaves: Parts, bottom: int) -> Parts:
+    """Move leaves up or down so their lowest row is `bottom`.
+
+    Returns:
+        Parts: The moved leaves.
+
+    """
+    low = min(row for _, row in leaves)
+    return {(x, y - low + bottom): part for (x, y), part in leaves.items()}
+
+
+def _crown(habit: Habit, rng: Rng, bottom: int, vigour: float) -> Parts:
+    """Draw the crown of a tree, its lowest row at row `bottom`.
+
+    Args:
+        habit: How the tree grows.
+        rng: Draws the shape.
+        bottom: Row of the lowest leaves.
+        vigour: How big the tree is, 0 to 1: a tall trunk carries a big
+            crown, a short one a small crown.
+
+    Returns:
+        Parts: The leaves.
+
+    """
+    across = _scaled(rng, habit.across, vigour)
+    lean = _between(rng, -habit.lean, habit.lean)
+    if habit.form is Form.CONE:
+        rows = round(_scaled(rng, habit.tall, vigour))
+        leaves: Parts = {}
+        for index in range(rows):
+            half = round(min(across, (index + 0.5) * across / (rows - 1)))
+            for x in range(-half, half + 1):
+                leaves[x, bottom + rows - 1 - index] = "o"
+        return leaves
+    tall = _scaled(rng, habit.tall, vigour)
+    dome = habit.form is Form.UMBRELLA
+    return _sitting(_oval((across, tall), lean, dome=dome), bottom)
+
+
+def _scaled(rng: Rng, span: tuple[float, float], vigour: float) -> float:
+    """Pick a size from a range by a tree's vigour, give or take a little.
+
+    Returns:
+        float: The size.
+
+    """
+    share = float(np.clip(vigour + _between(rng, -WOBBLE, WOBBLE), 0, 1))
+    return span[0] + (span[1] - span[0]) * share
 
 
 def _branch(rng: Rng, height: int, tree: Parts) -> None:
-    """Put a side branch with a tuft of leaves on the trunk.
+    """Put a side branch on the trunk, ending in a small round cluster.
 
-    It leaves the trunk at a leafy log, so felling takes it with the tree.
+    It leaves the trunk at a leafy log, so felling takes it with the tree,
+    and keeps clear of the crown.
     """
-    row = int(rng.integers(2, max(2, height - 2) + 1))
-    side = int(rng.choice((-1, 1)))
-    if tree.get((0, row)) != "L" or (side, row + 1) in tree:
+    crown = min(row for (x, row), part in tree.items() if part == "o")
+    high = min(height - 1, crown - BRANCH_CLEARANCE - 1)
+    low = max(BRANCH_LOWEST, height // 2)
+    if high < low:
         return
+    row = int(rng.integers(low, high + 1))
+    side = int(rng.choice((-1, 1)))
     tree[0, row] = "B"
-    tree[side, row] = "o"
-    for spot in ((2 * side, row), (side, row + 1)):
-        if _chance(rng, TUFT_CHANCE):
-            tree[spot] = "o"
+    for x, y in CLUSTER:
+        tree.setdefault((x * side, y + row), "o")
 
 
 def _connected(tree: Parts) -> Parts:
@@ -407,12 +482,12 @@ def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
     """Draw the shape of one tree of a kind, the same for the same seed.
 
     Trees of a kind keep its character (a pine is a cone, a jungle tree
-    tall with a crown high up, a birch slender, an oak broad, an acacia
-    flat), but their trunks are of different heights and their crowns of
-    different widths, lopsided, leaning, ragged or cleft at the top, and
-    some have a side branch with a tuft of leaves. The trunk stays in one
-    column, and every leaf is joined to it within `REACH`, so a felled tree
-    comes down whole.
+    tall with a broad crown high up, a birch slender, an oak broad, an
+    acacia an umbrella), with full, rounded crowns; they differ in the
+    height of the trunk, the size of the crown and a gentle lean, and some
+    have a side branch ending in a small cluster of leaves. The trunk
+    stays in one column, and every leaf is joined to it within `REACH`, so
+    a felled tree comes down whole.
 
     Args:
         kind: A name of `TREES` or `VARIANTS`.
@@ -425,18 +500,19 @@ def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
     wood = VARIANTS[kind][0] if kind in VARIANTS else kind
     habit = HABITS.get(kind, HABITS["oak"])
     rng = np.random.default_rng(seed & SEED_MASK)
-    height = int(rng.integers(habit.trunk[0], habit.trunk[1] + 1))
+    vigour = float(rng.random())
+    height = round(_scaled(rng, habit.trunk, vigour))
     tree: Parts = {(0, row): "L" for row in range(height)}
-    top = height + int(_chance(rng, habit.stub))
-    leaves = _crown(habit, rng, top)
+    bottom = height + int(_chance(rng, habit.stub))
+    leaves = _crown(habit, rng, bottom, vigour)
     crown_top = max(row for _, row in leaves)
     # The trunk goes up through the crown: all of a cone, most of the rest.
-    reach = crown_top if habit.conical else crown_top - 1
-    for row in range(height, max(reach, top) + 1):
+    reach = crown_top if habit.form is Form.CONE else crown_top - 1
+    for row in range(height, max(reach, bottom) + 1):
         tree[0, row] = "B"
     for spot, part in leaves.items():
         tree.setdefault(spot, part)
-    if habit.conical:
+    if habit.form is Form.CONE:
         tree[0, crown_top + 1] = "o"
     if _chance(rng, habit.branch):
         _branch(rng, height, tree)

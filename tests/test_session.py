@@ -473,9 +473,11 @@ def test_a_sapling_becomes_a_tree_at_once(
     run(game, 1)
     ids = content.blocks.id_of
     assert game.tilemap.get(4, 9) == ids("oak_log")
-    assert game.tilemap.get(4, 4) == ids("oak_log_leaf")
-    assert game.tilemap.get(2, 4) == ids("oak_leaf")
-    assert game.tilemap.get(4, 2) == ids("oak_leaf")
+    from sch5n.game.plants import grown, tree_seed, tree_tiles  # ruff: ignore[import-outside-top-level]
+
+    wood, shape = grown("oak", tree_seed(game.tilemap, 4, 9))
+    for x, y, name in tree_tiles(wood, shape, 4, 9):
+        assert game.tilemap.get(x, y) == ids(name)
     assert not game.garden.waiting
 
 
