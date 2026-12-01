@@ -1046,8 +1046,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._skip_char = self.app.window.text_input_active
             case Action.SORT:
                 self._sort_at(self._pointer())
-            case Action.DROP_ITEM if not self.inventory_open:
-                inventory(InventoryAction.DROP, 0 if self._ctrl_held() else 1)
+            case Action.DROP_ITEM:
+                self._drop_item(whole=self._ctrl_held())
             case Action.HOTBAR_NEXT if not self.inventory_open:
                 inventory(InventoryAction.SCROLL, 1)
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:
@@ -1360,6 +1360,43 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     pos
                 )
         return True
+
+    def _drop_item(self, *, whole: bool) -> None:
+        """Throw one item, or the whole stack with `whole`.
+
+        With the inventory shut it comes from the selected hotbar slot.
+        With it open, from the slot under the mouse, of the inventory or
+        of the open chest or furnace; over an empty slot, or none, nothing
+        is thrown.
+        """
+        if not self.inventory_open:
+            self.session.inventory(InventoryAction.DROP, 0 if whole else 1)
+            return
+        pos = self._pointer()
+        slot = self.inventory_layout.slot_at(pos, hotbar_only=False)
+        if slot is not None:
+            if self.world.inventory[slot] is not None:
+                self.session.inventory(
+                    InventoryAction.DROP_SLOT_ALL
+                    if whole
+                    else InventoryAction.DROP_SLOT,
+                    slot,
+                )
+            return
+        slot = self._chest_slot_at(pos)
+        chest = self.world.chest
+        if (
+            slot is not None
+            and chest is not None
+            and slot < len(chest)
+            and chest[slot] is not None
+        ):
+            self.session.inventory(
+                InventoryAction.DROP_CHEST_ALL
+                if whole
+                else InventoryAction.DROP_CHEST,
+                slot,
+            )
 
     def _chest_slot_at(self, pos: tuple[float, float]) -> int | None:
         if self.world.chest is None:

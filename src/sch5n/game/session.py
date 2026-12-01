@@ -1375,14 +1375,31 @@ class Game:  # ruff: ignore[too-many-public-methods]
         again at once; the thrower's magnet ignores it for a while.
         """
         inventory = player.inventory
-        slot = inventory.slots[inventory.selected]
+        self.throw_from(player, inventory, inventory.selected, whole=whole)
+
+    def throw_from(
+        self,
+        player: Player,
+        storage: Inventory,
+        index: int,
+        *,
+        whole: bool = False,
+    ) -> None:
+        """Throw one item, or the whole stack, of a slot, like `throw_held`.
+
+        `storage` is the player's inventory or the chest they have open. A
+        slot that does not exist, or is empty, throws nothing.
+        """
+        if not 0 <= index < len(storage.slots):
+            return
+        slot = storage.slots[index]
         if slot is None:
             return
         amount = slot.amount if whole else 1
         stack = ItemStack(slot.item, amount)
         slot.amount -= amount
         if slot.amount <= 0:
-            inventory.slots[inventory.selected] = None
+            storage.slots[index] = None
         body = player.body
         direction = -1.0 if player.facing_left else 1.0
         size = stack.item.spec.drop_size

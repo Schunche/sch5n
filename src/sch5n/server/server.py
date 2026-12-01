@@ -1550,8 +1550,14 @@ class Server:
                 inventory.left_click(index)
             case InventoryAction.RIGHT_CLICK if 0 <= index < len(inventory):
                 inventory.right_click(index)
-            case InventoryAction.DROP:
-                self.game.throw_held(player, whole=index == 0)
+            case (
+                InventoryAction.DROP
+                | InventoryAction.DROP_SLOT
+                | InventoryAction.DROP_SLOT_ALL
+                | InventoryAction.DROP_CHEST
+                | InventoryAction.DROP_CHEST_ALL
+            ):
+                self._throw(client, message)
             case (
                 InventoryAction.QUICK_MOVE
                 | InventoryAction.ARMOR_CLICK
@@ -1744,6 +1750,36 @@ class Server:
         chest.cursor, inventory.cursor = None, chest.cursor
         if client.chest is not None:
             self.game.void_chest(client.chest)
+
+    def _throw(self, client: _Client, message: InventoryMessage) -> None:
+        """Throw items of the selected slot, an inventory or a chest slot.
+
+        A slot that does not exist or is empty throws nothing, and so does
+        a chest that is shut or out of reach.
+        """
+        if client.player_id is None:
+            return
+        player = self.game.players[client.player_id]
+        action, index = message.action, message.index
+        match action:
+            case InventoryAction.DROP:
+                self.game.throw_held(player, whole=index == 0)
+            case InventoryAction.DROP_SLOT | InventoryAction.DROP_SLOT_ALL:
+                self.game.throw_from(
+                    player,
+                    player.inventory,
+                    index,
+                    whole=action is InventoryAction.DROP_SLOT_ALL,
+                )
+            case _:
+                chest = self._reachable_chest(client)
+                if chest is not None:
+                    self.game.throw_from(
+                        player,
+                        chest,
+                        index,
+                        whole=action is InventoryAction.DROP_CHEST_ALL,
+                    )
 
     def _fill_furnace(self, client: _Client, message: ChestFill) -> None:
         """Put ore from the inventory into the open furnace's ore slot."""
