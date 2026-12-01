@@ -3086,8 +3086,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
             bool: True if it lies inside someone's view.
 
         """
+        return self._in_view_of_anyone(mob.body.center)
+
+    def _in_view_of_anyone(self, point: tuple[float, float]) -> bool:
+        """Tell whether any player could see a point, margin included.
+
+        Returns:
+            bool: True if it lies inside someone's view.
+
+        """
         margin = SPAWN_MARGIN * self.config.tile_size
-        cx, cy = mob.body.center
+        cx, cy = point
         for player_id, player in self.players.items():
             width, height = self.views.get(player_id, DEFAULT_VIEW)
             px, py = player.body.center
@@ -3903,8 +3912,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 column * size + (size - kind.size[0]) / 2,
                 ground * size - kind.size[1] - lift,
             )
-            self.mobs[self._next_mob] = Mob(kind, pos)
-            self._next_mob += 1
+            self._come_out(kind, pos)
+
+    def _come_out(self, kind: MobKind, pos: tuple[float, float]) -> None:
+        """Bring an animal or critter out at `pos`.
+
+        Not when a player would see it appear: nothing pops into view.
+        """
+        centre = (pos[0] + kind.size[0] / 2, pos[1] + kind.size[1] / 2)
+        if self._in_view_of_anyone(centre):
+            return
+        self.mobs[self._next_mob] = Mob(kind, pos)
+        self._next_mob += 1
 
     def _spawn_critters(self, *, day: bool) -> None:
         """Let a critter come out near each player, where one lives.
@@ -3971,8 +3990,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 column * size + (size - kind.size[0]) / 2,
                 (ground - lift) * size - kind.size[1],
             )
-            self.mobs[self._next_mob] = Mob(kind, pos)
-            self._next_mob += 1
+            self._come_out(kind, pos)
 
     def _spawn_wave(self, light: float) -> None:
         """Bring creatures out now and then, in the caves by day."""

@@ -94,7 +94,7 @@ NUMBER_SHADOW_ALPHA = 0.6
 """Opacity of the shadow under a floating damage number."""
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from sch5n.client.app import App
@@ -1417,25 +1417,51 @@ class Vanishing:
 VANISH_TICKS = 16
 """Ticks a creature that went away (daybreak, a boss withdrawing) takes to
 fade out, instead of vanishing between two frames."""
+ARRIVE_TICKS = 16
+"""Ticks a creature that appeared in plain view (a fish, a hatched chick, a
+summoned boss) takes to fade in."""
 MAX_VANISHING = 24
 """Most fading creatures kept; a world change drops a crowd at once."""
 
 
-class Leavers:
-    """Notices the creatures that go away without dying, and fades them.
+class Crowd:
+    """Notices creatures that come or go in plain view, and fades them.
 
-    They leave when day breaks, when a boss withdraws or when they stray
-    out of the range the host sends; a death is shown by `Deaths`.
+    Creatures leave when day breaks, when a boss withdraws or when they stray
+    out of the range the host sends, and are born, hatched or called up
+    anywhere; the host sends every creature, so one first met inside the
+    view appeared there. Deaths are shown by `Deaths`.
     """
 
     def __init__(self) -> None:
         """Start with no creature seen."""
         self.fading: list[Vanishing] = []
-        self._seen: dict[int, Mob] = {}
-        """The creatures of the last tick."""
+        """Creatures that left, fading out."""
+        self.arriving: dict[int, int] = {}
+        """Ticks since each creature that appeared in view."""
+        self._seen: dict[int, Mob] | None = None
+        """The creatures of the last tick; `None` before the first."""
 
-    def tick(self, mobs: Mapping[int, Mob], died: set[int | None]) -> None:
-        """Move on a tick: age the fading, and note who just left."""
+    def opacity(self, mob_id: int) -> float:
+        """Tell how much of a creature shows, from 0 to 1.
+
+        Returns:
+            float: Less than 1 while it fades in.
+
+        """
+        age = self.arriving.get(mob_id)
+        return 1.0 if age is None else min(1.0, (age + 1) / ARRIVE_TICKS)
+
+    def tick(
+        self,
+        mobs: Mapping[int, Mob],
+        died: set[int | None],
+        view: Rect | None = None,
+    ) -> None:
+        """Move on a tick: age the fading, and note who came and who left."""
+        seen = self._seen
+        # Back in range already: not a new creature.
+        returned = {gone.mob_id for gone in self.fading if gone.mob_id in mobs}
         for gone in self.fading:
             gone.age += 1
         self.fading = [
@@ -1443,13 +1469,38 @@ class Leavers:
             for gone in self.fading
             if gone.opacity > 0 and gone.mob_id not in mobs
         ]
-        self.fading.extend(
-            Vanishing(mob_id, mob)
-            for mob_id, mob in self._seen.items()
-            if mob_id not in mobs and mob_id not in died
-        )
+        self.arriving = {
+            mob_id: age + 1
+            for mob_id, age in self.arriving.items()
+            if mob_id in mobs and age + 1 < ARRIVE_TICKS
+        }
+        if seen is not None:
+            self.fading.extend(
+                Vanishing(mob_id, mob)
+                for mob_id, mob in seen.items()
+                if mob_id not in mobs and mob_id not in died
+            )
+            if view is not None:
+                self.arriving.update(
+                    (mob_id, 0)
+                    for mob_id, mob in mobs.items()
+                    if mob_id not in seen
+                    and mob_id not in returned
+                    and _centre_in(mob, view)
+                )
         del self.fading[:-MAX_VANISHING]
         self._seen = dict(mobs)
+
+
+def _centre_in(mob: Mob, view: Rect) -> bool:
+    """Tell whether the middle of a creature is inside a rectangle.
+
+    Returns:
+        bool: True if it is.
+
+    """
+    x, y = mob.body.center
+    return view.left <= x <= view.right and view.top <= y <= view.bottom
 
 
 def draw_mob(
@@ -1489,28 +1540,26 @@ def draw_mobs(
     batch: SpriteBatch,
     assets: ClientAssets,
     mobs: Mapping[int, Mob],
-    looks: MobLooks | None = None,
-    tilemap: TileMap | None = None,
+    look_of: Callable[[int, Mob], Look | None],
+    crowd: Crowd | None = None,
 ) -> None:
-    """Queue creatures, red while hurt, each in its own colouring."""
+    """Queue creatures, red while hurt, each in its own colouring.
+
+    Those that just arrived in view fade in, those that just left (in
+    `crowd`) fade out.
+    """
     for mob_id, mob in mobs.items():
-        look = None if looks is None else looks.of(mob_id, mob, tilemap)
-        draw_mob(batch, assets, mob, look)
-
-
-def draw_vanishing(
-    batch: SpriteBatch,
-    assets: ClientAssets,
-    vanishing: Iterable[Vanishing],
-    looks: MobLooks | None = None,
-    tilemap: TileMap | None = None,
-) -> None:
-    """Queue creatures that went away, fainter and fainter."""
-    for gone in vanishing:
-        look = (
-            None if looks is None else looks.of(gone.mob_id, gone.mob, tilemap)
-        )
-        draw_mob(batch, assets, gone.mob, look, gone.opacity)
+        opacity = 1.0 if crowd is None else crowd.opacity(mob_id)
+        draw_mob(batch, assets, mob, look_of(mob_id, mob), opacity)
+    if crowd is not None:
+        for gone in crowd.fading:
+            draw_mob(
+                batch,
+                assets,
+                gone.mob,
+                look_of(gone.mob_id, gone.mob),
+                gone.opacity,
+            )
 
 
 def draw_glows(
@@ -1824,8 +1873,8 @@ class WorldRenderer:
         )
         self.deaths = Deaths()
         """Creatures and players being shown dying."""
-        self.leavers = Leavers()
-        """Creatures that went away alive, fading out."""
+        self.crowd = Crowd()
+        """Creatures that came or went in plain view, fading."""
         self.looks = MobLooks(
             app.animations.variants, app.content.game.tile_size
         )
@@ -2296,7 +2345,7 @@ class WorldRenderer:
         outside `view` are let go.
         """
         deaths = list(deaths)
-        self.leavers.tick(world.mobs, {death.mob for death in deaths})
+        self.crowd.tick(world.mobs, {death.mob for death in deaths}, view)
         for death in deaths:
             if death.kind == PLAYER or death.kind in KINDS:
                 look = None
@@ -2401,9 +2450,12 @@ class WorldRenderer:
         self._draw_numbers(world.ambience)
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)
-        draw_mobs(batch, app.assets, world.mobs, self.looks, world.tilemap)
-        draw_vanishing(
-            batch, app.assets, self.leavers.fading, self.looks, world.tilemap
+        draw_mobs(
+            batch,
+            app.assets,
+            world.mobs,
+            lambda mob_id, mob: self._look(world, mob_id, mob),
+            self.crowd,
         )
         self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)

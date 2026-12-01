@@ -16,10 +16,11 @@ from sch5n.client.mob_look import (
     pick,
     scramble,
 )
-from sch5n.client.world_view import VANISH_TICKS, Leavers
+from sch5n.client.world_view import ARRIVE_TICKS, VANISH_TICKS, Crowd
 from sch5n.game.config import AnimationClip, Variant
 from sch5n.game.content import load_animations
 from sch5n.game.mobs import KINDS, Mob
+from sch5n.math.rect import Rect
 from sch5n.utility import path
 
 TEXTURES = Path(__file__).resolve().parent.parent / "assets/textures/mob"
@@ -34,6 +35,9 @@ ANIMATED_ANIMALS = (
     "scorpion",
 )
 """Creatures that were once a single picture."""
+HALF = 0.5
+NEWCOMER = 2
+"""Id of the creature that turns up in a test."""
 MOST_DIFFER = 30
 """Of 40 phases, how many at least must differ."""
 
@@ -159,23 +163,44 @@ def test_fidget_sequences_only_name_frames_that_exist() -> None:
 
 def test_creatures_that_leave_alive_fade_and_the_dead_do_not() -> None:
     """A creature that goes without a death fades; it is not a pop."""
-    leavers = Leavers()
+    crowd = Crowd()
     stays, goes, dies = (Mob(KINDS["zombie"], (0, 0)) for _ in range(3))
-    leavers.tick({1: stays, 2: goes, 3: dies}, set())
-    assert not leavers.fading
-    leavers.tick({1: stays}, {3})
-    assert [gone.mob_id for gone in leavers.fading] == [2]
-    assert leavers.fading[0].opacity == pytest.approx(1.0)
+    crowd.tick({1: stays, 2: goes, 3: dies}, set())
+    assert not crowd.fading
+    crowd.tick({1: stays}, {3})
+    assert [gone.mob_id for gone in crowd.fading] == [2]
+    assert crowd.fading[0].opacity == pytest.approx(1.0)
     for _ in range(VANISH_TICKS // 2):
-        leavers.tick({1: stays}, set())
-    assert 0.0 < leavers.fading[0].opacity < 1.0
+        crowd.tick({1: stays}, set())
+    assert 0.0 < crowd.fading[0].opacity < 1.0
     # Back in range, it is a creature again, not a ghost.
-    leavers.tick({1: stays, 2: goes}, set())
-    assert not leavers.fading
-    leavers.tick({1: stays}, set())
+    crowd.tick({1: stays, 2: goes}, set())
+    assert not crowd.fading
+    assert crowd.opacity(2) == pytest.approx(1.0)
+    crowd.tick({1: stays}, set())
     for _ in range(VANISH_TICKS):
-        leavers.tick({1: stays}, set())
-    assert not leavers.fading
+        crowd.tick({1: stays}, set())
+    assert not crowd.fading
+
+
+def test_creatures_that_appear_in_view_fade_in_but_not_from_the_edge() -> None:
+    """A fish born in view fades in; the first look at the world does not."""
+    view = Rect(0, 0, 200, 100)
+    first, newcomer, far = (Mob(KINDS["fish"], (50, 50)) for _ in range(3))
+    far.body.x = 900
+    crowd = Crowd()
+    crowd.tick({1: first}, set(), view)
+    assert crowd.opacity(1) == pytest.approx(1.0)
+    crowd.tick({1: first, NEWCOMER: newcomer, 3: far}, set(), view)
+    assert crowd.opacity(3) == pytest.approx(1.0)
+    shown = [crowd.opacity(NEWCOMER)]
+    for _ in range(ARRIVE_TICKS):
+        crowd.tick({1: first, NEWCOMER: newcomer, 3: far}, set(), view)
+        shown.append(crowd.opacity(NEWCOMER))
+    assert shown == sorted(shown)
+    assert shown[0] < HALF
+    assert shown[-1] == pytest.approx(1.0)
+    assert NEWCOMER not in crowd.arriving
 
 
 def test_the_look_memory_forgets_the_oldest_first() -> None:

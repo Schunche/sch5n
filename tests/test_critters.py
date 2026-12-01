@@ -465,3 +465,20 @@ def test_every_critter_picks_its_animation() -> None:
         assert action == ("fly" if name in flying else "idle"), name
     for haunt in HAUNTS:
         assert haunt.kind in KINDS
+
+
+def test_nothing_comes_out_in_plain_view(
+    monkeypatch: pytest.MonkeyPatch, content: Content
+) -> None:
+    """Critters and animals appear beyond the edge of the view."""
+    game = spawned(monkeypatch, content, "grass", "plains", day=True, seed=2)
+    assert game.mobs
+    (player,) = game.players.values()
+    view = game.views.get(next(iter(game.players)), (1280, 720))
+    for mob in game.mobs.values():
+        assert abs(mob.body.center[0] - player.body.center[0]) >= view[0] / 2
+    game.mobs.clear()
+    for _ in range(SPAWN_TRIES):
+        game._spawn_animal()  # ruff: ignore[private-member-access]
+    for mob in game.mobs.values():
+        assert abs(mob.body.center[0] - player.body.center[0]) >= view[0] / 2
