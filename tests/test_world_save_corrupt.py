@@ -160,12 +160,17 @@ def test_world_modes_and_unknown_values(
     assert loaded.difficulty is Difficulty.NORMAL
 
 
-def test_unreadable_listings_are_skipped(tmp_path: Path) -> None:
-    """Files with no name or a non text name are left out of the list."""
+def test_unreadable_listings_are_marked_damaged(tmp_path: Path) -> None:
+    """Files that cannot be read are listed as damaged, by file name.
+
+    A file whose name is not text is left out of the list.
+    """
     (tmp_path / f"a{SUFFIX}").write_text("[]", encoding="utf-8")
     (tmp_path / f"b{SUFFIX}").write_text('{"name": 5}', encoding="utf-8")
     (tmp_path / f"c{SUFFIX}").write_bytes(b"\xff\xfe")
-    assert list_worlds(tmp_path) == []
+    worlds = list_worlds(tmp_path)
+    assert sorted(w.name for w in worlds) == ["a", "c"]
+    assert all(w.damaged for w in worlds)
 
 
 @pytest.mark.parametrize(
