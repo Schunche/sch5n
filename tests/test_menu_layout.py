@@ -12,6 +12,7 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options, handle_function_key
+from sch5n.client.hud_layout import factor
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.scenes.menu import MainMenu
@@ -24,10 +25,13 @@ from sch5n.client.scenes.settings import (
     Page,
     SettingsScene,
 )
-from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.scenes.worlds import EMPTY_SIZE, WorldsScene
 from sch5n.client.ui import (
     BUTTON_LABEL_PADDING,
+    FIELD_LABEL_OFFSET,
+    FIELD_LABEL_SIZE,
     MENU_BUTTON_MINIMUM,
+    PANEL_PADDING,
     SIDE_BUTTON_WIDTH,
     Button,
 )
@@ -414,3 +418,34 @@ def test_the_real_window_goes_borderless_and_back(app: App) -> None:
     window.poll()
     assert not window.is_fullscreen
     assert window.size == size
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", [(640, 480), (800, 600), (1280, 720)])
+def test_field_labels_have_room_and_the_empty_list_text_stays_inside(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """A field's label never rests on the field above; texts fit the panel."""
+    real = app.screen
+    app.update_settings(language=language)
+    app.screen = size
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        menu = MainMenu(app)
+        new = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+        new.layout()
+        label = app.text.measure("Mg", app.ui.font(FIELD_LABEL_SIZE))[1]
+        room = new.seed_field.rect.y - new.world_name.rect.bottom
+        assert room >= label + app.ui.px(FIELD_LABEL_OFFSET)
+        worlds = WorldsScene(app, back=menu)
+        worlds.worlds = []
+        worlds.layout()
+        inner = worlds.panel.w - 2 * app.ui.px(PANEL_PADDING)
+        for line in worlds._empty_lines():  # ruff: ignore[private-member-access]
+            assert app.text.measure(line, app.ui.font(EMPTY_SIZE))[0] <= inner
+    finally:
+        app.screen = real
+        app.update_settings(language="en")
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)

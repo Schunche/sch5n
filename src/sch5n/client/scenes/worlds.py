@@ -13,7 +13,6 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     BUTTON_PADDING,
     FIELD_HEIGHT,
-    FIELD_LABEL_GAP,
     GAP,
     LIST_ROW_HEIGHT,
     PANEL_PADDING,
@@ -29,7 +28,9 @@ from sch5n.client.ui import (
     footer_buttons,
     group_width,
     hit_button,
+    label_gap,
     lock_to_steam,
+    wrap_to_width,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.client.world_start import plan_for, read_source
@@ -169,21 +170,49 @@ class WorldsScene(Scene):
         px = style.px
         gap = px(GAP)
         listed = min(len(self.worlds), MAX_LISTED_WORLDS)
-        # An empty list is a line of text.
+        lines = self._empty_lines()
+        # An empty list is a few lines of text.
         list_height = (
             listed * (px(LIST_ROW_HEIGHT) + gap) - gap
             if listed
-            else style.font(EMPTY_SIZE)
+            else len(lines) * self._empty_line_height()
         )
         height = (
             2 * px(PANEL_PADDING)
-            + 2 * px(FIELD_LABEL_GAP)
+            + 2 * label_gap(self.app.text, style)
             + px(FIELD_HEIGHT)
             + list_height
             + px(MESSAGE_ROOM)
         )
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
+
+    def _empty_lines(self) -> list[str]:
+        """Word the text shown instead of an empty list to fit the panel.
+
+        Returns:
+            list[str]: Its lines.
+
+        """
+        style = self.app.ui
+        width = min(
+            style.px(PANEL_WIDTH), self.app.screen[0] - 2 * style.outer_padding
+        )
+        return wrap_to_width(
+            self.app.text,
+            tr("No saved worlds yet. Press New world."),
+            style.font(EMPTY_SIZE),
+            width - 2 * style.px(PANEL_PADDING),
+        )
+
+    def _empty_line_height(self) -> int:
+        """Height of a line of the text shown instead of an empty list.
+
+        Returns:
+            int: Pixels.
+
+        """
+        return self.app.text.measure("Mg", self.app.ui.font(EMPTY_SIZE))[1]
 
     def layout(self) -> None:
         """Place everything for the window size."""
@@ -194,7 +223,7 @@ class WorldsScene(Scene):
         self._place_panel()
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
-        y = self.panel.y + pad + px(FIELD_LABEL_GAP)
+        y = self.panel.y + pad + label_gap(text, style)
         new_width = fitted_width(text, [tr("New world")], style)
         self.player_name.rect = Rect(left, y, inner - new_width - gap, field)
         new = Button(
@@ -202,7 +231,7 @@ class WorldsScene(Scene):
             tr("New world"),
             Rect(left + inner - new_width, y, new_width, field),
         )
-        self.list_top = y + field + px(FIELD_LABEL_GAP)
+        self.list_top = y + field + label_gap(text, style)
         side = group_width(text, side_specs(), style, px(SIDE_BUTTON_WIDTH))
         self._place_worlds(left, inner - 2 * side - 2 * gap, side)
         footer_y = min(
@@ -479,11 +508,13 @@ class WorldsScene(Scene):
             TextStyle(size, dim_color, Anchor.BOTTOM_LEFT),
         )
         if not self.world_buttons:
-            self._text(
-                tr("No saved worlds yet. Press New world."),
-                (self.panel.x + pad, self.list_top + empty / 2),
-                TextStyle(empty, dim_color, Anchor.MIDDLE_LEFT),
-            )
+            line = self._empty_line_height()
+            for index, part in enumerate(self._empty_lines()):
+                self._text(
+                    part,
+                    (self.panel.x + pad, self.list_top + (index + 0.5) * line),
+                    TextStyle(empty, dim_color, Anchor.MIDDLE_LEFT),
+                )
         for button in self.world_buttons + self.side_buttons:
             button.draw(app.batch, app.text, style, mouse)
         for button, world in zip(

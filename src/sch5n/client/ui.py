@@ -73,6 +73,8 @@ SIDE_BUTTON_WIDTH = 80
 """Width of the small buttons at the end of a list row."""
 FIELD_LABEL_GAP = 30
 """Space above a field, for its label."""
+FIELD_LABEL_OFFSET = 4
+"""Pixels between a field's label and the field."""
 TABLE_ROW_HEIGHT = 40
 """Height of a settings row: a standard button and a gap."""
 
@@ -216,6 +218,20 @@ def draw_panel(batch: SpriteBatch, rect: Rect, style: Style) -> None:
         radius=radius,
         border=style.px(PANEL_BORDER),
     )
+
+
+def label_gap(
+    text: Measures, style: Style, base: float = FIELD_LABEL_GAP
+) -> float:
+    """Space above a field for its label.
+
+    Returns:
+        float: Pixels: `base` at the GUI scale, or more where the label's
+        text is taller than that, so it never rests on the field above.
+
+    """
+    height = text.measure("Mg", style.font(FIELD_LABEL_SIZE))[1]
+    return max(style.px(base), height + 2 * style.px(FIELD_LABEL_OFFSET))
 
 
 def button_at(
@@ -623,7 +639,7 @@ class TextField(TextEdit):
         text.draw(
             batch,
             self.label,
-            (r.x, r.y - px(4)),
+            (r.x, r.y - px(FIELD_LABEL_OFFSET)),
             TextStyle(
                 size=style.font(FIELD_LABEL_SIZE),
                 color=rgba(style.color("text_dim")),

@@ -19,6 +19,7 @@ from sch5n.client.ui import (
     fitted_width,
     footer_buttons,
     hit_button,
+    label_gap,
     lock_to_steam,
     wrap_to_width,
 )
@@ -224,7 +225,8 @@ class MultiplayerScene(Scene):
         """Place everything for the window size."""
         style = self.app.ui
         px = style.px
-        pad, gap, field = px(PADDING), px(FIELD_GAP), px(FIELD_HEIGHT)
+        pad, field = px(PADDING), px(FIELD_HEIGHT)
+        gap = label_gap(self.app.text, style, FIELD_GAP)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         row = px(ROW_HEIGHT) + px(ROW_GAP)
         self._place_panel()
@@ -265,7 +267,7 @@ class MultiplayerScene(Scene):
         px = self.app.ui.px
         if self.joining:
             return px(CONNECTING_HEIGHT)
-        gap = px(FIELD_GAP)
+        gap = label_gap(self.app.text, self.app.ui, FIELD_GAP)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
         row = px(ROW_HEIGHT) + px(ROW_GAP)

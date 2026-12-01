@@ -13,7 +13,6 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     FIELD_HEIGHT,
-    FIELD_LABEL_GAP,
     GAP,
     PANEL_PADDING,
     PANEL_WIDTH,
@@ -26,6 +25,7 @@ from sch5n.client.ui import (
     draw_panel,
     footer_buttons,
     hit_button,
+    label_gap,
     specs,
 )
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
@@ -183,9 +183,10 @@ class NewWorldScene(Scene):
         left = (w - width) / 2 + pad
         inner = width - 2 * pad
         top = px(TITLE_Y) + px(40)
-        y: float = top + pad + px(FIELD_LABEL_GAP)
+        label = label_gap(text, style)
+        y: float = top + pad + label
         self.world_name.rect = Rect(left, y, inner, field)
-        y += field + px(FIELD_LABEL_GAP)
+        y += field + label
         self.seed_field.rect = Rect(left, y, inner, field)
         y += field + px(GAP)
         toggles = button_row(
