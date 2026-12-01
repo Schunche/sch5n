@@ -3948,7 +3948,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     or (
                         light > DAY_LIGHT
                         and not mob.kind.peaceful
-                        and not mob.kind.persists
+                        and not mob.kind.boss
                         and not self._in_caves(mob.body.y)
                         and self.rng.random() < FADE_CHANCE
                     )

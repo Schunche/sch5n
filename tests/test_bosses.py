@@ -15,7 +15,7 @@ from sch5n.game.session import (
     SPAWN_EVERY,
     TickInput,
 )
-from tests.test_mobs import GROUND, MIDNIGHT, TILE, make_game
+from tests.test_mobs import GROUND, MIDNIGHT, NOON, TILE, make_game
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
@@ -200,3 +200,18 @@ def test_a_later_boss_stays_for_the_day_and_its_fall_is_told(
         for f in game.floating_items
     )
     assert "The Dune Pharaoh fell!" in game.announcements
+
+
+@pytest.mark.parametrize("name", ["slime_baron", "slime_baronet", *NAMES])
+def test_a_boss_does_not_fade_at_dawn(content: Content, name: str) -> None:
+    """Daylight dissolves ordinary hostiles, but never a boss mid fight."""
+    game = make_game(content)
+    kind = KINDS[name]
+    game.ticks = NOON
+    mob = Mob(kind, (game.player.body.x + 200, GROUND - kind.size[1]))
+    game.mobs[700] = mob
+    for _ in range(2000):
+        game.tick(TickInput())
+        if 700 not in game.mobs:
+            break
+    assert 700 in game.mobs

@@ -1957,6 +1957,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - A boss now winds up before a volley: `act = "cast"` for `CAST_TICKS`, standing still with its arms up (networked through `MobState.act`), then fires; it also raises its arms after calling helpers. A player who leaves reach spoils the shot.
 - Volleys stop beyond `SHOT_REACH` (28 tiles, about the screen edge) so nothing is fired from off screen.
 - Called helpers now pick a free side and are never placed inside rock.
+- The Slime Baron and its heirs faded away at dawn (only the later bosses had `persists`), so a fight that ran past daybreak lost its boss mid-hit. Daylight now never fades any boss (`kind.boss`).
 - Redrew the four boss missiles (`frost_shard`, `sand_dart`, `bog_glob`, `ember_orb` in `textures/projectile`) with outlines, highlights and a readable direction; the inventory icons were already in the shared style.
 
 ## Polish mob AI (2026-12-02)
