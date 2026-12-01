@@ -491,3 +491,35 @@ def test_option_labels_and_slider_values_stay_whole(
                         assert track.right <= scene.panel.right
     finally:
         app.update_settings(language="en")
+
+
+SMALL_WINDOWS = [(640, 480), (360, 640), (480, 720)]
+"""A small desktop window, and two like a phone held upright."""
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_no_label_is_cut_in_a_small_window(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """Labels are whole: beside the buttons, or above them if too long."""
+    from sch5n.i18n import set_language  # ruff: ignore[import-outside-top-level]
+
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    set_language(language)
+    try:
+        for page in Page:
+            scene = open_page(app, page)
+            scene.update_layout()
+            assert scene._row_labels() == [] or not scene._labels_cut(), page
+            panel = scene.panel
+            for button in scene.sidebar:
+                assert panel.contains_point(*button.rect.center), page
+            assert scene.table.area.right <= panel.right + 1e-6, page
+            assert scene.table.area.bottom <= panel.bottom + 1e-6, page
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()

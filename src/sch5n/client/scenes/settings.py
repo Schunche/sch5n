@@ -113,6 +113,12 @@ GROUP_GAP = 12
 PANEL_TOP = 84
 MESSAGE_HEIGHT = 28
 MESSAGE_SIZE = 14
+NARROW_TABLE = 250
+"""Least width of the table beside the page buttons; a narrower window puts
+the page buttons above the table."""
+PAGE_GRID_COLUMNS = 2
+PAGE_GRID_ROWS = 3
+"""Columns and rows of the page buttons when they sit above the table."""
 ROW_LABEL_SIZE = 16
 LABEL_GAP = 8
 """Free space between a row's label and its buttons."""
@@ -930,7 +936,9 @@ class SettingsScene(Scene):
             ui.px(SLIDER_LABEL_WIDTH), widest + ui.px(SLIDER_HEIGHT * 2)
         )
 
-    def _content_height(self, pitch: float) -> float:
+    def _content_height(
+        self, pitch: float, lines: int = 1, *, grid: bool = False
+    ) -> float:
         """Height the panel's content needs: the sidebar or the page.
 
         Pages with a few options are all as tall as the longest of them, so
@@ -944,52 +952,140 @@ class SettingsScene(Scene):
         px = self.app.ui.px
         sidebar = pages * pitch - px(GAP)
         rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
-        return max(sidebar, rows * pitch + px(MESSAGE_HEIGHT))
+        table = rows * pitch * lines + px(MESSAGE_HEIGHT)
+        if grid:
+            return PAGE_GRID_ROWS * pitch + table
+        return max(sidebar, table)
 
     def _place_panel(self, bottom_margin: float) -> None:
         """Place the panel, the sidebar in it and the table beside that."""
         w, h = self.app.screen
         style = self.app.ui
         px = style.px
-        edge = px(style.outer_padding)
-        height = px(style.button.height)
-        pitch = height + px(GAP)
+        pitch = px(style.button.height) + px(GAP)
         sidebar_width = self._sidebar_width()
         width = self._panel_width()
         self.gutter = (
-            px(PANEL_PADDING) if width == self._ideal_width() else edge
+            px(PANEL_PADDING)
+            if width == self._ideal_width()
+            else px(style.outer_padding)
         )
         room = max(h - px(PANEL_TOP) - bottom_margin, 0)
-        wanted = 2 * self.gutter + self._content_height(pitch)
-        self.panel = Rect(
-            (w - width) / 2, px(PANEL_TOP), width, min(wanted, room)
-        )
-        left = self.panel.x + self.gutter
-        top = self.panel.y + self.gutter
-        self.sidebar = button_stack(
-            specs((f"page:{page}", tr(page)) for page in Page),
-            self.app.text,
-            self.app.ui,
-            StackArea(left, top, width=sidebar_width),
-        )
-        table_left = left + sidebar_width + self.gutter
-        self.table = TableLayout.placed(
-            len(self.rows),
-            Rect(
-                table_left,
-                top,
-                self.panel.right - self.gutter - table_left,
-                max(
-                    self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) - top,
-                    0,
-                ),
-            ),
-            pitch,
-            scale=style.scale,
-        )
-        self.value_width = self._value_width()
-        self.table = self._with_room_for_labels(self.table)
+        inner = width - 2 * self.gutter
+        # In a window too narrow for both, the pages go in a grid above.
+        narrow = inner - sidebar_width - self.gutter < px(NARROW_TABLE)
+        for stacked in (False, True):
+            wanted = 2 * self.gutter + self._content_height(
+                pitch, 2 if stacked else 1, grid=narrow
+            )
+            self.panel = Rect(
+                (w - width) / 2, px(PANEL_TOP), width, min(wanted, room)
+            )
+            left = self.panel.x + self.gutter
+            top = self.panel.y + self.gutter
+            if narrow:
+                self.sidebar = self._page_grid(left, top, inner, pitch)
+                table_left = left
+                top += PAGE_GRID_ROWS * pitch
+            else:
+                self.sidebar = button_stack(
+                    specs((f"page:{page}", tr(page)) for page in Page),
+                    self.app.text,
+                    self.app.ui,
+                    StackArea(left, top, width=sidebar_width),
+                )
+                table_left = left + sidebar_width + self.gutter
+            self._place_table(table_left, top, pitch, stacked=stacked)
+            if stacked or not self._labels_cut():
+                break
         self.scroll = self.table.clamp_scroll(self.scroll)
+
+    def _page_grid(
+        self, left: float, top: float, width: float, pitch: float
+    ) -> list[Button]:
+        """Place the page buttons in two columns.
+
+        Returns:
+            list[Button]: One per page, in reading order.
+
+        """
+        px = self.app.ui.px
+        each = (width - px(GAP)) / PAGE_GRID_COLUMNS
+        return [
+            Button(
+                f"page:{page}",
+                tr(page),
+                Rect(
+                    left + (i % PAGE_GRID_COLUMNS) * (each + px(GAP)),
+                    top + (i // PAGE_GRID_COLUMNS) * pitch,
+                    each,
+                    pitch - px(GAP),
+                ),
+            )
+            for i, page in enumerate(Page)
+        ]
+
+    def _place_table(
+        self, left: float, top: float, pitch: float, *, stacked: bool
+    ) -> None:
+        """Place the table of rows right of the sidebar.
+
+        A `stacked` table puts each label above its buttons, in rows twice
+        as tall, for when the labels do not fit beside them.
+        """
+        style = self.app.ui
+        px = style.px
+        area = Rect(
+            left,
+            top,
+            self.panel.right - self.gutter - left,
+            max(self.panel.bottom - self.gutter - px(MESSAGE_HEIGHT) - top, 0),
+        )
+        table = TableLayout.placed(
+            len(self.rows), area, pitch, scale=style.scale
+        )
+        if stacked:
+            table = replace(
+                table,
+                row_height=2 * pitch,
+                label_width=0.0,
+                cell_width=(area.w - table.columns * table.gap)
+                / table.columns,
+                stacked=True,
+            )
+        self.table = table
+        self.value_width = self._value_width()
+        if not stacked:
+            self.table = self._with_room_for_labels(table)
+
+    def _labels_cut(self) -> bool:
+        """Whether a label of the page is too long for its column.
+
+        Returns:
+            bool: True if some label would be shortened.
+
+        """
+        text, ui = self.app.text, self.app.ui
+        room = self.table.label_room - ui.px(LABEL_GAP)
+        size = ui.font(ROW_LABEL_SIZE)
+        return any(
+            text.measure(label, size)[0] > room for label in self._row_labels()
+        )
+
+    def _row_labels(self) -> list[str]:
+        """List the labels of the rows that have one.
+
+        Returns:
+            list[str]: Option names and key binding names.
+
+        """
+        labels = []
+        for row in self.rows:
+            if isinstance(row, OptionRow):
+                labels.append(tr(row.option))
+            elif isinstance(row, BindRow):
+                labels.append(row.action.label)
+        return labels
 
     def _with_room_for_labels(self, table: TableLayout) -> TableLayout:
         """Give long labels the space the value buttons do not use.
@@ -1570,7 +1666,7 @@ class SettingsScene(Scene):
         return self.app.text.fit(
             label,
             ui.font(ROW_LABEL_SIZE),
-            table.label_width - ui.px(LABEL_GAP),
+            table.label_room - ui.px(LABEL_GAP),
         )
 
     def _draw_row(
@@ -1660,7 +1756,7 @@ class SettingsScene(Scene):
         name = info.name
         size = app.ui.font(16)
         while len(name) > 1 and app.text.measure(name, size)[0] > (
-            table.label_width - px(8) - shift
+            table.label_room - px(8) - shift
         ):
             name = name[:-2]
         if name != info.name:

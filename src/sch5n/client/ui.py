@@ -1145,6 +1145,14 @@ class TableLayout:
     gap: float = TABLE_GAP
     padding: float = GAP / 2
     """Vertical space between a row's edge and its buttons."""
+    stacked: bool = False
+    """Each label sits above its buttons, in the top half of a row twice as
+    tall as the buttons, instead of beside them."""
+
+    @property
+    def label_room(self) -> float:
+        """Width a label may take: its column, or the whole table if stacked."""
+        return self.area.w if self.stacked else self.label_width
 
     @classmethod
     def centered(  # ruff: ignore[too-many-arguments]
@@ -1247,7 +1255,11 @@ class TableLayout:
             tuple[float, float]: Screen position.
 
         """
-        return (self.area.x, self.row_top(row, scroll) + self.row_height / 2)
+        shown = 4 if self.stacked else 2
+        return (
+            self.area.x,
+            self.row_top(row, scroll) + self.row_height / shown,
+        )
 
     def cell_rect(self, row: int, column: int, scroll: float) -> Rect:
         """Button rectangle of a cell.
@@ -1262,12 +1274,12 @@ class TableLayout:
             + column * (self.cell_width + self.gap)
             + self.gap
         )
-        return Rect(
-            x,
-            self.row_top(row, scroll) + self.padding,
-            self.cell_width,
-            self.row_height - 2 * self.padding,
-        )
+        top = self.row_top(row, scroll) + self.padding
+        height = self.row_height - 2 * self.padding
+        if self.stacked:
+            top += self.row_height / 2 - self.padding
+            height = self.row_height / 2 - self.padding
+        return Rect(x, top, self.cell_width, height)
 
     def span_rect(self, row: int, scroll: float) -> Rect:
         """Rectangle covering every button column of a row.
