@@ -21,18 +21,50 @@ APP_DIR = Path(__file__).resolve().parent
 
 CRASH_FILE = APP_DIR / "native-crash.txt"
 """Where a crash in native code leaves a stack of where Python was."""
+REPORT_LIMIT = 4000
+"""Most characters of a crash shown on screen: the end, where the cause
+is."""
+COPY = "Copy and close"
+
+
+def show_crash(title: str, text: str) -> None:
+    """Show a crash in a dialog, with a button that copies it.
+
+    A phone shows no log, so this is how a player can pass a crash on. It
+    is Android's own dialog (through SDL), which needs no OpenGL. Nothing
+    is shown if even that fails.
+    """
+    sys.stderr.write(f"sch5n: {title}\n{text}\n")
+    shown = text[-REPORT_LIMIT:]
+    try:
+        pygame = importlib.import_module("pygame")
+        pygame.display.init()
+        pressed = pygame.display.message_box(
+            title,
+            f"{shown}\n\nCopy this and send it to the developer.",
+            message_type="error",
+            buttons=(COPY, "Close"),
+            return_button=0,
+            escape_button=1,
+        )
+        if pressed == 0:
+            pygame.scrap.put_text(f"{title}\n{shown}")
+    except Exception:  # ruff: ignore[blind-except] - the report is a bonus.
+        traceback.print_exc()
 
 
 def watch_native_crashes() -> None:
     """Have a native crash write where Python was, and show the last one.
 
     python-for-android's stderr goes to the log but is no real file, which
-    faulthandler needs, so it writes to `CRASH_FILE`, and the next start
-    copies that into the log.
+    faulthandler needs, so it writes to `CRASH_FILE`. A native crash
+    cannot show anything itself, so the next start shows it.
     """
     if CRASH_FILE.is_file() and CRASH_FILE.stat().st_size:
-        sys.stderr.write("sch5n: the last run crashed in native code:\n")
-        sys.stderr.write(CRASH_FILE.read_text(errors="replace"))
+        show_crash(
+            "sch5n crashed last time",
+            CRASH_FILE.read_text(errors="replace"),
+        )
     crash_log = CRASH_FILE.open("w")  # Open while the game runs.
     faulthandler.enable(crash_log, all_threads=True)
 
@@ -72,8 +104,12 @@ def run() -> None:
     """Start the game client.
 
     Its output goes to the Android log (tag `python`). A crash in Python
-    prints the whole traceback there, and one in native code a stack of
-    where Python was, so the log shows what went wrong.
+    shows its traceback in a dialog, and one in native code a stack of
+    where Python was on the next start, so a player can copy either.
+
+    Raises:
+        SystemExit: When the game asks to quit.
+
     """
     sys.stderr.write(f"sch5n: starting from {APP_DIR}, Python {sys.version}\n")
     watch_native_crashes()
@@ -84,8 +120,10 @@ def run() -> None:
         sys.path.insert(0, str(APP_DIR))
     try:
         importlib.import_module("sch5n.__main__").main([])
+    except SystemExit:
+        raise
     except BaseException:
-        traceback.print_exc()
+        show_crash("sch5n crashed", traceback.format_exc())
         sys.stderr.flush()
         raise
 

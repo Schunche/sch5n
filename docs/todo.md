@@ -7,7 +7,8 @@ steps are in `android.md`.
    Since the `ctypes.util` stand-in (`3563edc`) the emulator test in CI
    (`.github/workflows/android.yml`, job `smoke`) passes: the app keeps
    running and the game logs its first frame. Still to confirm on a real
-   phone; if it still crashes there, its log (`adb logcat`) is needed.
+   phone. No log comes from the phone: if the game crashes, it shows the
+   error in a dialog with a button that copies it, to be pasted here.
 2. **Localization.** All player-facing text
    translatable (menus, HUD, tips, chat lines from the game, settings,
    achievements, item and block names). English and Hungarian only, for
