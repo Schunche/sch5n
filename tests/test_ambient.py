@@ -10,7 +10,13 @@ import pytest
 
 from sch5n.client.render.atlas import Region
 from sch5n.client.world_view import CLOUD_SCALE, cloud_image, place_cloud
-from sch5n.game.ambient import Ambience, Cloud, Wind, WindStreak
+from sch5n.game.ambient import (
+    MAX_NATURAL_PARTICLES,
+    Ambience,
+    Cloud,
+    Wind,
+    WindStreak,
+)
 from sch5n.game.config import WindConfig
 from sch5n.math.rect import Rect
 from sch5n.world.tilemap import TileMap
@@ -21,6 +27,7 @@ TICKS = 3000
 SCREEN = (1280.0, 720.0)
 VIEW = Rect(0, 0, *SCREEN)
 STRONG = 1.4
+DROPLETS = 4
 
 
 def strong_wind(ambience: Ambience, strength: float = STRONG) -> None:
@@ -387,3 +394,18 @@ def test_lava_throws_up_embers(content: Content) -> None:
     embers = [p for p in ambience.particles if p.kind == "ember"]
     assert embers
     assert all(p.vy <= 0 for p in embers)
+
+
+def test_a_forest_in_view_leaves_room_for_splashes(content: Content) -> None:
+    """Shed leaves stop short of the cap that splashes and dust share."""
+    tilemap = TileMap(content.blocks)
+    leaf = content.blocks.id_of("oak_leaf")
+    for x in range(-40, 80):
+        for y in range(-30, 40, 2):
+            tilemap.set(x, y, leaf)
+    ambience = Ambience(content.game, np.random.default_rng(8))
+    run(ambience, tilemap, 900)
+    assert len(ambience.particles) <= MAX_NATURAL_PARTICLES
+    ambience.burst("splash", (100.0, 100.0), DROPLETS, spread=1.0, lift=(1, 2))
+    splashes = [p for p in ambience.particles if p.kind == "splash"]
+    assert len(splashes) == DROPLETS

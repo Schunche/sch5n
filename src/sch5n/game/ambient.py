@@ -83,6 +83,10 @@ MAX_CHIPS = 400
 MAX_NUMBERS = 60
 MAX_BURST_PARTICLES = 500
 """Most particles of bursts (splashes, dust, bubbles) alive at once."""
+MAX_NATURAL_PARTICLES = 400
+"""Particles alive above which blocks stop shedding leaves and sparks. Lower
+than `MAX_BURST_PARTICLES`, so a forest in view, or a screen zoomed far out,
+never leaves a splash or a puff of dust without room."""
 
 
 @dataclass(slots=True)
@@ -514,6 +518,8 @@ class Ambience:
         tile_size: int,
     ) -> None:
         """Let a particle of `kind` appear in a tile, where it is emitted."""
+        if len(self.particles) >= MAX_NATURAL_PARTICLES:
+            return
         drift_x, drift_y = config.drift
         left, top, width, height = config.origin
         push = self.wind.strength if config.follows_wind else self.rng.random()
