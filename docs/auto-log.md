@@ -1950,6 +1950,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Placing in front of walls (2026-12-02)
 
 - Blocks can now be placed in front of a background wall with no neighbouring block: the wall counts as support (`can_place`, test in `test_mining.py`).
+
 ## Polish bosses (2026-12-02)
 - Redrew the four later bosses (Frost Warden, Dune Pharaoh, Bog Hag, Abyss Wyrm) with shaded, outlined art and gave each idle, walk (fly for the Wyrm) and `cast` animations (`data/animations.json`).
 - A boss now winds up before a volley: `act = "cast"` for `CAST_TICKS`, standing still with its arms up (networked through `MobState.act`), then fires; it also raises its arms after calling helpers. A player who leaves reach spoils the shot.
@@ -1963,11 +1964,12 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Left: walkers still wait at a 2-block wall or a gap (no path finding); a 3-deep pit counts as a safe step down (`IDLE_DROP`), so walkers still fall into it and cannot climb out.
 - Walking bosses jump over walls of up to `BOSS_WALL` (3) blocks when chasing (`mob_ground.wall_rise`), so a player can no longer kite one from behind a 2-block wall. Ordinary walkers still stop.
 - The Knockback stat shown on weapons was never applied: every hit shoved the same. `Mob.hit` now takes `push` (weapon knockback over `DEFAULT_PUSH`, 3), so lead weapons shove further and loppers barely. Bosses feel `BOSS_PUSH` (35%) of a shove and are not popped up by each hit.
+- Balance: `tests/test_boss_balance.py` works out each fight with the gear the boss is meant to meet (the blade of the boss before it, armor of the ingot its summoning item asks for) from sword damage and speed, armor, touches and missiles; `uv run python -m tests.test_boss_balance` prints it. Health lost per fight was 45% (Baron), 104%, 161%, 118%, 138%: the Pharaoh was a spike. Now Warden 240 health (96%), Pharaoh 320 health and fans of 4 (118%), Hag 520 health (123%), Wyrm unchanged (138%). The test keeps the cost in a band, rising along the ladder, and shows stone gear cannot win the later fights.
+- Left: the gold sword (12 damage, use time 15) has about twice the damage rate of silver or platinum, so gold gear trivialises every boss; durability (100 uses) is its only price.
+
 ## Polish world generation: biome underground (2026-12-02)
 
 - Terrain version 11 (`DEEP_VERSION`): each biome keeps its own rock far below the surface (`world/strata.py`), not just in the top rows. Desert: sandstone band with sand pockets; badlands: stripes of terracotta, red sandstone and stone; tundra: ice, snow and gravel pockets; jungle and swamp: mud (a mud band under the swamp), moss and dirt pockets; forest and plains: moss, gravel and dirt pockets. Mountains keep plain stone. Existing worlds keep their saved version (fingerprints for versions 9 and 10 are now in `test_terrain_polish.py`).
 - Borders: the biome a deep tile takes its rock from is looked up at a column shifted by 2D noise (up to 14 columns), and layer edges are shaken by a couple of rows, so layers finger into each other instead of ending in a vertical wall. `stone` now blends into `ice` too.
 - Caves: floors are covered with the biome's ground (sand, red sand, snow, mud); pillars and points are made of the biome's rock; ores may grow in the deep rock; no sand or gravel hangs over a cave or mine corridor.
 - Tests: `tests/test_deep_layers.py`.
-- Balance: `tests/test_boss_balance.py` works out each fight with the gear the boss is meant to meet (the blade of the boss before it, armor of the ingot its summoning item asks for) from sword damage and speed, armor, touches and missiles; `uv run python -m tests.test_boss_balance` prints it. Health lost per fight was 45% (Baron), 104%, 161%, 118%, 138%: the Pharaoh was a spike. Now Warden 240 health (96%), Pharaoh 320 health and fans of 4 (118%), Hag 520 health (123%), Wyrm unchanged (138%). The test keeps the cost in a band, rising along the ladder, and shows stone gear cannot win the later fights.
-- Left: the gold sword (12 damage, use time 15) has about twice the damage rate of silver or platinum, so gold gear trivialises every boss; durability (100 uses) is its only price.
