@@ -33,6 +33,9 @@ _language = DEFAULT_LANGUAGE
 _catalog: dict[str, str] = {}
 _templates: list[tuple[re.Pattern[str], str]] = []
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+NAMED_VALUES = frozenset({"mob", "boss"})
+"""Placeholders that hold a creature's name, which a line's translation
+translates too ("a zombie", "Slime Baron") instead of keeping it."""
 
 
 def language() -> str:
@@ -106,7 +109,8 @@ def translate_line(line: str) -> str:
     """Translate a finished line by the catalog's exact texts and templates.
 
     For lines made elsewhere in English, like the server's chat replies.
-    The values in a template's placeholders are kept as they are.
+    The values in a template's placeholders are kept as they are, except
+    the names of creatures (`NAMED_VALUES`), which the catalog translates.
 
     Returns:
         str: The translation, or `line` when nothing matches.
@@ -116,5 +120,11 @@ def translate_line(line: str) -> str:
         return _catalog[line]
     for pattern, translated in _templates:
         if found := pattern.match(line):
-            return translated.format(**found.groupdict())
+            values = {
+                name: _catalog.get(value, value)
+                if name in NAMED_VALUES
+                else value
+                for name, value in found.groupdict().items()
+            }
+            return translated.format(**values)
     return line

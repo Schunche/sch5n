@@ -46,7 +46,7 @@ def test_tips_and_key_names_translate() -> None:
     assert "Space jumps" in english
     set_language("hu")
     assert tip_text(hints.BASICS).startswith("A és D: mozgás. Szóköz: ugrás.")
-    assert readable("Mouse Left") == "Bal klikk"
+    assert readable("Mouse Left") == "Bal kattintás"
     assert tip_text(hints.BASICS, Controls(use="Holding")).count(
         "Nyomva tartás"
     )
