@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -357,6 +358,17 @@ def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
     ]
 
 
+PHONE_HIDDEN = frozenset({
+    Option.DISPLAY_MODE,
+    Option.WINDOW_SIZE,
+    Option.RESOLUTION,
+    Option.CURSOR,
+    Option.STEAM,
+})
+"""Options a phone has no use for: the app fills the screen, there is no
+mouse pointer to restyle and no Steam to connect to."""
+
+
 def option_applies(settings: Settings, option: Option) -> bool:
     """Whether an option does anything with the other settings as they are.
 
@@ -367,6 +379,8 @@ def option_applies(settings: Settings, option: Option) -> bool:
         bool: False for options that are left out of the page.
 
     """
+    if sys.platform == "android" and option in PHONE_HIDDEN:
+        return False
     mode = settings.display_mode
     if option is Option.WINDOW_SIZE:
         return not mode.fullscreen
@@ -676,11 +690,15 @@ def reset_page(app: App, page: Page, controls: Context) -> None:
     if page is Page.RESOURCES:
         app.update_settings(resource_packs=[])
         return
-    app.update_settings(**{
+    changes = {
         field: getattr(defaults, field)
         for option in PAGE_OPTIONS[page]
         for field in OPTION_FIELDS[option]
-    })
+    }
+    if "language" in changes:
+        # No language chosen would ask again on the next start.
+        changes["language"] = DEFAULT_LANGUAGE
+    app.update_settings(**changes)
 
 
 class SettingsScene(Scene):
@@ -1416,11 +1434,14 @@ class SettingsScene(Scene):
             str: For the message line.
 
         """
-        return tr(
+        line = tr(
             "{name}: {value}",
             name=tr(option),
             value=option_value(self.app, option),
         )
+        if option is Option.STEAM:
+            line += " " + tr("(takes effect on the next start)")
+        return line
 
     def _drag_to(self, x: float) -> None:
         """Move the dragged slider to screen position `x`."""

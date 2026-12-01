@@ -29,6 +29,7 @@ from sch5n.game.config import (
 from sch5n.game.effects import MAX_STRENGTH, POTION_SECONDS, EffectKind
 from sch5n.game.inventory import CRAFTING_SIDE, MAX_CRAFTING_SIDE
 from sch5n.log.logger import LOGGER
+from sch5n.utility.files import set_aside, write_atomic
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -992,31 +993,48 @@ class Content:
         )
 
 
-def load_settings(data_dir: Path, user_file: Path | None = None) -> Settings:
+def load_settings(
+    data_dir: Path,
+    user_file: Path | None = None,
+    problems: list[str] | None = None,
+) -> Settings:
     """Load the user's settings.
 
     `user_file` wins if it exists, otherwise the bundled `settings.json`,
-    otherwise built-in defaults. An unreadable user file is ignored.
+    otherwise built-in defaults. A user file that cannot be read is set
+    aside (as `settings.json.bad`) so the next save does not write over it.
+    What went wrong is added to `problems`, as English lines for the
+    player.
 
     Returns:
         Settings: User settings.
 
     """
+    problems = [] if problems is None else problems
     if user_file is not None and user_file.exists():
         try:
-            return _lenient_settings(user_file)
+            return _lenient_settings(user_file, problems)
         except OSError, ValueError:
             LOGGER.exception("Ignoring broken settings file %s", user_file)
+            kept = set_aside(user_file)
+            problems.append(
+                f"Could not read {user_file.name}, so the defaults are "
+                f"used. The old file was kept as {kept.name}."
+                if kept is not None
+                else f"Could not read {user_file.name}, so the defaults "
+                "are used."
+            )
     path = data_dir / "settings.json"
     return load_model(Settings, path) if path.exists() else Settings()
 
 
-def _lenient_settings(user_file: Path) -> Settings:
+def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
     """Read a settings file, dropping the entries that do not fit.
 
     A key this version does not know (one a newer or older version wrote, or
     a typo) or a value that is out of range costs only that entry, which goes
-    back to its default, never the whole file.
+    back to its default, never the whole file. The names of the dropped
+    entries are added to `problems`.
 
     Returns:
         Settings: The settings, with the default for every dropped entry.
@@ -1026,9 +1044,10 @@ def _lenient_settings(user_file: Path) -> Settings:
 
     """
     data = json.loads(user_file.read_text(encoding="utf-8"))
+    dropped: list[str] = []
     while True:
         try:
-            return Settings.model_validate(data)
+            settings = Settings.model_validate(data)
         except ValidationError as error:
             bad = {
                 str(problem["loc"][0])
@@ -1040,13 +1059,35 @@ def _lenient_settings(user_file: Path) -> Settings:
             LOGGER.warning(
                 "Ignoring settings %s in %s", sorted(bad), user_file.name
             )
+            dropped += sorted(bad)
             data = {key: v for key, v in data.items() if key not in bad}
+        else:
+            if dropped:
+                problems.append(
+                    f"These settings in {user_file.name} were not valid and "
+                    f"went back to their defaults: {", ".join(dropped)}"
+                )
+            return settings
 
 
-def save_settings(settings: Settings, user_file: Path) -> None:
-    """Write the user's settings, creating parent directories."""
-    user_file.parent.mkdir(parents=True, exist_ok=True)
-    user_file.write_text(settings.model_dump_json(indent=4), encoding="utf-8")
+def save_settings(settings: Settings, user_file: Path) -> bool:
+    """Write the user's settings, creating parent directories.
+
+    A crash while writing leaves the old file whole.
+
+    Returns:
+        bool: False if the file could not be written, like in a folder that
+        is read only or on a full disk; the reason is logged.
+
+    """
+    try:
+        write_atomic(user_file, settings.model_dump_json(indent=4))
+    except OSError as error:
+        LOGGER.warning(
+            "Could not save the settings to %s: %s", user_file, error
+        )
+        return False
+    return True
 
 
 def load_ui(data_dir: Path) -> UiConfig:

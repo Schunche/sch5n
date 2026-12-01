@@ -272,5 +272,10 @@
  "Kp 6": "Num 6",
  "Kp 7": "Num 7",
  "Kp 8": "Num 8",
- "Kp 9": "Num 9"
+ "Kp 9": "Num 9",
+ "Could not read {file}, so the defaults are used. The old file was kept as {kept}.": "A(z) {file} nem olvasható, ezért az alapértékek lépnek életbe. A régi fájlt {kept} néven megtartottuk.",
+ "Could not read {file}, so the defaults are used.": "A(z) {file} nem olvasható, ezért az alapértékek lépnek életbe.",
+ "These settings in {file} were not valid and went back to their defaults: {names}": "A(z) {file} következő beállításai érvénytelenek voltak, ezért visszaálltak az alapértékre: {names}",
+ "Could not save the settings to {file}: they are lost when the game closes.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek.",
+ "(takes effect on the next start)": "(a következő indításkor lép életbe)"
 }

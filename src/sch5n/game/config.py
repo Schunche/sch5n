@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 lazy from pathlib import Path
 
@@ -14,6 +15,8 @@ from pydantic import (
     model_validator,
 )
 
+from sch5n.game.chat import sanitize
+
 DEFAULT_PORT = 47315
 """TCP port multiplayer games use unless another is chosen."""
 MAX_PORT = 65535
@@ -24,6 +27,14 @@ MAX_PLAYERS = 16
 """Most players one server takes, the host included."""
 MAX_RECENT_SERVERS = 5
 """Addresses remembered on the multiplayer screen."""
+
+MIN_WINDOW_SIZE = 100
+MAX_WINDOW_SIZE = 16384
+"""Smallest and largest side of the window, in pixels; a hand edited
+setting outside goes to the nearest."""
+MAX_FPS_LIMIT = 1000
+MAX_ADDRESS_LENGTH = 300
+"""Longest remembered server address (a host name is at most 253)."""
 
 GUI_PIXELS_AT_ONE = 3
 """Screen pixels in one UI pixel at the 100% GUI scale."""
@@ -591,6 +602,70 @@ class Settings(_Model):
     """Context (`game`, `editor`, `viewer`) to action to bindings like
     `key:SPACE`. Missing entries use the defaults."""
 
+    @field_validator("window_width", "window_height", mode="before")
+    @classmethod
+    def _sane_window_size(cls, value: object) -> object:
+        """Keep a window side between the smallest and largest.
+
+        Returns:
+            object: The nearest allowed number, for a number.
+
+        """
+        return _clamped(value, MIN_WINDOW_SIZE, MAX_WINDOW_SIZE)
+
+    @field_validator("fps_limit", mode="before")
+    @classmethod
+    def _sane_fps_limit(cls, value: object) -> object:
+        """Keep the frame cap from being negative or absurd.
+
+        Returns:
+            object: The nearest allowed number, for a number.
+
+        """
+        return _clamped(value, 0, MAX_FPS_LIMIT)
+
+    @field_validator(
+        "fullscreen_width",
+        "fullscreen_height",
+        "fullscreen_refresh",
+        mode="before",
+    )
+    @classmethod
+    def _sane_video_mode(cls, value: object) -> object:
+        """Keep the exclusive fullscreen mode from being negative or absurd.
+
+        Returns:
+            object: The nearest allowed number, for a number.
+
+        """
+        return _clamped(value, 0, MAX_WINDOW_SIZE)
+
+    @field_validator("player_name", mode="before")
+    @classmethod
+    def _presentable_name(cls, value: object) -> object:
+        """Clean the name like the server does, and cut it to fit.
+
+        Returns:
+            object: The name; "Player" if nothing printable was left.
+
+        """
+        if not isinstance(value, str):
+            return value
+        return sanitize(value, MAX_NAME_LENGTH) or "Player"
+
+    @field_validator("last_server", mode="before")
+    @classmethod
+    def _short_address(cls, value: object) -> object:
+        """Cut an address that is far too long to be one.
+
+        Returns:
+            object: The address, at most `MAX_ADDRESS_LENGTH` characters.
+
+        """
+        if isinstance(value, str):
+            return value.strip()[:MAX_ADDRESS_LENGTH]
+        return value
+
     @model_validator(mode="before")
     @classmethod
     def _upgrade_gui_size(cls, data: object) -> object:
@@ -683,6 +758,20 @@ class Settings(_Model):
         if isinstance(game := upgraded.get("game"), dict):
             upgraded["game"] = _move_minimap_off_world_map(game)
         return upgraded
+
+
+def _clamped(value: object, low: int, high: int) -> object:
+    """Move a number into a range; anything else is left for validation.
+
+    Returns:
+        object: `value` within `low` and `high` as an integer.
+
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return value
+    if isinstance(value, float) and not math.isfinite(value):
+        return value
+    return min(max(int(value), low), high)
 
 
 class ButtonStyle(_Model):

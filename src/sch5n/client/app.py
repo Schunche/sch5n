@@ -57,7 +57,7 @@ from sch5n.game.content import (
     load_ui,
     save_settings,
 )
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import finish_closing
 from sch5n.utility import path
@@ -133,7 +133,13 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.settings_file = (
             self.options.settings_file or path.user_settings_file()
         )
-        self.settings = load_settings(path.DATA_DIR, self.settings_file)
+        self.notices: list[str] = []
+        """Problems found while starting or running that the player should
+        hear of, as English lines; the main menu shows them."""
+        self.settings = load_settings(
+            path.DATA_DIR, self.settings_file, self.notices
+        )
+        self._settings_unsaved = False
         set_language(self.settings.language or DEFAULT_LANGUAGE)
         self.steam = Steam.start(
             enabled=self.settings.steam and not self.options.hidden
@@ -386,8 +392,30 @@ class App:  # ruff: ignore[too-many-public-methods]
         if previous.font != self.settings.font:
             self.text.release()
             self.text = self._text_renderer()
-        save_settings(self.settings, self.settings_file)
-        LOGGER.info("Saved settings to %s", self.settings_file)
+        self._save_settings()
+
+    def _save_settings(self) -> None:
+        """Write the settings; tell the player once if that does not work."""
+        if save_settings(self.settings, self.settings_file):
+            self._settings_unsaved = False
+            LOGGER.info("Saved settings to %s", self.settings_file)
+        elif not self._settings_unsaved:
+            self._settings_unsaved = True
+            self.notices.append(
+                f"Could not save the settings to {self.settings_file.name}: "
+                "they are lost when the game closes."
+            )
+
+    def take_notices(self) -> str:
+        """Hand over the problems to show, once.
+
+        Returns:
+            str: The lines joined with spaces, empty if there are none.
+
+        """
+        text = " ".join(map(translate_line, self.notices))
+        self.notices.clear()
+        return text
 
     def _apply_video(self, previous: Settings | None) -> None:
         s = self.settings
@@ -768,12 +796,17 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.settings = s.model_copy(
             update={"window_x": pos[0], "window_y": pos[1]}
         )
-        save_settings(self.settings, self.settings_file)
+        self._save_settings()
 
     def release(self) -> None:
         """Run exit callbacks, free resources and close the window."""
         for callback in list(reversed(self._exit_callbacks)):
-            callback()
+            # One failing callback must not keep the others, and the window,
+            # from closing.
+            try:
+                callback()
+            except Exception:  # ruff: ignore[blind-except]
+                LOGGER.exception("A step of closing the game failed")
         self._exit_callbacks.clear()
         self._remember_position()
         self.steam.close()

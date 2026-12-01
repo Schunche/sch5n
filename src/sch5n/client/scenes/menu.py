@@ -152,6 +152,8 @@ class MainMenu(Scene):
         """
         super().__init__(app)
         self.notice = notice
+        self.problems = app.take_notices()
+        """Problems with the settings and the like, already translated."""
         self.world = MenuWorld(app)
         self.buttons: list[Button] = []
         self.trophy = Button("achievements", "", Rect(0, 0, 0, 0))
@@ -281,11 +283,14 @@ class MainMenu(Scene):
             )
         self._draw_trophy(mouse, selected=focused == self.trophy.id)
 
-        if self.notice:
+        shown = " ".join(
+            filter(None, (translate_line(self.notice), self.problems))
+        )
+        if shown:
             size = style.font(NOTICE_SIZE)
             lines = wrap_to_width(
                 app.text,
-                translate_line(self.notice),
+                shown,
                 size,
                 min(w, px(NOTICE_WIDTH)),
             )

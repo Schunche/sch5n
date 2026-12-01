@@ -15,7 +15,7 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.hud_layout import factor
-from sch5n.client.keybinds import Binding
+from sch5n.client.keybinds import Binding, Context
 from sch5n.client.scenes import settings as settings_module
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.settings import (
@@ -569,3 +569,53 @@ def test_touch_button_labels_are_whole_in_a_small_window(
         app.window.set_size(before)
         app._update_viewport()
         play.leave()
+
+
+def test_a_phone_leaves_out_what_it_has_no_use_for(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No display mode, window size, mouse cursor or Steam on Android."""
+    monkeypatch.setattr(settings_module.sys, "platform", "android")
+    video = open_page(app, Page.VIDEO)
+    assert [r.option for r in video.rows if isinstance(r, OptionRow)] == [
+        Option.VSYNC,
+        Option.FPS_LIMIT,
+    ]
+    assert Option.CURSOR not in [
+        r.option
+        for r in open_page(app, Page.INTERFACE).rows
+        if isinstance(r, OptionRow)
+    ]
+    assert Option.STEAM not in [
+        r.option
+        for r in open_page(app, Page.MULTIPLAYER).rows
+        if isinstance(r, OptionRow)
+    ]
+    monkeypatch.undo()
+    assert Option.WINDOW_SIZE in [
+        r.option
+        for r in open_page(app, Page.VIDEO).rows
+        if isinstance(r, OptionRow)
+    ]
+
+
+def test_resetting_the_interface_keeps_a_language(app: App) -> None:
+    """Defaults mean English, not "ask again on the next start"."""
+    app.update_settings(language="hu")
+    try:
+        settings_module.reset_page(app, Page.INTERFACE, Context.GAME)
+        assert app.settings.language == "en"
+    finally:
+        app.update_settings(language="en")
+
+
+def test_the_steam_switch_says_when_it_works(app: App) -> None:
+    """Steam is read at the start, so the line under the switch says so."""
+    scene = open_page(app, Page.MULTIPLAYER)
+    scene.on_event(
+        click(scene.value_rect(option_index(scene, Option.STEAM)).center)
+    )
+    assert scene.message.endswith("(takes effect on the next start)")
+    scene.on_event(
+        click(scene.value_rect(option_index(scene, Option.STEAM)).center)
+    )
