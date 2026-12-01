@@ -41,6 +41,8 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
     sch5n view --map procedural # fly over a map (default: map1)
     sch5n view --edit --map mymap  # edit a map
     sch5n generate mymap --seed 42 --width 300 --height 160
+    sch5n client --window sdl   # SDL window instead of glfw (or SCH5N_WINDOW=sdl)
+    sch5n client --window sdl --gl es  # OpenGL ES, as on Android (or SCH5N_GL=es)
 
 Prefix with `uv run` when the virtual environment is not activated.
 

@@ -18,6 +18,7 @@ from sch5n.client.keybinds import Keybinds
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.background import BackgroundRenderer
 from sch5n.client.render.batch import SpriteBatch, rgba
+from sch5n.client.render.gles import create_gles_context
 from sch5n.client.render.scenery import SceneryRenderer
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
@@ -144,7 +145,11 @@ class App:
             vsync=self.settings.vsync,
             visible=not self.options.hidden,
         )
-        self.ctx = moderngl.create_context()
+        self.ctx = (
+            create_gles_context()
+            if self.window.is_gles
+            else moderngl.create_context()
+        )
         self.ctx.enable(moderngl.BLEND)
         self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
         LOGGER.info("OpenGL renderer: %s", self.ctx.info["GL_RENDERER"])

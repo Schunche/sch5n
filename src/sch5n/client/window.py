@@ -1,25 +1,34 @@
 # Copyright (c) 2026 Schunche
-"""A glfw window with an OpenGL 3.3 core context and an event queue."""
+"""A window with an OpenGL context, and the input events it delivers.
+
+There are two backends: glfw (`window_glfw`) on desktops and SDL through
+pygame-ce (`window_sdl`), which also runs on Android. `Window(...)` opens
+the one `backend_name` picks. Events carry the codes of `keys` on either.
+
+This module imports neither backend until a window is opened, so that
+glfw, which does not run on Android, is never loaded there.
+"""
 
 from __future__ import annotations
 
+import functools
+import importlib
+import os
 import sys
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol, Self, cast
 
-import glfw
-
-from sch5n.about import NAME
+from sch5n.client import keys
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Iterable, Mapping
 
     import numpy as np
 
 
 @dataclass(frozen=True, slots=True)
 class KeyEvent:
-    """A keyboard key changed state. Values are glfw constants."""
+    """A keyboard key changed state. Values are `keys` constants."""
 
     key: int
     action: int
@@ -28,7 +37,7 @@ class KeyEvent:
     @property
     def pressed(self) -> bool:
         """Key went down (repeats excluded)."""
-        return self.action == glfw.PRESS
+        return self.action == keys.PRESS
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +52,7 @@ class MouseButtonEvent:
     @property
     def pressed(self) -> bool:
         """Button went down."""
-        return self.action == glfw.PRESS
+        return self.action == keys.PRESS
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +69,7 @@ class ScrollEvent:
     dx: float
     dy: float
     mods: int = 0
-    """glfw `MOD_*` flags held while scrolling."""
+    """`keys.MOD_*` flags held while scrolling."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,11 +88,12 @@ class CharEvent:
 
 
 _MODIFIERS = (
-    (glfw.KEY_LEFT_SHIFT, glfw.KEY_RIGHT_SHIFT, glfw.MOD_SHIFT),
-    (glfw.KEY_LEFT_CONTROL, glfw.KEY_RIGHT_CONTROL, glfw.MOD_CONTROL),
-    (glfw.KEY_LEFT_ALT, glfw.KEY_RIGHT_ALT, glfw.MOD_ALT),
-    (glfw.KEY_LEFT_SUPER, glfw.KEY_RIGHT_SUPER, glfw.MOD_SUPER),
+    (keys.KEY_LEFT_SHIFT, keys.KEY_RIGHT_SHIFT, keys.MOD_SHIFT),
+    (keys.KEY_LEFT_CONTROL, keys.KEY_RIGHT_CONTROL, keys.MOD_CONTROL),
+    (keys.KEY_LEFT_ALT, keys.KEY_RIGHT_ALT, keys.MOD_ALT),
+    (keys.KEY_LEFT_SUPER, keys.KEY_RIGHT_SUPER, keys.MOD_SUPER),
 )
+"""The left key, the right key and the `MOD_*` flag of each modifier."""
 
 IS_MACOS = sys.platform == "darwin"
 
@@ -92,11 +102,11 @@ def fold_mods(mods: int, *, macos: bool = IS_MACOS) -> int:
     """Make Cmd act as Ctrl on macOS, where Cmd is the shortcut key.
 
     Returns:
-        int: glfw `MOD_*` flags; on macOS Cmd (super) becomes Ctrl.
+        int: `keys.MOD_*` flags; on macOS Cmd (super) becomes Ctrl.
 
     """
-    if macos and mods & glfw.MOD_SUPER:
-        return (mods & ~glfw.MOD_SUPER) | glfw.MOD_CONTROL
+    if macos and mods & keys.MOD_SUPER:
+        return (mods & ~keys.MOD_SUPER) | keys.MOD_CONTROL
     return mods
 
 
@@ -130,85 +140,152 @@ type Event = (
 )
 
 
-# The glfw type stubs are stricter than glfw: it takes images as plain
-# `(width, height, pixels)` tuples, and `None` as "no monitor" or "default
-# cursor". The stubs' own types are private, so these calls are typed
-# loosely instead.
-_create_cursor: Callable[..., Any] = glfw.create_cursor
-_set_window_icon: Callable[..., None] = glfw.set_window_icon
-_set_window_monitor: Callable[..., None] = glfw.set_window_monitor
-_set_cursor: Callable[..., None] = glfw.set_cursor
+class WindowError(RuntimeError):
+    """The window or its OpenGL context could not be created."""
 
 
-WINDOWED_ORIGIN = (100, 100)
-"""Where a window that never was windowed first appears."""
+BACKEND_VARIABLE = "SCH5N_WINDOW"
+"""Environment variable that picks the window backend: `glfw` or `sdl`."""
+
+BACKENDS = {
+    "glfw": "sch5n.client.window_glfw",
+    "sdl": "sch5n.client.window_sdl",
+}
+"""Module of each window backend, which names its `Window` `BACKEND`."""
+
+GL_VARIABLE = "SCH5N_GL"
+"""Environment variable that picks the kind of OpenGL: `desktop` or `es`."""
+
+GL_APIS = ("desktop", "es")
+"""Kinds of OpenGL a window can ask for; only SDL windows do ES."""
 
 
-def _on_wayland() -> bool:
-    """Check whether glfw runs on Wayland, where windows cannot be placed.
+@dataclass(slots=True)
+class WindowRequest:
+    """What the command line asked for; `None` leaves it to the rest."""
+
+    backend: str | None = None
+    """A key of `BACKENDS`."""
+    gl: str | None = None
+    """One of `GL_APIS`."""
+
+
+_request = WindowRequest()
+"""Set by `request_window`; it goes before the environment variables."""
+
+
+def request_window(backend: str | None = None, gl: str | None = None) -> None:
+    """Ask for a window backend and kind of OpenGL, before a window opens.
+
+    `None` leaves the choice to `SCH5N_WINDOW` / `SCH5N_GL`, and then to
+    the platform.
+    """
+    _request.backend = backend
+    _request.gl = gl
+    chosen_backend.cache_clear()
+
+
+def _pick(
+    requested: str | None,
+    variable: str,
+    environ: Mapping[str, str] | None,
+    choices: Iterable[str],
+) -> str | None:
+    """Take the requested choice, else the environment variable's.
 
     Returns:
-        bool: True on Wayland.
+        str | None: The choice, `None` if neither makes one.
+
+    Raises:
+        WindowError: It is not one of `choices`.
 
     """
-    return (
-        glfw.get_version() >= (3, 4)
-        and glfw.get_platform() == glfw.PLATFORM_WAYLAND
-    )
+    environ = os.environ if environ is None else environ
+    chosen = requested or environ.get(variable, "").strip().lower()
+    if not chosen:
+        return None
+    if chosen not in choices:
+        source = "requested" if requested else f"{variable}={chosen!r}"
+        msg = f"{source}: {chosen!r} is not one of {", ".join(choices)}"
+        raise WindowError(msg)
+    return chosen
 
 
-@dataclass(frozen=True, slots=True)
-class _Monitor:
-    """A monitor, as far as the display modes need it."""
+def backend_name(
+    requested: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    platform: str = sys.platform,
+) -> str:
+    """Pick the window backend.
 
-    handle: Any
-    """glfw's monitor pointer, whose type its stubs only name privately."""
+    `requested` (the command line) decides if given, then `SCH5N_WINDOW`;
+    otherwise SDL on Android, where glfw does not run, and glfw everywhere
+    else.
 
-    def desktop(self) -> VideoMode:
-        """Read the mode the monitor runs at now.
+    Returns:
+        str: A key of `BACKENDS`.
 
-        Returns:
-            VideoMode: Its size and refresh rate.
-
-        """
-        mode = glfw.get_video_mode(self.handle)
-        return VideoMode(mode.size.width, mode.size.height, mode.refresh_rate)
-
-    def modes(self) -> set[VideoMode]:
-        """Read every mode the monitor offers, with duplicates merged.
-
-        Returns:
-            set[VideoMode]: The modes; glfw lists one for each color depth.
-
-        """
-        return {
-            VideoMode(m.size.width, m.size.height, m.refresh_rate)
-            for m in glfw.get_video_modes(self.handle)
-        }
-
-    def origin(self) -> tuple[int, int]:
-        """Read where the monitor's top left corner is on the desktop.
-
-        Returns:
-            tuple[int, int]: Desktop coordinates.
-
-        """
-        return glfw.get_monitor_pos(self.handle)
+    """
+    chosen = _pick(requested, BACKEND_VARIABLE, environ, BACKENDS)
+    return chosen or ("sdl" if platform == "android" else "glfw")
 
 
-class Cursor:
+def gl_api(
+    requested: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    platform: str = sys.platform,
+) -> str:
+    """Pick the kind of OpenGL to ask the window for.
+
+    `requested` (the command line) decides if given, then `SCH5N_GL`;
+    otherwise OpenGL ES on Android and desktop OpenGL everywhere else.
+
+    Returns:
+        str: One of `GL_APIS`.
+
+    """
+    chosen = _pick(requested, GL_VARIABLE, environ, GL_APIS)
+    return chosen or ("es" if platform == "android" else "desktop")
+
+
+def requested_gl_api() -> str:
+    """Pick the kind of OpenGL with what the command line asked for.
+
+    Returns:
+        str: One of `GL_APIS`.
+
+    """
+    return gl_api(_request.gl)
+
+
+def backend_class(name: str) -> type[Window]:
+    """Import a window backend.
+
+    Returns:
+        type[Window]: Its `Window` subclass.
+
+    """
+    module = importlib.import_module(BACKENDS[name])
+    return cast("type[Window]", module.BACKEND)
+
+
+@functools.cache
+def chosen_backend() -> type[Window]:
+    """Import the window backend `backend_name` picks, once.
+
+    Returns:
+        type[Window]: Its `Window` subclass.
+
+    """
+    return backend_class(backend_name(_request.backend))
+
+
+class Cursor(Protocol):
     """The OS mouse cursor over a window."""
-
-    def __init__(self, window: Window) -> None:
-        """Control the cursor of a window."""
-        self._window = window.handle
-        # glfw only names its cursor pointer type privately.
-        self._image: Any = None
-        """glfw cursor handle made by `set_image`."""
 
     def hide(self) -> None:
         """Hide the OS cursor while it is over the window."""
-        glfw.set_input_mode(self._window, glfw.CURSOR, glfw.CURSOR_HIDDEN)
+        ...
 
     def set_image(
         self, pixels: np.ndarray, hotspot: tuple[int, int] = (0, 0)
@@ -217,291 +294,107 @@ class Cursor:
 
         The operating system draws it, so it never lags behind the mouse.
         """
-        height, width = pixels.shape[:2]
-        image = _create_cursor((width, height, pixels), *hotspot)
-        glfw.set_cursor(self._window, image)
-        self.release()
-        self._image = image
-        glfw.set_input_mode(self._window, glfw.CURSOR, glfw.CURSOR_NORMAL)
+        ...
 
     def use_system(self) -> None:
         """Show the operating system's normal pointer."""
-        _set_cursor(self._window, None)
-        self.release()
-        glfw.set_input_mode(self._window, glfw.CURSOR, glfw.CURSOR_NORMAL)
+        ...
 
     @property
     def visible(self) -> bool:
         """Whether the OS cursor is shown over the window."""
-        mode = glfw.get_input_mode(self._window, glfw.CURSOR)
-        return mode == glfw.CURSOR_NORMAL
+        ...
 
     def release(self) -> None:
         """Free the cursor image."""
-        if self._image is not None:
-            glfw.destroy_cursor(self._image)
-            self._image = None
+        ...
 
 
-class WindowError(RuntimeError):
-    """The window or its OpenGL context could not be created."""
-
-
-class Display:
+class Display(Protocol):
     """How a window covers the screen: windowed, borderless or exclusive.
 
     The window comes back where it was, at the size it had, when it goes
     back to windowed.
     """
 
-    def __init__(self, window: Window) -> None:
-        """Control the display mode of a window."""
-        self._window = window.handle
-        self._windowed: tuple[int, int, int, int] | None = None
-        """Position and size to come back to, while covering a monitor."""
-        self._borderless = False
-
     @property
     def is_fullscreen(self) -> bool:
         """Whether the window covers a monitor, borderless or exclusive."""
-        return self._borderless or bool(glfw.get_window_monitor(self._window))
+        ...
 
     def resize_windowed(self, size: tuple[int, int]) -> None:
         """Give the window `size`, now, or when it goes back to windowed."""
-        if not self.is_fullscreen:
-            glfw.set_window_size(self._window, *size)
-        elif self._windowed is not None:
-            self._windowed = (*self._windowed[:2], *size)
-
-    def _monitor(self) -> _Monitor | None:
-        """Find the monitor the window is mostly on.
-
-        Returns:
-            _Monitor | None: The monitor; `None` if glfw knows none.
-
-        """
-        covered = glfw.get_window_monitor(self._window)
-        if covered:
-            return _Monitor(covered)
-        x, y = glfw.get_window_pos(self._window)
-        width, height = glfw.get_window_size(self._window)
-        best, most = glfw.get_primary_monitor(), 0
-        for handle in glfw.get_monitors():
-            monitor = _Monitor(handle)
-            mode = monitor.desktop()
-            left, top = monitor.origin()
-            across = min(x + width, left + mode.width) - max(x, left)
-            down = min(y + height, top + mode.height) - max(y, top)
-            if across > 0 and down > 0 and across * down > most:
-                best, most = handle, across * down
-        return _Monitor(best) if best else None
+        ...
 
     def desktop_mode(self) -> VideoMode | None:
-        """Get the mode the monitor the window is on runs at now.
-
-        Returns:
-            VideoMode | None: The mode, `None` without a monitor.
-
-        """
-        monitor = self._monitor()
-        return monitor.desktop() if monitor else None
+        """Get the mode the monitor the window is on runs at now."""
+        ...
 
     def video_modes(self) -> list[VideoMode]:
-        """List the modes the monitor the window is on offers.
-
-        Returns:
-            list[VideoMode]: Each once, the largest and fastest first.
-
-        """
-        monitor = self._monitor()
-        if monitor is None:
-            return []
-        return sorted(
-            monitor.modes(),
-            key=lambda m: (m.width * m.height, m.width, m.refresh),
-            reverse=True,
-        )
-
-    def _remember_windowed(self) -> None:
-        """Note where the window is, so that leaving fullscreen puts it back.
-
-        Only the first change from the window counts; going from one
-        fullscreen mode to another keeps it.
-        """
-        if self.is_fullscreen or self._windowed is not None:
-            return
-        x, y = glfw.get_window_pos(self._window)
-        width, height = glfw.get_window_size(self._window)
-        self._windowed = (x, y, width, height)
-
-    def _windowed_rect(
-        self, size: tuple[int, int]
-    ) -> tuple[int, int, int, int]:
-        """Find where the window goes when it is not fullscreen.
-
-        Returns:
-            tuple[int, int, int, int]: Position and size; at the usual
-            place, `size` big, if the window never was windowed.
-
-        """
-        return self._windowed or (*WINDOWED_ORIGIN, *size)
-
-    def _release_monitor(self, size: tuple[int, int]) -> None:
-        """Stop owning the monitor; the window stays where it was."""
-        if glfw.get_window_monitor(self._window):
-            x, y, width, height = self._windowed_rect(size)
-            _set_window_monitor(self._window, None, x, y, width, height, 0)
+        """List the modes the monitor offers, the largest and fastest first."""
+        ...
 
     def leave_fullscreen(self, size: tuple[int, int]) -> None:
         """Go back to a decorated window where it was; `size` if unknown."""
-        if not self.is_fullscreen:
-            return
-        self._release_monitor(size)
-        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.TRUE)
-        if self._borderless:
-            x, y, width, height = self._windowed_rect(size)
-            glfw.set_window_size(self._window, width, height)
-            glfw.set_window_pos(self._window, x, y)
-        self._borderless = False
-        self._windowed = None
+        ...
 
     def enter_exclusive(self, mode: VideoMode) -> None:
         """Take the monitor over, set to `mode`."""
-        monitor = self._monitor()
-        if monitor is None:
-            return
-        self._remember_windowed()
-        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.TRUE)
-        self._borderless = False
-        glfw.set_window_monitor(
-            self._window,
-            monitor.handle,
-            0,
-            0,
-            mode.width,
-            mode.height,
-            mode.refresh,
-        )
+        ...
 
     def enter_borderless(self) -> None:
-        """Cover the monitor with an undecorated window at its desktop mode.
-
-        Wayland cannot place windows, so there it is fullscreen at the
-        desktop mode, which that system does without taking the monitor.
-        """
-        monitor = self._monitor()
-        if monitor is None:
-            return
-        self._remember_windowed()
-        mode = monitor.desktop()
-        if _on_wayland():
-            self.enter_exclusive(mode)
-            return
-        self._release_monitor(mode.size)
-        left, top = monitor.origin()
-        glfw.set_window_attrib(self._window, glfw.DECORATED, glfw.FALSE)
-        glfw.set_window_pos(self._window, left, top)
-        glfw.set_window_size(self._window, mode.width, mode.height)
-        self._borderless = True
+        """Cover the monitor with an undecorated window at its desktop mode."""
+        ...
 
 
 class Window:
-    """Owns the glfw window. Input arrives as `Event`s via `poll`."""
+    """A window whose OpenGL context is current. Input arrives via `poll`.
 
-    def __init__(
-        self,
+    `Window(...)` opens a window of the backend `backend_name` picks: an
+    instance of that backend's subclass, which implements every method.
+    """
+
+    cursor: Cursor
+    display: Display
+    _events: list[Event]
+    """Events since the last `poll`."""
+    _mouse: tuple[float, float]
+    """Where the cursor was when the events were last polled."""
+
+    def __new__(
+        cls,
         title: str,
         size: tuple[int, int],
         *,
         vsync: bool = True,
         visible: bool = True,
-    ) -> None:
-        """Open a window and make its context current.
+    ) -> Self:
+        """Make a window of the chosen backend unless one is named.
 
-        Raises:
-            WindowError: glfw failed.
+        Returns:
+            Self: The window, still to be initialized.
 
         """
-        if not glfw.init():
-            msg = "Could not initialize glfw"
-            raise WindowError(msg)
+        del title, size, vsync, visible  # The backend's __init__ takes them.
+        target = chosen_backend() if cls is Window else cls
+        return cast("Self", super().__new__(target))
 
-        glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
-        glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
-        glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
-        glfw.window_hint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
-        glfw.window_hint(glfw.VISIBLE, glfw.TRUE if visible else glfw.FALSE)
-        glfw.window_hint(glfw.RESIZABLE, glfw.TRUE)
-        # Desktops match the window to `<NAME>.desktop` by these, which
-        # gives it its taskbar icon.
-        glfw.window_hint_string(glfw.X11_CLASS_NAME, NAME)
-        glfw.window_hint_string(glfw.X11_INSTANCE_NAME, NAME)
-        if glfw.get_version() >= (3, 4):
-            glfw.window_hint_string(glfw.WAYLAND_APP_ID, NAME)
+    @property
+    def is_gles(self) -> bool:
+        """Whether the window's context is OpenGL ES rather than desktop GL.
 
-        self.handle = glfw.create_window(size[0], size[1], title, None, None)
-        if not self.handle:
-            glfw.terminate()
-            msg = "Could not create a window with OpenGL 3.3"
-            raise WindowError(msg)
-
-        glfw.make_context_current(self.handle)
-        glfw.swap_interval(1 if vsync else 0)
-
-        self._events: list[Event] = []
-        self._mouse: tuple[float, float] = glfw.get_cursor_pos(self.handle)
-        """Where the cursor was when the events were last polled."""
-        self.cursor = Cursor(self)
-        self.display = Display(self)
-        glfw.set_key_callback(self.handle, self._on_key)
-        glfw.set_mouse_button_callback(self.handle, self._on_mouse_button)
-        glfw.set_cursor_pos_callback(self.handle, self._on_mouse_move)
-        glfw.set_scroll_callback(self.handle, self._on_scroll)
-        glfw.set_window_size_callback(self.handle, self._on_resize)
-        glfw.set_char_callback(self.handle, self._on_char)
-
-    def _on_key(
-        self, _w: object, key: int, _sc: int, action: int, mods: int
-    ) -> None:
-        self._events.append(KeyEvent(key, action, fold_mods(mods)))
-
-    def _on_mouse_button(
-        self, _w: object, button: int, action: int, mods: int
-    ) -> None:
-        self._events.append(
-            MouseButtonEvent(
-                button,
-                action,
-                fold_mods(mods),
-                glfw.get_cursor_pos(self.handle),
-            )
-        )
-
-    def _on_mouse_move(self, _w: object, x: float, y: float) -> None:
-        self._mouse = (x, y)
-        self._events.append(MouseMoveEvent((x, y)))
-
-    def _on_scroll(self, _w: object, dx: float, dy: float) -> None:
-        self._events.append(ScrollEvent(dx, dy, self.held_mods()))
-
-    def _on_resize(self, _w: object, width: int, height: int) -> None:
-        self._events.append(ResizeEvent(width, height))
-
-    def _on_char(self, _w: object, codepoint: int) -> None:
-        self._events.append(CharEvent(chr(codepoint)))
+        moderngl needs `render.gles.create_gles_context` for ES.
+        """
+        return False
 
     @property
     def clipboard(self) -> str:
         """Text on the clipboard, empty if there is none."""
-        # The stubs say `str`, but glfw gives bytes, or None when empty.
-        data: str | bytes | None = glfw.get_clipboard_string(self.handle)
-        if isinstance(data, bytes):
-            return data.decode("utf-8", "replace")
-        return data or ""
+        raise NotImplementedError
 
     @clipboard.setter
     def clipboard(self, text: str) -> None:
-        glfw.set_clipboard_string(self.handle, text)
+        raise NotImplementedError
 
     def poll(self) -> list[Event]:
         """Process OS events.
@@ -510,22 +403,17 @@ class Window:
             list[Event]: Events since the last call.
 
         """
-        glfw.poll_events()
-        # One question to the window system a frame, not one for every
-        # place that wants to know where the cursor is.
-        self._mouse = glfw.get_cursor_pos(self.handle)
-        events, self._events = self._events, []
-        return events
+        raise NotImplementedError
 
     @property
     def size(self) -> tuple[int, int]:
         """Window size in screen coordinates."""
-        return glfw.get_window_size(self.handle)
+        raise NotImplementedError
 
     @property
     def framebuffer_size(self) -> tuple[int, int]:
         """Size in pixels (differs from `size` on high DPI screens)."""
-        return glfw.get_framebuffer_size(self.handle)
+        raise NotImplementedError
 
     @property
     def mouse_pos(self) -> tuple[float, float]:
@@ -535,22 +423,22 @@ class Window:
     @property
     def should_close(self) -> bool:
         """The user asked to close the window."""
-        return bool(glfw.window_should_close(self.handle))
+        raise NotImplementedError
 
     def is_key_down(self, key: int) -> bool:
-        """Whether a key is held.
+        """Whether a key (`keys.KEY_*`) is held.
 
         Returns:
             bool: True while held.
 
         """
-        return glfw.get_key(self.handle, key) == glfw.PRESS
+        raise NotImplementedError
 
     def held_mods(self) -> int:
         """Read the modifier keys currently held.
 
         Returns:
-            int: glfw `MOD_*` flags.
+            int: `keys.MOD_*` flags.
 
         """
         mods = 0
@@ -560,29 +448,21 @@ class Window:
         return fold_mods(mods)
 
     def is_mouse_down(self, button: int) -> bool:
-        """Whether a mouse button is held.
+        """Whether a mouse button (`keys.MOUSE_BUTTON_*`) is held.
 
         Returns:
             bool: True while held.
 
         """
-        return glfw.get_mouse_button(self.handle, button) == glfw.PRESS
+        raise NotImplementedError
 
     def set_title(self, title: str) -> None:
         """Change the title bar text."""
-        glfw.set_window_title(self.handle, title)
+        raise NotImplementedError
 
     def set_icon(self, pixels: np.ndarray) -> None:
-        """Set the window icon from an RGBA array `(height, width, 4)`.
-
-        Does nothing on macOS, where the Dock icon belongs to the app, and
-        on Wayland, where windows cannot set their icon; it comes from the
-        desktop entry instead (`install-desktop.sh`).
-        """
-        if IS_MACOS or _on_wayland():
-            return
-        height, width = pixels.shape[:2]
-        _set_window_icon(self.handle, 1, [(width, height, pixels)])
+        """Set the window icon from an RGBA array `(height, width, 4)`."""
+        raise NotImplementedError
 
     @property
     def is_fullscreen(self) -> bool:
@@ -596,30 +476,26 @@ class Window:
     @staticmethod
     def set_vsync(*, vsync: bool) -> None:
         """Wait for the display refresh when presenting frames."""
-        glfw.swap_interval(1 if vsync else 0)
+        chosen_backend().set_vsync(vsync=vsync)
 
     def close(self, *, requested: bool = True) -> None:
         """Request the window to close, or withdraw the request."""
-        glfw.set_window_should_close(
-            self.handle, glfw.TRUE if requested else glfw.FALSE
-        )
+        raise NotImplementedError
 
     def swap(self) -> None:
         """Present the frame."""
-        glfw.swap_buffers(self.handle)
+        raise NotImplementedError
 
     def destroy(self) -> None:
-        """Destroy the window and shut glfw down."""
-        self.cursor.release()
-        glfw.destroy_window(self.handle)
-        glfw.terminate()
+        """Destroy the window and shut its backend down."""
+        raise NotImplementedError
 
     @staticmethod
     def time() -> float:
-        """Seconds since glfw initialized.
+        """Seconds since the window backend initialized.
 
         Returns:
             float: Time in seconds.
 
         """
-        return glfw.get_time()
+        return chosen_backend().time()

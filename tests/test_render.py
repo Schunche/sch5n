@@ -204,8 +204,9 @@ def read_pixels(app: App) -> np.ndarray:
     # The viewport, not the window: the OS may resize the window (e.g. to
     # fit a small screen) before the app has handled that event.
     _, _, w, h = app.ctx.viewport
-    data = app.ctx.screen.read(viewport=(0, 0, w, h), components=3)
-    return np.frombuffer(data, np.uint8).reshape(h, w, 3)[::-1]
+    # RGBA, then drop alpha: OpenGL ES cannot read the screen back as RGB.
+    data = app.ctx.screen.read(viewport=(0, 0, w, h), components=4)
+    return np.frombuffer(data, np.uint8).reshape(h, w, 4)[::-1, :, :3]
 
 
 def draw(app: App, scene: Scene) -> np.ndarray:

@@ -6,6 +6,13 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
+from sch5n.client.window import (
+    BACKEND_VARIABLE,
+    BACKENDS,
+    GL_APIS,
+    GL_VARIABLE,
+    request_window,
+)
 from sch5n.game.config import GameMode
 from sch5n.log.logger import init as init_logging
 from sch5n.utility.path import is_developing
@@ -32,6 +39,29 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--hidden", action="store_true", help="do not show the window"
     )
+    parser.add_argument(
+        "--window",
+        choices=list(BACKENDS),
+        default=None,
+        help=(
+            f"window system (default: ${BACKEND_VARIABLE}, else sdl on "
+            "Android and glfw elsewhere)"
+        ),
+    )
+    parser.add_argument(
+        "--gl",
+        choices=GL_APIS,
+        default=None,
+        help=(
+            f"kind of OpenGL; es needs --window sdl (default: ${GL_VARIABLE}, "
+            "else es on Android and desktop elsewhere)"
+        ),
+    )
+
+
+def _apply_window_choice(args: argparse.Namespace) -> None:
+    """Pass the window options on, before the window opens."""
+    request_window(args.window, args.gl)
 
 
 def _init() -> None:
@@ -70,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     _init()
+    _apply_window_choice(args)
     App(
         Options(
             map_path=args.map,
@@ -155,6 +186,7 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
         parser.error("--edit-default only edits the default map; use --edit")
 
     _init()
+    _apply_window_choice(args)
     App(
         Options(map_path=map_path, max_frames=args.frames, hidden=args.hidden)
     ).run(
