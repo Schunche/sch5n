@@ -42,9 +42,10 @@ Work in progress on the `android` branch.
    wheel, so they map to the same actions and can be rebound. The
    on-screen touch controls hide while a controller is in use.
 7. Once the APK runs on phones: `android` is merged into `auto`, and work
-   continues there with localization. All player-facing text
-   translatable, with a language setting that starts from the system's
-   language (on Android too).
+   continues there with localization: all player-facing text
+   translatable, English and Hungarian for now. On the first launch, on
+   desktops and phones, the game asks which language to use; Settings can
+   change it later.
 
 ## Known gaps
 
