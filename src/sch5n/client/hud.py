@@ -125,12 +125,13 @@ def item_tooltip(
 
     The stats come from the item's data, always in the same order: harm,
     speed and reach, protection, food and effects, then light, storage,
-    fuel, wear and stack size. With `content`, the name takes its tier's
+    wear and stack size. Fuel burn time is a hidden stat. With `content`,
+    the name takes its tier's
     colour and the lines that need other data (light, storage, materials,
-    ammunition) are added.
+    ammunition) are added. Lines run title, description, tags, stats, flavour.
 
     Returns:
-        list[TooltipLine]: The lines, title first and flavour last.
+        list[TooltipLine]: The lines: title, description, tags, stats, then flavour.
 
     """
     spec = stack.item.spec
@@ -148,12 +149,12 @@ def item_tooltip(
         *(_block_stats(spec, content) if content is not None else ()),
         *_supply_stats(stack),
     ]
-    lines.extend(TooltipLine(stat, LineKind.STAT) for stat in stats)
+    if spec.description:
+        lines.append(TooltipLine(spec.description))
     lines.extend(
         TooltipLine(tag, LineKind.TAG) for tag in _tags(stack.item, content)
     )
-    if spec.description:
-        lines.append(TooltipLine(spec.description))
+    lines.extend(TooltipLine(stat, LineKind.STAT) for stat in stats)
     if spec.flavour:
         lines.append(TooltipLine(spec.flavour, LineKind.FLAVOUR))
     return lines
@@ -221,16 +222,14 @@ def _wear_stats(spec: ItemSpec) -> list[str]:
 
 
 def _supply_stats(stack: ItemStack) -> list[str]:
-    """List how long an item lasts: as fuel, in use and in a stack.
+    """List how long an item lasts: in use and in a stack.
 
     Returns:
-        list[str]: Fuel, durability left and stack size.
+        list[str]: Durability left and stack size.
 
     """
     spec = stack.item.spec
     stats: list[str] = []
-    if spec.fuel:
-        stats.append(f"Burns {spec.fuel:g} s as fuel")
     if spec.uses is not None:
         left = max(0, spec.uses - stack.wear)
         stats.append(f"Durability {left}/{spec.uses}")

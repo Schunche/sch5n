@@ -93,13 +93,13 @@ def test_every_item_is_described(content: Content) -> None:
         assert not any(word in lowered for word in SECRETS), item.name
 
 
-def test_tooltips_end_with_description_then_flavour(content: Content) -> None:
-    """The title comes first, the flavour line last, after the description."""
+def test_tooltips_run_title_description_then_flavour(content: Content) -> None:
+    """The title comes first, the description second, the flavour last."""
     for item in content.items:
         lines = tooltip(content, item.name)
         assert lines[0].kind is LineKind.TITLE
         assert lines[-1] == TooltipLine(item.spec.flavour, LineKind.FLAVOUR)
-        assert lines[-2].text == item.spec.description
+        assert lines[1].text == item.spec.description
 
 
 def test_tool_stats_follow_the_data(content: Content) -> None:
@@ -164,10 +164,11 @@ def test_placed_blocks_show_light_storage_and_tags(content: Content) -> None:
 
 
 def test_fuel_materials_and_ammunition(content: Content) -> None:
-    """Fuel says how long it burns; used and shot items say so."""
+    """Fuel time is hidden; materials and ammunition are tagged."""
     charcoal = tooltip(content, "charcoal")
-    fuel = content.items["charcoal"].spec.fuel
-    assert f"Burns {fuel:g} s as fuel" in texts(charcoal, LineKind.STAT)
+    assert not any(
+        "fuel" in text for text in texts(charcoal, LineKind.STAT)
+    )
     assert "Material" in texts(charcoal, LineKind.TAG)
     assert "Ammunition" in texts(tooltip(content, "arrow"), LineKind.TAG)
     snowball = texts(tooltip(content, "snowball"), LineKind.STAT)
