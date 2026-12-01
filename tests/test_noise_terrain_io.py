@@ -3,7 +3,7 @@
 
 import base64
 import zlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -118,12 +118,12 @@ def test_plain_map_has_no_terrain(tilemap: TileMap) -> None:
 
 def test_renamed_blocks_and_missing_extras(world: TileMap) -> None:
     """Old names map through renames; old saves lack version and walls."""
-    data = terrain_to_json(world)
+    data: Any = terrain_to_json(world)
     assert data is not None
     data["palette"] = ["old_" + str(name) for name in data["palette"]]
     del data["terrain_version"]
     data.pop("wall_palette")
-    for chunk in data["chunks"].values():  # type: ignore[union-attr]
+    for chunk in data["chunks"].values():
         chunk.pop("walls", None)
     renames = {"old_" + block.name: block.name for block in world.blocks}
     loaded = terrain_from_json(data, world.blocks, renames)

@@ -302,7 +302,9 @@ def test_sliders_grab_drag_and_release(app: App) -> None:
         for i, row in enumerate(scene.rows)
         if isinstance(row, OptionRow) and row.option in settings_module.VOLUMES
     )
-    option = scene.rows[index].option
+    row = scene.rows[index]
+    assert isinstance(row, OptionRow)
+    option = row.option
     track = scene.slider_rect(index)
     scene.on_event(click((track.x + track.w * 0.25, track.center[1])))
     assert scene.dragging is option
@@ -364,13 +366,25 @@ def test_packs_toggle_move_and_broken(
     assert {p.pack.id for p in packs} == {"good", "bad.zip"}
     scene.render()
     app.batch.flush()
-    bad = next(i for i, r in enumerate(scene.rows) if r.pack.id == "bad.zip")
+    bad = next(
+        i
+        for i, r in enumerate(scene.rows)
+        if isinstance(r, PackRow) and r.pack.id == "bad.zip"
+    )
     scene.on_event(click(scene.table.cell_rect(bad, 0, scene.scroll).center))
     assert scene.message.startswith("bad")
-    good = next(i for i, r in enumerate(scene.rows) if r.pack.id == "good")
+    good = next(
+        i
+        for i, r in enumerate(scene.rows)
+        if isinstance(r, PackRow) and r.pack.id == "good"
+    )
     scene.on_event(click(scene.table.cell_rect(good, 0, scene.scroll).center))
     assert app.settings.resource_packs == ["good"]
-    good = next(i for i, r in enumerate(scene.rows) if r.pack.id == "good")
+    good = next(
+        i
+        for i, r in enumerate(scene.rows)
+        if isinstance(r, PackRow) and r.pack.id == "good"
+    )
     scene.on_event(click(scene.table.cell_rect(good, 1, scene.scroll).center))
     scene.on_event(
         click(
@@ -424,7 +438,7 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
     game = fake_game()
     scene = open_page(app, Page.VIDEO)
-    scene.back = game
+    scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
     assert scene.hosted_game is game
     scene._click_button((-1, -1))
     scene._click_world_button("lan")
@@ -444,7 +458,7 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "no longer join" in scene.message
     scene._click_world_button("nonsense")
     game.server = None
-    scene._change_difficulty(game)
+    scene._change_difficulty(game)  # pyright: ignore[reportArgumentType]
     changed: list[Any] = []
     difficulty = SimpleNamespace(
         next=SimpleNamespace(value="hard"), label="Normal"

@@ -281,13 +281,21 @@ def test_listener_resolves_services(
     browser = Browser()
     listener = discovery._Listener(browser)  # ruff: ignore[private-member-access]
     name = f"x.{discovery.SERVICE_TYPE}"
-    listener.add_service(FakeZeroconf(), discovery.SERVICE_TYPE, name)
+    listener.add_service(
+        FakeZeroconf(),  # pyright: ignore[reportArgumentType]
+        discovery.SERVICE_TYPE,
+        name,
+    )
     (game,) = browser.games
     assert (game.name, game.host, game.port) == ("Lan", "10.0.0.9", PORT)
     assert game.players == 1
     assert game.max_players == 0
     assert game.version == "9"
-    listener.remove_service(FakeZeroconf(), discovery.SERVICE_TYPE, name)
+    listener.remove_service(
+        FakeZeroconf(),  # pyright: ignore[reportArgumentType]
+        discovery.SERVICE_TYPE,
+        name,
+    )
     assert not browser.games
     for attribute, value in (
         ("answer", False),
@@ -295,7 +303,11 @@ def test_listener_resolves_services(
         ("port", None),
     ):
         monkeypatch.setattr(FakeInfo, attribute, value)
-        listener.update_service(FakeZeroconf(), discovery.SERVICE_TYPE, name)
+        listener.update_service(
+            FakeZeroconf(),  # pyright: ignore[reportArgumentType]
+            discovery.SERVICE_TYPE,
+            name,
+        )
         assert not browser.games
         monkeypatch.undo()
         monkeypatch.setattr(discovery, "ServiceInfo", FakeInfo)

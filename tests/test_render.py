@@ -527,14 +527,14 @@ def test_screen_title_has_a_shadow_and_no_plate(
 
         """
         shadowed.append(text)
-        return real_shadowed(batch, text, *args)
+        return real_shadowed(batch, text, *args)  # pyright: ignore[reportArgumentType]
 
     def spy_shape(
         rect: tuple[float, ...], *args: object, **kw: object
     ) -> None:
         """Record a shape, then draw it."""
         shapes.append(rect)
-        real_shape(rect, *args, **kw)
+        real_shape(rect, *args, **kw)  # pyright: ignore[reportArgumentType]
 
     monkeypatch.setattr(app.text, "draw_shadowed", spy_text)
     monkeypatch.setattr(app.batch, "shape", spy_shape)

@@ -271,7 +271,7 @@ class MultiplayerScene(Scene):
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
         row = px(ROW_HEIGHT) + px(ROW_GAP)
-        return (
+        return round(
             2 * px(PADDING)
             + 2 * (gap + px(FIELD_HEIGHT))
             + gap

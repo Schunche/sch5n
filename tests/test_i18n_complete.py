@@ -33,7 +33,9 @@ def _literals() -> dict[str, str]:
     for file in SRC.rglob("*.py"):
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and _is_literal_call(node):
-                found[node.args[0].value] = f"{file.name}:{node.lineno}"
+                first = node.args[0]
+                assert isinstance(first, ast.Constant)
+                found[str(first.value)] = f"{file.name}:{node.lineno}"
     return found
 
 

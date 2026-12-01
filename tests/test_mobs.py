@@ -844,6 +844,12 @@ def test_birds_fly_about_and_keep_away_from_players(content: Content) -> None:
     assert game.player.vitals.health == MAX_HEALTH
 
 
+def test_a_bird_is_worth_a_feather_first() -> None:
+    """The feather is a bird's loot; the stick is the extra."""
+    assert KINDS["bird"].drop == "feather"
+    assert KINDS["bird"].extra_drop == "stick"
+
+
 def test_sheep_graze_by_day_harmlessly_and_drop_cloth(
     content: Content,
 ) -> None:

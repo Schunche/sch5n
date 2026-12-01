@@ -218,7 +218,8 @@ def test_garbage_closes_the_connection() -> None:
     server.close()
     conn: SocketConnection[ServerMessage, ServerMessage] = SocketConnection(
         left,
-        lambda raw: None,  # ruff: ignore[unused-lambda-argument]
+        # A decoder that never yields a message, as the framing is what fails.
+        lambda raw: None,  # pyright: ignore[reportArgumentType]  # ruff: ignore[unused-lambda-argument]
         TINY,
     )
     right.sendall(b"\xff" * 64)

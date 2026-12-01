@@ -55,8 +55,8 @@ def build_loader(
         COLOR_MASK_INDEXED(record("maski")),
     ]
     es = FakeLibrary(glClearDepthf=keep[0], glColorMask=keep[1])
-    es.glFlush = RESTART_INDEX(record("flush"))
-    keep.append(es.glFlush)
+    es.glFlush = RESTART_INDEX(record("flush"))  # pyright: ignore[reportAttributeAccessIssue]
+    keep.append(es.glFlush)  # pyright: ignore[reportAttributeAccessIssue]
 
     def proc(name: bytes) -> int | None:
         if with_masks and name == b"glColorMaskiEXT":

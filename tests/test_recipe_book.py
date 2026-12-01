@@ -267,6 +267,7 @@ def test_book_lists_only_recipes_made_of_items_once_held(
     assert len(book.shown) == everything
     wood = book.entries[book.shown[0]]
     book.know(frozenset({c.name for n in wood.needs for c in n.choices[:1]}))
+    assert book.seen is not None
     assert all(
         any(c.name in book.seen for c in n.choices)
         for i in book.shown

@@ -329,6 +329,8 @@ def test_floating_crown_beside_a_stump_falls(content: Content) -> None:
     left = [
         (x, y)
         for x, y in tree_blocks(tilemap)
-        if tilemap.blocks.get(tilemap.get(x, y)).spec.tree.value == "crown"
+        if (info := tilemap.blocks.get(tilemap.get(x, y)))
+        and info.spec.tree is not None
+        and info.spec.tree.value == "crown"
     ]
     assert left == []

@@ -55,6 +55,7 @@ def test_kills_count_towards_a_boss(content: Content) -> None:
     """Killing its trigger kind counts for the boss, and only that."""
     game = make_game(content)
     kind = KINDS["frost_warden"]
+    assert kind.trigger is not None
     game.mobs[900] = Mob(KINDS[kind.trigger], (0, 0))
     game._mob_died(900)  # ruff: ignore[private-member-access]
     assert game.boss_counts == {"frost_warden": 1}

@@ -280,7 +280,7 @@ def test_session_with_player_is_remembered_and_switches(
     switched: list[Any] = []
     monkeypatch.setattr(multiplayer, "PlayScene", lambda _app, s: ("play", s))
     monkeypatch.setattr(app, "switch", switched.append)
-    screen.session = session
+    screen.session = session  # pyright: ignore[reportAttributeAccessIssue]
     screen.address_joined = "h:1"
     screen.tick()
     assert switched == [("play", session)]
@@ -288,15 +288,15 @@ def test_session_with_player_is_remembered_and_switches(
         address="h:1", name="Fun"
     )
     # Nothing is remembered without an address (Steam) or a world.
-    screen._remember(SimpleNamespace(world=None))
+    screen._remember(SimpleNamespace(world=None))  # pyright: ignore[reportArgumentType]
     screen.address_joined = ""
-    screen._remember(session)
+    screen._remember(session)  # pyright: ignore[reportArgumentType]
     assert len(app.settings.recent_servers) == 1
 
 
 def test_dialer_error_is_shown(screen: MultiplayerScene) -> None:
     """A failed dial ends joining with its message."""
-    screen.dialer = SimpleNamespace(
+    screen.dialer = SimpleNamespace(  # pyright: ignore[reportAttributeAccessIssue]
         error="No luck", cancel=lambda: None, take=lambda: None
     )
     screen.tick()
@@ -405,7 +405,7 @@ def test_timeout_and_connecting_text(
 ) -> None:
     """Too many ticks without an answer gives up."""
     screen.target = "pc:1"
-    screen.dialer = SimpleNamespace(
+    screen.dialer = SimpleNamespace(  # pyright: ignore[reportAttributeAccessIssue]
         error=None, cancel=lambda: None, take=lambda: None
     )
     screen.layout()
@@ -423,10 +423,10 @@ def test_refresh_lists_compatible_games_first(
     """Found games are sorted, and the layout follows their number."""
     old = LanGame("A", "h", 1, protocol=0)
     new = LanGame("B", "h", 2)
-    screen.browser = SimpleNamespace(games=[old, new], close=lambda: None)
+    screen.browser = SimpleNamespace(games=[old, new], close=lambda: None)  # pyright: ignore[reportAttributeAccessIssue]
     screen._refresh_games()
     assert screen.games == [new, old]
-    screen.browser = SimpleNamespace(games=[new], close=lambda: None)
+    screen.browser = SimpleNamespace(games=[new], close=lambda: None)  # pyright: ignore[reportAttributeAccessIssue]
     screen._refresh_games()
     assert screen.games == [new]
     screen.browser = None
@@ -510,7 +510,7 @@ def test_game_behind_finds_a_play_scene(
 
     monkeypatch.setattr(multiplayer, "PlayScene", FakePlay)
     game = FakePlay()
-    assert multiplayer._game_behind(game) is game
+    assert multiplayer._game_behind(game) is game  # pyright: ignore[reportArgumentType]
     over = SimpleNamespace(back=game)
-    assert multiplayer._game_behind(over) is game
+    assert multiplayer._game_behind(over) is game  # pyright: ignore[reportArgumentType]
     assert multiplayer._game_behind(MainMenu(app)) is None
