@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,11 +24,16 @@ if TYPE_CHECKING:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Keep temporary test files inside the game folder, under `dev`."""
-    if config.option.basetemp is None:
-        base = path.GAME_DIR / "dev" / "tmp" / "pytest"
-        base.parent.mkdir(parents=True, exist_ok=True)
-        config.option.basetemp = base
+    """Keep temporary test files inside the game folder, under `dev`.
+
+    This only moves pytest's own temporary root, so two runs at once (or
+    `pytest-xdist` workers) each get a numbered folder of their own
+    instead of clearing each other's.
+    """
+    del config
+    root = path.GAME_DIR / "dev" / "tmp"
+    root.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("PYTEST_DEBUG_TEMPROOT", str(root))
 
 
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
