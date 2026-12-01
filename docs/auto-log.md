@@ -1947,3 +1947,8 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Placing in front of walls (2026-12-02)
 
 - Blocks can now be placed in front of a background wall with no neighbouring block: the wall counts as support (`can_place`, test in `test_mining.py`).
+## Polish bosses (2026-12-02)
+- Redrew the four later bosses (Frost Warden, Dune Pharaoh, Bog Hag, Abyss Wyrm) with shaded, outlined art and gave each idle, walk (fly for the Wyrm) and `cast` animations (`data/animations.json`).
+- A boss now winds up before a volley: `act = "cast"` for `CAST_TICKS`, standing still with its arms up (networked through `MobState.act`), then fires; it also raises its arms after calling helpers. A player who leaves reach spoils the shot.
+- Volleys stop beyond `SHOT_REACH` (28 tiles, about the screen edge) so nothing is fired from off screen.
+- Called helpers now pick a free side and are never placed inside rock.

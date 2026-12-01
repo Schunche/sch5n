@@ -59,6 +59,25 @@
             "fall": {"path": "mob/slime_baronet/fall", "frame_ticks": 8, "loop": true},
             "wobble": {"path": "mob/slime_baronet/wobble", "frame_ticks": 5, "loop": true}
         },
+        "frost_warden": {
+            "idle": {"path": "mob/frost_warden/idle", "frame_ticks": 28, "loop": true},
+            "walk": {"path": "mob/frost_warden/walk", "frame_ticks": 12, "loop": true},
+            "cast": {"path": "mob/frost_warden/cast", "frame_ticks": 12, "loop": true}
+        },
+        "dune_pharaoh": {
+            "idle": {"path": "mob/dune_pharaoh/idle", "frame_ticks": 28, "loop": true},
+            "walk": {"path": "mob/dune_pharaoh/walk", "frame_ticks": 11, "loop": true},
+            "cast": {"path": "mob/dune_pharaoh/cast", "frame_ticks": 12, "loop": true}
+        },
+        "bog_hag": {
+            "idle": {"path": "mob/bog_hag/idle", "frame_ticks": 26, "loop": true},
+            "walk": {"path": "mob/bog_hag/walk", "frame_ticks": 10, "loop": true},
+            "cast": {"path": "mob/bog_hag/cast", "frame_ticks": 12, "loop": true}
+        },
+        "abyss_wyrm": {
+            "fly": {"path": "mob/abyss_wyrm/fly", "frame_ticks": 7, "loop": true},
+            "cast": {"path": "mob/abyss_wyrm/cast", "frame_ticks": 12, "loop": true}
+        },
         "frog": {
             "idle": {"path": "mob/frog/idle", "frame_ticks": 30, "loop": true},
             "jump": {"path": "mob/frog/jump", "frame_ticks": 8, "loop": true},

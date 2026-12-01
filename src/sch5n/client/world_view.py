@@ -68,6 +68,7 @@ from sch5n.game.effects import NIGHT_VISION_DIM, EffectKind
 from sch5n.game.grapple import hand_of
 from sch5n.game.jelly import PUDDLE_FADE
 from sch5n.game.mobs import (
+    ACT_CAST,
     ACT_PUFF,
     ACT_SPLIT,
     ACT_WOBBLE,
@@ -1188,19 +1189,22 @@ WARNINGS = {ACT_WOBBLE: "wobble", ACT_PUFF: "puff", ACT_SPLIT: "wobble"}
 """Animation a boss plays while it warns of what it does next."""
 
 
-def mob_action(mob: Mob) -> str:
+def mob_action(mob: Mob) -> str:  # ruff: ignore[too-many-return-statements]
     """Choose the animation a creature plays from how it moves.
 
     Returns:
         str: `fly`, `hang`, `jump`, `fall`, `walk`, `idle`, or `wobble` or
-        `puff` for a boss that warns of a move.
+        `puff` for a boss that warns of a move, or `cast` for one that fires
+        or calls helpers.
 
     """
     vx, vy = mob.body.vx, mob.body.vy
+    if mob.act == ACT_CAST:
+        return "cast"
     match mob.kind.name:
         case "bat":
             return "hang" if mob.roosting else "fly"
-        case "bird" | "butterfly" | "firefly":
+        case "bird" | "butterfly" | "firefly" | "abyss_wyrm":
             return "fly"
         case (
             "slime" | "slime_baron" | "slime_baronet" | "frog" | "arctic_hare"

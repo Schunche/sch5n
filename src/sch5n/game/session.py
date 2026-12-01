@@ -60,8 +60,12 @@ from sch5n.game.mining import (
     trunk_held,
 )
 from sch5n.game.mobs import (
+    ACT_CAST,
+    ACT_CAST_VOLLEY,
     BREED_REACH,
     BREED_WAIT,
+    CALL_TICKS,
+    CAST_TICKS,
     CONTACT_COOLDOWN,
     CUE_LAND,
     CUE_LOB,
@@ -496,6 +500,8 @@ GLOB_SCAN = 12
 """Rows below where a glob struck that are searched for the ground."""
 SUMMON_TRIES = 30
 """Spots tried when a summoning item calls a boss."""
+SHOT_REACH = 28
+"""Tiles beyond which a boss does not fire, about the edge of the screen."""
 BOSS_CHANCE = 0.04
 """Chance per try, at night, that the boss comes, if none is around."""
 SLIMES_FOR_BOSS = 12
@@ -3469,17 +3475,39 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.announcements.append(f"The {kind.display_name} answers")
 
     def _boss_volley(self, boss: Mob, target: Player) -> None:
-        """Fire a fan of missiles at a player when the boss is ready."""
+        """Wind up and fire a fan of missiles at a player when ready.
+
+        The boss raises its arms for `CAST_TICKS` first (it stands still and
+        shows it, see `mobs.ACT_CAST`), then fires; a player who leaves its
+        reach in the meantime spoils the shot.
+        """
         kind = boss.kind
-        boss.shoot_wait = max(0, boss.shoot_wait - 1)
         size = self.config.tile_size
         dist = math.dist(target.body.center, boss.body.center)
+        in_reach = dist <= min(kind.sight, SHOT_REACH) * size
+        if boss.casting == ACT_CAST_VOLLEY:
+            if boss.cast_ready:
+                boss.casting = ""
+                if in_reach:
+                    self._fire_volley(boss, target)
+            elif not in_reach or boss.act != ACT_CAST:
+                boss.act, boss.casting = "", ""
+            return
+        boss.shoot_wait = max(0, boss.shoot_wait - 1)
         if (
             boss.shoot_wait
-            or dist > kind.sight * size
+            or boss.act
+            or not in_reach
             or kind.shot_item is None
         ):
             return
+        boss.act, boss.act_ticks = ACT_CAST, CAST_TICKS
+        boss.casting = ACT_CAST_VOLLEY
+
+    def _fire_volley(self, boss: Mob, target: Player) -> None:
+        """Let a boss's fan of missiles go at a player."""
+        kind = boss.kind
+        size = self.config.tile_size
         boss.shoot_wait = kind.shot_wait
         start = (boss.body.center[0], boss.body.y + boss.body.h / 3)
         for index in range(kind.shots):
@@ -3488,7 +3516,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             vx, vy = aim(start, aim_at, kind.shot_speed)
             self._fire(
                 Projectile(
-                    kind.shot_item,
+                    kind.shot_item or "",
                     *start,
                     vx,
                     vy,
@@ -3499,7 +3527,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
 
     def _boss_calls(self, boss: Mob, target: Player) -> None:
-        """Call up a helper beside a boss now and then, up to a few."""
+        """Call up a helper beside a boss now and then, up to a few.
+
+        The helper comes up on a free side of the boss, never inside rock.
+        """
         kind = boss.kind
         boss.summon_wait = max(0, boss.summon_wait - 1)
         size = self.config.tile_size
@@ -3517,18 +3548,38 @@ class Game:  # ruff: ignore[too-many-public-methods]
             >= kind.minion_cap
         ):
             return
-        side = int(self.rng.choice((-1, 1)))
-        reach = boss.body.center[0] + side * (boss.body.w + 12)
-        child = Mob(
-            helper,
-            (
+        first = int(self.rng.choice((-1, 1)))
+        for side in (first, -first):
+            reach = boss.body.center[0] + side * (boss.body.w + 12)
+            pos = (
                 reach - helper.size[0] / 2,
                 boss.body.y + boss.body.h - helper.size[1],
-            ),
-        )
+            )
+            if self._free_at(helper, pos):
+                break
+        else:
+            return
+        child = Mob(helper, pos)
         child.knock = side * SPLIT_KNOCK
         self.mobs[self._next_mob] = child
         self._next_mob += 1
+        if not boss.act:
+            boss.act, boss.act_ticks, boss.casting = ACT_CAST, CALL_TICKS, ""
+
+    def _free_at(self, kind: MobKind, pos: tuple[float, float]) -> bool:
+        """Tell whether a creature of a kind fits at a place, in free space.
+
+        Returns:
+            bool: True if its body touches nothing solid.
+
+        """
+        size = self.config.tile_size
+        return not self.tilemap.any_solid(
+            math.floor(pos[0] / size),
+            math.floor(pos[1] / size),
+            math.floor((pos[0] + kind.size[0] - 1) / size) + 1,
+            math.floor((pos[1] + kind.size[1] - 1) / size) + 1,
+        )
 
     def _boss_around(self) -> bool:
         """Tell whether any part of the boss is still alive.

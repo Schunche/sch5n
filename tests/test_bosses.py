@@ -8,9 +8,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.inventory import ItemStack
-from sch5n.game.mobs import KINDS, Mob
-from sch5n.game.session import LATER_BOSSES, SPAWN_EVERY, TickInput
-from tests.test_mobs import GROUND, MIDNIGHT, make_game
+from sch5n.game.mobs import ACT_CAST, CAST_TICKS, KINDS, Mob
+from sch5n.game.session import (
+    LATER_BOSSES,
+    SHOT_REACH,
+    SPAWN_EVERY,
+    TickInput,
+)
+from tests.test_mobs import GROUND, MIDNIGHT, TILE, make_game
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
@@ -109,10 +114,8 @@ def test_a_summoning_item_does_nothing_out_of_place(
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_a_boss_fires_a_fan_and_calls_helpers(
-    content: Content, name: str
-) -> None:
-    """Near a player a boss fires its volley, then calls its helpers."""
+def test_a_boss_winds_up_then_fires_a_fan(content: Content, name: str) -> None:
+    """Near a player a boss raises its arms, and only then fires."""
     game = make_game(content)
     kind = KINDS[name]
     x = game.player.body.x + 200
@@ -120,17 +123,67 @@ def test_a_boss_fires_a_fan_and_calls_helpers(
     game.mobs[500] = mob
     mob.shoot_wait = 0
     game._boss_volley(mob, game.player)  # ruff: ignore[private-member-access]
+    assert mob.act == ACT_CAST
+    assert not game.projectiles
+    for _ in range(CAST_TICKS):
+        mob.tick(
+            game.tilemap,
+            game.config.physics,
+            game.config.tile_size,
+            game.player.body.center,
+        )
+        game._boss_volley(mob, game.player)  # ruff: ignore[private-member-access]
+    assert not mob.act
     assert len(game.projectiles) == kind.shots
     shots = game.projectiles.values()
     assert all(p.hostile and p.item == kind.shot_item for p in shots)
     assert all(p.sticky == kind.shot_sticky for p in game.projectiles.values())
+    assert mob.shoot_wait == kind.shot_wait
+
+
+def test_a_player_out_of_reach_spoils_the_volley(content: Content) -> None:
+    """A boss does not fire at a player beyond the edge of the screen."""
+    game = make_game(content)
+    kind = KINDS["frost_warden"]
+    far = game.player.body.x + (SHOT_REACH + 4) * TILE
+    mob = Mob(kind, (far, GROUND - kind.size[1]))
+    mob.shoot_wait = 0
+    game._boss_volley(mob, game.player)  # ruff: ignore[private-member-access]
+    assert not mob.act
+    assert not game.projectiles
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_boss_calls_helpers_up_to_a_cap(content: Content, name: str) -> None:
+    """A boss calls helpers, never more than its cap, raising its arms."""
+    game = make_game(content)
+    kind = KINDS[name]
+    x = game.player.body.x + 200
+    mob = Mob(kind, (x, GROUND - kind.size[1] - 40))
+    game.mobs[500] = mob
     game._boss_calls(mob, game.player)  # ruff: ignore[private-member-access]
     helpers = [m for m in game.mobs.values() if m.kind.name == kind.minion]
     assert len(helpers) == 1
+    assert mob.act == ACT_CAST
     for _ in range(kind.minion_wait * kind.minion_cap + 1):
         game._boss_calls(mob, game.player)  # ruff: ignore[private-member-access]
     helpers = [m for m in game.mobs.values() if m.kind.name == kind.minion]
     assert len(helpers) <= kind.minion_cap
+
+
+def test_helpers_never_come_up_inside_rock(content: Content) -> None:
+    """With rock close on both sides of a boss, no helper is placed in it."""
+    game = make_game(content)
+    kind = KINDS["frost_warden"]
+    mob = Mob(kind, (game.player.body.x + 200, GROUND - kind.size[1]))
+    game.mobs[500] = mob
+    column = int(mob.body.center[0] // TILE)
+    stone = content.blocks.id_of("stone")
+    for row in range(int(mob.body.y // TILE) - 1, GROUND // TILE):
+        for side in (*range(-4, -1), *range(1, 5)):
+            game.tilemap.set(column + side, row, stone)
+    game._boss_calls(mob, game.player)  # ruff: ignore[private-member-access]
+    assert not any(m.kind.name == kind.minion for m in game.mobs.values())
 
 
 def test_a_later_boss_stays_for_the_day_and_its_fall_is_told(

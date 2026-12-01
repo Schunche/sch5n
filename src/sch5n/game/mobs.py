@@ -901,6 +901,14 @@ ACT_PUFF = "puff"
 """A boss swells up before it lobs jelly."""
 ACT_SPLIT = "split"
 """A badly hurt boss quivers before it breaks in two."""
+ACT_CAST_VOLLEY = "volley"
+"""What a boss is winding up when it casts: a volley, or nothing yet."""
+ACT_CAST = "cast"
+"""A boss that fires or calls helpers raises its arms first."""
+CAST_TICKS = 24
+"""Ticks a boss shows its volley coming before it fires, to react to."""
+CALL_TICKS = 18
+"""Ticks a boss keeps its arms up after calling helpers."""
 CUE_LAND = "land"
 """A bouncing boss touched down: it leaves a puddle."""
 CUE_LOB = "lob"
@@ -987,6 +995,11 @@ class Mob:
         """Way a bounce goes, 1 to the right."""
         self.cue = ""
         """Something the game must do for a boss this tick, a `CUE_` name."""
+        self.casting = ""
+        """What the cast in progress is for: `ACT_CAST_VOLLEY`, or empty for a
+        pose after calling helpers."""
+        self.cast_ready = False
+        """Whether a boss's windup ended this tick: its volley goes now."""
 
     def make_baby(self) -> None:
         """Turn into a baby: half the size, until it has grown up."""
@@ -1642,6 +1655,23 @@ class Mob:
         self.facing_left = random.choice((True, False))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         return 0.0
 
+    def _cast(self) -> bool:
+        """Count a boss's raised arms down; its volley goes at the end.
+
+        Returns:
+            bool: Whether the boss still has its arms up.
+
+        """
+        self.cast_ready = False
+        if self.act != ACT_CAST:
+            return False
+        self.act_ticks -= 1
+        if self.act_ticks > 0:
+            return True
+        self.act = ""
+        self.cast_ready = self.casting == ACT_CAST_VOLLEY
+        return False
+
     def tick(  # ruff: ignore[complex-structure]
         self,
         tilemap: TileMap,
@@ -1657,6 +1687,9 @@ class Mob:
         """
         body = self.body
         self._age_up()
+        if self._cast():
+            # A boss standing with its arms up does not walk on.
+            target = None
         if self.kind.swims and self.kind.bottom:
             self._crawl(tilemap, physics, tile_size, target)
             return
