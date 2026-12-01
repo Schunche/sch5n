@@ -25,6 +25,7 @@ from sch5n.client.ui import (
     draw_panel,
     footer_buttons,
     hit_button,
+    wrap_to_width,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, ScrollEvent
 from sch5n.game.achievements import Secrecy, any_hidden, visible
@@ -50,6 +51,8 @@ COUNT_HEIGHT = 28
 HIDDEN_NOTE = "and some hidden ones"
 """Said after the count while a hidden achievement is still locked: that
 there are some, never how many."""
+HIDDEN_NOTE_SHORT = "+ hidden ones"
+"""The note where the whole one would not fit beside the count."""
 NOTE_GAP = 8
 """Pixels between the count and the note."""
 NOTE_ALPHA = 0.55
@@ -58,6 +61,10 @@ COUNT_SIZE = 16
 NAME_SIZE = 18
 DESCRIPTION_SIZE = 14
 NOTE_SIZE = 14
+DESCRIPTION_LINES = 3
+"""Most lines a description may take before it is cut."""
+LINE_SPACING = 0.8
+"""Share of its height that a line of a description takes in a row."""
 CLEAR = "Clear All"
 CONFIRM_CLEAR = "Click Again to Clear"
 """Clear asks for a second click: it cannot be undone."""
@@ -96,6 +103,8 @@ class AchievementsScene(Scene):
         self.scroll = 0.0
         self._rows = 0
         """How many rows the layout was made for."""
+        self._lines = 1
+        """Lines of the longest description, which rows have room for."""
         self.panel = Rect(0, 0, 0, 0)
         self.area = Rect(0, 0, 0, 0)
         """Where the rows are, between the count and the panel's bottom."""
@@ -146,11 +155,13 @@ class AchievementsScene(Scene):
         """
         w, h = self.app.screen
         px = self.app.ui.px
-        pad, gap, row = px(PANEL_PADDING), px(GAP), self.row_height
+        pad, gap = px(PANEL_PADDING), px(GAP)
         top, margin = px(PANEL_TOP), px(FOOTER_MARGIN)
         height = px(self.app.ui.button.height)
         room = h - top - height - 2 * margin
         width = min(px(LIST_WIDTH) + 2 * pad, w - 2 * pad)
+        self._lines = self._most_lines(width - 2 * pad)
+        row = self.row_height
         chrome = 2 * pad + px(COUNT_HEIGHT)
         total = self._rows = len(self.listed)
         shown = max(1, min(total, int((room - chrome + gap) // row)))
@@ -174,8 +185,57 @@ class AchievementsScene(Scene):
 
     @property
     def row_height(self) -> int:
-        """Distance from one row's top to the next's, at the GUI scale."""
-        return self.app.ui.px(ROW_HEIGHT)
+        """Distance from one row's top to the next's, at the GUI scale.
+
+        A row holds the title and every line of the longest description,
+        and is at least `ROW_HEIGHT` interface pixels: the pixel font does
+        not shrink below a size, so in a small window the text needs more
+        than the scale gives.
+        """
+        style = self.app.ui
+        title, line = self._line_heights()
+        content = title + line * self._lines + style.px(ROW_PADDING)
+        return max(style.px(ROW_HEIGHT), round(content) + style.px(GAP))
+
+    def _line_heights(self) -> tuple[float, float]:
+        """Measure the title and one line of a description.
+
+        Returns:
+            tuple[float, float]: Pixels each takes up in a row; a line of
+            a description is a little closer than the font's own height.
+
+        """
+        style, text = self.app.ui, self.app.text
+        title = text.measure("Ag", style.font(NAME_SIZE))[1]
+        line = text.measure("Ag", style.font(DESCRIPTION_SIZE))[1]
+        return title, line * LINE_SPACING
+
+    def _text_room(self, row_width: float) -> tuple[float, float]:
+        """Work out where the words of a row start, and how wide they run.
+
+        Returns:
+            tuple[float, float]: Distance from the row's left edge, and
+            width, in pixels.
+
+        """
+        px = self.app.ui.px
+        left = 2 * px(ROW_PADDING) + px(TOAST_ICON)
+        return left, row_width - left - px(ROW_PADDING)
+
+    def _most_lines(self, row_width: float) -> int:
+        """Count the lines the longest description takes.
+
+        Returns:
+            int: From one to `DESCRIPTION_LINES`.
+
+        """
+        size = self.app.ui.font(DESCRIPTION_SIZE)
+        room = self._text_room(row_width)[1]
+        texts = [tr(a.description) for a in self.listed]
+        return max(
+            len(self._description_lines(text, size, room))
+            for text in [*texts, tr(HIDDEN_HINT)]
+        )
 
     @property
     def max_scroll(self) -> float:
@@ -324,40 +384,77 @@ class AchievementsScene(Scene):
                 (row.x + padding + icon / 2, row.center[1]),
                 WHITE if have else LOCKED_TINT,
             )
-        left = row.x + 2 * padding + icon
-        title = "accent" if have else "text_dim"
+        self._draw_words(row, achievement, hidden=hidden, have=have)
+
+    def _draw_words(
+        self,
+        row: Rect,
+        achievement: AchievementDef,
+        *,
+        hidden: bool,
+        have: bool,
+    ) -> None:
+        """Write the title and the description lines of a row."""
+        app = self.app
+        style = app.ui
+        padding = style.px(ROW_PADDING)
+        name, spacing = self._line_heights()
+        left = row.x + self._text_room(row.w)[0]
+        shade = "accent" if have else "text_dim"
+        room = self._text_room(row.w)[1]
+        size = style.font(DESCRIPTION_SIZE)
+        lines = self._description_lines(
+            tr(HIDDEN_HINT if hidden else achievement.description), size, room
+        )
         app.text.draw(
             app.batch,
             app.text.fit(
                 tr(HIDDEN_TITLE if hidden else achievement.title),
                 style.font(NAME_SIZE),
-                row.right - padding - left,
+                room,
             ),
-            (left, row.y + row.h * 0.28),
+            (left, row.y + padding / 2 + name / 2),
             TextStyle(
                 style.font(NAME_SIZE),
-                rgba(style.color(title)),
+                rgba(style.color(shade)),
                 Anchor.MIDDLE_LEFT,
             ),
         )
-        app.text.draw(
-            app.batch,
-            # Cut with an ellipsis where it would run out of the row.
-            app.text.fit(
-                tr(HIDDEN_HINT if hidden else achievement.description),
-                style.font(DESCRIPTION_SIZE),
-                row.right - padding - left,
-            ),
-            (left, row.y + row.h * 0.74),
-            TextStyle(
-                style.font(DESCRIPTION_SIZE),
-                rgba(
-                    style.color("text" if have else "text_dim"),
-                    1.0 if have else 0.7,
+        for number, line in enumerate(lines):
+            app.text.draw(
+                app.batch,
+                line,
+                (left, row.y + padding / 2 + name + (number + 0.5) * spacing),
+                TextStyle(
+                    size,
+                    rgba(
+                        style.color("text" if have else "text_dim"),
+                        1.0 if have else 0.7,
+                    ),
+                    Anchor.MIDDLE_LEFT,
                 ),
-                Anchor.MIDDLE_LEFT,
-            ),
-        )
+            )
+
+    def _description_lines(
+        self, text: str, size: int, room: float
+    ) -> list[str]:
+        """Break a description into lines.
+
+        The last is cut with an ellipsis if it would still run out of the
+        row.
+
+        Returns:
+            list[str]: One to `DESCRIPTION_LINES` lines.
+
+        """
+        lines = wrap_to_width(self.app.text, text, size, room)
+        if len(lines) <= DESCRIPTION_LINES:
+            return lines
+        rest = " ".join(lines[DESCRIPTION_LINES - 1 :])
+        return [
+            *lines[: DESCRIPTION_LINES - 1],
+            self.app.text.fit(rest, size, room),
+        ]
 
     def _draw_icon(
         self,
@@ -427,13 +524,13 @@ class AchievementsScene(Scene):
             note_x = (
                 self.area.x + app.text.measure(count, size)[0] + px(NOTE_GAP)
             )
+            note_size = style.font(NOTE_SIZE)
+            note = tr(HIDDEN_NOTE)
+            if app.text.measure(note, note_size)[0] > self.area.right - note_x:
+                note = tr(HIDDEN_NOTE_SHORT)
             app.text.draw(
                 app.batch,
-                app.text.fit(
-                    tr(HIDDEN_NOTE),
-                    style.font(NOTE_SIZE),
-                    self.area.right - note_x,
-                ),
+                app.text.fit(note, note_size, self.area.right - note_x),
                 (note_x, line),
                 TextStyle(
                     style.font(NOTE_SIZE),

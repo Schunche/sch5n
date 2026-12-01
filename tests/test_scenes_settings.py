@@ -531,9 +531,41 @@ def test_no_label_is_cut_in_a_small_window(
             panel = scene.panel
             for button in scene.sidebar:
                 assert panel.contains_point(*button.rect.center), page
+                assert button.shown_label(app.text, app.ui) == button.label
             assert scene.table.area.right <= panel.right + 1e-6, page
             assert scene.table.area.bottom <= panel.bottom + 1e-6, page
     finally:
         set_language("en")
         app.window.set_size(before)
         app._update_viewport()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_touch_button_labels_are_whole_in_a_small_window(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """Every touch button shows its whole label, in either language."""
+    from sch5n.client.scenes.play import PlayScene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.touch import button_text  # ruff: ignore[import-outside-top-level]
+    from sch5n.i18n import set_language  # ruff: ignore[import-outside-top-level]
+
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    set_language(language)
+    play = PlayScene.singleplayer(app)
+    try:
+        play.update_layout()
+        touch = play.touch
+        shown = round(touch.style.font_size * touch.layout.unit)
+        for button in touch.layout.buttons:
+            label = button_text(button.label)
+            # The pixel font may shrink to 70% of its size before it is cut.
+            floor = max(1, round(shown * 0.7))
+            assert app.text.measure(label, floor)[0] <= button.rect.w, label
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()
+        play.leave()

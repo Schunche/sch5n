@@ -1023,16 +1023,21 @@ class SettingsScene(Scene):
         inner = width - 2 * self.gutter
         # In a window too narrow for both, the pages go in a grid above.
         narrow = inner - sidebar_width - self.gutter < px(NARROW_TABLE)
-        for stacked in (False, True):
+        # Beside the sidebar first, then the labels above their buttons, then
+        # the pages in a grid so the table gets the whole width.
+        tries = [(narrow, False), (narrow, True)]
+        if not narrow:
+            tries.append((True, True))
+        for grid, stacked in tries:
             wanted = 2 * self.gutter + self._content_height(
-                pitch, 2 if stacked else 1, grid=narrow
+                pitch, 2 if stacked else 1, grid=grid
             )
             self.panel = Rect(
                 (w - width) / 2, px(PANEL_TOP), width, min(wanted, room)
             )
             left = self.panel.x + self.gutter
             top = self.panel.y + self.gutter
-            if narrow:
+            if grid:
                 self.sidebar = self._page_grid(left, top, inner, pitch)
                 table_left = left
                 top += PAGE_GRID_ROWS * pitch
@@ -1045,7 +1050,7 @@ class SettingsScene(Scene):
                 )
                 table_left = left + sidebar_width + self.gutter
             self._place_table(table_left, top, pitch, stacked=stacked)
-            if stacked or not self._labels_cut():
+            if not self._labels_cut():
                 break
         self.scroll = self.table.clamp_scroll(self.scroll)
 

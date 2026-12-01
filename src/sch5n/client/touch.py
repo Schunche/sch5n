@@ -268,6 +268,23 @@ def lay_out_touch(
         shrink -= SHRINK_STEP
 
 
+def button_text(label: str) -> str:
+    """Translate the label of a touch button.
+
+    A button is small and the pixel font cannot shrink, so a language may
+    give a shorter word under the key "<label> button" (Hungarian
+    "Csevegés" is wider than any button).
+
+    Returns:
+        str: The short form if the catalog has one, else the plain
+        translation.
+
+    """
+    key = f"{label} button"
+    short = tr(key)
+    return tr(label) if short == key else short
+
+
 def _label_size(text: TextRenderer, label: str, size: int, room: float) -> int:
     """Pick the font size a label is shown in: as large as fits.
 
@@ -383,7 +400,7 @@ class TouchControls:
         size = max(1, scaled(self.style.font_size * LABEL_FLOOR, unit))
         widest = max(
             (
-                text.measure(tr(label), size)[0]
+                text.measure(button_text(label), size)[0]
                 for _, label, _, _, span in _buttons(self.style)
                 if span == 1
             ),
@@ -760,7 +777,7 @@ class TouchControls:
                 radius=radius,
                 border=border * 2 if down else border,
             )
-            label = tr(button.label)
+            label = button_text(button.label)
             shown = _label_size(text, label, size, r.w - 2 * border)
             text.draw(
                 batch,

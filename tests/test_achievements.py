@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Schunche
 """Achievements: the data, the triggers, saving, the server and the screens."""
+# ruff: file-ignore[private-member-access]
 
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from sch5n.client.achievements import (
 )
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.achievements import (
+    DESCRIPTION_SIZE,
     HIDDEN_NOTE,
     ROW_HEIGHT,
     AchievementsScene,
@@ -50,6 +52,7 @@ from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import ACHIEVEMENT_EVERY, Game, GameSetup, TickInput
+from sch5n.i18n import set_language, tr
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.connection import LocalConnection
 from sch5n.net.protocol import (
@@ -1298,15 +1301,49 @@ def test_the_screen_follows_the_gui_scale(app: App) -> None:
     play = PlayScene.singleplayer(app)
     try:
         screen = open_screen(app, play)
-        assert screen.row_height == ROW_HEIGHT
+        # Rows grow past their size for a description of two lines.
+        assert screen.row_height >= ROW_HEIGHT
         normal = screen.row_rect(0)
         app.ui.scale = 2.0
         screen.update_layout()
-        assert screen.row_height == 2 * ROW_HEIGHT
+        assert screen.row_height >= 2 * ROW_HEIGHT
         big = screen.row_rect(0)
-        assert big.h == 2 * normal.h
+        assert big.h > normal.h
         assert big.w > normal.w
         assert screen.back_button.rect.h == 2 * app.ui.button.height
     finally:
         app.ui.scale = 1.0
+        play.leave()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", [(360, 640), (480, 720), (640, 480)])
+def test_no_description_is_cut_in_a_small_window(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """A long description wraps on the row, which grows to hold it."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    set_language(language)
+    play = PlayScene.singleplayer(app)
+    try:
+        screen = open_screen(app, play)
+        style = app.ui
+        room = screen._text_room(screen.area.w)[1]
+        size_ = style.font(DESCRIPTION_SIZE)
+        for achievement in screen.listed:
+            text = tr(achievement.description)
+            lines = screen._description_lines(text, size_, room)
+            assert " ".join(lines) == text, achievement.id
+            assert all(
+                app.text.measure(line, size_)[0] <= room for line in lines
+            )
+        title, line = screen._line_heights()
+        content = title + line * screen._lines
+        assert screen.row_height >= content
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()
         play.leave()
