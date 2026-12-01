@@ -107,7 +107,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from sch5n.game.achievements import AchievementDef
-    from sch5n.game.content import BlockDef, Content, ItemDef
+    from sch5n.game.content import BlockDef, Content, ItemDef, TraitSpec
     from sch5n.game.mobs import MobKind
     from sch5n.game.physics import Body
     from sch5n.world.tilemap import TileMap
@@ -2301,6 +2301,17 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self.achieve(player, TriggerKind.PLACE, left.name)
 
+    def _trait_of(self, item: ItemDef | None) -> TraitSpec | None:
+        """Find the trait of an item's material.
+
+        Returns:
+            TraitSpec | None: The trait, or None for gear without one.
+
+        """
+        if item is None or item.spec.tier is None:
+            return None
+        return self.content.items.traits.get(item.spec.tier)
+
     def _wear_tool(self, player: Player, uses: int = 1) -> None:
         """Use up `uses` uses of the held tool; it breaks when they run out.
 
@@ -2309,6 +2320,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
         inventory = player.inventory
         stack = inventory.held
         if inventory.endless or stack is None or stack.item.spec.uses is None:
+            return
+        trait = self._trait_of(stack.item)
+        # Tungsten sometimes spares a use.
+        if trait is not None and trait.spare_chance and (
+            self.rng.random() < trait.spare_chance
+        ):
             return
         stack.wear += uses
         if stack.wear >= stack.item.spec.uses:
@@ -3254,9 +3271,12 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ):
                     continue
                 swing.hit.add(mob_id)
-                died = mob.hit(
-                    damage_for(swing.style, damage), player.body.center[0]
-                )
+                trait = self._trait_of(swing.item)
+                hurt = damage_for(swing.style, damage)
+                # Silver bites undead harder.
+                if trait is not None and mob.kind.undead:
+                    hurt = max(1, round(hurt * trait.undead_damage))
+                died = mob.hit(hurt, player.body.center[0])
                 self._wear_tool(player)
                 if died:
                     self._mob_died(mob_id, player)

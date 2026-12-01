@@ -27,10 +27,5 @@ Work stopped on request; these are open, in this order:
   directions) were rejected: keep shapes unmistakable (T-shaped pick,
   one-sided wedge axe, spade shovel), held size like the sword, clean
   1px lines.
-- **Tool traits per material: waiting for the user's yes.** One trait
-  per ore for all its tools (copper cheap and quick, tin quickest and
-  weakest, lead heavy, iron baseline, silver quick, tungsten durable,
-  gold very fast and fragile, platinum strong); optional silver bonus
-  against undead needs an undead flag on creatures.
 - **Texture variants:** batches 2 and 3 done (acacia planks, fence, ladder, flowers, dead bush, mushroom). Not varied on purpose: stations, chests, doors, gates, trapdoors, torches (single pieces of furniture). Left: tall grass and fern already have several.
 

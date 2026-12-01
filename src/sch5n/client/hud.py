@@ -147,6 +147,7 @@ def item_tooltip(
     ]
     stats = [
         *_combat_stats(stack.item, tick_rate),
+        *_trait_stats(spec, content),
         *_wear_stats(spec),
         *(_block_stats(spec, content) if content is not None else ()),
         *_supply_stats(stack),
@@ -210,6 +211,21 @@ def _combat_stats(item: ItemDef, tick_rate: int) -> list[str]:
     if spec.hook_range:
         stats.append(tr("Reaches {tiles:g} tiles", tiles=spec.hook_range))
     return stats
+
+
+def _trait_stats(spec: ItemSpec, content: Content | None) -> list[str]:
+    """List the trait of the item's material, if it has one.
+
+    Returns:
+        list[str]: The trait's title and what it does.
+
+    """
+    if content is None or spec.tier is None or not spec.uses:
+        return []
+    trait = content.items.traits.get(spec.tier)
+    if trait is None:
+        return []
+    return [tr("Trait: {title}", title=tr(trait.title)), tr(trait.description)]
 
 
 def _wear_stats(spec: ItemSpec) -> list[str]:

@@ -1915,3 +1915,16 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Building blocks: acacia planks (4), fence (4) and ladder (3) join the other planks and bricks. Plants: poppy, dandelion, bluebell, daisy, dead bush and mushroom get 4 pictures each. Stations, chests, doors, gates and trapdoors stay single, they are one piece of furniture.
 - Made from the original pictures by a throwaway script: mirrored or shifted by one art pixel (plants, which keep their outer columns clear; planks roll sideways or flip so they still tile), plus a few pixels moved to a neighbouring shade the picture already has. Same pixel density, no new colours.
 - Tests: `test_art_style.py` (`VARIED_BLOCKS`, `test_plants_have_variants`, `test_variants_differ`).
+
+## Tool traits per material
+
+- `items.json` has a `traits` table, one trait per ore tier, shown in the
+  tooltip of its tools: copper cheap and quick, tin quickest and weakest,
+  lead heavy (slow, +2 knockback), iron the baseline, silver quick and hits
+  undead 50% harder (`undead_damage`), tungsten durable (1.6x uses, one use
+  in four costs no wear: `spare_chance`), gold very fast and fragile (0.4x
+  uses), platinum strong (1.2x tool power, 1.3x uses).
+- Tool `uses` and `use_time` of those tiers were rescaled from the iron tool
+  of the same kind. Creatures have an `undead` flag (zombie, skeleton,
+  frostbone, dune shambler).
+- Test: `tests/test_traits.py`.

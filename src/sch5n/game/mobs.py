@@ -94,6 +94,8 @@ class MobKind:
     grass ones; `None` for the usual kinds."""
     deep: int = 0
     """Tile row below which it can appear; zero means anywhere."""
+    undead: bool = False
+    """Silver gear hits it harder."""
     fireproof: bool = False
     """Lava does not hurt it."""
     flee_speed: float = 0.0
@@ -333,6 +335,7 @@ KINDS = {
     ),
     "dune_shambler": MobKind(
         name="dune_shambler",
+        undead=True,
         biome=("desert", "badlands"),
         size=(20, 46),
         health=18,
@@ -346,6 +349,7 @@ KINDS = {
     ),
     "frostbone": MobKind(
         name="frostbone",
+        undead=True,
         biome=("tundra", "mountains"),
         size=(20, 46),
         health=12,
@@ -394,6 +398,7 @@ KINDS = {
     ),
     "zombie": MobKind(
         name="zombie",
+        undead=True,
         size=(20, 46),
         health=14,
         speed=0.4,
@@ -420,6 +425,7 @@ KINDS = {
     ),
     "skeleton": MobKind(
         name="skeleton",
+        undead=True,
         size=(20, 46),
         health=10,
         speed=0.45,

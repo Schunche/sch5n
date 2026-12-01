@@ -396,8 +396,22 @@ class ItemSpec(_Model):
     """Defense points it adds while worn."""
 
 
+class TraitSpec(_Model):
+    """What gear of one material tier is like, beyond its numbers."""
+
+    title: str
+    description: str
+    undead_damage: float = 1.0
+    """Factor on the damage it deals to undead creatures."""
+    spare_chance: float = 0.0
+    """Chance that a use costs no wear."""
+
+
 class ItemsFile(_Model):
     """`items.json`."""
+
+    traits: dict[str, TraitSpec] = Field(default_factory=dict)
+    """The trait of the gear of each tier, by tier name."""
 
     tiers: dict[str, Color] = Field(default_factory=dict)
     """Gear tiers from the weakest to the best, each with the colour of
@@ -786,6 +800,7 @@ class ItemRegistry:
             for alias in item.spec.aliases
         }
         self.tiers = data.tiers
+        self.traits = data.traits
         """Colour of each gear tier, weakest first."""
         self.ammo = frozenset(
             ammo
