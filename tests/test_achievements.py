@@ -969,7 +969,7 @@ def open_screen(app: App, play: PlayScene) -> AchievementsScene:
 
     """
     settings = SettingsScene(app, back=play, in_game=True)
-    (button,) = settings.shortcuts
+    (button,) = [b for b in settings.buttons if b.id == "achievements"]
     assert button.label == "Achievements"
     settings.on_event(click(button.rect.center))
     screen = app.pending_scene
@@ -990,7 +990,7 @@ def test_the_pause_menu_opens_the_screen_and_back(app: App) -> None:
         screen.on_event(click(screen.back_button.rect.center))
         assert app.pending_scene is screen.back
         outside = SettingsScene(app, back=PlayScene.singleplayer(app))
-        assert not outside.shortcuts
+        assert all(b.id != "achievements" for b in outside.buttons)
     finally:
         play.leave()
 

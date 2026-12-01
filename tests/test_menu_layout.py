@@ -227,7 +227,7 @@ def test_settings_buttons_fit_their_labels(
                 in_game=in_game,
                 page=page,
             )
-            assert_sized_to_labels(app, settings.sidebar + settings.shortcuts)
+            assert_sized_to_labels(app, settings.sidebar)
             assert_sized_to_labels(app, settings.buttons)
             values = [
                 settings.value_rect(i)

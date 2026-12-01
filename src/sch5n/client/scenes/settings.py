@@ -42,6 +42,7 @@ from sch5n.client.ui import (
     button_stack,
     draw_panel,
     fitted_width,
+    group_width,
     hit_button,
     specs,
 )
@@ -103,8 +104,6 @@ MAX_VOLUME = 100
 PLAYER_LIMITS = tuple(range(MIN_PLAYERS, MAX_PLAYERS + 1))
 CARET_BLINK_TICKS = 30
 
-SHORTCUT_GAP = 0.5
-"""Extra space, in rows, between the pages and the buttons under them."""
 TITLE_Y = 44
 PANEL_TOP = 84
 MESSAGE_HEIGHT = 28
@@ -677,8 +676,6 @@ class SettingsScene(Scene):
         """Width of the buttons that show an option's value."""
         self.gutter = PANEL_PADDING
         self.sidebar: list[Button] = []
-        self.shortcuts: list[Button] = []
-        """Buttons under the pages that open other screens of the game."""
         self.buttons: list[Button] = []
         self.show_page(page)
 
@@ -739,30 +736,67 @@ class SettingsScene(Scene):
         """Place the panel, sidebar, table and footer for the window size.
 
         The panel is as tall as the page needs, and the footer sits right
-        under it. In a window too small for the panel, it keeps the outer
-        padding from the edges and the label column of the table gets
-        narrower. Footer buttons that do not fit in one row go on further
-        rows.
+        under it, as wide as the panel: the page's own buttons on one row,
+        those of the game behind (if any) on the next. In a window too
+        small for the panel, it keeps the outer padding from the edges and
+        the label column of the table gets narrower. Buttons that do not
+        fit in one row go on further rows.
         """
-        w, _ = self.app.screen
-        text, style = self.app.text, self.app.ui
         if self.page is Page.VIDEO:
             self.rows = page_rows(self.app, self.page, self.controls)
-        footer = specs(self._footer_entries())
-        edge = style.px(style.outer_padding)
-        area = RowArea(edge, 0, w - 2 * edge)
-        block = block_height(button_row(footer, text, style, area))
-        margin = block + 2 * style.px(FOOTER_MARGIN)
+        groups = [specs(self._footer_entries()), specs(self._game_entries())]
+        width = self._panel_width()
+        left = (self.app.screen[0] - width) / 2
+        block = block_height(self._footer(groups, left, width, 0))
+        margin = block + 2 * self.app.ui.px(FOOTER_MARGIN)
         self._place_panel(margin)
-        top = self.panel.bottom + style.px(FOOTER_MARGIN)
-        self.buttons = button_row(
-            footer,
-            text,
-            style,
-            RowArea(area.left, top, area.width),
-        )
+        top = self.panel.bottom + self.app.ui.px(FOOTER_MARGIN)
+        self.buttons = self._footer(groups, left, width, top)
 
-    def _content_height(self, pitch: float, height: float) -> float:
+    def _footer(
+        self,
+        groups: list[list[ButtonSpec]],
+        left: float,
+        width: float,
+        top: float,
+    ) -> list[Button]:
+        """Place groups of footer buttons in rows under each other.
+
+        Every button is as wide as the widest needs, so the rows line up.
+
+        Returns:
+            list[Button]: Every group's buttons, in order.
+
+        """
+        text, style = self.app.text, self.app.ui
+        each = group_width(text, [b for g in groups for b in g], style)
+        area = RowArea(left, top, width, minimum=min(each, width))
+        buttons: list[Button] = []
+        for group in groups:
+            if not group:
+                continue
+            row = button_row(group, text, style, replace(area, top=top))
+            buttons += row
+            top += block_height(row) + style.px(GAP)
+        return buttons
+
+    def _panel_width(self) -> float:
+        """Width of the panel: room for the sidebar and the table.
+
+        Returns:
+            float: Pixels, no wider than the window minus its padding.
+
+        """
+        style = self.app.ui
+        px = style.px
+        ideal = (
+            self._sidebar_width()
+            + round(TABLE_WIDTH * style.scale)
+            + 3 * px(PANEL_PADDING)
+        )
+        return min(ideal, self.app.screen[0] - 2 * px(style.outer_padding))
+
+    def _content_height(self, pitch: float) -> float:
         """Height the panel's content needs: the sidebar or the page.
 
         Pages with a few options are all as tall as the longest of them, so
@@ -775,8 +809,6 @@ class SettingsScene(Scene):
         pages = len(Page)
         px = self.app.ui.px
         sidebar = pages * pitch - px(GAP)
-        if self.in_game and isinstance(self.back, PlayScene):
-            sidebar = (pages + SHORTCUT_GAP) * pitch + height
         rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
         return max(sidebar, rows * pitch + px(MESSAGE_HEIGHT))
 
@@ -794,10 +826,10 @@ class SettingsScene(Scene):
             + round(TABLE_WIDTH * style.scale)
             + 3 * px(PANEL_PADDING)
         )
-        width = min(ideal, w - 2 * edge)
+        width = self._panel_width()
         self.gutter = px(PANEL_PADDING) if width == ideal else edge
         room = max(h - px(PANEL_TOP) - bottom_margin, 0)
-        wanted = 2 * self.gutter + self._content_height(pitch, height)
+        wanted = 2 * self.gutter + self._content_height(pitch)
         self.panel = Rect(
             (w - width) / 2, px(PANEL_TOP), width, min(wanted, room)
         )
@@ -826,29 +858,15 @@ class SettingsScene(Scene):
         )
         self.value_width = self._value_width()
         self.scroll = self.table.clamp_scroll(self.scroll)
-        self.shortcuts = []
-        if self.in_game and isinstance(self.back, PlayScene):
-            self.shortcuts = button_stack(
-                [ButtonSpec("achievements", "Achievements")],
-                self.app.text,
-                self.app.ui,
-                StackArea(
-                    left,
-                    top + (len(Page) + SHORTCUT_GAP) * pitch,
-                    width=sidebar_width,
-                ),
-            )
 
     def _sidebar_width(self) -> float:
         """Fit the page buttons to the longest page name.
-
-        The Achievements button under them is as wide.
 
         Returns:
             float: Pixels.
 
         """
-        names = [*Page, "Achievements"]
+        names = list(Page)
         return fitted_width(self.app.text, names, self.app.ui)
 
     def _value_width(self) -> float:
@@ -889,11 +907,7 @@ class SettingsScene(Scene):
             list[tuple[str, str]]: Button ids and labels.
 
         """
-        entries = [
-            ("reset", "Reset Page"),
-            ("back", "Back"),
-            *self._game_entries(),
-        ]
+        entries = [("reset", "Reset Page"), ("back", "Back")]
         if self.page is Page.RESOURCES:
             entries[1:1] = [
                 ("folder", "Open Folder"),
@@ -902,7 +916,7 @@ class SettingsScene(Scene):
         return entries
 
     def _game_entries(self) -> list[tuple[str, str]]:
-        """Footer buttons for the game behind, if opened from one.
+        """Buttons for the game behind, if opened from one, on their own row.
 
         Returns:
             list[tuple[str, str]]: Button ids and labels.
@@ -912,8 +926,14 @@ class SettingsScene(Scene):
         if not self.in_game or not isinstance(back, PlayScene):
             return []
         if back.server is None:
-            return [("copy", "Save World Copy"), ("menu", "Main Menu")]
-        entries = [("lan", "Open to LAN")] if back.can_open_to_lan else []
+            return [
+                ("achievements", "Achievements"),
+                ("copy", "Save World Copy"),
+                ("menu", "Main Menu"),
+            ]
+        entries = [("achievements", "Achievements")]
+        if back.can_open_to_lan:
+            entries.append(("lan", "Open to LAN"))
         entries.append((
             "difficulty",
             f"Difficulty: {back.server.game.difficulty.label}",
@@ -1166,9 +1186,7 @@ class SettingsScene(Scene):
         self.scroll, self.message = self.table.clamp_scroll(scroll), message
 
     def _click_button(self, pos: tuple[float, float]) -> None:
-        button_id = hit_button(
-            self.sidebar + self.shortcuts + self.buttons, pos
-        )
+        button_id = hit_button(self.sidebar + self.buttons, pos)
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
@@ -1497,9 +1515,6 @@ class SettingsScene(Scene):
             button.draw(
                 app.batch, app.text, style, mouse, selected=page is self.page
             )
-
-        for button in self.shortcuts:
-            button.draw(app.batch, app.text, style, mouse)
 
         for index, row in enumerate(self.rows):
             if self.table.is_visible(index, self.scroll):
