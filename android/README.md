@@ -56,6 +56,14 @@ After changing a recipe, rebuild it with
 `buildozer android p4a -- clean_recipe_build <recipe>`; `buildozer
 android clean` starts over.
 
+## Build on GitHub
+
+`.github/workflows/android.yml` builds the APK on GitHub Actions for every
+push to `claude/android` that changes the game or the build, and on
+demand (Actions tab, "Android APK", "Run workflow"). The APK is the
+`sch5n-android-apk` artifact at the bottom of the run's page (a zip with
+the APK inside), kept for 30 days.
+
 ## Install
 
 With the phone connected over USB and USB debugging on:

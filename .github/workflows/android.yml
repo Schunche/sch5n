@@ -1,0 +1,84 @@
+name: Android APK
+
+# Builds the debug APK of the game client (see android/README.md) and
+# keeps it as a downloadable artifact of the run.
+
+on:
+  push:
+    branches: [claude/android]
+    paths:
+      - "android/**"
+      - "src/**"
+      - "assets/**"
+      - "data/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake libtool pkg-config cmake patch zip unzip \
+            build-essential ccache libffi-dev libssl-dev zlib1g-dev \
+            libncurses-dev libltdl-dev lld
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Buildozer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install buildozer "cython<3.3"
+
+      - name: Install Rust for Android (pydantic-core)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android
+
+      - name: Cache the Android SDK and NDK
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-sdk-${{ hashFiles('android/buildozer.spec') }}
+          restore-keys: buildozer-sdk-
+
+      - name: Cache the python-for-android build
+        uses: actions/cache@v4
+        with:
+          path: android/.buildozer
+          key: >-
+            buildozer-build-${{ hashFiles('android/buildozer.spec',
+            'android/recipes/**', 'android/p4a_hook.py') }}
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
+        run: yes | buildozer android debug
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sch5n-android-apk
+          path: android/bin/*.apk
+          if-no-files-found: error
+          retention-days: 30
