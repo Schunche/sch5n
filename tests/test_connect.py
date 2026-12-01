@@ -704,3 +704,28 @@ def test_look_at_finds_the_dark_and_light_tones() -> None:
     assert look.tones[0].tolist() == pytest.approx([40 / 255] * 3)
     assert look.tones[1].tolist() == pytest.approx([200 / 255] * 3)
     assert look.body_tones[0].tolist() == pytest.approx([200 / 255] * 3)
+
+
+def test_walls_that_blend_both_ways_fade_only_one_way(
+    content: Content,
+) -> None:
+    """Sandstone and terracotta walls blend into each other: one fringe."""
+    table = build(content)
+    walls = content.blocks
+    sandstone = walls.wall_id_of("sandstone_backwall")
+    terracotta = walls.wall_id_of("terracotta_backwall")
+    assert table.wall_blends[sandstone, terracotta]
+    assert table.wall_blends[terracotta, sandstone]
+    around = walls_around(
+        content,
+        {(5, 5): "sandstone_backwall", (6, 5): "terracotta_backwall"},
+    )
+    instances = wall_overlays(table, around, lay(content, {}), (0, 0), SIZE)
+    fades = {
+        x
+        for x in (5, 6)
+        for row in rows_at(instances, x, 5)
+        for side in (EAST, WEST)
+        if row[4:8].tolist() in table.fade_uv[side].tolist()
+    }
+    assert len(fades) == 1

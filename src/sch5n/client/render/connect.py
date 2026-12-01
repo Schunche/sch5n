@@ -739,12 +739,13 @@ def _wall_looks(
     """
     count = max(walls, default=0) + 1
     mean = np.zeros((count, 3), dtype=np.float32)
+    tones = np.zeros((count, 2, 3), dtype=np.float32)
     sides = np.zeros(count, dtype=np.uint8)
     corners = np.zeros(count, dtype=np.uint8)
     blends = np.zeros((count, count), dtype=np.bool_)
     for wall_id, wall_tiles in walls.items():
         look = look_at([_patch(pixels, r) for r in wall_tiles])
-        mean[wall_id] = look.mean
+        mean[wall_id], tones[wall_id] = look.mean, look.tones
         sides[wall_id], corners[wall_id] = look.sides, look.corners
     for wall in blocks.walls:
         for name in wall.spec.blends:
@@ -754,6 +755,7 @@ def _wall_looks(
     return {
         "wall_mean": mean,
         "wall_rim": mean * RIM_SHADE,
+        "wall_tones": tones,
         "wall_sides": sides,
         "wall_corners": corners,
         "wall_blends": blends,
@@ -833,6 +835,9 @@ class ConnectTable:
     """Average colour of every background wall."""
     wall_rim: np.ndarray
     """Colour of the rim of every background wall."""
+    wall_tones: np.ndarray
+    """Dark and light tone of every background wall, for the specks of its
+    fringes."""
     wall_blends: np.ndarray
     """`wall_blends[wall, other]`: whether `wall` fades into `other`."""
     wall_sides: np.ndarray
@@ -1289,19 +1294,34 @@ def _wall_sides(
         neighbor = around[side]
         free = (neighbor == 0) & ~table.outlined[blocked[side]]
         other = (neighbor != 0) & (neighbor != centre)
-        fades = other & table.wall_blends[centre, neighbor]
         faded_by = table.wall_blends[neighbor, centre]
+        # Like blocks: of two walls that blend into each other only the
+        # lower id creeps onto the other, or the seam is a dithered double.
+        fades = (
+            other
+            & table.wall_blends[centre, neighbor]
+            & (~faded_by | (centre < neighbor))
+        )
         open_mask |= np.where(usable & free, bit, 0).astype(np.uint8)
         other_mask |= np.where(
             usable & other & ~fades & ~faded_by, bit, 0
         ).astype(np.uint8)
         tiles = np.nonzero(usable & fades)
         if len(tiles[0]):
+            picks = pieces.pick(tiles, side)
             pieces.add(
                 tiles,
-                table.fade_uv[side, pieces.pick(tiles, side)],
+                table.fade_uv[side, picks],
                 _color(table.wall_mean[neighbor[tiles]], ALPHA_FADE),
             )
+            for tone in range(2):
+                pieces.add(
+                    tiles,
+                    table.speck_uv[tone, side, picks],
+                    _color(
+                        table.wall_tones[neighbor[tiles], tone], ALPHA_FADE
+                    ),
+                )
     return open_mask, other_mask
 
 
