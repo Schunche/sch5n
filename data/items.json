@@ -282,13 +282,13 @@
         "sun_sigil": {"name": "Sun Sigil", "description": "Use it in a desert or badlands to call the Dune Pharaoh. Used up.", "flavour": "Do not read it aloud.", "icon": "item/sun_sigil", "drop_size": 16, "max_stack": 4, "summons": "dune_pharaoh"},
         "bog_idol": {"name": "Bog Idol", "description": "Use it in a swamp or jungle to call the Bog Hag. Used up.", "flavour": "It smells of old soup.", "icon": "item/bog_idol", "drop_size": 16, "max_stack": 4, "summons": "bog_hag"},
         "abyss_beacon": {"name": "Abyss Beacon", "description": "Use it deep underground to call the Abyss Wyrm. Used up.", "flavour": "Something below has noticed the light.", "icon": "item/abyss_beacon", "drop_size": 16, "max_stack": 4, "summons": "abyss_wyrm"},
-        "frost_shard": {"name": "Frost Shard", "description": "A missile of the Frost Warden.", "icon": "item/frost_shard", "drop_size": 16},
-        "sand_dart": {"name": "Sand Dart", "description": "A missile of the Dune Pharaoh.", "icon": "item/sand_dart", "drop_size": 16},
-        "bog_glob": {"name": "Bog Glob", "description": "A missile of the Bog Hag.", "icon": "item/bog_glob", "drop_size": 16},
-        "ember_orb": {"name": "Ember Orb", "description": "A missile of the Abyss Wyrm.", "icon": "item/ember_orb", "drop_size": 16},
+        "frost_shard": {"name": "Frost Shard", "description": "A missile of the Frost Warden.", "flavour": "Brittle, and glad to be thrown.", "icon": "item/frost_shard", "drop_size": 16},
+        "sand_dart": {"name": "Sand Dart", "description": "A missile of the Dune Pharaoh.", "flavour": "Smaller than it looks, sharper too.", "icon": "item/sand_dart", "drop_size": 16},
+        "bog_glob": {"name": "Bog Glob", "description": "A missile of the Bog Hag.", "flavour": "It lands with a wet opinion.", "icon": "item/bog_glob", "drop_size": 16},
+        "ember_orb": {"name": "Ember Orb", "description": "A missile of the Abyss Wyrm.", "flavour": "A coal with ambitions.", "icon": "item/ember_orb", "drop_size": 16},
         "frost_blade": {"name": "Frost Blade", "description": "Strikes creatures hard.", "flavour": "Every swing leaves a breath of winter.", "tier": "frost", "icon": "tool/frost_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 16, "knockback": 4, "drop_size": 32},
         "sun_blade": {"name": "Sun Blade", "description": "Strikes creatures hard.", "flavour": "Bright enough to read by.", "tier": "sun", "icon": "tool/sun_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 19, "knockback": 4, "drop_size": 32},
         "bog_blade": {"name": "Bog Blade", "description": "Strikes creatures hard.", "flavour": "Do not ask what is on the edge.", "tier": "bog", "icon": "tool/bog_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 22, "knockback": 4, "drop_size": 32},
-        "abyss_blade": {"name": "Abyss Blade", "description": "Strikes creatures hard.", "flavour": "It hums with a pressure you can feel in your teeth.", "tier": "abyss", "icon": "tool/abyss_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 26, "knockback": 4, "drop_size": 32}
+        "abyss_blade": {"name": "Abyss Blade", "description": "Strikes creatures hard.", "flavour": "It hums in your teeth.", "tier": "abyss", "icon": "tool/abyss_blade", "max_stack": 1, "uses": 350, "use_time": 22, "tool_power": {"sword": 14}, "damage": 26, "knockback": 4, "drop_size": 32}
     }
 }

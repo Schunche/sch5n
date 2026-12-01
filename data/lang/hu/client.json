@@ -20,5 +20,6 @@
   "open {name}": "{name} megnyitása",
   "open the world": "a világ megnyitása",
   "from Steam: change it in Steam": "a Steamből: ott változtasd meg",
-  "Your name comes {note}": "A neved {note}"
+  "Your name comes {note}": "A neved {note}",
+ "Trait: {title}": "Tulajdonság: {title}"
 }
