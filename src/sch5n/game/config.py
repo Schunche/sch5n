@@ -535,6 +535,9 @@ class Settings(_Model):
     color hides it and draws the cursor image tinted with this color."""
     show_hints: bool = True
     """Whether new players are given short tips."""
+    block_preview: bool = True
+    """Whether the tile the mouse or the smart cursor aims at is outlined in
+    the world. Never drawn while a panel such as the inventory is open."""
     seen_hints: list[str] = Field(default_factory=list)
     """Tips that were shown already, in any game, so they do not come back."""
     resource_packs: list[str] = Field(default_factory=list)

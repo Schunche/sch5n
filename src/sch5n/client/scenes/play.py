@@ -1788,14 +1788,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return tile
         return None
 
-    def _draw_smart_cursor(self) -> None:
-        """Outline the block the smart cursor aims at, and the one it uses."""
-        if (
+    @property
+    def block_preview_shown(self) -> bool:
+        """Whether the tiles the mouse and smart cursor aim at are outlined.
+
+        The "Block preview" setting turns the outlines off. They are never
+        drawn while a panel that takes the mouse is open: the inventory
+        (with a chest, furnace, crafting or the item palette), the chat,
+        a sign's text box or the world map.
+        """
+        return self.app.settings.block_preview and not (
             self.inventory_open
+            or self.palette.focused
             or self.chat.open
             or self.sign_box.open
             or self.world_map.open
-        ):
+        )
+
+    def _draw_smart_cursor(self) -> None:
+        """Outline the block the smart cursor aims at, and the one it uses."""
+        if not self.block_preview_shown:
             return
         tile = self.smart_tile
         alpha = 0.9

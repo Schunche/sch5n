@@ -24,7 +24,15 @@ from sch5n.client.aim import (
 )
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import (
+    PAGE_OPTIONS,
+    Option,
+    Page,
+    change_option,
+    option_value,
+)
 from sch5n.client.window import MouseButtonEvent, WindowError
+from sch5n.game.config import Settings, load_model
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput
@@ -275,6 +283,68 @@ def test_the_smart_outlines_draw(
     play.render()
     app.batch.flush()
     play.leave()
+
+
+def outlines_drawn(play: PlayScene) -> int:
+    """Draw the scene and count the tile outlines in it.
+
+    Returns:
+        int: How many tiles were outlined.
+
+    """
+    with patch.object(play, "_outline") as outline:
+        play.render()
+    play.app.batch.flush()
+    return outline.call_count
+
+
+def test_the_block_preview_hides_behind_panels_and_with_the_setting(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tile under the mouse is outlined, unless hidden.
+
+    The inventory hides it, and so does turning the block preview off.
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    column = int(player.body.center[0] // SIZE)
+    row = int((player.body.y + player.body.h) // SIZE) - 1
+    pos = screen_of(play, (column + 1, row))
+    monkeypatch.setattr(type(app.window), "mouse_pos", property(lambda _: pos))
+    monkeypatch.setattr(type(app.window), "held_mods", lambda _self: 0)
+    play.tick()
+    assert play.block_preview_shown
+    assert outlines_drawn(play) == 1
+    play.inventory_open = True
+    assert not play.block_preview_shown
+    assert outlines_drawn(play) == 0
+    play.inventory_open = False
+    app.update_settings(block_preview=False)
+    try:
+        assert not play.block_preview_shown
+        assert outlines_drawn(play) == 0
+    finally:
+        app.update_settings(block_preview=True)
+    assert outlines_drawn(play) == 1
+    play.leave()
+
+
+def test_the_block_preview_setting_toggles_and_saves(app: App) -> None:
+    """The Interface page switches the block preview; the file keeps it."""
+    assert Settings().block_preview
+    assert Option.BLOCK_PREVIEW in PAGE_OPTIONS[Page.INTERFACE]
+    assert option_value(app, Option.BLOCK_PREVIEW) == "On"
+    change_option(app, Option.BLOCK_PREVIEW, 1)
+    try:
+        assert option_value(app, Option.BLOCK_PREVIEW) == "Off"
+        assert not load_model(Settings, app.settings_file).block_preview
+    finally:
+        change_option(app, Option.BLOCK_PREVIEW, -1)
+    assert app.settings.block_preview
+    assert load_model(Settings, app.settings_file).block_preview
 
 
 # --- Tool aware targets ----------------------------------------------------

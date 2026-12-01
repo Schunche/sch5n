@@ -151,6 +151,7 @@ class Option(StrEnum):
     FONT = "Font"
     CURSOR = "Cursor"
     HINTS = "Tips"
+    BLOCK_PREVIEW = "Block preview"
     PLAYER_NAME = "Display name"
     PORT = "Port"
     LAN_ANNOUNCE = "Show on network"
@@ -178,6 +179,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.GUI_SCALE,
         Option.FONT,
         Option.CURSOR,
+        Option.BLOCK_PREVIEW,
         Option.HINTS,
     ),
     Page.MULTIPLAYER: (
@@ -211,6 +213,7 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.PLAYER_NAME: ("player_name",),
     Option.PORT: ("multiplayer_port",),
     Option.HINTS: ("show_hints",),
+    Option.BLOCK_PREVIEW: ("block_preview",),
     Option.LAN_ANNOUNCE: ("lan_announce",),
     Option.STEAM: ("steam",),
     Option.MAX_PLAYERS: ("max_players",),
@@ -433,6 +436,9 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     ),
     Option.CURSOR: lambda app: CURSOR_LABELS[app.settings.cursor],
     Option.HINTS: lambda app: "On" if app.settings.show_hints else "Off",
+    Option.BLOCK_PREVIEW: lambda app: (
+        "On" if app.settings.block_preview else "Off"
+    ),
     Option.PLAYER_NAME: lambda app: app.settings.player_name,
     Option.PORT: lambda app: str(app.settings.multiplayer_port),
     Option.LAN_ANNOUNCE: lambda app: (
@@ -521,7 +527,13 @@ def change_option(app: App, option: Option, step: int) -> None:
     """Move an option `step` values forward (or back), apply and save."""
     s = app.settings
     match option:
-        case Option.VSYNC | Option.LAN_ANNOUNCE | Option.HINTS | Option.STEAM:
+        case (
+            Option.VSYNC
+            | Option.LAN_ANNOUNCE
+            | Option.HINTS
+            | Option.BLOCK_PREVIEW
+            | Option.STEAM
+        ):
             (field,) = OPTION_FIELDS[option]
             app.update_settings(**{field: not getattr(s, field)})
         case Option.DISPLAY_MODE | Option.RESOLUTION:
