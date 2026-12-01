@@ -286,7 +286,9 @@ def _block_stats(spec: ItemSpec, content: Content) -> list[str]:
     stats: list[str] = []
     if block.light:
         stats.append(tr("Lights {tiles} tiles around it", tiles=block.light))
-    if block.container and not block.smelter:
+    if block.container == 1 and not block.smelter:
+        stats.append(tr("Holds a single stack"))
+    elif block.container and not block.smelter:
         stats.append(tr("Holds {stacks} stacks", stacks=block.container))
     return stats
 

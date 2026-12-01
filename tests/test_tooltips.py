@@ -222,3 +222,10 @@ def test_tooltips_wrap_and_grow_with_the_gui_scale(
     style.scale = 1.0
     assert large.rect.w == pytest.approx(2 * small.rect.w, rel=0.1)
     assert large.rect.h == pytest.approx(2 * small.rect.h, rel=0.1)
+
+
+def test_single_stack_storage_is_not_pluralised(content: Content) -> None:
+    """A container of one stack says so in the singular."""
+    stats = texts(tooltip(content, "trash_can"), LineKind.STAT)
+    assert "Holds a single stack" in stats
+    assert "Holds 1 stacks" not in stats

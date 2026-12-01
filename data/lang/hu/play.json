@@ -65,6 +65,7 @@
   "Stacks up to {size}": "Legfeljebb {size} fér egy kupacba",
   "Lights {tiles} tiles around it": "{tiles} mezőre világít körülötte",
   "Holds {stacks} stacks": "{stacks} kupacot tárol",
+  "Holds a single stack": "Egy kupacot tárol",
   "Can be placed": "Lerakható",
   "Can be placed as a wall": "Falként lerakható",
   "Material": "Alapanyag",

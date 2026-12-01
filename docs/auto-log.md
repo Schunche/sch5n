@@ -1938,3 +1938,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Two ways in: a summoning item (`ItemSpec.summons`; `frost_totem`, `sun_sigil`, `bog_idol`, `abyss_beacon`, used in the boss's own lands, used up only if it comes), or a chance at night (any hour for the Wyrm) once enough of its trigger kind are killed (`Game.boss_counts`, saved as `boss_counts`). One boss at a time, one natural coming a day, shared with the Baron's `boss_day`.
 - Loot: each drops three of a core (`frost_core`, `sun_shard`, `bog_heart`, `abyss_heart`), which forge a blade of its own tier and the next summoning item (iron, silver, tungsten and platinum ladder). Four hidden achievements, `MAX_ACHIEVEMENTS` is 34.
 - Art is placeholder pixel art (sprites, icons, missiles). `persists` keeps a boss from fading at dawn.
+
+## Polish UI and tooltips (2026-12-02)
+
+- Tooltip of the trash can said "Holds 1 stacks"; a one-stack container now says "Holds a single stack" (Hungarian added). Test: `test_single_stack_storage_is_not_pluralised`.
