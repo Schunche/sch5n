@@ -711,7 +711,6 @@ def run_tunnel(
                 move_x=way[0],
                 use=True,
                 target=smart.target(aim, digging=True),
-                precise=True,
             )
         )
     after = sum(

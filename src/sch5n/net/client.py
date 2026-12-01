@@ -928,7 +928,6 @@ class ClientSession:
                 use=inp.use,
                 place=inp.place,
                 target=inp.target,
-                precise=inp.precise,
                 view=(
                     None
                     if inp.view is None

@@ -133,9 +133,6 @@ class TickInput:
     """Run faster while walking; it makes hunger come sooner."""
     target: tuple[int, int] | None = None
     """Tile under the cursor, `None` when the cursor is over the GUI."""
-    precise: bool = False
-    """The smart cursor key is held: a trunk log that breaks does not fell
-    the tree above it."""
     view: Rect | None = None
     """Visible world area, in pixels. Particles only spawn inside it."""
 
@@ -1711,7 +1708,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if swing_tool(player, inp, self.tilemap, self.config.tile_size):
             if player.swing is not None:
                 player.swing.target = target  # it lands later in the swing
-                player.swing.precise = inp.precise
 
         elif inp.place and item.spec.places is not None:
             self._place_held(player, item, target)
@@ -2303,8 +2299,6 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player: Player,
         target: tuple[int, int],
         swing: int,
-        *,
-        precise: bool = False,
     ) -> None:
         """Let a tool that does not suit the block work like a bare hand.
 
@@ -2317,7 +2311,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         x, y = target
         hit = hand_hit(self.tilemap, x, y, swing)
         if hit.result is HitResult.BROKEN and hit.block is not None:
-            self._broken(hit.block, (x, y), precise=precise)
+            self._broken(hit.block, (x, y))
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
         elif hit.result is HitResult.TRIMMED and hit.block is not None:
             self._drop_extras(hit.block, (x, y))
@@ -2364,7 +2358,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.use_cooldown = 0
         self._jab(player, inp.target)
         if hit.result is HitResult.BROKEN:
-            self._broken(hit.block, (x, y), precise=inp.precise)
+            self._broken(hit.block, (x, y))
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
         elif hit.result is HitResult.TRIMMED:
             self._drop_extras(hit.block, (x, y))
@@ -2467,15 +2461,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self,
         block: BlockDef,
         tile: tuple[int, int],
-        *,
-        precise: bool = False,
     ) -> int:
         """Drop what a broken block leaves, and fell a tree above it.
 
         Every felled log drops where it was, so the whole tree comes down.
-        Felled leaves and leafy logs roll their chance drops there too. A
-        `precise` blow, struck with the smart cursor key held, breaks just
-        the one block and fells nothing.
+        Felled leaves and leafy logs roll their chance drops there too.
 
         Returns:
             int: How many more logs came down with it, which wear the tool
@@ -2512,7 +2502,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ):
             return 0
         logs = 0
-        for felled, where in fell_tree(self.tilemap, *tile, precise=precise):
+        for felled, where in fell_tree(self.tilemap, *tile):
             drop = log_of(self.tilemap.blocks, felled)
             if drop is not None:
                 self.drop(ItemStack(self.content.items[drop]), where)
@@ -3086,15 +3076,13 @@ class Game:  # ruff: ignore[too-many-public-methods]
             ):
                 continue
             if self._can_use(player, target):
-                self._strike(player, swing.item, target, precise=swing.precise)
+                self._strike(player, swing.item, target)
 
     def _strike(
         self,
         player: Player,
         item: ItemDef,
         target: tuple[int, int],
-        *,
-        precise: bool = False,
     ) -> None:
         """Hurt a tile with a tool: it breaks, wears or is trimmed.
 
@@ -3113,12 +3101,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         x, y = target
         hit = hit_tile(self.tilemap, x, y, item)
         if hit.result is HitResult.WRONG_TOOL:
-            self._hit_by_hand(
-                player, target, item.spec.use_time, precise=precise
-            )
+            self._hit_by_hand(player, target, item.spec.use_time)
             return
         if hit.result is HitResult.BROKEN and hit.block is not None:
-            felled = self._broken(hit.block, (x, y), precise=precise)
+            felled = self._broken(hit.block, (x, y))
             self.achieve(player, TriggerKind.BREAK, hit.block.name)
             self._wear_tool(player, 1 + felled)
         elif hit.result is HitResult.TRIMMED and hit.block is not None:

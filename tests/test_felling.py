@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Schunche
-"""Felling trees: whole crowns, precise blows, one use per log."""
+"""Felling trees: whole crowns, one use per log, whatever keys are held."""
 
 from __future__ import annotations
 
@@ -30,8 +30,6 @@ BASE = (0, 20)
 MAX_TICKS = 900
 HAND_TICKS = 2000
 HALF_TREE = 3
-PRECISE_KEPT = 2
-"""Logs above the cut that a precise chop leaves."""
 
 
 def stand(
@@ -131,18 +129,6 @@ def test_neighbouring_trees_keep_their_own_crowns(content: Content) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(SHAPES))
-def test_a_precise_blow_fells_nothing(content: Content, name: str) -> None:
-    """With the smart cursor held, only the log that was hit goes."""
-    tilemap, tiles = stand(content, name)
-    stump = max(
-        y for x, y, block in tiles if x == BASE[0] and block.endswith("_log")
-    )
-    tilemap.set(BASE[0], stump, AIR)
-    assert fell_tree(tilemap, BASE[0], stump, precise=True) == []
-    assert len(tree_blocks(tilemap)) == len(tiles) - 1
-
-
-@pytest.mark.parametrize("name", sorted(SHAPES))
 def test_felling_wears_the_axe_once_per_log(
     content: Content, name: str
 ) -> None:
@@ -176,34 +162,7 @@ def test_each_log_of_a_tree_wears_the_axe(content: Content) -> None:
     assert axe.wear == LOGS_ABOVE_AND_CHOPPED + 2  # five logs in the trunk
 
 
-def test_precise_blows_keep_the_logs_above(content: Content) -> None:
-    """In a game, a precise chop breaks one log and one use of the axe."""
-    game, ids = planted(content)
-    axe = game.inventory.held
-    assert axe is not None
-    chop = TickInput(use=True, target=(2, 7), precise=True)
-    while game.tilemap.get(2, 7) != AIR:
-        game.tick(chop)
-    assert game.tilemap.get(2, 6) == ids["oak_log"]
-    assert game.tilemap.get(2, 5) == ids["oak_log_leaf"]
-    assert game.tilemap.get(2, 4) == ids["oak_leaf"]
-    assert axe.wear == 1
-
-
-def test_precise_hands_keep_the_logs_above_too(content: Content) -> None:
-    """A bare hand works the same way."""
-    game, ids = planted(content)
-    game.inventory.slots[game.inventory.selected] = None
-    chop = TickInput(use=True, target=(2, 7), precise=True)
-    for _ in range(HAND_TICKS):
-        if game.tilemap.get(2, 7) == AIR:
-            break
-        game.tick(chop)
-    assert game.tilemap.get(2, 7) == AIR
-    assert game.tilemap.get(2, 6) == ids["oak_log"]
-
-
-def chop_on_server(server: Server, content: Content, *, precise: bool) -> int:
+def chop_on_server(server: Server, content: Content) -> int:
     """Chop the bottom log of a three log trunk beside a player.
 
     Returns:
@@ -224,7 +183,7 @@ def chop_on_server(server: Server, content: Content, *, precise: bool) -> int:
     for _ in range(MAX_TICKS):
         if server.game.tilemap.get(*target) == AIR:
             break
-        alice.send_input(TickInput(use=True, target=target, precise=precise))
+        alice.send_input(TickInput(use=True, target=target))
         step(server, [alice])
     assert server.game.tilemap.get(*target) == AIR
     return sum(
@@ -233,15 +192,8 @@ def chop_on_server(server: Server, content: Content, *, precise: bool) -> int:
     )
 
 
-def test_the_flag_travels_to_the_server(
+def test_a_chop_over_the_network_fells_the_logs_above(
     server: Server, content: Content
 ) -> None:
-    """Over the wire, a precise chop keeps the logs; a plain one fells."""
-    assert chop_on_server(server, content, precise=True) == PRECISE_KEPT
-
-
-def test_without_the_flag_the_server_fells(
-    server: Server, content: Content
-) -> None:
-    """The same chop without the flag brings the logs above down."""
-    assert chop_on_server(server, content, precise=False) == 0
+    """The server brings the trunk above the cut down."""
+    assert chop_on_server(server, content) == 0

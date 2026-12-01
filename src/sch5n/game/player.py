@@ -81,9 +81,6 @@ class Swing:
     target: tuple[int, int] | None = None
     """The tile this swing is aimed at, hit when the tool lands. Only the
     server knows it."""
-    precise: bool = False
-    """Whether the blow was struck with the smart cursor key held, so that a
-    log it breaks fells nothing."""
 
     @property
     def progress(self) -> float:

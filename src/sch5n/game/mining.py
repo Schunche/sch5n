@@ -250,7 +250,7 @@ def _belongs_elsewhere(
 
 
 def fell_tree(
-    tilemap: TileMap, x: int, y: int, *, precise: bool = False
+    tilemap: TileMap, x: int, y: int
 ) -> list[tuple[BlockDef, tuple[int, int]]]:
     """Bring down the tree above a trunk tile that was just broken.
 
@@ -264,8 +264,6 @@ def fell_tree(
         tilemap: The world.
         x: Column of the broken trunk tile.
         y: Row of the broken trunk tile.
-        precise: Break only that log: nothing falls, as if it was broken
-            from the side.
 
     Returns:
         list[tuple[BlockDef, tuple[int, int]]]: The removed blocks and
@@ -274,8 +272,6 @@ def fell_tree(
     """
     blocks = tilemap.blocks
     removed: list[tuple[BlockDef, tuple[int, int]]] = []
-    if precise:
-        return removed
     seen = {(x, y)}
     todo = [(x, y - 1)]
     while todo and len(removed) < MAX_FELLED:

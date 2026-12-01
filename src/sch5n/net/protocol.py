@@ -81,9 +81,6 @@ class InputMessage(_Message):
     use: bool = False
     place: bool = False
     target: tuple[int, int] | None = None
-    precise: bool = False
-    """The smart cursor key is held. A log broken then does not fell the
-    tree above it."""
     view: tuple[int, int] | None = Field(default=None)
     ping: int | None = Field(default=None, ge=0, le=MAX_PING)
     """The client's round trip in milliseconds, for the player list."""

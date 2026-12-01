@@ -2014,7 +2014,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._held(Action.PLACE_BLOCK) or tapped is Action.PLACE_BLOCK
             ),
             target=target,
-            precise=self._ctrl_held(),
             view=self.camera.view(self.app.screen),
         )
 

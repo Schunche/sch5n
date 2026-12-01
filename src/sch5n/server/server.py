@@ -2021,7 +2021,6 @@ class Server:
                         use=message.use,
                         place=message.place,
                         target=message.target,
-                        precise=message.precise,
                     ),
                 )
                 if message.view is not None:
