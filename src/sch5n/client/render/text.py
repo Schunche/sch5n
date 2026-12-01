@@ -85,6 +85,8 @@ DEFAULT_STYLE = TextStyle()
 SHADOW_ALPHA = 0.65
 """Opacity of the shadow under text drawn over the world."""
 ELLIPSIS = "..."
+MAX_MEASURED = 4096
+"""Most text sizes kept, so a stream of new strings cannot grow without end."""
 
 
 def _simple(name: str) -> str:
@@ -162,6 +164,8 @@ class TextRenderer:
         self._cache: OrderedDict[
             tuple[str, int], tuple[moderngl.Texture, tuple[int, int]]
         ] = OrderedDict()
+        self._native_sizes: dict[str, tuple[int, int]] = {}
+        """Answers of `_native_size`, which the font is slow to give."""
 
     def _source(self) -> str | BytesIO | None:
         """Give what to open the font from; a new reader each time.
@@ -217,10 +221,16 @@ class TextRenderer:
         font = self._pixel_font
         if font is None:
             return (0, 0)
+        known = self._native_sizes.get(text)
+        if known is not None:
+            return known
         grid = self.pixel_grid
         advance = sum(m[4] for m in font.get_metrics(text, size=grid) if m)
         width = max(math.ceil(advance), font.get_rect(text, size=grid).right)
-        return (width, font.get_sized_height(grid))
+        size = self._native_sizes[text] = (width, font.get_sized_height(grid))
+        if len(self._native_sizes) > MAX_MEASURED:
+            self._native_sizes.clear()
+        return size
 
     def measure(self, text: str, size: int) -> tuple[int, int]:
         """Size of rendered text in pixels.

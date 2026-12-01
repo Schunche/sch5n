@@ -1941,6 +1941,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Tooltip docstring corrected to the real line order.
 - Texture variants, batch 4: stone bricks, mud bricks, bone block, deep basalt and tall grass now have 6 pictures, cactus 5, fern and cattail 4, cobweb and lily pad 2; the dirt, stone, plank and stone brick background walls have 6. Made like batch 2 and 3 (flip, shift or roll by whole art pixels, a few pixels moved to a shade the picture already has; no new colours). Seam metric of the new pictures is no worse than the originals'. Left alone: crystals, dripstone, glow vine and torches (their pictures are orientation states, not variants), stone wall (its silhouette would break when rolled), glass walls and hay bales (framed), leaves and logs (picked by position, paired with each other), furniture. Test: `test_blocks_keep_their_extra_variants`, `test_background_walls_have_many_variants`.
 - `test_the_scene_switch_does_not_block` warms up the loading screen first, so its first-use text and shader costs no longer count against the frame budget (it failed at 0.1027 s against 0.1 s).
+- Performance: a headless run of the game scene (about 10 ms a frame under software GL) showed no big hot spot; the one clear waste was `TextRenderer.measure` asking the font for metrics of the same strings about 14 times a frame, now remembered (bounded at 4096 strings). Test: `test_measured_text_sizes_are_remembered_and_unchanged`.
 
 ## Lily pads are not platforms again (2026-12-02)
 

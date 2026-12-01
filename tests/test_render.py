@@ -26,6 +26,7 @@ from sch5n.client.player_list import PlayerRow
 from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
+from sch5n.client.render.text import MAX_MEASURED
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.loading import LoadingScene
@@ -366,6 +367,22 @@ def test_item_images_grow_by_whole_factors(app: App) -> None:
         leaf.height * 2,
     )
     assert app.assets.atlas.filter == (moderngl.NEAREST, moderngl.NEAREST)
+
+
+def test_measured_text_sizes_are_remembered_and_unchanged(app: App) -> None:
+    """Measuring is the same the second time, and the answers stay bounded."""
+    text = app.text
+    first = [
+        text.measure(word, size) for word in ("Hello", "") for size in (12, 16)
+    ]
+    assert [
+        text.measure(word, size) for word in ("Hello", "") for size in (12, 16)
+    ] == first
+    if text.pixelated:
+        for index in range(MAX_MEASURED + 2):
+            text.measure(f"line {index}", 16)
+        assert len(text._native_sizes) <= MAX_MEASURED  # ruff: ignore[private-member-access]
+        assert text.measure("Hello", 16) == first[1]
 
 
 def test_text_cache_reuses_textures(app: App) -> None:
