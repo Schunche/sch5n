@@ -315,15 +315,6 @@ class TileMap:
         """
         return bool(self.blocks.solid[self.region(x0, y0, x1, y1)].any())
 
-    def any_one_way(self, x0: int, y0: int, x1: int, y1: int) -> bool:
-        """Whether any tile in `[x0, x1) x [y0, y1)` is a one way platform.
-
-        Returns:
-            bool: True if a lily pad or the like is present.
-
-        """
-        return bool(self.blocks.one_way[self.region(x0, y0, x1, y1)].any())
-
     def any_climbable(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` can be climbed.
 

@@ -599,12 +599,11 @@ class Player:
         size = self.config.tile_size
         body = self.body
         row = math.floor((body.y + body.h + GROUND_REACH) / size)
-        left = math.floor(body.x / size)
-        right = math.ceil((body.x + body.w) / size)
-        # A one way platform holds only a body whose feet are above it.
-        on_top = body.y + body.h <= row * size + GROUND_REACH
-        return tilemap.any_solid(left, row, right, row + 1) or (
-            on_top and tilemap.any_one_way(left, row, right, row + 1)
+        return tilemap.any_solid(
+            math.floor(body.x / size),
+            row,
+            math.ceil((body.x + body.w) / size),
+            row + 1,
         )
 
     def _wall_at_head(self, hits: Collisions, tilemap: TileMap) -> bool:

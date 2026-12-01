@@ -1893,11 +1893,6 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Weakest before: the four `__main__` entry points, `render/gles.py` (40%), `signbox.py` (59%), `scenes/multiplayer.py` (73%), `about.py`, `window_sdl.py`, `resourcepacks.py`, `world/noise.py`, `game/inventory.py`. New test files (17) now cover them at 92 to 100%.
 - Not done: `net/client.py`, `net/steam.py`, `game/session.py`, `server/server.py`, `client/touch.py` (each already above 90%). The Android entry point lives outside `src` and is covered by the emulator smoke job. Three tests already failed before this work: `test_loading`, `test_obsidian`, `test_surroundings_art[particle]` (kelp art). The floor was not re-measured with a second full run, per CLAUDE.md.
 
-## Lily pads as one way platforms (2026-12-01)
-
-- New block flag `one_way` (`BlockSpec`, `Blocks.one_way`, `TileMap.any_one_way`); set on `lily_pad`. `move_and_collide` lands a falling body on such a tile only when its feet were at or above the tile top before the move, so it passes through from below and the sides; `Player.grounded` agrees. Ladders are untouched (they were never platforms, they are `climbable`).
-- A swimmer holding jump rises through the pad and stands on it once released. Placing, removing and washing away are unchanged. Tests: `test_lily_pad.py`.
-
 ## Three failing tests fixed (2026-12-01)
 
 - `test_loading`: the test's `plan()` helper lacked `WorldPlan.steam_id` (a later code change); the test was wrong, now passes `steam_id=None`.
@@ -1942,3 +1937,6 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Polish UI and tooltips (2026-12-02)
 
 - Tooltip of the trash can said "Holds 1 stacks"; a one-stack container now says "Holds a single stack" (Hungarian added). Test: `test_single_stack_storage_is_not_pluralised`.
+## Lily pads are not platforms again (2026-12-02)
+
+- Reverted the one way platform change: the player, mobs and items pass through lily pads again. The `one_way` block flag, `TileMap.any_one_way` and the landing code in `move_and_collide` and `Player.grounded` are gone, with `test_lily_pad.py`.
