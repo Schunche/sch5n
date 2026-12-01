@@ -888,6 +888,10 @@ class AnimationClip(_Model):
     path: str
     frame_ticks: int = 5
     loop: bool = False
+    sequence: tuple[int, ...] = ()
+    """Order in which the frames are shown, one step per `frame_ticks`; a
+    frame may come up several times, for a pause or an occasional fidget.
+    Empty means the frames in turn."""
 
     def frame_index(self, age: int, frame_count: int) -> int:
         """Frame to display after `age` ticks.
@@ -899,9 +903,29 @@ class AnimationClip(_Model):
         if frame_count <= 0:
             return 0
         index = max(age, 0) // max(self.frame_ticks, 1)
+        if self.sequence:
+            step = (
+                index % len(self.sequence)
+                if self.loop
+                else min(index, len(self.sequence) - 1)
+            )
+            return min(self.sequence[step], frame_count - 1)
         if self.loop:
             return index % frame_count
         return min(index, frame_count - 1)
+
+
+class Variant(_Model):
+    """A colouring a creature may come in."""
+
+    name: str
+    """Key of its clips in `AnimationsConfig.mobs`; the kind's own name for
+    the plain one."""
+    grounds: tuple[str, ...] = ()
+    """Blocks it is at home on, the ground below where it is first seen;
+    empty for anywhere."""
+    weight: int = Field(default=1, ge=1)
+    """How often it is picked, next to the other variants that fit."""
 
 
 class Transition(_Model):
@@ -1075,11 +1099,35 @@ class AnimationsConfig(_Model):
     """Per mob, clips that bridge changes between animations."""
     tool_use: dict[str, ToolUseConfig] = Field(default_factory=dict)
     """Per mob, how it swings items."""
+    variants: dict[str, tuple[Variant, ...]] = Field(default_factory=dict)
+    """Per kind, the colourings individuals come in."""
     particles: dict[str, AnimationClip]
     clouds: str
     cursor: str
     window_icon: str
     transparent_color: Color = (255, 0, 254)
+
+    @model_validator(mode="after")
+    def _variants_have_the_kinds_clips(self) -> AnimationsConfig:
+        """Check that every variant plays the same clips as its kind.
+
+        Returns:
+            AnimationsConfig: The validated config.
+
+        Raises:
+            ValueError: A variant is missing, or has other clips.
+
+        """
+        for kind, variants in self.variants.items():
+            names = [variant.name for variant in variants]
+            if kind not in names:
+                msg = f"{kind} variants leave out the plain {kind}"
+                raise ValueError(msg)
+            for name in names:
+                if self.mobs.get(name, {}).keys() != self.mobs.get(kind, {}).keys():
+                    msg = f"{name} does not play the clips of {kind}"
+                    raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _transitions_use_known_clips(self) -> AnimationsConfig:

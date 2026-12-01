@@ -1,0 +1,110 @@
+# Copyright (c) 2026 Schunche
+"""Every creature has its own timing, and some their own colouring."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pygame
+import pytest
+
+from sch5n.client.mob_look import PHASE_SPAN, MobLooks, pick, scramble
+from sch5n.game.config import AnimationClip, Variant
+from sch5n.game.content import load_animations
+from sch5n.game.mobs import KINDS, Mob
+from sch5n.utility import path
+
+TEXTURES = Path(__file__).resolve().parent.parent / "assets/textures/mob"
+ANIMATED_ANIMALS = (
+    "cow",
+    "sheep",
+    "goat",
+    "wolf",
+    "chicken",
+    "fish",
+    "rabbit",
+    "scorpion",
+)
+"""Creatures that were once a single picture."""
+MOST_DIFFER = 30
+"""Of 40 phases, how many at least must differ."""
+
+
+def colours(file: Path) -> set[tuple[int, ...]]:
+    """List the colours of the visible pixels of a picture.
+
+    Returns:
+        set[tuple[int, ...]]: RGB triples.
+
+    """
+    image = pygame.image.load(file)
+    data = np.frombuffer(pygame.image.tobytes(image, "RGBA"), np.uint8)
+    flat = data.reshape(-1, 4)
+    return {tuple(int(c) for c in p[:3]) for p in flat if p[3]}
+
+
+def test_a_sequence_picks_frames_out_of_order() -> None:
+    """A clip with a sequence shows frames in that order, repeats included."""
+    clip = AnimationClip(
+        path="x", frame_ticks=2, loop=True, sequence=(0, 0, 2, 1)
+    )
+    shown = [clip.frame_index(age, 3) for age in range(0, 16, 2)]
+    assert shown == [0, 0, 2, 1, 0, 0, 2, 1]
+    assert clip.frame_index(0, 2) == 0
+    assert clip.frame_index(4, 2) == 1  # clamped to the frames there are
+
+
+@pytest.mark.parametrize("name", ANIMATED_ANIMALS)
+def test_animals_animate_in_their_own_colours(name: str) -> None:
+    """Idle and walk frames are the picture's size and use its colours."""
+    animations = load_animations(path.DATA_DIR)
+    base = TEXTURES / f"{name}.png"
+    palette = colours(base)
+    size = pygame.image.load(base).get_size()
+    for action in ("idle", "walk"):
+        folder = TEXTURES / name / action
+        frames = sorted(folder.glob("*.png"))
+        assert len(frames) > 1, (name, action)
+        for frame in frames:
+            assert pygame.image.load(frame).get_size() == size, frame
+            assert colours(frame) <= palette, frame
+        clip = animations.mobs[name][action]
+        assert max(clip.sequence, default=0) < len(frames)
+
+
+def test_phases_and_variants_are_stable_and_spread() -> None:
+    """The same id always looks the same; ids differ in phase and variant."""
+    animations = load_animations(path.DATA_DIR)
+    looks = MobLooks(animations.variants, 32)
+    mobs = {i: Mob(KINDS["cow"], (0.0, 0.0)) for i in range(40)}
+    phases = {i: looks.of(i, mob).phase for i, mob in mobs.items()}
+    assert all(0 <= p < PHASE_SPAN for p in phases.values())
+    assert len(set(phases.values())) > MOST_DIFFER
+    assert phases == {i: looks.of(i, mob).phase for i, mob in mobs.items()}
+    assert scramble(1) != scramble(2)
+
+
+def test_variants_follow_the_ground() -> None:
+    """A variant tied to some ground is only picked on it."""
+    plain = Variant(name="bird")
+    snowy = Variant(name="bird_snow", grounds=("snow",))
+    variants = (plain, snowy)
+    picked = {pick(variants, "grass", bits) for bits in range(50)}
+    assert picked == {"bird"}
+    picked = {pick(variants, "snow", bits) for bits in range(50)}
+    assert picked == {"bird", "bird_snow"}
+    assert {pick(variants, None, bits) for bits in range(50)} == {"bird"}
+
+
+def test_every_variant_is_drawn() -> None:
+    """Each variant's clips exist on disk and match the kind's frame count."""
+    animations = load_animations(path.DATA_DIR)
+    for kind, variants in animations.variants.items():
+        assert kind in KINDS
+        for variant in variants:
+            for action, clip in animations.mobs[variant.name].items():
+                frames = sorted((TEXTURES.parent / clip.path).glob("*.png"))
+                base = animations.mobs[kind][action]
+                have = sorted((TEXTURES.parent / base.path).glob("*.png"))
+                assert len(frames) == len(have), (variant.name, action)

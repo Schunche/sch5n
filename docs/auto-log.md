@@ -1985,3 +1985,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - Desert scenery redrawn (all five bands): irregular spacing, several feature kinds (saguaros of different heights and arms, barrel cacti, palms of different lean, rocks, dead trees, tufts; buttes of varied size with strata, pyramids on the far horizon), dune slopes lit on one side and shaded on the other. Same sizes, flat tones, tiling seam as before.
 - Foreground scenery band (`near`) redrawn for plains, forest, jungle, swamp, tundra, mountains and badlands: trees, firs, birches, umbrella and mangrove crowns, hoodoos, buttes, rocks, reeds and bushes at irregular, clustered spacing instead of an even row; ground slopes lit on one side. The `projectile` whole-pixel test was already failing before this.
 - Middle scenery band redrawn for plains, forest, jungle and swamp: hills carry clusters and lone trees of different sizes (and firs in the forest) instead of an even run of round bumps.
+
+## Polish animations, critter art and small windows (2026-12-02)
+
+- Cows, sheep, goats, wolves, chickens, rabbits, scorpions and fish were single pictures. Each now has idle and walk clips (`mob/<name>/idle|walk`): feet lift in turn on the walk, and the idle breathes, dips its head (pecks, grazes) or wags its tail now and then. Made from the existing picture by moving whole art pixels, so each frame has the same size and colours as it.
+- New `sequence` on a clip (`AnimationClip.sequence`): frames shown in that order, repeats allowed, for pauses and an occasional fidget instead of a steady cycle.
+- Every creature gets a phase of its own from its id (`client/mob_look.py`), so a herd no longer nods and flaps in step. Test: `tests/test_mob_looks.py`.

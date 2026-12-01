@@ -13,6 +13,7 @@ import numpy as np
 from sch5n.client.animation import Animator
 from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.death_fx import Deaths, Fall
+from sch5n.client.mob_look import Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
     WHITE,
@@ -1218,20 +1219,30 @@ def mob_action(mob: Mob) -> str:  # ruff: ignore[too-many-return-statements]
             return "walk" if abs(vx) > WALK_SPEED else "idle"
 
 
-def mob_frame(assets: ClientAssets, mob: Mob) -> Region:
+def mob_frame(
+    assets: ClientAssets, mob: Mob, look: Look | None = None
+) -> Region:
     """Pick the picture of a creature: its animation frame, else its image.
+
+    Args:
+        assets: The pictures.
+        mob: The creature.
+        look: Its colouring and timing, if it has any of its own.
 
     Returns:
         Region: What to draw.
 
     """
-    clip = assets.mobs.get((mob.kind.name, mob_action(mob)))
+    name = mob.kind.name if look is None else look.kind
+    clip = assets.mobs.get((name, mob_action(mob)))
     if clip is None:
         return assets.mob_sprites[mob.kind.name]
-    return clip.frame(mob.age)
+    return clip.frame(mob.age + (0 if look is None else look.phase))
 
 
-def fall_of(assets: ClientAssets, death: Death) -> Fall:
+def fall_of(
+    assets: ClientAssets, death: Death, look: Look | None = None
+) -> Fall:
     """Set up the showing of a death, in the picture it died in.
 
     A creature is drawn as it was last seen, or else standing still; a
@@ -1249,9 +1260,12 @@ def fall_of(assets: ClientAssets, death: Death) -> Fall:
         region = idle.frame(0)
         return Fall(death, region, region.size, colors)
     if death.seen is not None:
-        region = mob_frame(assets, death.seen)
+        region = mob_frame(assets, death.seen, look)
     else:
-        idle = assets.mobs.get((death.kind, "idle"))
+        idle = assets.mobs.get((
+            death.kind if look is None else look.kind,
+            "idle",
+        ))
         region = (
             assets.mob_sprites[death.kind] if idle is None else idle.frame(0)
         )
@@ -1283,12 +1297,17 @@ def _draw_love(batch: SpriteBatch, assets: ClientAssets, mob: Mob) -> None:
 
 
 def draw_mobs(
-    batch: SpriteBatch, assets: ClientAssets, mobs: Mapping[int, Mob]
+    batch: SpriteBatch,
+    assets: ClientAssets,
+    mobs: Mapping[int, Mob],
+    looks: MobLooks | None = None,
+    tilemap: TileMap | None = None,
 ) -> None:
-    """Queue hostile creatures, red while hurt."""
-    for mob in mobs.values():
+    """Queue creatures, red while hurt, each in its own colouring."""
+    for mob_id, mob in mobs.items():
         body = mob.body
-        region = mob_frame(assets, mob)
+        look = None if looks is None else looks.of(mob_id, mob, tilemap)
+        region = mob_frame(assets, mob, look)
         scale = mob.kind.art_scale
         width, height = region.width * scale, region.height * scale
         if mob.baby:
@@ -1314,14 +1333,14 @@ def draw_mobs(
 def draw_glows(
     batch: SpriteBatch,
     assets: ClientAssets,
-    glowing: Iterable[tuple[Mob, float]],
+    glowing: Iterable[tuple[Mob, float, Look]],
 ) -> None:
     """Queue the faint, pulsing light of glowing creatures, over the dark.
 
     The creature is drawn again on top of the dark, so it shows lit, with
     a soft halo that grows stronger the darker it is there (0 to 1).
     """
-    for mob, dark in glowing:
+    for mob, dark, look in glowing:
         body = mob.body
         pulse = GLOW_PULSE + (1.0 - GLOW_PULSE) * math.sin(mob.age * GLOW_RATE)
         cx, cy = body.center
@@ -1332,7 +1351,7 @@ def draw_glows(
                 reach,
                 pixel=0,
             )
-        region = mob_frame(assets, mob)
+        region = mob_frame(assets, mob, look)
         scale = mob.kind.art_scale
         width, height = region.width * scale, region.height * scale
         batch.sprite(
@@ -1615,6 +1634,10 @@ class WorldRenderer:
         )
         self.deaths = Deaths()
         """Creatures and players being shown dying."""
+        self.looks = MobLooks(
+            app.animations.variants, app.content.game.tile_size
+        )
+        """The colouring and timing of each creature."""
 
     def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
         """Name the surface block of a few columns across the view.
@@ -1876,17 +1899,31 @@ class WorldRenderer:
             draw_glows(app.batch, app.assets, glowing)
             app.batch.begin(app.screen)
 
+    def _look(self, world: WorldView, mob_id: int, mob: Mob) -> Look:
+        """Tell how a creature is drawn.
+
+        Returns:
+            Look: Its colouring and timing.
+
+        """
+        return self.looks.of(mob_id, mob, world.tilemap)
+
     def _glowing(
         self, world: WorldView, bounds: tuple[int, int, int, int]
-    ) -> list[tuple[Mob, float]]:
+    ) -> list[tuple[Mob, float, Look]]:
         """Find the glowing creatures in view, and how dark it is there.
 
         Returns:
-            list[tuple[Mob, float]]: Each one, with the darkness around
-            it: the night's, or that of the caves where no sun reaches.
+            list[tuple[Mob, float, Look]]: Each one, with the darkness
+            around it (the night's, or that of the caves where no sun
+            reaches) and its look.
 
         """
-        glowing = [mob for mob in world.mobs.values() if mob.kind.glows]
+        glowing = [
+            (mob_id, mob)
+            for mob_id, mob in world.mobs.items()
+            if mob.kind.glows
+        ]
         if not glowing:
             return []
         night = darkness(phase(world.clock, self.app.content.game.tick_rate))
@@ -1894,7 +1931,7 @@ class WorldRenderer:
         size = self.app.content.game.tile_size
         x0, y0, _, _ = bounds
         found = []
-        for mob in glowing:
+        for mob_id, mob in glowing:
             column = math.floor(mob.body.center[0] / size) - x0
             row = math.floor(mob.body.center[1] / size) - y0
             if not (0 <= row < sky.shape[0] and 0 <= column < sky.shape[1]):
@@ -1902,7 +1939,7 @@ class WorldRenderer:
             shade = (1.0 - float(sky[row, column])) * CAVE_SHADE
             dark = max(night, shade)
             if dark > 0:
-                found.append((mob, dark))
+                found.append((mob, dark, self._look(world, mob_id, mob)))
         return found
 
     def _night_pixels(
@@ -2060,7 +2097,10 @@ class WorldRenderer:
         """
         for death in deaths:
             if death.kind == PLAYER or death.kind in KINDS:
-                self.deaths.start(fall_of(self.app.assets, death))
+                look = None
+                if death.seen is not None and death.mob is not None:
+                    look = self._look(world, death.mob, death.seen)
+                self.deaths.start(fall_of(self.app.assets, death, look))
         self.deaths.tick(
             world.tilemap,
             self.app.content.game.tile_size,
@@ -2158,7 +2198,7 @@ class WorldRenderer:
         self._draw_numbers(world.ambience)
         draw_wind_streaks(batch, world.ambience)
         draw_floating_items(batch, app.assets, world.floating_items)
-        draw_mobs(batch, app.assets, world.mobs)
+        draw_mobs(batch, app.assets, world.mobs, self.looks, world.tilemap)
         self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)
         if show_players:

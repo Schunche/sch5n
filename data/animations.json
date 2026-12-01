@@ -25,6 +25,38 @@
             "idle": {"path": "mob/skeleton/idle", "frame_ticks": 30, "loop": true},
             "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true}
         },
+        "cow": {
+            "idle": {"path": "mob/cow/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 0, 0]},
+            "walk": {"path": "mob/cow/walk", "frame_ticks": 9, "loop": true}
+        },
+        "sheep": {
+            "idle": {"path": "mob/sheep/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 2, 2, 0, 1, 0, 0, 2, 0]},
+            "walk": {"path": "mob/sheep/walk", "frame_ticks": 8, "loop": true}
+        },
+        "goat": {
+            "idle": {"path": "mob/goat/idle", "frame_ticks": 12, "loop": true, "sequence": [0, 1, 0, 0, 2, 0, 1, 0, 0, 2, 2, 0]},
+            "walk": {"path": "mob/goat/walk", "frame_ticks": 6, "loop": true}
+        },
+        "wolf": {
+            "idle": {"path": "mob/wolf/idle", "frame_ticks": 16, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 0, 0, 2, 0]},
+            "walk": {"path": "mob/wolf/walk", "frame_ticks": 5, "loop": true}
+        },
+        "chicken": {
+            "idle": {"path": "mob/chicken/idle", "frame_ticks": 9, "loop": true, "sequence": [0, 0, 0, 2, 0, 2, 0, 0, 1, 0, 0, 2, 2, 0]},
+            "walk": {"path": "mob/chicken/walk", "frame_ticks": 5, "loop": true}
+        },
+        "fish": {
+            "idle": {"path": "mob/fish/idle", "frame_ticks": 12, "loop": true},
+            "walk": {"path": "mob/fish/walk", "frame_ticks": 6, "loop": true}
+        },
+        "rabbit": {
+            "idle": {"path": "mob/rabbit/idle", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 0]},
+            "walk": {"path": "mob/rabbit/walk", "frame_ticks": 4, "loop": true}
+        },
+        "scorpion": {
+            "idle": {"path": "mob/scorpion/idle", "frame_ticks": 22, "loop": true, "sequence": [0, 0, 0, 1, 0, 1, 0, 0]},
+            "walk": {"path": "mob/scorpion/walk", "frame_ticks": 5, "loop": true}
+        },
         "bird": {
             "fly": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true}
         },
