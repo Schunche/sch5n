@@ -229,8 +229,84 @@ def test_capped_soil_hangs_its_cap_down_open_sides(content: Content) -> None:
     assert capped.sum() == CAP_PARTS
     assert len(rows_at(instances, 5, 5)) >= MIN_PARTS
     walled = lay(content, {(5, 5): "grass", (4, 5): "dirt", (6, 5): "dirt"})
-    _, covered = chunk_overlays(table, walled, (0, 0), SIZE)
-    assert not covered.any()
+    instances, covered = chunk_overlays(table, walled, (0, 0), SIZE)
+    hangs = {tuple(uv) for uv in table.hang_uv.reshape(-1, 4).tolist()}
+    assert not any(
+        tuple(row[4:8].tolist()) in hangs for row in rows_at(instances, 5, 5)
+    )
+    # The caps that are left spill onto the dirt beside it, not down it.
+    assert all(row[0] != 4 * SIZE for row in instances[covered])
+
+
+def uvs_in(rows: list[np.ndarray], table: np.ndarray, side: int) -> bool:
+    """Tell whether any of the rows shows one of a side's overlay shapes.
+
+    Returns:
+        bool: Whether one does.
+
+    """
+    shapes = table[side].tolist()
+    return any(row[4:8].tolist() in shapes for row in rows)
+
+
+def test_a_cap_ends_in_a_tuft_over_bare_soil(content: Content) -> None:
+    """Grass beside bare dirt at one height spills over the dirt's corner.
+
+    Not over a block of another kind, like planks.
+    """
+    table = build(content)
+    ids = lay(content, {(5, 5): "grass", (6, 5): "dirt", (4, 5): "oak_planks"})
+    instances, capped = chunk_overlays(table, ids, (0, 0), SIZE)
+    dirt = rows_at(instances, 6, 5)
+    assert uvs_in(dirt, table.tuft_uv, WEST)
+    tuft = next(
+        r for r in dirt if r[4:8].tolist() in table.tuft_uv[WEST].tolist()
+    )
+    grass = content.blocks.id_of("grass")
+    assert tuft[8:11].tolist() == pytest.approx(table.cap[grass].tolist())
+    assert capped[[r[0] == 5 * SIZE for r in instances]].sum() == 1
+    assert not uvs_in(rows_at(instances, 4, 5), table.tuft_uv, EAST)
+    # Under a block the dirt's top is not open: no tuft.
+    ids = lay(content, {(5, 5): "grass", (6, 5): "dirt", (6, 4): "stone"})
+    instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
+    assert not uvs_in(rows_at(instances, 6, 5), table.tuft_uv, WEST)
+
+
+def test_a_cap_climbs_the_foot_of_a_higher_neighbor(content: Content) -> None:
+    """Grass at the foot of a dirt step sends a tuft up the step's side."""
+    table = build(content)
+    ids = lay(
+        content,
+        {(5, 5): "grass", (6, 5): "dirt", (6, 4): "dirt", (6, 3): "dirt"},
+    )
+    instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
+    assert uvs_in(rows_at(instances, 6, 4), table.foot_uv, WEST)
+    assert not uvs_in(rows_at(instances, 6, 3), table.foot_uv, WEST)
+
+
+def test_blending_goes_by_material(content: Content) -> None:
+    """What blends into dirt blends into grass, and ores blend like stone.
+
+    The fringe in front of grass is the colour of its soil, and the grass
+    keeps its side clean.
+    """
+    table = build(content)
+    blocks = content.blocks
+    red_sand, grass = blocks.id_of("red_sand"), blocks.id_of("grass")
+    copper, dirt = blocks.id_of("copper"), blocks.id_of("dirt")
+    assert table.blends[red_sand, grass]
+    assert table.blends[copper, dirt]
+    assert not table.blends[grass, red_sand]
+    ids = lay(content, {(5, 5): "red_sand", (6, 5): "grass"})
+    instances, _ = chunk_overlays(table, ids, (0, 0), SIZE)
+    sand = rows_at(instances, 5, 5)
+    fringe = next(
+        r for r in sand if r[4:8].tolist() in table.fade_uv[EAST].tolist()
+    )
+    assert fringe[8:11].tolist() == pytest.approx(table.fringe[grass].tolist())
+    for row in rows_at(instances, 6, 5):
+        assert row[4:8].tolist() not in table.fade_uv[WEST].tolist()
+        assert row[ALPHA] != pytest.approx(ALPHA_OTHER)
 
 
 def test_a_notch_in_a_wall_gets_an_inner_corner(content: Content) -> None:
@@ -491,6 +567,19 @@ def test_a_notch_in_a_wall_of_walls_gets_an_inner_corner(
         row[4:8].tolist() == pytest.approx(corner)
         for row in rows_at(instances, 5, 5)
     )
+
+
+def test_a_wall_fades_into_the_wall_it_blends_with(content: Content) -> None:
+    """Stone walls take a ragged fringe of the dirt wall beside them."""
+    table = build(content)
+    walls = walls_around(
+        content, {(5, 5): "stone_backwall", (6, 5): "dirt_backwall"}
+    )
+    instances = wall_overlays(table, walls, lay(content, {}), (0, 0), SIZE)
+    stone = rows_at(instances, 5, 5)
+    assert uvs_in(stone, table.fade_uv, EAST)
+    assert E not in rim_masks(table, stone)
+    assert W not in rim_masks(table, rows_at(instances, 6, 5))
 
 
 def test_no_walls_no_rims(content: Content) -> None:

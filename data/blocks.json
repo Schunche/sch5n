@@ -3,7 +3,7 @@
     "blocks": {
         "dirt": {"surface": "dirt", "textures": ["tile/dirt/0", "tile/dirt/1", "tile/dirt/2", "tile/dirt/3"], "solid": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "dirt_block", "blends": ["sand", "red_sand", "mud"]},
         "farmland": {"surface": "dirt", "textures": ["tile/farmland/0", "tile/farmland/1", "tile/farmland/2"], "solid": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "dirt_block", "blends": ["dirt"]},
-        "stone": {"textures": ["tile/stone/0", "tile/stone/1", "tile/stone/2", "tile/stone/3"], "solid": true, "tool": "pickaxe", "drop": "cobblestone", "blends": ["dirt", "gravel", "mud"]},
+        "stone": {"textures": ["tile/stone/0", "tile/stone/1", "tile/stone/2", "tile/stone/3"], "solid": true, "tool": "pickaxe", "drop": "cobblestone", "blends": ["dirt", "gravel", "mud", "sand", "red_sand", "terracotta", "sandstone", "red_sandstone"]},
         "copper": {"surface": "metal", "textures": ["tile/copper/0", "tile/copper/1", "tile/copper/2", "tile/copper/3"], "solid": true, "durability": 250, "tool": "pickaxe", "drop": "copper_ore", "joins": ["stone"]},
         "tin": {"surface": "metal", "textures": ["tile/tin/0", "tile/tin/1", "tile/tin/2", "tile/tin/3"], "solid": true, "durability": 250, "tool": "pickaxe", "drop": "tin_ore", "joins": ["stone"]},
         "iron": {"surface": "metal", "textures": ["tile/iron/0", "tile/iron/1", "tile/iron/2", "tile/iron/3"], "solid": true, "durability": 350, "tool": "pickaxe", "min_power": 20, "drop": "iron_ore", "joins": ["stone"]},
@@ -73,9 +73,9 @@
         "jungle_grass": {"surface": "grass", "textures": ["tile/jungle_grass/0", "tile/jungle_grass/1", "tile/jungle_grass/2", "tile/jungle_grass/3"], "solid": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "dirt_block", "spreads_onto": ["dirt"], "joins": ["dirt"], "overhang": true},
         "mud": {"surface": "dirt", "textures": ["tile/mud/0", "tile/mud/1", "tile/mud/2", "tile/mud/3"], "solid": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "mud_block", "blends": ["dirt", "stone"]},
         "red_sand": {"surface": "sand", "textures": ["tile/red_sand/0", "tile/red_sand/1", "tile/red_sand/2", "tile/red_sand/3"], "solid": true, "falls": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "red_sand_block", "blends": ["dirt"], "crush": 4, "crush_cause": "was crushed by falling red sand"},
-        "terracotta": {"textures": ["tile/terracotta/0", "tile/terracotta/1", "tile/terracotta/2"], "solid": true, "tool": "pickaxe", "slower_tools": ["axe"], "drop": "terracotta", "blends": ["red_sand", "red_sandstone"]},
+        "terracotta": {"textures": ["tile/terracotta/0", "tile/terracotta/1", "tile/terracotta/2"], "solid": true, "tool": "pickaxe", "slower_tools": ["axe"], "drop": "terracotta", "blends": ["red_sand", "red_sandstone", "dirt"]},
         "gravel": {"surface": "sand", "textures": ["tile/gravel/0", "tile/gravel/1", "tile/gravel/2", "tile/gravel/3"], "solid": true, "falls": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "gravel", "extra_drops": [{"item": "flint", "chance": 0.12, "instead": true}], "blends": ["dirt", "stone", "sand"], "crush": 6, "crush_cause": "was crushed by falling gravel"},
-        "sand": {"surface": "sand", "textures": ["tile/sand/0", "tile/sand/1", "tile/sand/2", "tile/sand/3"], "solid": true, "falls": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "sand_block", "blends": ["dirt", "gravel"], "crush": 4, "crush_cause": "was crushed by falling sand"},
+        "sand": {"surface": "sand", "textures": ["tile/sand/0", "tile/sand/1", "tile/sand/2", "tile/sand/3"], "solid": true, "falls": true, "durability": 100, "hand_power": 5, "tool": "shovel", "slower_tools": ["pickaxe"], "drop": "sand_block", "blends": ["dirt", "gravel", "red_sand"], "crush": 4, "crush_cause": "was crushed by falling sand"},
         "ice": {"surface": "glass", "textures": ["tile/ice/0", "tile/ice/1", "tile/ice/2"], "solid": true, "slippery": true, "durability": 60, "tool": "pickaxe", "hand_power": 5, "drop": "ice", "blends": ["snow"]},
         "mushroom": {"textures": ["tile/mushroom/0"], "durability": 5, "hand_pickup": true, "drop": "mushroom", "light": 3, "washes_away": true, "stands": true},
         "glow_crystal": {"clings": true, "textures": ["tile/glow_crystal/0", "tile/glow_crystal/1"], "durability": 25, "tool": "pickaxe", "drop": "glow_crystal", "hand_pickup": true, "light": 9},
@@ -119,7 +119,7 @@
     },
     "walls": {
         "dirt_backwall": {"texture": "wall/dirt_backwall/0", "variants": ["wall/dirt_backwall/1", "wall/dirt_backwall/2", "wall/dirt_backwall/3"], "drop": "dirt_backwall", "natural": true},
-        "stone_backwall": {"texture": "wall/stone_backwall/0", "variants": ["wall/stone_backwall/1", "wall/stone_backwall/2", "wall/stone_backwall/3"], "drop": "stone_backwall", "natural": true},
+        "stone_backwall": {"texture": "wall/stone_backwall/0", "variants": ["wall/stone_backwall/1", "wall/stone_backwall/2", "wall/stone_backwall/3"], "drop": "stone_backwall", "natural": true, "blends": ["dirt_backwall"]},
         "plank_backwall": {"texture": "wall/plank_backwall/0", "variants": ["wall/plank_backwall/1", "wall/plank_backwall/2", "wall/plank_backwall/3"], "drop": "plank_backwall"},
         "stone_brick_backwall": {"texture": "wall/stone_brick_backwall/0", "variants": ["wall/stone_brick_backwall/1", "wall/stone_brick_backwall/2", "wall/stone_brick_backwall/3"], "drop": "stone_brick_backwall"},
         "glass_backwall": {"texture": "wall/glass_backwall/0", "variants": ["wall/glass_backwall/1", "wall/glass_backwall/2", "wall/glass_backwall/3"], "drop": "glass_backwall"}

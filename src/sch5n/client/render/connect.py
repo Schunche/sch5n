@@ -14,12 +14,19 @@ overlays that go over it:
   nothing is drawn, so they join up seamlessly.
 - Where a block `blends` into its neighbour, a ragged fringe of the
   neighbour's colour creeps into it instead, so dirt fades into stone.
-- Capped soil with `overhang` lets its cap creep down an open side.
+  Blending goes by material: what blends into dirt also blends into grass,
+  which `joins` dirt, and an ore blends like the stone it sits in.
+- Capped soil with `overhang` lets its cap creep down an open side. Where
+  its cap ends against a natural neighbour (one of its material, or one it
+  blends with), a tuft of the cap spills onto that neighbour: over its top
+  corner when both are open above, or up the foot of the neighbour's side
+  when that rises above the cap.
 - A notch in a wall gets a dark inner corner.
 - Leaves are cut into a ragged, rounded outline where they meet the air:
   tiles of leafy blocks get a version of their texture with the open sides
   eaten into and shaded (`leaf_shapes`), and tiles inside a crown stay whole.
-- Background walls get the same rim where they end in open air.
+- Background walls get the same rim where they end in open air, and fade
+  into the walls they `blend` with like blocks do.
 
 The result is worked out per chunk and cached; see `TileRenderer`.
 """
@@ -70,6 +77,12 @@ ALPHA_CORNER = 0.55
 ALPHA_FADE = 0.95
 HANG_ROWS = (5, 7, 6)
 """How many art rows an overhang reaches down, per pattern."""
+TUFT_ROWS = ((5, 4, 3, 2), (6, 4, 3, 1, 1), (4, 4, 2, 2, 1))
+"""Art pixels a tuft over a neighbour's top corner reaches across, per row
+from the top, per pattern."""
+FOOT_ROWS = ((4, 2), (3, 1), (5, 2, 1))
+"""Art pixels a tuft at the foot of a neighbour's side climbs, per column
+from the side, per pattern."""
 HASH_X = 73856093
 HASH_Y = 19349663
 HASH_SIDE = 83492791
@@ -186,6 +199,32 @@ def _hang(pattern: int) -> np.ndarray:
     art = np.zeros((ART, ART))
     art[: HANG_ROWS[pattern], 0] = 1.0
     art[:2, 1] = 1.0
+    return art
+
+
+def _tuft(pattern: int) -> np.ndarray:
+    """Make a tuft of cap spilling over the top left corner of a tile.
+
+    Returns:
+        np.ndarray: An art grid.
+
+    """
+    art = np.zeros((ART, ART))
+    for row, reach in enumerate(TUFT_ROWS[pattern]):
+        art[row, :reach] = 1.0
+    return art
+
+
+def _foot(pattern: int) -> np.ndarray:
+    """Make a tuft of cap climbing the bottom of the left side of a tile.
+
+    Returns:
+        np.ndarray: An art grid.
+
+    """
+    art = np.zeros((ART, ART))
+    for column, reach in enumerate(FOOT_ROWS[pattern]):
+        art[ART - reach :, column] = 1.0
     return art
 
 
@@ -377,9 +416,15 @@ def overlay_images(size: int) -> dict[str, np.ndarray]:
         for side in range(4):
             fade = _turned(_fade(pattern), side)
             images[f"{PREFIX}fade/{side}/{pattern}"] = _scaled(fade, size)
-        hang = _hang(pattern)
-        images[f"{PREFIX}hang/{WEST}/{pattern}"] = _scaled(hang, size)
-        images[f"{PREFIX}hang/{EAST}/{pattern}"] = _scaled(hang[:, ::-1], size)
+        for kind, art in (
+            ("hang", _hang(pattern)),
+            ("tuft", _tuft(pattern)),
+            ("foot", _foot(pattern)),
+        ):
+            images[f"{PREFIX}{kind}/{WEST}/{pattern}"] = _scaled(art, size)
+            images[f"{PREFIX}{kind}/{EAST}/{pattern}"] = _scaled(
+                art[:, ::-1], size
+            )
     return images
 
 
@@ -424,10 +469,34 @@ class Look:
     """Average colour, 0 to 1."""
     cap: np.ndarray
     """Colour of the topmost rows, 0 to 1."""
+    body: np.ndarray
+    """Colour of the bottom half, 0 to 1: under a cap, the soil."""
     sides: int
     """Bits of the sides whose edge is solid in every variant."""
     corners: int
     """Bits of the corners whose pixel is solid in every variant."""
+
+
+def _opaque(pixels: np.ndarray, fallback: np.ndarray) -> np.ndarray:
+    """Pick the colours of the pixels that are there.
+
+    Returns:
+        np.ndarray: RGB rows, or `fallback` if none is there.
+
+    """
+    there = pixels[pixels[..., 3] >= OPAQUE][:, :3]
+    return there if len(there) else fallback
+
+
+def _mean(colors: list[np.ndarray]) -> np.ndarray:
+    """Average RGB rows from several textures.
+
+    Returns:
+        np.ndarray: The colour, 0 to 1.
+
+    """
+    mean = np.concatenate(colors).mean(axis=0) / 255 if colors else 0
+    return np.asarray(mean, dtype=np.float32)
 
 
 def look_at(patches: Sequence[np.ndarray]) -> Look:
@@ -443,6 +512,7 @@ def look_at(patches: Sequence[np.ndarray]) -> Look:
     corners = (1 << 4) - 1
     colors: list[np.ndarray] = []
     caps: list[np.ndarray] = []
+    bodies: list[np.ndarray] = []
     for patch in patches:
         solid = patch[..., 3] >= OPAQUE
         inside = slice(step, -step)
@@ -462,24 +532,17 @@ def look_at(patches: Sequence[np.ndarray]) -> Look:
                 corners &= ~(1 << bit)
         colors.append(patch[solid][:, :3])
         top = patch[CAP_ROWS[0] * step : CAP_ROWS[1] * step]
-        capped = top[top[..., 3] >= OPAQUE][:, :3]
-        caps.append(capped if len(capped) else colors[-1])
-    mean = np.concatenate(colors).mean(axis=0) / 255 if colors else 0
-    cap = np.concatenate(caps).mean(axis=0) / 255 if caps else 0
-    return Look(
-        np.asarray(mean, dtype=np.float32),
-        np.asarray(cap, dtype=np.float32),
-        sides,
-        corners,
-    )
+        caps.append(_opaque(top, colors[-1]))
+        bodies.append(_opaque(patch[size // 2 :], colors[-1]))
+    return Look(_mean(colors), _mean(caps), _mean(bodies), sides, corners)
 
 
 def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
     """Find where the overlay images are in the atlas.
 
     Returns:
-        dict[str, np.ndarray]: The `rim_uv`, `corner_uv`, `fade_uv` and
-        `hang_uv` tables.
+        dict[str, np.ndarray]: The `rim_uv`, `corner_uv`, `fade_uv`,
+        `hang_uv`, `tuft_uv` and `foot_uv` tables.
 
     """
     uvs = {name: region.uv for name, region in regions.items()}
@@ -500,16 +563,19 @@ def _overlay_uvs(regions: Mapping[str, Region]) -> dict[str, np.ndarray]:
             ],
             dtype=np.float32,
         ),
-        "hang_uv": np.array(
-            [
+        **{
+            f"{kind}_uv": np.array(
                 [
-                    uvs.get(f"{PREFIX}hang/{side}/{p}", zero)
-                    for p in range(PATTERNS)
-                ]
-                for side in range(4)
-            ],
-            dtype=np.float32,
-        ),
+                    [
+                        uvs.get(f"{PREFIX}{kind}/{side}/{p}", zero)
+                        for p in range(PATTERNS)
+                    ]
+                    for side in range(4)
+                ],
+                dtype=np.float32,
+            )
+            for kind in ("hang", "tuft", "foot")
+        },
     }
 
 
@@ -541,28 +607,60 @@ def _leaf_shapes(
 
 
 def _wall_looks(
-    pixels: np.ndarray, walls: Mapping[int, Sequence[Region]]
+    blocks: BlockRegistry,
+    pixels: np.ndarray,
+    walls: Mapping[int, Sequence[Region]],
 ) -> dict[str, np.ndarray]:
     """Study the textures of the background walls.
 
     Returns:
-        dict[str, np.ndarray]: Per wall id the colour of its `wall_rim`, and
-        the bits of the `wall_sides` and `wall_corners` that may be shaded.
+        dict[str, np.ndarray]: Per wall id its `wall_mean` colour and the
+        colour of its `wall_rim`, the bits of the `wall_sides` and
+        `wall_corners` that may be shaded, and which walls it
+        `wall_blends` into.
 
     """
     count = max(walls, default=0) + 1
-    rim = np.zeros((count, 3), dtype=np.float32)
+    mean = np.zeros((count, 3), dtype=np.float32)
     sides = np.zeros(count, dtype=np.uint8)
     corners = np.zeros(count, dtype=np.uint8)
+    blends = np.zeros((count, count), dtype=np.bool_)
     for wall_id, wall_tiles in walls.items():
         look = look_at([_patch(pixels, r) for r in wall_tiles])
-        rim[wall_id] = look.mean * RIM_SHADE
+        mean[wall_id] = look.mean
         sides[wall_id], corners[wall_id] = look.sides, look.corners
+    for wall in blocks.walls:
+        for name in wall.spec.blends:
+            other = blocks.wall_id_of(name)
+            if wall.id < count and other < count:
+                blends[wall.id, other] = True
     return {
-        "wall_rim": rim,
+        "wall_mean": mean,
+        "wall_rim": mean * RIM_SHADE,
         "wall_sides": sides,
         "wall_corners": corners,
+        "wall_blends": blends,
     }
+
+
+def _by_material(
+    blends: np.ndarray, group: np.ndarray, hangs: np.ndarray
+) -> np.ndarray:
+    """Let blocks blend like the rest of their material.
+
+    A block fades into every block joined with one it blends into, and
+    blends like the blocks it is joined with: an ore in stone fades into
+    dirt like the stone, and stone fades into grass like into dirt. Capped
+    soil keeps to its own list, so no fringe covers its cap.
+
+    Returns:
+        np.ndarray: `blends`, spread over the groups.
+
+    """
+    same = (group[:, None] == group[None, :]).astype(np.int32)
+    spread = (same @ blends.astype(np.int32) @ same) > 0
+    spread[hangs] = blends[hangs]
+    return spread
 
 
 @dataclass(frozen=True, slots=True)
@@ -595,13 +693,25 @@ class ConnectTable:
     """`fade_uv[side, pattern]` likewise."""
     hang_uv: np.ndarray
     """`hang_uv[side, pattern]` likewise; only east and west are used."""
+    tuft_uv: np.ndarray
+    """`tuft_uv[side, pattern]`: a cap spilling over the top corner on that
+    side; only east and west are used."""
+    foot_uv: np.ndarray
+    """`foot_uv[side, pattern]`: a cap climbing the foot of that side."""
+    fringe: np.ndarray
+    """Colour per block of the fringe it makes in the blocks that fade into
+    it: its own colour, or under a cap the soil's."""
     leafy: np.ndarray
     """Whether a block is leaves: positioned textures, cut edges."""
     shape_uv: np.ndarray
     """`shape_uv[block, variant, mask]`: texture coordinates of a leafy
     block's texture cut along the open sides in `mask`."""
+    wall_mean: np.ndarray
+    """Average colour of every background wall."""
     wall_rim: np.ndarray
     """Colour of the rim of every background wall."""
+    wall_blends: np.ndarray
+    """`wall_blends[wall, other]`: whether `wall` fades into `other`."""
     wall_sides: np.ndarray
     """Bits of the sides of a wall that may be shaded."""
     wall_corners: np.ndarray
@@ -630,6 +740,7 @@ class ConnectTable:
         blends = np.zeros((count, count), dtype=np.bool_)
         mean = np.zeros((count, 3), dtype=np.float32)
         cap = np.zeros((count, 3), dtype=np.float32)
+        body = np.zeros((count, 3), dtype=np.float32)
         pairs: list[tuple[int, int]] = []
         for block in blocks:
             spec = block.spec
@@ -641,8 +752,10 @@ class ConnectTable:
             if outlined[block.id] and tiles.get(block.id):
                 look = look_at([_patch(pixels, r) for r in tiles[block.id]])
                 mean[block.id], cap[block.id] = look.mean, look.cap
+                body[block.id] = look.body
                 sides[block.id], corners[block.id] = look.sides, look.corners
         group = _union(count, pairs)
+        blends = _by_material(blends, group, hangs)
         group[0] = -1
         return cls(
             outlined=outlined,
@@ -654,9 +767,10 @@ class ConnectTable:
             mean=mean,
             rim=mean * RIM_SHADE,
             cap=cap,
+            fringe=np.where(hangs[:, None], body, mean),
             **_overlay_uvs(regions),
             **_leaf_shapes(blocks, tiles, regions),
-            **_wall_looks(pixels, walls or {}),
+            **_wall_looks(blocks, pixels, walls or {}),
         )
 
 
@@ -781,7 +895,7 @@ def _sides(
             pieces.add(
                 tiles,
                 table.fade_uv[side, pieces.pick(tiles, side)],
-                _color(table.mean[neighbor[tiles]], ALPHA_FADE),
+                _color(table.fringe[neighbor[tiles]], ALPHA_FADE),
             )
         if side in {EAST, WEST}:
             tiles = np.nonzero(outlined & table.hangs[centre] & ~solid)
@@ -824,6 +938,68 @@ def _notches(table: ConnectTable, near: Surroundings) -> np.ndarray:
     return mask
 
 
+def _natural(
+    table: ConnectTable, first: np.ndarray, second: np.ndarray
+) -> np.ndarray:
+    """Tell which pairs of blocks are one landscape.
+
+    Returns:
+        np.ndarray: Whether the blocks are of one material, or one blends
+        into the other.
+
+    """
+    return (
+        (table.group[first] == table.group[second])
+        | table.blends[first, second]
+        | table.blends[second, first]
+    )
+
+
+def _tufts(table: ConnectTable, near: Surroundings, pieces: Pieces) -> None:
+    """Queue tufts where a cap ends against a natural neighbour.
+
+    Where capped soil and its neighbour both lie open above, the cap spills
+    over the neighbour's top corner rather than stopping in a straight cut.
+    Where the neighbour rises above the cap, the cap climbs the foot of the
+    neighbour's open side.
+    """
+    centre = near.centre
+    outlined = table.outlined[centre]
+    open_above = ~table.outlined[near.around[NORTH]]
+    standing = table.outlined[near.around[SOUTH]]
+    for side, above, below in ((EAST, 0, 1), (WEST, 3, 2)):
+        beside = near.around[side]
+        over = near.diagonals[above]
+        under = near.diagonals[below]
+        spill = (
+            outlined
+            & ~table.hangs[centre]
+            & open_above
+            & table.hangs[beside]
+            & ~table.outlined[over]
+            & _natural(table, centre, beside)
+        )
+        climb = (
+            outlined
+            & standing
+            & ~table.outlined[beside]
+            & table.hangs[under]
+            & _natural(table, centre, under)
+        )
+        for which, uv, cap in (
+            (spill, table.tuft_uv, beside),
+            (climb, table.foot_uv, under),
+        ):
+            tiles = np.nonzero(which)
+            if len(tiles[0]):
+                pieces.add(
+                    tiles,
+                    uv[side, pieces.pick(tiles, side)],
+                    _color(table.cap[cap[tiles]], 1.0),
+                    capped=True,
+                )
+
+
 def chunk_overlays(
     table: ConnectTable,
     ids: np.ndarray,
@@ -863,6 +1039,8 @@ def chunk_overlays(
         table.corner_uv[notches[tiles]],
         _color(rim[tiles], ALPHA_CORNER),
     )
+    # Last, so the rim of the tile they spill onto does not cross them.
+    _tufts(table, near, pieces)
     if not pieces.rects:
         return empty
     rects = np.concatenate(pieces.rects)
@@ -941,14 +1119,16 @@ def _wall_notches(table: ConnectTable, walls: np.ndarray) -> np.ndarray:
 
 
 def _wall_sides(
-    table: ConnectTable, walls: np.ndarray, ids: np.ndarray
+    table: ConnectTable, walls: np.ndarray, ids: np.ndarray, pieces: Pieces
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Find where the rims of walls go.
+    """Queue the fades between walls, and find where the rims of walls go.
+
+    Fades go where a wall blends into the wall beside it.
 
     Returns:
         tuple[np.ndarray, np.ndarray]: Per tile the bits of the sides with
         open air beyond (no wall, and no full block in front of it), and
-        those where another wall begins.
+        those where another wall begins that neither fades into the other.
 
     """
     centre = walls[1:-1, 1:-1]
@@ -964,10 +1144,22 @@ def _wall_sides(
     for side in range(4):
         usable = (centre != 0) & ((table.wall_sides[centre] >> side) & 1 == 1)
         bit = np.uint8(1 << side)
-        free = (around[side] == 0) & ~table.outlined[blocked[side]]
-        other = (around[side] != 0) & (around[side] != centre)
+        neighbor = around[side]
+        free = (neighbor == 0) & ~table.outlined[blocked[side]]
+        other = (neighbor != 0) & (neighbor != centre)
+        fades = other & table.wall_blends[centre, neighbor]
+        faded_by = table.wall_blends[neighbor, centre]
         open_mask |= np.where(usable & free, bit, 0).astype(np.uint8)
-        other_mask |= np.where(usable & other, bit, 0).astype(np.uint8)
+        other_mask |= np.where(
+            usable & other & ~fades & ~faded_by, bit, 0
+        ).astype(np.uint8)
+        tiles = np.nonzero(usable & fades)
+        if len(tiles[0]):
+            pieces.add(
+                tiles,
+                table.fade_uv[side, pieces.pick(tiles, side)],
+                _color(table.wall_mean[neighbor[tiles]], ALPHA_FADE),
+            )
     return open_mask, other_mask
 
 
@@ -982,7 +1174,8 @@ def wall_overlays(
 
     A rim runs along a side of a wall tile where the tile next to it has no
     wall and no full block in front (open air), and a fainter one where
-    another wall begins. Notches in a wall get a dark inner corner.
+    another wall begins, unless one of the two walls fades into the other.
+    Notches in a wall get a dark inner corner.
 
     Args:
         table: What the walls look like.
@@ -1000,7 +1193,7 @@ def wall_overlays(
     pieces = Pieces(origin, size)
     if not behind.any():
         return np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
-    open_mask, other_mask = _wall_sides(table, walls, ids)
+    open_mask, other_mask = _wall_sides(table, walls, ids, pieces)
     rim = table.wall_rim[centre]
     lit = np.uint8(1 << NORTH | 1 << WEST)
     for mask, shade, alpha in (

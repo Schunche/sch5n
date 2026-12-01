@@ -284,6 +284,9 @@ class WallSpec(_Model):
     natural: bool = False
     """Made by world generation. Creatures also spawn in front of natural
     walls, but keep away from the ones players build."""
+    blends: tuple[str, ...] = ()
+    """Walls this one fades into: along an edge shared with one of them, a
+    ragged fringe of the other wall's colour creeps into this one."""
 
 
 MAX_WALLS = 255
@@ -619,7 +622,8 @@ class BlockRegistry:
         """Register the background walls. Id 0 means no wall.
 
         Raises:
-            ValueError: There are too many walls.
+            ValueError: There are too many walls, or a wall blends into an
+                unknown one.
 
         """
         if len(data.walls) > MAX_WALLS:
@@ -635,6 +639,10 @@ class BlockRegistry:
         """`wall_natural[wall_id]` lookup table."""
         for wall in self._walls_by_name.values():
             self.wall_natural[wall.id] = wall.spec.natural
+            for name in wall.spec.blends:
+                if name not in self._walls_by_name:
+                    msg = f"{wall.name}: unknown blends {name!r}"
+                    raise ValueError(msg)
 
     def __len__(self) -> int:
         """Count block ids, air included.
