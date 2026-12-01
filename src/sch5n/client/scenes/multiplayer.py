@@ -16,7 +16,6 @@ from sch5n.client.ui import (
     ButtonSpec,
     TextField,
     draw_panel,
-    draw_plate,
     fitted_width,
     footer_buttons,
     hit_button,
@@ -751,13 +750,11 @@ class MultiplayerScene(Scene):
         text_color = rgba(style.color("text"))
 
         draw_menu_background(app, self.back, DIM)
-        draw_plate(
+        app.text.draw_shadowed(
             app.batch,
-            app.text,
             tr("Multiplayer"),
             (w / 2, style.px(TITLE_Y)),
             TextStyle(style.font(32), text_color, Anchor.CENTER),
-            style,
         )
         draw_panel(app.batch, self.panel, style)
         if self.joining:

@@ -24,7 +24,6 @@ from sch5n.client.ui import (
     block_height,
     button_row,
     draw_panel,
-    draw_plate,
     footer_buttons,
     hit_button,
     specs,
@@ -337,15 +336,13 @@ class NewWorldScene(Scene):
         px = style.px
         mouse = app.window.mouse_pos
         draw_menu_background(app, self.backdrop, DIM)
-        draw_plate(
+        app.text.draw_shadowed(
             app.batch,
-            app.text,
             tr("New world"),
             (app.screen[0] / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
             ),
-            style,
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0

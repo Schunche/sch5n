@@ -55,6 +55,7 @@ from sch5n.client.ui import (
     BUTTON_PADDING,
     FOOTER_MARGIN,
     GAP,
+    PLATE_PAD,
     SLOT_PIXELS,
     STEAM_NAME_NOTE,
     Button,
@@ -99,6 +100,7 @@ from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.player import Action as PlayerAction
 from sch5n.game.player import Swing
 from sch5n.game.weather import noise
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ChatMessage, ChatSend
@@ -486,6 +488,47 @@ def test_capture_modifier_combinations(
     assert binds.slots(Action.RESET_CAMERA)[1] == Binding.wheel(1, Mod.SHIFT)
     app.keybinds.reset()
     app.update_settings()
+
+
+def test_screen_title_has_a_shadow_and_no_plate(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A screen title is shadowed text, not text on a dark plate."""
+    shadowed: list[str] = []
+    shapes: list[tuple[float, ...]] = []
+    real_shadowed = app.text.draw_shadowed
+    real_shape = app.batch.shape
+
+    def spy_text(batch: object, text: str, *args: object) -> tuple[int, int]:
+        """Record shadowed text, then draw it.
+
+        Returns:
+            tuple[int, int]: Size of the drawn text.
+
+        """
+        shadowed.append(text)
+        return real_shadowed(batch, text, *args)
+
+    def spy_shape(
+        rect: tuple[float, ...], *args: object, **kw: object
+    ) -> None:
+        """Record a shape, then draw it."""
+        shapes.append(rect)
+        real_shape(rect, *args, **kw)
+
+    monkeypatch.setattr(app.text, "draw_shadowed", spy_text)
+    monkeypatch.setattr(app.batch, "shape", spy_shape)
+    settings = SettingsScene(app, back=MainMenu(app))
+    draw(app, settings)
+    assert tr("Settings") in shadowed
+    title = app.text.measure(tr("Settings"), app.ui.font(32))
+    pad = app.ui.px(PLATE_PAD)
+    # A plate is the text size plus its padding; no shape matches that.
+    assert not any(
+        abs(r[2] - (title[0] + 2 * pad)) < 1
+        and abs(r[3] - (title[1] + pad)) < 1
+        for r in shapes
+    )
 
 
 def test_video_options_apply_and_save(app: App) -> None:

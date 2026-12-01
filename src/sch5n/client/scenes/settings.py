@@ -42,7 +42,6 @@ from sch5n.client.ui import (
     button_row,
     button_stack,
     draw_panel,
-    draw_plate,
     fitted_width,
     group_width,
     hit_button,
@@ -1214,7 +1213,9 @@ class SettingsScene(Scene):
             return
         if option in TEXT_OPTIONS:
             if option is Option.PLAYER_NAME and self.app.steam_name:
-                self.message = tr("Your name comes {note}", note=tr(STEAM_NAME_NOTE))
+                self.message = tr(
+                    "Your name comes {note}", note=tr(STEAM_NAME_NOTE)
+                )
             elif event.button == keys.MOUSE_BUTTON_LEFT:
                 self._start_editing(option)
             return
@@ -1586,15 +1587,13 @@ class SettingsScene(Scene):
         mouse = app.window.mouse_pos
 
         draw_menu_background(app, self.back, BACKDROP_DIM)
-        draw_plate(
+        app.text.draw_shadowed(
             app.batch,
-            app.text,
             tr("Settings"),
             (w / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
             ),
-            style,
         )
         draw_panel(app.batch, self.panel, style)
         for button, page in zip(self.sidebar, Page, strict=True):
