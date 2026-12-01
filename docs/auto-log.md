@@ -1956,6 +1956,7 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - A boss now winds up before a volley: `act = "cast"` for `CAST_TICKS`, standing still with its arms up (networked through `MobState.act`), then fires; it also raises its arms after calling helpers. A player who leaves reach spoils the shot.
 - Volleys stop beyond `SHOT_REACH` (28 tiles, about the screen edge) so nothing is fired from off screen.
 - Called helpers now pick a free side and are never placed inside rock.
+- Redrew the four boss missiles (`frost_shard`, `sand_dart`, `bog_glob`, `ember_orb` in `textures/projectile`) with outlines, highlights and a readable direction; the inventory icons were already in the shared style.
 
 ## Polish mob AI (2026-12-02)
 - Measured with headless runs on small hand-built maps (flat, step, 2-block wall, stairs, pits, lava, ledges; 3000 ticks, target standing still): before, a walker, boss or flyer that reached a player turned round every tick (2000+ flips in 3000 ticks; bats and wyrms flickered too). `OVERLAP_ZONE` now stops a chaser within 5 px of its target and keeps its facing: 0 flips.
