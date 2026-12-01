@@ -589,3 +589,35 @@ def test_achievements_still_unlock_in_a_cheats_world(content: Content) -> None:
     game = Game(content, flat_world(content), CHEATY)
     game.achieve(game.player, TriggerKind.DIE)
     assert "oops" in game.player.inventory.achievements
+
+
+@pytest.mark.parametrize("setup", [PLAIN, CHEATY])
+def test_a_guest_may_ask_what_time_it_is(
+    content: Content, setup: GameSetup
+) -> None:
+    """Looking at the clock is for all; changing it stays with the host."""
+    server, alice, bob = hosted(content, setup)
+    type_lines(server, [alice, bob], bob, ("/time", "/time query"))
+    assert sum(text.startswith("It is ") for text in said(bob)) == REFUSALS
+    type_lines(server, [alice, bob], bob, ("/time set noon",))
+    assert said(bob)[-1] in {CHEATS_OFF, "Only the host can do that."}
+
+
+def test_me_without_words_says_how_to_use_it(content: Content) -> None:
+    """`/me` alone is a missing argument, not an unknown command."""
+    server, alice = alone(content, PLAIN)
+    type_lines(server, [alice], alice, ("/me",))
+    assert said(alice)[-1] == "Use /me <action>."
+
+
+def test_help_for_a_command_ignores_what_follows_it() -> None:
+    """`/help give now` explains `/give`, not an unknown `/give now`."""
+    assert help_lines("give now") == help_lines("give")
+    assert help_lines("nope at all")[0].startswith("Unknown command /nope.")
+
+
+def test_recipes_tell_how_a_furnace_makes_an_ingot(content: Content) -> None:
+    """Smelted things are found by `/recipes` as well as crafted ones."""
+    server, alice = alone(content, PLAIN)
+    type_lines(server, [alice], alice, ("/recipes iron ingot",))
+    assert said(alice)[-1] == "Iron Ingot: smelt Iron Ore in a furnace"

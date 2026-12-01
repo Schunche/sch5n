@@ -58,6 +58,8 @@
  "Use /time set <sunrise|day|noon|sunset|night|midnight|ticks>.": "Használat: /time set <sunrise|day|noon|sunset|night|midnight|ticks>.",
  "Use /time add <ticks>. A day is 24000 ticks.": "Használat: /time add <ticks>. Egy nap 24000 tick.",
  "Use /time speed <0 to 100>.": "Használat: /time speed <0 to 100>.",
+ "Use /time set <moment|ticks> | add <ticks> | speed <n> | query.": "Használat: /time set <moment|ticks> | add <ticks> | speed <n> | query.",
+ "{made}: smelt {source} in a furnace": "{made}: kemencében olvasztva: {source}",
  "Unknown command /{command}. Did you mean /{close}?": "Ismeretlen parancs: /{command}. Erre gondoltál: /{close}?",
  "Unknown command /{command}. Try /help.": "Ismeretlen parancs: /{command}. Próbáld a /help parancsot.",
  "{count} online: {players}": "{count} játékos online: {players}",

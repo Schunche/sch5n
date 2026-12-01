@@ -2120,3 +2120,12 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Polish text fit, audio and feedback (2026-12-02)
 
 - Text cut with "..." in narrow windows (360x640, 480x720, 640x480, both languages, swept over every scene with `TextRenderer.fit` instrumented): touch buttons use an optional short word under the key `"<label> button"` (`touch.button_text`; Hungarian "Tárgy", "Üzenet" instead of "Tárgyak", "Csevegés", which no button could hold since the pixel font stops shrinking). The settings tab "Erőforráscsomagok" is "Csomagok"; with the shorter tab the sidebar fitted beside the table at 360 px and cut the option labels, so the settings layout now also tries the page grid above the table when labels stay cut beside the sidebar. Achievement rows wrap the description over up to three lines and the rows grow to hold the longest (the pixel font is 20 px even at 14, so small windows needed more than the scale gave); the "and some hidden ones" note has a short form. Three Hungarian settings hints and one achievement text reworded to fit two lines. Tests: `test_touch_button_labels_are_whole_in_a_small_window`, `test_no_description_is_cut_in_a_small_window`, sidebar check in `test_no_label_is_cut_in_a_small_window`.
+## Polish commands (2026-12-02)
+- Ran every command with about 50 argument variants (empty, junk, negative, huge, `nan`, other players, extra spaces, wrong case), as host and as guest, with cheats on and off, each on a fresh server: no exception, no stuck state, every reply in the Hungarian catalog except one usage line.
+- `/me` alone answered "Unknown command /me. Did you mean /me?": it now says `Use /me <action>.`
+- `/time` (a plain look at the clock, allowed without cheats) was refused to guests with "Only the host can do that."; asking is now open to everyone, setting stays with the host.
+- `/recipes iron ingot` said "No recipe makes" for anything a furnace makes; it now lists smelting too ("Iron Ingot: smelt Iron Ore in a furnace").
+- `/help give now` looked up a command called "give now"; only the first word counts.
+- The host check compares names case-insensitively, like the host mark in the player list does.
+- Left: `/ban` of a name nobody has (even several words of junk) is stored as a ban, as banning an offline player is meant to work; recipe lines of `/recipes` keep English item names in Hungarian.
+- Tests: `tests/test_cheats.py` (guest time query, `/me`, `/help` with extra words, smelting recipes).

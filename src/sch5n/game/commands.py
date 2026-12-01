@@ -23,7 +23,7 @@ from sch5n.game.weather import KINDS
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from sch5n.game.content import Content, RecipeSpec
+    from sch5n.game.content import Content, RecipeSpec, SmeltSpec
 
 MAX_RECIPE_LINES = 6
 """Most recipes `/recipes` lists at once."""
@@ -174,8 +174,22 @@ def describe_recipe(recipe: RecipeSpec, content: Content) -> str:
     return f"{made}: {needs}"
 
 
+def describe_smelting(smelt: SmeltSpec, content: Content) -> str:
+    """Write what a furnace makes of an item in one line.
+
+    Returns:
+        str: Like `Iron Ingot: smelt Iron Ore in a furnace`.
+
+    """
+    items = content.items
+    made = items[smelt.result.item].spec.name
+    if smelt.result.amount > 1:
+        made = f"{smelt.result.amount} {made}"
+    return f"{made}: smelt {items[smelt.input].spec.name} in a furnace"
+
+
 def recipes_for(query: str, content: Content) -> tuple[str, ...]:
-    """Find recipes whose result matches a name.
+    """Find recipes, crafted or smelted, whose result matches a name.
 
     Returns:
         tuple[str, ...]: Descriptions; a hint when nothing matches.
@@ -187,6 +201,12 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
         for recipe in content.recipes
         if not query
         or query in content.items[recipe.result.item].spec.name.lower()
+    ]
+    found += [
+        describe_smelting(smelt, content)
+        for smelt in content.smelting.values()
+        if query
+        and query in content.items[smelt.result.item].spec.name.lower()
     ]
     if not found:
         return (f"No recipe makes {query!r}.",)
@@ -408,7 +428,7 @@ def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
         `cheats` is off, as if it did not exist.
 
     """
-    name = topic.strip().lstrip("/").lower()
+    name = (topic.split() or [""])[0].lstrip("/").lower()
     name = ALIASES.get(name, name)
     shown = listed(cheats=cheats)
     if name in shown:
@@ -468,5 +488,7 @@ def run_command(
             return CommandResult(recipes_for(argument, content))
         case "me" if argument:
             return CommandResult(public=f"* {sender} {argument}")
+        case "me":
+            return CommandResult((f"Use {usage("me")}.",))
         case _:
             return CommandResult((unknown_command(command, cheats=cheats),))

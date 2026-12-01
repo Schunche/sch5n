@@ -1152,14 +1152,16 @@ class Server:
         """Change the time, if the sender is the host.
 
         `/time set|add|speed|query`; a bare moment such as `/time day` is not
-        accepted, it needs `set`. Only `query` works without cheats.
+        accepted, it needs `set`. Only `query` works without cheats, and
+        anyone may ask.
         """
         word, _, rest = argument.strip().lower().partition(" ")
         rest = rest.strip()
-        if not self._host_only(client):
-            return
         if not word:
             word = "query"
+        # Anyone may look at the time; only the host changes it.
+        if word != "query" and not self._host_only(client):
+            return
         action = {
             "set": self._time_set,
             "add": self._time_add,
@@ -1218,7 +1220,7 @@ class Server:
             bool: Whether the sender may go on.
 
         """
-        if self.host and client.name == self.host:
+        if self.host and fold(client.name) == fold(self.host):
             return True
         _tell(client, "Only the host can do that.")
         return False
