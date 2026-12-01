@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 17
+TERRAIN_VERSION = 18
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -125,6 +125,25 @@ SHORES_VERSION = 17
 """First terrain version whose cattails stand only within `CATTAIL_REACH`
 columns of water: they were put on any swamp mud near the water level, also
 well away from the nearest pond."""
+CLUSTER_VERSION = 18
+"""First terrain version whose plants, flowers, bushes, cacti, ferns, cattails
+and fallen logs come in clusters with bare stretches between them
+(`Terrain.lush`), where every column rolled the same chance, so the
+decoration lay evenly spread; and whose flower patches share a species
+across a stretch of land."""
+LUSH_WAVES = (48.0, 14.0)
+"""Wavelengths of the coarse and the fine noise a stretch's lushness is made
+of."""
+LUSH_SWING = 2.0
+"""How far the lushness swings from 1 (before it is cut at 0): the share
+of a kind of decoration in a stretch goes from nothing to three
+times the base chance."""
+LUSH_MOST = 3.0
+"""Highest multiplier of the chances of a lush stretch."""
+FLOWER_REGION = 26
+"""Columns of a stretch of land whose flower patches mostly share a species."""
+FLOWER_ALIKE = 3
+"""Out of four patches in a stretch, how many take the stretch's species."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -238,6 +257,8 @@ BED_ROWS = 3
 """Rows of sand under and around a lake."""
 WATER_LEVEL = BASE + 9
 """Tile row of the surface of lakes: land lower than this is flooded."""
+_LUSH_CACHE = 20000
+"""Answers of `Terrain.lush` kept before the cache starts over."""
 EXTRAS_VERSION = 2
 """First terrain version with the lilies, ferns, rocks and fallen logs."""
 MAX_STACK = 3
@@ -637,6 +658,12 @@ _FEATURES = {
         "cave_moss",
         "cave_bulge",
         "deep",
+        "lush_grass",
+        "lush_flower",
+        "lush_bush",
+        "lush_wild",
+        "lush_log",
+        "lush_fine",
     ))
 }
 
@@ -755,6 +782,8 @@ class Terrain:
         """Answers of `is_land`, which asks the same thing every tick."""
         self._dry: dict[tuple[int, int], int] = {}
         """Answers of `dry_column`."""
+        self._lushness: dict[tuple[str, int], float] = {}
+        """Answers of `lush`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
         self._deep_salts = strata.salts(self._salts["deep"])
@@ -3626,6 +3655,41 @@ class Terrain:
         """
         return (int(hash2(self._salts["decor"], x, 0)) & 0xFFFF) / 65536
 
+    def lush(self, kind: str, x: int) -> float:
+        """Tell how thickly a kind of decoration grows around a column.
+
+        Plants clump: a stretch of land is thick with one kind and bare of
+        it a little further on, and kinds clump apart from each other, so
+        the decoration is not an even sprinkle. Before `CLUSTER_VERSION`
+        every column rolled the same chance.
+
+        Returns:
+            float: A multiplier for the kind's chance, 1 where the version
+            sprinkles evenly.
+
+        """
+        if self.version < CLUSTER_VERSION:
+            return 1.0
+        key = (kind, x)
+        found = self._lushness.get(key)
+        if found is None:
+            spot = np.array([x])
+            coarse, fine = LUSH_WAVES
+            swing = (
+                0.75 * noise1(self._salts[f"lush_{kind}"], spot, coarse)[0]
+                + 0.25
+                * noise1(
+                    self._salts["lush_fine"] ^ self._salts[f"lush_{kind}"],
+                    spot,
+                    fine,
+                )[0]
+            )
+            found = float(np.clip(1.0 + LUSH_SWING * swing, 0.0, LUSH_MOST))
+            if len(self._lushness) > _LUSH_CACHE:
+                self._lushness.clear()
+            self._lushness[key] = found
+        return found
+
     def _rocks(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
         """Yield the boulders, fallen logs and small rocks of a column.
 
@@ -3657,9 +3721,10 @@ class Terrain:
         if top not in FLAT_TOPS or ground > WATER_LEVEL - 1:
             return
         bits = int(hash2(self._salts["cactus"], x, 0))
-        if top == "sand" and (bits & 0xFFFF) < CACTUS_CHANCE * 65536:
+        lush = self.lush("bush", x)
+        if top == "sand" and (bits & 0xFFFF) < CACTUS_CHANCE * lush * 65536:
             yield ["cactus"] * (1 + (bits >> 16) % 3)
-        elif ((bits >> 16) & 0xFFFF) < BUSH_CHANCE * 65536:
+        elif ((bits >> 16) & 0xFFFF) < BUSH_CHANCE * lush * 65536:
             yield ["dead_bush"]
 
     def _plants(self, x: int, biome: str) -> Iterator[list[str]]:
@@ -3680,14 +3745,28 @@ class Terrain:
             and self._patch("meadow", x, MEADOW_WAVE) > MEADOW_LEVEL
         ):
             chance = MEADOW_FLOWERS
+        chance *= self.lush("flower", cell * FLOWER_CELL)
         if (
             unit(np.asarray(bits & 0xFFFF))[()] * 65536 < (chance * 65536)
             and offset <= (bits >> 16) % 3
         ):
-            yield [FLOWERS[(bits >> 20) % len(FLOWERS)]]
+            species = (bits >> 20) % len(FLOWERS)
+            if (
+                self.version >= CLUSTER_VERSION
+                and (bits >> 24) % 4 < FLOWER_ALIKE
+            ):
+                # Most patches of a stretch are one kind of flower.
+                species = int(
+                    hash2(
+                        self._salts["lush_flower"],
+                        x // FLOWER_REGION,
+                        3,
+                    )
+                ) % len(FLOWERS)
+            yield [FLOWERS[species]]
         elif (
             int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
-        ) < self._grass_chance(biome) * 65536:
+        ) < self._grass_chance(biome) * self.lush("grass", x) * 65536:
             yield ["tall_grass"]
 
     def _wild(
@@ -3702,11 +3781,16 @@ class Terrain:
 
         """
         luck = self._luck(x)
-        if biome == "jungle" and luck < FERN_CHANCE and ground < WATER_LEVEL:
+        lush = self.lush("wild", x)
+        if (
+            biome == "jungle"
+            and luck < FERN_CHANCE * lush
+            and ground < WATER_LEVEL
+        ):
             yield ["fern"]
         elif (
             biome == "swamp"
-            and luck < CATTAIL_CHANCE
+            and luck < CATTAIL_CHANCE * lush
             and ground >= WATER_LEVEL - 2
             and shore
         ):
@@ -3768,7 +3852,10 @@ class Terrain:
         """
         cell = x // LOG_CELL
         bits = int(hash2(self._salts["decor"], cell, 7))
-        if (bits & 0xFFFF) / 65536 >= LOG_CHANCE[biome]:
+        chance = LOG_CHANCE[biome] * self.lush(
+            "log", cell * LOG_CELL + LOG_CELL // 2
+        )
+        if (bits & 0xFFFF) / 65536 >= chance:
             return False
         shortest, longest = LOG_LENGTH
         length = shortest + (bits >> 20) % (longest - shortest + 1)
