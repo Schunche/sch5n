@@ -501,6 +501,12 @@ GLOB_SCAN = 12
 """Rows below where a glob struck that are searched for the ground."""
 SUMMON_TRIES = 30
 """Spots tried when a summoning item calls a boss."""
+SIGHT_EVERY = 12
+"""Ticks between two looks of a hostile creature for a player it hunts."""
+ALERT_TICKS = 240
+"""Ticks a hostile keeps hunting a player who slipped out of its sight."""
+HEARING_TILES = 4
+"""Tiles within which a hostile creature notices a player through walls."""
 SHOT_REACH = 28
 """Tiles beyond which a boss does not fire, about the edge of the screen."""
 BOSS_CHANCE = 0.04
@@ -3326,6 +3332,34 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     )
         self.puddles = [p for p in self.puddles if p.ticks > 0]
 
+    def _hunts(self, mob_id: int, mob: Mob, player: Player) -> bool:
+        """Tell whether a creature knows where a player is.
+
+        A hostile creature (a boss excepted) hunts a player it can see, or
+        hear within `HEARING_TILES`, and keeps on for `ALERT_TICKS` after
+        losing sight; walled in, it wanders instead of pressing on the
+        rock. The look is cast every `SIGHT_EVERY` ticks, staggered.
+
+        Returns:
+            bool: Whether it knows, so it chases or flees.
+
+        """
+        kind = mob.kind
+        if not kind.hostile or kind.boss or mob.tamed:
+            return True
+        mob.alert = max(0, mob.alert - 1)
+        size = self.config.tile_size
+        if math.dist(player.body.center, mob.body.center) <= (
+            HEARING_TILES * size
+        ) or (
+            (self.ticks + mob_id) % SIGHT_EVERY == 0
+            and rect_in_sight(
+                self.tilemap, eye_of(mob.body), player.body.rect, size
+            )
+        ):
+            mob.alert = ALERT_TICKS
+        return mob.alert > 0
+
     def _boss_cue(self, mob_id: int, mob: Mob, nearest: Player | None) -> bool:
         """Do what a boss has just warned of: lob jelly, leave a puddle, split.
 
@@ -3907,6 +3941,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
+            if nearest is not None and not self._hunts(mob_id, mob, nearest):
+                target = None
             if mob.sitting or self.ignores(mob, nearest):
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))

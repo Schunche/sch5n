@@ -1453,3 +1453,24 @@ def test_fertilizer_grows_a_baby_animal_up(content: Content) -> None:
     stack = game.inventory.slots[3]
     assert stack is not None
     assert stack.amount == 1
+
+
+def test_a_hostile_behind_rock_does_not_hunt_a_blind_target(
+    content: Content,
+) -> None:
+    """A zombie walled off and out of earshot idles; in the open it walks."""
+    game = make_game(content)
+    stone = content.blocks.id_of("stone")
+    for y in range(0, 10):
+        game.tilemap.set(6, y, stone)
+    start = game.player.body.x + 12 * TILE
+    hidden = Mob(KINDS["zombie"], (start, GROUND - 46))
+    game.mobs[801] = hidden
+    for _ in range(120):
+        game.tick(TickInput())
+    assert hidden.body.x == pytest.approx(start)
+    for y in range(0, 10):
+        game.tilemap.set(6, y, 0)
+    for _ in range(120):
+        game.tick(TickInput())
+    assert hidden.body.x < start - 10

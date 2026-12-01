@@ -1019,6 +1019,8 @@ class Mob:
         self.casting = ""
         """What the cast in progress is for: `ACT_CAST_VOLLEY`, or empty for a
         pose after calling helpers."""
+        self.alert = 0
+        """Ticks a hostile creature keeps hunting a player it lost sight of."""
         self.detour = 0
         """Ticks a flying chaser still climbs, round something in its way."""
         self.cast_ready = False
