@@ -198,42 +198,61 @@ class MultiplayerScene(Scene):
 
     def layout(self) -> None:
         """Place everything for the window size."""
-        w, _ = self.app.screen
+        style = self.app.ui
+        px = style.px
+        pad, gap, field = px(PADDING), px(FIELD_GAP), px(FIELD_HEIGHT)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
-        recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
-        row = ROW_HEIGHT + ROW_GAP
-        height = (
-            2 * PADDING
-            + 2 * (FIELD_GAP + FIELD_HEIGHT)
-            + FIELD_GAP
-            + games * row
-            + (FIELD_GAP + recent * row if recent else 0)
-            + MESSAGE_LINES * MESSAGE_LINE_HEIGHT
-        )
-        if self.joining:
-            height = CONNECTING_HEIGHT
-        self.panel = Rect(
-            (w - PANEL_WIDTH) / 2, PANEL_TOP, PANEL_WIDTH, height
-        )
-        left = self.panel.x + PADDING
-        inner = PANEL_WIDTH - 2 * PADDING
-        y = self.panel.y + PADDING + FIELD_GAP
-        self.name.rect = Rect(left, y, inner / 2, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + FIELD_GAP
-        join_width = fitted_width(self.app.text, ["Join"], self.app.ui)
-        self.address.rect = Rect(
-            left, y, inner - join_width - PADDING / 2, FIELD_HEIGHT
-        )
+        row = px(ROW_HEIGHT) + px(ROW_GAP)
+        self._place_panel()
+        left = self.panel.x + pad
+        inner = self.panel.w - 2 * pad
+        y = self.panel.y + pad + gap
+        self.name.rect = Rect(left, y, inner / 2, field)
+        y += field + gap
+        join_width = fitted_width(self.app.text, ["Join"], style)
+        self.address.rect = Rect(left, y, inner - join_width - pad / 2, field)
         join = Button(
             "join",
             "Join",
-            Rect(left + inner - join_width, y, join_width, FIELD_HEIGHT),
+            Rect(left + inner - join_width, y, join_width, field),
         )
-        self.games_top = y + FIELD_HEIGHT + FIELD_GAP
-        self.recent_top = self.games_top + games * row + FIELD_GAP
+        self.games_top = y + field + gap
+        self.recent_top = self.games_top + games * row + gap
         footer = self._footer()
         self.buttons = footer if self.joining else [join, *footer]
         self._place_rows()
+
+    def _place_panel(self) -> None:
+        """Size the panel and center it."""
+        w = self.app.screen[0]
+        px = self.app.ui.px
+        width = min(px(PANEL_WIDTH), w - 2 * px(self.app.ui.outer_padding))
+        self.panel = Rect(
+            (w - width) / 2, px(PANEL_TOP), width, self._panel_height()
+        )
+
+    def _panel_height(self) -> int:
+        """Height of the panel for the rows listed, or while joining.
+
+        Returns:
+            int: Pixels at the GUI scale in use.
+
+        """
+        px = self.app.ui.px
+        if self.joining:
+            return px(CONNECTING_HEIGHT)
+        gap = px(FIELD_GAP)
+        games = max(1, min(len(self.games), MAX_LISTED_GAMES))
+        recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
+        row = px(ROW_HEIGHT) + px(ROW_GAP)
+        return (
+            2 * px(PADDING)
+            + 2 * (gap + px(FIELD_HEIGHT))
+            + gap
+            + games * row
+            + (gap + recent * row if recent else 0)
+            + MESSAGE_LINES * px(MESSAGE_LINE_HEIGHT)
+        )
 
     def _footer(self) -> list[Button]:
         """Place the button under the panel: back, or cancel while joining.
@@ -249,15 +268,20 @@ class MultiplayerScene(Scene):
             if self.joining
             else ButtonSpec("back", "Back")
         )
-        top = min(self.panel.bottom + PADDING, h - style.button.height - 8)
+        top = min(
+            self.panel.bottom + style.px(PADDING),
+            h - style.px(style.button.height) - style.px(8),
+        )
         return footer_buttons([spec], self.app.text, style, w, top)
 
     def _row_rect(self, top: float, index: int) -> Rect:
+        px = self.app.ui.px
+        pad, height = px(PADDING), px(ROW_HEIGHT)
         return Rect(
-            self.panel.x + PADDING,
-            top + index * (ROW_HEIGHT + ROW_GAP),
-            PANEL_WIDTH - 2 * PADDING,
-            ROW_HEIGHT,
+            self.panel.x + pad,
+            top + index * (height + px(ROW_GAP)),
+            self.panel.w - 2 * pad,
+            height,
         )
 
     def _place_rows(self) -> None:
@@ -558,40 +582,46 @@ class MultiplayerScene(Scene):
         text = rgba(style.color("text" if row.usable else "text_dim"))
         dim = rgba(style.color("text_dim"))
         middle = rect.y + rect.h / 2
+        size, padding = style.font(ROW_SIZE), style.px(ROW_PADDING)
         used = 0
         if row.note:
-            width = app.text.measure(row.note, ROW_SIZE)[0]
-            used = width + ROW_PADDING
+            width = app.text.measure(row.note, size)[0]
+            used = width + padding
             self._text(
                 row.note,
-                (rect.right - ROW_PADDING - width, middle),
+                (rect.right - padding - width, middle),
                 TextStyle(
-                    ROW_SIZE,
+                    size,
                     dim if row.usable else ERROR_COLOR,
                     Anchor.MIDDLE_LEFT,
                 ),
             )
-        label = self._fit(row.label, ROW_SIZE, rect.w - 2 * ROW_PADDING - used)
+        label = self._fit(row.label, size, rect.w - 2 * padding - used)
         self._text(
             label,
-            (rect.x + ROW_PADDING, middle),
-            TextStyle(ROW_SIZE, text, Anchor.MIDDLE_LEFT),
+            (rect.x + padding, middle),
+            TextStyle(size, text, Anchor.MIDDLE_LEFT),
         )
 
     def _draw_message(self, left: float, width: float) -> None:
-        lines = wrap_to_width(self.app.text, self.message, MESSAGE_SIZE, width)
-        top = self.panel.bottom - PADDING - MESSAGE_LINES * MESSAGE_LINE_HEIGHT
+        px = self.app.ui.px
+        size = self.app.ui.font(MESSAGE_SIZE)
+        line_height = px(MESSAGE_LINE_HEIGHT)
+        lines = wrap_to_width(self.app.text, self.message, size, width)
+        top = self.panel.bottom - px(PADDING) - MESSAGE_LINES * line_height
         for index, line in enumerate(lines[:MESSAGE_LINES]):
             self._text(
                 line,
-                (left, top + index * MESSAGE_LINE_HEIGHT),
-                TextStyle(MESSAGE_SIZE, ERROR_COLOR, Anchor.TOP_LEFT),
+                (left, top + index * line_height),
+                TextStyle(size, ERROR_COLOR, Anchor.TOP_LEFT),
             )
 
     def _draw_browsing(self, mouse: tuple[float, float]) -> None:
         app = self.app
         style = app.ui
-        left = self.panel.x + PADDING
+        px = style.px
+        pad, small = px(PADDING), style.font(MESSAGE_SIZE)
+        left = self.panel.x + pad
         dim_color = rgba(style.color("text_dim"))
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
         for field in (self.name, self.address):
@@ -604,27 +634,29 @@ class MultiplayerScene(Scene):
             )
         self._text(
             "Games on your network",
-            (left, self.games_top - 4),
-            TextStyle(MESSAGE_SIZE, dim_color, Anchor.BOTTOM_LEFT),
+            (left, self.games_top - px(4)),
+            TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
         )
         if not self.game_rows:
             self._text(
                 "Looking for games...",
-                (left, self.games_top + ROW_HEIGHT / 2),
-                TextStyle(HEADER_SIZE, dim_color, Anchor.MIDDLE_LEFT),
+                (left, self.games_top + px(ROW_HEIGHT) / 2),
+                TextStyle(
+                    style.font(HEADER_SIZE), dim_color, Anchor.MIDDLE_LEFT
+                ),
             )
         for row in self.game_rows:
             self._draw_row(row, mouse)
         if self.recent_rows:
             self._text(
                 "Recent servers",
-                (left, self.recent_top - 4),
-                TextStyle(MESSAGE_SIZE, dim_color, Anchor.BOTTOM_LEFT),
+                (left, self.recent_top - px(4)),
+                TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
             )
         for row in self.recent_rows:
             self._draw_row(row, mouse)
         if self.message:
-            self._draw_message(left, PANEL_WIDTH - 2 * PADDING)
+            self._draw_message(left, self.panel.w - 2 * pad)
 
     def _status(self) -> str:
         """Say what joining is waiting for.
@@ -644,33 +676,41 @@ class MultiplayerScene(Scene):
         style = app.ui
         text_color = rgba(style.color("text"))
         dim_color = rgba(style.color("text_dim"))
+        px = style.px
+        size, pad, status_gap = (
+            style.font(CONNECTING_SIZE),
+            px(PADDING),
+            px(STATUS_GAP),
+        )
         x = self.panel.x + self.panel.w / 2
-        y = self.panel.y + PADDING + CONNECTING_SIZE
+        y = self.panel.y + pad + size
         count = self.ticks // DOT_TICKS % DOT_CYCLE
         dots = "." * count + " " * (DOT_CYCLE - 1 - count)
         heading = wrap_to_width(
             app.text,
             f"Connecting to {self.target}",
-            CONNECTING_SIZE,
-            PANEL_WIDTH - 2 * PADDING,
+            size,
+            self.panel.w - 2 * pad,
         )
         for index, line in enumerate(heading):
             last = index == len(heading) - 1
             self._text(
                 line + (dots if last else ""),
                 (x, y),
-                TextStyle(CONNECTING_SIZE, text_color, Anchor.CENTER),
+                TextStyle(size, text_color, Anchor.CENTER),
             )
-            y += CONNECTING_SIZE + 4
-        y += STATUS_GAP / 2
+            y += size + px(4)
+        y += status_gap / 2
         left = max(
             0, JOIN_TIMEOUT_SECONDS - self.joining_ticks // app.tick_rate
         )
         for line in (self._status(), f"Giving up in {left} s"):
             self._text(
-                line, (x, y), TextStyle(STATUS_SIZE, dim_color, Anchor.CENTER)
+                line,
+                (x, y),
+                TextStyle(style.font(STATUS_SIZE), dim_color, Anchor.CENTER),
             )
-            y += STATUS_GAP
+            y += status_gap
 
     def render(self) -> None:
         """Draw the screen."""
@@ -683,8 +723,8 @@ class MultiplayerScene(Scene):
         draw_menu_background(app, self.back, DIM)
         self._text(
             "Multiplayer",
-            (w / 2, TITLE_Y),
-            TextStyle(32, text_color, Anchor.CENTER),
+            (w / 2, style.px(TITLE_Y)),
+            TextStyle(style.font(32), text_color, Anchor.CENTER),
         )
         draw_panel(app.batch, self.panel, style)
         if self.joining:

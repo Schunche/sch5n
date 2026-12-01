@@ -159,32 +159,36 @@ class NewWorldScene(Scene):
         """Place everything for the window size."""
         w, h = self.app.screen
         text, style = self.app.text, self.app.ui
-        left = (w - PANEL_WIDTH) / 2 + PANEL_PADDING
-        inner = PANEL_WIDTH - 2 * PANEL_PADDING
-        top = TITLE_Y + 40
-        y = top + PANEL_PADDING + FIELD_LABEL_GAP
-        self.world_name.rect = Rect(left, y, inner, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + FIELD_LABEL_GAP
-        self.seed_field.rect = Rect(left, y, inner, FIELD_HEIGHT)
-        y += FIELD_HEIGHT + GAP
+        px = style.px
+        pad, field = px(PANEL_PADDING), px(FIELD_HEIGHT)
+        width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
+        left = (w - width) / 2 + pad
+        inner = width - 2 * pad
+        top = px(TITLE_Y) + px(40)
+        y: float = top + pad + px(FIELD_LABEL_GAP)
+        self.world_name.rect = Rect(left, y, inner, field)
+        y += field + px(FIELD_LABEL_GAP)
+        self.seed_field.rect = Rect(left, y, inner, field)
+        y += field + px(GAP)
         toggles = button_row(
             self._toggles(), text, style, RowArea(left, y, inner)
         )
-        y += block_height(toggles)
-        height = y + MESSAGE_ROOM + PANEL_PADDING - top
-        self.panel = Rect((w - PANEL_WIDTH) / 2, top, PANEL_WIDTH, height)
+        y += block_height(toggles) + px(MESSAGE_ROOM) + pad
+        self.panel = Rect((w - width) / 2, top, width, y - top)
         footer_y = min(
-            self.panel.bottom + PANEL_PADDING,
-            h - style.button.height - GAP,
+            self.panel.bottom + pad,
+            h - px(style.button.height) - px(GAP),
         )
-        footer = footer_buttons(
-            specs([("create", "Create"), ("back", "Back")]),
-            text,
-            style,
-            w,
-            footer_y,
-        )
-        self.buttons = [*toggles, *footer]
+        self.buttons = [
+            *toggles,
+            *footer_buttons(
+                specs([("create", "Create"), ("back", "Back")]),
+                text,
+                style,
+                w,
+                footer_y,
+            ),
+        ]
 
     def options(self) -> WorldOptions:
         """Gather what the screen has been set to.
@@ -309,13 +313,16 @@ class NewWorldScene(Scene):
         """Draw the screen."""
         app = self.app
         style = app.ui
+        px = style.px
         mouse = app.window.mouse_pos
         draw_menu_background(app, self.backdrop, DIM)
         app.text.draw(
             app.batch,
             "New world",
-            (app.screen[0] / 2, TITLE_Y),
-            TextStyle(32, rgba(style.color("text")), Anchor.CENTER),
+            (app.screen[0] / 2, px(TITLE_Y)),
+            TextStyle(
+                style.font(32), rgba(style.color("text")), Anchor.CENTER
+            ),
         )
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
@@ -333,11 +340,15 @@ class NewWorldScene(Scene):
                 app.batch,
                 self.message,
                 (
-                    self.panel.x + PANEL_PADDING,
-                    self.panel.bottom - PANEL_PADDING - TEXT_SIZE / 2,
+                    self.panel.x + px(PANEL_PADDING),
+                    self.panel.bottom
+                    - px(PANEL_PADDING)
+                    - style.font(TEXT_SIZE) / 2,
                 ),
                 TextStyle(
-                    TEXT_SIZE, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
+                    style.font(TEXT_SIZE),
+                    rgba(style.color("accent")),
+                    Anchor.MIDDLE_LEFT,
                 ),
             )
         for button in self.buttons:
