@@ -18,5 +18,7 @@
   "Cannot {what}: {error}": "Nem sikerült: {what}: {error}",
   "Cannot {what}: {kind}: {error}": "Nem sikerült: {what}: {kind}: {error}",
   "open {name}": "{name} megnyitása",
-  "open the world": "a világ megnyitása"
+  "open the world": "a világ megnyitása",
+  "from Steam: change it in Steam": "a Steamből: ott változtasd meg",
+  "Your name comes {note}": "A neved {note}"
 }

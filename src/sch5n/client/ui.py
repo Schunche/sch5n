@@ -14,6 +14,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import HOTBAR_SIZE
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -560,7 +561,7 @@ def lock_to_steam(field: TextField, app: App) -> None:
     if app.steam_name:
         field.text = app.steam_name
         field.locked = True
-        field.label = f"{field.label}, {STEAM_NAME_NOTE}"
+        field.label = f"{field.label}, {tr(STEAM_NAME_NOTE)}"
 
 
 class TextField(TextEdit):
