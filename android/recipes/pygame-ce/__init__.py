@@ -104,6 +104,9 @@ class PygameCeRecipe(CompiledComponentsPythonRecipe):
                 f"-I{d}" for d in mixer.get_include_dirs(arch)
             ),
             freetype_includes=" ".join((
+                # src_c/freetype/*.h include pygame's own headers from
+                # src_c, which the Android template does not add.
+                "-Isrc_c",
                 f"-I{freetype / "include"}",
                 f"-L{freetype / "objs" / ".libs"}",
                 libs,
