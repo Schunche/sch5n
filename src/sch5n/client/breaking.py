@@ -53,12 +53,12 @@ FORK_AFTER = 2
 """Art pixels a main branch of a crack runs before it may fork."""
 FORK_CHANCE = 0.3
 """Chance, per art pixel after that, that a main branch forks once."""
-CORE = (0.08, 0.05, 0.04)
-CORE_ALPHA = (0.55, 0.8)
+CORE = (0.02, 0.01, 0.01)
+CORE_ALPHA = (0.9, 1.0)
 """Opacity of the crack line at the first stage and at the last."""
-SHADE = (0.0, 0.0, 0.0, 0.24)
+SHADE = (0.0, 0.0, 0.0, 0.5)
 """The soft darkening above and left of the line."""
-LIP = (1.0, 0.96, 0.88, 0.16)
+LIP = (1.0, 0.96, 0.88, 0.35)
 """The pale broken edge below and right of the line."""
 
 

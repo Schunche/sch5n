@@ -190,6 +190,14 @@ class Acceptor(Protocol):
         ...
 
 
+def _change_hotbar(inventory: Inventory, message: InventoryMessage) -> None:
+    """Select or scroll the hotbar as a message asks."""
+    if message.action is InventoryAction.SELECT:
+        inventory.select(message.index)
+    else:
+        inventory.scroll(message.index)
+
+
 @dataclass(slots=True)
 class _Client:
     """A connection and, once joined, its player."""
@@ -210,6 +218,11 @@ class _Client:
     """Inputs not applied yet, oldest first."""
     received: int = -1
     """`seq` of the newest input received."""
+    hotbar_waits: deque[tuple[int, InventoryMessage]] = field(
+        default_factory=deque
+    )
+    """Hotbar changes that wait for the inputs sent before them, each with
+    the `seq` of the last of those."""
     ack: int | None = None
     """`seq` of the newest input applied."""
     sent_inventory: InventoryState | None = None
@@ -1589,10 +1602,13 @@ class Server:
         inventory = player.inventory
         index = message.index
         match message.action:
-            case InventoryAction.SELECT:
-                inventory.select(index)
-            case InventoryAction.SCROLL:
-                inventory.scroll(index)
+            case InventoryAction.SELECT | InventoryAction.SCROLL:
+                if client.inputs:
+                    # Inputs sent before this are still queued: they were
+                    # made with the old slot (a hook in hand, say).
+                    client.hotbar_waits.append((client.received, message))
+                else:
+                    _change_hotbar(inventory, message)
             case InventoryAction.LEFT_CLICK if 0 <= index < len(inventory):
                 inventory.left_click(index)
             case InventoryAction.RIGHT_CLICK if 0 <= index < len(inventory):
@@ -2112,6 +2128,20 @@ class Server:
                 if message.ping is not None:
                     client.ping = message.ping
                 client.ack = message.seq
+                self._release_hotbar(client)
+            if not queue:
+                self._release_hotbar(client, everything=True)
+
+    def _release_hotbar(
+        self, client: _Client, *, everything: bool = False
+    ) -> None:
+        """Apply the hotbar changes whose earlier inputs are all used."""
+        if client.player_id is None:
+            return
+        inventory = self.game.players[client.player_id].inventory
+        waits = client.hotbar_waits
+        while waits and (everything or (client.ack or -1) >= waits[0][0]):
+            _change_hotbar(inventory, waits.popleft()[1])
 
     def _places_of_players(self) -> dict[int, tuple[str, bool]]:
         """Look up the biome and depth of every player, now and then.

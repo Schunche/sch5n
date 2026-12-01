@@ -198,6 +198,18 @@ def wields_weapon(player: Player) -> bool:
     return held is not None and held.item.is_weapon
 
 
+def face_target(player: Player, inp: TickInput, tile_size: int) -> None:
+    """Turn the player to the tile it mines, builds on or attacks.
+
+    Done after the tick as well as when a swing starts: walking the other
+    way between two swings, or aiming at a tile out of reach, must not
+    leave the player looking away from what it works at. Shared by the game
+    and by clients predicting their own player.
+    """
+    if (inp.use or inp.place) and inp.target is not None:
+        player.face((inp.target[0] + 0.5) * tile_size)
+
+
 def swing_tool(
     player: Player, inp: TickInput, tilemap: TileMap, tile_size: int
 ) -> bool:
@@ -2766,6 +2778,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             jump_held=inp.jump_held,
             sprint=can_sprint(player, inp),
         )
+        face_target(player, inp, self.config.tile_size)
         # With the input, like a predicting client: a tick without one must
         # not fly the hook the client has not moved.
         fly_hook(player, self.tilemap, self.config.tile_size)

@@ -91,6 +91,10 @@ class Swing:
         return min(self.age / max(self.duration, 1), 1.0)
 
 
+FACE_DEAD_ZONE = 0.25
+"""Tiles a target must be off the body's middle sideways to turn the player."""
+
+
 class Player:
     """The player controlled character."""
 
@@ -294,7 +298,7 @@ class Player:
                 max(1, round(self.tuning.jab_seconds * self.config.tick_rate)),
                 punch=True,
             )
-            self.facing_left = toward_x < self.body.center[0]
+            self.face(toward_x)
             return
         style = 0
         if (
@@ -307,7 +311,18 @@ class Player:
             self.combo = style
         self.since_swing = 0
         self.swing = Swing(item, item.spec.use_time, style=style)
-        self.facing_left = toward_x < self.body.center[0]
+        self.face(toward_x)
+
+    def face(self, toward_x: float) -> None:
+        """Turn to face `toward_x` (world pixels).
+
+        A point nearly straight above or below the middle of the body (less
+        than a quarter tile off) leaves the facing as it is, so mining
+        straight down or up does not flip the player about.
+        """
+        offset = toward_x - self.body.center[0]
+        if abs(offset) >= self.config.tile_size * FACE_DEAD_ZONE:
+            self.facing_left = offset < 0
 
     def _step_up(
         self, hits: Collisions, reach: float, move_x: int, tilemap: TileMap

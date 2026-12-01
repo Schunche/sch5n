@@ -367,3 +367,33 @@ def test_stepping_works_to_the_left_too(tilemap: TileMap) -> None:
         player.tick(tilemap, -1)
     assert player.body.x < -2 * CONFIG.tile_size
     assert player.body.y == 3 * CONFIG.tile_size - CONFIG.player.size[1]
+
+
+def test_mining_and_placing_turn_the_player_to_the_target(
+    content: Content,
+) -> None:
+    """Facing follows the target even when out of reach or mid-walk."""
+    from sch5n.game.session import TickInput, face_target
+    from tests.test_mobs import make_game
+
+    game = make_game(content)
+    player = game.player
+    size = game.config.tile_size
+    cx = int(player.body.center[0] // size)
+    face_target(player, TickInput(use=True, target=(cx - 5, 3)), size)
+    assert player.facing_left
+    face_target(player, TickInput(place=True, target=(cx + 5, 3)), size)
+    assert not player.facing_left
+    # Straight above or below: no flipping about.
+    player.facing_left = True
+    face_target(player, TickInput(use=True, target=(cx, 5)), size)
+    assert player.facing_left
+    # Nothing to work at: the facing stays.
+    face_target(player, TickInput(target=(cx + 5, 3)), size)
+    assert player.facing_left
+    # Walking the other way while mining a tile on the left keeps it facing.
+    game.step_player(
+        game.local_id if hasattr(game, "local_id") else next(iter(game.players)),
+        TickInput(move_x=1, use=True, target=(cx - 3, 3)),
+    )
+    assert player.facing_left

@@ -383,3 +383,31 @@ def test_rope_and_head_are_drawn_for_every_player(content: Content) -> None:
     )
     assert len(batch.sprites) == 1
     assert len(batch.shapes) > 1
+
+
+def test_hotbar_changes_wait_for_inputs_sent_before_them(
+    content: Content,
+) -> None:
+    """A hook in hand stays in hand for the inputs queued ahead of a switch."""
+    from sch5n.net.protocol import InventoryAction
+
+    server = Server(content, flat_world(content), net.SETUP, name="test")
+    session = net.join(server, content)
+    player = server.game.players[server.clients[0].player_id or 0]
+    inventory = player.inventory
+    inventory.slots[inventory.selected] = ItemStack(
+        content.items["grappling_hook"]
+    )
+    start = inventory.selected
+    burst = 6
+    for _ in range(burst):
+        session.send_input(TickInput())
+    session.inventory(InventoryAction.SELECT, (start + 1) % 9)
+    server.step()
+    assert server.clients[0].inputs
+    assert inventory.selected == start
+    while server.clients[0].inputs:
+        assert inventory.selected == start
+        server.step()
+    server.step()
+    assert inventory.selected == (start + 1) % 9

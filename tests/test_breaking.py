@@ -215,3 +215,17 @@ def test_debris_lands_bounces_and_fades(
     assert len(rested) >= count // 2
     assert faded
     assert not ambience.chips
+
+
+def test_cracks_are_clearly_visible(tilemap: TileMap) -> None:
+    """Even the first stage is a dark, nearly opaque line with a shadow."""
+    breaking = Breaking(TILE)
+    damaged(tilemap, 0.05)
+    settle(breaking, tilemap)
+    stone = tilemap.get(*SPOT)
+    alpha = np.ones((stone + 1, 1, ART, ART), dtype=np.bool_)
+    rows = breaking.crack_rows(tilemap, alpha)
+    alphas = rows[:, 11]
+    assert alphas.max() >= 0.9
+    assert (rows[alphas >= 0.9][:, 8:11] < 0.1).all()
+    assert (alphas >= 0.4).sum() > len(rows) // 3

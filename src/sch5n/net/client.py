@@ -48,6 +48,7 @@ from sch5n.game.player_particles import PlayerParticles
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import (
     can_sprint,
+    face_target,
     fly_hook,
     mob_at,
     punch_swing,
@@ -790,6 +791,7 @@ class ClientWorld:
             jump_held=inp.jump_held,
             sprint=can_sprint(player, inp),
         )
+        face_target(player, inp, size)
         fly_hook(player, self.tilemap, size)
 
     def predict(self, seq: int, inp: TickInput) -> None:
