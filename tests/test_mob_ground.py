@@ -154,3 +154,33 @@ def test_a_hopper_does_not_hop_into_a_deep_pit(content: Content) -> None:
     for _ in range(3 * WALK):
         mob.tick(tilemap, physics, TILE, goal)
     assert mob.body.y + mob.body.h <= GROUND
+
+
+def test_a_walking_boss_jumps_a_wall_a_walker_cannot(content: Content) -> None:
+    """A two block wall stops a zombie, but not a boss chasing a player."""
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("stone")
+    for y in (8, 9):
+        tilemap.set(6, y, stone)
+    physics = content.game.physics
+    goal = (12 * TILE, GROUND - 23)
+    boss = Mob(KINDS["frost_warden"], (2 * TILE, GROUND - 80))
+    walker = zombie(tilemap, 2 * TILE)
+    for _ in range(3 * WALK):
+        boss.tick(tilemap, physics, TILE, goal)
+        walker.tick(tilemap, physics, TILE, goal)
+    assert boss.body.center[0] > 7 * TILE
+    assert walker.body.x < 6 * TILE
+
+
+def test_a_weapon_shoves_by_its_knockback_and_a_boss_hardly_moves() -> None:
+    """Knockback scales the shove; a boss feels a fraction and stays down."""
+    light = Mob(KINDS["zombie"], (0, 0))
+    heavy = Mob(KINDS["zombie"], (0, 0))
+    boss = Mob(KINDS["frost_warden"], (0, 0))
+    light.hit(1, -50, 1.0)
+    heavy.hit(1, -50, 5 / 3)
+    boss.hit(1, -50, 1.0)
+    assert heavy.knock > light.knock > boss.knock > 0
+    assert light.body.vy < 0
+    assert boss.body.vy == 0

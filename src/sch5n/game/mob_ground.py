@@ -182,3 +182,36 @@ def landing(
     if verdict is Ahead.OPEN and _in_a_hole(tilemap, column, feet, drop):
         return Ahead.CLIFF
     return verdict
+
+
+def wall_rise(
+    tilemap: TileMap, body: Body, direction: float, size: int, limit: int
+) -> int:
+    """Measure a wall of a few blocks in a creature's way.
+
+    Args:
+        tilemap: The world.
+        body: The creature; its feet should be on the ground.
+        direction: Positive to the right, negative to the left.
+        size: Pixels per tile.
+        limit: Most blocks high a wall may be.
+
+    Returns:
+        int: Blocks high, counted from the feet, if the wall is no higher
+        than `limit` and there is room to jump up it; otherwise 0.
+
+    """
+    front = body.x + body.w if direction > 0 else body.x
+    column = math.floor((front + math.copysign(PROBE, direction)) / size)
+    feet = math.floor((body.y + body.h - 1) / size)
+    height = 0
+    while height <= limit and tilemap.is_solid(column, feet - height):
+        height += 1
+    if not 0 < height <= limit or tilemap.is_solid(column, feet - height):
+        return 0
+    top = math.floor(body.y / size)
+    left = math.floor(body.x / size)
+    right = math.floor((body.x + body.w - 1) / size)
+    if tilemap.any_solid(left, top - height, right + 1, top):
+        return 0
+    return height

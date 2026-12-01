@@ -70,6 +70,7 @@ from sch5n.game.mobs import (
     CUE_LAND,
     CUE_LOB,
     CUE_SPLIT,
+    DEFAULT_PUSH,
     FISH_TURN,
     HERD_LIMIT,
     KINDS,
@@ -3301,7 +3302,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 # Silver bites undead harder.
                 if trait is not None and mob.kind.undead:
                     hurt = max(1, round(hurt * trait.undead_damage))
-                died = mob.hit(hurt, player.body.center[0])
+                push = (
+                    swing.item.spec.knockback or DEFAULT_PUSH
+                ) / DEFAULT_PUSH
+                died = mob.hit(hurt, player.body.center[0], push)
                 self._wear_tool(player)
                 if died:
                     self._mob_died(mob_id, player)

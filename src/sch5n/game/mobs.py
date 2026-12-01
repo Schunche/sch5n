@@ -8,7 +8,7 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sch5n.game.mob_ground import Ahead, landing, scout
+from sch5n.game.mob_ground import Ahead, landing, scout, wall_rise
 from sch5n.game.physics import Body, move_and_collide
 
 if TYPE_CHECKING:
@@ -873,11 +873,19 @@ WATER_HOP = 6.0
 """Upward speed of the hop that gets a creature out onto a bank."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
+BOSS_WALL = 3
+"""Blocks high a wall may be for a walking boss to jump over it."""
+WALL_CLEAR = 8.0
+"""Pixels a boss's jump over a wall rises beyond the wall's top."""
 OVERLAP_ZONE = 5.0
 """Pixels either side of its target within which a chaser stops turning: it
 would otherwise flip round every tick while standing on or in a player."""
 DETOUR_TICKS = 40
 """Ticks a flying chaser keeps climbing after it bumps into something."""
+DEFAULT_PUSH = 3
+"""Knockback of an ordinary weapon, which shoves as far as `KNOCK_SPEED`."""
+BOSS_PUSH = 0.35
+"""Share of a shove a boss feels; it is also not knocked off the ground."""
 KNOCK_STOP = 0.05
 """Push below which a creature stops sliding."""
 HOP_WAIT = (25, 55)
@@ -1048,8 +1056,11 @@ class Mob:
         self.love = max(0, self.love - 1)
         self.breed_wait = max(0, self.breed_wait - 1)
 
-    def hit(self, damage: int, from_x: float) -> bool:
+    def hit(self, damage: int, from_x: float, push: float = 1.0) -> bool:
         """Take damage and get pushed away from `from_x`.
+
+        `push` scales the shove: a weapon's knockback relative to
+        `DEFAULT_PUSH`. A boss is shoved less and not knocked up.
 
         Returns:
             bool: Whether it died.
@@ -1059,8 +1070,11 @@ class Mob:
         self.hurt = HURT_TICKS
         self.roosting = False
         away = 1.0 if self.body.center[0] >= from_x else -1.0
-        self.knock = away * KNOCK_SPEED
-        self.body.vy = -2.5
+        self.knock = away * KNOCK_SPEED * push
+        if self.kind.boss:
+            self.knock *= BOSS_PUSH
+        else:
+            self.body.vy = -2.5
         return self.health <= 0
 
     def _walk_towards(self, dx: float, tile_size: int) -> float:
@@ -1619,24 +1633,26 @@ class Mob:
         body = self.body
         return target[1] - (body.y + body.h) > CHASE_DROP * tile_size
 
-    def _look_ahead(
+    def _look_ahead(  # ruff: ignore[too-many-arguments]
         self,
         walk: float,
         tilemap: TileMap,
         tile_size: int,
         target: tuple[float, float] | None,
+        gravity: float,
         *,
         chasing: bool,
-    ) -> tuple[float, bool]:
+    ) -> tuple[float, float]:
         """Check the way ahead before a step: hop up a block, or stop.
 
         A creature stops at a wall, at lava and deep water, and at a drop
         it will not take. One that chases a player standing lower jumps
-        down a cliff, but never into a hazard.
+        down a cliff, but never into a hazard. A boss that chases jumps
+        over a wall of up to `BOSS_WALL` blocks.
 
         Returns:
-            tuple[float, bool]: The speed to walk at, and whether to hop up
-            a block now.
+            tuple[float, float]: The speed to walk at, and the upward speed
+            of the hop to make now (zero for none).
 
         """
         kind = self.kind
@@ -1646,18 +1662,23 @@ class Mob:
             or kind.hops
             or kind.moves
         ):
-            return walk, False
+            return walk, 0.0
         body = self.body
         ahead = scout(tilemap, body, walk, tile_size, drop=IDLE_DROP)
         if ahead is Ahead.STEP:
-            return walk, True
+            return walk, STEP_HOP
+        if ahead is Ahead.WALL and kind.boss and chasing:
+            rise = wall_rise(tilemap, body, walk, tile_size, BOSS_WALL)
+            if rise:
+                height = rise * tile_size + WALL_CLEAR
+                return walk, math.sqrt(2 * gravity * height)
         if ahead is Ahead.CLIFF and self._chases_down(
             target, tile_size, chasing=chasing
         ):
-            return walk, False
+            return walk, 0.0
         if ahead in {Ahead.WALL, Ahead.CLIFF, Ahead.HAZARD}:
-            return 0.0, False
-        return walk, False
+            return 0.0, 0.0
+        return walk, 0.0
 
     def _react(
         self,
@@ -1773,11 +1794,12 @@ class Mob:
             walk *= WATER_WALK
         wet = self._feet_wet(tilemap, tile_size)
         grounded = body.collisions.down
-        walk, hopping = self._look_ahead(
+        walk, hop_lift = self._look_ahead(
             walk,
             tilemap,
             tile_size,
             target,
+            physics.gravity,
             chasing=not fleeing and not strolling,
         )
         if strolling and not walk:
@@ -1801,8 +1823,8 @@ class Mob:
         )
         if hits.down or hits.up:
             body.vy = 0.0
-        if hopping:
-            body.vy = -STEP_HOP
+        if hop_lift:
+            body.vy = -hop_lift
         elif hits.horizontal and (grounded or hits.down or wet):
             # A bump into a wall never weakens a hop already under way.
             bump = max(self.kind.jump, WATER_HOP) if wet else self.kind.jump
