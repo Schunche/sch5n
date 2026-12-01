@@ -228,6 +228,10 @@ class BlockSpec(_Model):
     blends: tuple[str, ...] = ()
     """Blocks this one fades into: along an edge shared with one of them, a
     ragged fringe of the other block's colour creeps into this block."""
+    hosts: tuple[str, ...] = ()
+    """For ores: the blocks a vein may sit in. The first is the one the
+    textures were drawn on: the renderer draws only what differs from it (the
+    vein) over whichever host the tile has around it."""
     overhang: bool = False
     """For capped soil like grass: where a side is open, the cap creeps
     down that side."""
@@ -573,6 +577,7 @@ class BlockRegistry:
                 ("spreads_onto", block.spec.spreads_onto),
                 ("joins", block.spec.joins),
                 ("blends", block.spec.blends),
+                ("hosts", block.spec.hosts),
             ):
                 for name in names:
                     if name not in self._by_name:

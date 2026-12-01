@@ -61,6 +61,7 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.scenery import SceneryView, pit_depth, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.render.veins import REACH, host_ids
 from sch5n.client.render.weeds import draw_weeds
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
@@ -157,6 +158,12 @@ class ChunkDraw:
         )
     )
     """Instance rows of the rims along the walls, dimmed like them."""
+    veins: np.ndarray = field(
+        default_factory=lambda: np.zeros(
+            (0, INSTANCE_FLOATS), dtype=np.float32
+        )
+    )
+    """Instance rows of the ore veins, drawn over their host rock."""
     placed: np.ndarray | None = None
     """`blocks` with the root and top textures of trunks put in, which look
     at the tiles above and below; `None` until the edges were made."""
@@ -276,13 +283,30 @@ class TileRenderer:
         )
         if drawn.stamp != stamp:
             x0, y0 = key[0] << CHUNK_SHIFT, key[1] << CHUNK_SHIFT
-            ids = tilemap.region(
-                x0 - 1, y0 - 1, x0 + CHUNK_SIZE + 1, y0 + CHUNK_SIZE + 1
+            # Three tiles around: an ore's host is read from two tiles
+            # around it, and the edges look at the ores one tile outside.
+            wide = tilemap.region(
+                x0 - REACH - 1,
+                y0 - REACH - 1,
+                x0 + CHUNK_SIZE + REACH + 1,
+                y0 + CHUNK_SIZE + REACH + 1,
             )
+            ids = wide[REACH:-REACH, REACH:-REACH]
+            # Ores join the rock they are drawn over, not stone.
+            rock = host_ids(self.assets.veins, wide)
             drawn.edges, drawn.caps = chunk_overlays(
-                self.assets.connect, ids, (x0, y0), self.tile_size
+                self.assets.connect,
+                rock[REACH:-REACH, REACH:-REACH],
+                (x0, y0),
+                self.tile_size,
             )
-            drawn.placed = self._with_ends(drawn.blocks, chunk, ids)
+            drawn.placed = self._with_ends(
+                drawn.blocks,
+                chunk,
+                ids,
+                rock[REACH + 1 : -REACH - 1, REACH + 1 : -REACH - 1],
+            )
+            drawn.veins = self._veins(key, chunk)
             walls = tilemap.wall_region(
                 x0 - 1, y0 - 1, x0 + CHUNK_SIZE + 1, y0 + CHUNK_SIZE + 1
             )
@@ -293,13 +317,48 @@ class TileRenderer:
             drawn.stamp = stamp
         return drawn
 
+    def _veins(self, key: IntTuple2, chunk: Chunk) -> np.ndarray:
+        """Make the rows of the ores' veins, which go over their host.
+
+        Returns:
+            np.ndarray: Instance rows, in the order of the tiles.
+
+        """
+        vein = self.assets.veins.is_vein[chunk.blocks]
+        variants = np.minimum(
+            chunk.variants, self.assets.veins.uvs.shape[1] - 1
+        )
+        return sprite_instances(
+            self._rects(key, vein),
+            self.assets.veins.uvs[chunk.blocks[vein], variants[vein]],
+        )
+
+    def _put_rock(
+        self,
+        placed: np.ndarray,
+        order: np.ndarray,
+        chunk: Chunk,
+        rock: np.ndarray,
+        veined: np.ndarray,
+    ) -> None:
+        """Show the rock of every ore tile (`veined`) in `placed`."""
+        shown = np.minimum(chunk.variants, self.assets.block_uvs.shape[1] - 1)
+        placed[order[veined], 4:8] = self.assets.block_uvs[
+            rock[veined], shown[veined]
+        ]
+
     def _with_ends(
-        self, blocks: np.ndarray, chunk: Chunk, ids: np.ndarray
+        self,
+        blocks: np.ndarray,
+        chunk: Chunk,
+        ids: np.ndarray,
+        rock: np.ndarray,
     ) -> np.ndarray:
         """Put the textures that look at the tiles around into the rows.
 
         These are the root and top of trunks, trunks lying on their side,
-        and the cut edges of leaves.
+        the cut edges of leaves, and the rock under the veins of ores (`rock`
+        holds the ids of the chunk with every vein turned into its host).
 
         Returns:
             np.ndarray: `blocks`, or a copy of it where something changed.
@@ -308,11 +367,13 @@ class TileRenderer:
         centre = ids[1:-1, 1:-1]
         ends = self.assets.has_ends[centre]
         masks = crown_masks(self.assets.connect, ids)
-        if not ends.any() and not masks.any():
+        veined = self.assets.veins.is_vein[centre]
+        if not ends.any() and not masks.any() and not veined.any():
             return blocks
         above, below = ids[:-2, 1:-1], ids[2:, 1:-1]
         order = (np.cumsum(chunk.blocks != 0) - 1).reshape(centre.shape)
         placed = blocks.copy()
+        self._put_rock(placed, order, chunk, rock, veined)
         for which, ending in (
             (0, ends & (above == centre) & (below != centre)),
             (1, ends & (below == centre) & (above != centre)),
@@ -407,7 +468,12 @@ class TileRenderer:
                 caps = np.concatenate([p.caps for p in parts])
                 edges = edges.copy()
                 edges[caps, 8:11] *= plant_tint
+            veins = np.concatenate([p.veins for p in parts])
+            if color != WHITE:
+                veins[:, 8:12] = color
             batch.extend(self.assets.atlas, instances)
+            if len(veins):
+                batch.extend(self.assets.atlas, veins)
             batch.extend(self.assets.atlas, edges)
             if breakage:
                 self.breaking.draw(

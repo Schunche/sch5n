@@ -3766,6 +3766,57 @@ def test_trunks_show_roots_and_a_top(app: App) -> None:
     assert uvs[5] == root.tolist()
 
 
+def test_an_ore_is_drawn_over_the_rock_it_sits_in(app: App) -> None:
+    """A vein in sandstone shows sandstone, not the grey of stone."""
+    blocks = app.content.blocks
+    sandstone, stone, gold = (
+        blocks.id_of(n) for n in ("sandstone", "stone", "gold")
+    )
+    size = app.content.game.tile_size
+    tilemap = TileMap(blocks)
+    for x in range(1, 4):
+        for y in range(1, 4):
+            tilemap.set(x, y, sandstone, 2)
+    tilemap.set(2, 2, gold, 2)
+    (_, rows, veins, _) = queued_rows(app, tilemap)
+    base = {(int(r[0] // size), int(r[1] // size)): r for r in rows}
+    assert (
+        base[2, 2][4:8].tolist() == app.assets.block_uvs[sandstone, 2].tolist()
+    )
+    assert len(veins) == 1
+    assert veins[0, 4:8].tolist() == app.assets.veins.uvs[gold, 2].tolist()
+    # With stone around it, it is the picture it was drawn on.
+    tilemap.set(1, 1, stone)
+    for x in range(1, 4):
+        for y in range(1, 4):
+            tilemap.set(x, y, stone, 2)
+    tilemap.set(2, 2, gold, 2)
+    (_, rows, _, _) = queued_rows(app, tilemap)
+    base = {(int(r[0] // size), int(r[1] // size)): r for r in rows}
+    assert base[2, 2][4:8].tolist() == app.assets.block_uvs[stone, 2].tolist()
+
+
+VEIN_SHARE = (0.03, 0.6)
+"""Least and most of a vein picture that is ore."""
+
+
+def test_a_vein_is_only_the_ore_and_covers_no_rock(app: App) -> None:
+    """The vein of every ore is see-through where its host shows."""
+    blocks = app.content.blocks
+    pixels = app.assets.atlas.read()
+    side = app.content.game.tile_size
+    width = app.assets.atlas.width
+    stone_alpha = []
+    for ore in ("copper", "iron", "platinum"):
+        uv = app.assets.veins.uvs[blocks.id_of(ore), 0]
+        x0, y0 = round(uv[0] * width), round(uv[1] * app.assets.atlas.height)
+        tile = np.frombuffer(pixels, dtype=np.uint8).reshape(
+            app.assets.atlas.height, width, 4
+        )[y0 : y0 + side, x0 : x0 + side]
+        stone_alpha.append((tile[..., 3] > 0).mean())
+    assert all(VEIN_SHARE[0] < share < VEIN_SHARE[1] for share in stone_alpha)
+
+
 def test_a_busy_landscape_stays_within_the_draw_budget(app: App) -> None:
     """Edges are part of the same batch: no extra draw calls."""
     blocks = app.content.blocks

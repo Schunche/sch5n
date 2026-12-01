@@ -17,6 +17,12 @@ from sch5n.client.render.connect import (
     shape_images,
 )
 from sch5n.client.render.lying import ENDS, lying_images, lying_name
+from sch5n.client.render.veins import (
+    VeinTable,
+    vein_image,
+    vein_name,
+    vein_regions,
+)
 from sch5n.client.textures import TextureSource
 from sch5n.game.config import Rig
 from sch5n.game.content import TreePart
@@ -192,6 +198,33 @@ def add_block_textures(
                     f"{name}@tile" if tile.shape != source.shape else name
                 )
                 builder.add(keys[name], tile)
+    return keys
+
+
+def add_veins(
+    builder: AtlasBuilder[Key], content: Content, tile_keys: Mapping[Key, Key]
+) -> dict[int, list[Key]]:
+    """Pack the veins split off the textures of every ore.
+
+    Returns:
+        dict[int, list[Key]]: Where the vein of each variant of every ore
+        was packed, by block id.
+
+    """
+    keys: dict[int, list[Key]] = {}
+    for block in content.blocks:
+        if not block.spec.hosts:
+            continue
+        host = content.blocks.by_name(block.spec.hosts[0])
+        rock = [
+            builder.images[tile_keys[tile_name(t)]] for t in host.spec.textures
+        ]
+        keys[block.id] = []
+        for texture in block.spec.textures:
+            name = vein_name(tile_name(texture))
+            ore = builder.images[tile_keys[tile_name(texture)]]
+            builder.add(name, vein_image(ore, rock))
+            keys[block.id].append(name)
     return keys
 
 
@@ -506,6 +539,7 @@ class ClientAssets:
         wall_keys = add_wall_textures(
             builder, textures, content, self.colorkey
         )
+        vein_keys = add_veins(builder, content, tile_keys)
         add_overlays(builder, content.game.tile_size)
         item_keys = {item.name: add(item.spec.icon) for item in content.items}
         sprite_keys = {name: add(f"mob/{name}") for name in KINDS}
@@ -665,6 +699,18 @@ class ClientAssets:
                 self.block_uvs[block, variant] = region.uv
         self.block_alpha = art_alpha(pixels, self.block_uvs)
         """`block_alpha[block, variant]`: its opaque art pixels."""
+        self.veins = VeinTable.build(
+            content.blocks,
+            vein_regions(
+                {
+                    block: [regions[k].uv for k in keys]
+                    for block, keys in vein_keys.items()
+                },
+                len(content.blocks),
+                variants,
+            ),
+        )
+        """Ores drawn over the rock around them, see `render.veins`."""
         self.has_ends, self.end_uvs = trunk_ends(content, self.tiles)
         """Whether a block has root and top textures, and their texture
         coordinates: `end_uvs[block, 0 or 1]`."""
