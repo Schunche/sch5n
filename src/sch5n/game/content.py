@@ -211,6 +211,9 @@ class BlockSpec(_Model):
     """A furnace: its three slots are the input, the fuel and the output."""
     climbable: bool = False
     """Players inside it can climb: jump goes up, otherwise they slide."""
+    one_way: bool = False
+    """Not solid, but a body falling onto its top stands on it; from below
+    and the sides it passes through."""
     liquid: bool = False
     """Not solid: bodies inside it swim, and blocks can be built over it."""
     hurts: int = Field(default=0, ge=0)
@@ -609,6 +612,8 @@ class BlockRegistry:
         """`solid[block_id]` lookup table."""
         self.climbable = np.zeros(count, dtype=np.bool_)
         """`climbable[block_id]` lookup table."""
+        self.one_way = np.zeros(count, dtype=np.bool_)
+        """`one_way[block_id]` lookup table."""
         self.liquid = np.zeros(count, dtype=np.bool_)
         """`liquid[block_id]` lookup table."""
         self.hurts = np.zeros(count, dtype=np.uint8)
@@ -627,6 +632,7 @@ class BlockRegistry:
             self.solid[block.id] = block.spec.solid
             self.light[block.id] = block.spec.light
             self.climbable[block.id] = block.spec.climbable
+            self.one_way[block.id] = block.spec.one_way
             self.liquid[block.id] = block.spec.liquid
             self.slippery[block.id] = block.spec.slippery
             self.sticky[block.id] = block.spec.sticky

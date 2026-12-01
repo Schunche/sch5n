@@ -1892,3 +1892,8 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - The Linux job in `.github/workflows/tests.yml` now runs pytest with `--cov=sch5n` (terminal, XML and HTML reports, kept as the `coverage` artifact) and fails under 93%. Baseline before this work: 94.6% of 31924 statements; the floor sits just under it so noise doesn't break CI.
 - Weakest before: the four `__main__` entry points, `render/gles.py` (40%), `signbox.py` (59%), `scenes/multiplayer.py` (73%), `about.py`, `window_sdl.py`, `resourcepacks.py`, `world/noise.py`, `game/inventory.py`. New test files (17) now cover them at 92 to 100%.
 - Not done: `net/client.py`, `net/steam.py`, `game/session.py`, `server/server.py`, `client/touch.py` (each already above 90%). The Android entry point lives outside `src` and is covered by the emulator smoke job. Three tests already failed before this work: `test_loading`, `test_obsidian`, `test_surroundings_art[particle]` (kelp art). The floor was not re-measured with a second full run, per CLAUDE.md.
+
+## Lily pads as one way platforms (2026-12-01)
+
+- New block flag `one_way` (`BlockSpec`, `Blocks.one_way`, `TileMap.any_one_way`); set on `lily_pad`. `move_and_collide` lands a falling body on such a tile only when its feet were at or above the tile top before the move, so it passes through from below and the sides; `Player.grounded` agrees. Ladders are untouched (they were never platforms, they are `climbable`).
+- A swimmer holding jump rises through the pad and stands on it once released. Placing, removing and washing away are unchanged. Tests: `test_lily_pad.py`.

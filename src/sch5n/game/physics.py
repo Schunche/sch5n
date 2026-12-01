@@ -105,11 +105,16 @@ def move_and_collide(
                 hits.left = True
 
     if dy:
+        previous_bottom = body.y + body.h
         body.y += dy
         xs = _tile_span(body.x, body.x + body.w, tile_size)
         if dy > 0:
             row = math.ceil((body.y + body.h) / tile_size) - 1
-            if _any_solid(tilemap, xs, range(row, row + 1)):
+            # A one way platform only catches a body that was above its top.
+            lands = previous_bottom <= row * tile_size and tilemap.any_one_way(
+                xs.start, row, xs.stop, row + 1
+            )
+            if lands or _any_solid(tilemap, xs, range(row, row + 1)):
                 body.y = row * tile_size - body.h
                 hits.down = True
         else:
