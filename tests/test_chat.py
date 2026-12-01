@@ -4,7 +4,14 @@
 from __future__ import annotations
 
 from sch5n.client import keys
-from sch5n.client.chat import ChatBox, format_line, wrap
+from sch5n.client.chat import (
+    SHOW_SECONDS,
+    TIP_PREFIX,
+    ChatBox,
+    format_line,
+    wrap,
+)
+from sch5n.client.chat_style import KIND_COLORS, name_marks
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
 from sch5n.net.protocol import ChatMessage
@@ -54,6 +61,25 @@ def test_format_lines() -> None:
     assert format_line(leave) == "a left the game"
     system = ChatMessage(kind=ChatKind.SYSTEM, text="hello")
     assert format_line(system) == "hello"
+
+
+def test_a_tip_reads_as_one_and_fades_like_any_line() -> None:
+    """A tip has no sender, its own colour, and stays in the history."""
+    tip = ChatMessage(kind=ChatKind.TIP, text="Eat something.")
+    assert format_line(tip) == f"{TIP_PREFIX}Eat something."
+    assert not name_marks(tip)
+    assert KIND_COLORS[ChatKind.TIP] not in {
+        KIND_COLORS[ChatKind.ACHIEVEMENT],
+        KIND_COLORS[ChatKind.DEATH],
+    }
+    box = ChatBox()
+    box.add(tip, 0)
+    (line,) = box._wrapped(1, TICK_RATE, 60)  # ruff: ignore[private-member-access]
+    assert line.kind is ChatKind.TIP
+    late = SHOW_SECONDS * TICK_RATE * 2
+    assert not box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
+    box.start()
+    assert box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
 
 
 def test_typing_and_sending() -> None:

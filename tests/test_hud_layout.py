@@ -51,7 +51,6 @@ def busy_spec(
         debug=DebugSpec(380.0, 13, 18.0, 6.0),
         flow=[
             FlowItem("notice", 300.0, 0, 1, 20.0),
-            FlowItem("tip", 340.0, 12, 3, 20.0, keep=3),
             FlowItem("pickups", 200.0, 0, PICKUPS, 24.0),
         ],
     )
@@ -112,7 +111,7 @@ def test_nothing_without_vitals_shows_breath() -> None:
 
 
 def test_the_death_message_clears_the_rest() -> None:
-    """Dying hides the map, boss, toast and tips, and takes the middle."""
+    """Dying hides the map, boss, toast and notices, and takes the middle."""
     spec = busy_spec((800, 600), 3, dead=True, death=(320.0, 70.0))
     plan = plan_hud(spec)
     assert plan.death is not None

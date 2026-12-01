@@ -24,6 +24,7 @@ KIND_COLORS: dict[ChatKind, Color] = {
     ChatKind.DEATH: (240, 122, 122),
     ChatKind.ACHIEVEMENT: (250, 214, 100),
     ChatKind.WHISPER: (214, 184, 255),
+    ChatKind.TIP: (140, 200, 236),
 }
 """Colour of the lines that are not somebody talking; system lines use the
 theme's accent."""

@@ -77,3 +77,23 @@ def test_an_unsaved_world_leaves_no_log_and_stale_logs_go(
     assert not server.chat_log
     _talk(server, content)
     assert not path.exists()
+
+
+def test_tips_are_never_kept_in_the_log(
+    content: Content, tmp_path: Path
+) -> None:
+    """A tip belongs to one player's game: not written, not read back."""
+    world = tmp_path / "w.world.json"
+    path = chat_log_path(world)
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path, world)
+    server._record(ChatKind.TIP.value, "", "Eat something.")  # ruff: ignore[private-member-access]
+    _talk(server, content)
+    server.save(world)
+    assert ChatKind.TIP.value not in {row[1] for row in read_recent(path, 50)}
+
+    append_line(path, ChatKind.TIP.value, "", "Eat something.")
+    again = Server(content, flat_world(content), name="t")
+    again.attach_chat_log(path, world)
+    assert again.chat_log
+    assert all(m.kind is not ChatKind.TIP for m in again.chat_log)

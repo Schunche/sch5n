@@ -55,6 +55,8 @@ PAGE_LINES = 4
 """Lines the page keys scroll."""
 STRIPE = 3
 """Width in pixels of the bar before lines the game wrote."""
+TIP_PREFIX = "Tip: "
+"""Before the text of a tip, so it reads as one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,6 +298,8 @@ def format_line(
             return f"{message.sender}{WHISPER_VERB}{message.target}: {text}"
         case ChatKind.SYSTEM | ChatKind.DEATH | ChatKind.ACHIEVEMENT:
             return show_links(message.text, labels or {}, titles)
+        case ChatKind.TIP:
+            return f"{TIP_PREFIX}{message.text}"
 
 
 def _shared_start(words: list[str]) -> str:

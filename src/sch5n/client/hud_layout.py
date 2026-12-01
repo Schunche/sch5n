@@ -5,8 +5,8 @@ Everything is placed from sizes the caller measured, so the layout is plain
 arithmetic that tests can run at any window size and GUI scale. The screen
 is split into zones:
 
-- top left: the hotbar, the name of the held item, and under it the notices,
-  tips and pickup popups, or the player list;
+- top left: the hotbar, the name of the held item, and under it the notices
+  and pickup popups, or the player list;
 - top right: one column with the health and hunger bars, the breath meter,
   the effects, the boss bar, the map and the achievement toast;
 - bottom left: the chat; bottom right: the F3 lines;
@@ -251,7 +251,7 @@ def effective_pixel(
 
 @dataclass(frozen=True, slots=True)
 class FlowItem:
-    """Something in the stack under the hotbar: a notice, a tip, a list."""
+    """Something in the stack under the hotbar: a notice or a list."""
 
     key: str
     width: float
@@ -522,8 +522,8 @@ def _fit_flow(
 ) -> dict[str, int]:
     """Cut the stack down to `room`.
 
-    The pickups go first, then the tip, the notice and last the rows of the
-    player list.
+    The pickups go first, then the notice and last the rows of the player
+    list.
 
     Returns:
         dict[str, int]: Rows each item keeps; none if it is left out.
@@ -540,7 +540,6 @@ def _fit_flow(
 
     for key, by_row in (
         ("pickups", True),
-        ("tip", False),
         ("notice", False),
         ("players", True),
     ):
@@ -553,7 +552,7 @@ def _fit_flow(
 
 
 def _flow(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
-    """Stack notices, tips, pickups and the player list under the hotbar."""
+    """Stack notices, pickups and the player list under the hotbar."""
     if spec.inventory_open or spec.dead or not spec.flow:
         return
     gap = scaled(GAP, spec.unit)

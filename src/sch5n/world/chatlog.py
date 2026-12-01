@@ -2,8 +2,9 @@
 """Chat history kept in a file next to the world.
 
 One line per message: `timestamp<TAB>kind<TAB>sender<TAB>text`. Kinds are
-those of `ChatKind` plus `command` for a typed command. The file is only
-ever appended to.
+those of `ChatKind` plus `command` for a typed command; tips are never kept,
+since only their own player's game knows them. The file is only ever
+appended to.
 """
 
 from __future__ import annotations

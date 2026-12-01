@@ -780,13 +780,16 @@ class Server:
         stale, from a world that was deleted or never saved, and goes.
 
         Commands and what the server told players come back as system
-        lines, so history shows what happened without repeating it.
+        lines, so history shows what happened without repeating it. Tips
+        belong to one player's own game and never come back.
         """
         self.chat_path = path
         if not world_file.exists():
             path.unlink(missing_ok=True)
         for stamp, kind, sender, text in read_recent(path, CHAT_HISTORY):
             when = _seconds(stamp)
+            if kind == ChatKind.TIP:
+                continue
             if kind == COMMAND:
                 line = ChatMessage(
                     kind=ChatKind.SYSTEM,
@@ -806,7 +809,7 @@ class Server:
             self.chat_log.append(line)
 
     def _record(self, kind: str, sender: str, text: str) -> None:
-        if self.chat_path is not None:
+        if self.chat_path is not None and kind != ChatKind.TIP:
             self._unsaved_chat.append((kind, sender, text))
 
     def _record_reply(self, text: str) -> None:

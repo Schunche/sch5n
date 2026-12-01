@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
 
 SHOW_SECONDS = 8
-"""How long a tip stays on screen."""
+"""How long a tip counts as showing: no other tip starts meanwhile."""
 QUIET_SECONDS = 45
 """Quiet after a tip, so a new player is not handed one after another.
 Tips about danger (`URGENT`) do not wait."""

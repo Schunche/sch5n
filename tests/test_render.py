@@ -99,8 +99,9 @@ from sch5n.game.player import Swing
 from sch5n.game.weather import noise
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession
-from sch5n.net.protocol import ChatMessage
+from sch5n.net.protocol import ChatMessage, ChatSend
 from sch5n.server.server import Server
+from sch5n.world.chatlog import chat_log_path, read_recent
 from sch5n.world.io import DEFAULT_MAP, BackupError, map_file
 from sch5n.world.save import World, WorldInfo, list_worlds, load_world
 from sch5n.world.terrain import Terrain
@@ -116,6 +117,7 @@ if TYPE_CHECKING:
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
     from sch5n.game.config import SkyConfig
+    from sch5n.net.protocol import ClientMessage
 
 RED = (255, 0, 0)
 MIN_BACKGROUND_STD = 10
@@ -2232,6 +2234,69 @@ def test_other_players_get_name_tags_with_typing_bubbles(app: App) -> None:
     host.close()
 
 
+def test_a_tip_is_written_only_in_the_players_own_chat(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tip lands in this player's chat box and goes nowhere else.
+
+    Nothing about it is sent, the other player never gets it, and the
+    world's chat log does not keep it.
+    """
+    world = tmp_path / "tips.world.json"
+    host = Server(app.content, load_start_map(app), name="Tips")
+    host.attach_chat_log(chat_log_path(world), world)
+    ann = ClientSession(host.connect_local(), app.content, "Ann")
+    bob = ClientSession(host.connect_local(), app.content, "Bob")
+    sent: list[ClientMessage] = []
+    send = ann.connection.send
+
+    def spy(message: ClientMessage) -> None:
+        sent.append(message)
+        send(message)
+
+    monkeypatch.setattr(ann.connection, "send", spy)
+    for _ in range(3):
+        host.step()
+        ann.poll()
+        bob.poll()
+    before = app.settings
+    app.update_settings(seen_hints=[], show_hints=True)
+    try:
+        play = PlayScene(app, ann)
+        for _ in range(5):
+            play.tick()
+            host.step()
+            bob.poll()
+        tip = play.hints.text
+        assert tip
+        assert [
+            e.message.text
+            for e in play.chat.entries
+            if e.message.kind is ChatKind.TIP
+        ] == [tip]
+        assert sent
+        assert not any(isinstance(m, ChatSend) for m in sent)
+        assert all(tip not in m.model_dump_json() for m in sent)
+        for session in (ann, bob):
+            assert all(m.kind is not ChatKind.TIP for m in session.chat)
+            assert all(tip not in m.text for m in session.chat)
+        assert all(m.kind is not ChatKind.TIP for m in host.chat_log)
+        host.save(world)
+        rows = read_recent(chat_log_path(world), 100)
+        assert rows
+        assert all(
+            kind != ChatKind.TIP and tip not in text
+            for _stamp, kind, _sender, text in rows
+        )
+        assert draw(app, play).any()
+        play.leave()
+    finally:
+        app.update_settings(
+            seen_hints=before.seen_hints, show_hints=before.show_hints
+        )
+        host.close()
+
+
 def test_rain_veils_the_screen_but_not_under_a_roof(app: App) -> None:
     """In a shower the world is grayer; under a roof the rain stays out."""
     from sch5n.game.weather import rain_amount  # ruff: ignore[import-outside-top-level]
@@ -4039,10 +4104,14 @@ def fill_hud(
         player.vitals.effects.apply(kind, POTION_TICKS)
     player.breath = player.tuning.breath_ticks // 2
     play.show_notice("Saved the world, and a very long note about it besides")
-    play.hints.text = (
-        "Walls give no grip. Climbing claws let you slide down and jump off."
+    play.chat.add(
+        ChatMessage(
+            kind=ChatKind.TIP,
+            text="Walls give no grip. Climbing claws let you slide down and"
+            " jump off.",
+        ),
+        play.ticks,
     )
-    play.hints.left = POTION_TICKS
     for name in ("cobblestone", "stick", "leaf", "iron_axe", "apple"):
         play.pickups.popups.append(Popup(name, 3))
     play.toasts.push(app.content.achievements[0].id)

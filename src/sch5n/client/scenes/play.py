@@ -130,7 +130,7 @@ from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.discovery import lan_addresses
 from sch5n.net.notices import describe_end
-from sch5n.net.protocol import InventoryAction
+from sch5n.net.protocol import ChatMessage, InventoryAction
 from sch5n.net.steam import SteamListener
 from sch5n.world.save import World, save_world, unique_name, world_path
 from sch5n.world.tilemap import CHUNK_SHIFT
@@ -184,9 +184,6 @@ PICKUP_GAP = 4
 """Text size, icon size and spacing of the pickup popups."""
 HURT_SHAKE = 3.0
 """World pixels the picture shakes at first when the player is hurt."""
-HINT_PLATE = 6
-"""Pixels the dim plate behind a tip reaches past its text."""
-HINT_PLATE_ALPHA = 0.4
 DEBUG_SIZE = 14
 """Font size of the F3 lines."""
 DEBUG_GAP = 2
@@ -371,8 +368,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.ticks = 0
         self.notice = ""
         self.notice_ticks = 0
-        self._tip_lines: list[str] = []
-        """The tip, broken into lines that fit under the hotbar."""
         self._debug_text: list[str] = []
         """The F3 lines of this frame."""
         self._jump_requested = False
@@ -2049,7 +2044,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._pings_heard = count
 
     def _tick_hints(self) -> None:
-        """Let the tips follow what the player is doing."""
+        """Let the tips follow what the player is doing.
+
+        A tip that starts goes into this player's own chat box. It is never
+        sent: other players do not see it and the chat log does not keep it.
+        """
         player = self.player
         if player is None or not self.app.settings.show_hints:
             return
@@ -2072,6 +2071,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         )
         if shown is not None:
+            self.chat.add(
+                ChatMessage(kind=ChatKind.TIP, text=self.hints.text),
+                self.ticks,
+            )
             self.app.update_settings(
                 seen_hints=[*self.app.settings.seen_hints, shown]
             )
@@ -2184,21 +2187,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         return Rect(x, y - size / 2, width, len(stations) * size)
 
-    def _wrap_tip(self, width: float) -> list[str]:
-        """Break the tip into lines that fit `width` with its plate.
-
-        Returns:
-            list[str]: The lines; none without a tip.
-
-        """
-        if not self.hints.text:
-            return []
-        text, size = self.app.text, self._notice_size
-        char = max(1, text.measure("M", size)[0])
-        return wrap(
-            self.hints.text, max(8, int((width - 2 * HINT_PLATE) // char))
-        )
-
     def _flow_width(self) -> float:
         """Tell how wide the stack under the hotbar may be.
 
@@ -2217,7 +2205,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _flow_items(self, width: float) -> list[FlowItem]:
         """Measure what goes in the stack under the hotbar.
 
-        That is the notice, the tip, the pickups and the player list.
+        That is the notice, the pickups and the player list.
 
         Returns:
             list[FlowItem]: What is on, in the order it is stacked.
@@ -2226,26 +2214,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         unit, size = self._unit, self._notice_size
         items: list[FlowItem] = []
-        self._tip_lines = []
         if self._player_list_shown():
             items.append(self._player_list_flow())
         if self.notice_ticks:
             w, h = app.text.measure(self.notice, size)
             items.append(FlowItem("notice", min(w, width), 0, 1, h))
-        if self.hints.text and not self.sleep_fade:
-            self._tip_lines = self._wrap_tip(width)
-            line = self._line_height(size)
-            w = max(app.text.measure(t, size)[0] for t in self._tip_lines)
-            items.append(
-                FlowItem(
-                    "tip",
-                    w + 2 * HINT_PLATE,
-                    2 * HINT_PLATE,
-                    len(self._tip_lines),
-                    line,
-                    keep=len(self._tip_lines),
-                )
-            )
         if self.pickups.popups:
             icon = scaled(PICKUP_ICON, unit)
             label = scaled(PICKUP_SIZE, unit)
@@ -2337,29 +2310,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         sizes = list(starmap(self.app.text.measure, self._death_lines()))
         return max(w for w, _ in sizes), sum(h for _, h in sizes)
-
-    def _draw_tip(self, area: Rect, lines: list[str]) -> None:
-        """Draw the tip in `area`.
-
-        A dim plate keeps the orange text readable over bright sky.
-        """
-        app = self.app
-        app.batch.shape(
-            (area.x, area.y, area.w, area.h),
-            (0.0, 0.0, 0.0, HINT_PLATE_ALPHA),
-            radius=HINT_PLATE,
-        )
-        line_h = self._line_height(self._notice_size)
-        for index, line in enumerate(lines):
-            app.text.draw_shadowed(
-                app.batch,
-                line,
-                (area.x + HINT_PLATE, area.y + HINT_PLATE + index * line_h),
-                TextStyle(
-                    size=self._notice_size,
-                    color=rgba(app.ui.color("accent")),
-                ),
-            )
 
     @property
     def _unit(self) -> int:
@@ -2850,8 +2800,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         for key, area in plan.flow.items():
             if key == "notice":
                 self._draw_notice(area)
-            elif key == "tip":
-                self._draw_tip(area, self._tip_lines)
             elif key == "pickups":
                 self._draw_pickups(area, plan.flow_rows[key])
         self._draw_maps(plan)

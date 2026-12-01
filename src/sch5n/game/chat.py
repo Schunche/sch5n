@@ -41,6 +41,9 @@ class ChatKind(StrEnum):
     """A player unlocked an achievement."""
     WHISPER = "whisper"
     """A private message from `sender` to one other player."""
+    TIP = "tip"
+    """A tip for a new player, written by their own game and seen only by
+    them: it never goes through the server or into the world's chat log."""
 
 
 def sanitize(text: str, limit: int = MAX_CHAT_LENGTH) -> str:
