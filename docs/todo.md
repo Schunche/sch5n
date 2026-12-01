@@ -45,3 +45,35 @@ steps are in `android.md`.
    its own attack patterns, a summoning item or condition, a death
    animation (bosses already get a bigger one), and loot that unlocks
    something. Ask the user for the line-up before building it.
+
+## Paused (resume here)
+
+Work stopped on request; these are open, in this order:
+
+- **Caves (terrain v8), unfinished.** The work in progress is saved as
+  `docs/wip/caves-v8.patch` (applies on `auto` with `git apply`): big
+  caverns, surface entrances (ravines, sinkholes, hillside mouths),
+  underground lakes, decoration (dripstone, mossy stone, glow vines) and
+  ore along cave walls, in `src/sch5n/world/caves.py` and `noise.py`. It
+  is untested and unreviewed: apply it, review it, add the v7
+  fingerprint test, finish `tests/test_caves.py`, check generation time
+  per chunk, then commit and delete the patch. The user asked for big
+  caverns, surface entrances, lakes, decoration and ore on walls (not
+  long winding tunnels).
+- **Tool art: waiting for the user's go.** Retry sheet (iron and copper
+  pickaxe, axe, shovel, lopper) was shown; on approval draw every
+  material in that style, the held lopper, and the shovel drawn behind
+  the body on the step frames. Earlier redraws (eb6d1e0 and two style
+  directions) were rejected: keep shapes unmistakable (T-shaped pick,
+  one-sided wedge axe, spade shovel), held size like the sword, clean
+  1px lines.
+- **Tool traits per material: waiting for the user's yes.** One trait
+  per ore for all its tools (copper cheap and quick, tin quickest and
+  weakest, lead heavy, iron baseline, silver quick, tungsten durable,
+  gold very fast and fragile, platinum strong); optional silver bonus
+  against undead needs an undead flag on creatures.
+- **Backgrounds:** distant layers are dull (flat red band, mesas as plain
+  stripes at one distance): more layers with haze, texture on near
+  hills, variety per biome.
+- **Texture variants, batches 2 and 3:** building blocks, then plants.
+
