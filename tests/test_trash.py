@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from sch5n.game.config import GameMode
 from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput
@@ -93,12 +91,9 @@ def test_the_trash_can_is_forged_from_iron_at_the_smithy(
     assert walk.have("iron_ingot") == 0
 
 
-@pytest.mark.parametrize("mode", [GameMode.SURVIVAL, GameMode.CREATIVE])
-def test_the_trash_slot_destroys_the_cursor_stack(
-    content: Content, mode: GameMode
-) -> None:
+def test_the_trash_slot_destroys_the_cursor_stack(content: Content) -> None:
     """The server throws the held stack away, and nothing is dropped."""
-    server = server_for(content, mode)
+    server = server_for(content, GameMode.CREATIVE)
     alice = join(server, content)
     player = next(iter(server.game.players.values()))
     player.inventory.cursor = stack(content)
@@ -114,9 +109,24 @@ def test_the_trash_slot_destroys_the_cursor_stack(
     assert alice.world.inventory.cursor is None
 
 
+def test_survival_has_no_trash_slot(content: Content) -> None:
+    """The server keeps the held stack: only the trash can destroys."""
+    server = server_for(content)
+    alice = join(server, content)
+    player = next(iter(server.game.players.values()))
+    player.inventory.cursor = stack(content)
+    alice.inventory(InventoryAction.TRASH)
+    step(server, [alice], TICKS)
+    assert alice.state is SessionState.PLAYING
+    held = player.inventory.cursor
+    assert held is not None
+    assert held.item.name == "stick"
+    assert held.amount == STACK
+
+
 def test_trashing_with_an_empty_cursor_does_nothing(content: Content) -> None:
     """Nothing is lost, and nobody is thrown out for asking."""
-    server = server_for(content)
+    server = server_for(content, GameMode.CREATIVE)
     alice = join(server, content)
     player = next(iter(server.game.players.values()))
     before = [s.amount if s else 0 for s in player.inventory]
@@ -130,7 +140,7 @@ def test_a_stack_dragged_into_the_trash_slot_goes_alone(
     content: Content,
 ) -> None:
     """Only the cursor is destroyed; the slots it came from stay."""
-    server = server_for(content)
+    server = server_for(content, GameMode.CREATIVE)
     alice = join(server, content)
     player = next(iter(server.game.players.values()))
     player.inventory.slots[BACKPACK] = stack(content, "dirt_block")
@@ -235,8 +245,20 @@ def test_two_players_share_one_can(content: Content) -> None:
     assert can[0] is None
     assert one.inventory.cursor is None
     assert two.inventory.cursor is None
+
+
+def test_each_player_has_a_trash_slot_in_creative(content: Content) -> None:
+    """In a creative multiplayer game each slot takes its own stack."""
+    server = server_for(content, GameMode.CREATIVE)
+    alice = join(server, content, "alice")
+    bob = join(server, content, "bob")
+    one, two = server.game.players.values()
     one.inventory.cursor = stack(content, "stone_block")
+    two.inventory.cursor = stack(content, "dirt_block")
     bob.inventory(InventoryAction.TRASH)
+    step(server, [alice, bob], TICKS)
+    assert one.inventory.cursor is not None
+    assert two.inventory.cursor is None
     alice.inventory(InventoryAction.TRASH)
     step(server, [alice, bob], TICKS)
     assert one.inventory.cursor is None

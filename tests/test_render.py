@@ -1321,8 +1321,9 @@ def test_guests_save_a_copy(app: App) -> None:
 
 
 MIN_HINT_CONTRAST = 16
-PANELS_WITH_CHEST = 5
-"""Inventory, crafting, armor, trash slot and an open chest."""
+PANELS_WITH_CHEST = 4
+"""Inventory, crafting, armor and an open chest; survival has no trash
+slot."""
 """Colour spread above which a slot shows more than its flat fill."""
 
 
@@ -1395,6 +1396,24 @@ def test_crafting_in_the_open_inventory(app: App) -> None:
     play.leave()
 
 
+def creative_play(app: App) -> PlayScene:
+    """Start a creative game on the default map.
+
+    Returns:
+        PlayScene: The scene, its trash slots laid out.
+
+    """
+    app.options = replace(app.options, game_mode=GameMode.CREATIVE)
+    try:
+        play = PlayScene.singleplayer(app)
+    finally:
+        app.options = replace(app.options, game_mode=GameMode.SURVIVAL)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    assert play.world.mode is GameMode.CREATIVE
+    return play
+
+
 def trash_click(play: PlayScene, rect: Rect) -> None:
     """Click the middle of a rectangle the way a player does, and wait."""
     for action in (keys.PRESS, keys.RELEASE):
@@ -1410,7 +1429,7 @@ def test_the_trash_slot_shows_a_bin_and_destroys_what_is_dropped(
     app: App,
 ) -> None:
     """The slot next to the inventory hints at a bin; a click destroys."""
-    play = PlayScene.singleplayer(app)
+    play = creative_play(app)
     play.inventory_open = True
     pixels = draw(app, play)
     main = play.trash.main
@@ -1444,7 +1463,7 @@ def test_the_trash_slot_shows_a_bin_and_destroys_what_is_dropped(
 
 def test_the_trash_slot_is_not_in_the_closed_inventory(app: App) -> None:
     """With the inventory shut, a click there is not a click on the slot."""
-    play = PlayScene.singleplayer(app)
+    play = creative_play(app)
     play.inventory_open = False
     main = play.trash.main
     assert main is not None
@@ -1455,6 +1474,34 @@ def test_the_trash_slot_is_not_in_the_closed_inventory(app: App) -> None:
     play.tick()
     trash_click(play, main.slot_rect(0))
     assert inventory.cursor is not None
+    play.leave()
+
+
+def test_survival_has_no_trash_slot(app: App) -> None:
+    """Not drawn, not clicked: the stack stays where the slot would be."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.inventory_open = True
+    assert play.world.mode is GameMode.SURVIVAL
+    assert play.trash.main is None
+    assert play.trash.layouts == []
+    armor = play.armor_layout
+    last = armor.slot_rect(armor.slot_count - 1)
+    step = armor.slot_size + armor.padding + play.inventory_layout.padding
+    below = Rect(last.x, last.y + step, last.w, last.h)
+    assert not play.trash.at(below.center)
+    server = play.server
+    assert server is not None
+    inventory = server.game.players[play.world.local_id].inventory
+    inventory.cursor = ItemStack(app.content.items["oak_log"], 5)
+    play.tick()
+    app.audio.played.clear()
+    trash_click(play, below)
+    assert "crumple" not in app.audio.played
+    assert inventory.cursor is not None
+    assert inventory.cursor.item.name == "oak_log"
+    assert draw(app, play).any()
     play.leave()
 
 
@@ -1570,7 +1617,7 @@ def test_double_click_gathers_and_shift_click_stows(app: App) -> None:
 
 
 def test_the_grid_grows_beside_a_bench(app: App) -> None:
-    """Near a bench the open inventory shows a 3x3 grid and names it."""
+    """Near a bench the open inventory shows a 3x3 grid, but no note."""
     play = PlayScene.singleplayer(app)
     play.inventory_open = True
     play.tick()
@@ -1584,7 +1631,10 @@ def test_the_grid_grows_beside_a_bench(app: App) -> None:
     bench = app.content.blocks.id_of("crafting_bench")
     server.game.tilemap.set(*tile, bench)
     play.tick()
-    play.render()
+    name = app.content.items["crafting_bench"].spec.name
+    with patch.object(app.text, "draw", wraps=app.text.draw) as text:
+        play.render()
+    assert all(name not in str(call.args) for call in text.call_args_list)
     assert play.world.inventory.crafting_side == MAX_CRAFTING_SIDE
     layout = play.crafting_layout
     x, y = (round(v) for v in layout.slot_rect(8).center)

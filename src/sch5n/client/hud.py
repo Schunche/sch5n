@@ -33,13 +33,10 @@ if TYPE_CHECKING:
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
     from sch5n.client.ui import CraftingLayout, InventoryLayout
-    from sch5n.game.content import ItemDef
     from sch5n.game.inventory import Inventory, ItemStack
 
 
 TOOLTIP_PADDING = 10
-MAX_STATION_ROWS = 6
-"""Stations named beside the crafting result; more would not fit."""
 TOOLTIP_GAP = 4
 """Pixels between tooltip lines."""
 TOOLTIP_OFFSET = (18, 18)
@@ -601,41 +598,6 @@ class Hud:
             border,
             SlotLook(hovered=layout.on_result(mouse), hint="result"),
         )
-
-    def draw_station(
-        self,
-        batch: SpriteBatch,
-        layout: CraftingLayout,
-        stations: Sequence[ItemDef],
-    ) -> None:
-        """List the stations in reach, one row each: icon and name."""
-        x, y = layout.station_pos
-        size = round(layout.inventory.slot_size)
-        shown = stations[:MAX_STATION_ROWS]
-        top = y - size / 2  # The first row stays level with the result.
-        for row, station in enumerate(shown):
-            icon = self.assets.slot_icon(station, size)
-            cy = top + (row + 0.5) * size
-            batch.sprite(
-                self.assets.atlas,
-                (
-                    round(x),
-                    round(cy - icon.height / 2),
-                    icon.width,
-                    icon.height,
-                ),
-                icon,
-            )
-            self.text.draw(
-                batch,
-                station.spec.name,
-                (x + icon.width + self.style.px(TOOLTIP_PADDING), cy),
-                TextStyle(
-                    size=self.style.font(self.style.button.font_size),
-                    color=rgba(self.style.color("accent")),
-                    anchor=Anchor.MIDDLE_LEFT,
-                ),
-            )
 
     def draw_tooltip(
         self,

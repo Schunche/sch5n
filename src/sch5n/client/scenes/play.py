@@ -31,8 +31,6 @@ from sch5n.client.hud import (
     BOSS_BAR,
     BOSS_NAME_GAP,
     BOSS_NAME_SIZE,
-    MAX_STATION_ROWS,
-    TOOLTIP_PADDING,
     Hud,
     LineKind,
     SlotLook,
@@ -143,7 +141,6 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.window import Event
-    from sch5n.game.content import ItemDef
     from sch5n.game.inventory import Inventory
     from sch5n.game.mobs import Mob
     from sch5n.game.player import Player
@@ -636,6 +633,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Place the armor slots at the right end of the crafting row.
 
         They stay clear of the crafting grid, which is wider at a bench.
+        The trash slot under them is only there in creative.
         """
         layout = self.inventory_layout
         step = layout.slot_size + layout.padding
@@ -651,7 +649,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             slot_count=count,
             origin=(left, crafting.slot_rect(0).y),
         )
-        self.trash.place_main(self.armor_layout, layout.padding)
+        if self.world.mode.creative:
+            self.trash.place_main(self.armor_layout, layout.padding)
+        else:
+            self.trash.main = None
 
     def _lay_out_chest(self) -> None:
         """Place the open chest again, and the recipe book around it."""
@@ -2160,11 +2161,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         if self._palette_shown and self.palette.usable:
             panels.append(self.palette.frame)
-        panels.extend(
-            rect
-            for rect in (self._defense_rect(), self._station_rect())
-            if rect is not None
-        )
+        panels.append(self._defense_rect())
         return panels
 
     def _defense_rect(self) -> Rect:
@@ -2188,48 +2185,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _defense_text(self) -> str:
         return f"Defense {self.world.inventory.defense}"
-
-    def _stations_in_reach(self) -> list[ItemDef]:
-        """List the crafting stations in reach, which enlarge the grid.
-
-        Returns:
-            list[ItemDef]: One item for each, by name of the station.
-
-        """
-        reach = self.world.inventory.stations
-        content = self.app.content
-        found: dict[str, ItemDef] = {}
-        for item in content.items:
-            places = item.spec.places
-            if places is None:
-                continue
-            spec = content.blocks.by_name(places).spec
-            if spec.crafting_side is not None and spec.station in reach:
-                found[spec.station or ""] = item
-        return [found[name] for name in sorted(found)]
-
-    def _station_rect(self) -> Rect | None:
-        """Area of the station names beside the crafting result.
-
-        Returns:
-            Rect | None: Screen rectangle, `None` with no station in reach.
-
-        """
-        stations = self._stations_in_reach()[:MAX_STATION_ROWS]
-        if not stations:
-            return None
-        layout = self.crafting_layout
-        x, y = layout.station_pos
-        size = round(layout.inventory.slot_size)
-        px = self.app.ui.px
-        font = self.app.ui.font(self.app.ui.button.font_size)
-        width = max(
-            self.app.assets.slot_icon(item, size).width
-            + px(TOOLTIP_PADDING)
-            + self.app.text.measure(item.spec.name, font)[0]
-            for item in stations
-        )
-        return Rect(x, y - size / 2, width, len(stations) * size)
 
     def _flow_width(self) -> float:
         """Tell how wide the stack under the hotbar may be.
@@ -2811,7 +2766,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.trash.draw(self.hud, batch, mouse)
             self._draw_chest(mouse)
             self._draw_books(inventory, mouse)
-            self._draw_station()
             self.hud.draw_cursor_stack(batch, inventory, mouse)
             self._draw_tooltip(mouse)
         self._draw_sleep()
@@ -3355,12 +3309,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     anchor=Anchor.MIDDLE_LEFT if beside else Anchor.CENTER,
                 ),
             )
-
-    def _draw_station(self) -> None:
-        """Name the crafting stations in reach, which enlarge the grid."""
-        found = self._stations_in_reach()
-        if found:
-            self.hud.draw_station(self.app.batch, self.crafting_layout, found)
 
     def hovered_stack(self, mouse: tuple[float, float]) -> ItemStack | None:
         """Find the stack under the mouse in the open inventory.

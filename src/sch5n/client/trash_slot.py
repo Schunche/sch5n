@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Schunche
 """The trash slots of the open inventory.
 
-A stack put into one is destroyed for good. There is always one under the
-armor slots; a creative game has a second one beside the item palette,
-where stacks are thrown away most.
+A stack put into one is destroyed for good. Only creative games have them:
+one under the armor slots, and a second one beside the item palette, where
+stacks are thrown away most. Survival has the trash can block instead.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class TrashSlots:
     """Where the trash slots are, and how they are drawn."""
 
     main: InventoryLayout | None = None
-    """The slot under the armor, always there."""
+    """The slot under the armor, in creative games."""
     beside: InventoryLayout | None = None
     """The one beside the creative palette, if it is drawn and has room."""
 

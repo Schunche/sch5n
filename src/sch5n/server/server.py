@@ -303,9 +303,16 @@ def _click_grid(inventory: Inventory, message: InventoryMessage) -> None:
 
 
 def _arrange(
-    inventory: Inventory, message: InventoryMessage, content: Content
+    inventory: Inventory,
+    message: InventoryMessage,
+    content: Content,
+    *,
+    creative: bool,
 ) -> None:
-    """Move many items at once. Slots that no longer exist are ignored."""
+    """Move many items at once. Slots that no longer exist are ignored.
+
+    Only creative games have a trash slot; survival has the trash can.
+    """
     match message.action:
         case InventoryAction.CRAFT:
             craft(inventory, content)
@@ -316,7 +323,8 @@ def _arrange(
         case InventoryAction.GATHER:
             inventory.gather(message.index)
         case InventoryAction.TRASH:
-            inventory.cursor = None  # destroyed for good
+            if creative:
+                inventory.cursor = None  # destroyed for good
         case InventoryAction.FILL_RECIPE | InventoryAction.FILL_RECIPE_ALL:
             fill_recipe(
                 inventory,
@@ -1568,7 +1576,12 @@ class Server:
                 | InventoryAction.SPREAD_SINGLE
                 | InventoryAction.TRASH
             ):
-                _arrange(inventory, message, self.game.content)
+                _arrange(
+                    inventory,
+                    message,
+                    self.game.content,
+                    creative=self.game.creative,
+                )
             case InventoryAction.CLOSE:
                 self.game.return_cursor_stack(player)
             case InventoryAction.TAKE_ITEM | InventoryAction.TAKE_ITEM_QUICK:
