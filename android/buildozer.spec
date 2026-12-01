@@ -58,9 +58,11 @@ android.minapi = 24
 android.ndk_api = 24
 android.ndk = 28c
 android.accept_sdk_license = True
-# x86_64 (emulators) doubles the native builds, Rust and numpy included;
-# add it when needed: arm64-v8a, x86_64
-android.archs = arm64-v8a
+# x86_64 is for the emulator test in CI: it runs the game natively there,
+# where arm64 code goes through Android's ARM translation, which lacks
+# instructions real phones have. It doubles the native builds and grows
+# the APK; phones use arm64-v8a.
+android.archs = arm64-v8a, x86_64
 android.allow_backup = True
 android.debug_artifact = apk
 

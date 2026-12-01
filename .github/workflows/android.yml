@@ -55,7 +55,7 @@ jobs:
       - name: Install Rust for Android (pydantic-core)
         run: |
           rustup toolchain install stable --profile minimal
-          rustup target add aarch64-linux-android
+          rustup target add aarch64-linux-android x86_64-linux-android
 
       - name: Cache the Android SDK and NDK
         uses: actions/cache@v4
@@ -112,8 +112,9 @@ jobs:
 
   smoke:
     # Starts the APK on an Android emulator and keeps its log, since a
-    # phone without a computer shows none. The x86_64 emulator runs the
-    # arm64 app through Android's ARM translation (Android 11 and newer).
+    # phone without a computer shows none. The APK also holds x86_64 code,
+    # so the x86_64 emulator runs the game natively instead of through
+    # Android's ARM translation, which lacks instructions phones have.
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
