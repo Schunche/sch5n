@@ -179,11 +179,13 @@ def add_block_textures(
             keys[name] = f"{name}@tile" if changed else name
             builder.add(keys[name], tile)
             if block.spec.leafy:
+                trunk = block.spec.tree == TreePart.TRUNK
                 cut = shape_images(
                     block.name,
                     variant,
                     tile,
-                    trunk=block.spec.tree == TreePart.TRUNK,
+                    trunk=trunk,
+                    under=tiles[0] if trunk and len(tiles) > 1 else None,
                 )
                 for shape, image in cut.items():
                     builder.add(shape, image)

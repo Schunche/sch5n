@@ -12,6 +12,7 @@ from sch5n.client.render.atlas import Region
 from sch5n.client.render.connect import (
     ALPHA_OPEN,
     ALPHA_OTHER,
+    BARK_DEPTH,
     EAST,
     NORTH,
     SHAPE_DARK,
@@ -456,6 +457,45 @@ def test_leaves_inside_a_crown_stay_whole(content: Content) -> None:
     # Stone under the first closes its south; the log under the third closes
     # its south; the leaves of another wood next to the last count as air.
     assert masks.tolist() == [N | W, N | S, N, N | S, N | E | S]
+
+
+def test_a_leafy_log_on_a_bare_log_opens_its_bottom(content: Content) -> None:
+    """The trunk runs into the crown: the leafy log's south side is open.
+
+    On another leafy log, or on leaves, it stays closed.
+    """
+    table = build(content)
+    tiles = {
+        (5, 3): "birch_log_leaf",
+        (5, 4): "birch_log_leaf",
+        (5, 5): "birch_log",
+        (4, 4): "birch_leaf",
+        (6, 4): "birch_leaf",
+    }
+    masks = crown_masks(table, lay(content, tiles))
+    assert masks[3, 4] & S
+    assert not masks[2, 4] & S
+    # Leaves on the bare log keep it closed: they are not trunk.
+    masks = crown_masks(
+        table, lay(content, {(5, 4): "birch_leaf", (5, 5): "birch_log"})
+    )
+    assert not masks[3, 4] & S
+
+
+def test_a_leafy_log_shows_its_bark_where_it_opens_on_the_trunk() -> None:
+    """Cut along the bottom, the leaves of a leafy log reveal the log.
+
+    Elsewhere in the crown, the cut leaves show the air.
+    """
+    bark = np.full((SIZE, SIZE, 4), (220, 210, 190, 255), dtype=np.uint8)
+    on_trunk = ragged_tile(leaf_tile(), S | W | E, 0, trunk=True, under=bark)
+    art = on_trunk[::2, ::2]
+    assert (art[..., 3] == WHITE).all()
+    # The bottom rows are bark, a little shaded under the leaves.
+    assert (art[-BARK_DEPTH:, :, 0] > LEAF[0]).all()
+    assert (art[:BARK_DEPTH, ART // 2, :3] == LEAF[:3]).all()
+    in_crown = ragged_tile(leaf_tile(), W | E, 0, trunk=True, under=bark)
+    assert (art_alpha(in_crown) == OUTSIDE).any()
 
 
 def test_only_leafy_blocks_have_crown_edges(content: Content) -> None:

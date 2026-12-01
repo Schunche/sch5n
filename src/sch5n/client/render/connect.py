@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.render.batch import INSTANCE_FLOATS, sprite_instances
-from sch5n.game.content import shaded
+from sch5n.game.content import TreePart, shaded
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -116,6 +116,11 @@ than the rim of a block."""
 WALL_LIGHT = 6.0
 """How much lighter than the dark rim of a wall the rim is on the sides
 that face the light."""
+BARK_DEPTH = 3
+"""Art rows the leaves of a leafy log leave of the bark below them, where
+the bare trunk goes on under it, on top of the ragged depth."""
+BARK_SHADE = 0.72
+"""How much of its colour the bark keeps just under the leaves."""
 TRUNK_COLUMNS = (5, 11)
 """Art columns the trunk of a leafy log fills: its top and bottom are not
 cut."""
@@ -265,8 +270,17 @@ def _profile(variant: int, side: int) -> np.ndarray:
     return depth
 
 
-def _ragged(mask: int, variant: int, *, trunk: bool) -> np.ndarray:
+def _ragged(
+    mask: int, variant: int, *, trunk: bool, bark: bool = False
+) -> np.ndarray:
     """Find the art pixels the open sides of a tile are eaten into.
+
+    Args:
+        mask: Bits of the open sides.
+        variant: Texture variant, which picks the ragged shape.
+        trunk: Whether a trunk runs through the middle of the tile.
+        bark: Whether the bark of the trunk shows where the south side is
+            cut, so the cut may cross the trunk there.
 
     Returns:
         np.ndarray: Boolean art grid, True where the tile is cut.
@@ -278,7 +292,9 @@ def _ragged(mask: int, variant: int, *, trunk: bool) -> np.ndarray:
         if not mask >> side & 1:
             continue
         depth = _profile(variant, side).copy()
-        if trunk and side in {NORTH, SOUTH}:
+        if side == SOUTH and bark:
+            depth += BARK_DEPTH
+        elif trunk and side in {NORTH, SOUTH}:
             depth[TRUNK_COLUMNS[0] : TRUNK_COLUMNS[1]] = 0
         if side == NORTH:
             cut |= rows < depth[columns]
@@ -347,8 +363,31 @@ def _outline(left: np.ndarray, cut: np.ndarray, mask: int) -> np.ndarray:
     return shade
 
 
+def _bark(cut: np.ndarray, mask: int) -> np.ndarray:
+    """Find the cut pixels where a leafy log shows its bark.
+
+    Its south side is open where the bare trunk goes on below. Then the
+    whole tile is trunk, with the leaves draped over it: wherever they are
+    cut, along the bottom in a ragged hem and along any open side, the
+    bark shows, so the trunk runs up into the crown. A leafy log higher up
+    is inside the crown, and its open sides face the air.
+
+    Returns:
+        np.ndarray: Boolean art grid.
+
+    """
+    if not mask >> SOUTH & 1:
+        return np.zeros((ART, ART), dtype=np.bool_)
+    return cut
+
+
 def ragged_tile(
-    tile: np.ndarray, mask: int, variant: int, *, trunk: bool = False
+    tile: np.ndarray,
+    mask: int,
+    variant: int,
+    *,
+    trunk: bool = False,
+    under: np.ndarray | None = None,
 ) -> np.ndarray:
     """Eat a leafy tile away along its open sides and shade the new edge.
 
@@ -357,6 +396,8 @@ def ragged_tile(
         mask: Bits of the open sides.
         variant: Texture variant, which picks the ragged shape.
         trunk: Whether a trunk runs through the middle of the tile.
+        under: For a leafy log, the log under its leaves, which shows
+            where the leaves are cut along the south side (see `_bark`).
 
     Returns:
         np.ndarray: The cut tile, in the size of `tile`.
@@ -366,15 +407,30 @@ def ragged_tile(
     index = np.arange(ART) * size // ART
     art = tile[index][:, index].astype(np.float32)
     was = art[..., 3] >= OPAQUE
-    cut = (_ragged(mask, variant, trunk=trunk) | _rounded(mask, variant)) & was
+    bark_cut = under is not None
+    cut = (
+        _ragged(mask, variant, trunk=trunk, bark=bark_cut)
+        | _rounded(mask, variant)
+    ) & was
     art[cut, 3] = 0
     art[..., :3] *= _outline(was & ~cut, cut, mask)[..., None]
+    if under is not None:
+        bark = _bark(cut, mask)
+        art[bark] = under[index][:, index][bark]
+        # The leaves cast a shadow on the bark just under them.
+        shaded = bark & np.pad(~cut, ((1, 0), (0, 0)))[:-1]
+        art[shaded, :3] *= BARK_SHADE
     big = np.arange(size) * ART // size
     return np.rint(art[big][:, big]).astype(np.uint8)
 
 
 def shape_images(
-    name: str, variant: int, tile: np.ndarray, *, trunk: bool = False
+    name: str,
+    variant: int,
+    tile: np.ndarray,
+    *,
+    trunk: bool = False,
+    under: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """Make the cut versions of one leafy texture, for every open side mask.
 
@@ -385,7 +441,7 @@ def shape_images(
     """
     return {
         shape_name(name, variant, mask): ragged_tile(
-            tile, mask, variant, trunk=trunk
+            tile, mask, variant, trunk=trunk, under=under
         )
         for mask in range(1, 1 << 4)
     }
@@ -703,6 +759,8 @@ class ConnectTable:
     it: its own colour, or under a cap the soil's."""
     leafy: np.ndarray
     """Whether a block is leaves: positioned textures, cut edges."""
+    trunk: np.ndarray
+    """Whether a block is part of a tree's trunk, leafy or bare."""
     shape_uv: np.ndarray
     """`shape_uv[block, variant, mask]`: texture coordinates of a leafy
     block's texture cut along the open sides in `mask`."""
@@ -735,6 +793,7 @@ class ConnectTable:
         count = len(blocks)
         outlined = np.zeros(count, dtype=np.bool_)
         hangs = np.zeros(count, dtype=np.bool_)
+        trunk = np.zeros(count, dtype=np.bool_)
         sides = np.zeros(count, dtype=np.uint8)
         corners = np.zeros(count, dtype=np.uint8)
         blends = np.zeros((count, count), dtype=np.bool_)
@@ -746,6 +805,7 @@ class ConnectTable:
             spec = block.spec
             outlined[block.id] = shaded(spec)
             hangs[block.id] = spec.overhang
+            trunk[block.id] = spec.tree == TreePart.TRUNK
             pairs.extend((block.id, blocks.id_of(n)) for n in spec.joins)
             for name in spec.blends:
                 blends[block.id, blocks.id_of(name)] = True
@@ -762,6 +822,7 @@ class ConnectTable:
             group=group,
             blends=blends,
             hangs=hangs,
+            trunk=trunk,
             sides=sides,
             corners=corners,
             mean=mean,
@@ -1053,7 +1114,10 @@ def crown_masks(table: ConnectTable, ids: np.ndarray) -> np.ndarray:
     """Find which sides of every leafy tile are open to the air.
 
     A side is closed by a block of the same material (leaves, the leafy log
-    and log of the same wood, joined in the data) or by a full block.
+    and log of the same wood, joined in the data) or by a full block. The
+    one exception is the bottom of a leafy log on a bare log: it counts as
+    open, and its cut shows the bark (`ragged_tile`), so the trunk runs up
+    into the crown instead of stopping at a straight line.
 
     Args:
         table: What the blocks look like.
@@ -1072,6 +1136,12 @@ def crown_masks(table: ConnectTable, ids: np.ndarray) -> np.ndarray:
         closed = table.outlined[neighbor] | (
             table.group[neighbor] == table.group[centre]
         )
+        if side == SOUTH:
+            closed &= ~(
+                table.trunk[centre]
+                & table.trunk[neighbor]
+                & ~table.leafy[neighbor]
+            )
         mask |= np.where(leafy & ~closed, np.uint8(1 << side), 0).astype(
             np.uint8
         )
