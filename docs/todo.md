@@ -32,8 +32,5 @@ Work stopped on request; these are open, in this order:
   weakest, lead heavy, iron baseline, silver quick, tungsten durable,
   gold very fast and fragile, platinum strong); optional silver bonus
   against undead needs an undead flag on creatures.
-- **Backgrounds:** distant layers are dull (flat red band, mesas as plain
-  stripes at one distance): more layers with haze, texture on near
-  hills, variety per biome.
 - **Texture variants, batches 2 and 3:** building blocks, then plants.
 

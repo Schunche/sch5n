@@ -388,18 +388,24 @@ class SceneryLayer(_Model):
 
 
 class SceneryConfig(_Model):
-    """Hills, mountains and trees far behind the world, per biome.
+    """Ridges, hills, mountains and trees far behind the world, per biome.
 
     Textures are `background/<biome>_<layer>`.
     """
 
     scale: int = 2
     """Screen pixels per texel."""
+    distant: SceneryLayer = SceneryLayer(
+        size=(896, 160), parallax=0.04, lift=0.0, haze=0.8
+    )
     far: SceneryLayer = SceneryLayer(
         size=(768, 160), parallax=0.08, lift=0.0, haze=0.6
     )
     mid: SceneryLayer = SceneryLayer(
         size=(640, 160), parallax=0.18, lift=0.0, haze=0.35
+    )
+    hill: SceneryLayer = SceneryLayer(
+        size=(576, 160), parallax=0.25, lift=0.0, haze=0.22
     )
     near: SceneryLayer = SceneryLayer(
         size=(512, 160), parallax=0.32, lift=0.0, haze=0.12

@@ -4,7 +4,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DArray;
 
-// Hills, mountains and trees far behind the world: three pixel art bands
+// Hills, mountains and trees far behind the world: five pixel art bands
 // that repeat sideways and move with the camera at different speeds, one
 // texture array each with a picture per biome. The pictures of the biomes
 // in view are blended by weight. Further bands are pulled towards the color
@@ -18,12 +18,14 @@ uniform float u_scale;         // framebuffer pixels per screen pixel
 uniform float u_art;           // screen pixels per texel
 uniform float u_pit;           // 0 on the surface, 1 deep in a dug out valley
 uniform float u_foot;          // texels over which a body melts away
+uniform sampler2DArray u_distant;
 uniform sampler2DArray u_far;
 uniform sampler2DArray u_mid;
+uniform sampler2DArray u_hill;
 uniform sampler2DArray u_near;
-uniform vec3 u_base;           // screen y of the foot of each band
-uniform vec3 u_shift;          // screen pixels each band is scrolled sideways
-uniform vec3 u_haze;           // how much of the sky color each band takes on
+uniform float u_base[5];       // screen y of the foot of each band
+uniform float u_shift[5];      // screen pixels each band is scrolled sideways
+uniform float u_haze[5];       // how much of the sky color each band takes on
 uniform vec3 u_haze_color;     // the sky at the horizon
 uniform vec3 u_tint;           // what the pictures are multiplied by
 // Only the biomes in view: how many, their texture layers, and their
@@ -94,13 +96,20 @@ void main() {
 
     vec4 result = vec4(0.0);
     result = stack(
-        result, band(u_far, u_base.x, u_shift.x, screen), u_haze.x, visible
+        result, band(u_distant, u_base[0], u_shift[0], screen), u_haze[0],
+        visible
     );
     result = stack(
-        result, band(u_mid, u_base.y, u_shift.y, screen), u_haze.y, visible
+        result, band(u_far, u_base[1], u_shift[1], screen), u_haze[1], visible
     );
     result = stack(
-        result, band(u_near, u_base.z, u_shift.z, screen), u_haze.z, visible
+        result, band(u_mid, u_base[2], u_shift[2], screen), u_haze[2], visible
+    );
+    result = stack(
+        result, band(u_hill, u_base[3], u_shift[3], screen), u_haze[3], visible
+    );
+    result = stack(
+        result, band(u_near, u_base[4], u_shift[4], screen), u_haze[4], visible
     );
     if (result.a <= 0.0) {
         discard;

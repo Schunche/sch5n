@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Schunche
 """Distant scenery behind the world: hills, mountains and trees per biome.
 
-Three bands of pixel art repeat sideways and move with the camera at
+Five bands of pixel art repeat sideways and move with the camera at
 different speeds. One draw call paints all of them, blending the pictures
 of the biomes in view, hazing the far ones towards the sky and tinting them
 for the time of day.
@@ -30,7 +30,7 @@ BIOMES: tuple[str, ...] = tuple(sorted({*GROUND_BIOMES.values(), FOREST}))
 """Biomes with scenery, in the order of the layers of the textures."""
 MAX_BIOMES = 8
 """Most biomes the shader blends; see `scenery.frag`."""
-LAYERS = ("far", "mid", "near")
+LAYERS = ("distant", "far", "mid", "hill", "near")
 """Names of the bands, furthest first, as in the texture names."""
 FIRST_UNIT = 1
 """Texture unit of the first band; unit 0 is the sprite batch's."""
@@ -198,11 +198,9 @@ class SceneryRenderer:
         uniform(program, "u_art").value = float(config.scale)
         uniform(program, "u_pit").value = view.pit
         uniform(program, "u_foot").value = config.foot_fade
-        uniform(program, "u_base").value = tuple(float(f[0]) for f in feet)
-        uniform(program, "u_shift").value = tuple(float(f[1]) for f in feet)
-        uniform(program, "u_haze").value = tuple(
-            layer.haze for layer in layers
-        )
+        uniform(program, "u_base").value = [float(f[0]) for f in feet]
+        uniform(program, "u_shift").value = [float(f[1]) for f in feet]
+        uniform(program, "u_haze").value = [layer.haze for layer in layers]
         uniform(program, "u_haze_color").value = tuple(
             c / 255 for c in view.haze
         )
@@ -226,7 +224,9 @@ class SceneryRenderer:
         uniform(program, "u_ground").value = view.ground
         uniform(program, "u_underground").value = view.underground
         for unit, (name, texture) in enumerate(
-            zip(("u_far", "u_mid", "u_near"), self._textures, strict=True),
+            zip(
+                (f"u_{name}" for name in LAYERS), self._textures, strict=True
+            ),
             FIRST_UNIT,
         ):
             texture.use(unit)

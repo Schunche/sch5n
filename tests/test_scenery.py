@@ -61,7 +61,7 @@ def test_every_biome_with_ground_has_scenery() -> None:
 
 
 def test_configured_scenery_matches_the_game_data(content: Content) -> None:
-    """`game.json` sets the three bands, further ones moving less."""
+    """`game.json` sets the five bands, further ones moving less."""
     config = content.game.scenery
     assert config == SceneryConfig()
     parallax = [getattr(config, name).parallax for name in LAYERS]

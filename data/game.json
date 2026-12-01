@@ -16,8 +16,10 @@
     },
     "scenery": {
         "scale": 2,
+        "distant": {"size": [896, 160], "parallax": 0.04, "lift": 0, "haze": 0.8},
         "far": {"size": [768, 160], "parallax": 0.08, "lift": 0, "haze": 0.6},
         "mid": {"size": [640, 160], "parallax": 0.18, "lift": 0, "haze": 0.35},
+        "hill": {"size": [576, 160], "parallax": 0.25, "lift": 0, "haze": 0.22},
         "near": {"size": [512, 160], "parallax": 0.32, "lift": 0, "haze": 0.12},
         "fade": [96, 640],
         "night": [60, 72, 130]

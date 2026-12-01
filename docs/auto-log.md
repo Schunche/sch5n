@@ -1903,3 +1903,9 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 - `test_loading`: the test's `plan()` helper lacked `WorldPlan.steam_id` (a later code change); the test was wrong, now passes `steam_id=None`.
 - `test_obsidian`: the land blocks have six texture variants since `dc79243`; the code is right, the test's `VARIANTS` is now 6.
 - `test_surroundings_art[particle]`: `particle/kelp/*.png` and `particle/seaweed/*.png` had single-pixel detail; the art was wrong, snapped to whole 2x2 art pixels like the other particles.
+
+## Scenery layers (2026-12-01)
+
+- Five bands now, furthest first: `distant` (parallax 0.04, haze 0.8), `far`, `mid`, `hill` (0.25, haze 0.22, new), `near`; `scenery.LAYERS`, `SceneryConfig`, `data/game.json` and both `scenery.frag` shaders (arrays `u_base`, `u_shift`, `u_haze`, a sampler per band) follow. Cost is one more full-screen pass worth of texel fetches per extra band, still one draw call; a band only fetches the biomes in view.
+- Art per biome: `distant` is two pale ridges with a mist stripe (jagged range, dunes, far buttes, a saw of tree tips); `hill` is near rolling ground with texture (grass tufts and flowers, leafy bumps, swamp puddle dashes, dune ripples, snow drifts, scree, strata). Badlands `far` and `mid` are redrawn as mesas of many sizes with stepped cliffs, level strata and a shaded face, instead of one band of equal stripes.
+- All pictures stay at art resolution (drawn at `scale` 2) with at most 32 flat colours, tiling without a seam; checked by `test_scenery.py` and `test_surroundings_art.py`. `test_small_art_is_made_of_whole_art_pixels[particle]` already failed before this change (`particle/kelp/0.png`).
