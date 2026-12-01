@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 FLOW_TICKS = 120
 DIG_TICKS = 900
-VARIANTS = 3
+VARIANTS = 6
 IRON_POWER = 50
 
 
@@ -37,7 +37,7 @@ def basin(content: Content) -> tuple[Game, TileMap]:
 
 
 def test_obsidian_has_art_and_text(content: Content) -> None:
-    """Three textures, an item that places it, and a description."""
+    """Six textures, an item that places it, and a description."""
     block = content.blocks.by_name("obsidian")
     assert len(block.spec.textures) == VARIANTS
     for texture in block.spec.textures:
