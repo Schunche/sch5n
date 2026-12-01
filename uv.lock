@@ -516,6 +516,7 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "glfw" },
+    { name = "ifaddr" },
     { name = "jmespath" },
     { name = "moderngl" },
     { name = "numpy" },
@@ -544,6 +545,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "glfw", specifier = ">=2.7,<3" },
+    { name = "ifaddr", specifier = ">=0.2,<1" },
     { name = "jmespath", specifier = ">=1,<2" },
     { name = "moderngl", specifier = ">=5.10,<6" },
     { name = "numpy", specifier = ">=2,<3" },

@@ -16,3 +16,6 @@ __temp*__.py
 data/maps/backups/
 
 dist/
+
+android/.buildozer/
+android/bin/

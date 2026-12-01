@@ -31,6 +31,8 @@ For development, install [uv](https://docs.astral.sh/uv/), then:
 
 `uv build` builds the wheel and source distribution.
 
+[android/README.md](android/README.md) builds an Android APK.
+
 ## Usage
 
     sch5n                       # play (same as `sch5n client`)

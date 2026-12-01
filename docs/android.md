@@ -42,7 +42,8 @@ Work in progress on the `claude/android` branch.
   them (`glDrawBuffer` for framebuffers without a colour attachment,
   `glGetTexImage` in `Texture.read`, `glPolygonMode`). The game uses none
   of these paths today; `render/gles.py` would need stand-ins if it does.
-- psutil has no Android build; on Android, LAN discovery should find the
-  network interfaces another way (zeroconf already depends on `ifaddr`).
+- psutil has no Android build; without it, LAN discovery reads the
+  network interfaces with `ifaddr`. Finding games on the network may still
+  need a Wi-Fi multicast lock on Android (through pyjnius), untested.
 - pygame-ce cannot find system fonts on Android; the game bundles its
   fonts already.

@@ -11,10 +11,11 @@ from __future__ import annotations
 import socket
 import threading
 from dataclasses import dataclass
+from importlib.util import find_spec
 from itertools import chain
 from typing import TYPE_CHECKING, override
 
-import psutil
+import ifaddr
 from zeroconf import (
     Error as ZeroconfError,
 )
@@ -25,18 +26,40 @@ from zeroconf import (
     ServiceListener,
     Zeroconf,
 )
+lazy import psutil
 
 from sch5n.about import __version__
 from sch5n.log.logger import LOGGER
 from sch5n.net.protocol import PROTOCOL_VERSION
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 SERVICE_TYPE = "_sch5n._tcp.local."
 RESOLVE_TIMEOUT_MS = 3000
 _SERVICE_NAME_LIMIT = 60
 """mDNS instance names may be 63 bytes long."""
+HAS_PSUTIL = find_spec("psutil") is not None
+"""Whether psutil is installed. Android has no build of it; there the
+network interfaces come from ifaddr, which zeroconf uses as well."""
+
+
+def _ipv4_addresses() -> Iterator[str]:
+    """IPv4 addresses of every network interface, loopback included.
+
+    Yields:
+        str: An address.
+
+    """
+    if HAS_PSUTIL:
+        for address in chain.from_iterable(psutil.net_if_addrs().values()):
+            if address.family == socket.AF_INET:
+                yield address.address
+        return
+    for adapter in ifaddr.get_adapters():
+        for ip in adapter.ips:
+            if isinstance(ip.ip, str):
+                yield ip.ip
 
 
 def lan_addresses() -> list[str]:
@@ -47,10 +70,9 @@ def lan_addresses() -> list[str]:
 
     """
     return [
-        address.address
-        for address in chain.from_iterable(psutil.net_if_addrs().values())
-        if address.family == socket.AF_INET
-        and not address.address.startswith(("127.", "169.254."))
+        address
+        for address in _ipv4_addresses()
+        if not address.startswith(("127.", "169.254."))
     ]
 
 

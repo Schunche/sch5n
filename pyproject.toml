@@ -24,6 +24,7 @@ dependencies = [
     "pydantic>=2,<3",
     "zeroconf>=0.130,<1",
     "jmespath>=1,<2",
+    "ifaddr>=0.2,<1",
 ]
 
 [project.optional-dependencies]
@@ -117,3 +118,11 @@ script = "uv"
 "tests/**" = ["S101"]
 # Stubs of other packages keep those packages' names.
 "typings/**" = ["N801", "N816", "N802", "N803", "N815", "PYI021"]
+# The Android build: an app folder and build scripts, not packages.
+"android/**" = ["INP001"]
+# python-for-android recipes: each is the `recipe` object in a folder
+# named after it, overriding python-for-android's untyped methods, with
+# `{version}` URL templates.
+"android/recipes/**" = [
+    "ANN", "ARG002", "D101", "FBT002", "N999", "RUF012", "RUF027", "RUF067",
+]

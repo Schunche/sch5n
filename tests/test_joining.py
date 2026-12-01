@@ -153,6 +153,15 @@ def test_recent_servers_are_newest_first_without_repeats() -> None:
     assert len({entry.address for entry in again}) == MAX_RECENT_SERVERS
 
 
+def test_lan_addresses_without_psutil(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without psutil (Android), ifaddr finds the same addresses."""
+    with_psutil = lan_addresses()
+    monkeypatch.setattr(discovery, "HAS_PSUTIL", False)
+    assert sorted(lan_addresses()) == sorted(with_psutil)
+
+
 def test_announcements_carry_players_and_version() -> None:
     """Browsers see the world, the player count and the version, live."""
     if not lan_addresses():
