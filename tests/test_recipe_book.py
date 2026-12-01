@@ -5,19 +5,54 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from sch5n.client.recipe_book import (
+    COLUMNS,
+    MIN_COLUMNS,
+    MIN_LEVEL_ROWS,
     RecipeBook,
     can_make,
     entries,
     have,
 )
+from sch5n.client.style import Style
+from sch5n.client.ui import InventoryLayout
+from sch5n.game.config import GUI_PIXELS_AT_ONE
+from sch5n.game.content import load_ui
 from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.utility import path
 
 if TYPE_CHECKING:
     from sch5n.client.recipe_book import Entry
     from sch5n.game.content import Content
 
-ROW = 48.0
+AREA = (96.0, 48.0, 892.0, 1000.0)
+"""Left, top, right and bottom of a roomy free area, on every UI pixel."""
+PIXELS = (2, 3, 4, 6)
+"""UI pixel sizes to try: 67% to 200%."""
+
+
+@pytest.fixture(scope="module")
+def ui() -> Style:
+    """Load the real GUI style.
+
+    Returns:
+        Style: The style from `ui.json` with its default theme.
+
+    """
+    config = load_ui(path.DATA_DIR)
+    return Style(config, config.default_theme)
+
+
+def slots(ui: Style, pixel: int) -> InventoryLayout:
+    """Lay out the player's slots at a UI pixel size.
+
+    Returns:
+        InventoryLayout: Ten slots a row, as in the game.
+
+    """
+    return InventoryLayout.create(10, 50, ui, pixel)
 
 
 def entry_for(content: Content, item: str) -> Entry:
@@ -54,10 +89,10 @@ def test_what_can_be_made(content: Content) -> None:
     assert can_make(entry, have(inventory))
 
 
-def test_scrolling_stays_in_bounds(content: Content) -> None:
-    """The list scrolls only as far as it has recipes."""
+def test_scrolling_stays_in_bounds(content: Content, ui: Style) -> None:
+    """The grid scrolls by whole rows, only as far as it has recipes."""
     book = RecipeBook(content)
-    book.place(100, 50, 892, 220, ROW)
+    book.place(slots(ui, 3), (100, 50, 892, 420))
     assert book.usable
     book.open = True
     assert book.contains((120, 80))
@@ -65,9 +100,128 @@ def test_scrolling_stays_in_bounds(content: Content) -> None:
     book.scroll_by(-5)
     assert book.scroll == 0
     book.scroll_by(1000)
-    assert book.scroll == book.max_scroll
-    book.place(10, 50, 192, 500, ROW)
+    assert book.scroll == book.max_scroll > 0
+    grid = book.grid
+    assert grid is not None
+    assert grid.scroll == book.scroll
+    assert book.visible_rows * grid.columns < len(book.entries)
+    book.place(slots(ui, 3), (10, 50, 192, 500))
     assert not book.usable
+
+
+@pytest.mark.parametrize("pixel", PIXELS)
+def test_the_book_is_a_grid_sized_to_its_recipes(
+    content: Content, ui: Style, pixel: int
+) -> None:
+    """Recipes sit in slots like the inventory's, in a frame that fits.
+
+    The frame is no wider or taller than the free area, and no taller
+    than its recipes need: the smelting list is short.
+    """
+    base = slots(ui, pixel)
+    for book in (RecipeBook(content), RecipeBook(content, smelting=True)):
+        book.place(base, AREA)
+        grid = book.grid
+        assert grid is not None
+        assert MIN_COLUMNS <= grid.columns <= COLUMNS
+        assert grid.slot_size == base.slot_size
+        assert grid.padding == base.padding
+        rect = book.rect
+        assert rect.right <= AREA[2]
+        assert rect.bottom <= AREA[3]
+        cells = grid.bounds(hotbar_only=False)
+        assert rect.x < cells.x
+        assert cells.right < rect.right
+        assert book.detail.bottom < cells.y
+        assert cells.bottom < rect.bottom
+        assert book.visible_rows <= -(-len(book.entries) // grid.columns)
+        for value in (rect.x, rect.y, rect.w, rect.h, *grid.origin):
+            assert value % pixel == 0, value
+    smelting = RecipeBook(content, smelting=True)
+    smelting.place(base, AREA)
+    assert smelting.max_scroll == 0
+
+
+@pytest.mark.parametrize("pixel", PIXELS)
+def test_the_book_stays_level_with_the_panels_beside_it(
+    content: Content, ui: Style, pixel: int
+) -> None:
+    """It ends by the bottom of its neighbours when enough rows fit there."""
+    base = slots(ui, pixel)
+    book = RecipeBook(content)
+    book.place(base, AREA)
+    tallest = book.rect.bottom
+    level = AREA[1] + (tallest - AREA[1]) / 2
+    book.place(base, AREA, level=level)
+    if book.rect.bottom <= level:
+        assert book.visible_rows >= MIN_LEVEL_ROWS
+    else:
+        assert book.rect.bottom == tallest
+    if pixel <= GUI_PIXELS_AT_ONE:
+        assert book.rect.bottom <= level
+    book.place(base, AREA, level=AREA[1] + 1)
+    assert book.rect.bottom == tallest
+
+
+@pytest.mark.parametrize("pixel", PIXELS)
+def test_clicks_find_the_recipe_drawn_there(
+    content: Content, ui: Style, pixel: int
+) -> None:
+    """Each slot, and the gap around it, is its own recipe; nothing else.
+
+    That holds scrolled and narrowed to a station too.
+    """
+    book = RecipeBook(content)
+    book.open = True
+    book.place(slots(ui, pixel), (100, 50, 892, 600))
+    for step in (0, 1, book.max_scroll):
+        book.scroll_by(step - book.scroll)
+        grid = book.grid
+        assert grid is not None
+        for slot in grid.shown(hotbar_only=False):
+            index = book.shown[slot]
+            inner = book.entry_rect(index)
+            assert inner is not None
+            assert book.entry_at(inner.center) == index
+            corner = (inner.x - grid.border, inner.y - grid.border)
+            assert book.entry_at(corner) == index
+            stack = book.stack_at(inner.center)
+            assert stack is not None
+            assert stack.item is book.entries[index].result
+        assert book.entry_at(book.detail.center) is None
+        assert book.entry_at((book.rect.x + 1, book.rect.y + 1)) is None
+        first = grid.shown(hotbar_only=False)[0]
+        if first > 0:
+            assert book.entry_rect(book.shown[first - 1]) is None
+    book.cycle_filter()
+    book.cycle_filter()
+    assert book.filter == book.stations[0]
+    grid = book.grid
+    assert grid is not None
+    assert grid.slot_count == len(book.shown)
+    for slot in grid.shown(hotbar_only=False):
+        index = book.shown[slot]
+        inner = book.entry_rect(index)
+        assert inner is not None
+        assert book.entry_at(inner.center) == index
+        assert book.entries[index].station == book.filter
+
+
+def test_the_title_cycles_the_filter(content: Content, ui: Style) -> None:
+    """The title strip, not the details or the grid, narrows the list."""
+    book = RecipeBook(content)
+    book.open = True
+    book.place(slots(ui, 3), AREA)
+    rect = book.rect
+    assert book.on_title((rect.x + 4, rect.y + 4))
+    assert not book.on_title(book.detail.center)
+    grid = book.grid
+    assert grid is not None
+    assert not book.on_title(grid.slot_rect(0).center)
+    size = book.rect
+    book.cycle_filter()
+    assert book.heading == "Recipes: By hand"
+    assert book.rect == size
 
 
 def test_the_book_is_sorted_by_group_kind_and_tier(content: Content) -> None:

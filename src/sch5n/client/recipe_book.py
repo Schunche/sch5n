@@ -3,29 +3,44 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from sch5n.client.hud import SlotLook
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.ui import GAME_PANEL_ALPHA
+from sch5n.client.ui import PANEL_PAD, PANEL_TITLE
+from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
     from sch5n.client.hud import Hud
     from sch5n.client.render.batch import SpriteBatch
-    from sch5n.client.render.text import TextRenderer
-    from sch5n.client.style import Style
+    from sch5n.client.ui import InventoryLayout
     from sch5n.game.content import Content, ItemDef, RecipeSpec
     from sch5n.game.inventory import Inventory
 
-MIN_WIDTH = 220
-MAX_WIDTH = 420
-PADDING = 8
-TITLE_SIZE = 16
+COLUMNS = 9
+"""Most recipes in a row of the book."""
+MIN_COLUMNS = 4
+"""Fewest recipes in a row: the details of one need that much room."""
+MIN_LEVEL_ROWS = 4
+"""Fewest rows for which the book stays level with the panels beside it,
+rather than reaching further down."""
+GAP = 4
+"""Space between the details and the grid, at the 100% GUI scale."""
+LINE_HEIGHT = 16
+"""Height of the line naming the recipe, at the 100% GUI scale."""
 SMALL_SIZE = 12
-SCROLL_ROWS = 1
+ARROW_STEPS = 0.35
+"""Room for the arrow between a result and its ingredients, in slots."""
+UNMADE_VEIL = 0.55
+"""Opacity of the shade over recipes the inventory cannot make yet."""
+SCROLLBAR_WIDTH = 4
+HINT = "Point at a recipe"
+Area = tuple[float, float, float, float]
+"""Left, top, right and bottom of the free space on screen."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,8 +246,22 @@ def can_make(entry: Entry, totals: dict[str, int]) -> bool:
     )
 
 
+def _scaled(base: InventoryLayout, size: float) -> float:
+    """Scale a size for the 100% GUI scale to the scale of the slots.
+
+    Returns:
+        float: Whole UI pixels.
+
+    """
+    return base.snap(size * base.unit / GUI_PIXELS_AT_ONE)
+
+
 class RecipeBook:
-    """A scrolling list of recipes beside the crafting grid."""
+    """A framed, scrolling grid of recipes beside the crafting grid.
+
+    Each recipe shows as its result; the one pointed at, or last pointed at,
+    is spelled out in a strip under the title: what it needs and where.
+    """
 
     def __init__(self, content: Content, *, smelting: bool = False) -> None:
         """Prepare the recipes, or only what a furnace makes."""
@@ -251,22 +280,101 @@ class RecipeBook:
         `None` for every recipe."""
         self.open = False
         self.scroll = 0
-        """Index of the first row shown."""
+        """Rows scrolled past."""
         self.rect = Rect(0, 0, 0, 0)
-        self.row_height = 0.0
+        """The frame, title and details included."""
+        self.grid: InventoryLayout | None = None
+        """Where the recipes are, `None` while there is no room."""
+        self.detail = Rect(0, 0, 0, 0)
+        """The strip that spells out one recipe."""
+        self.pointed: int | None = None
+        """Recipe last pointed at, spelled out in the details."""
+        self._base: InventoryLayout | None = None
+        self._area: Area = (0, 0, 0, 0)
+        self._level: float | None = None
 
     def place(
-        self, left: float, top: float, right: float, bottom: float, row: float
+        self,
+        base: InventoryLayout,
+        area: Area,
+        *,
+        level: float | None = None,
     ) -> None:
-        """Fit the list into the free area, top left to bottom right."""
-        self.row_height = row
+        """Fit the book into the free area, top left to bottom right.
+
+        `base` gives the size and spacing of the slots. The book is only as
+        tall as its recipes need, and ends by `level`, the bottom of the
+        panels beside it, if enough rows fit above that.
+        """
+        self._base, self._area, self._level = base, area, level
+        left, top, right, bottom = area
+        pad = _scaled(base, PANEL_PAD)
+        gap = _scaled(base, GAP)
+        step = base.slot_size + base.padding
+        inside = 2 * (pad + base.border)
+        columns = min(
+            COLUMNS, int((right - left - inside + base.padding) // step)
+        )
+        detail = Rect(
+            left + pad,
+            top + _scaled(base, PANEL_TITLE) + gap,
+            0,
+            base.slot_size + gap + _scaled(base, LINE_HEIGHT),
+        )
+        grid_top = detail.bottom + 2 * gap + base.border
+        rows = self._rows(base, grid_top, bottom)
+        if columns < MIN_COLUMNS or rows < 1:
+            self.grid = None
+            return
+        visible = min(rows, -(-len(self.entries) // columns))
+        shown = -(-len(self.shown) // columns)
+        self.scroll = max(0, min(self.scroll, shown - visible))
+        self.grid = replace(
+            base,
+            columns=columns,
+            slot_count=len(self.shown),
+            cells=(),
+            origin=(detail.x + base.border, grid_top),
+            rows_shown=visible,
+            scroll=self.scroll,
+        )
+        width = columns * step - base.padding + inside
         self.rect = Rect(
             left,
             top,
-            max(0, min(MAX_WIDTH, right - left)),
-            max(0, bottom - top),
+            width,
+            grid_top - top + visible * step - base.padding + base.border + pad,
         )
-        self.scroll = max(0, min(self.scroll, self.max_scroll))
+        self.detail = Rect(detail.x, detail.y, width - 2 * pad, detail.h)
+
+    def _rows(
+        self, base: InventoryLayout, grid_top: float, bottom: float
+    ) -> int:
+        """Count the rows of recipes there is room for.
+
+        Returns:
+            int: The rows that fit above the level of the panels beside
+            the book, if that is at least `MIN_LEVEL_ROWS`, else above
+            `bottom`.
+
+        """
+        pad = _scaled(base, PANEL_PAD)
+        step = base.slot_size + base.padding
+
+        def fit(floor: float) -> int:
+            room = floor - grid_top - pad - base.border + base.padding
+            return int(room // step)
+
+        if self._level is not None:
+            level = fit(min(self._level, bottom))
+            if level >= MIN_LEVEL_ROWS:
+                return level
+        return fit(bottom)
+
+    def _lay_out(self) -> None:
+        """Place the book again where it was, after a change of contents."""
+        if self._base is not None:
+            self.place(self._base, self._area, level=self._level)
 
     @property
     def shown(self) -> list[int]:
@@ -283,6 +391,7 @@ class RecipeBook:
         after = choices.index(self.filter) + 1 if self.filter in choices else 0
         self.filter = choices[after % len(choices)]
         self.scroll = 0
+        self._lay_out()
 
     @property
     def heading(self) -> str:
@@ -302,32 +411,31 @@ class RecipeBook:
             return False
         rect = self.rect
         return Rect(
-            rect.x, rect.y, rect.w, 2 * PADDING + TITLE_SIZE
+            rect.x, rect.y, rect.w, self.detail.y - rect.y
         ).contains_point(*pos)
 
     @property
     def usable(self) -> bool:
         """Whether there is room to draw it."""
-        return self.rect.w >= MIN_WIDTH and self.visible_rows > 0
+        return self.grid is not None
 
     @property
     def visible_rows(self) -> int:
-        """Rows that fit under the title."""
-        if self.row_height <= 0:
-            return 0
-        return int((self.rect.h - 2 * PADDING - TITLE_SIZE) // self.row_height)
+        """Rows of recipes that are shown at once."""
+        return 0 if self.grid is None else self.grid.rows_shown
 
     @property
     def max_scroll(self) -> int:
-        """Largest first row."""
-        return max(0, len(self.shown) - self.visible_rows)
+        """Most rows that can be scrolled past."""
+        return 0 if self.grid is None else self.grid.max_scroll
 
     def scroll_by(self, rows: int) -> None:
-        """Move the list, keeping it within its bounds."""
+        """Move the grid by whole rows, keeping it within its bounds."""
         self.scroll = max(0, min(self.max_scroll, self.scroll + rows))
+        self._lay_out()
 
     def contains(self, pos: tuple[float, float]) -> bool:
-        """Whether a screen position is on the open list.
+        """Whether a screen position is on the open book.
 
         Returns:
             bool: True if the book is open there.
@@ -342,112 +450,158 @@ class RecipeBook:
             int | None: Its index among the recipes, or `None`.
 
         """
-        if not self.contains(pos) or self.row_height <= 0:
+        if not self.contains(pos) or self.grid is None:
             return None
-        row = int(
-            (pos[1] - (self.rect.y + 2 * PADDING + TITLE_SIZE))
-            // self.row_height
-        )
-        index = self.scroll + row
+        slot = self.grid.slot_at(pos, hotbar_only=False)
+        return None if slot is None else self.shown[slot]
+
+    def stack_at(self, pos: tuple[float, float]) -> ItemStack | None:
+        """Find what the recipe at a screen position makes.
+
+        Returns:
+            ItemStack | None: Its result, for the tooltip, or `None`.
+
+        """
+        index = self.entry_at(pos)
+        if index is None:
+            return None
+        entry = self.entries[index]
+        return ItemStack(entry.result, entry.amount)
+
+    def entry_rect(self, index: int) -> Rect | None:
+        """Find where a recipe is drawn.
+
+        Returns:
+            Rect | None: The inside of its slot; `None` if it is scrolled
+            out of sight or filtered out.
+
+        """
         shown = self.shown
-        if row < 0 or row >= self.visible_rows or index >= len(shown):
+        if self.grid is None or index not in shown:
             return None
-        return shown[index]
+        slot = shown.index(index)
+        if slot not in self.grid.shown(hotbar_only=False):
+            return None
+        return self.grid.slot_rect(slot)
 
     def draw(
         self,
         batch: SpriteBatch,
-        text: TextRenderer,
-        style: Style,
         hud: Hud,
         inventory: Inventory,
+        mouse: tuple[float, float],
     ) -> None:
-        """Draw the list. Recipes that can be made now are outlined."""
-        if not (self.open and self.usable):
-            return
-        rect = self.rect
-        batch.shape(
-            (rect.x, rect.y, rect.w, rect.h),
-            rgba(style.color("button_inner"), GAME_PANEL_ALPHA),
-            radius=6,
-        )
-        batch.shape(
-            (rect.x, rect.y, rect.w, rect.h),
-            rgba(style.color("accent"), 0.6),
-            radius=6,
-            border=2,
-        )
-        text.draw(
-            batch,
-            self.heading,
-            (rect.x + PADDING, rect.y + PADDING),
-            TextStyle(size=TITLE_SIZE, color=rgba(style.color("accent"))),
-        )
-        totals = have(inventory)
-        top = rect.y + 2 * PADDING + TITLE_SIZE
-        shown = self.shown[self.scroll : self.scroll + self.visible_rows]
-        for index, position in enumerate(shown):
-            entry = self.entries[position]
-            row = Rect(
-                rect.x + PADDING,
-                top + index * self.row_height,
-                rect.w - 2 * PADDING,
-                self.row_height - 2,
-            )
-            if can_make(entry, totals):
-                batch.shape(
-                    (row.x, row.y, row.w, row.h),
-                    rgba(style.color("accent")),
-                    radius=4,
-                    border=1.5,
-                )
-            self._draw_entry(batch, text, style, hud, entry, row)
+        """Draw the frame, the details and the visible recipes.
 
-    def _draw_entry(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        self,
-        batch: SpriteBatch,
-        text: TextRenderer,
-        style: Style,
-        hud: Hud,
-        entry: Entry,
-        row: Rect,
-    ) -> None:
-        step = self.row_height
-        cy = row.y + row.h / 2
-        hud.draw_stack(
-            batch,
-            ItemStack(entry.result, entry.amount),
-            (row.x + step / 2, cy),
-        )
-        text.draw(
-            batch,
-            "<",
-            (row.x + step + 4, cy),
-            TextStyle(
-                size=TITLE_SIZE,
-                color=rgba(style.color("text_dim")),
-                anchor=Anchor.MIDDLE_LEFT,
-            ),
-        )
-        x = row.x + step * 1.6
-        for need in entry.needs:
-            if x + step > row.right:
-                break
-            hud.draw_stack(
+        Recipes that can be made now are outlined; the others are shaded.
+        """
+        grid = self.grid
+        if not self.open or grid is None:
+            return
+        style = hud.style
+        hud.draw_panel(batch, self.rect, self.heading)
+        totals = have(inventory)
+        shown = self.shown
+        hovered = self.entry_at(mouse)
+        if hovered is not None:
+            self.pointed = hovered
+        shade = rgba(style.color("button_inner"), UNMADE_VEIL)
+        for slot in grid.shown(hotbar_only=False):
+            index = shown[slot]
+            entry = self.entries[index]
+            inner = grid.slot_rect(slot)
+            made = can_make(entry, totals)
+            hud.draw_slot(
                 batch,
-                ItemStack(need.choices[0], need.amount),
-                (x + step / 2, cy),
+                inner,
+                ItemStack(entry.result, entry.amount),
+                grid.border,
+                SlotLook(hovered=index == hovered, selected=made),
             )
-            x += step
+            if not made:
+                batch.shape((inner.x, inner.y, inner.w, inner.h), shade)
+        self._draw_detail(batch, hud)
+        self._draw_scrollbar(batch, hud)
+
+    def _draw_detail(self, batch: SpriteBatch, hud: Hud) -> None:
+        """Spell out the recipe pointed at: result, ingredients, station.
+
+        Its name is in the tooltip, as for every item.
+        """
+        grid = self.grid
+        if grid is None:
+            return
+        style, text = hud.style, hud.text
+        strip = self.detail
+        line = strip.bottom - _scaled(grid, LINE_HEIGHT) / 2
+        dim = rgba(style.color("text_dim"))
+        small = style.font(SMALL_SIZE)
+        if self.pointed is None:
+            text.draw(
+                batch,
+                HINT,
+                (strip.x, strip.center[1]),
+                TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
+            )
+            return
+        entry = self.entries[self.pointed]
+        self._draw_needs(batch, hud, entry)
         label = station_label(entry.station) or entry.grid
         if label:
             text.draw(
                 batch,
-                label,
-                (row.right - 2, row.bottom - 2),
-                TextStyle(
-                    size=SMALL_SIZE,
-                    color=rgba(style.color("text_dim")),
-                    anchor=Anchor.BOTTOM_RIGHT,
-                ),
+                text.fit(label, small, strip.w),
+                (strip.x, line),
+                TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
             )
+
+    def _draw_needs(self, batch: SpriteBatch, hud: Hud, entry: Entry) -> None:
+        """Draw a recipe's result, an arrow and what it uses, in a row."""
+        grid = self.grid
+        if grid is None:
+            return
+        size = grid.slot_size
+        step = size + grid.padding
+        x = grid.origin[0]
+        cy = self.detail.y + size / 2
+        hud.draw_stack(
+            batch, ItemStack(entry.result, entry.amount), (x + size / 2, cy)
+        )
+        after = grid.snap(x + step * (1 + ARROW_STEPS))
+        hud.text.draw(
+            batch,
+            "<",
+            (grid.snap((x + size + after) / 2), cy),
+            TextStyle(
+                size=hud.style.font(hud.style.button.font_size),
+                color=rgba(hud.style.color("text_dim")),
+                anchor=Anchor.CENTER,
+            ),
+        )
+        # Ingredients sit a slot apart, not a step: four columns hold three.
+        for number, need in enumerate(entry.needs):
+            left = after + number * size
+            if left + size > self.detail.right:
+                break
+            hud.draw_stack(
+                batch,
+                ItemStack(need.choices[0], need.amount),
+                (left + size / 2, cy),
+            )
+
+    def _draw_scrollbar(self, batch: SpriteBatch, hud: Hud) -> None:
+        """Show how far the grid is scrolled, if it scrolls."""
+        grid = self.grid
+        if grid is None or grid.max_scroll <= 0:
+            return
+        style = hud.style
+        slots = grid.bounds(hotbar_only=False)
+        height = slots.h * grid.rows_shown / grid.rows
+        top = slots.y + (slots.h - height) * grid.scroll / grid.max_scroll
+        bar = style.px(SCROLLBAR_WIDTH)
+        x = self.rect.right - (_scaled(grid, PANEL_PAD) + bar) / 2
+        batch.shape(
+            (x, top, bar, height),
+            rgba(style.color("text_dim"), 0.6),
+            radius=bar / 2,
+        )

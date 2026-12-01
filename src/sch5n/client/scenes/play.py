@@ -933,7 +933,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         taken = self._occupied()
         gap = self.app.ui.outer_padding
-        row = self.inventory_layout.slot_size + 8
         height = self.app.screen[1]
         reserved = self._column_reserve()
         inventory = self.inventory_layout.bounds(hotbar_only=False)
@@ -951,11 +950,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                         right = min(right, rect.rect.x - gap)
                     else:
                         bottom = min(bottom, rect.rect.y - gap)
-            self.book.place(left, top, right, bottom, row)
-            self.furnace_book.place(left, top, right, bottom, row)
-            self.palette.place(
-                self.inventory_layout, (left, top, right, bottom)
-            )
+            area = (left, top, right, bottom)
+            for book in (self.book, self.furnace_book):
+                book.place(self.inventory_layout, area, level=below)
+            self.palette.place(self.inventory_layout, area)
             if (
                 self.palette if self.world.mode.creative else self.book
             ).usable:
@@ -2746,7 +2744,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     ) -> None:
         """Draw the recipe lists, or the item palette in creative."""
         app = self.app
-        self.book.draw(app.batch, app.text, app.ui, self.hud, inventory)
+        self.book.draw(app.batch, self.hud, inventory, mouse)
         if self._palette_shown:
             self.palette.draw(
                 app.batch,
@@ -2754,9 +2752,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 mouse,
                 caret=(self.ticks // CARET_TICKS) % 2 == 0,
             )
-        self.furnace_book.draw(
-            app.batch, app.text, app.ui, self.hud, inventory
-        )
+        self.furnace_book.draw(app.batch, self.hud, inventory, mouse)
 
     def render(self) -> None:
         """Draw the world and the HUD."""
@@ -3388,6 +3384,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self._palette_at(mouse):
             item = self.palette.item_at(mouse)
             return None if item is None else ItemStack(item)
+        for book in (self.book, self.furnace_book):
+            if book.contains(mouse):
+                return book.stack_at(mouse)
         if self.crafting_layout.on_result(mouse):
             return crafted(inventory, self.app.content)
         return None

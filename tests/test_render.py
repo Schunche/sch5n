@@ -77,6 +77,7 @@ from sch5n.client.world_view import (
 from sch5n.game.chat import ChatKind
 from sch5n.game.config import (
     DEFAULT_PORT,
+    GUI_PIXELS_AT_ONE,
     MIN_PLAYERS,
     CursorStyle,
     Difficulty,
@@ -1835,6 +1836,81 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
+@pytest.mark.parametrize("scale", ["100%", "largest"])
+@pytest.mark.parametrize("window", [(1280, 720), (1920, 1080)])
+def test_recipe_book_fits_beside_the_inventory(
+    app: App, window: tuple[int, int], scale: str
+) -> None:
+    """The book is a grid beside the slots, as tall as they are.
+
+    It covers none of the inventory, crafting, armor, trash, button or
+    right column, and a click on a recipe lays it out in the grid.
+    """
+    full, pixel = app.screen, app.batch.ui_pixel
+    try:
+        app.screen = window
+        app.batch.ui_pixel = (
+            GUI_PIXELS_AT_ONE if scale == "100%" else max(app.gui_pixels())
+        )
+        play = PlayScene.singleplayer(app)
+        for _ in range(WARMUP_TICKS):
+            play.tick()
+        server = play.server
+        assert server is not None
+        me = server.game.players[next(iter(server.game.players))]
+        me.inventory.slots[5] = ItemStack(app.content.items["oak_log"], 4)
+        play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+        pos = play._arrow_rect().center  # ruff: ignore[private-member-access]
+        play.on_event(
+            MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos)
+        )
+        play.tick()
+        book = play.book
+        assert book.open
+        assert book.usable
+        rect = book.rect
+        assert rect.x >= 0
+        assert rect.y >= 0
+        assert rect.right <= window[0]
+        assert rect.bottom <= window[1]
+        taken = play._occupied()  # ruff: ignore[private-member-access]
+        others = [
+            *taken,
+            *(button.rect for button in play.buttons),
+            play._defense_rect(),  # ruff: ignore[private-member-access]
+            play._column_reserve(),  # ruff: ignore[private-member-access]
+        ]
+        for other in others:
+            assert not rect.collides(other), (rect, other)
+        inventory = play.inventory_layout.bounds(hotbar_only=False)
+        assert rect.x > inventory.right
+        assert rect.y == inventory.y
+        assert rect.bottom <= max(other.bottom for other in taken)
+        planks = book.order.index(0)
+        grid = book.grid
+        assert grid is not None
+        book.scroll_by(planks // grid.columns - book.scroll)
+        cell = book.entry_rect(0)
+        assert cell is not None
+        assert book.entry_at(cell.center) == 0
+        play.on_event(
+            MouseButtonEvent(
+                keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, cell.center
+            )
+        )
+        for _ in range(4):
+            play.tick()
+        crafting = play.world.inventory.crafting
+        assert any(
+            stack is not None and stack.item.name == "oak_log"
+            for stack in crafting
+        )
+        assert draw(app, play).any()
+        play.leave(save=False)
+    finally:
+        app.screen, app.batch.ui_pixel = full, pixel
+
+
 @pytest.mark.parametrize("chest_block", ["chest", "large_chest"])
 def test_recipe_book_moves_aside_for_a_chest(
     app: App, chest_block: str
@@ -1982,12 +2058,11 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
         if play.furnace_book.entries[n].needs[0].choices[0].name == "tin_ore"
     )
     book = play.furnace_book
-    book.scroll = max(0, min(row, book.max_scroll))
-    visible = row - book.scroll
-    pos = (
-        book.rect.x + 40,
-        book.rect.y + 24 + 8 + (visible + 0.5) * book.row_height,
-    )
+    assert book.grid is not None
+    book.scroll_by(row // book.grid.columns - book.scroll)
+    rect = book.entry_rect(book.order[row])
+    assert rect is not None
+    pos = rect.center
     play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     for _ in range(4):
         play.tick()
