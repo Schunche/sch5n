@@ -8,7 +8,7 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sch5n.game.mob_ground import Ahead, scout
+from sch5n.game.mob_ground import Ahead, landing, scout
 from sch5n.game.physics import Body, move_and_collide
 
 if TYPE_CHECKING:
@@ -873,6 +873,11 @@ WATER_HOP = 6.0
 """Upward speed of the hop that gets a creature out onto a bank."""
 KNOCK_DECAY = 0.85
 KNOCK_SPEED = 3.0
+OVERLAP_ZONE = 5.0
+"""Pixels either side of its target within which a chaser stops turning: it
+would otherwise flip round every tick while standing on or in a player."""
+DETOUR_TICKS = 40
+"""Ticks a flying chaser keeps climbing after it bumps into something."""
 KNOCK_STOP = 0.05
 """Push below which a creature stops sliding."""
 HOP_WAIT = (25, 55)
@@ -998,6 +1003,8 @@ class Mob:
         self.casting = ""
         """What the cast in progress is for: `ACT_CAST_VOLLEY`, or empty for a
         pose after calling helpers."""
+        self.detour = 0
+        """Ticks a flying chaser still climbs, round something in its way."""
         self.cast_ready = False
         """Whether a boss's windup ended this tick: its volley goes now."""
 
@@ -1074,14 +1081,16 @@ class Mob:
                 return 0.0
         return math.copysign(speed, dx)
 
-    def _hop(
+    def _hop(  # ruff: ignore[too-many-arguments]
         self,
         walk: float,
         tilemap: TileMap,
         tile_size: int,
         *,
         grounded: bool,
+        gravity: float,
         fleeing: bool = False,
+        drops: bool = False,
     ) -> float:
         """Rest on the ground, jump when rested, and travel only in the air.
 
@@ -1112,6 +1121,20 @@ class Mob:
         ahead = scout(tilemap, self.body, direction, tile_size, drop=IDLE_DROP)
         if ahead is Ahead.STEP:
             lift = max(lift, STEP_HOP)
+        verdict = Ahead.OPEN
+        if not self._feet_wet(tilemap, tile_size):
+            verdict = landing(
+                tilemap,
+                self.body,
+                self.body.center[0]
+                + self.hop_speed * 2 * lift / max(gravity, 0.01),
+                tile_size,
+                drop=IDLE_DROP,
+            )
+        if verdict is Ahead.HAZARD or (verdict is Ahead.CLIFF and not drops):
+            # Not into a pit or lava: wait for another try.
+            self.hop_speed = 0.0
+            return 0.0
         self.body.vy = -lift
         return self.hop_speed
 
@@ -1170,7 +1193,7 @@ class Mob:
                 return -self.kind.speed * ROOST_CLIMB
         return 0.0
 
-    def _flutter(  # ruff: ignore[complex-structure]
+    def _flutter(  # ruff: ignore[complex-structure, too-many-branches]
         self,
         tilemap: TileMap,
         tile_size: int,
@@ -1194,10 +1217,21 @@ class Mob:
                 flee = self.kind.timid and not lured
                 way = -1.0 if flee else 1.0
                 near = lured and dist < LURE_STOP * tile_size
-                vx = 0.0 if near else way * dx / dist * self.kind.speed
+                # Right on top of the target it hangs there, facing as it was.
+                on_top = not flee and abs(dx) < OVERLAP_ZONE
+                vx = (
+                    0.0
+                    if near or on_top
+                    else way * dx / dist * self.kind.speed
+                )
                 vy = 0.0 if flee or near else dy / dist * self.kind.speed
-                self.facing_left = vx < 0
+                if not on_top:
+                    self.facing_left = vx < 0
                 chasing = True
+        if chasing and self.detour:
+            # Round an obstacle it bumped into: over the top.
+            self.detour -= 1
+            vy -= self.kind.speed
         if not chasing and self.kind.timid:
             if self.age % BIRD_TURN == 0:
                 self.facing_left = not self.facing_left
@@ -1209,6 +1243,10 @@ class Mob:
         hits = move_and_collide(body, vx + self.knock, vy, tilemap, tile_size)
         if hits.horizontal and self.kind.timid:
             self.facing_left = not self.facing_left
+        elif hits.horizontal and chasing:
+            self.detour = DETOUR_TICKS
+        elif hits.up and self.detour:
+            self.detour = 0
         if hits.up and self.kind.roosts and not chasing:
             self.roosting = True
             body.vy = 0.0
@@ -1563,6 +1601,24 @@ class Mob:
         self._begin_move(target, tile_size)
         return False
 
+    def _chases_down(
+        self,
+        target: tuple[float, float] | None,
+        tile_size: int,
+        *,
+        chasing: bool,
+    ) -> bool:
+        """Tell whether a hostile chaser may drop down a cliff to its target.
+
+        Returns:
+            bool: True if the target stands well below its feet.
+
+        """
+        if target is None or not chasing or not self.kind.hostile:
+            return False
+        body = self.body
+        return target[1] - (body.y + body.h) > CHASE_DROP * tile_size
+
     def _look_ahead(
         self,
         walk: float,
@@ -1595,10 +1651,10 @@ class Mob:
         ahead = scout(tilemap, body, walk, tile_size, drop=IDLE_DROP)
         if ahead is Ahead.STEP:
             return walk, True
-        if ahead is Ahead.CLIFF and chasing and target is not None:
-            lower = target[1] - (body.y + body.h) > CHASE_DROP * tile_size
-            if lower and kind.hostile:
-                return walk, False
+        if ahead is Ahead.CLIFF and self._chases_down(
+            target, tile_size, chasing=chasing
+        ):
+            return walk, False
         if ahead in {Ahead.WALL, Ahead.CLIFF, Ahead.HAZARD}:
             return 0.0, False
         return walk, False
@@ -1630,6 +1686,8 @@ class Mob:
             return 0.0, False, False
         walk = self._walk_towards(target[0] - cx, tile_size)
         fleeing = self.kind.timid and not lured
+        if not fleeing and abs(target[0] - cx) < OVERLAP_ZONE:
+            return 0.0, False, True
         if fleeing:
             walk = -math.copysign(max(abs(walk), self.kind.flee_speed), walk)
         elif lured and abs(target[0] - cx) < LURE_STOP * tile_size:
@@ -1728,7 +1786,15 @@ class Mob:
             self.facing_left = not self.facing_left
         if self.kind.hops:
             walk = self._hop(
-                walk, tilemap, tile_size, grounded=grounded, fleeing=fleeing
+                walk,
+                tilemap,
+                tile_size,
+                grounded=grounded,
+                gravity=physics.gravity,
+                fleeing=fleeing,
+                drops=self._chases_down(
+                    target, tile_size, chasing=not fleeing
+                ),
             )
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size

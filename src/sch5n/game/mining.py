@@ -321,9 +321,7 @@ def _drop_orphans(
         block = blocks.get(tilemap.get(*tile))
         return None if block is None else block.spec.tree
 
-    todo = [
-        (x + dx, y + dy) for _, (x, y) in removed for dx, dy in _SIDES
-    ]
+    todo = [(x + dx, y + dy) for _, (x, y) in removed for dx, dy in _SIDES]
     crown: set[tuple[int, int]] = set()
     while todo and len(crown) < MAX_FELLED:
         tile = todo.pop()

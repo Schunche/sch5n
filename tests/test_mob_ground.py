@@ -105,3 +105,52 @@ def test_a_chaser_jumps_down_to_a_player_far_below(content: Content) -> None:
     for _ in range(WALK):
         mob.tick(tilemap, physics, TILE, goal)
     assert mob.body.y > GROUND
+
+
+def test_a_chaser_on_top_of_a_player_does_not_flip_round(
+    content: Content,
+) -> None:
+    """Standing on its target, a walker holds still instead of turning."""
+    tilemap = flat_world(content)
+    mob = zombie(tilemap, 0)
+    physics = content.game.physics
+    goal = (mob.body.center[0] + 3, GROUND - 23)
+    for _ in range(SETTLE):
+        mob.tick(tilemap, physics, TILE, goal)
+    turns = 0
+    face = mob.facing_left
+    for _ in range(WALK):
+        mob.tick(tilemap, physics, TILE, goal)
+        turns += mob.facing_left != face
+        face = mob.facing_left
+    assert turns == 0
+
+
+def test_a_flyer_rises_over_a_wall_in_its_way(content: Content) -> None:
+    """A bat level with its target climbs over a wall instead of hovering."""
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("stone")
+    for y in range(7, 10):
+        tilemap.set(6, y, stone)
+    kind = KINDS["bat"]
+    mob = Mob(kind, (0, GROUND - 50))
+    physics = content.game.physics
+    goal = (10 * TILE, mob.body.center[1])
+    for _ in range(WALK):
+        mob.tick(tilemap, physics, TILE, goal)
+    assert mob.body.center[0] > 7 * TILE
+
+
+def test_a_hopper_does_not_hop_into_a_deep_pit(content: Content) -> None:
+    """A slime on the level stops at a pit's edge instead of hopping in."""
+    tilemap = flat_world(content)
+    for x in range(8, 10):
+        for y in range(10, 14):
+            tilemap.set(x, y, 0)
+    kind = KINDS["slime"]
+    mob = Mob(kind, (2 * TILE, GROUND - kind.size[1]))
+    physics = content.game.physics
+    goal = (14 * TILE, GROUND - 12)
+    for _ in range(3 * WALK):
+        mob.tick(tilemap, physics, TILE, goal)
+    assert mob.body.y + mob.body.h <= GROUND

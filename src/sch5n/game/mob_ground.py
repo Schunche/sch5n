@@ -150,3 +150,35 @@ def _in_a_hole(tilemap: TileMap, column: int, feet: int, drop: int) -> bool:
     return tilemap.is_solid(column - 1, landing) and tilemap.is_solid(
         column + 1, landing
     )
+
+
+def landing(
+    tilemap: TileMap,
+    body: Body,
+    center_x: float,
+    size: int,
+    *,
+    drop: int,
+) -> Ahead:
+    """Judge where a hop would land a creature, by the column of its middle.
+
+    Args:
+        tilemap: The world.
+        body: The creature; its feet should be on the ground.
+        center_x: Where the middle of the body would come down.
+        size: Pixels per tile.
+        drop: Tiles it will step down.
+
+    Returns:
+        Ahead: `HAZARD` for lava or deep water, `CLIFF` for a drop of more
+        than `drop` or a hole it could not get out of, else `OPEN`.
+
+    """
+    column = math.floor(center_x / size)
+    feet = math.floor((body.y + body.h - 1) / size)
+    if tilemap.is_solid(column, feet):
+        return Ahead.OPEN
+    verdict = _ground_below(tilemap, column, feet, drop)
+    if verdict is Ahead.OPEN and _in_a_hole(tilemap, column, feet, drop):
+        return Ahead.CLIFF
+    return verdict
