@@ -29,6 +29,12 @@ Work in progress on the `claude/android` branch.
    OpenGL ES 3.0.
 4. Touch controls.
 5. APK packaging.
+6. Later: controller (gamepad) support, on desktop and on phones
+   (Bluetooth or USB controllers). Through SDL's game controller API, which
+   works on both; the glfw window would read glfw's gamepad state.
+   Buttons and sticks become a binding device next to keys, mouse and
+   wheel, so they map to the same actions and can be rebound. The
+   on-screen touch controls hide while a controller is in use.
 
 ## Known gaps
 
