@@ -475,6 +475,8 @@ DAY_LIGHT = 0.7
 FADE_CHANCE = 0.004
 DESPAWN_TILES = 48
 """Creatures farther than this from every player vanish."""
+DESPAWN_SLACK = 6
+"""Tiles beyond where a creature may come out that it still lives."""
 BOSS_LEASH = 3600
 """Ticks a boss may stay farther than `DESPAWN_TILES` from every player
 (after a death and respawn, say) before it withdraws."""
@@ -3941,6 +3943,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             )
         self._tick_later_bosses(light)
         size = self.config.tile_size
+        range_ = self._despawn_range()
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center
@@ -3979,8 +3982,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if mob.tamed and not mob.sitting and nearest is not None:
                 self._call_pet(mob, nearest)
             far = nearest is None or (
-                math.dist(nearest.body.center, mob.body.center)
-                > DESPAWN_TILES * size
+                math.dist(nearest.body.center, mob.body.center) > range_
             )
             if mob.kind.boss:
                 # A boss waits for a player who died and came back.
@@ -4010,6 +4012,27 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
             player.spawn_shield = max(0, player.spawn_shield - 1)
+
+    def _despawn_range(self) -> float:
+        """Work out how far from every player a creature may be, in pixels.
+
+        At least `DESPAWN_TILES`, and for a very wide view farther than a
+        creature comes out beyond its edge, so that nothing is born only
+        to vanish.
+
+        Returns:
+            float: The distance.
+
+        """
+        size = self.config.tile_size
+        widest = max(
+            (self.views.get(i, DEFAULT_VIEW)[0] for i in self.players),
+            default=DEFAULT_VIEW[0],
+        )
+        coming = (
+            widest / 2 + (SPAWN_MARGIN + SPAWN_SPREAD + DESPAWN_SLACK) * size
+        )
+        return max(DESPAWN_TILES * size, coming)
 
     def _boss_withdraws(self, boss: Mob) -> None:
         """Give back the kills a boss cost when it leaves without a fight.

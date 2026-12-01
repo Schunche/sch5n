@@ -1483,3 +1483,25 @@ def test_nothing_comes_up_inside_a_cactus(content: Content) -> None:
     assert game._body_fits(kind, 0, 10)  # ruff: ignore[private-member-access]
     game.tilemap.set(0, 9, content.blocks.id_of("cactus"))
     assert not game._body_fits(kind, 0, 10)  # ruff: ignore[private-member-access]
+
+
+FAR_MOB = 900
+
+
+def test_a_very_wide_view_does_not_make_creatures_vanish_at_birth(
+    content: Content,
+) -> None:
+    """Creatures come out beyond a wide view's edge, and must outlive that."""
+    wide = 4000
+    for view_width, stays in ((1280, False), (wide, True)):
+        game = make_game(content)
+        game.views[next(iter(game.players))] = (view_width, 720)
+        tiles = 60
+        x = game.player.body.x + tiles * TILE
+        dirt = content.blocks.id_of("dirt")
+        for tile in range(int(x // TILE) - 3, int(x // TILE) + 4):
+            game.tilemap.set(tile, GROUND // TILE, dirt)
+        game.mobs[FAR_MOB] = Mob(KINDS["zombie"], (x, GROUND - 46))
+        game.ticks = MIDNIGHT
+        game.tick(TickInput())
+        assert (FAR_MOB in game.mobs) is stays, view_width

@@ -2022,3 +2022,4 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Polish mobs, spawns and loot (2026-12-02)
 
 - Spawn audit on generated worlds (6 seeds, ~9000 hostile spawns in 40 places each): creatures never started in rock, water, lava or in the air, but 65 started inside a cactus (a hurting block that is not solid, so the room check let them in). `_body_fits` now refuses blocks that hurt too. Test: `test_nothing_comes_up_inside_a_cactus`.
+- Despawn range: creatures vanish beyond 48 tiles of every player, but they come out just past the edge of the view, which at a wide window (4000 px, a big screen zoomed out) is farther than 48 tiles, so they were born only to be deleted at once. The range (`Game._despawn_range`) now grows with the widest view of the players: half the view plus the spawn margin and spread plus `DESPAWN_SLACK`. Test: `test_a_very_wide_view_does_not_make_creatures_vanish_at_birth`.
