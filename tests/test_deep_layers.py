@@ -10,7 +10,13 @@ import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.world import strata
-from sch5n.world.terrain import DEEP_VERSION, Terrain
+from sch5n.world.terrain import (
+    ANCHOR_VERSION,
+    DEEP_VERSION,
+    MAX_CY,
+    WALLS_VERSION,
+    Terrain,
+)
 from sch5n.world.tilemap import CHUNK_SIZE
 
 if TYPE_CHECKING:
@@ -177,3 +183,62 @@ def strata_walls() -> set[str]:
 
     """
     return {step.block for steps in strata.WALLS.values() for step in steps}
+
+
+WALL_ROWS = 60
+"""Rows under the surface from which a backdrop counts as deep."""
+OWN_WALLS = {
+    "desert": "sandstone_backwall",
+    "badlands": "terracotta_backwall",
+    "tundra": "ice_backwall",
+    "jungle": "mud_backwall",
+    "swamp": "mud_backwall",
+    "forest": "dirt_backwall",
+    "plains": "dirt_backwall",
+}
+"""The wall each biome shows deep down from terrain version 14."""
+MIN_SHARE = 0.05
+"""Share of a biome's deep backdrop its own wall must make up."""
+
+
+def deep_walls(
+    content: Content, seed: int, version: int
+) -> dict[str, Counter[str]]:
+    """Count the walls far under every biome of a world.
+
+    Returns:
+        dict[str, Counter[str]]: Wall names by biome of the column.
+
+    """
+    terrain = Terrain(content.blocks, seed, version=version)
+    names = {wall.id: wall.name for wall in content.blocks.walls}
+    found: dict[str, Counter[str]] = {}
+    for cx in SPAN:
+        columns = np.arange(cx * CHUNK_SIZE, (cx + 1) * CHUNK_SIZE)
+        biomes = terrain.biome_names(columns)
+        heights = terrain.heights(cx)
+        for cy in range(MAX_CY + 1):
+            chunk = terrain.chunk(cx, cy)
+            if chunk is None:
+                continue
+            rows = np.arange(cy * CHUNK_SIZE, (cy + 1) * CHUNK_SIZE)
+            deep = rows[:, None] - heights[None, :] >= WALL_ROWS
+            for index, biome in enumerate(biomes):
+                walls = chunk.walls[deep[:, index], index]
+                found.setdefault(biome, Counter()).update(
+                    names[int(w)] for w in walls if w
+                )
+    return found
+
+
+def test_the_backdrop_of_the_deep_caves_follows_the_biome(
+    content: Content,
+) -> None:
+    """Far down each land shows patches of its own wall in the stone wall."""
+    before = deep_walls(content, 3, ANCHOR_VERSION)
+    after = deep_walls(content, 3, WALLS_VERSION)
+    for biome, wall in OWN_WALLS.items():
+        total = sum(after[biome].values())
+        assert after[biome][wall] > MIN_SHARE * total, biome
+        assert after[biome][wall] > 2 * before[biome][wall], biome
+        assert after[biome]["stone_backwall"] > MIN_SHARE * total, biome

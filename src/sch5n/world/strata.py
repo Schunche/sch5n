@@ -123,6 +123,25 @@ WALLS: Mapping[str, tuple[Fill, ...]] = {
 """The background wall behind each biome's deep rock, between two depths;
 elsewhere the walls are dirt and then stone."""
 
+DEEP_WALLS: Mapping[str, tuple[Step, ...]] = {
+    "desert": (Pocket(38, 150, "sandstone_backwall", 0.0, 17.0),),
+    "badlands": (
+        Pocket(34, 130, "terracotta_backwall", -0.05, 11.0),
+        Pocket(34, 100, "sandstone_backwall", 0.3, 15.0),
+    ),
+    "tundra": (Pocket(46, 130, "ice_backwall", 0.0, 16.0),),
+    "jungle": (
+        Pocket(44, 130, "mud_backwall", -0.05, 15.0),
+        Pocket(44, 100, "dirt_backwall", 0.3, 12.0),
+    ),
+    "swamp": (Pocket(40, 150, "mud_backwall", -0.15, 16.0),),
+    "forest": (Pocket(24, 110, "dirt_backwall", 0.25, 14.0),),
+    "plains": (Pocket(24, 100, "dirt_backwall", 0.2, 14.0),),
+}
+"""Patches of the biome's own wall in the stone wall far down (terrain version
+14), so the backdrop of the deep caves changes with the land as the rock
+does."""
+
 FLOORS = {
     "desert": "sand",
     "badlands": "red_sand",
@@ -180,6 +199,7 @@ def salts(base: int) -> dict[str, int]:
             "band",
             "floor",
             *(f"step{index}" for index in range(8)),
+            *(f"wall{index}" for index in range(4)),
         ))
     }
 
@@ -234,8 +254,12 @@ def walls(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     gy: np.ndarray,
     salt: Mapping[str, int],
     ids: Mapping[str, int],
+    *,
+    deep: bool = False,
 ) -> np.ndarray:
     """Pick the background wall of each tile where its biome has its own.
+
+    With `deep` the patches of `DEEP_WALLS` go over the stone wall as well.
 
     Returns:
         np.ndarray: Wall ids, 0 where the usual dirt and stone walls stay.
@@ -250,6 +274,16 @@ def walls(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
                 continue
             inside = mine & (shaken >= step.top) & (shaken < step.bottom)
             out[inside] = ids[step.block]
+    if not deep:
+        return out
+    for name, steps in DEEP_WALLS.items():
+        mine = lands == name
+        for index, step in enumerate(steps):
+            if not isinstance(step, Pocket) or step.block not in ids:
+                continue
+            patch = noise2(salt[f"wall{index}"], gx, gy, step.wave)
+            inside = mine & (shaken >= step.top) & (shaken < step.bottom)
+            out[inside & (patch > step.level) & (out == 0)] = ids[step.block]
     return out
 
 

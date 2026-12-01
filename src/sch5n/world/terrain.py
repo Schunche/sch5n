@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 13
+TERRAIN_VERSION = 14
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -65,7 +65,8 @@ keeps each biome's own rock far below the surface (`sch5n.world.strata`).
 Version 12 stops stray tiles: no tree is left without its trunk beside a
 building, and no block floats alone in a cave or at the lip of a cave mouth.
 Version 13 ties rock the caves cut off back to the ground
-(`sch5n.world.anchors`)."""
+(`sch5n.world.anchors`). Version 14 gives the deep caves a backdrop of the
+biome's own walls."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -102,6 +103,9 @@ ANCHOR_VERSION = 13
 """First terrain version that leaves no mass of rock cut clear of the ground
 by caves: small ones are cleared and others are joined to the land by a plug
 or a pillar."""
+WALLS_VERSION = 14
+"""First terrain version with patches of each biome's own wall deep down,
+where the stone wall was the same under every land."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -1782,6 +1786,7 @@ class Terrain:
                 np.broadcast_to(rows[:, None], depth.shape),
                 self._deep_salts,
                 self._walls,
+                deep=self.version >= WALLS_VERSION,
             )
             walls[walled & (own > 0)] = own[walled & (own > 0)]
         return walls
