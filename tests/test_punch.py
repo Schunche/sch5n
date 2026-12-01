@@ -100,6 +100,8 @@ def test_creatures_are_punched_at_the_punch_rate(
     game = make_game(content, mode)
     slime = add_slime(game, game.player.body.x + TILE)
     slime.health = TOUGH
+    # Slimes hop at random; one that hops off would dodge a punch.
+    slime.hop_wait = RESTED
     game.inventory.select(EMPTY)
     rate = content.game.tick_rate
     for _ in range(rate):

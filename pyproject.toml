@@ -126,3 +126,8 @@ script = "uv"
 "android/recipes/**" = [
     "ANN", "ARG002", "D101", "FBT002", "N999", "RUF012", "RUF027", "RUF067",
 ]
+
+[tool.pyright]
+# python-for-android runs the build recipes with its own modules, which
+# are not installed here.
+ignore = ["android/recipes"]

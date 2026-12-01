@@ -618,8 +618,8 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
         self._background = False
         """Whether the app is in the background, where it may not draw."""
         self._mouse = self._read_mouse()
-        self.cursor: SdlCursor = SdlCursor()
-        self.display: SdlDisplay = SdlDisplay(self)
+        self.cursor = SdlCursor()
+        self.display = SdlDisplay(self)
 
     def set_mode(self, size: tuple[int, int], extra: int) -> None:
         """Set the window's size and flags, keeping its OpenGL context.

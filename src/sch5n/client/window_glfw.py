@@ -419,8 +419,8 @@ class GlfwWindow(Window):
 
         self._events = []
         self._mouse = glfw.get_cursor_pos(self.handle)
-        self.cursor: GlfwCursor = GlfwCursor(self)
-        self.display: GlfwDisplay = GlfwDisplay(self)
+        self.cursor = GlfwCursor(self)
+        self.display = GlfwDisplay(self)
         glfw.set_key_callback(self.handle, self._on_key)
         glfw.set_mouse_button_callback(self.handle, self._on_mouse_button)
         glfw.set_cursor_pos_callback(self.handle, self._on_mouse_move)

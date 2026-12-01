@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs our own interpreter.
 import sys
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 import glfw
 import pygame
@@ -391,7 +391,7 @@ def test_glfw_never_asks_wayland_where_the_window_is(
     monkeypatch.setattr(glfw, "get_window_pos", refuse)
     monkeypatch.setattr(glfw, "set_window_pos", refuse)
     display = object.__new__(window_glfw.GlfwDisplay)
-    display._window = None
+    display._window = cast("Any", None)
     assert display.windowed_position() is None
     display.place((1, 2))
     display._move(1, 2)

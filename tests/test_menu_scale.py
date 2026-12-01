@@ -29,7 +29,6 @@ from sch5n.utility import path
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from sch5n.client.scenes.base import Scene
     from sch5n.math.rect import Rect
 
 SCREEN = (1920, 1080)
@@ -140,7 +139,9 @@ def test_the_app_hands_the_scale_to_the_style(app: App) -> None:
     app.update_settings(gui_scale=None)
 
 
-def buttons_at(app: App, scene: Scene, scale: float) -> list[Rect]:
+def buttons_at(
+    app: App, scene: MainMenu | SettingsScene, scale: float
+) -> list[Rect]:
     """Lay a scene out at a scale.
 
     Returns:
@@ -154,7 +155,7 @@ def buttons_at(app: App, scene: Scene, scale: float) -> list[Rect]:
 
 @pytest.mark.parametrize("scene_type", [MainMenu, SettingsScene])
 def test_menu_screens_grow_with_the_scale(
-    app: App, scene_type: type[Scene]
+    app: App, scene_type: type[MainMenu | SettingsScene]
 ) -> None:
     """Buttons are bigger at 200% than at 100%: not only their borders."""
     real, kept = app.screen, app.ui.scale

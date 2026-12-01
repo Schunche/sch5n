@@ -444,8 +444,8 @@ class Window:  # ruff: ignore[too-many-public-methods]
 
         """
         del title, size, vsync, visible  # The backend's __init__ takes them.
-        target = chosen_backend() if cls is Window else cls
-        return cast("Self", super().__new__(target))
+        target: type[Window] = chosen_backend() if cls is Window else cls
+        return cast("Self", object.__new__(target))
 
     @property
     def is_gles(self) -> bool:
