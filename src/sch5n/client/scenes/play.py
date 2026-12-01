@@ -68,7 +68,7 @@ from sch5n.client.inventory_mouse import (
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import Action, Context
 from sch5n.client.music import pick_track
-from sch5n.client.name_tags import Look, NameTags, TagView, draw_tag
+from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.player_colors import player_color
 from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
@@ -3178,7 +3178,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         accent = rgba(app.ui.color("accent"))
         place_x = area.x + 2 * pad + names
         y = area.y + app.ui.px(PANEL_TITLE) + pad
-        for line in lines[:rows]:
+        # Players that do not fit are counted in the last row, not dropped.
+        more = len(lines) - rows + 1 if rows > 1 and len(lines) > rows else 0
+        for line in lines[: rows - 1 if more else rows]:
             drawn = app.text.draw(
                 app.batch,
                 line.name,
@@ -3207,6 +3209,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 TextStyle(size=size, color=text, anchor=Anchor.TOP_RIGHT),
             )
             y += row
+        if more:
+            app.text.draw(
+                app.batch,
+                tr("+{count} more", count=more),
+                (area.x + pad, y),
+                TextStyle(size=size, color=dim),
+            )
 
     def _draw_toast(self, area: Rect) -> None:
         """Show the achievement just unlocked, in `area`."""
@@ -3237,9 +3246,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             TagView(self.camera, app.screen, world.tilemap, self.tile_size),
             self.chat.nicknames.shown,
         )
-        look = Look(self._unit, self.ticks)
-        for tag in sorted(tags, key=lambda t: -t.alpha):
-            draw_tag(app.batch, app.text, tag, look)
+        draw_tags(app.batch, app.text, tags, Look(self._unit, self.ticks))
 
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""

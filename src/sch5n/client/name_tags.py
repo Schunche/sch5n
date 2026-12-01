@@ -5,6 +5,8 @@ Tags are drawn on the screen, not in the world, so they keep one readable
 size at every zoom. A tag fades with the distance, goes while solid blocks
 stand between its player and the one looking, shows a small health bar
 once its player is hurt, and says "typing" while the chat is open there.
+A long name is cut short with an ellipsis, and tags of players standing
+together are stacked instead of lying on each other.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from sch5n.game.vitals import MAX_HEALTH
 from sch5n.i18n import tr
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from sch5n.client.camera import Camera
     from sch5n.client.render.batch import SpriteBatch
@@ -44,6 +46,10 @@ TYPING_SIZE = 12
 """Font sizes at the 100% GUI scale, like the rest of the interface."""
 GAP = 5
 """Pixels between a head and the tag over it."""
+NAME_MAX_WIDTH = 150
+"""Widest a name is drawn at the 100% GUI scale; longer ones end in `...`."""
+STACK_SPACING = 2
+"""Pixels kept between two tags that were pushed apart."""
 PAD_X = 5
 PAD_Y = 2
 BAR_HEIGHT = 5
@@ -298,11 +304,9 @@ def _typing_bubble(
 ) -> None:
     """Queue the "typing" bubble, its bottom middle at `bottom`."""
     size = look.px(TYPING_SIZE)
-    word_w, word_h = text.measure(tr("typing"), size)
+    word_w = text.measure(tr("typing"), size)[0]
     pad = look.px(PAD_X)
-    dots_w = (DOTS - 1) * look.px(DOT_GAP) + 2 * look.px(DOT_RADIUS)
-    width = word_w + look.px(WORD_GAP) + dots_w + 2 * pad
-    height = word_h + 2 * look.px(PAD_Y)
+    width, height = _bubble_size(text, look)
     left = bottom[0] - width / 2
     middle = bottom[1] - height / 2
     batch.shape(
@@ -322,19 +326,45 @@ def _typing_bubble(
     )
 
 
-def draw_tag(
-    batch: SpriteBatch, text: TextRenderer, tag: Tag, look: Look
-) -> None:
-    """Queue one tag over its player's head.
+@dataclass(frozen=True, slots=True)
+class Layout:
+    """Where one tag goes, before it is pushed out of the way of others."""
 
-    Args:
-        batch: To draw into, in screen space.
-        text: The text renderer.
-        tag: What to draw.
-        look: The GUI scale and the tick.
+    name: str
+    """The name as drawn, shortened to fit."""
+    width: float
+    height: float
+    """Size of the name tag proper, bar included."""
+    top: float
+    """Top of the tag over the player's head."""
+    reach_top: float
+    """Top of the typing bubble over it, or `top` without one."""
+    reach_width: float
+    """Width of the widest of the tag and its bubble."""
+
+
+def _bubble_size(text: TextRenderer, look: Look) -> tuple[float, float]:
+    """Measure the typing bubble.
+
+    Returns:
+        tuple[float, float]: Its width and height in pixels.
 
     """
-    name_w, name_h = text.measure(tag.name, look.px(NAME_SIZE))
+    word_w, word_h = text.measure(tr("typing"), look.px(TYPING_SIZE))
+    dots_w = (DOTS - 1) * look.px(DOT_GAP) + 2 * look.px(DOT_RADIUS)
+    width = word_w + look.px(WORD_GAP) + dots_w + 2 * look.px(PAD_X)
+    return width, word_h + 2 * look.px(PAD_Y)
+
+
+def layout_tag(text: TextRenderer, tag: Tag, look: Look) -> Layout:
+    """Work out the size and place of a tag over its player's head.
+
+    Returns:
+        Layout: The shortened name and the boxes it takes.
+
+    """
+    name = text.fit(tag.name, look.px(NAME_SIZE), look.px(NAME_MAX_WIDTH))
+    name_w, name_h = text.measure(name, look.px(NAME_SIZE))
     pad_x, pad_y = look.px(PAD_X), look.px(PAD_Y)
     hurt = tag.health is not None
     width = (max(name_w, look.px(BAR_MIN_WIDTH)) if hurt else name_w) + (
@@ -343,17 +373,126 @@ def draw_tag(
     height = name_h + 2 * pad_y
     if hurt:
         height += look.px(BAR_HEIGHT) + look.px(BAR_GAP)
+    top = tag.head[1] - look.px(GAP) - height
+    reach_top, reach_width = top, width
+    if tag.typing:
+        bubble_w, bubble_h = _bubble_size(text, look)
+        reach_top = top - look.px(STACK_GAP) - bubble_h
+        reach_width = max(width, bubble_w)
+    return Layout(name, width, height, top, reach_top, reach_width)
+
+
+def stack_lifts(
+    boxes: Sequence[tuple[float, float, float, float]], gap: float
+) -> list[float]:
+    """Find how far to lift each box so none lies on another.
+
+    The first boxes stay where they are; a later box that would overlap an
+    earlier one is raised to just above it.
+
+    Args:
+        boxes: Left, top, width and height of each box, nearest first.
+        gap: Pixels kept free between boxes pushed apart.
+
+    Returns:
+        list[float]: Pixels to lift each box up, 0 or more.
+
+    """
+    placed: list[tuple[float, float, float, float]] = []
+    lifts: list[float] = []
+    for left, top, width, height in boxes:
+        lift = 0.0
+        moved = True
+        while moved:
+            moved = False
+            for other_left, other_top, other_w, other_h in placed:
+                if (
+                    left < other_left + other_w
+                    and other_left < left + width
+                    and top - lift < other_top + other_h
+                    and other_top < top - lift + height
+                ):
+                    lift = top + height - other_top + gap
+                    moved = True
+        placed.append((left, top - lift, width, height))
+        lifts.append(lift)
+    return lifts
+
+
+def draw_tags(
+    batch: SpriteBatch,
+    text: TextRenderer,
+    tags: Sequence[Tag],
+    look: Look,
+) -> None:
+    """Queue the tags of a frame.
+
+    Nearer (stronger) tags keep their place and weaker ones are lifted over
+    them where they would overlap; the weakest are drawn first so the
+    strongest end up on top.
+
+    Args:
+        batch: To draw into, in screen space.
+        text: The text renderer.
+        tags: What to draw.
+        look: The GUI scale and the tick.
+
+    """
+    ordered = sorted(tags, key=lambda t: -t.alpha)
+    layouts = [layout_tag(text, tag, look) for tag in ordered]
+    lifts = stack_lifts(
+        [
+            (
+                tag.head[0] - lay.reach_width / 2,
+                lay.reach_top,
+                lay.reach_width,
+                lay.top + lay.height - lay.reach_top,
+            )
+            for tag, lay in zip(ordered, layouts, strict=True)
+        ],
+        look.px(STACK_SPACING),
+    )
+    for tag, lay, lift in reversed(
+        list(zip(ordered, layouts, lifts, strict=True))
+    ):
+        draw_tag(batch, text, tag, look, lay=lay, lift=lift)
+
+
+def draw_tag(  # ruff: ignore[too-many-arguments]
+    batch: SpriteBatch,
+    text: TextRenderer,
+    tag: Tag,
+    look: Look,
+    *,
+    lay: Layout | None = None,
+    lift: float = 0.0,
+) -> None:
+    """Queue one tag over its player's head.
+
+    Args:
+        batch: To draw into, in screen space.
+        text: The text renderer.
+        tag: What to draw.
+        look: The GUI scale and the tick.
+        lay: The tag's layout, if worked out already.
+        lift: Pixels to draw the tag higher than over the head.
+
+    """
+    if lay is None:
+        lay = layout_tag(text, tag, look)
+    pad_x, pad_y = look.px(PAD_X), look.px(PAD_Y)
+    width = lay.width
     x = tag.head[0]
-    bottom = tag.head[1] - look.px(GAP)
-    top = bottom - height
+    top = lay.top - lift
+    bottom = top + lay.height
     batch.shape(
-        (x - width / 2, top, width, height),
+        (x - width / 2, top, width, lay.height),
         rgba(PANEL, PANEL_ALPHA * tag.alpha),
         radius=look.px(4),
     )
     text.draw_shadowed(
         batch,
-        tag.name,
+        lay.name,
         (x, top + pad_y),
         TextStyle(
             size=look.px(NAME_SIZE),

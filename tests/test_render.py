@@ -2552,6 +2552,43 @@ def test_the_player_list_names_the_host(app: App) -> None:
     play.leave()
 
 
+def test_the_player_list_counts_players_that_do_not_fit(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With room for three rows of five players, the last says `+3 more`."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(3):
+        play.tick()
+    monkeypatch.setattr(
+        play,
+        "player_list_lines",
+        lambda: [
+            PlayerRow(f"P{n}", n == 0, "Forest", "1 ms") for n in range(5)
+        ],
+    )
+    shown: list[str] = []
+    draw_text = app.text.draw
+
+    def spy(
+        batch: object, text: str, *args: object, **kwargs: object
+    ) -> object:
+        shown.append(text)
+        return draw_text(batch, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(app.text, "draw", spy)
+    draw(app, play)
+    shown.clear()
+    play.draw_player_list(Rect(100, 200, 300, 200), 3)
+    app.batch.flush()
+    assert "+3 more" in shown
+    assert "P2" not in shown
+    shown.clear()
+    play.draw_player_list(Rect(100, 200, 300, 200), 5)
+    app.batch.flush()
+    assert not any(text.startswith("+") for text in shown)
+    play.leave()
+
+
 def test_other_players_get_name_tags_with_typing_bubbles(app: App) -> None:
     """A friend's name floats over their head, with a bubble while typing."""
     host = Server(app.content, load_start_map(app), name="Tags")
@@ -2575,6 +2612,33 @@ def test_other_players_get_name_tags_with_typing_bubbles(app: App) -> None:
     assert (plain != typing).any()
     play.leave()
     host.close()
+
+
+def test_long_names_get_short_tags_and_close_players_stack(app: App) -> None:
+    """A 24 letter name is cut to the tag width, tags are lifted apart."""
+    from sch5n.client.name_tags import (  # ruff: ignore[import-outside-top-level]
+        NAME_MAX_WIDTH,
+        Look,
+        Tag,
+        layout_tag,
+    )
+
+    look = Look(1.0, 0)
+    tag = Tag(
+        "W" * 24, (255, 255, 255), 1.0, (100.0, 200.0), None, typing=True
+    )
+    plain = layout_tag(app.text, tag, look)
+    assert plain.name.endswith("...")
+    assert plain.width <= NAME_MAX_WIDTH + 2 * look.px(5)
+    # The typing bubble rises over the tag.
+    assert plain.reach_top < plain.top
+    short = layout_tag(
+        app.text,
+        Tag("Bob", (1, 1, 1), 1.0, (0.0, 0.0), None, typing=False),
+        look,
+    )
+    assert short.name == "Bob"
+    assert short.reach_top == short.top
 
 
 def test_a_tip_is_written_only_in_the_players_own_chat(
