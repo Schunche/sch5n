@@ -127,3 +127,12 @@ def test_variants_suit_where_they_live() -> None:
     assert "bird_parakeet" in on["jungle_grass"]
     assert "bird_snow" not in on["grass"]
     assert len(on["grass"]) > 1
+
+
+def test_sequences_only_name_frames_that_exist() -> None:
+    """No clip's sequence points past the frames it has on disk."""
+    animations = load_animations(path.DATA_DIR)
+    for mob, clips in animations.mobs.items():
+        for action, clip in clips.items():
+            frames = len(list((TEXTURES.parent / clip.path).glob("*.png")))
+            assert max(clip.sequence, default=0) < frames, (mob, action)

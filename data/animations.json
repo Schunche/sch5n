@@ -111,7 +111,7 @@
             "cast": {"path": "mob/abyss_wyrm/cast", "frame_ticks": 12, "loop": true}
         },
         "frog": {
-            "idle": {"path": "mob/frog/idle", "frame_ticks": 30, "loop": true},
+            "idle": {"path": "mob/frog/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 0, 1, 0, 0, 1, 1, 0]},
             "jump": {"path": "mob/frog/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/frog/fall", "frame_ticks": 8, "loop": true}
         },
@@ -120,16 +120,16 @@
             "hang": {"path": "mob/bat/hang", "frame_ticks": 40, "loop": true}
         },
         "squirrel": {
-            "idle": {"path": "mob/squirrel/idle", "frame_ticks": 26, "loop": true},
+            "idle": {"path": "mob/squirrel/idle", "frame_ticks": 13, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 1]},
             "walk": {"path": "mob/squirrel/walk", "frame_ticks": 5, "loop": true}
         },
         "arctic_hare": {
-            "idle": {"path": "mob/arctic_hare/idle", "frame_ticks": 34, "loop": true},
+            "idle": {"path": "mob/arctic_hare/idle", "frame_ticks": 17, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 1]},
             "jump": {"path": "mob/arctic_hare/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/arctic_hare/fall", "frame_ticks": 8, "loop": true}
         },
         "lizard": {
-            "idle": {"path": "mob/lizard/idle", "frame_ticks": 40, "loop": true},
+            "idle": {"path": "mob/lizard/idle", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 0, 1, 0, 1, 0, 0]},
             "walk": {"path": "mob/lizard/walk", "frame_ticks": 3, "loop": true}
         },
         "spider": {
@@ -137,11 +137,11 @@
             "walk": {"path": "mob/spider/walk", "frame_ticks": 6, "loop": true}
         },
         "crab": {
-            "idle": {"path": "mob/crab/idle", "frame_ticks": 28, "loop": true},
+            "idle": {"path": "mob/crab/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 1, 0]},
             "walk": {"path": "mob/crab/walk", "frame_ticks": 6, "loop": true}
         },
         "snail": {
-            "idle": {"path": "mob/snail/idle", "frame_ticks": 50, "loop": true},
+            "idle": {"path": "mob/snail/idle", "frame_ticks": 25, "loop": true, "sequence": [0, 0, 0, 1, 0, 0, 1, 0]},
             "walk": {"path": "mob/snail/walk", "frame_ticks": 30, "loop": true}
         },
         "butterfly": {
@@ -249,41 +249,41 @@
             "walk": {"path": "mob/glowfish_green/walk", "frame_ticks": 8, "loop": true}
         },
         "crab_sand": {
-            "idle": {"path": "mob/crab_sand/idle", "frame_ticks": 28, "loop": true},
+            "idle": {"path": "mob/crab_sand/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 1, 0]},
             "walk": {"path": "mob/crab_sand/walk", "frame_ticks": 6, "loop": true}
         },
         "crab_blue": {
-            "idle": {"path": "mob/crab_blue/idle", "frame_ticks": 28, "loop": true},
+            "idle": {"path": "mob/crab_blue/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 1, 0]},
             "walk": {"path": "mob/crab_blue/walk", "frame_ticks": 6, "loop": true}
         },
         "frog_yellow": {
-            "idle": {"path": "mob/frog_yellow/idle", "frame_ticks": 30, "loop": true},
+            "idle": {"path": "mob/frog_yellow/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 0, 1, 0, 0, 1, 1, 0]},
             "jump": {"path": "mob/frog_yellow/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/frog_yellow/fall", "frame_ticks": 8, "loop": true}
         },
         "frog_brown": {
-            "idle": {"path": "mob/frog_brown/idle", "frame_ticks": 30, "loop": true},
+            "idle": {"path": "mob/frog_brown/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 0, 1, 0, 0, 1, 1, 0]},
             "jump": {"path": "mob/frog_brown/jump", "frame_ticks": 8, "loop": true},
             "fall": {"path": "mob/frog_brown/fall", "frame_ticks": 8, "loop": true}
         },
         "lizard_green": {
-            "idle": {"path": "mob/lizard_green/idle", "frame_ticks": 40, "loop": true},
+            "idle": {"path": "mob/lizard_green/idle", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 0, 1, 0, 1, 0, 0]},
             "walk": {"path": "mob/lizard_green/walk", "frame_ticks": 3, "loop": true}
         },
         "lizard_red": {
-            "idle": {"path": "mob/lizard_red/idle", "frame_ticks": 40, "loop": true},
+            "idle": {"path": "mob/lizard_red/idle", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 0, 1, 0, 1, 0, 0]},
             "walk": {"path": "mob/lizard_red/walk", "frame_ticks": 3, "loop": true}
         },
         "snail_pink": {
-            "idle": {"path": "mob/snail_pink/idle", "frame_ticks": 50, "loop": true},
+            "idle": {"path": "mob/snail_pink/idle", "frame_ticks": 25, "loop": true, "sequence": [0, 0, 0, 1, 0, 0, 1, 0]},
             "walk": {"path": "mob/snail_pink/walk", "frame_ticks": 30, "loop": true}
         },
         "squirrel_grey": {
-            "idle": {"path": "mob/squirrel_grey/idle", "frame_ticks": 26, "loop": true},
+            "idle": {"path": "mob/squirrel_grey/idle", "frame_ticks": 13, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 1]},
             "walk": {"path": "mob/squirrel_grey/walk", "frame_ticks": 5, "loop": true}
         },
         "squirrel_black": {
-            "idle": {"path": "mob/squirrel_black/idle", "frame_ticks": 26, "loop": true},
+            "idle": {"path": "mob/squirrel_black/idle", "frame_ticks": 13, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 1]},
             "walk": {"path": "mob/squirrel_black/walk", "frame_ticks": 5, "loop": true}
         },
         "cow_black": {
