@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 11
+TERRAIN_VERSION = 12
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -60,7 +60,9 @@ shape of its own (`SHAPED_TREES_VERSION`). Version 8 digs new caves
 (`sch5n.world.caves`): big caverns with pillars and ledges, linked by
 passages and reached from cave mouths at the surface, with lakes, moss,
 stalactites, mushrooms and glow vines, and ore along their walls. Version 11
-keeps each biome's own rock far below the surface (`sch5n.world.strata`)."""
+keeps each biome's own rock far below the surface (`sch5n.world.strata`).
+Version 12 stops stray tiles: no tree is left without its trunk beside a
+building, and no block floats alone in a cave or at the lip of a cave mouth."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -89,6 +91,10 @@ DEEP_VERSION = 11
 sandstone and sand under the deserts, banded rock under the badlands, ice in
 the tundra, mud in the swamp and the jungle, and pockets of gravel and moss
 in the woods; with the caves' floors and rock to match."""
+TIDIER_VERSION = 12
+"""First terrain version that grows no tree crown without its trunk beside a
+building, and clears single blocks that touch nothing (a lone block of turf
+at the lip of a cave mouth, an island of stone in a cave)."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -1397,7 +1403,7 @@ class Terrain:
         rim = (
             None
             if window is None
-            else window[MARGIN - 2 : -MARGIN + 2, MARGIN:-MARGIN]
+            else window[MARGIN - 2 : -MARGIN + 2, MARGIN - 1 : 1 - MARGIN]
         )
         blocks = self._ground(
             columns, rows, heights, names, hollow=inner, rim=rim
@@ -1760,8 +1766,8 @@ class Terrain:
                     spans.append((well[0], well[0] + WELL_WIDTH))
         return [span for span in spans if span[0] < right and left < span[1]]
 
-    def _built_columns(self, x0: int) -> set[int]:
-        """Find the columns of a chunk that a building stands on.
+    def _built_columns(self, x0: int, reach: int = 0) -> set[int]:
+        """Find the columns a building stands on, in a chunk and `reach` more.
 
         Returns:
             set[int]: The columns, which decorations leave alone.
@@ -1769,7 +1775,7 @@ class Terrain:
         """
         built: set[int] = set()
         for left, right in self._standing(
-            x0, x0 + CHUNK_SIZE, ("hut", "shrine", "well")
+            x0 - reach, x0 + CHUNK_SIZE + reach, ("hut", "shrine", "well")
         ):
             built.update(range(left, right))
         return built
@@ -2515,8 +2521,8 @@ class Terrain:
 
         From terrain version 8 the caves are `hollow`, or worked out here
         when it is not given. `rim` is the caves of the chunk with two more
-        rows above and below, which terrain version 11 needs to tell cave
-        floors.
+        rows above and below and a column on each side, which terrain
+        versions 11 and 12 need to tell cave floors and stray tiles.
         """  # ruff: ignore[docstring-missing-returns]
         ids = self._ids
         depth = rows[:, None] - heights[None, :]
@@ -2577,7 +2583,9 @@ class Terrain:
                 )
             out[hollow] = AIR
             if lands is not None and rim is not None:
-                self._floors(out, depth, lands, rim, columns, rows)
+                self._floors(out, depth, lands, rim[:, 1:-1], columns, rows)
+            if self.version >= TIDIER_VERSION and rim is not None:
+                self._strays(out, rim, columns, rows, heights)
             return out
         self._carve(out, grid_x, grid_y, depth)
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
@@ -2630,6 +2638,39 @@ class Terrain:
             mask = stone & hit & (lands == name)
             out[mask] = block[mask]
         return lands
+
+    def _strays(
+        self,
+        out: np.ndarray,
+        rim: np.ndarray,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+    ) -> None:
+        """Clear the blocks that touch no other block, even corner to corner.
+
+        What carving leaves behind, such as the turf at the lip of a cave
+        mouth with the ground under it dug away, would float. The tiles
+        around the chunk are worked out from the land and the caves.
+        """
+        height = len(rows)
+        edge = np.array([
+            self.surface(int(columns[0]) - 1),
+            *heights.tolist(),
+            self.surface(int(columns[-1]) + 1),
+        ])
+        around = np.arange(int(rows[0]) - 2, int(rows[-1]) + 3)
+        solid = (around[:, None] >= edge[None, :]) & (around[:, None] < BOTTOM)
+        solid &= ~rim
+        near = np.zeros(out.shape, dtype=bool)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy or dx:
+                    near |= solid[
+                        2 + dy : height + 2 + dy,
+                        1 + dx : len(columns) + 1 + dx,
+                    ]
+        out[(out != AIR) & ~near] = AIR
 
     def _floors(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
@@ -2983,7 +3024,14 @@ class Terrain:
         plant, and what is left must rest on the ground it is made for.
         """
         built = self._built_columns(x0)
-        taken = self._trees(blocks, built, x0, y0)
+        # A building takes the trunk of a tree beside the chunk too, whose
+        # crown would reach in and hang there alone.
+        wide = (
+            self._built_columns(x0, TREE_REACH)
+            if self.version >= TIDIER_VERSION
+            else built
+        )
+        taken = self._trees(blocks, wide, x0, y0)
         spots = []
         for index, name in enumerate(names):
             ground = int(heights[index])
@@ -3123,7 +3171,20 @@ class Terrain:
         )[0]
         if len(beyond):
             rows = np.arange(y0 + CHUNK_SIZE, y0 + CHUNK_SIZE + MAX_STACK)
-            tiles = self._ground(columns, rows, heights, names)
+            hollow = rim = None
+            if self._caves is not None and self.version >= TIDIER_VERSION:
+                # Work out the caves the way the chunk below does, so a tile
+                # it clears is not rested on.
+                rim = self._caves.carved(
+                    int(columns[0]) - 1,
+                    int(rows[0]) - 2,
+                    len(columns) + 2,
+                    len(rows) + 4,
+                )
+                hollow = rim[2:-2, 1:-1]
+            tiles = self._ground(
+                columns, rows, heights, names, hollow=hollow, rim=rim
+            )
             self._flood(tiles, rows, heights)
             rest[beyond] = tiles[ground[beyond] - CHUNK_SIZE, beyond]
         return rest

@@ -37,12 +37,12 @@ SKY_FADE = 2
 SKY_BLUR = 4
 """Tiles over which the edge of the sunlight is softened."""
 CAVE_SHADE = 0.97
+"""How opaque the dark is where no sunlight reaches, day or night."""
 SKY_SLANTS = ((1, 15), (2, 13), (4, 11))
 """Columns a slanting sunbeam moves sideways for every row it falls, and the
 light (of `SKY_STEPS`) it brings: the sky seen from the side lights open air
 under an overhang or a floating island, a little less than the sun overhead,
 so only a short shade is left right under it."""
-"""How opaque the dark is where no sunlight reaches, day or night."""
 
 
 @functools.cache
