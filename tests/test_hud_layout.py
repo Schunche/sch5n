@@ -147,3 +147,93 @@ def test_edge_ping_markers_slide_off_the_hud() -> None:
     )
     assert not box.collides(column)
     assert clear_of((40.0, 400.0), screen, [column]) == (40.0, 400.0)
+
+
+def touch_spec(
+    window: tuple[int, int],
+    unit: int,
+    panels: tuple[Rect, ...] = (),
+    **changes: object,
+) -> HudSpec:
+    """Make a busy HUD with the touch controls: stick and buttons below.
+
+    Returns:
+        HudSpec: The chat hangs under the hotbar.
+
+    """
+    side = 60 * unit
+    stick = Rect(PAD, window[1] - PAD - side, side, side)
+    button = Rect(window[0] - PAD - side, window[1] - PAD - side, side, side)
+    return busy_spec(
+        window,
+        unit,
+        chat_top=True,
+        hotbar=Rect(PAD - 4, PAD, 158 * unit, 14 * unit),
+        panels=[stick, button, *panels],
+        **changes,
+    )
+
+
+@pytest.mark.parametrize(
+    ("window", "unit"),
+    [(window, unit) for window in WINDOWS for unit in (2, 3)]
+    + [((2400, 1080), 3), ((2400, 1080), 4), ((1200, 540), 2)],
+)
+def test_touch_hangs_the_chat_under_the_hotbar(
+    window: tuple[int, int], unit: int
+) -> None:
+    """With touch controls the chat is under the hotbar, the notices under it.
+
+    It lines up with the hotbar, starts a gap under the held item's name,
+    and nothing covers anything else or the controls.
+    """
+    spec = touch_spec(window, unit)
+    plan = plan_hud(spec)
+    rects = {**plan.rects(), "hotbar": spec.hotbar}
+    rects |= {f"control {i}": rect for i, rect in enumerate(spec.panels)}
+    assert not collisions(rects)
+    for rect in rects.values():
+        assert rect.x >= 0
+        assert rect.right <= window[0]
+        assert rect.bottom <= window[1]
+    assert plan.chat is not None
+    assert plan.name is not None
+    gap = scaled(8, unit)
+    assert plan.chat.x == spec.hotbar.x
+    assert plan.chat.y == pytest.approx(plan.name.bottom + gap)
+    for rect in plan.flow.values():
+        assert rect.y >= plan.chat.bottom + gap
+
+
+def test_the_hanging_chat_stays_put_for_a_bare_hand() -> None:
+    """An empty hand's name takes no width, yet the chat does not jump."""
+    held = plan_hud(touch_spec((1280, 720), 3))
+    bare = plan_hud(touch_spec((1280, 720), 3, name=(0.0, 20.0)))
+    assert held.chat is not None
+    assert held.chat == bare.chat
+
+
+def test_the_hanging_chat_goes_under_the_open_inventory() -> None:
+    """With the inventory open it hangs under its panels, clear of them."""
+    panel = Rect(8, 12, 600, 300)
+    spec = touch_spec((1280, 720), 3, (panel,), inventory_open=True)
+    plan = plan_hud(spec)
+    assert plan.chat is not None
+    assert plan.chat.x == spec.hotbar.x
+    assert plan.chat.y == pytest.approx(panel.bottom + scaled(8, 3))
+    assert not plan.flow
+    for rect in plan.rects().values():
+        assert not any(rect.collides(other) for other in spec.panels)
+
+
+def test_the_map_shrinks_clear_of_a_touch_button() -> None:
+    """A button under the column makes the map smaller, not covered."""
+    window = (1024, 768)
+    full = plan_hud(touch_spec(window, 4)).minimap
+    assert full is not None
+    button = Rect(window[0] - 128, full.bottom - 20, 96, 96)
+    plan = plan_hud(touch_spec(window, 4, (button,)))
+    assert plan.minimap is not None
+    assert plan.minimap.w < full.w
+    assert plan.minimap.right == full.right
+    assert not plan.minimap.collides(button)

@@ -9,7 +9,9 @@ is split into zones:
   and pickup popups, or the player list;
 - top right: one column with the health and hunger bars, the breath meter,
   the effects, the boss bar, the map and the achievement toast;
-- bottom left: the chat; bottom right: the F3 lines;
+- bottom left: the chat; bottom right: the F3 lines; with the touch
+  controls, whose stick takes the bottom left, the chat hangs at the top
+  left instead, under the hotbar, and the notices go under it;
 - the middle: the death message.
 
 What has no free place is left out, never drawn over something else.
@@ -312,6 +314,9 @@ class HudSpec:
     chat_height: Callable[[float], float] | None = None
     """How tall the chat is when it gets this much room, 0 if it shows
     nothing. `None` if there is no chat."""
+    chat_top: bool = False
+    """Whether the chat hangs under the hotbar and grows down, as with the
+    touch controls, instead of standing at the bottom."""
     debug: DebugSpec | None = None
     flow: Sequence[FlowItem] = ()
     death: tuple[float, float] | None = None
@@ -360,18 +365,16 @@ class HudPlan:
         return {key: rect for key, rect in found.items() if rect is not None}
 
 
-def _free_gap(
+def _gaps(
     taken: Sequence[Rect],
     span: tuple[float, float],
     limits: tuple[float, float],
-    need: float,
     margin: float = 0.0,
-) -> tuple[float, float]:
-    """Find the vertical room, across `span`, that nothing stands in.
+) -> list[tuple[float, float]]:
+    """List the vertical gaps, across `span`, that nothing stands in.
 
     Returns:
-        tuple[float, float]: Top and bottom of the lowest gap at least
-        `need` tall, else of the tallest one; they meet if there is none.
+        list[tuple[float, float]]: Top and bottom of each, from the top.
 
     """
     top, bottom = limits
@@ -388,13 +391,47 @@ def _free_gap(
         cursor = max(cursor, end)
     if cursor < bottom:
         gaps.append((cursor, bottom))
-    gaps = [gap for gap in gaps if gap[1] > gap[0]]
+    return [gap for gap in gaps if gap[1] > gap[0]]
+
+
+def _pick_gap(
+    gaps: Sequence[tuple[float, float]],
+    need: float,
+    floor: float,
+    *,
+    highest: bool = False,
+) -> tuple[float, float]:
+    """Choose one of `gaps`, listed from the top.
+
+    Returns:
+        tuple[float, float]: The lowest gap at least `need` tall, or with
+        `highest` the highest one, else the tallest one; `floor` twice if
+        there is none.
+
+    """
     if not gaps:
-        return bottom, bottom
-    for gap in reversed(gaps):
+        return floor, floor
+    for gap in gaps if highest else reversed(gaps):
         if gap[1] - gap[0] >= need:
             return gap
     return max(gaps, key=lambda gap: gap[1] - gap[0])
+
+
+def _free_gap(
+    taken: Sequence[Rect],
+    span: tuple[float, float],
+    limits: tuple[float, float],
+    need: float,
+    margin: float = 0.0,
+) -> tuple[float, float]:
+    """Find the vertical room, across `span`, that nothing stands in.
+
+    Returns:
+        tuple[float, float]: Top and bottom of the lowest gap at least
+        `need` tall, else of the tallest one; they meet if there is none.
+
+    """
+    return _pick_gap(_gaps(taken, span, limits, margin), need, limits[1])
 
 
 def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
@@ -434,6 +471,26 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     plan.column = Rect(left, pad, width, y - pad)
 
 
+def _minimap(spec: HudSpec, corner: tuple[float, float]) -> Rect | None:
+    """Place the map with its top right corner at `corner`.
+
+    It shrinks, a screen pixel per tile at a time, where it would cover a
+    panel, such as a touch button under the column.
+
+    Returns:
+        Rect | None: Where it goes; `None` if even the smallest map
+        covers a panel.
+
+    """
+    right, top = corner
+    for scale in range(map_scale(spec.unit), 0, -1):
+        w, h = MAP_TILES[0] * scale, MAP_TILES[1] * scale
+        rect = Rect(right - w, top, w, h)
+        if not any(rect.collides(panel) for panel in spec.panels):
+            return rect
+    return None
+
+
 def _column_tail(
     spec: HudSpec, plan: HudPlan, taken: list[Rect], start: tuple[float, float]
 ) -> float:
@@ -447,11 +504,10 @@ def _column_tail(
     width = column_width(spec.unit)
     left, y = start
     if spec.minimap:
-        w = MAP_TILES[0] * map_scale(spec.unit)
-        h = MAP_TILES[1] * map_scale(spec.unit)
-        plan.minimap = Rect(left + width - w, y, w, h)
-        taken.append(plan.minimap)
-        y += h + gap
+        plan.minimap = _minimap(spec, (left + width, y))
+        if plan.minimap is not None:
+            taken.append(plan.minimap)
+            y += plan.minimap.h + gap
     for name, size in (("boss", spec.boss), ("toast", spec.toast)):
         if size is None:
             continue
@@ -466,25 +522,54 @@ def _column_tail(
     return y
 
 
+def _under_hotbar(spec: HudSpec) -> float:
+    """Tell where the space under the hotbar and the held item's name starts.
+
+    The name's line counts even for a bare hand, so what is under it does
+    not jump as the selected slot changes.
+
+    Returns:
+        float: The y coordinate, a gap below them.
+
+    """
+    gap = scaled(GAP, spec.unit)
+    top = spec.hotbar.bottom + gap
+    if spec.name is not None and not spec.inventory_open:
+        top += gap / 2 + spec.name[1]
+    return top
+
+
 def _chat(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
-    """Put the chat at the bottom, left or else right, where it has room."""
+    """Put the chat where it has room, left or else right.
+
+    It stands at the bottom, or with `chat_top` hangs as high as it can,
+    under the hotbar and aligned with it.
+    """
     if spec.chat_height is None:
         return
     pad = spec.pad
     wanted = spec.chat_height(spec.screen[1])
     if wanted <= 0:
         return
-    for left in (pad, spec.screen[0] - pad - spec.chat_width):
-        top, bottom = _free_gap(
-            taken,
-            (left, left + spec.chat_width),
-            (pad, spec.screen[1] - pad),
+    first = spec.hotbar.x if spec.chat_top else pad
+    upper = _under_hotbar(spec) if spec.chat_top else pad
+    for left in (first, spec.screen[0] - pad - spec.chat_width):
+        limits = (upper, spec.screen[1] - pad)
+        top, bottom = _pick_gap(
+            _gaps(
+                taken,
+                (left, left + spec.chat_width),
+                limits,
+                scaled(GAP, spec.unit),
+            ),
             wanted,
-            scaled(GAP, spec.unit),
+            limits[1],
+            highest=spec.chat_top,
         )
         height = spec.chat_height(bottom - top)
         if height >= min(wanted, MIN_CHAT_HEIGHT):
-            plan.chat = Rect(left, bottom - height, spec.chat_width, height)
+            y = top if spec.chat_top else bottom - height
+            plan.chat = Rect(left, y, spec.chat_width, height)
             taken.append(plan.chat)
             return
 
@@ -559,9 +644,17 @@ def _flow(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     left = spec.pad
     top = (plan.name.bottom if plan.name else spec.hotbar.bottom) + gap
     bottom = spec.screen[1] - spec.pad
-    if plan.chat is not None:
-        bottom = plan.chat.y - gap
     across = plan.column.x - gap - left
+    if spec.chat_top:
+        limits = (max(top, _under_hotbar(spec)), bottom)
+        top, bottom = _pick_gap(
+            _gaps(taken, (left, left + across), limits, gap),
+            0.0,
+            bottom,
+            highest=True,
+        )
+    elif plan.chat is not None:
+        bottom = plan.chat.y - gap
     rows = _fit_flow(spec.flow, bottom - top, gap)
     y = top
     for item in spec.flow:

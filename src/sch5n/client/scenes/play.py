@@ -50,7 +50,6 @@ from sch5n.client.hud_layout import (
     HudPlan,
     HudSpec,
     column_width,
-    map_scale,
     plan_hud,
     reserved_column,
     scaled,
@@ -2283,6 +2282,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             chat_height=lambda room: self.chat.height(
                 text, width, (self.ticks, app.tick_rate), room
             ),
+            chat_top=self._touch_on,
             debug=self._debug_spec(),
             flow=self._flow_items(self._flow_width()),
             death=self._death_size(),
@@ -2816,6 +2816,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.ticks,
                 app.tick_rate,
                 self._pointer(),
+                hang=self._touch_on,
             ),
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
@@ -3141,7 +3142,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         size = self.tile_size
         cx, cy = (int(v // size) for v in player.body.center)
-        scale = self.minimap.scale = map_scale(self._unit)
+        scale = self.minimap.scale = max(1, int(area.w // MAP_TILES[0]))
         x, y, _w, _h = self.minimap.draw(
             app.batch,
             self.world.tilemap,

@@ -97,6 +97,9 @@ class ChatFrame:
     tick_rate: int
     mouse: tuple[float, float] | None = None
     """Where the mouse is, to show the time of the line under it."""
+    hang: bool = False
+    """Whether the chat hangs from the top of `area`, as under the hotbar:
+    the suggestions then go under the box instead of above it."""
 
 
 def chat_width(screen_width: float) -> int:
@@ -811,8 +814,10 @@ class ChatBox:
     ) -> None:
         """Queue the chat in `area`, which the layout found for it.
 
-        The area ends at the bottom of the box, or of the last line while
-        the box is closed.
+        The newest line is the lowest, right over the box. The area ends
+        at the bottom of the box, or of the last line while the box is
+        closed; with `frame.hang` it starts at the top of the lines
+        instead, and the suggestions go under the box.
         """
         self.link_rects = []
         area = frame.area
@@ -822,21 +827,14 @@ class ChatBox:
         width, char_w, line_h = area.w, shape.char_width, shape.line_height
         margin = area.x
         field_h = line_h + 2 * PADDING
-        if self.open:
-            panel = area.bottom - (
-                3 * PADDING + field_h + len(shape.lines) * line_h
-            )
-            top = panel + PADDING
-        else:
-            top = area.bottom - len(shape.lines) * line_h
+        panel_h = 3 * PADDING + field_h + len(shape.lines) * line_h
+        if not self.open:
+            panel_h = len(shape.lines) * line_h
+        panel = area.y if frame.hang else area.bottom - panel_h
+        top = panel + PADDING if self.open else panel
         if self.open:
             batch.shape(
-                (
-                    margin,
-                    top - PADDING,
-                    width,
-                    area.bottom - top + PADDING,
-                ),
+                (margin, panel, width, panel_h),
                 rgba(style.color("button_inner"), 0.75),
                 radius=6,
             )
@@ -857,20 +855,13 @@ class ChatBox:
             if frame.mouse is not None and self.open:
                 self._draw_time(batch, text, style, shown, (row, frame.mouse))
         if self.open:
-            if shape.rows:
-                self._draw_popup(
-                    batch,
-                    text,
-                    style,
-                    self.suggest.options(),
-                    (margin, top - PADDING),
-                    (width, shape.rows),
-                )
-            elif shape.hint:
-                self._draw_hint(
-                    batch, text, style, (margin, top - PADDING - line_h), width
-                )
-            field_y = area.bottom - PADDING - field_h
+            self._draw_suggestions(
+                batch,
+                text,
+                style,
+                (shape, Rect(margin, panel, width, panel_h), frame.hang),
+            )
+            field_y = panel + panel_h - PADDING - field_h
             self.field_rect = Rect(
                 margin + PADDING // 2, field_y, width - PADDING, field_h
             )
@@ -888,6 +879,35 @@ class ChatBox:
                 width - 4 * PADDING,
                 caret=caret,
             )
+
+    def _draw_suggestions(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        where: tuple[ChatShape, Rect, bool],
+    ) -> None:
+        """Queue the suggestions, or else the usage line, next to the box.
+
+        `where` is what the chat shows, the panel of the open box and
+        whether the chat hangs: they go above the panel, or under it when
+        the chat hangs from the top.
+        """
+        shape, panel, hang = where
+        rows, line_h = shape.rows, shape.line_height
+        if rows:
+            bottom = panel.bottom + rows * line_h if hang else panel.y
+            self._draw_popup(
+                batch,
+                text,
+                style,
+                self.suggest.options(),
+                (panel.x, bottom),
+                (panel.w, rows),
+            )
+        elif shape.hint:
+            top = panel.bottom if hang else panel.y - line_h
+            self._draw_hint(batch, text, style, (panel.x, top), panel.w)
 
     @staticmethod
     def _line_color(style: Style, kind: ChatKind) -> tuple[int, ...]:

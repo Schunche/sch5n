@@ -25,8 +25,10 @@ from sch5n.client.window import (
     TouchPhase,
     WindowError,
 )
+from sch5n.game.chat import ChatKind
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
+from sch5n.net.protocol import ChatMessage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -292,3 +294,39 @@ def test_the_controls_give_way_to_the_keyboard(play: PlayScene) -> None:
     play.tick()
     assert play.text_field is None
     assert play.touch.shown_rects()
+
+
+def test_the_chat_hangs_under_the_hotbar(play: PlayScene) -> None:
+    """The chat lines up under the hotbar, the field under its lines.
+
+    The suggestions go under the field, and the on-screen keyboard is
+    told where the field is.
+    """
+    for number in range(4):
+        play.chat.add(
+            ChatMessage(kind=ChatKind.CHAT, sender="Ann", text=f"hi {number}"),
+            play.ticks,
+        )
+    play.tick()
+    hotbar = play.inventory_layout.bounds(hotbar_only=True)
+    shut = play.hud_plan().chat
+    assert shut is not None
+    assert shut.x == hotbar.x
+    assert hotbar.bottom < shut.y < play.app.screen[1] / 2
+    play.chat.start("/")
+    play.tick()
+    app = play.app
+    play.render()
+    app.batch.flush()
+    typing = play.hud_plan().chat
+    field = play.text_field
+    assert typing is not None
+    assert field is not None
+    assert field == play.chat.field_rect
+    assert typing.y == shut.y
+    assert typing.x <= field.x
+    assert field.right <= typing.right
+    assert typing.y < field.y
+    # The list of commands takes the room under the field.
+    assert typing.bottom - field.bottom > field.h
+    play.chat.close()

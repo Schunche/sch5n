@@ -4050,6 +4050,8 @@ LAYOUT_WINDOWS = (
     (2560, 1440),
 )
 """Window sizes the HUD must lay out in without overlaps."""
+PHONE_WINDOWS = ((2400, 1080), (1200, 540))
+"""Wide phone screens, tried too with the touch controls."""
 LAYOUT_STATES = (
     "plain",
     "busy",
@@ -4146,7 +4148,8 @@ def hud_rects(play: PlayScene) -> dict[str, Rect]:
     """Gather the rectangles of everything the HUD draws.
 
     Returns:
-        dict[str, Rect]: Plan, hotbar and panels, by name.
+        dict[str, Rect]: Plan, hotbar, panels and the shown touch controls,
+        by name.
 
     """
     plan = play.hud_plan()
@@ -4155,7 +4158,21 @@ def hud_rects(play: PlayScene) -> dict[str, Rect]:
         rects["hotbar"] = play.inventory_layout.bounds(hotbar_only=True)
     for index, rect in enumerate(play.panels()):
         rects[f"panel {index}"] = rect
+    if play.app.touch.enabled:
+        for index, rect in enumerate(play.touch.shown_rects()):
+            rects[f"control {index}"] = rect
     return rects
+
+
+def assert_chat_hangs(play: PlayScene, state: str) -> None:
+    """Check the chat hangs under the hotbar, with the touch controls."""
+    chat = play.hud_plan().chat
+    hotbar = play.inventory_layout.bounds(hotbar_only=True)
+    if state in {"plain", "death"} | PANEL_STATES:
+        return
+    assert chat is not None
+    assert chat.x == hotbar.x
+    assert hotbar.bottom < chat.y < play.app.screen[1] / 2
 
 
 def assert_no_overlaps(
@@ -4178,21 +4195,24 @@ def assert_no_overlaps(
             )
 
 
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 @pytest.mark.parametrize("state", LAYOUT_STATES)
 def test_the_hud_never_overlaps_itself(
-    app: App, state: str, monkeypatch: pytest.MonkeyPatch
+    app: App, state: str, monkeypatch: pytest.MonkeyPatch, *, touch: bool
 ) -> None:
     """Nothing covers anything else, from 800x600 to 2560x1440.
 
     Every scale that fits is tried, with the hotbar, bars, effects, map,
     toast, boss, tips, pickups, chat, player list, F3, death message and
-    every open panel.
+    every open panel; with the touch controls also their stick and
+    buttons, and the chat hangs under the hotbar.
     """
+    monkeypatch.setattr(app.touch, "enabled", touch)
     full, pixel = app.screen, app.batch.ui_pixel
     mode = GameMode.CREATIVE if state == "creative" else GameMode.SURVIVAL
     app.options = replace(app.options, game_mode=mode)
     try:
-        for window in LAYOUT_WINDOWS:
+        for window in LAYOUT_WINDOWS + (PHONE_WINDOWS if touch else ()):
             app.screen = window
             for unit in [None, *app.gui_pixels()]:
                 app.batch.ui_pixel = app.gui_pixel() if unit is None else unit
@@ -4203,6 +4223,8 @@ def test_the_hud_never_overlaps_itself(
                 fill_hud(app, play, state, monkeypatch)
                 play.layout()
                 assert_no_overlaps(hud_rects(play), window)
+                if touch:
+                    assert_chat_hangs(play, state)
                 play.leave(save=False)
     finally:
         app.screen, app.batch.ui_pixel = full, pixel
