@@ -127,6 +127,7 @@ if TYPE_CHECKING:
     from sch5n.client.camera import Camera
     from sch5n.client.hints import Situation
     from sch5n.client.render.batch import SpriteBatch
+    from sch5n.client.render.text import TextStyle
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
     from sch5n.game.config import SkyConfig
@@ -2144,7 +2145,7 @@ def test_furnace_labels_keep_apart_in_every_language(
         result = app.text.measure(tr("Result"), font)[0]
         margin = app.ui.px(FURNACE_LABEL_MARGIN)
         # The result's name starts after the fuel's and ends inside the frame.
-        assert fuel_end + margin + result <= area.right - margin
+        assert fuel_end + 2 * margin + result <= area.right - margin
         draw(app, play)
         play.leave()
     finally:
@@ -4217,6 +4218,44 @@ def test_achievements_list_ends_on_a_whole_row(app: App) -> None:
     screen.scroll = screen.max_scroll
     assert screen.is_visible(rows - 1)
     play.leave()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_achievement_text_stays_inside_its_row(
+    app: App, language: str
+) -> None:
+    """A long description is cut with an ellipsis, not run out of the panel."""
+    play = PlayScene.singleplayer(app)
+    full = app.screen
+    try:
+        app.screen = (640, 480)
+        set_language(language)
+        screen = AchievementsScene(app, back=play, game=play)
+        screen.layout()
+        drawn: list[tuple[str, float, int]] = []
+        real = app.text.draw
+
+        def record(
+            batch: SpriteBatch,
+            text: str,
+            pos: tuple[float, float],
+            style: TextStyle,
+        ) -> None:
+            drawn.append((text, pos[0], style.size))
+            real(batch, text, pos, style)
+
+        with patch.object(app.text, "draw", record):
+            for index, achievement in enumerate(screen.listed):
+                if screen.is_visible(index):
+                    screen._draw_row(index, achievement)  # ruff: ignore[private-member-access]
+        assert drawn
+        for text, left, size in drawn:
+            width = app.text.measure(text, size)[0]
+            assert left + width <= screen.panel.right, text
+    finally:
+        app.screen = full
+        set_language("en")
+        play.leave()
 
 
 def test_tab_moves_between_the_new_world_fields(app: App) -> None:

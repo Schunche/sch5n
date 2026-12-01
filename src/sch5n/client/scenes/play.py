@@ -897,7 +897,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         margin = app.ui.px(FURNACE_LABEL_MARGIN)
         size = app.ui.font(FURNACE_LABEL_SIZE)
         result = app.text.measure(tr(FURNACE_SLOTS[2]), size)[0]
-        needed = self._fuel_label_end(layout) + 3 * margin + result
+        needed = self._fuel_label_end(layout) + 4 * margin + result
         return needed - area.x - self._panel_pad
 
     def _fuel_label_end(self, layout: InventoryLayout) -> float:
@@ -3470,7 +3470,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if index == len(FURNACE_SLOTS) - 1:
                 # Not under the fuel's name, which is level with it.
                 below_x = max(
-                    below_x, self._fuel_label_end(layout) + 2 * margin + half
+                    below_x, self._fuel_label_end(layout) + 3 * margin + half
                 )
             app.text.draw(
                 app.batch,

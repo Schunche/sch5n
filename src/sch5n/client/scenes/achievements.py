@@ -328,8 +328,12 @@ class AchievementsScene(Scene):
         title = "accent" if have else "text_dim"
         app.text.draw(
             app.batch,
-            tr(HIDDEN_TITLE if hidden else achievement.title),
-            (left, row.y + row.h * 0.32),
+            app.text.fit(
+                tr(HIDDEN_TITLE if hidden else achievement.title),
+                style.font(NAME_SIZE),
+                row.right - padding - left,
+            ),
+            (left, row.y + row.h * 0.28),
             TextStyle(
                 style.font(NAME_SIZE),
                 rgba(style.color(title)),
@@ -338,8 +342,13 @@ class AchievementsScene(Scene):
         )
         app.text.draw(
             app.batch,
-            tr(HIDDEN_HINT if hidden else achievement.description),
-            (left, row.y + row.h * 0.7),
+            # Cut with an ellipsis where it would run out of the row.
+            app.text.fit(
+                tr(HIDDEN_HINT if hidden else achievement.description),
+                style.font(DESCRIPTION_SIZE),
+                row.right - padding - left,
+            ),
+            (left, row.y + row.h * 0.74),
             TextStyle(
                 style.font(DESCRIPTION_SIZE),
                 rgba(
