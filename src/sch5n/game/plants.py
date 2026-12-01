@@ -213,7 +213,9 @@ HABITS = {
         (1.2, 1.9),
         (2.6, 3.6),
         lean=0.6,
-        branch=0.15,
+        # A slender birch grows no side branches (`grown`): a clump of
+        # leaves halfway up its trunk looks stuck on.
+        branch=0.0,
         stub=0.6,
     ),
     "pine": Habit(Form.CONE, (3, 5), (1.6, 2.6), (4, 7)),
@@ -224,6 +226,8 @@ HABITS = {
     "acacia": Habit(Form.UMBRELLA, (4, 6), (3.2, 4.0), (1.8, 2.8), lean=0.8),
 }
 """How each kind of tree grows, by the names of `TREES` and `VARIANTS`."""
+OLD_BIRCH_BRANCH = 0.15
+"""Chance of a side branch on a birch in terrain before version 9."""
 REACH = 4
 """Most columns a tree reaches either side of its trunk: as far as a
 felled crown comes down, and as far as the terrain looks for trees beside
@@ -478,7 +482,9 @@ def _drawn(tree: Parts) -> tuple[str, ...]:
     )
 
 
-def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
+def grown(
+    kind: str, seed: int, *, old_birch: bool = False
+) -> tuple[str, tuple[str, ...]]:
     """Draw the shape of one tree of a kind, the same for the same seed.
 
     Trees of a kind keep its character (a pine is a cone, a jungle tree
@@ -492,6 +498,8 @@ def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
     Args:
         kind: A name of `TREES` or `VARIANTS`.
         seed: Picks the shape, e.g. from the world's seed and the place.
+        old_birch: Give a birch its side branch as terrain before
+            `TIDY_TREES_VERSION` did, so old worlds keep their trees.
 
     Returns:
         tuple[str, tuple[str, ...]]: The wood, and the shape as in `TREES`.
@@ -514,7 +522,11 @@ def grown(kind: str, seed: int) -> tuple[str, tuple[str, ...]]:
         tree.setdefault(spot, part)
     if habit.form is Form.CONE:
         tree[0, crown_top + 1] = "o"
-    if _chance(rng, habit.branch):
+    # Old worlds' birches kept a branch at this chance.
+    branch = (
+        OLD_BIRCH_BRANCH if old_birch and kind == "birch" else habit.branch
+    )
+    if _chance(rng, branch):
         _branch(rng, height, tree)
     return wood, _drawn(_connected(tree))
 

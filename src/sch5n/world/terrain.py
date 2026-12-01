@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 8
+TERRAIN_VERSION = 9
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -76,6 +76,9 @@ CAVES_VERSION = 8
 """First terrain version with caverns, cave mouths, cave lakes, decorated
 caves and ore along cave walls, instead of the noise caves, the flooded
 depths and the layer of lava."""
+TIDY_TREES_VERSION = 9
+"""First terrain version whose birches grow no side branches and whose
+fallen logs and plants keep a column clear of a tree's base."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -1197,7 +1200,9 @@ class Terrain:
         """Offsets and block ids of a tree, from the base of its trunk."""  # ruff: ignore[docstring-missing-returns]
         if self.version >= SHAPED_TREES_VERSION:
             seed = int(hash2(self._salts["tree"], x, 1))
-            base, shape = grown(wood, seed)
+            base, shape = grown(
+                wood, seed, old_birch=self.version < TIDY_TREES_VERSION
+            )
             return [
                 (dx, dy, self._ids[name])
                 for dx, dy, name in tree_tiles(base, shape, 0, 0)
@@ -2815,6 +2820,7 @@ class Terrain:
             self._drifts(blocks, columns, heights, names, y0)
             return
         rest = self._resting(blocks, columns, heights, names, y0)
+        sides = (-1, 0, 1) if self.version >= TIDY_TREES_VERSION else (0,)
         for index, name, ground, row, wet in spots:
             x = int(columns[index])
             below = self._ids["water"] if wet else int(rest[index])
@@ -2822,8 +2828,12 @@ class Terrain:
                 continue
             for stack in self._candidates(x, ground, name, wet=wet):
                 ids = [self._ids[block] for block in stack]
+                # From version 9 a tree's base beside it counts too: a fallen
+                # log next to a trunk reads as a wide trunk.
                 if not self._rests_on(ids[0], below) or any(
-                    (x, row - 1 - up) in taken for up in range(len(ids) + 1)
+                    (x + side, row - 1 - up) in taken
+                    for up in range(len(ids) + 1)
+                    for side in sides
                 ):
                     continue
                 for up, block in enumerate(ids, 1):
