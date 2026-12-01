@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 14
+TERRAIN_VERSION = 15
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -66,7 +66,8 @@ Version 12 stops stray tiles: no tree is left without its trunk beside a
 building, and no block floats alone in a cave or at the lip of a cave mouth.
 Version 13 ties rock the caves cut off back to the ground
 (`sch5n.world.anchors`). Version 14 gives the deep caves a backdrop of the
-biome's own walls."""
+biome's own walls. Version 15 leaves no sand or gravel hanging over a cave
+mouth."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -106,6 +107,9 @@ or a pillar."""
 WALLS_VERSION = 14
 """First terrain version with patches of each biome's own wall deep down,
 where the stone wall was the same under every land."""
+SETTLED_VERSION = 15
+"""First terrain version whose sand and gravel never hang over a cave: near
+the surface the loose tile over open air turns into the rock beside it."""
 ORE_TRIES = 4
 """Other places in its cell a vein may start at, from terrain version 8:
 the first one on the wall of a cave wins."""
@@ -2689,6 +2693,8 @@ class Terrain:
             out[hollow] = AIR
             if lands is not None and rim is not None:
                 self._floors(out, depth, lands, rim[:, 1:-1], columns, rows)
+            if self.version >= SETTLED_VERSION and rim is not None:
+                self._settle(out, rim[:, 1:-1])
             if self.version >= TIDIER_VERSION and rim is not None:
                 self._strays(out, rim, columns, rows, heights)
             return out
@@ -2743,6 +2749,22 @@ class Terrain:
             mask = stone & hit & (lands == name)
             out[mask] = block[mask]
         return lands
+
+    def _settle(self, out: np.ndarray, rim: np.ndarray) -> None:
+        """Turn loose sand and gravel over a cave's air into firm rock.
+
+        Sand hung in the roof of a cave mouth in the desert, or gravel in a
+        shallow cave, would fall the moment the ground under it was touched.
+        """
+        ids = self._ids
+        firm = {
+            ids["sand"]: ids["sandstone"],
+            ids["red_sand"]: ids["red_sandstone"],
+        }
+        height = out.shape[0]
+        hanging = np.isin(out, self._falls) & rim[3 : height + 3]
+        for block in np.unique(out[hanging]):
+            out[hanging & (out == block)] = firm.get(int(block), ids["stone"])
 
     def _strays(
         self,

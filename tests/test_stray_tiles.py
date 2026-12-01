@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.content import AIR
-from sch5n.world.terrain import MAX_CY, MIN_CY, TIDIER_VERSION, Terrain
+from sch5n.world.terrain import (
+    MAX_CY,
+    MIN_CY,
+    SETTLED_VERSION,
+    TIDIER_VERSION,
+    Terrain,
+)
 from sch5n.world.tilemap import CHUNK_SIZE
 
 if TYPE_CHECKING:
@@ -137,3 +143,31 @@ def test_no_tree_crown_hangs_without_its_trunk(content: Content) -> None:
     new = strip(content, LEAFY_SEED, TIDIER_VERSION, LEAFY_COLUMNS)
     assert orphans(content, old) > 0
     assert orphans(content, new) == 0
+
+
+def hanging_loose(content: Content, blocks: np.ndarray) -> int:
+    """Count sand, gravel and the like with open air right under them.
+
+    Returns:
+        int: Loose blocks with air below.
+
+    """
+    loose = np.zeros(len(content.blocks.solid), dtype=bool)
+    for block in content.blocks:
+        loose[block.id] = block.spec.falls
+    air = blocks == AIR
+    return int(np.count_nonzero(loose[blocks][:-1] & air[1:]))
+
+
+def test_no_sand_or_gravel_hangs_over_a_cave(content: Content) -> None:
+    """Cave mouths in the desert and the badlands have no loose roof."""
+    before = after = 0
+    for seed in SEEDS:
+        before += hanging_loose(
+            content, strip(content, seed, SETTLED_VERSION - 1, CHUNK_COLUMNS)
+        )
+        after += hanging_loose(
+            content, strip(content, seed, SETTLED_VERSION, CHUNK_COLUMNS)
+        )
+    assert before > len(SEEDS)
+    assert after == 0
