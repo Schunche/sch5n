@@ -22,6 +22,10 @@ call :ask "Uninstall the game?" || goto :cancelled
 
 del /q "%USERDIR%\settings.json" "%USERDIR%\logging.json" 2>nul
 if exist "%USERDIR%\Logs" rmdir /s /q "%USERDIR%\Logs"
+rem The shortcuts install-desktop.bat makes, and play.bat's note that it
+rem asked about them.
+powershell -NoProfile -ExecutionPolicy ByPass -Command "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item -LiteralPath (Join-Path $d 'sch5n.lnk') -ErrorAction SilentlyContinue }"
+if exist "%APPDATA%\sch5n" rmdir /s /q "%APPDATA%\sch5n"
 echo Removed your settings and logs.
 
 if not exist "%USERDIR%\worlds" goto :worlds_done

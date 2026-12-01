@@ -61,6 +61,12 @@ else
     rm -rf "$CONFIG" "$LOGS"
 fi
 rm -f "$ENTRY" "$ICON"
+# The Desktop shortcut `install-desktop.sh --desktop` makes; only ours,
+# which is the one that starts this game folder.
+DESK=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+if [ -f "$DESK/sch5n.desktop" ] && grep -qF "$GAME/play.sh" "$DESK/sch5n.desktop"; then
+    rm -f "$DESK/sch5n.desktop"
+fi
 echo "Removed your settings and logs."
 
 if [ -d "$DATA/worlds" ]; then
