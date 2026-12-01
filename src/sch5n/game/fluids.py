@@ -19,12 +19,18 @@ from sch5n.game.content import AIR
 from sch5n.world.tilemap import CHUNK_SHIFT, CHUNK_SIZE
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sch5n.math.vector import IntTuple2
     from sch5n.world.tilemap import TileMap
 
 MAX_PER_STEP = 48
 """Most water tiles moved in one step, so a flood cannot stall the game."""
 SIDES = (-1, 1)
+SLIDE_REACH = 12
+"""Tiles liquid looks along a level surface for an edge to run to, so a heap
+of water (a waterfall landing in a pool) slides down and spreads instead of
+standing as a stepped mound."""
 
 
 class Fluids:
@@ -123,6 +129,23 @@ class Fluids:
             for tile in ((x, y), target):
                 self.wake(*tile)
             self.wake(x, y - 1)
+            self._wake_surface(x, y)
+
+    def _wake_surface(self, x: int, y: int) -> None:
+        """Wake the liquid on top of the heaps within sliding reach of a move.
+
+        A heap spreads one tile at a time, and only tiles that were woken
+        look for an edge, so the tops of the heap beside the tile that just
+        moved are woken too.
+        """
+        reach = SLIDE_REACH
+        top = y - 1
+        area = self.tilemap.region(x - reach, top, x + reach + 1, y + 3)
+        liquid = np.isin(area, list(self.liquids))
+        # A tile is on top if there is no liquid above it.
+        on_top = liquid[1:] & ~liquid[:-1]
+        for row, column in zip(*np.nonzero(on_top), strict=True):
+            self.active.add((x - reach + int(column), top + 1 + int(row)))
 
     def _cool(self, x: int, y: int, *, moving: bool) -> None:
         """Turn lava that touches water to rock, and the water's lava too.
@@ -171,7 +194,46 @@ class Fluids:
                 continue
             if pressed or self._open(x + side, y + 1):
                 return (x + side, y)
-        return None
+        return self._slide(x, y, block, order)
+
+    def _slide(
+        self, x: int, y: int, block: int, order: Sequence[int]
+    ) -> IntTuple2 | None:
+        """Find a step along a level surface towards a lower edge.
+
+        A tile at the top of a heap has air beside it but liquid under that
+        air, so it would stay; it walks to the nearer edge it can see over
+        open tiles, which fall away there, and so the heap flattens. It only
+        goes where it will end up lower, so a flat surface is quiet. Water and
+        lava that touch stay put, to cool.
+
+        Returns:
+            IntTuple2 | None: The next tile on the way to the nearer edge,
+            or `None` if there is no edge within `SLIDE_REACH`.
+
+        """
+        tiles = self.tilemap
+        # Only a heap that rests on liquid slides; a puddle on the ground
+        # stays where it was poured.
+        if tiles.get(x, y + 1) != block:
+            return None
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            near = tiles.get(x + dx, y + dy)
+            if near in self.liquids and near != block:
+                return None
+        best: tuple[int, int] | None = None
+        for side in order:
+            for reach in range(1, SLIDE_REACH + 1):
+                column = x + side * reach
+                if not self._open(column, y):
+                    break
+                if self._open(column, y + 1):
+                    if best is None or reach < best[0]:
+                        best = (reach, side)
+                    break
+        if best is None:
+            return None
+        return (x + best[1], y)
 
     def _open(self, x: int, y: int) -> bool:
         """Whether liquid can flow into a tile: air or something soft.
