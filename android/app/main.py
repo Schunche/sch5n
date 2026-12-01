@@ -18,6 +18,24 @@ APP_DIR = Path(__file__).resolve().parent
 """The app folder on the device, holding the game."""
 
 
+CRASH_FILE = APP_DIR / "native-crash.txt"
+"""Where a crash in native code leaves a stack of where Python was."""
+
+
+def watch_native_crashes() -> None:
+    """Have a native crash write where Python was, and show the last one.
+
+    python-for-android's stderr goes to the log but is no real file, which
+    faulthandler needs, so it writes to `CRASH_FILE`, and the next start
+    copies that into the log.
+    """
+    if CRASH_FILE.is_file() and CRASH_FILE.stat().st_size:
+        sys.stderr.write("sch5n: the last run crashed in native code:\n")
+        sys.stderr.write(CRASH_FILE.read_text(errors="replace"))
+    crash_log = CRASH_FILE.open("w")  # Open while the game runs.
+    faulthandler.enable(crash_log, all_threads=True)
+
+
 def run() -> None:
     """Start the game client.
 
@@ -25,8 +43,8 @@ def run() -> None:
     prints the whole traceback there, and one in native code a stack of
     where Python was, so the log shows what went wrong.
     """
-    faulthandler.enable(all_threads=True)
     sys.stderr.write(f"sch5n: starting from {APP_DIR}, Python {sys.version}\n")
+    watch_native_crashes()
     # python-for-android puts only "." on the path; an absolute path keeps
     # imports working whatever the working directory.
     if str(APP_DIR) not in sys.path:
