@@ -265,26 +265,6 @@ def button_at(
     return Button(button_id, label, aligned_rect(pos, size, align))
 
 
-def button_column(
-    entries: Sequence[tuple[str, str]],
-    center: tuple[float, float],
-    spacing: float,
-    style: Style,
-) -> list[Button]:
-    """Buttons stacked vertically, the first one centered at `center`.
-
-    Returns:
-        list[Button]: The buttons, top to bottom.
-
-    """
-    return [
-        button_at(
-            button_id, label, (center[0], center[1] + i * spacing), style
-        )
-        for i, (button_id, label) in enumerate(entries)
-    ]
-
-
 def button_rows(
     widths: Sequence[float], available: float, gap: float
 ) -> list[list[int]]:

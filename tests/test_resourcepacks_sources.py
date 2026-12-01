@@ -209,8 +209,6 @@ def test_stack_layers(tmp_path: Path) -> None:
     assert stack.origin("textures/none") is None
     assert stack.names("textures") == ["a.png", "b.txt", "z.png"]
     assert stack.names("textures", ".png") == ["a.png", "z.png"]
-    assert stack.layer_with("textures", ".txt") is stack.packs[0][1]
-    assert stack.layer_with("textures", ".ogg") is None
     stack.close()
     assert ResourceStack.plain(base).pack_ids == ()
 

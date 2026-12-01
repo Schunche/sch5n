@@ -487,21 +487,6 @@ class ResourceStack:
         }
         return sorted(found)
 
-    def layer_with(self, folder: str, suffix: str = "") -> Source | None:
-        """Find the first layer holding files in a folder.
-
-        Animations are taken whole from one layer, so frames of two packs
-        are never mixed.
-
-        Returns:
-            Source | None: The layer, or `None` if no layer has any.
-
-        """
-        for _, source in self.layers:
-            if any(n.lower().endswith(suffix) for n in source.listdir(folder)):
-                return source
-        return None
-
     def close(self) -> None:
         """Let go of every archive."""
         for _, source in self.layers:

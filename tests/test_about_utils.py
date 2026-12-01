@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 lazy import pytest
 
 from sch5n import about
-from sch5n.function.decorator import instant_call
 from sch5n.math import vector
 from sch5n.math.scalar import avg, clamp, sign_or_zero
 from sch5n.utility import libraries
@@ -159,17 +158,6 @@ def test_clamp() -> None:
     assert clamp(2, 0, 3) == 2
     assert clamp(5, 3, 0) == 3
     assert clamp(-1, 3, 0) == 0
-
-
-def test_instant_call() -> None:
-    """The function runs once, and is returned unchanged."""
-    calls: list[int] = []
-
-    def func() -> None:
-        calls.append(1)
-
-    assert instant_call(func) is func
-    assert calls == [1]
 
 
 def test_vector_aliases() -> None:

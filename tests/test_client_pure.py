@@ -39,7 +39,7 @@ from sch5n.client.ui import (
     GridLayout,
     InventoryLayout,
     aligned_rect,
-    button_column,
+    button_at,
     button_rows,
     hit_button,
 )
@@ -219,7 +219,10 @@ def test_aligned_rect() -> None:
 
 def test_buttons(ui: Style) -> None:
     """Clicks hit the button they land on, and only that one."""
-    buttons = button_column([("a", "A"), ("b", "B")], (200, 100), 64, ui)
+    buttons = [
+        button_at("a", "A", (200, 100), ui),
+        button_at("b", "B", (200, 164), ui),
+    ]
     assert hit_button(buttons, (200, 100)) == "a"
     assert hit_button(buttons, (200, 164)) == "b"
     assert hit_button(buttons, (0, 0)) is None
