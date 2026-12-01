@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import random
+from operator import itemgetter
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -377,6 +378,83 @@ def test_an_axe_finds_a_log_in_leaves(content: Content) -> None:
     game = start(content)
     put(game, content, "oak_log_leaf", (3, FEET))
     assert aim_at(game, content, (3, HEAD), "wooden_axe") == (3, FEET)
+
+
+TRUNK_X = 3
+"""Column of the tree in the log tests."""
+
+
+def tree(game: Game, content: Content, top: int, bottom: int = FEET) -> None:
+    """Grow a trunk in `TRUNK_X`, leafy at the top, down to `bottom`."""
+    put(game, content, "oak_log", *[(TRUNK_X, y) for y in range(top, bottom)])
+    put(game, content, "oak_log_leaf", (TRUNK_X, top - 1))
+    put(game, content, "oak_log", (TRUNK_X, bottom))
+
+
+@pytest.mark.parametrize(
+    ("item", "placing"),
+    [
+        (None, True),
+        (None, False),
+        ("wooden_pickaxe", True),
+        ("iron_shovel", True),
+        ("wooden_axe", True),
+        ("dirt_block", False),
+    ],
+)
+@pytest.mark.parametrize("row", [HEAD - 4, HEAD - 2, HEAD, FEET])
+def test_the_mouse_on_a_log_picks_the_lowest_log(
+    content: Content, item: str | None, row: int, *, placing: bool
+) -> None:
+    """Breaking it fells the tree, so the whole tree comes from the bottom.
+
+    Whatever breaks: an empty hand, any tool, or a block in hand with the
+    use button. The leafy log at the top counts as well.
+    """
+    game = start(content)
+    tree(game, content, HEAD - 3)
+    put(game, content, "stone", (2, FEET), (4, FEET))
+    assert aim_at(game, content, (TRUNK_X, row), item, placing=placing) == (
+        TRUNK_X,
+        FEET,
+    )
+
+
+def test_the_lowest_log_in_reach_is_taken(content: Content) -> None:
+    """A trunk deep in the ground: its bottom is out of reach and sight."""
+    game = start(content)
+    tree(game, content, HEAD - 3, FEET + 4)
+    reachable = [
+        (TRUNK_X, y)
+        for y in range(HEAD - 4, FEET + 5)
+        if game.player.can_reach((TRUNK_X, y), game.tilemap)
+    ]
+    lowest = max(reachable, key=itemgetter(1))
+    assert lowest[1] < FEET + 4
+    picked = aim_at(game, content, (TRUNK_X, HEAD - 2), "wooden_pickaxe")
+    assert picked == lowest
+
+
+def test_a_trunk_out_of_reach_leaves_the_usual_pick(content: Content) -> None:
+    """With no log of it in reach, the cursor aims as it would without it."""
+    game = start(content)
+    put(game, content, "stone", (2, FEET))
+    far = 9
+    before = aim_at(game, content, (far, HEAD), "wooden_pickaxe")
+    put(game, content, "oak_log", *[(far, y) for y in range(4, FEET + 1)])
+    assert aim_at(game, content, (far, HEAD), "wooden_pickaxe") == before
+
+
+def test_placing_and_trimming_are_not_turned_to_the_lowest_log(
+    content: Content,
+) -> None:
+    """A block goes next to the mouse; a lopper takes the leaves it is on."""
+    game = start(content)
+    tree(game, content, HEAD - 2)
+    leafy = (TRUNK_X, HEAD - 3)
+    assert aim_at(game, content, leafy, "copper_lopper") == leafy
+    placed = aim_at(game, content, (TRUNK_X, HEAD), "dirt_block")
+    assert placed != (TRUNK_X, FEET)
 
 
 def test_a_pickaxe_prefers_ore_to_stone(content: Content) -> None:

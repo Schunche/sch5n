@@ -349,6 +349,64 @@ def tree_pick(aim: Aim) -> Tile | None:
     return None
 
 
+def _breakable(aim: Aim, tile: Tile) -> bool:
+    """Whether the player breaks a block with what is held, or by hand.
+
+    Returns:
+        bool: `True` if a blow with the held tool, or the hand that every
+        item still works like, wears it down.
+
+    """
+    block = aim.block_at(tile)
+    return block is not None and (
+        _can_break(aim, block) or block.spec.hand_power > 0
+    )
+
+
+def _fells(aim: Aim) -> bool:
+    """Whether the pick is for breaking, so a log means its whole tree.
+
+    Returns:
+        bool: `True` for an empty hand and tools but weapons and leaf
+        tools, and for the use button with anything but a weapon.
+
+    """
+    held = aim.held
+    if held is None:
+        return True
+    if held.is_weapon or LEAF_TOOL in held.spec.tool_power:
+        return False
+    return held.is_tool or not aim.placing
+
+
+def log_pick(aim: Aim) -> Tile | None:
+    """Find the lowest log of the trunk the mouse is on.
+
+    Breaking a trunk log fells the tree above it, so aiming anywhere on a
+    trunk chops it from the bottom. If the bottom log cannot be broken or
+    touched from here, the lowest one that can is taken.
+
+    There is no telling a grown trunk from logs put up by hand: the log
+    item places the very block a tree grows. Any upright column of logs
+    counts, and breaking one fells the logs above it all the same.
+
+    Returns:
+        Tile | None: The log, `None` if the mouse is not on a log or no log
+        of its trunk can be broken from here.
+
+    """
+    size = aim.tile_size
+    tile = (math.floor(aim.mouse[0] / size), math.floor(aim.mouse[1] / size))
+    if not _is_trunk(aim.block_at(tile)):
+        return None
+    within = [
+        log
+        for log in _trunk(tile, aim)
+        if _breakable(aim, log) and aim.reachable(log)
+    ]
+    return max(within, key=itemgetter(1)) if within else None
+
+
 def _ground(aim: Aim) -> Tile | None:
     """Find the terrain nearest the mouse that the held tool digs.
 
@@ -514,7 +572,9 @@ def use_pick(aim: Aim, item: ItemDef) -> Tile | None:
 def pick(aim: Aim) -> Tile | None:
     """Choose the tile that suits the held item, near the mouse.
 
-    A tool breaks (`break_pick`); with the place button, a hoe tills
+    With the mouse on a log, breaking goes for the lowest log of its trunk
+    (`log_pick`). Otherwise a tool breaks (`break_pick`); with the place
+    button, a hoe tills
     ground, a bucket or bottle takes a liquid, shears take leaves, seeds
     and saplings go on ground they grow on, a torch on a dark wall and any
     other block next to the mouse. Where the item has nothing to look for
@@ -525,7 +585,9 @@ def pick(aim: Aim) -> Tile | None:
 
     """
     held = aim.held
-    chosen = None
+    chosen = log_pick(aim) if _fells(aim) else None
+    if chosen is not None:
+        return chosen
     if held is not None:
         if held.is_tool and not held.is_weapon:
             chosen = break_pick(aim)
