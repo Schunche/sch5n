@@ -178,6 +178,8 @@ def test_display_windowed_resizing_and_modes(
         glfw, "set_window_size", lambda _w, *size: sizes.append(size)
     )
     monkeypatch.setattr(glfw, "get_window_monitor", lambda _w: None)
+    # Not asked of glfw, which is not initialised here.
+    monkeypatch.setattr(window_glfw, "_on_wayland", lambda: False)
     display = glfw_display()
     display.resize_windowed((10, 20))
     assert sizes == [(10, 20)]
