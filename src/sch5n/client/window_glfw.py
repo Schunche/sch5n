@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, override
 import glfw
 
 from sch5n.about import NAME
+from sch5n.client import wayland_outputs
 from sch5n.client.window import (
     IS_MACOS,
     CharEvent,
@@ -161,6 +162,12 @@ class GlfwDisplay:
         self._windowed: tuple[int, int, int, int] | None = None
         """Position and size to come back to, while covering a monitor."""
         self._borderless = False
+        self._outputs = (
+            wayland_outputs.watch(glfw.get_wayland_window(self._window))
+            if _on_wayland()
+            else None
+        )
+        """The monitors the window is on, where Wayland tells only that."""
 
     @property
     def is_fullscreen(self) -> bool:
@@ -198,17 +205,42 @@ class GlfwDisplay:
     def _monitor(self) -> _Monitor | None:
         """Find the monitor the window is mostly on.
 
+        Wayland does not say where the window is, only which monitors it
+        is on; of those, the one it came to first counts.
+
         Returns:
-            _Monitor | None: The monitor; `None` if glfw knows none.
+            _Monitor | None: The monitor; the primary one if the window
+            is on none that is known; `None` if glfw knows none.
 
         """
         covered = glfw.get_window_monitor(self._window)
         if covered:
             return _Monitor(covered)
-        pos = self._position()
-        found = None if pos is None else self._most_covered(pos)
-        best = found[0] if found else glfw.get_primary_monitor()
+        if _on_wayland():
+            best = self._wayland_monitor()
+        else:
+            pos = self._position()
+            found = None if pos is None else self._most_covered(pos)
+            best = found[0] if found else None
+        best = best or glfw.get_primary_monitor()
         return _Monitor(best) if best else None
+
+    def _wayland_monitor(self) -> object:
+        """Find the first monitor the window entered that it is still on.
+
+        Returns:
+            object: glfw's monitor; `None` if that is not known.
+
+        """
+        if self._outputs is None:
+            return None
+        monitors = {
+            glfw.get_wayland_monitor(m): m for m in glfw.get_monitors()
+        }
+        for output in self._outputs.outputs:
+            if output in monitors:
+                return monitors[output]
+        return None
 
     def _most_covered(
         self, pos: tuple[int, int]

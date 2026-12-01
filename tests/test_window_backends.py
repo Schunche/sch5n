@@ -6,13 +6,15 @@ from __future__ import annotations
 import argparse
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs our own interpreter.
 import sys
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
 import glfw
 import pygame
 import pytest
 
-from sch5n.client import keys, window, window_glfw
+from sch5n.client import keys, window, window_glfw, window_sdl
 from sch5n.client.__main__ import add_common_arguments
 from sch5n.client.window import (
     CharEvent,
@@ -23,6 +25,7 @@ from sch5n.client.window import (
     ScrollEvent,
     TouchEvent,
     TouchPhase,
+    VideoMode,
     Window,
     WindowError,
     backend_name,
@@ -33,6 +36,7 @@ from sch5n.client.window import (
 from sch5n.client.window_sdl import (
     MOUSE_TOUCH_ID,
     SCANCODES,
+    SdlDisplay,
     SdlWindow,
     translate_button,
     translate_key,
@@ -395,3 +399,146 @@ def test_glfw_never_asks_wayland_where_the_window_is(
     assert display.windowed_position() is None
     display.place((1, 2))
     display._move(1, 2)
+
+
+@dataclass
+class FakeMode:
+    """glfw's video mode, as far as the display needs it."""
+
+    size: SimpleNamespace
+    refresh_rate: int = 60
+
+
+def fake_monitors(
+    monkeypatch: pytest.MonkeyPatch,
+    monitors: dict[str, tuple[int, int, int, int]],
+) -> list[tuple[object, ...]]:
+    """Give glfw monitors at places and sizes, and a window on none.
+
+    The first is the primary one.
+
+    Returns:
+        list[tuple[object, ...]]: Where `set_window_monitor` sent windows.
+
+    """
+    calls: list[tuple[object, ...]] = []
+    names = list(monitors)
+    outputs = {name: 0x1000 * (i + 1) for i, name in enumerate(names)}
+
+    def mode(monitor: str) -> FakeMode:
+        _, _, width, height = monitors[monitor]
+        return FakeMode(SimpleNamespace(width=width, height=height))
+
+    monkeypatch.setattr(glfw, "get_monitors", lambda: names)
+    monkeypatch.setattr(glfw, "get_primary_monitor", lambda: names[0])
+    monkeypatch.setattr(glfw, "get_monitor_pos", lambda m: monitors[m][:2])
+    monkeypatch.setattr(glfw, "get_video_mode", mode)
+    monkeypatch.setattr(
+        glfw, "get_wayland_monitor", outputs.get, raising=False
+    )
+    monkeypatch.setattr(glfw, "get_window_monitor", lambda _w: None)
+    monkeypatch.setattr(glfw, "get_window_size", lambda _w: (800, 600))
+    monkeypatch.setattr(glfw, "set_window_attrib", lambda *_: None)
+    monkeypatch.setattr(
+        glfw, "set_window_monitor", lambda _w, *a: calls.append(a)
+    )
+    return calls
+
+
+def glfw_display(outputs: list[int] | None = None) -> window_glfw.GlfwDisplay:
+    """Make a glfw display without a window.
+
+    Returns:
+        window_glfw.GlfwDisplay: It, on the Wayland `outputs` if given.
+
+    """
+    display = object.__new__(window_glfw.GlfwDisplay)
+    display._window = cast("Any", None)
+    display._windowed = None
+    display._borderless = False
+    display._outputs = cast(
+        "Any", None if outputs is None else SimpleNamespace(outputs=outputs)
+    )
+    return display
+
+
+def test_glfw_fullscreen_covers_the_wayland_monitor_the_window_is_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Not the primary one; of two, the one the window came to first."""
+    calls = fake_monitors(
+        monkeypatch, {"main": (0, 0, 1920, 1080), "side": (0, 0, 2560, 1440)}
+    )
+    monkeypatch.setattr(window_glfw, "_on_wayland", lambda: True)
+    side, main = 0x2000, 0x1000
+    glfw_display([side]).enter_borderless()
+    glfw_display([side, main]).enter_exclusive(VideoMode(1920, 1080, 60))
+    assert calls == [
+        ("side", 0, 0, 2560, 1440, 60),
+        ("side", 0, 0, 1920, 1080, 60),
+    ]
+    assert glfw_display([side]).desktop_mode() == VideoMode(2560, 1440, 60)
+    # Where it is not known, the primary one, as before.
+    assert glfw_display([]).desktop_mode() == VideoMode(1920, 1080, 60)
+    assert glfw_display().desktop_mode() == VideoMode(1920, 1080, 60)
+    assert glfw_display([0x9000]).desktop_mode() == VideoMode(1920, 1080, 60)
+
+
+def test_glfw_fullscreen_elsewhere_covers_the_monitor_mostly_covered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """X11, Windows and macOS tell where the window is; that decides."""
+    fake_monitors(
+        monkeypatch,
+        {"main": (0, 0, 1920, 1080), "side": (1920, -200, 2560, 1440)},
+    )
+    monkeypatch.setattr(window_glfw, "_on_wayland", lambda: False)
+    main, side = VideoMode(1920, 1080, 60), VideoMode(2560, 1440, 60)
+    display = glfw_display()
+    for pos, monitor in (
+        ((100, 100), main),
+        ((1700, 100), side),
+        ((1300, 100), main),
+        ((2500, 0), side),
+        ((5000, 5000), main),  # On none: the primary one.
+    ):
+        monkeypatch.setattr(glfw, "get_window_pos", lambda _w, p=pos: p)
+        assert display.desktop_mode() == monitor, pos
+
+
+def test_sdl_fullscreen_uses_the_monitor_the_window_is_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its desktop mode and its modes, not the first monitor's."""
+    listed: list[int] = []
+
+    def list_modes(display: int = 0) -> list[tuple[int, int]]:
+        listed.append(display)
+        return [(1280, 720)]
+
+    monkeypatch.setattr(
+        pygame.display,
+        "get_desktop_sizes",
+        lambda: [(1920, 1080), (2560, 1440)],
+    )
+    monkeypatch.setattr(
+        pygame.display, "get_desktop_refresh_rates", lambda: [60, 144]
+    )
+    monkeypatch.setattr(pygame.display, "list_modes", list_modes)
+    display = SdlDisplay(cast("Any", None))
+    monkeypatch.setattr(window_sdl, "window_display", lambda: 1)
+    assert display.desktop_mode() == VideoMode(2560, 1440, 144)
+    assert display.video_modes() == [
+        VideoMode(2560, 1440, 144),
+        VideoMode(1280, 720, 144),
+    ]
+    assert listed == [1]
+    # A display SDL does not list: the first.
+    monkeypatch.setattr(window_sdl, "window_display", lambda: 5)
+    assert display.desktop_mode() == VideoMode(1920, 1080, 60)
+
+
+def test_sdl_tells_which_monitor_its_window_is_on(sdl_window: Window) -> None:
+    """The only one there is, with xvfb."""
+    assert isinstance(sdl_window, SdlWindow)
+    assert window_sdl.window_display() == 0

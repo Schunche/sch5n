@@ -354,6 +354,30 @@ def set_swap_interval(interval: int) -> bool:
     return result == 0
 
 
+def window_display() -> int:
+    """Find the display the window is on, which pygame does not tell.
+
+    SDL knows even on Wayland, which never says where windows are: there
+    it follows the displays the window enters.
+
+    Returns:
+        int: The display's index; 0 where SDL cannot tell.
+
+    """
+    library = _sdl_library()
+    if library is None:
+        return 0
+    current = library.SDL_GL_GetCurrentWindow
+    current.argtypes = []
+    current.restype = ctypes.c_void_p
+    display_index = library.SDL_GetWindowDisplayIndex
+    display_index.argtypes = [ctypes.c_void_p]
+    display_index.restype = ctypes.c_int
+    window = current()
+    found: int = display_index(window) if window else -1
+    return max(found, 0)
+
+
 def _surface(pixels: np.ndarray) -> pygame.Surface:
     """Make a pygame surface of an RGBA array `(height, width, 4)`.
 
@@ -410,8 +434,8 @@ class SdlDisplay:
     """How the SDL window covers the screen.
 
     Borderless is SDL's desktop fullscreen; exclusive fullscreen sets the
-    size of the mode but not its refresh rate. Only the first monitor is
-    known. On Android the window always covers the screen.
+    size of the mode but not its refresh rate. Both cover the monitor the
+    window is on. On Android the window always covers the screen.
     """
 
     def __init__(self, window: SdlWindow) -> None:
@@ -434,8 +458,22 @@ class SdlDisplay:
             self._windowed = (*self._windowed[:2], *size)
 
     @staticmethod
-    def desktop_mode() -> VideoMode | None:
-        """Get the mode the first monitor runs at now.
+    def _display() -> int:
+        """Find the monitor the window is on.
+
+        Returns:
+            int: SDL's index of it; 0, the first, if SDL lists no such.
+
+        """
+        index = window_display()
+        known = min(
+            len(pygame.display.get_desktop_sizes()),
+            len(pygame.display.get_desktop_refresh_rates()),
+        )
+        return index if index < known else 0
+
+    def desktop_mode(self) -> VideoMode | None:
+        """Get the mode the monitor the window is on runs at now.
 
         Returns:
             VideoMode | None: The mode, `None` without a monitor.
@@ -445,10 +483,11 @@ class SdlDisplay:
         rates = pygame.display.get_desktop_refresh_rates()
         if not sizes or not rates:
             return None
-        return VideoMode(*sizes[0], rates[0])
+        index = self._display()
+        return VideoMode(*sizes[index], rates[index])
 
     def video_modes(self) -> list[VideoMode]:
-        """List the sizes the first monitor offers, at its desktop rate.
+        """List the sizes the monitor offers, at its desktop rate.
 
         Returns:
             list[VideoMode]: Each once, the largest first.
@@ -458,7 +497,11 @@ class SdlDisplay:
         if desktop is None:
             return []
         modes = {desktop}
-        listed = [] if IS_ANDROID else pygame.display.list_modes()
+        listed = (
+            []
+            if IS_ANDROID
+            else pygame.display.list_modes(display=self._display())
+        )
         if isinstance(listed, list):
             modes.update(VideoMode(w, h, desktop.refresh) for w, h in listed)
         return sorted(
