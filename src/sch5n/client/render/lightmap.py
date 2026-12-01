@@ -37,6 +37,11 @@ SKY_FADE = 2
 SKY_BLUR = 4
 """Tiles over which the edge of the sunlight is softened."""
 CAVE_SHADE = 0.97
+SKY_SLANTS = ((1, 15), (2, 13), (4, 11))
+"""Columns a slanting sunbeam moves sideways for every row it falls, and the
+light (of `SKY_STEPS`) it brings: the sky seen from the side lights open air
+under an overhang or a floating island, a little less than the sun overhead,
+so only a short shade is left right under it."""
 """How opaque the dark is where no sunlight reaches, day or night."""
 
 
@@ -269,6 +274,9 @@ def sky_light(
     `SKY_FADE` a tile; solid blocks catch the light of the air beside them
     but pass none on, so buried blocks stay black.
 
+    Open air the sky reaches on a slant (`SKY_SLANTS`), past the edge of an
+    overhang or a floating island, is lit nearly as well.
+
     A background wall does not stop light seeping sideways, but the sun no
     longer falls straight down past it: a room with walls behind it, like
     a cave, only gets the light that seeps in from outside.
@@ -295,12 +303,45 @@ def sky_light(
     solid = solid[top:bottom]
     open_air = ~shaded[top:bottom] & (covered[top:bottom] == 0)
     level = np.where(open_air, SKY_STEPS, 0).astype(np.int16)
+    if (covered[top:bottom] > 0).any():
+        free = ~shaded[top:bottom]
+        for slant, light in SKY_SLANTS:
+            for flip in (slice(None), slice(None, None, -1)):
+                beam = _beam_reaches(shaded[:bottom, flip], slant)[top:, flip]
+                np.maximum(level, np.where(beam & free, light, 0), out=level)
     for _ in range(SKY_PASSES):
         level = np.where(
             solid, 0, np.maximum(level, _near_max(level) - SKY_FADE)
         )
     level = np.where(solid, np.maximum(_near_max(level) - SKY_FADE, 0), level)
     return (level[first - top : last - top] / SKY_STEPS).astype(np.float32)
+
+
+def _beam_reaches(shaded: np.ndarray, slant: int) -> np.ndarray:
+    """Tell which tiles a sunbeam slanting down and to the right reaches.
+
+    The beam into a tile comes from `slant` columns further left for every
+    row up; it reaches the tile if nothing on its way to row 0 shades it.
+    Past the left edge the beam is taken to pass the edge column's tiles.
+
+    Returns:
+        np.ndarray: True where the way up the beam is open (the tile itself
+        is not looked at).
+
+    """
+    rows, columns = shaded.shape
+    row = np.arange(rows)[:, None]
+    lean = slant * (rows - 1)
+    # Shear the tiles so every beam is one column: `sheared[r, u]` is the
+    # tile at row r of the beam that lands in column `u - lean` of row 0.
+    source = np.clip(
+        np.arange(-lean, columns)[None, :] + slant * row, 0, columns - 1
+    )
+    sheared = np.take_along_axis(shaded, source, axis=1).astype(np.int16)
+    above = np.cumsum(sheared, axis=0) - sheared
+    back = np.arange(columns)[None, :] - slant * row + lean
+    reached: np.ndarray = np.take_along_axis(above, back, axis=1) == 0
+    return reached
 
 
 def soften(level: np.ndarray, reach: int = SKY_BLUR) -> np.ndarray:

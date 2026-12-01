@@ -23,15 +23,7 @@ steps are in `android.md`.
    for that player, the viewer sees that nickname wherever the player's
    name shows (name tag, chat, player list, map, join and death lines).
    Only the viewer sees it. Desktop only.
-5. **No darkness under floating islands.** On map1 (the sky world) the
-   open air under the island is drawn as a huge black shadow down to the
-   bottom of the screen: sunlight only comes straight down, so every column
-   under a block counts as underground (`src/sch5n/client/render/
-   lightmap.py`). Open air that the sky reaches from the side should stay
-   lit, with only a short soft shade under the island. Check generated
-   worlds too: overhangs, cliffs and wide cave mouths likely show the same
-   problem.
-6. **Test coverage.** `pytest-cov` is a dependency but nothing measures
+5. **Test coverage.** `pytest-cov` is a dependency but nothing measures
    coverage. Have the Linux test job in `.github/workflows/tests.yml`
    (already under `xvfb-run`, so the OpenGL tests count) report coverage
    per module and keep the report as an artifact. Then find the important
@@ -39,7 +31,7 @@ steps are in `android.md`.
    input, the SDL window backend, the Android entry point) and add tests
    for it. Once the numbers settle, set a floor so CI fails when coverage
    drops.
-7. **More bosses.** Add bosses beyond the Slime Baron. Find out first
+6. **More bosses.** Add bosses beyond the Slime Baron. Find out first
    what the game already has (boss data, the boss bar, summoning, arenas,
    music, drops), then add several, each tied to a biome or depth, with
    its own attack patterns, a summoning item or condition, a death
@@ -50,16 +42,6 @@ steps are in `android.md`.
 
 Work stopped on request; these are open, in this order:
 
-- **Caves (terrain v8), unfinished.** The work in progress is saved as
-  `docs/wip/caves-v8.patch` (applies on `auto` with `git apply`): big
-  caverns, surface entrances (ravines, sinkholes, hillside mouths),
-  underground lakes, decoration (dripstone, mossy stone, glow vines) and
-  ore along cave walls, in `src/sch5n/world/caves.py` and `noise.py`. It
-  is untested and unreviewed: apply it, review it, add the v7
-  fingerprint test, finish `tests/test_caves.py`, check generation time
-  per chunk, then commit and delete the patch. The user asked for big
-  caverns, surface entrances, lakes, decoration and ore on walls (not
-  long winding tunnels).
 - **Tool art: waiting for the user's go.** Retry sheet (iron and copper
   pickaxe, axe, shovel, lopper) was shown; on approval draw every
   material in that style, the held lopper, and the shovel drawn behind

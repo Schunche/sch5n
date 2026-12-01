@@ -84,6 +84,22 @@ def test_sunlight_stops_at_the_ground() -> None:
     assert not sky[10, 17]  # too far in
 
 
+def test_open_air_under_a_floating_island_stays_lit() -> None:
+    """The sky seen from the side lights the air under an island; only a
+    short shade is left right under it, and a walled room stays dark."""
+    solid = np.zeros((80, 140), dtype=bool)
+    solid[10:16, 30:110] = True  # an island 80 tiles wide
+    sky = sky_light(solid)
+    under = sky[16:, 30:110]
+    assert sky[16, 70] < 1.0  # a shade right under the middle
+    assert (sky[40:, :] > 0.5).all()  # and none further down  # ruff: ignore[magic-value-comparison]
+    assert (under > 0).mean() > 0.9  # ruff: ignore[magic-value-comparison]
+    walled = np.zeros_like(solid)
+    walled[16:30, 60:80] = True  # a room with walls behind it
+    roomed = sky_light(solid, walled)
+    assert roomed[22, 70] < sky[22, 70]
+
+
 def test_dark_ground_is_black_by_day() -> None:
     """Without sunlight a tile is nearly opaque even at noon."""
     light = np.zeros((1, 40), dtype=np.float32)

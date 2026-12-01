@@ -16,6 +16,7 @@ import pytest
 
 from sch5n.client.render.lightmap import (
     SKY_FADE,
+    SKY_SLANTS,
     SKY_STEPS,
     Memo,
     light_reach,
@@ -119,6 +120,18 @@ def plain_sky_light(solid: np.ndarray, walled: np.ndarray) -> np.ndarray:
     shaded = solid | walled
     covered = np.cumsum(shaded, axis=0) - shaded
     level = np.where(~shaded & (covered == 0), SKY_STEPS, 0).astype(np.int16)
+    width = shaded.shape[1]
+    for slant, light in SKY_SLANTS:
+        for side in (1, -1):
+            # Whether the beam into each tile of a row met shade above it.
+            blocked = np.zeros(width, dtype=bool)
+            for row in range(1, len(shaded)):
+                came = np.clip(np.arange(width) - side * slant, 0, width - 1)
+                blocked = (blocked | shaded[row - 1])[came]
+                lit = ~shaded[row] & ~blocked
+                level[row] = np.where(
+                    lit, np.maximum(level[row], light), level[row]
+                )
     for _ in range(SKY_STEPS // SKY_FADE + 1):
         padded = np.pad(level, 1)
         near = np.maximum(
