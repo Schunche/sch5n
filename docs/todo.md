@@ -29,3 +29,11 @@ steps are in `android.md`.
    lit, with only a short soft shade under the island. Check generated
    worlds too: overhangs, cliffs and wide cave mouths likely show the same
    problem.
+6. **Test coverage.** `pytest-cov` is a dependency but nothing measures
+   coverage. Have the Linux test job in `.github/workflows/tests.yml`
+   (already under `xvfb-run`, so the OpenGL tests count) report coverage
+   per module and keep the report as an artifact. Then find the important
+   code with little or no coverage (network, saving and loading, touch
+   input, the SDL window backend, the Android entry point) and add tests
+   for it. Once the numbers settle, set a floor so CI fails when coverage
+   drops.
