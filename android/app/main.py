@@ -12,6 +12,7 @@ import faulthandler
 import importlib
 import sys
 import traceback
+import types
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -36,6 +37,37 @@ def watch_native_crashes() -> None:
     faulthandler.enable(crash_log, all_threads=True)
 
 
+def android_library_name(name: str) -> str | None:
+    """Name a library the way Android's loader finds it.
+
+    Returns:
+        str | None: `libname.so` for `name`, or `name` if it is a file name
+        already; `None` for an empty name.
+
+    """
+    if not name:
+        return None
+    return name if name.endswith(".so") else f"lib{name}.so"
+
+
+def provide_ctypes_util() -> None:
+    """Make `ctypes.util` importable, as libraries expect.
+
+    python-for-android's `ctypes.util` needs its own `android` package,
+    which this app does not ship, so importing it fails, and with it
+    everything that imports it (ifaddr, used by zeroconf and LAN
+    discovery). A stand-in names libraries the way Android's loader finds
+    them: `c` is `libc.so`.
+    """
+    try:
+        importlib.import_module("ctypes.util")
+    except ImportError:
+        util = types.ModuleType("ctypes.util")
+        util.find_library = android_library_name  # type: ignore[attr-defined]
+        sys.modules["ctypes.util"] = util
+        sys.modules["ctypes"].util = util  # type: ignore[attr-defined]
+
+
 def run() -> None:
     """Start the game client.
 
@@ -45,6 +77,7 @@ def run() -> None:
     """
     sys.stderr.write(f"sch5n: starting from {APP_DIR}, Python {sys.version}\n")
     watch_native_crashes()
+    provide_ctypes_util()
     # python-for-android puts only "." on the path; an absolute path keeps
     # imports working whatever the working directory.
     if str(APP_DIR) not in sys.path:
