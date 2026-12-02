@@ -18,6 +18,7 @@ import json
 import random
 import sys
 import tempfile
+import unittest.mock
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -53,6 +54,22 @@ MENU_SECONDS = 12.5
 """A moment of the menu background's animation."""
 DEEP = 600
 """Row of the cave: far under the sky."""
+
+
+def _seeded(
+    make: Callable[..., np.random.Generator],
+) -> Callable[..., np.random.Generator]:
+    """Wrap `default_rng` so that a call without a seed uses `SEED`.
+
+    Returns:
+        Callable[..., np.random.Generator]: The wrapper.
+
+    """
+
+    def wrapper(seed: int | None = None) -> np.random.Generator:
+        return make(SEED if seed is None else seed)
+
+    return wrapper
 
 
 class Probe:
@@ -102,9 +119,17 @@ class Probe:
         """
         random.seed(SEED)
         np.random.seed(SEED)  # ruff: ignore[numpy-legacy-random]
-        play = PlayScene.singleplayer(self.app, World("w", tilemap, {}), None)
-        for _ in range(3):
-            play.tick()
+        # The client rolls its clouds and wind with an unseeded generator, so
+        # two runs put the clouds in different places; a fixed one makes the
+        # pictures of desktop and ES comparable.
+        with unittest.mock.patch.object(
+            np.random, "default_rng", _seeded(np.random.default_rng)
+        ):
+            play = PlayScene.singleplayer(
+                self.app, World("w", tilemap, {}), None
+            )
+            for _ in range(3):
+                play.tick()
         assert play.server is not None
         play.server.game.set_time(moment)
         body = play.server.game.player.body
