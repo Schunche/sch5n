@@ -1470,9 +1470,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:
                 inventory(InventoryAction.SCROLL, -1)
             case _ if action.hotbar_slot is not None:
-                inventory(InventoryAction.SELECT, action.hotbar_slot)
+                self._pick_hotbar(action.hotbar_slot)
             case _:
                 pass
+
+    def _pick_hotbar(self, target: int) -> None:
+        """Answer a number key: swap with the slot under the mouse, or select.
+
+        With the inventory open, the slot under the mouse trades places
+        with hotbar slot `target`. Without one to swap, the key selects
+        the hotbar slot, as with the inventory shut.
+        """
+        slot = (
+            self.inventory_layout.slot_at(self._pointer(), hotbar_only=False)
+            if self.inventory_open
+            else None
+        )
+        if slot is None or not self.mouse.swap_hotbar(
+            slot, target, self.world.inventory
+        ):
+            self.session.inventory(InventoryAction.SELECT, target)
 
     def _toggle_map(self, action: Action) -> None:
         """Show or hide the corner map, or open the world map.

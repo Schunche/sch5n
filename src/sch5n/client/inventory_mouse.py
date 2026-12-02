@@ -14,6 +14,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.net.protocol import InventoryAction
 
 if TYPE_CHECKING:
@@ -240,6 +241,30 @@ class InventoryMouse:
             self._click(button, drag.slots[0], len(inventory))
         else:
             self.session.inventory(drag.action, slots=tuple(drag.slots))
+
+    def swap_hotbar(
+        self, slot: int, target: int, inventory: Inventory
+    ) -> bool:
+        """Swap a slot with a hotbar slot, as a number key over it does.
+
+        Done with plain clicks (pick up, swap with the hotbar slot, put the
+        rest back), so the server needs nothing new. It only works with an
+        empty cursor, between two slots that differ and hold something.
+
+        Returns:
+            bool: Whether the swap was asked for.
+
+        """
+        if inventory.cursor is not None or slot == target:
+            return False
+        if not (0 <= slot < len(inventory) and 0 <= target < HOTBAR_SIZE):
+            return False
+        if inventory[slot] is None and inventory[target] is None:
+            return False
+        self._drag = self._last = None
+        for index in (slot, target, slot):
+            self.session.inventory(InventoryAction.LEFT_CLICK, index)
+        return True
 
     def cancel(self) -> None:
         """Forget any gesture, like when the inventory closes."""
