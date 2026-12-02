@@ -964,6 +964,7 @@ class ChatBox:
                 width - 4 * PADDING,
                 caret=caret,
             )
+            self._draw_scrolled(batch, text, style, self.field_rect)
 
     def _draw_suggestions(
         self,
@@ -1231,6 +1232,36 @@ class ChatBox:
                 (at(edit.caret), y - height / 2, 2, height),
                 rgba(style.color("text")),
             )
+
+    def _draw_scrolled(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+    ) -> None:
+        """Say at the end of the box how far back the lines are scrolled.
+
+        Nothing is said when the typed text would run under it.
+        """
+        if not self.scroll:
+            return
+        label = tr("{count} newer lines (PgDn)", count=self.scroll)
+        room = field.w - 2 * PADDING
+        taken = text.measure(self.edit.text, TEXT_SIZE)[0]
+        width, height = text.measure(label, TEXT_SIZE)
+        if taken + width + 2 * PADDING > room:
+            return
+        text.draw(
+            batch,
+            label,
+            (field.right - PADDING, field.y + (field.h - height) / 2),
+            TextStyle(
+                size=TEXT_SIZE,
+                color=rgba(style.color("text_dim")),
+                anchor=Anchor.TOP_RIGHT,
+            ),
+        )
 
     def hint(self) -> str:
         """Possible words or the usage, for the line above the box.
