@@ -44,12 +44,16 @@ def world(content: Content, seed: int, version: int) -> TileMap:
 
 
 def load(tilemap: TileMap, left: int, floor: int, width: int) -> None:
-    """Generate the chunks round a building."""
+    """Generate the chunks round a building, down to the floor's row.
+
+    Nothing below the floor is looked at (the rooms stand on it), and the
+    chunks of the caves down there are what takes the time.
+    """
     for cx in range(
         (left - ROOF) // CHUNK_SIZE, (left + width + ROOF) // CHUNK_SIZE + 1
     ):
         for cy in range(
-            (floor - ROOF - 4) // CHUNK_SIZE, floor // CHUNK_SIZE + 2
+            (floor - ROOF - 4) // CHUNK_SIZE, floor // CHUNK_SIZE + 1
         ):
             tilemap.ensure(cx, cy)
 

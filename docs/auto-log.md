@@ -2648,6 +2648,7 @@ Design findings left for the owner (nothing changed):
 - `net.discovery.Browser.close` only closed the Zeroconf object and left the `ServiceBrowser` thread running (one leaked thread per visit to the server list); it now cancels the browser first. Test in `tests/test_discovery_fakes.py`.
 - Tests that left sockets open (flagged by `python -X dev -W error::ResourceWarning`): the `server` fixture of `tests/test_server.py` now closes the server (and its listener) after the test; TCP guests are closed in the cheats, net edges and steam id tests; `test_listener_accept_errors` closes the real listener it swapped out.
 - `tests/conftest.py` has a per module guard that fails a module leaving a non daemon thread running (it would keep the test run from exiting after the last test).
+- `tests/test_room_walls.py` loads only the chunks down to the floor's row of a building (nothing below it is read); cave chunks dominate the run time of the file (about 70 ms each, 45 s for the biggest test) and are left alone. Found, not changed: the slowest tests (room walls, sky tint sweep, GL leak soak, terrain caches, UI fuzz) are bound by terrain/cave generation, not by waiting. Timing sensitive tests (performance, lightmap, connection lag, loading, joining, server TCP, entry points) passed twice under six busy loops on four cores. A full run printed no final summary line because `addopts = "-q"` plus a `-q` on the command line is `-qq`, which hides it.
 
 ## Polish backgrounds and sky pass (worker B2) (2026-12-02)
 
