@@ -17,6 +17,7 @@ from sch5n.client.hints import (
     RECIPES,
     RESPAWN,
     SHOW_SECONDS,
+    SORT,
     START,
     Controls,
     Hints,
@@ -212,3 +213,15 @@ def test_a_player_whose_health_stops_coming_back_is_told_about_food() -> None:
     # Being calm, it waits out the quiet after another tip.
     assert pick(situation(peckish=True), urgent_only=True) is None
     assert "stomach" in tip_text(PECKISH)
+
+
+def test_a_crowded_open_inventory_is_told_how_to_sort() -> None:
+    """The sort tip names the button, and is silent where there is none."""
+    assert pick(situation(crowded=True)) is SORT
+    assert pick(situation(crowded=False)) is None
+    touch = Controls(sort=None)
+    assert pick(situation(crowded=True, controls=touch)) is None
+    assert (
+        tip_text(SORT) == "Middle click over the backpack or a chest sorts it."
+    )
+    assert tip_text(SORT, Controls(sort="Q")).startswith("Q over")

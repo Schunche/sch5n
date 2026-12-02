@@ -31,7 +31,13 @@ from sch5n.client.chat import (
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
-from sch5n.client.hints import Controls, Hints, Situation, readable
+from sch5n.client.hints import (
+    CROWDED_STACKS,
+    Controls,
+    Hints,
+    Situation,
+    readable,
+)
 from sch5n.client.hud import (
     ARMOR_SLOT_NAMES,
     BOSS_BAR,
@@ -303,6 +309,7 @@ TOUCH_CONTROLS = Controls(
     place="a tap",
     inventory="Items",
     smart_cursor=None,
+    sort=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -2694,6 +2701,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 browsing=self._bag_seen and not self._book_seen,
                 homed=self.world.inventory.home is not None,
                 dark=self._in_the_dark(player),
+                crowded=self.inventory_open
+                and sum(s is not None for s in self.world.inventory.slots)
+                >= CROWDED_STACKS,
             )
         )
         if shown is not None:
@@ -2761,6 +2771,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             use=name(Action.USE_ITEM, usual.use),
             place=name(Action.PLACE_BLOCK, usual.place),
             inventory=name(Action.INVENTORY, usual.inventory),
+            sort=name(Action.SORT, "") or None,
         )
 
     def panels(self) -> list[Rect]:
