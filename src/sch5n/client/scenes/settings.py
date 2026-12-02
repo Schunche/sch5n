@@ -77,6 +77,7 @@ from sch5n.game.config import (
     DisplayMode,
     MenuBackground,
     Settings,
+    ShakeLevel,
     gui_pixel,
     gui_scale_of,
 )
@@ -100,6 +101,12 @@ PREVIEW_ITEMS = ("wooden_pickaxe", "wooden_axe", "wooden_hoe", "stone_pickaxe")
 CURSOR_LABELS = {
     CursorStyle.GAME: "Game",
     CursorStyle.SYSTEM: "System",
+}
+SHAKE_LABELS = {
+    ShakeLevel.OFF: "Off",
+    ShakeLevel.LOW: "Low",
+    ShakeLevel.NORMAL: "Normal",
+    ShakeLevel.HIGH: "High",
 }
 MENU_BACKGROUND_LABELS = {
     MenuBackground.WORLD: "Game world",
@@ -159,6 +166,7 @@ class Option(StrEnum):
     WINDOW_SIZE = "Window size"
     RESOLUTION = "Resolution"
     VSYNC = "VSync"
+    SMOOTH_MOTION = "Smooth motion"
     FPS_LIMIT = "Frame rate limit"
     MASTER_VOLUME = "Master volume"
     MUSIC_VOLUME = "Music volume"
@@ -172,6 +180,7 @@ class Option(StrEnum):
     CURSOR = "Cursor"
     HINTS = "Tips"
     BLOCK_PREVIEW = "Block preview"
+    SCREEN_SHAKE = "Screen shake"
     PAUSE_UNFOCUSED = "Pause when unfocused"
     PLAYER_NAME = "Display name"
     PORT = "Port"
@@ -187,6 +196,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.RESOLUTION,
         Option.VSYNC,
         Option.FPS_LIMIT,
+        Option.SMOOTH_MOTION,
     ),
     Page.AUDIO: (
         Option.MASTER_VOLUME,
@@ -202,6 +212,7 @@ PAGE_OPTIONS: dict[Page, tuple[Option, ...]] = {
         Option.FONT,
         Option.CURSOR,
         Option.BLOCK_PREVIEW,
+        Option.SCREEN_SHAKE,
         Option.PAUSE_UNFOCUSED,
         Option.HINTS,
     ),
@@ -238,6 +249,8 @@ OPTION_FIELDS: dict[Option, tuple[str, ...]] = {
     Option.PORT: ("multiplayer_port",),
     Option.HINTS: ("show_hints",),
     Option.BLOCK_PREVIEW: ("block_preview",),
+    Option.SMOOTH_MOTION: ("smooth_motion",),
+    Option.SCREEN_SHAKE: ("screen_shake",),
     Option.PAUSE_UNFOCUSED: ("pause_unfocused",),
     Option.LAN_ANNOUNCE: ("lan_announce",),
     Option.STEAM: ("steam",),
@@ -503,6 +516,10 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     Option.CURSOR: lambda app: tr(CURSOR_LABELS[app.settings.cursor]),
     Option.HINTS: lambda app: _on_off(app.settings.show_hints),
     Option.BLOCK_PREVIEW: lambda app: _on_off(app.settings.block_preview),
+    Option.SMOOTH_MOTION: lambda app: _on_off(app.settings.smooth_motion),
+    Option.SCREEN_SHAKE: lambda app: tr(
+        SHAKE_LABELS[app.settings.screen_shake]
+    ),
     Option.PAUSE_UNFOCUSED: lambda app: _on_off(app.settings.pause_unfocused),
     Option.PLAYER_NAME: lambda app: app.settings.player_name,
     Option.PORT: lambda app: str(app.settings.multiplayer_port),
@@ -547,6 +564,9 @@ _CHOICES: dict[Option, Callable[[App], list[str]]] = {
         tr(label) for label in MENU_BACKGROUND_LABELS.values()
     ],
     Option.CURSOR: lambda _: [tr(label) for label in CURSOR_LABELS.values()],
+    Option.SCREEN_SHAKE: lambda _: [
+        tr(label) for label in SHAKE_LABELS.values()
+    ],
 }
 
 
@@ -608,6 +628,7 @@ def change_option(app: App, option: Option, step: int) -> None:
             | Option.LAN_ANNOUNCE
             | Option.HINTS
             | Option.BLOCK_PREVIEW
+            | Option.SMOOTH_MOTION
             | Option.PAUSE_UNFOCUSED
             | Option.STEAM
         ):
@@ -635,10 +656,11 @@ def change_option(app: App, option: Option, step: int) -> None:
         case Option.FONT:
             current = app.ui.font_name(s.font)
             app.update_settings(font=cycle(app.ui.font_names, current, step))
-        case Option.CURSOR:
-            app.update_settings(
-                cursor=cycle(list(CursorStyle), s.cursor, step)
-            )
+        case Option.CURSOR | Option.SCREEN_SHAKE:
+            # An enum setting goes through its values.
+            (field,) = OPTION_FIELDS[option]
+            now: StrEnum = getattr(s, field)
+            app.update_settings(**{field: cycle(list(type(now)), now, step)})
         case _:
             _change_number(app, option, step)
 

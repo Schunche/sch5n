@@ -108,3 +108,36 @@ def test_the_outline_covers_the_tile_at_any_zoom_and_camera_position(
     marked = frame(block=False, outline=True)
     assert bounds(abs(stone - empty)) == bounds(abs(marked - empty))
     play.leave()
+
+
+def test_a_frame_between_ticks_shows_the_world_between_and_leaves_it_alone(
+    app: App,
+) -> None:
+    """Half a tick on, the picture is half a step back and nothing is moved."""
+    blocks = app.content.blocks
+    play = PlayScene.singleplayer(app, World("w", TileMap(blocks), {}), None)
+    for _ in range(3):
+        play.tick()
+    assert play.server is not None
+    body = play.server.game.player.body
+    body.x, body.y, body.vy = 0, -30 * play.tile_size, 0
+    play.tick()
+    player = play.player
+    assert player is not None
+    for _ in range(4):
+        player.body.x += 6
+        play.camera.track(player.body.center, 6.0, 0.5)
+        play.motion.record(play.world, play.camera)
+    place, pose = player.body.x, play.camera.pose
+    app.tick_alpha = 1.0
+    play.render()
+    app.batch.flush()
+    whole = read_pixels(app).astype(int)
+    app.tick_alpha = 0.5
+    play.render()
+    app.batch.flush()
+    half = read_pixels(app).astype(int)
+    app.tick_alpha = 1.0
+    assert (player.body.x, play.camera.pose) == (place, pose)
+    assert abs(half - whole).max() > CHANGE
+    play.leave()

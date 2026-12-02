@@ -196,6 +196,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.frame = 0
         self.fps = 0.0
         self.frame_draw_calls = 0
+        self.tick_alpha = 1.0
+        """How far, from 0 to 1, the frame being drawn is from the last tick
+        to the next one."""
         """Draw calls of the last whole frame, for the F3 lines: the count of
         the frame being drawn is partial while its overlay is made."""
         self._update_viewport()
@@ -659,6 +662,9 @@ class App:  # ruff: ignore[too-many-public-methods]
                     time.sleep(tick)
                     continue
 
+                # How far to the next tick this frame is, for drawing bodies
+                # between their last two.
+                self.tick_alpha = lag / tick
                 self.frame_draw_calls = self.batch.draw_calls
                 self.batch.draw_calls = 0
                 scene.update_layout()

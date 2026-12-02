@@ -146,6 +146,15 @@ class CursorStyle(StrEnum):
     """The operating system's normal pointer."""
 
 
+class ShakeLevel(StrEnum):
+    """How hard the screen shakes at a hit or a blast."""
+
+    OFF = "off"
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+
+
 class DisplayMode(StrEnum):
     """How the game window covers the screen."""
 
@@ -565,6 +574,12 @@ class Settings(_Model):
     block_preview: bool = True
     """Whether the tile the mouse or the smart cursor aims at is outlined in
     the world. Never drawn while a panel such as the inventory is open."""
+    smooth_motion: bool = True
+    """Whether bodies are drawn between their last two ticks, so a screen
+    that does not draw 60 times a second shows even steps."""
+    screen_shake: ShakeLevel = ShakeLevel.NORMAL
+    """How hard the picture shakes when the player is hurt or something
+    big lands nearby; off for those who feel ill from it."""
     pause_unfocused: bool = True
     """Whether the game opens its pause menu when the window loses the
     focus, like on switching to another window or minimizing it."""

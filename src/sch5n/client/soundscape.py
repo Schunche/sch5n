@@ -760,6 +760,8 @@ WINDUPS = frozenset({
 """Moves a boss warns of before it makes the next one."""
 LETTING_GO = frozenset({ACT_PUFF, ACT_CAST, ACT_CAST_VOLLEY})
 """Windups that end in something thrown: globs, a volley, helpers."""
+TREMORS = {"crush": 1.0, "boss_volley": 0.6, "boss_roar": 0.8}
+"""Boss sounds the ground is felt at, and how hard."""
 BOSS_LANDING_GAIN = 0.7
 """Loudness of a bouncing boss touching down."""
 
@@ -897,6 +899,8 @@ class Soundscape:
         self._thudded = -THUD_GAP
         self._hurt: list[tuple[int, Point]] = []
         """When and where bodies were hurt lately, for crushing."""
+        self.tremors: list[tuple[float, Point]] = []
+        """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
         self._missiles: list[Projectile] | None = None
         """The missiles seen last tick; `None` before the first look, so those
@@ -994,6 +998,11 @@ class Soundscape:
         """Play what bosses do: windups, volleys, landings and deaths."""
         self._bosses, sounds = boss_sounds(self._bosses, world.mobs)
         size = world.config.tile_size
+        self.tremors = [
+            (TREMORS[name], where)
+            for name, where, _ in sounds
+            if name in TREMORS
+        ]
         for name, where, gain in sounds:
             cue = heard_from(name, listener, where, size, gain)
             if cue is not None:

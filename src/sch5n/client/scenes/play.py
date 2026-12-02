@@ -19,7 +19,7 @@ from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.boss_bar import boss_bar
-from sch5n.client.camera import Camera
+from sch5n.client.camera import SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
     ChatBox,
     ChatFrame,
@@ -68,6 +68,7 @@ from sch5n.client.inventory_mouse import (
 )
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import Action, Context
+from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
@@ -310,6 +311,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.world: ClientWorld = session.world
         self.tile_size = app.content.game.tile_size
         self.camera = Camera()
+        self.motion = Motion()
+        """Draws bodies between ticks on screens that draw faster."""
         self.renderer = WorldRenderer(app)
         self.inventory_open = False
         self.mouse = InventoryMouse(session, quick=self._quick_move)
@@ -2270,6 +2273,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.screen,
             )
         self.camera.settle()
+        self.motion.record(self.world, self.camera)
 
     def _explore(self) -> None:
         """Mark what is on screen as explored, for the world map."""
@@ -2536,6 +2540,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         return self.app.text.measure("Mg", size)[1]
 
+    def _shake(self, strength: float) -> None:
+        """Shake the picture as much as the player's setting allows."""
+        self.camera.kick(
+            strength * SHAKE_SCALE[self.app.settings.screen_shake]
+        )
+
     def _watch_deaths(self) -> None:
         """Show the death screen when the server counts another death."""
         player = self.player
@@ -2549,7 +2559,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             and player.vitals.health < self._health_seen
         ):
             self.hurt_ticks = HURT_FLASH_TICKS
-            self.camera.kick(HURT_SHAKE)
+            self._shake(HURT_SHAKE)
             self.app.audio.play("hurt", self.app.settings)
         self._deaths_seen = player.deaths
         self._health_seen = player.vitals.health
@@ -2653,6 +2663,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             dry=dryness(renderer.biome_sky.weights),
             snowing=renderer.snowing_here(self.world, self.camera),
         )
+        for weight, where in self.soundscape.tremors:
+            self._shake(
+                quake(
+                    weight,
+                    math.dist(where, player.body.center),
+                    self.tile_size,
+                )
+            )
         if inp.use and inp.target is not None:
             self.soundscape.blow_on_the_unbreakable(
                 self.world, inp.target, settings
@@ -2991,11 +3009,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         game open to the network or on another server goes on.
         """
         if self.server is not None and self.server.port is None:
+            self.motion.hold()
             return
         self._advance(TickInput())
 
     def draw_backdrop(self) -> None:
         """Draw the world without the HUD."""
+        self.motion.enabled = self.app.settings.smooth_motion
+        with self.motion.shown(self.world, self.camera, self.app.tick_alpha):
+            self._draw_backdrop()
+
+    def _draw_backdrop(self) -> None:
         self.renderer.draw(self.world, self.camera)
         player = self.player
         if self.fishing_tile is not None and player is not None:
@@ -3028,6 +3052,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.furnace_book.draw(app.batch, self.hud, inventory, mouse)
 
     def render(self) -> None:
+        """Draw the world and the HUD, bodies between their last two ticks."""
+        self.motion.enabled = self.app.settings.smooth_motion
+        with self.motion.shown(self.world, self.camera, self.app.tick_alpha):
+            self._render()
+
+    def _render(self) -> None:
         """Draw the world and the HUD."""
         app = self.app
         batch = app.batch

@@ -34,6 +34,7 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
+from sch5n.game.config import ShakeLevel
 from sch5n.i18n import tr
 
 if TYPE_CHECKING:
@@ -292,6 +293,25 @@ def test_option_clicks_step_values(app: App) -> None:
     assert app.settings.max_players != stepped
     span = scene.table.span_rect(index, scene.scroll)
     scene.on_event(click((span.right - 1, span.y + 1)))
+
+
+def test_screen_shake_and_smooth_motion_are_rows_that_change(app: App) -> None:
+    """Shake cycles Off to High on the Interface page; motion toggles."""
+    shake = ShakeLevel.NORMAL
+    interface = open_page(app, Page.INTERFACE)
+    index = option_index(interface, Option.SCREEN_SHAKE)
+    app.update_settings(screen_shake=shake)
+    interface.on_event(click(interface.value_rect(index).center))
+    assert app.settings.screen_shake is ShakeLevel.HIGH
+    interface.on_event(click(interface.value_rect(index).center))
+    assert app.settings.screen_shake is ShakeLevel.OFF
+    assert settings_module.option_value(app, Option.SCREEN_SHAKE) == tr("Off")
+    video = open_page(app, Page.VIDEO)
+    index = option_index(video, Option.SMOOTH_MOTION)
+    on = app.settings.smooth_motion
+    video.on_event(click(video.value_rect(index).center))
+    assert app.settings.smooth_motion is not on
+    app.update_settings(smooth_motion=True, screen_shake=shake)
 
 
 def test_sliders_grab_drag_and_release(app: App) -> None:
@@ -580,6 +600,7 @@ def test_a_phone_leaves_out_what_it_has_no_use_for(
     assert [r.option for r in video.rows if isinstance(r, OptionRow)] == [
         Option.VSYNC,
         Option.FPS_LIMIT,
+        Option.SMOOTH_MOTION,
     ]
     assert Option.CURSOR not in [
         r.option

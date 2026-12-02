@@ -20,8 +20,10 @@ from sch5n.client.camera import (
     LOOK_AHEAD_TICKS,
     MAX_LEAD,
     MAX_ZOOM,
+    SHAKE_SCALE,
     SHAKE_TICKS,
     Camera,
+    quake,
 )
 from sch5n.client.hud import LineKind, TooltipLine, item_tooltip, tooltip_rect
 from sch5n.client.render.atlas import (
@@ -43,7 +45,13 @@ from sch5n.client.ui import (
     button_rows,
     hit_button,
 )
-from sch5n.game.config import AnimationClip, GameConfig, GameMode, load_model
+from sch5n.game.config import (
+    AnimationClip,
+    GameConfig,
+    GameMode,
+    ShakeLevel,
+    load_model,
+)
 from sch5n.game.content import Content, load_animations, load_ui
 from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.player import Player
@@ -577,3 +585,22 @@ def test_a_body_falling_at_full_speed_stays_on_the_screen(zoom: float) -> None:
     for _ in range(600):
         cam.track((0.0, drop), 0.0, 2.0 / 60, screen)
     assert cam.center_y == pytest.approx(drop - DEAD_ZONE_Y, abs=1)
+
+
+def test_a_quake_fades_with_distance_and_a_stronger_shake_is_kept() -> None:
+    """Close to a boss it is felt, far off it is not; the settings scale it."""
+    tile = 16
+    assert quake(1.0, 0.0, tile) > quake(1.0, 5 * tile, tile) > 0
+    assert quake(1.0, 40 * tile, tile) == 0
+    assert quake(0.6, 0.0, tile) < quake(1.0, 0.0, tile)
+    assert SHAKE_SCALE[ShakeLevel.OFF] == 0
+    assert SHAKE_SCALE[ShakeLevel.LOW] < SHAKE_SCALE[ShakeLevel.HIGH]
+    strong, weak = 3.0, 1.0
+    cam = Camera()
+    cam.kick(strong)
+    cam.kick(weak)
+    assert max(abs(v) for v in cam.shake) > weak
+    cam.kick(0.0)
+    assert max(abs(v) for v in cam.shake) > weak
+    cam.kick(strong + 1)
+    assert max(abs(v) for v in cam.shake) > strong

@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
+from sch5n.game.config import ShakeLevel
 from sch5n.math.rect import Rect
 from sch5n.math.scalar import clamp
 
@@ -28,6 +30,40 @@ PULL_BACK = 0.35
 """Share of the way past that limit the camera covers each tick."""
 SHAKE_TICKS = 12
 """Ticks a shake lasts."""
+SHAKE_SCALE = {
+    ShakeLevel.OFF: 0.0,
+    ShakeLevel.LOW: 0.5,
+    ShakeLevel.NORMAL: 1.0,
+    ShakeLevel.HIGH: 1.5,
+}
+"""How much of a shake the player's setting lets through."""
+QUAKE_REACH = 14.0
+"""Tiles from a boss move within which the ground is felt."""
+QUAKE_STRENGTH = 2.5
+"""World pixels of a shake right at a boss's feet, before the setting."""
+
+
+class Pose(NamedTuple):
+    """Where a camera was at the end of a tick, for drawing between ticks."""
+
+    center_x: float
+    center_y: float
+    point_x: float
+    """Sideways position of the body the camera followed."""
+    anchor_x: float
+
+
+def quake(weight: float, distance: float, tile_size: int) -> float:
+    """Tell how hard a far off boss move shakes the picture.
+
+    Fades to nothing over `QUAKE_REACH` tiles.
+
+    Returns:
+        float: World pixels of shake, before the player's setting.
+
+    """
+    reach = QUAKE_REACH * tile_size
+    return QUAKE_STRENGTH * weight * max(0.0, 1.0 - distance / reach)
 
 
 def _pulled(distance: float, reach: float) -> float:
@@ -51,6 +87,7 @@ class Camera:
 
     __slots__ = (
         "_anchor_x",
+        "_point_x",
         "_shake",
         "_zoom",
         "center_x",
@@ -72,6 +109,8 @@ class Camera:
         """Fraction of a world pixel the picture is moved sideways so the
         followed body, whose sprite is drawn on a whole world pixel, stays
         on whole screen pixels as the camera follows."""
+        self._point_x = self.center_x
+        """Sideways position of the body followed last."""
 
     @classmethod
     def showing_top_left(
@@ -154,7 +193,47 @@ class Camera:
     def center_on(self, point: tuple[float, float]) -> None:
         """Put a world point in the middle of the screen immediately."""
         self.center_x, self.center_y = point
+        self._point_x = point[0]
         self._anchor_x = round(point[0]) - point[0]
+
+    @property
+    def pose(self) -> Pose:
+        """The place and sideways fraction the camera draws from."""
+        return Pose(
+            self.center_x, self.center_y, self._point_x, self._anchor_x
+        )
+
+    @pose.setter
+    def pose(self, pose: Pose) -> None:
+        self.center_x, self.center_y = pose.center_x, pose.center_y
+        self._point_x, self._anchor_x = pose.point_x, pose.anchor_x
+
+    @staticmethod
+    def between(before: Pose, after: Pose, alpha: float, snap: float) -> Pose:
+        """Find the pose `alpha` of the way from one tick's to the next.
+
+        The body's own sideways fraction is worked out again for the point
+        between, so the sprite, drawn on a whole pixel, and the picture are
+        still moved together (`track`). A jump of more than `snap` pixels,
+        a respawn or a teleport, is not smeared out.
+
+        Returns:
+            Pose: The pose to draw from.
+
+        """
+        if (
+            abs(after.center_x - before.center_x) > snap
+            or abs(after.center_y - before.center_y) > snap
+            or abs(after.point_x - before.point_x) > snap
+        ):
+            return after
+        point = before.point_x + (after.point_x - before.point_x) * alpha
+        return Pose(
+            before.center_x + (after.center_x - before.center_x) * alpha,
+            before.center_y + (after.center_y - before.center_y) * alpha,
+            point,
+            round(point) - point,
+        )
 
     def follow(self, point: tuple[float, float], factor: float) -> None:
         """Move a `factor` fraction of the way towards centering `point`."""
@@ -199,6 +278,7 @@ class Camera:
         off = point[1] - self.center_y
         over = off - clamp(off, -DEAD_ZONE_Y, DEAD_ZONE_Y)
         self.center_y += over * factor + _pulled(off, reach[1])
+        self._point_x = point[0]
         self._anchor_x = round(point[0]) - point[0]
 
     @property
@@ -212,8 +292,15 @@ class Camera:
         return (sign * fade, -sign * fade * 0.5)
 
     def kick(self, strength: float) -> None:
-        """Start a short shake, `strength` world pixels at first."""
-        self._shake = (strength, SHAKE_TICKS)
+        """Start a short shake, `strength` world pixels at first.
+
+        One that is going on and stronger than this is not cut short.
+        """
+        strength_now, left = self._shake
+        if strength > 0 and (
+            left <= 0 or strength >= strength_now * left / SHAKE_TICKS
+        ):
+            self._shake = (strength, SHAKE_TICKS)
 
     def settle(self) -> None:
         """Let a shake die down by one tick."""

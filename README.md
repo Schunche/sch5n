@@ -217,7 +217,11 @@ Each player name keeps one colour in the chat, over the player's head, on the ma
 The settings screen (main menu, Esc in game, F1 in the map tools) has a page
 per topic:
 
-- **Video**: display mode, window size, VSync, frame rate limit. The display
+- **Video**: display mode, window size, VSync, frame rate limit, smooth
+  motion. Smooth motion (on by default) draws bodies and the camera between
+  their last two game ticks, so a screen that does not refresh 60 times a
+  second (144 Hz, say) shows even steps; the game itself still runs at 60
+  ticks a second, and the picture lags the game by up to one tick. The display
   mode is windowed, borderless fullscreen (an undecorated window over the
   monitor at its desktop mode, quick to switch away from) or exclusive
   fullscreen (the game owns the monitor and sets the resolution and refresh
@@ -232,6 +236,8 @@ per topic:
   their side (stereo).
 - **Interface**: language (English or Magyar; the game asks on the first
   start), theme, menu background, GUI size, font, cursor, block preview,
+  screen shake (Off, Low, Normal or High: how hard the picture shakes when
+  you are hurt or a boss lands or lets go of an attack near you),
   pausing when unfocused and the short tips for new players. The menu background is either the
   game world (a live world behind the main menu, the paused game behind the
   in-game settings) or the theme's background. Fonts are listed under

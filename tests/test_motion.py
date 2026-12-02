@@ -1,0 +1,241 @@
+# Copyright (c) 2026 Schunche
+"""Bodies are drawn between ticks, so any refresh rate shows even steps."""
+
+from __future__ import annotations
+
+import itertools
+import statistics
+from types import SimpleNamespace
+
+import pytest
+
+from sch5n.client.camera import Camera
+from sch5n.client.motion import Motion
+from sch5n.game.grapple import Hook
+from sch5n.game.physics import Body
+
+TICK = 1.0 / 60
+SCREEN = (1280.0, 720.0)
+SPRITE_HALF = 7
+PAN = 100.0
+
+
+def world_with(
+    body: Body, *, deaths: int = 0, hook: Hook | None = None
+) -> SimpleNamespace:
+    """Make the little of a world that `Motion` reads.
+
+    Returns:
+        SimpleNamespace: A world with one player.
+
+    """
+    player = SimpleNamespace(body=body, hook=hook, deaths=deaths)
+    return SimpleNamespace(
+        players={1: player}, mobs={}, floating_items=[], projectiles={}
+    )
+
+
+def run_frames(
+    *,
+    hertz: float,
+    speed: float,
+    zoom: float,
+    smooth: bool,
+    seconds: float = 20,
+) -> tuple[list[float], list[float]]:
+    """Run along at a speed, drawing at a refresh rate.
+
+    Returns:
+        tuple[list[float], list[float]]: Where the sprite and a fixed point
+        of the world are on the screen, in screen pixels, at each frame once
+        the run is steady.
+
+    """
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((0.0, 0.0), zoom)
+    motion = Motion()
+    motion.enabled = smooth
+    lag, now, seen, ground = 0.0, 0.0, [], []
+    frame = 1.0 / hertz
+    while now < seconds:
+        lag += frame
+        now += frame
+        while lag >= TICK:
+            body.x += speed
+            body.vx = speed
+            camera.track((body.x + 7, 0.0), speed, 2.0 / 60)
+            motion.record(world, camera)
+            lag -= TICK
+        with motion.shown(world, camera, lag / TICK):
+            left = round(body.x + 7) - SPRITE_HALF
+            seen.append((left - camera.offset(SCREEN)[0]) * zoom)
+            # Something standing still in the world, to run past.
+            ground.append((100000 - camera.offset(SCREEN)[0]) * zoom)
+    cut = len(seen) // 2
+    return seen[cut:], ground[cut:]
+
+
+def spread(places: list[float]) -> float:
+    """Measure how uneven the steps are.
+
+    Returns:
+        float: Standard deviation of the distance moved from frame to frame.
+
+    """
+    steps = [b - a for a, b in itertools.pairwise(places)]
+    return statistics.pstdev(steps)
+
+
+@pytest.mark.parametrize("hertz", [144, 120, 90, 75])
+@pytest.mark.parametrize("zoom", [1.0, 2.0])
+def test_steps_are_even_on_a_screen_that_is_not_60_hertz(
+    hertz: int, zoom: float
+) -> None:
+    """The step lengths of a run barely vary, where they were 0 or 3.7."""
+    runs = {
+        smooth: run_frames(hertz=hertz, speed=3.7, zoom=zoom, smooth=smooth)
+        for smooth in (False, True)
+    }
+    plain, even = spread(runs[False][1]), spread(runs[True][1])
+    assert even < plain / 2
+    # The runner holds one place on the screen all the while.
+    assert max(runs[True][0]) - min(runs[True][0]) == 0
+
+
+def test_a_jump_is_not_smeared_across_the_screen() -> None:
+    """A respawn or a teleport is drawn where the body is, not on the way."""
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((7.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = 5000.0
+    camera.center_on((5007.0, 14.0))
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(5000.0)
+        assert camera.center_x == pytest.approx(5007.0)
+
+
+def test_a_respawn_close_by_is_a_jump_too() -> None:
+    """Dying counts, however near the bed is."""
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera()
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = 20.0
+    world.players[1].deaths = 1
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(20.0)
+
+
+def test_everything_is_put_back_after_a_frame() -> None:
+    """The simulation never sees a place between two ticks, error or not.
+
+    Raises:
+        RuntimeError: The test makes a drawing error to see it undone.
+
+    """
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    hook = Hook(10.0, 10.0, 1.0, 0.0)
+    world = world_with(body, hook=hook)
+    camera = Camera((7.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    body.x, hook.x = 4.0, 14.0
+    camera.track((11.0, 14.0), 4.0, 0.5)
+    motion.record(world, camera)
+    after = (body.x, hook.x, camera.pose)
+    with motion.shown(world, camera, 0.25):
+        assert body.x == pytest.approx(1.0)
+        assert hook.x == pytest.approx(11.0)
+        assert camera.center_x < after[2].center_x
+    assert (body.x, hook.x, camera.pose) == after
+    message = "boom"
+    with pytest.raises(RuntimeError), motion.shown(world, camera, 0.25):
+        raise RuntimeError(message)
+    assert (body.x, hook.x, camera.pose) == after
+
+
+def test_a_pan_made_between_ticks_stays() -> None:
+    """Zooming around the pointer moves the camera; the blend keeps that."""
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((7.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = 3.0
+    camera.track((10.0, 14.0), 3.0, 0.5)
+    motion.record(world, camera)
+    camera.pan(PAN, 0.0)
+    with motion.shown(world, camera, 0.5):
+        assert camera.center_x > PAN
+
+
+def test_it_can_be_switched_off_and_stands_still_when_held() -> None:
+    """Off draws the plain places; a held game does not wobble."""
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera()
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = 4.0
+    motion.record(world, camera)
+    motion.enabled = False
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(4.0)
+    motion.enabled = True
+    motion.hold()
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(4.0)
+
+
+def test_items_and_arrows_are_followed_from_snapshot_to_snapshot() -> None:
+    """They have no ids and are made anew each snapshot: match by kind."""
+    world = world_with(Body(0.0, 0.0, 14.0, 28.0))
+    camera = Camera()
+    motion = Motion()
+
+    def arrow(x: float) -> SimpleNamespace:
+        return SimpleNamespace(item="arrow", x=x, y=0.0)
+
+    def drop(x: float, name: str) -> SimpleNamespace:
+        stack = SimpleNamespace(item=SimpleNamespace(name=name))
+        return SimpleNamespace(stack=stack, body=Body(x, 0.0, 4.0, 4.0))
+
+    world.projectiles = {0: arrow(0.0)}
+    world.floating_items = [drop(10.0, "dirt"), drop(10.0, "stone")]
+    motion.record(world, camera)
+    # New objects, as a snapshot makes them; the list order differs too.
+    world.projectiles = {0: arrow(10.0), 1: arrow(500.0)}
+    world.floating_items = [drop(10.0, "stone"), drop(18.0, "dirt")]
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert world.projectiles[0].x == pytest.approx(5.0)
+        # Nothing it could have come from: it stays where it is.
+        assert world.projectiles[1].x == pytest.approx(500.0)
+        assert world.floating_items[0].body.x == pytest.approx(10.0)
+        assert world.floating_items[1].body.x == pytest.approx(14.0)
+    assert world.projectiles[0].x == pytest.approx(10.0)
+    assert world.floating_items[1].body.x == pytest.approx(18.0)
+
+
+def test_creatures_are_blended_by_id() -> None:
+    """A creature seen for the first time is drawn where it stands."""
+    world = world_with(Body(0.0, 0.0, 14.0, 28.0))
+    camera = Camera()
+    motion = Motion()
+    old = SimpleNamespace(body=Body(0.0, 0.0, 8.0, 8.0))
+    world.mobs = {7: old}
+    motion.record(world, camera)
+    world.mobs = {
+        7: SimpleNamespace(body=Body(2.0, 0.0, 8.0, 8.0)),
+        8: SimpleNamespace(body=Body(90.0, 0.0, 8.0, 8.0)),
+    }
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert world.mobs[7].body.x == pytest.approx(1.0)
+        assert world.mobs[8].body.x == pytest.approx(90.0)
