@@ -2520,3 +2520,4 @@ Fuzzer (`tests/ui_fuzz.py`, new `tests/ui_fuzz_screens.py`, `tests/ui_rig.py`): 
 
 - Hungarian: the note beside a command in the chat suggestions ("Who is online", "Look at or change the time (host)", ...) was shown in English; `suggestion_note` translates it and the 26 bare notes are in `lang/hu/game.json`. Test: `test_every_command_note_is_translated`.
 - Hungarian: tips and the map hint named a mouse binding "Egér Bal" instead of "Bal kattintás" (`hints.readable` only knew the English "Mouse " prefix of a label that is already translated). Test: `test_a_mouse_binding_reads_as_a_click_in_hungarian`.
+- Test: `test_every_named_text_is_translated` also checks texts kept in a module constant (a string, dict values, tuples) that are given to `tr` later (`tr(NAME)`, `tr(NAME[key])`), which the literal check could not see. No text was missing.
