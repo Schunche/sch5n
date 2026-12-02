@@ -1371,6 +1371,9 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     again.server.game.tilemap.set(1, -40, stone)
     settings = SettingsScene(app, back=again, in_game=True)
     settings.on_event(click(footer_button(settings, "discard").rect.center))
+    assert "again to confirm" in settings.message
+    assert not isinstance(app.pending_scene, MainMenu)
+    settings.on_event(click(footer_button(settings, "discard").rect.center))
     world = load_world(worlds.worlds[0].path, app.content)
     assert world.tilemap.get(0, -40) == stone
     assert world.tilemap.get(1, -40) != stone

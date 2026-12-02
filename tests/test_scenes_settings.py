@@ -494,6 +494,9 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     assert game.calls[-1] == ("leave", True)
     assert isinstance(app.pending_scene, MainMenu)
     scene._click_world_button("discard")
+    assert game.calls[-1] == ("leave", True)  # the first click only asks
+    assert "again to confirm" in scene.message
+    scene._click_world_button("discard")
     assert game.calls[-1] == ("leave", False)
     game.can_open_to_lan = False
     assert scene.hosted_game is None

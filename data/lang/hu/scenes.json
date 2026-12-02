@@ -80,6 +80,7 @@
  "Invite Friends": "Barátok meghívása",
  "Save & Quit": "Mentés és kilépés",
  "Quit Without Saving": "Kilépés mentés nélkül",
+ "Changes since the last save are lost. Click Quit Without Saving again to confirm": "A legutóbbi mentés óta történt változások elvesznek. A megerősítéshez kattints újra a Kilépés mentés nélkül gombra",
  "Others on your network can join at {address}": "A hálózatodon mások itt csatlakozhatnak: {address}",
  "The difficulty is now {value}": "A nehézség most: {value}",
  "Friends can no longer join (players stay)": "Barátok már nem csatlakozhatnak (a játékosok maradnak)",

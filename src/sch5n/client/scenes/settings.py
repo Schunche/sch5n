@@ -768,6 +768,8 @@ class SettingsScene(Scene):
         self._pending_modifier: int | None = None
         """Modifier key pressed while capturing, bound if released alone."""
         self.message = ""
+        self._discard_asked = False
+        """Whether Quit Without Saving was clicked once and awaits a second."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -1743,6 +1745,8 @@ class SettingsScene(Scene):
 
     def _act(self, button_id: str | None) -> None:
         """Do what a clicked or picked page or footer button asks."""
+        if button_id != "discard":
+            self._discard_asked = False
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
@@ -1791,6 +1795,12 @@ class SettingsScene(Scene):
             case "menu":
                 self.back.leave()
                 self.app.switch(MainMenu(self.app))
+            case "discard" if not self._discard_asked:
+                self._discard_asked = True
+                self.message = tr(
+                    "Changes since the last save are lost."
+                    " Click Quit Without Saving again to confirm"
+                )
             case "discard":
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
