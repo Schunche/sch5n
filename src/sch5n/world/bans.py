@@ -70,7 +70,14 @@ class BanList:
             ]
         except FileNotFoundError:
             return
-        except OSError, ValueError, KeyError, TypeError, AttributeError:
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            RecursionError,
+        ):
             LOGGER.warning("Ignoring the unreadable ban list %s", path)
             return
         self._bans = {fold(ban.name): ban for ban in bans if fold(ban.name)}

@@ -38,7 +38,7 @@ class Trophies:
             except OSError as e:
                 LOGGER.warning("Could not read %s: %s", file, e)
                 return
-            except ValueError as e:
+            except (ValueError, RecursionError) as e:
                 # Keep what is left of it, so the next save does not
                 # write over it.
                 LOGGER.warning("Could not read %s: %s", file, e)

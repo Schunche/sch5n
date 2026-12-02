@@ -37,6 +37,10 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 
+DEEP = 200_000
+"""Brackets deep enough to defeat the JSON reader."""
+
+
 def save_twice(tmp_path: Path, content: Content) -> Path:
     """Save a world named "First", then "Second" into the same file.
 
@@ -132,6 +136,20 @@ def test_garbled_content_is_damage_not_a_crash(
     # The earlier save stands in, and the damaged file is set aside.
     assert load_world(path, content).recovered
     assert list(tmp_path.glob("w*.bad*"))
+
+
+def test_a_world_nested_too_deep_is_damage_not_a_crash(
+    tmp_path: Path, content: Content
+) -> None:
+    """A file of a million brackets falls back and is listed as damaged."""
+    path = save_twice(tmp_path, content)
+    path.write_text("[" * DEEP)
+    assert [(w.name, w.damaged) for w in list_worlds(tmp_path)] == [
+        ("w", True)
+    ]
+    assert load_world(path, content).recovered
+    (tmp_path / "favorites.json").write_text("[" * DEEP)
+    assert not list_worlds(tmp_path)[0].favorite
 
 
 def test_another_version_is_not_damage(

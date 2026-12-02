@@ -19,6 +19,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
+from sch5n.log.logger import LOGGER
 from sch5n.touch_words import VARIANTS, for_touch
 from sch5n.utility import path
 
@@ -68,7 +69,22 @@ def load_catalog(code: str, data_dir: Path | None = None) -> dict[str, str]:
     if code == DEFAULT_LANGUAGE or not folder.is_dir():
         return merged
     for file in sorted(folder.glob("*.json")):
-        merged.update(json.loads(file.read_text(encoding="utf-8")))
+        # A file that was edited badly costs its texts, not the game.
+        try:
+            texts = json.loads(file.read_text(encoding="utf-8"))
+        except OSError, ValueError, RecursionError:
+            LOGGER.warning("Ignoring the unreadable language file %s", file)
+            continue
+        if not isinstance(texts, dict):
+            LOGGER.warning(
+                "Ignoring the language file %s: not an object", file
+            )
+            continue
+        merged.update(
+            (english, text)
+            for english, text in texts.items()
+            if isinstance(text, str)
+        )
     return merged
 
 

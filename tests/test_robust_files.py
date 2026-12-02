@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.client.trophies import Trophies
 from sch5n.game.config import (
     MAX_FPS_LIMIT,
     MAX_NAME_LENGTH,
@@ -27,11 +28,14 @@ from sch5n.utility.files import (
     write_atomic,
 )
 from sch5n.utility.path import DATA_DIR
+from sch5n.world.bans import BanList
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 LONG = 10**6
+DEEP = 200_000
+"""Brackets deep enough to defeat the JSON reader."""
 
 
 @pytest.fixture
@@ -238,6 +242,58 @@ def test_bytes_that_are_not_text_are_a_broken_file_too(tmp_path: Path) -> None:
     problems: list[str] = []
     load_settings(DATA_DIR, file, problems)
     assert problems
+
+
+@pytest.mark.usefixtures("english")
+def test_a_file_nested_too_deep_is_a_broken_file(tmp_path: Path) -> None:
+    """The JSON reader gives up on a million brackets; the game does not."""
+    file = tmp_path / "settings.json"
+    file.write_text("[" * DEEP)
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert settings.window_width == Settings().window_width
+    assert (tmp_path / "settings.json.bad").exists()
+    assert len(problems) == 1
+
+
+@pytest.mark.parametrize("scale", ["Infinity", "-Infinity", "NaN"])
+def test_a_gui_scale_that_is_no_number_costs_only_itself(
+    tmp_path: Path, scale: str
+) -> None:
+    """Infinity and NaN are valid JSON to Python, and overflowed the scale."""
+    file = tmp_path / "settings.json"
+    file.write_text(f'{{"vsync": false, "gui_scale": {scale}}}')
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert settings.vsync is False
+    assert settings.gui_scale == Settings().gui_scale
+    assert file.exists()
+    assert problems
+
+
+def test_ban_and_achievement_files_nested_too_deep_are_ignored(
+    tmp_path: Path,
+) -> None:
+    """Lists the game keeps beside its worlds start empty when unreadable."""
+    bans = tmp_path / "w.bans.json"
+    bans.write_text("[" * DEEP)
+    assert BanList(bans).bans == []
+    trophies = tmp_path / "achievements.json"
+    trophies.write_text("[" * DEEP)
+    assert not Trophies(trophies).earned
+
+
+def test_a_broken_language_file_costs_only_its_texts(tmp_path: Path) -> None:
+    """A catalog edited badly does not stop the game from starting."""
+    folder = tmp_path / "lang" / "hu"
+    folder.mkdir(parents=True)
+    (folder / "a.json").write_text('{"Yes": "Igen", "No": 5}')
+    (folder / "b.json").write_text('{"Maybe": ')
+    (folder / "c.json").write_text("[" * DEEP)
+    (folder / "d.json").write_text('["Yes"]')
+    (folder / "e.json").write_bytes(b"\xff\xfe")
+    (folder / "f.json").write_text('{"Later": "Később"}')
+    assert load_catalog("hu", tmp_path) == {"Yes": "Igen", "Later": "Később"}
 
 
 def test_dropped_entries_are_told_and_the_rest_is_kept(tmp_path: Path) -> None:

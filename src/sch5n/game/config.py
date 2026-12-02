@@ -722,8 +722,16 @@ class Settings(_Model):
         Returns:
             float | None: The nearest valid scale, or `None`.
 
+        Raises:
+            ValueError: The scale is not a finite number.
+
         """
-        return None if value is None else gui_scale_of(gui_pixel(value))
+        if value is None:
+            return None
+        if not math.isfinite(value):
+            msg = "The GUI scale must be a finite number"
+            raise ValueError(msg)
+        return gui_scale_of(gui_pixel(value))
 
     @model_validator(mode="before")
     @classmethod

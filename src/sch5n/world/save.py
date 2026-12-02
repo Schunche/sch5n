@@ -184,7 +184,7 @@ def _read_favorites(directory: Path) -> set[str]:
         data = json.loads(
             (directory / FAVORITES_FILE).read_text(encoding="utf-8")
         )
-    except OSError, ValueError:
+    except OSError, ValueError, RecursionError:
         return set()
     if not isinstance(data, list):
         return set()
@@ -271,7 +271,7 @@ def _world_info(file: Path, favorite: bool) -> WorldInfo | None:  # ruff: ignore
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
         name = data["name"]
-    except OSError, ValueError, KeyError, TypeError:
+    except OSError, ValueError, KeyError, TypeError, RecursionError:
         LOGGER.warning("Listing the unreadable world %s as damaged", file)
         return WorldInfo(
             file.name.removesuffix(SUFFIX),
@@ -669,7 +669,7 @@ def _load_world(path: Path, content: Content) -> World:
     """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         msg = f"{path.name} is damaged: {error}"
         raise DamagedWorldError(msg) from error
     except OSError as error:

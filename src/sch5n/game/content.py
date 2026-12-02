@@ -1022,7 +1022,8 @@ def load_settings(
     if user_file is not None and user_file.exists():
         try:
             return _lenient_settings(user_file, problems)
-        except OSError, ValueError:
+        # A file nested too deep for the JSON reader is as broken as any.
+        except OSError, ValueError, RecursionError:
             LOGGER.exception("Ignoring broken settings file %s", user_file)
             kept = set_aside(user_file)
             problems.append(
