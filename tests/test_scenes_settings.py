@@ -677,6 +677,30 @@ def test_option_labels_and_slider_values_stay_whole(
         app.update_settings(language="en")
 
 
+def test_headings_stay_only_where_the_table_shows_a_few_rows(
+    app: App,
+) -> None:
+    """A window with room for one row shows the bindings, not a heading."""
+    before = app.screen
+    try:
+        for size, headed in (((1280, 720), True), ((640, 360), False)):
+            app.screen = size
+            app.batch.ui_pixel = app.gui_pixel()
+            app.ui.scale = factor(app.batch.ui_pixel)
+            scene = open_page(app, Page.CONTROLS)
+            scene.layout()
+            has = any(isinstance(r, HeaderRow) for r in scene.rows)
+            assert has is headed, size
+            assert any(isinstance(r, BindRow) for r in scene.rows)
+            first = scene.rows[0]
+            assert isinstance(first, HeaderRow) is headed
+            assert scene.table.is_visible(0, 0)
+    finally:
+        app.screen = before
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)
+
+
 SMALL_WINDOWS = [(640, 480), (360, 640), (480, 720)]
 """A small desktop window, and two like a phone held upright."""
 

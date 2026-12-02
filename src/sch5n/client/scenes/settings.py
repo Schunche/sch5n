@@ -160,6 +160,8 @@ SLIDER_MIN_WIDTH = 64
 """Narrowest a volume slider gets when long labels take its space."""
 """Room right of a slider for its value."""
 SLIDER_KNOB = SLIDER_HEIGHT * 2
+MIN_HEADED_ROWS = 4
+"""Rows the controls table must show for the group headings to stay."""
 CAPTURE_SCROLL_GRACE = 0.4
 """Seconds after a binding slot is picked in which the wheel does not bind:
 a trackpad keeps scrolling for a moment after the fingers lift."""
@@ -377,10 +379,13 @@ def move_pack(app: App, pack_id: str, step: int) -> None:
         app.update_settings(resource_packs=ids)
 
 
-def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
+def page_rows(
+    app: App, page: Page, controls: Context, *, headings: bool = True
+) -> list[Row]:
     """Rows of a settings page, top to bottom.
 
-    `controls` is the program whose bindings the controls page shows.
+    `controls` is the program whose bindings the controls page shows, under
+    headings unless `headings` is off.
 
     Returns:
         list[Row]: The rows.
@@ -391,7 +396,8 @@ def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
         for title, actions in grouped(
             controls, (action for action, _ in app.keybinds[controls])
         ):
-            rows.append(HeaderRow(title))
+            if headings:
+                rows.append(HeaderRow(title))
             rows.extend(BindRow(controls, action) for action in actions)
         return rows
     if page is Page.RESOURCES:
@@ -816,6 +822,9 @@ class SettingsScene(Scene):
         line, in a window too short even for lower buttons."""
         self.page = page
         self.rows: list[Row] = []
+        self.headings = True
+        """Whether the controls have group headings: not where the table
+        shows so few rows that a heading would take a good part of them."""
         self.scroll = 0.0
         self.capturing: BindRow | None = None
         self.capture_slot = 0
@@ -854,7 +863,9 @@ class SettingsScene(Scene):
     def show_page(self, page: Page) -> None:
         """Switch to a page."""
         self.page = page
-        self.rows = page_rows(self.app, page, self.controls)
+        self.rows = page_rows(
+            self.app, page, self.controls, headings=self.headings
+        )
         self.scroll = 0.0
         if (self.focus.focused(self._stops()) or "").startswith("row:"):
             self.focus.index = None
@@ -916,9 +927,23 @@ class SettingsScene(Scene):
         the label column of the table gets narrower. Buttons that do not
         fit in one row go on further rows.
         """
+        self.headings = True
+        self._arrange()
+        table = self.table
+        if (
+            any(isinstance(row, HeaderRow) for row in self.rows)
+            and table.area.h < MIN_HEADED_ROWS * table.row_height
+        ):
+            self.headings = False
+            self._arrange()
+
+    def _arrange(self) -> None:
+        """Place everything, with the rows as `headings` says."""
         focused = self.focus.focused(self._stops())
-        if self.page is Page.VIDEO:
-            self.rows = page_rows(self.app, self.page, self.controls)
+        if self.page in {Page.VIDEO, Page.CONTROLS}:
+            self.rows = page_rows(
+                self.app, self.page, self.controls, headings=self.headings
+            )
         groups = [specs(self._footer_entries()), specs(self._game_entries())]
         width = self._panel_width()
         left = (self.app.screen[0] - width) / 2
