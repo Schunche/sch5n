@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.content import AIR
-from sch5n.world.tilemap import CHUNK_SIZE, TileMap
+from sch5n.world.tilemap import CHUNK_SIZE, MAX_DAMAGED, TileMap
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
@@ -122,3 +122,57 @@ def test_small_and_large_queries_give_the_same_answer(
             (blocks.liquid, tilemap.any_liquid(x0, y0, x1, y1)),
         ):
             assert answer == bool(table[region].any())
+
+
+def test_a_tile_left_alone_heals_and_a_new_blow_starts_the_wait_over(
+    tilemap: TileMap,
+) -> None:
+    """Damage fades `idle` ticks after the last blow on that tile."""
+    idle = 50
+    tilemap.set(0, 0, 1)
+    tilemap.set(1, 0, 1)
+    tilemap.hurt(0, 0, 5)
+    tilemap.hurt(1, 0, 5)
+    for _ in range(idle - 1):
+        tilemap.heal_damage(idle)
+    # A fresh blow on one of them.
+    tilemap.hurt(1, 0, 3)
+    tilemap.heal_damage(idle)
+    assert tilemap.damage == {(1, 0): 3}
+    for _ in range(idle - 1):
+        tilemap.heal_damage(idle)
+    assert not tilemap.damage
+    assert not tilemap.damage_at
+
+
+def test_damage_written_directly_heals_too(tilemap: TileMap) -> None:
+    """Code that fills `damage` by hand is picked up and timed."""
+    tilemap.damage[0, 0] = 5
+    for _ in range(4):
+        tilemap.heal_damage(3)
+    assert not tilemap.damage
+    assert not tilemap.damage_at
+    # Damage cleared by hand leaves no stale time behind.
+    tilemap.hurt(1, 1, 4)
+    tilemap.damage.clear()
+    tilemap.heal_damage(3)
+    assert not tilemap.damage_at
+
+
+def test_the_oldest_damage_goes_when_there_is_too_much(
+    tilemap: TileMap,
+) -> None:
+    """The memory of half broken tiles is bounded."""
+    for x in range(MAX_DAMAGED + 10):
+        tilemap.hurt(x, 0, 5)
+    assert len(tilemap.damage) == MAX_DAMAGED
+    assert (0, 0) not in tilemap.damage
+    assert (MAX_DAMAGED + 9, 0) in tilemap.damage
+
+
+def test_set_forgets_the_time_of_a_blow_too(tilemap: TileMap) -> None:
+    """Replacing a block leaves nothing of its damage behind."""
+    tilemap.set(0, 0, 1)
+    tilemap.hurt(0, 0, 5)
+    tilemap.set(0, 0, 2)
+    assert not tilemap.damage_at

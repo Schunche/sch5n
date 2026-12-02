@@ -23,6 +23,9 @@ CHUNK_SIZE = 1 << CHUNK_SHIFT
 """Width and height of a chunk in tiles."""
 _CHUNK_MASK = CHUNK_SIZE - 1
 _FEW_TILES = 6
+MAX_DAMAGED = 512
+"""Most partly broken tiles a map remembers; the one hurt longest ago
+heals first."""
 """Most tiles of a rectangle that is looked at one by one."""
 FLOOR_BLOCK = "deep_basalt"
 """The block the world's floor is made of, below its last row."""
@@ -68,7 +71,7 @@ class Chunk:
         self.walled = int(np.count_nonzero(self.walls))
 
 
-class TileMap:
+class TileMap:  # ruff: ignore[too-many-public-methods]
     """An unbounded grid of tiles.
 
     Tile coordinates are integers; x grows right, y grows down.
@@ -80,7 +83,13 @@ class TileMap:
         self.blocks = blocks
         self.chunks: dict[IntTuple2, Chunk] = {}
         self.damage: dict[IntTuple2, float] = {}
-        """Remaining durability of partially broken tiles."""
+        """Remaining durability of partially broken tiles. `hurt` writes it
+        and `heal_damage` lets old damage go."""
+        self.damage_clock = 0
+        """Times `heal_damage` has run: the map's own tick count."""
+        self.damage_at: dict[IntTuple2, int] = {}
+        """The `damage_clock` of the last blow on each tile of `damage`,
+        the one hurt longest ago first."""
         self.changes: list[tuple[int, int, int, int]] | None = None
         """When a list, `set` records every change in it as
         `(x, y, block, variant)`. Servers use it to tell clients."""
@@ -219,12 +228,58 @@ class TileMap:
         chunk.variants[ly, lx] = variant if block != AIR else 0
         chunk.filled += (block != AIR) - (previous != AIR)
         chunk.revision += 1
-        self.damage.pop((x, y), None)
+        if self.damage:
+            self.damage.pop((x, y), None)
+            self.damage_at.pop((x, y), None)
 
         if chunk.filled == 0 and chunk.walled == 0:
             del self.chunks[key]
         if previous != block and self.on_change is not None:
             self.on_change(x, y)
+
+    def hurt(self, x: int, y: int, left: float) -> None:
+        """Note that a tile took a blow and has `left` durability.
+
+        The map forgets the oldest damage beyond `MAX_DAMAGED` tiles.
+        """
+        tile = (x, y)
+        self.damage[tile] = left
+        # Pop first so the dict keeps the tile hurt longest ago first.
+        self.damage_at.pop(tile, None)
+        self.damage_at[tile] = self.damage_clock
+        while len(self.damage_at) > MAX_DAMAGED:
+            self._heal(next(iter(self.damage_at)))
+
+    def heal_damage(self, idle: int) -> None:
+        """Advance the damage clock a tick and heal the tiles left alone.
+
+        Args:
+            idle: Ticks after its last blow that a tile takes to heal.
+
+        """
+        self.damage_clock += 1
+        if len(self.damage) != len(self.damage_at):
+            self._adopt_damage()
+        limit = self.damage_clock - idle
+        while self.damage_at:
+            tile = next(iter(self.damage_at))
+            if self.damage_at[tile] > limit:
+                break
+            self._heal(tile)
+
+    def _adopt_damage(self) -> None:
+        """Make `damage_at` match `damage` after someone wrote it directly.
+
+        Tiles first seen now count as hurt now.
+        """
+        for tile in self.damage_at.keys() - self.damage.keys():
+            del self.damage_at[tile]
+        for tile in self.damage.keys() - self.damage_at.keys():
+            self.damage_at[tile] = self.damage_clock
+
+    def _heal(self, tile: IntTuple2) -> None:
+        self.damage.pop(tile, None)
+        del self.damage_at[tile]
 
     def set_wall(self, x: int, y: int, wall: int) -> None:
         """Put a background wall (or 0, for none) behind a tile."""

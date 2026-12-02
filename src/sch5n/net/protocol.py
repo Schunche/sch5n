@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 47
+PROTOCOL_VERSION = 48
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -513,7 +513,9 @@ class Snapshot(_Message):
     walls: list[tuple[int, int, int]] = []
     """Walls changed since the last snapshot: `(x, y, wall)`, 0 for none."""
     damage: list[tuple[int, int, float]] = []
-    """Every partially broken tile: `(x, y, remaining durability)`."""
+    """Partially broken tiles that changed since the last snapshot:
+    `(x, y, remaining durability)`, 0 once the tile is whole or out of
+    sight."""
     chunks: list[ChunkData] = []
     """Chunks the terrain made since the last snapshot, as they are now."""
     signs: list[tuple[int, int, str]] = []

@@ -261,3 +261,22 @@ def test_hard_blocks_keep_the_tool_tiers(content: Content) -> None:
     assert as_fast_as_hand(POWER, 0, stone.durability, SLOW_SWING) == POWER
     # A stronger tool keeps its own power.
     assert as_fast_as_hand(STRONG, 10, 20, SLOW_SWING) == STRONG
+
+
+def test_a_tile_hit_and_left_alone_heals_after_a_while(
+    tilemap: TileMap, items: ItemRegistry
+) -> None:
+    """Mining on after a pause keeps the damage; a long one lets it go."""
+    idle = 100
+    tilemap.set(0, 0, tilemap.blocks.id_of("stone"))
+    hit_tile(tilemap, 0, 0, items["pick"])
+    for _ in range(idle - 1):
+        tilemap.heal_damage(idle)
+    assert durability_fraction(tilemap, 0, 0) == pytest.approx(0.6)
+    # The next blow, after a pause, adds to the damage that is still there.
+    assert hit_tile(tilemap, 0, 0, items["pick"]).result is HitResult.DAMAGED
+    assert durability_fraction(tilemap, 0, 0) == pytest.approx(0.2)
+    for _ in range(idle):
+        tilemap.heal_damage(idle)
+    assert durability_fraction(tilemap, 0, 0) == pytest.approx(1.0)
+    assert not tilemap.damage

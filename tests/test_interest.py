@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sch5n.game.mobs import KINDS, Mob
+from sch5n.game.session import DAMAGE_HEAL_SECONDS
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import ItemState, MobState, PuddleState, Snapshot
 from sch5n.server.server import (
@@ -13,6 +14,7 @@ from sch5n.server.server import (
     SEND_REACH_X,
     SEND_REACH_Y,
     Server,
+    crack_changes,
     nearby,
     send_reach,
 )
@@ -94,3 +96,45 @@ def test_creatures_keep_their_identity_on_the_client(content: Content) -> None:
     first = world.mobs[MOB_ID]
     step(server, [session], 5)
     assert world.mobs[MOB_ID].age > first.age
+
+
+def test_cracks_are_told_once_and_healed_ones_are_cleared() -> None:
+    """Only a changed crack is sent again; a gone or distant one comes as 0."""
+    sent: dict[tuple[int, int], float] = {}
+    assert crack_changes(sent, []) == []
+    assert crack_changes(sent, [(1, 1, 3.0), (2, 1, 5.0)]) == [
+        (1, 1, 3.0),
+        (2, 1, 5.0),
+    ]
+    assert crack_changes(sent, [(1, 1, 3.0), (2, 1, 5.0)]) == []
+    assert crack_changes(sent, [(1, 1, 1.0), (2, 1, 5.0)]) == [(1, 1, 1.0)]
+    assert crack_changes(sent, [(1, 1, 1.0)]) == [(2, 1, 0.0)]
+    assert crack_changes(sent, []) == [(1, 1, 0.0)]
+    assert crack_changes(sent, []) == []
+
+
+def test_a_client_sees_cracks_come_change_and_heal(content: Content) -> None:
+    """The client's cracks follow the server's though only changes travel."""
+    server = Server(content, flat_world(content), SETUP, name="test")
+    session = ClientSession(server.connect_local(), content, "alice")
+    step(server, [session])
+    world = session.world
+    assert world is not None
+    tilemap = server.game.tilemap
+    stone = content.blocks.id_of("stone")
+    spot = (2, 9)
+    tilemap.set(*spot, stone)
+    tilemap.hurt(*spot, 60)
+    step(server, [session])
+    assert world.tilemap.damage == {spot: 60}
+    # Nothing changed: the server sends no crack, the client keeps it.
+    step(server, [session], 3)
+    assert world.tilemap.damage == {spot: 60}
+    tilemap.hurt(*spot, 20)
+    step(server, [session])
+    assert world.tilemap.damage == {spot: 20}
+    assert world.tile_hits == [spot]
+    # Left alone, the tile heals on the server and the client lets go.
+    step(server, [session], DAMAGE_HEAL_SECONDS * server.game.config.tick_rate)
+    assert not tilemap.damage
+    assert not world.tilemap.damage

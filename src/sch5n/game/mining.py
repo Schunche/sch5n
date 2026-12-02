@@ -176,7 +176,7 @@ def _trim(
     stored = tilemap.damage.get((x, y), block.durability)
     remaining = stored / scale - power
     if remaining > 0:
-        tilemap.damage[x, y] = max(1, round(remaining * scale))
+        tilemap.hurt(x, y, max(1, round(remaining * scale)))
         return Hit(HitResult.DAMAGED, block)
     variant = tilemap.get_variant(x, y)
     tilemap.set(x, y, tilemap.blocks.id_of(trim.into), variant)
@@ -188,7 +188,7 @@ def _wear(
 ) -> Hit:
     remaining = tilemap.damage.get((x, y), block.durability) - power
     if remaining > 0:
-        tilemap.damage[x, y] = remaining
+        tilemap.hurt(x, y, remaining)
         return Hit(HitResult.DAMAGED, block)
 
     variant = tilemap.get_variant(x, y)

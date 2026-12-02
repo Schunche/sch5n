@@ -226,6 +226,8 @@ class _Client:
     the `seq` of the last of those."""
     ack: int | None = None
     """`seq` of the newest input applied."""
+    sent_damage: dict[tuple[int, int], float] = field(default_factory=dict)
+    """The cracks the client has been told of, by tile."""
     sent_inventory: tuple[object, ...] | None = None
     """What `inventory_key` said of the inventory last sent."""
     chest: tuple[int, int] | None = None
@@ -368,6 +370,30 @@ def _near[T: _Placed](
         for thing in things
         if abs(thing.x - x) <= reach[0] and abs(thing.y - y) <= reach[1]
     ]
+
+
+def crack_changes(
+    sent: dict[tuple[int, int], float], now: list[tuple[int, int, float]]
+) -> list[tuple[int, int, float]]:
+    """Find what a client must be told about cracks, and note it was told.
+
+    Args:
+        sent: The cracks the client knows, replaced by `now`.
+        now: Every crack the client should see.
+
+    Returns:
+        list: The cracks that are new or worse, and `(x, y, 0.0)` for each
+        one the client knows that is gone or out of its sight.
+
+    """
+    if not sent and not now:
+        return []
+    changes = [(x, y, left) for x, y, left in now if sent.get((x, y)) != left]
+    here = {(x, y) for x, y, _ in now}
+    changes.extend((x, y, 0.0) for x, y in sent if (x, y) not in here)
+    sent.clear()
+    sent.update({(x, y): left for x, y, left in now})
+    return changes
 
 
 def send_reach(view: tuple[int, int]) -> tuple[float, float]:
@@ -2367,10 +2393,16 @@ class Server:
         player = self.game.players[player_id]
         body = player.body
         reach = send_reach(self.game.views.get(player_id, DEFAULT_VIEW))
+        near = nearby(
+            snapshot, body.x, body.y, reach, self.content.game.tile_size
+        )
         client.connection.send(
-            nearby(
-                snapshot, body.x, body.y, reach, self.content.game.tile_size
-            ).model_copy(update={"ack": client.ack})
+            near.model_copy(
+                update={
+                    "ack": client.ack,
+                    "damage": crack_changes(client.sent_damage, near.damage),
+                }
+            )
         )
         key = inventory_key(player.inventory)
         if key != client.sent_inventory:

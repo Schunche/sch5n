@@ -602,6 +602,8 @@ COOK_TICKS = 30
 """Ticks between two things cooked on a campfire."""
 HAND_DAMAGE = 1
 """Damage of a punch: a bare hand, or anything held that is no weapon."""
+DAMAGE_HEAL_SECONDS = 10
+"""Seconds a half broken tile may be left alone before it is whole again."""
 SMASH_TICKS = 6
 """Ticks between two blocks a creative hand breaks."""
 ACHIEVEMENT_EVERY = 10
@@ -4473,6 +4475,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def tick_world(self, view: Rect | None = None) -> None:
         """Advance everything but the players by one tick."""
         self._stream_terrain()
+        self.tilemap.heal_damage(DAMAGE_HEAL_SECONDS * self.config.tick_rate)
         self.garden.tick(
             self._plant_lost,
             raining=self.sky.now(self.clock, self.config.tick_rate).rain > 0,

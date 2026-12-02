@@ -565,9 +565,8 @@ class ClientWorld:
         self.players = players
         self.roster = Roster.of(snapshot.players)
         self.floating_items = items
-        damage = {(x, y): left for x, y, left in snapshot.damage}
-        self._note_hits(damage)
-        self.tilemap.damage = damage
+        self._note_hits(snapshot.damage)
+        self._take_damage(snapshot.damage)
         self.ambience.wind.strength = snapshot.wind
         self.ticks = snapshot.tick
         self.clock = snapshot.clock
@@ -628,12 +627,22 @@ class ClientWorld:
             size = self.config.tile_size
             self.ambience.crumble(tile, wall, 0, size, CRUMBS_WALL, wall=True)
 
-    def _note_hits(self, damage: dict[tuple[int, int], float]) -> None:
+    def _take_damage(self, cracks: list[tuple[int, int, float]]) -> None:
+        """Take over the cracks that changed; 0 left means a tile is whole."""
+        damage = self.tilemap.damage
+        for x, y, left in cracks:
+            if left > 0:
+                damage[x, y] = left
+            else:
+                damage.pop((x, y), None)
+
+    def _note_hits(self, cracks: list[tuple[int, int, float]]) -> None:
         """Find the tiles that took a blow but held, and crumble them."""
+        damage = self.tilemap.damage
         self.tile_hits = [
-            tile
-            for tile, left in damage.items()
-            if left < self.tilemap.damage.get(tile, left + 1)
+            (x, y)
+            for x, y, left in cracks
+            if 0 < left < damage.get((x, y), left + 1)
         ]
         for tile in self.tile_hits:
             self._crumble(tile, self.tilemap.get(*tile), CRUMBS_HIT, hit=True)
