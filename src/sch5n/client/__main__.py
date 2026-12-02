@@ -23,7 +23,7 @@ from sch5n.client.window import (
 from sch5n.game.config import GameMode
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
-from sch5n.utility.path import is_developing
+from sch5n.utility.path import MAPS_DIR, is_developing
 from sch5n.world.io import DEFAULT_MAP, is_protected, map_file
 lazy from sch5n.client.app import App, Options
 lazy from sch5n.client.scenes.language import LanguageScene
@@ -33,8 +33,13 @@ lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from sch5n.client.scenes.base import Scene
+
+
+INTERRUPTED = 130
+"""Exit code of a program stopped with Ctrl+C, by the shells' convention."""
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -76,6 +81,21 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _missing_map(map_path: Path) -> str:
+    """Word that a map named on the command line is not there.
+
+    Returns:
+        str: A name that is none of the maps shown with the ones there are;
+        for a file given by its path, that path.
+
+    """
+    if map_path.parent != MAPS_DIR:
+        return f"the map file {map_path} does not exist"
+    names = sorted(file.stem for file in MAPS_DIR.glob("*.json"))
+    found = f" (the maps are: {", ".join(names)})" if names else ""
+    return f"there is no map named {map_path.stem!r}{found}"
+
+
 def _apply_window_choice(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> None:
@@ -104,7 +124,8 @@ def _play(
     is started again with it (see `software_gl`).
 
     Raises:
-        SystemExit: The game started again with the software OpenGL ended.
+        SystemExit: The game started again with the software OpenGL ended,
+            or Ctrl+C stopped it.
 
     """
     try:
@@ -129,6 +150,11 @@ def _play(
         startup_failed(error, dialog=not options.hidden)
     try:
         app.run(first)
+    except KeyboardInterrupt:
+        # Ctrl+C in the console: the game has already saved and closed (see
+        # `App.run`), so this is a way to quit, not a failure to explain.
+        LOGGER.info("Stopped with Ctrl+C")
+        raise SystemExit(INTERRUPTED) from None
     except Exception as error:  # ruff: ignore[blind-except]
         crashed(error, dialog=not options.hidden)
 
@@ -178,7 +204,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     add_common_arguments(parser)
     args = parser.parse_args(argv)
     if args.map is not None and not args.map.exists():
-        parser.error(f"the map {args.map} does not exist")
+        parser.error(_missing_map(args.map))
 
     software_gl.enter()
     _init()
@@ -260,9 +286,7 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
 
     map_path = args.map or map_file(DEFAULT_MAP)
     if not map_path.exists() and not (args.edit or args.edit_default):
-        parser.error(
-            f"the map {map_path} does not exist; --edit starts a new one"
-        )
+        parser.error(f"{_missing_map(map_path)}; --edit starts a new one")
     if args.edit and is_protected(map_path):
         hint = (
             " To change it on purpose, use `view --edit-default`."

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import MAX_PLAYERS, Difficulty, load_model
@@ -58,5 +58,26 @@ def load_server_config(path: Path) -> ServerConfig:
         return load_model(ServerConfig, path)
     # Bytes that are not text are a `ValueError`, like a bad value.
     except (OSError, ValueError) as error:
-        msg = f"Cannot use {path}: {error}"
+        msg = f"Cannot use {path}: {_describe(error)}"
         raise ParseError(msg) from error
+
+
+def _describe(error: OSError | ValueError) -> str:
+    """Word what is wrong with the options file, key by key.
+
+    A validation error prints with a count, its type codes and a link to
+    pydantic's site; the operator needs the key and what is wrong with it.
+
+    Returns:
+        str: The reasons, one after the other, and what to do.
+
+    """
+    if isinstance(error, ValidationError):
+        reasons = "; ".join(
+            ".".join(map(str, found["loc"])) + ": " + found["msg"]
+            if found["loc"]
+            else found["msg"]
+            for found in error.errors(include_url=False)
+        )
+        return f"{reasons}. Fix it, or remove the file to use the defaults"
+    return str(error)

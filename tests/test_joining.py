@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import socket
 import time
@@ -117,6 +118,35 @@ def test_endings_are_readable() -> None:
     assert describe_end("The host left the game", joined=True) == (
         "The host left the game."
     )
+
+
+def test_a_server_error_is_not_left_as_two_bare_words() -> None:
+    """A player the server dropped after its own bug is told what to do."""
+    text = describe_end("Server error", joined=True)
+    assert "dropped you" in text
+    assert "Join again" in text
+
+
+def test_a_session_that_ends_is_logged_with_why(
+    app: App, host: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Whatever sent a player back to the menu is in the log."""
+    game = guest_in(app, host)
+    host.step()
+    game.tick()
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        host.close()
+        menu_notice(app, game, host)
+    assert "The session ended: The server closed" in caplog.text
+
+
+def test_closing_the_server_is_logged_with_its_reason(
+    host: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A game that ends on the server's word leaves a line saying so."""
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        host.close("The host left the game")
+    assert "Closing the server (The host left the game)" in caplog.text
 
 
 def test_timeouts_say_where_it_stopped() -> None:

@@ -418,6 +418,19 @@ def test_bad_options_are_refused_with_the_file_name(
         load_server_config(path)
 
 
+def test_bad_options_name_the_key_not_pydantic(tmp_path: Path) -> None:
+    """The operator reads the key and the problem, not a link to a manual."""
+    path = tmp_path / "server.json"
+    path.write_text('{"maxplayers": 4, "max_players": 0}', encoding="utf-8")
+    with pytest.raises(ParseError) as caught:
+        load_server_config(path)
+    text = str(caught.value)
+    assert "maxplayers: Extra inputs are not permitted" in text
+    assert "max_players: Input should be greater than or equal to 1" in text
+    assert "errors.pydantic.dev" not in text
+    assert "remove the file to use the defaults" in text
+
+
 def test_the_dedicated_server_uses_the_options(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,

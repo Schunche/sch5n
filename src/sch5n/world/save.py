@@ -102,6 +102,10 @@ class DamagedWorldError(ParseError):
     """A world file is cut off or garbled, not just of another version."""
 
 
+class NewerWorldError(ParseError):
+    """A world file was written by a newer version of the game."""
+
+
 def user_worlds_dir() -> Path:
     """Where the user's worlds are saved.
 
@@ -801,6 +805,22 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     ).write(path)
 
 
+def describe_save_error(error: BaseException) -> str:
+    """Say why a world could not be written, in a few words.
+
+    A failed write is an `OSError` whose number the system worded ("No
+    space left on device", "Permission denied"); the file's path and the
+    error number around it help nobody at the screen.
+
+    Returns:
+        str: The reason, without a final period.
+
+    """
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror
+    return str(error) or type(error).__name__
+
+
 def load_world(path: Path, content: Content) -> World:
     """Read a world file.
 
@@ -855,6 +875,7 @@ def _load_world(path: Path, content: Content) -> World:
     Raises:
         DamagedWorldError: The file is cut off, or its content is not as
             this game writes it.
+        NewerWorldError: A newer version of the game wrote the file.
         ParseError: The file is not a world this game can read.
 
     """
@@ -866,9 +887,19 @@ def _load_world(path: Path, content: Content) -> World:
     except OSError as error:
         msg = f"Cannot read {path.name}: {error.strerror or error}"
         raise ParseError(msg) from error
-    if not isinstance(data, dict) or data.get("format") != WORLD_FORMAT:
-        msg = f"{path.name} is not a world, or from another game version"
-        raise ParseError(msg)
+    if not isinstance(data, dict) or "format" not in data:
+        msg = f"{path.name} is not a world file"
+        raise DamagedWorldError(msg)
+    saved_as = data["format"]
+    if saved_as != WORLD_FORMAT:
+        if isinstance(saved_as, int) and saved_as > WORLD_FORMAT:
+            msg = (
+                f"{path.name} was saved by a newer version of the game; "
+                "update the game to open it"
+            )
+            raise NewerWorldError(msg)
+        msg = f"{path.name} is not a world file this game can read"
+        raise DamagedWorldError(msg)
     try:
         return _world_from_json(path, data, content)
     except (

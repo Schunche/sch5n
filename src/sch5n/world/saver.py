@@ -19,6 +19,20 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+def log_failed_save(what: str, error: BaseException, *where: object) -> None:
+    """Log that a world was not saved, with a trace only for a surprise.
+
+    A disk that is full or a folder that cannot be written to is something
+    the player can fix: one line says it, with the file and the system's
+    words. Any other error is a bug and keeps its traceback. `what` is a
+    logging format for `where`.
+    """
+    if isinstance(error, OSError):
+        LOGGER.error(what + ": %s", *where, error)
+    else:
+        LOGGER.error(what, *where, exc_info=error)
+
+
 class BackgroundSaver:
     """Runs saves one at a time on a worker thread.
 
@@ -139,7 +153,7 @@ class BackgroundSaver:
                 # Nothing above this thread could do more than be told. Not
                 # even an exit may end the loop with `_running` still set,
                 # which would hold every `wait` and the closing save for ever.
-                LOGGER.exception("Saving the world failed")
+                log_failed_save("Saving the world failed", error)
                 with self._changed:
                     self._error = (
                         error

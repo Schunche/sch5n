@@ -24,6 +24,7 @@ from sch5n.world import save as save_module
 from sch5n.world.save import (
     SUFFIX,
     DamagedWorldError,
+    NewerWorldError,
     World,
     delete_world,
     list_worlds,
@@ -172,7 +173,20 @@ def test_another_version_is_not_damage(
     with pytest.raises(ParseError) as caught:
         load_world(path, content)
     assert not isinstance(caught.value, DamagedWorldError)
+    assert isinstance(caught.value, NewerWorldError)
+    assert "newer version of the game; update the game" in str(caught.value)
     assert path.exists()
+
+
+def test_a_file_that_is_no_world_is_damage_not_a_version(
+    tmp_path: Path, content: Content
+) -> None:
+    """Other JSON, or a format this game never wrote, says it is no world."""
+    path = world_path(tmp_path, "w")
+    for text in ('{"hello": 1}', "[1, 2]", '{"format": 0}'):
+        path.write_text(text)
+        with pytest.raises(DamagedWorldError, match="not a world file"):
+            load_world(path, content)
 
 
 def test_a_world_that_cannot_be_read_is_still_listed(

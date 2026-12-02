@@ -735,6 +735,26 @@ def test_a_map_that_does_not_exist_is_told_not_dumped_as_a_traceback(
     assert "no_such_map.json does not exist" in caplog.text
 
 
+def test_a_damaged_world_file_tells_the_operator_what_to_do(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The server ends with advice, not a bare parser message."""
+    world_path(tmp_path, "Broken").write_text("{", encoding="utf-8")
+    with (
+        caplog.at_level(logging.ERROR, logger="sch5n"),
+        pytest.raises(SystemExit),
+    ):
+        server_main([
+            "--name",
+            "Broken",
+            "--no-lan",
+            "--worlds-dir",
+            str(tmp_path),
+        ])
+    assert "is damaged" in caplog.text
+    assert "move it away to start a new world" in caplog.text
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
 def test_a_stopped_dedicated_server_saves_on_sigterm(tmp_path: Path) -> None:
     """A service manager's SIGTERM stops the server as Ctrl+C does."""
@@ -1784,3 +1804,27 @@ def test_a_player_whose_client_is_still_getting_the_world_cannot_be_hurt(
     step(server, [session], SPAWN_SHIELD_TICKS + 2)
     assert player.spawn_shield == 0
     assert server.game.hurt_player(player, 100, "was slain")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX modes")
+def test_a_folder_that_cannot_be_written_stops_the_server_at_the_start(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worlds that could not be saved are told at once, not minutes in."""
+    monkeypatch.setattr("sch5n.server.__main__.init_logging", lambda: None)
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr("sch5n.server.__main__.write_atomic", refuse)
+    with (
+        caplog.at_level(logging.ERROR, logger="sch5n"),
+        pytest.raises(SystemExit) as stopped,
+    ):
+        server_main(["--no-lan", "--worlds-dir", str(tmp_path)])
+    assert stopped.value.code == 1
+    assert "Cannot save worlds in" in caplog.text
+    assert "Permission denied" in caplog.text
+    assert "--worlds-dir" in caplog.text

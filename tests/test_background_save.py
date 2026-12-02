@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import errno
+import logging
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -477,3 +478,26 @@ def test_discarding_drops_the_queued_save_and_waits_for_the_running_one() -> (
     assert not done.is_alive()
     assert ran == ["first"]
     assert not saver.busy
+
+
+def test_a_full_disk_is_logged_in_a_line_not_a_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The player can fix a full disk; only a surprise gets a traceback."""
+    saver = BackgroundSaver()
+
+    def full() -> None:
+        raise OSError(errno.ENOSPC, "No space left on device", "w.json")
+
+    def bug() -> None:
+        msg = "odd"
+        raise KeyError(msg)
+
+    with caplog.at_level(logging.ERROR, logger="sch5n"):
+        saver.submit(full)
+        saver.wait()
+        assert "No space left on device" in caplog.text
+        assert not any(record.exc_info for record in caplog.records)
+        saver.submit(bug)
+        saver.wait()
+    assert any(record.exc_info for record in caplog.records)

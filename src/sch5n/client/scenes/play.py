@@ -146,7 +146,14 @@ from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.notices import describe_end
 from sch5n.net.protocol import ChatMessage, InventoryAction
 from sch5n.net.steam import SteamListener
-from sch5n.world.save import World, save_world, unique_name, world_path
+from sch5n.world.save import (
+    World,
+    describe_save_error,
+    save_world,
+    unique_name,
+    world_path,
+)
+from sch5n.world.saver import log_failed_save
 from sch5n.world.tilemap import CHUNK_SHIFT
 lazy from sch5n.client.scenes.menu import MainMenu
 lazy from sch5n.math.rect import Rect
@@ -697,16 +704,48 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         try:
             self.save(background=background)
         except Exception as error:  # ruff: ignore[blind-except]
-            LOGGER.exception("Saving the world failed")
+            log_failed_save("Saving the world failed", error)
             self._tell_save_failure(error, leaving=leaving)
             return False
         if not background:
             self._save_failed = False
         return True
 
+    def save_before_leaving(self) -> str | None:
+        """Save the hosted world for "Save & Quit", telling if it cannot.
+
+        Leaving after a failed save would throw the world away. This says so
+        while the player is still in the game, to free some space and try
+        again, or to give the changes up on purpose.
+
+        Returns:
+            str | None: What the player should read when the save failed;
+            `None` when it worked, or this game has nothing to save.
+
+        """
+        if self.server is None or self.save_path is None:
+            return None
+        try:
+            self.save()
+        except Exception as error:  # ruff: ignore[blind-except]
+            log_failed_save(
+                f"Saving the world to {self.save_path} failed", error
+            )
+            return tr(
+                "{problem}. Check the free disk space and the worlds folder, "
+                "then try again.",
+                problem=translate_line(
+                    f"Could not save {self.server_name}: "
+                    f"{describe_save_error(error)}"
+                ),
+            )
+        self._save_failed = False
+        return None
+
     def _tell_save_failure(self, error: Exception, *, leaving: bool) -> None:
         """Say the world could not be saved; once while it keeps failing."""
-        line = f"Could not save {self.server_name}: {error}"
+        reason = describe_save_error(error)
+        line = f"Could not save {self.server_name}: {reason}"
         if leaving:
             self.app.notices.append(line)
         elif not self._save_failed:

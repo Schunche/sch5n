@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import secrets
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sch5n.game.config import load_model
@@ -81,6 +83,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.set_defaults(overwrite_default=False)
     args = parser.parse_args(argv)
 
+    if Path(args.name).name != args.name or not args.name:
+        parser.error(
+            f"{args.name!r} is a name, not a path: the map is saved in the "
+            "maps folder"
+        )
     target = path.MAPS_DIR / f"{args.name}.json"
     if is_protected(target) and not args.overwrite_default:
         hint = " Or add --overwrite-default." if developing else ""
@@ -91,6 +98,12 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     init_logging()
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    replaced = target.exists()
+    sys.stdout.write(
+        f"Generating {args.width} x {args.height} tiles (seed {seed}); "
+        "this takes a moment...\n"
+    )
+    sys.stdout.flush()
     blocks = BlockRegistry(
         load_model(BlocksFile, path.DATA_DIR / "blocks.json")
     )
@@ -98,13 +111,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         blocks, WorldSpec(right=args.width, bottom=args.height), seed
     )
 
-    save_tilemap(target, tilemap)
-    LOGGER.info(
-        "Saved %s tiles to %s. Look at it with `sch5n view --map %s`.",
-        len(tilemap),
-        target,
-        args.name,
+    try:
+        save_tilemap(target, tilemap)
+    except OSError as error:
+        LOGGER.error("Could not save %s: %s", target, error)
+        parser.exit(1, f"{parser.prog}: could not save {target}: {error}\n")
+    done = (
+        f"{"Replaced" if replaced else "Saved"} {target} ({len(tilemap)} "
+        f"tiles). Look at it with `sch5n view --map {args.name}`.\n"
     )
+    LOGGER.info("%s", done.strip())
+    sys.stdout.write(done)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ from sch5n.client import software_gl
 from sch5n.client.window import WindowError
 from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
-from sch5n.utility.path import user_dirs
+from sch5n.utility.path import LATEST_LOG, user_dirs
 
 GRAPHICS_ERRORS = (WindowError, moderngl.Error, glfw.GLFWError, pygame.error)
 """What a window or an OpenGL context that cannot be made raises."""
@@ -89,7 +89,15 @@ def _with_details(explanation: str, error: BaseException) -> str:
     """
     detail = f"{type(error).__name__}: {error}"[:DETAIL_LIMIT]
     where = tr("The log is in {folder}", folder=user_dirs().logs)
-    return f"{explanation}\n\n{detail}\n\n{where}"
+    if sys.platform == "android":
+        # No file manager reaches the game's folder on a phone.
+        return f"{explanation}\n\n{detail}\n\n{where}"
+    attach = tr(
+        "When you report this, attach {file} from there: it is the log of "
+        "this start.",
+        file=LATEST_LOG,
+    )
+    return f"{explanation}\n\n{detail}\n\n{where}\n{attach}"
 
 
 def show_dialog(title: str, text: str) -> None:

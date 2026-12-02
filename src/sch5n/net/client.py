@@ -59,6 +59,7 @@ from sch5n.game.session import (
 from sch5n.game.water_particles import WaterParticles
 from sch5n.game.worldmap import Explored, Waypoint, clean_waypoint_name
 from sch5n.i18n import tr
+from sch5n.log.logger import LOGGER
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
 from sch5n.net.notices import SILENT, describe_connect_error
@@ -247,6 +248,9 @@ class Dialer:
                 (self.host, self.port), timeout=CONNECT_TIMEOUT
             )
         except OSError as error:
+            LOGGER.info(
+                "Could not connect to %s:%s: %s", self.host, self.port, error
+            )
             with self._lock:
                 self._error = describe_connect_error(
                     error, self.host, self.port
@@ -1093,6 +1097,7 @@ class ClientSession:
         return self.connection.arriving if self.world is None else None
 
     def _end(self, reason: str) -> None:
+        LOGGER.info("The session ended: %s", reason)
         self.state = SessionState.CLOSED
         self.error = reason
         self.connection.close(reason)

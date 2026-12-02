@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 from types import SimpleNamespace
 
 from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
+from sch5n.world.save import describe_save_error
 from sch5n.world.saver import BackgroundSaver
 
 
@@ -127,3 +129,28 @@ def test_the_ambient_beds_are_silent_while_a_single_player_game_waits() -> (
     scene.server = SimpleNamespace(port=None)  # type: ignore[assignment]
     scene.tick_backdrop()
     assert stopped == ["settings"]
+
+
+def test_save_and_quit_stays_in_the_game_when_the_save_fails() -> None:
+    """Leaving after a failed save would throw the world away unasked."""
+    scene = _scene(_Server(fail=True))
+    problem = scene.save_before_leaving()
+    assert problem is not None
+    assert problem.startswith("Could not save Home: disk full. ")
+    assert problem.endswith("then try again.")
+    assert not scene._left  # ruff: ignore[private-member-access]
+    scene.server = _Server()  # type: ignore[assignment]
+    assert scene.save_before_leaving() is None
+
+
+def test_a_guest_has_nothing_to_save_before_leaving() -> None:
+    """Only the host's world is saved."""
+    assert _scene(None).save_before_leaving() is None
+
+
+def test_a_failed_write_is_worded_by_the_system_not_with_its_number() -> None:
+    """The reason is the system's text, without the errno and file path."""
+    error = OSError(errno.ENOSPC, "No space left on device", "/x/w.json.tmp")
+    assert describe_save_error(error) == "No space left on device"
+    assert describe_save_error(ValueError("odd")) == "odd"
+    assert describe_save_error(KeyError()) == "KeyError"

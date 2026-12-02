@@ -6,10 +6,26 @@
 set -e
 cd "$(dirname "$0")"
 
+if [ ! -f pyproject.toml ]; then
+    echo "The game's files are not here. Extract the whole ZIP first, then run ./play.sh from the folder it made." >&2
+    exit 1
+fi
+
 if ! command -v uv >/dev/null 2>&1; then
     echo "Installing uv, the tool that runs the game. This happens only once."
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    PATH="$HOME/.local/bin:$PATH"
+    if command -v curl >/dev/null 2>&1; then
+        curl -LsSf https://astral.sh/uv/install.sh | sh || true
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO- https://astral.sh/uv/install.sh | sh || true
+    else
+        echo "Cannot install uv: neither curl nor wget is installed. Install one of them (for example with your package manager) and run ./play.sh again." >&2
+        exit 1
+    fi
+    PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+    if ! command -v uv >/dev/null 2>&1; then
+        echo "uv could not be installed, so the game cannot start. Check your internet connection and run ./play.sh again. See GETTING_STARTED.md, section \"Problems\"." >&2
+        exit 1
+    fi
 fi
 
 # Offers once to add the game to the app menu and the Desktop. The answer

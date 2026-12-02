@@ -27,10 +27,19 @@ from sch5n.server.config import (
 )
 from sch5n.server.server import Server
 from sch5n.utility import path
+from sch5n.utility.files import write_atomic
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
-from sch5n.world.save import World, load_world, user_worlds_dir, world_path
+from sch5n.world.save import (
+    DamagedWorldError,
+    World,
+    describe_save_error,
+    load_world,
+    user_worlds_dir,
+    world_path,
+)
+from sch5n.world.saver import log_failed_save
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -261,16 +270,36 @@ def run(
         ):
             try:
                 autosave()
-            except Exception:  # ruff: ignore[blind-except]
+            except Exception as error:  # ruff: ignore[blind-except]
                 # A save that fails for any reason must not stop the game
                 # that is being served; the next one may work.
-                LOGGER.exception("Autosave failed")
+                log_failed_save("Autosave failed", error)
         deadline += period
         now = time.perf_counter()
         if now - deadline > period * MAX_CATCH_UP_TICKS:
             deadline = now
         elif deadline > now:
             time.sleep(deadline - now)
+
+
+def check_writable(directory: Path) -> None:
+    """End the server at once if worlds cannot be saved in `directory`.
+
+    Serving on would show nothing wrong until the first autosave, minutes
+    later, and every hour played since would be lost with the process.
+    """
+    probe = directory / ".write-test"
+    try:
+        write_atomic(probe, b"")
+        probe.unlink(missing_ok=True)
+    except OSError as error:
+        LOGGER.error(
+            "Cannot save worlds in %s: %s. Choose another folder with "
+            "--worlds-dir, or fix this one's permissions.",
+            directory,
+            describe_save_error(error),
+        )
+        sys.exit(1)
 
 
 def open_world(
@@ -289,7 +318,13 @@ def open_world(
         try:
             world = load_world(path, content)
         except ParseError as error:
-            LOGGER.error("%s", error)
+            hint = (
+                ". There is no earlier save to fall back on: restore a "
+                "backup of the file, or move it away to start a new world"
+                if isinstance(error, DamagedWorldError)
+                else ""
+            )
+            LOGGER.error("%s%s", error, hint)
             sys.exit(1)
         LOGGER.info("Continuing the world saved in %s", path)
         return world
@@ -346,6 +381,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ParseError as error:
         LOGGER.error("%s", error)
         sys.exit(1)
+    check_writable(worlds_dir)
     save_path = world_path(worlds_dir, args.name)
     world = open_world(args, content, save_path)
     apply_options(world, args, options)
@@ -400,17 +436,19 @@ def main(argv: Sequence[str] | None = None) -> None:
             error,
         )
         sys.exit(1)
-    LOGGER.info(
-        "Players join with this computer's address and port %s. Press"
-        " Ctrl+C to stop and save.",
-        port,
-    )
     # A service manager or `docker stop` ends the server with SIGTERM: stop
-    # and save as for Ctrl+C, not die with the last minutes unsaved.
+    # and save as for Ctrl+C, not die with the last minutes unsaved. The
+    # handler is in place before the line below tells anyone (a script, a
+    # test) that the server is ready to be stopped.
     previous = signal.signal(signal.SIGTERM, _interrupt)
     if previous is None:
         previous = signal.SIG_DFL
     try:
+        LOGGER.info(
+            "Players join with this computer's address and port %s. Press"
+            " Ctrl+C to stop and save.",
+            port,
+        )
         run(
             server,
             content.game.tick_rate,
@@ -437,8 +475,10 @@ def _save_at_close(server: Server, save_path: Path) -> None:
     """Save the world once more as the server stops, telling if it fails."""
     try:
         server.save(save_path)
-    except Exception:  # ruff: ignore[blind-except]
-        LOGGER.exception("Could not save the world; the last minutes are lost")
+    except Exception as error:  # ruff: ignore[blind-except]
+        log_failed_save(
+            "Could not save the world; the last minutes are lost", error
+        )
 
 
 def _interrupt(_signum: int, _frame: object) -> None:

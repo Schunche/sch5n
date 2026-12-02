@@ -129,7 +129,7 @@ user data directory:
 `~/.local/share/sch5n/worlds` on Linux,
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds` on Windows. The
 host's in-game settings have **Save & Quit** and **Quit Without Saving**;
-closing the window saves too, and a hosted or dedicated world is also saved every 3 minutes. Guests get **Save World Copy**, which saves
+closing the window saves too, and a hosted or dedicated world is also saved every 3 minutes. A save writes beside the file and then replaces it (the previous one stays as `.bak`), so a crash or a full disk leaves the old world whole; when a save fails, **Save & Quit** stays in the game and says why, and the log has the system's reason on one line. Guests get **Save World Copy**, which saves
 the world as they see it (their copy is complete and up to date) as a new
 world of their own, with their inventory.
 
