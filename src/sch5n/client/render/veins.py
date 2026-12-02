@@ -22,6 +22,11 @@ if TYPE_CHECKING:
 
     from sch5n.game.content import BlockRegistry
 
+GLINT = 0.12
+"""How much of an ore's own colour its vein shows through the dark of a cave
+or night, as a share: the pixels of a vein are drawn once more over the
+dark. Through the dark (95 in 100 opaque far from any light) the vein pixels
+differ from their rock by a level or two, and ore reads as a few specks."""
 PREFIX = "vein/"
 """Start of the names of the vein images in the atlas."""
 

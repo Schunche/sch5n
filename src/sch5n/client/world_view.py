@@ -64,7 +64,7 @@ from sch5n.client.render.rain import (
 from sch5n.client.render.scenery import SceneryView, pit_depth, surface_fade
 from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.render.veins import REACH, host_ids
+from sch5n.client.render.veins import GLINT, REACH, host_ids
 from sch5n.client.render.weeds import draw_weeds
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
@@ -203,6 +203,9 @@ class TileRenderer:
         self._cache: dict[IntTuple2, ChunkDraw] = {}
         self._clock = 0
         """Counts the draws, to tell which chunks were shown last."""
+        self.glints = np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
+        """Rows of the ore veins in view of the last draw, faintly white, to
+        draw over the dark (`WorldRenderer.draw_night`)."""
         self._generation = assets.generation
         self.breaking = Breaking(tile_size)
         """Cracks and jolts of the tiles being mined."""
@@ -471,6 +474,7 @@ class TileRenderer:
         """
         span = self.tile_size * CHUNK_SIZE
         self._clock += 1
+        self.glints = self.glints[:0]
         cx0, cy0 = math.floor(view.left / span), math.floor(view.top / span)
         cx1, cy1 = (
             math.floor(view.right / span),
@@ -515,6 +519,8 @@ class TileRenderer:
                 edges = edges.copy()
                 edges[caps, 8:11] *= plant_tint
             veins = np.concatenate([p.veins for p in parts])
+            self.glints = veins.copy()
+            self.glints[:, 8:12] = (1.0, 1.0, 1.0, GLINT)
             if color != WHITE:
                 veins[:, 8:12] = color
             # Rows of the concatenation, not the cached ones.
@@ -2324,6 +2330,10 @@ class WorldRenderer:
         )
         app.batch.begin(app.screen)
         self.lightmap.draw(app.batch, pixels, rect)
+        if len(self.tiles.glints):
+            app.batch.begin(app.screen, camera.offset(app.screen), zoom)
+            app.batch.extend(app.assets.atlas, self.tiles.glints)
+            app.batch.begin(app.screen)
         glowing = self._glowing(world, bounds)
         if glowing:
             app.batch.begin(app.screen, camera.offset(app.screen), zoom)
