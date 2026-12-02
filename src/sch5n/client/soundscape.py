@@ -902,6 +902,8 @@ class Soundscape:
         self.tremors: list[tuple[float, Point]] = []
         """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
+        self._cues: dict[str, Cue] = {}
+        """The loudest cue of each sound asked for so far this tick."""
         self._missiles: list[Projectile] | None = None
         """The missiles seen last tick; `None` before the first look, so those
         already flying when the game is joined do not all start at once."""
@@ -919,11 +921,12 @@ class Soundscape:
         if player is None:
             return
         self.ticks += 1
+        self._cues.clear()
         listener = player.body.center
-        fresh = self._watch_players(world, listener, settings)
-        fresh.extend(self._creature_hits(world, listener, settings))
-        self._boss_moves(world, listener, settings)
-        self._missile_moves(world, listener, settings)
+        fresh = self._watch_players(world, listener)
+        fresh.extend(self._creature_hits(world, listener))
+        self._boss_moves(world, listener)
+        self._missile_moves(world, listener)
         self._hurt = [
             (when, place)
             for when, place in self._hurt
@@ -931,16 +934,27 @@ class Soundscape:
         ]
         self._hurt.extend((self.ticks, place) for place in fresh)
         hurt = [place for _, place in self._hurt]
-        self._blocks(world, listener, hurt, settings)
+        self._blocks(world, listener, hurt)
         if self.ticks % AMBIENCE_CHECK == 1:
             self.here = surroundings(world, player, dry=dry, snowing=snowing)
             seconds = AMBIENCE_CHECK / world.config.tick_rate
             for cue in ambient_cues(self.here, self.rng, seconds):
-                self.audio.cue(cue, settings)
+                self._cue(cue)
         self.blend.step(
             ambience_targets(self.here), 1.0 / world.config.tick_rate
         )
         self.audio.ambience(self.blend.levels, settings)
+        for cue in self._cues.values():
+            self.audio.cue(cue, settings)
+
+    def _cue(self, cue: Cue) -> None:
+        # Of one sound asked for several times in a tick (a crowd of
+        # creatures struck at once, many players stepping), only the
+        # loudest is played: `Audio` lets one play per instant, and that must
+        # not be a far one that happened to come first.
+        known = self._cues.get(cue.name)
+        if known is None or cue.gain > known.gain:
+            self._cues[cue.name] = cue
 
     def stop_ambience(self, settings: Settings) -> None:
         """Silence the beds at once, when leaving the world."""
@@ -975,7 +989,7 @@ class Soundscape:
         return True
 
     def _creature_hits(
-        self, world: ClientWorld, listener: Point, settings: Settings
+        self, world: ClientWorld, listener: Point
     ) -> list[Point]:
         """Play the blows that landed on creatures.
 
@@ -989,12 +1003,10 @@ class Soundscape:
             places.append((hit.x, hit.y))
             cue = heard_from("thump", listener, (hit.x, hit.y), size, 1.0)
             if cue is not None:
-                self.audio.cue(cue, settings)
+                self._cue(cue)
         return places
 
-    def _boss_moves(
-        self, world: ClientWorld, listener: Point, settings: Settings
-    ) -> None:
+    def _boss_moves(self, world: ClientWorld, listener: Point) -> None:
         """Play what bosses do: windups, volleys, landings and deaths."""
         self._bosses, sounds = boss_sounds(self._bosses, world.mobs)
         size = world.config.tile_size
@@ -1006,11 +1018,9 @@ class Soundscape:
         for name, where, gain in sounds:
             cue = heard_from(name, listener, where, size, gain)
             if cue is not None:
-                self.audio.cue(cue, settings)
+                self._cue(cue)
 
-    def _missile_moves(
-        self, world: ClientWorld, listener: Point, settings: Settings
-    ) -> None:
+    def _missile_moves(self, world: ClientWorld, listener: Point) -> None:
         """Play arrows and thrown things leaving and striking blocks."""
         now = list(world.projectiles.values())
         before, self._missiles = self._missiles, now
@@ -1022,14 +1032,13 @@ class Soundscape:
         ):
             cue = heard_from(name, listener, where, size, gain)
             if cue is not None:
-                self.audio.cue(cue, settings)
+                self._cue(cue)
 
     def _blocks(
         self,
         world: ClientWorld,
         listener: Point,
         hurt: list[Point],
-        settings: Settings,
     ) -> None:
         """Play the sounds of the blocks that changed or were hit."""
         heard = block_cues(world, listener, hurt)
@@ -1038,10 +1047,10 @@ class Soundscape:
                 if self.ticks - self._hit_heard < HIT_GAP:
                     continue
                 self._hit_heard = self.ticks
-            self.audio.cue(heard[name], settings)
+            self._cue(heard[name])
 
     def _watch_players(
-        self, world: ClientWorld, listener: Point, settings: Settings
+        self, world: ClientWorld, listener: Point
     ) -> list[Point]:
         """Play what the players do: steps, jabs, the hook and claws.
 
@@ -1058,11 +1067,11 @@ class Soundscape:
             where = player.body.center
             for name, gain in player_sounds(world, player, seen, self.ticks):
                 if player_id == world.local_id:
-                    self.audio.cue(Cue(name, gain), settings)
+                    self._cue(Cue(name, gain))
                     continue
                 cue = heard_from(name, listener, where, size, gain)
                 if cue is not None:
-                    self.audio.cue(cue, settings)
+                    self._cue(cue)
             if seen.health is not None and player.vitals.health < seen.health:
                 hurt.append(where)
             seen.health = player.vitals.health

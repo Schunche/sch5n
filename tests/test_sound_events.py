@@ -29,6 +29,10 @@ SETUP = GameSetup(seed=1, spawn=(0, 0))
 SIZE = 32
 WARMUP = 30
 RUN_TICKS = 150
+SIDE_FAR, SIDE_MID, SIDE_NEAR = 18, 10, 3
+"""Tiles from the player of the three creatures that are struck at once."""
+NEAR_GAIN = 0.7
+"""Gain over which a blow three tiles away is heard."""
 FLOOR = 10
 """Row of the first floor block of the flat world."""
 
@@ -161,6 +165,33 @@ def test_a_blow_on_a_creature_thumps_from_where_it_is(
     assert len(thumps) == 1
     assert thumps[0].pan > 0
     assert 0 < thumps[0].gain < 1.0
+
+
+def test_of_a_crowd_struck_at_once_the_nearest_is_heard(
+    server: Server, content: Content
+) -> None:
+    """One sound plays once a moment, so it must be the loudest blow."""
+    alice = join(server, content)
+    audio = Audio(enabled=False)
+    ears = Soundscape(audio)
+    listen(server, [alice], ears, WARMUP)
+    me = world_of(alice).player
+    assert me is not None
+    rabbit = KINDS["rabbit"]
+    mobs = [
+        Mob(rabbit, (me.body.x + tiles * SIZE, me.body.y))
+        for tiles in (SIDE_FAR, SIDE_MID, SIDE_NEAR)
+    ]
+    for index, mob in enumerate(mobs):
+        server.game.mobs[900 + index] = mob
+    listen(server, [alice], ears, 3)
+    audio.cues.clear()
+    for mob in mobs:
+        mob.health -= 1
+    listen(server, [alice], ears, 2)
+    thumps = [c for c in audio.cues if c.name == "thump"]
+    assert len(thumps) == 1
+    assert thumps[0].gain > NEAR_GAIN
 
 
 def test_a_creature_struck_down_is_heard_too(
