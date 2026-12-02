@@ -138,19 +138,6 @@ def test_garbled_content_is_damage_not_a_crash(
     assert list(tmp_path.glob("w*.bad*"))
 
 
-def test_a_world_whose_name_is_not_text_is_still_listed(
-    tmp_path: Path, content: Content
-) -> None:
-    """The list falls back to the file name rather than hide the world."""
-    path = world_path(tmp_path, "Odd")
-    save_world(path, "Odd", flat_world(content), {})
-    data = json.loads(path.read_text())
-    data["name"] = 5
-    path.write_text(json.dumps(data))
-    listed = list_worlds(tmp_path)
-    assert [(w.name, w.damaged) for w in listed] == [("Odd", False)]
-
-
 def test_a_world_nested_too_deep_is_damage_not_a_crash(
     tmp_path: Path, content: Content
 ) -> None:

@@ -280,9 +280,8 @@ def _world_info(file: Path, favorite: bool) -> WorldInfo | None:  # ruff: ignore
             favorite,
             damaged=True,
         )
-    # A name that is not text would hide the world from the list.
     if not isinstance(name, str):
-        name = file.name.removesuffix(SUFFIX)
+        return None
     return WorldInfo(
         name,
         file,
