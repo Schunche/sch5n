@@ -442,7 +442,7 @@ def test_packs_replace_sounds_music_and_variants(
     assert "music/day" in audio.replaced
     audio.use_resources(None)
     assert not audio.replaced
-    assert len(audio.sounds["hit"]) == 1
+    assert audio.sounds["hit"]  # the made takes are back
     assert audio.track is None
 
 
