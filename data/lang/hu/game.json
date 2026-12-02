@@ -258,6 +258,7 @@
  "Lost connection to the server while joining.": "Csatlakozás közben megszakadt a kapcsolat a szerverrel.",
  "Lost connection to the server while joining ({detail}).": "Csatlakozás közben megszakadt a kapcsolat a szerverrel ({detail}).",
  "The server was shut down.": "A szervert leállították.",
+ "The host left the game": "A házigazda kilépett a játékból",
  "Could not find {host}. Check the address.": "Nem található: {host}. Ellenőrizd a címet.",
  "{target} did not answer. Check the address, and that the game is open to the network there.": "{target} nem válaszolt. Ellenőrizd a címet, és hogy a játék meg van-e nyitva a hálózatra.",
  "Nobody is hosting at {target} (connection refused). Check the address and the port.": "Nincs senki, aki {target} címen játékot üzemeltetne (a kapcsolat elutasítva). Ellenőrizd a címet és a portot.",
