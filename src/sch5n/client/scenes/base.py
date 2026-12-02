@@ -47,6 +47,23 @@ class Scene:
         self.app = app
         self._layout_size: tuple[tuple[int, int], float, str] | None = None
         """Window size `layout` last ran for."""
+        self._wheel_carry = 0.0
+        """Wheel steps not yet spent on a whole row of a list."""
+
+    def wheel_rows(self, dy: float) -> int:
+        """Turn a scroll into whole rows of a list, keeping the rest.
+
+        A wheel notch is a whole step, but a finger dragging sends many small
+        ones, each of which must not move the list a full row.
+
+        Returns:
+            int: Rows to move down; negative for up.
+
+        """
+        self._wheel_carry -= dy
+        rows = int(self._wheel_carry)
+        self._wheel_carry -= rows
+        return rows
 
     def layout(self) -> None:
         """Place everything that depends on the window size."""

@@ -486,6 +486,8 @@ class WorldsScene(Scene):
 
     def _scroll(self, rows: int) -> None:
         """Move the list of worlds, keeping the focus on its world."""
+        if not rows:
+            return
         active = self.focus.focused(self._stops())
         self.first = max(
             0, min(self.first + rows, len(self.worlds) - MAX_LISTED_WORLDS)
@@ -575,7 +577,7 @@ class WorldsScene(Scene):
                 self.focus.index = None
             case ScrollEvent(dy=dy) if dy:
                 self._tap = None
-                self._scroll(-1 if dy > 0 else 1)
+                self._scroll(self.wheel_rows(dy))
             case _:
                 pass
 

@@ -680,13 +680,13 @@ class MultiplayerScene(Scene):
         ) and index == first:
             self._scroll(kind, -1)
 
-    def _wheel(self, dy: float) -> None:
+    def _wheel(self, rows: int) -> None:
         """Scroll the list under the mouse, or the games' by default."""
         _, y = self.app.window.mouse_pos
         kind = (
             "recent" if self.recent_rows and y >= self.recent_top else "game"
         )
-        self._scroll(kind, -1 if dy > 0 else 1)
+        self._scroll(kind, rows)
 
     def _click_game(self, index: int) -> None:
         if index >= len(self.games):
@@ -762,7 +762,8 @@ class MultiplayerScene(Scene):
                 self.focus.index = None
             case ScrollEvent(dy=dy) if dy and not self.joining:
                 self._tap = None
-                self._wheel(dy)
+                if rows := self.wheel_rows(dy):
+                    self._wheel(rows)
             case _:
                 pass
 

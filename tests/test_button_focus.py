@@ -702,6 +702,33 @@ def test_the_lists_of_the_multiplayer_screen_scroll_and_fit_the_window(
     scene.on_exit()
 
 
+def test_a_finger_drag_moves_the_list_in_proportion(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Small drag steps add up to rows; each one is not a row."""
+    monkeypatch.setattr(app, "worlds_dir", tmp_path)
+    app.update_settings(player_name="Guest")
+    for number in range(MAX_LISTED_WORLDS + 6):
+        (tmp_path / f"W{number:02}{SUFFIX}").write_text(
+            f'{{"name": "W{number:02}"}}', encoding="utf-8"
+        )
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    # A finger dragging up sends steps of a quarter of a wheel notch.
+    for _ in range(3):
+        scene.on_event(ScrollEvent(0.0, -0.25, 0))
+    assert scene.first == 0
+    scene.on_event(ScrollEvent(0.0, -0.25, 0))
+    assert scene.first == 1
+    for _ in range(8):
+        scene.on_event(ScrollEvent(0.0, -0.25, 0))
+    assert scene.first == THREE
+    # And back down by the same.
+    for _ in range(8):
+        scene.on_event(ScrollEvent(0.0, 0.25, 0))
+    assert scene.first == 1
+
+
 def test_a_held_escape_does_not_quit_from_the_main_menu(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
