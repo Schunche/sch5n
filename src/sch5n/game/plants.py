@@ -543,6 +543,39 @@ def tree_seed(tilemap: TileMap, x: int, y: int) -> int:
     return (x * 73856093) ^ (y * 19349663) ^ (world * 83492791)
 
 
+def _tree_here(tilemap: TileMap, x: int, y: int) -> list[tuple[int, int, str]]:
+    """Lay out the tree the sapling at a tile would grow into.
+
+    Returns:
+        list[tuple[int, int, str]]: Tile x, y and block name of every tile.
+
+    """
+    sapling = tilemap.blocks.get(tilemap.get(x, y))
+    wood = sapling.name.removesuffix("_sapling") if sapling else "oak"
+    if wood not in TREES:
+        wood = "oak"
+    wood, shape = grown(wood, tree_seed(tilemap, x, y))
+    return tree_tiles(wood, shape, x, y)
+
+
+def has_room(tilemap: TileMap, x: int, y: int) -> bool:
+    """Whether the sapling at a tile has the room to grow up.
+
+    Returns:
+        bool: True if every other tile of its tree is empty.
+
+    """
+    return _clear(tilemap, x, y, _tree_here(tilemap, x, y))
+
+
+def _clear(
+    tilemap: TileMap, x: int, y: int, tree: list[tuple[int, int, str]]
+) -> bool:
+    return all(
+        (tx, ty) == (x, y) or tilemap.get(tx, ty) == AIR for tx, ty, _ in tree
+    )
+
+
 def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
     """Turn the sapling at a tile into a grown tree, if there is room.
 
@@ -553,15 +586,8 @@ def grow_tree(tilemap: TileMap, x: int, y: int) -> bool:
         bool: Whether it grew.
 
     """
-    sapling = tilemap.blocks.get(tilemap.get(x, y))
-    wood = sapling.name.removesuffix("_sapling") if sapling else "oak"
-    if wood not in TREES:
-        wood = "oak"
-    wood, shape = grown(wood, tree_seed(tilemap, x, y))
-    tree = tree_tiles(wood, shape, x, y)
-    if any(
-        (tx, ty) != (x, y) and tilemap.get(tx, ty) != AIR for tx, ty, _ in tree
-    ):
+    tree = _tree_here(tilemap, x, y)
+    if not _clear(tilemap, x, y, tree):
         return False
     for tx, ty, block in tree:
         tilemap.set(tx, ty, tilemap.blocks.id_of(block))
@@ -643,6 +669,14 @@ class Garden:
 
         """
         if (x, y) not in self.waiting:
+            return False
+        block = self.tilemap.blocks.get(self.tilemap.get(x, y))
+        # A sapling with no room to grow keeps the fertilizer.
+        if (
+            block is not None
+            and block.spec.grows_into is None
+            and not has_room(self.tilemap, x, y)
+        ):
             return False
         self.waiting[x, y] = 1
         return True

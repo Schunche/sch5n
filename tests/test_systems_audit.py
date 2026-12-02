@@ -203,3 +203,19 @@ def test_a_filled_bucket_stays_in_the_slot_it_was_used_from(
     assert held is not None
     assert held.item.name == "water_bucket"
     assert inventory.slots[1] is None
+
+
+def test_bone_meal_is_kept_when_the_sapling_has_no_room(
+    content: Content,
+) -> None:
+    """Fertilizer is only spent on a sapling that can grow."""
+    game = make_game(content)
+    blocks = content.blocks
+    game.tilemap.set(8, 9, blocks.id_of("oak_sapling"))
+    game.garden.plant(8, 9)
+    game.tilemap.set(8, 6, blocks.id_of("stone"))
+    assert not game.garden.fertilize(8, 9)
+    game.tilemap.set(8, 6, 0)
+    assert game.garden.fertilize(8, 9)
+    game.tick(TickInput())
+    assert game.tilemap.get(8, 9) == blocks.id_of("oak_log")
