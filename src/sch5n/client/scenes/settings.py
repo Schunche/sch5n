@@ -191,7 +191,7 @@ class Option(StrEnum):
     BLOCK_PREVIEW = "Block preview"
     SCREEN_SHAKE = "Screen shake"
     PAUSE_UNFOCUSED = "Pause when unfocused"
-    PLAYER_NAME = "Display name"
+    PLAYER_NAME = "Your name"
     PORT = "Port"
     LAN_ANNOUNCE = "Show on network"
     STEAM = "Steam"
