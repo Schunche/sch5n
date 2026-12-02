@@ -46,6 +46,13 @@ VARIANTS: dict[str, str] = {
         "Tap a slot, press a key."
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
+    "{left} and {right} move, {jump} jumps. {use} mines, {place} places.": (
+        "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
+        " it, tap to place."
+    ),
+    "No saved worlds yet. Press New world.": (
+        "No saved worlds yet. Tap New world."
+    ),
     "T, Enter or / opens the chat, Esc closes it.": (
         "Tap Chat to open the chat."
     ),

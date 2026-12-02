@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.client.chat import format_line
-from sch5n.client.hints import RECIPES, tip_text
+from sch5n.client.hints import BASICS, RECIPES, tip_text
+from sch5n.client.scenes.play import TOUCH_CONTROLS
 from sch5n.game.chat import ChatKind
 from sch5n.game.commands import HELP_CHAT
 from sch5n.i18n import (
@@ -201,3 +202,15 @@ def test_the_help_line_on_a_touch_screen_points_at_the_chat_button(
     shown = format_line(line)
     assert shown == tr("Tap Chat to open the chat.")
     assert "Esc" not in shown
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_first_tip_names_the_stick_and_the_finger(language: str) -> None:
+    """On a touch screen no key moves the player, and nothing "mines" alone."""
+    set_language(language)
+    set_touch(on=True)
+    tip = tip_text(BASICS, TOUCH_CONTROLS)
+    assert not MOUSE_WORDS.search(tip)
+    assert "{" not in tip
+    assert tip != tip_text(BASICS)
+    assert ("Hold a finger" if language == "en" else "Tartsd az ujjad") in tip
