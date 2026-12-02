@@ -296,13 +296,17 @@ def open_world(
             args.map,
         )
         sys.exit(1)
+    try:
+        tilemap = load_tilemap(args.map, content.blocks)
+    except (ParseError, ValueError, OSError) as error:
+        LOGGER.error(
+            "Cannot read the map %s: %s. Name another with --map.",
+            args.map,
+            str(error).rstrip("."),
+        )
+        sys.exit(1)
     LOGGER.info("New world from %s", args.map.stem)
-    return World(
-        args.name,
-        load_tilemap(args.map, content.blocks),
-        {},
-        mode=args.game_mode,
-    )
+    return World(args.name, tilemap, {}, mode=args.game_mode)
 
 
 def apply_options(
