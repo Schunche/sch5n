@@ -35,7 +35,7 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
-from sch5n.game.config import ShakeLevel
+from sch5n.game.config import Settings, ShakeLevel
 from sch5n.i18n import tr
 
 if TYPE_CHECKING:
@@ -458,6 +458,35 @@ def test_controls_page_has_group_headings(app: App) -> None:
     assert list(app.keybinds[scene.controls]) == before
     scene.render()
     app.batch.flush()
+
+
+def test_reset_page_asks_only_where_it_loses_typed_values(app: App) -> None:
+    """Name, port and packs in use are asked about; cycled values are not."""
+    defaults = Settings()
+    app.update_settings(
+        player_name=defaults.player_name,
+        multiplayer_port=defaults.multiplayer_port,
+        resource_packs=[],
+    )
+    for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.RESOURCES):
+        assert not settings_module.reset_asks(app, page)
+    assert settings_module.reset_asks(app, Page.CONTROLS)
+    assert not settings_module.reset_asks(app, Page.MULTIPLAYER)
+
+    scene = open_page(app, Page.MULTIPLAYER)
+    app.update_settings(player_name="Mira")
+    assert settings_module.reset_asks(app, Page.MULTIPLAYER)
+    reset = next(b for b in scene.buttons if b.id == "reset")
+    scene.on_event(click(reset.rect.center))
+    assert scene.resetting
+    assert app.settings.player_name == "Mira"
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert not scene.resetting
+    assert app.settings.player_name == "Mira"
+    scene.on_event(click(reset.rect.center))
+    scene.on_event(click(reset.rect.center))
+    assert not scene.resetting
+    assert app.settings.player_name == defaults.player_name
 
 
 def test_packs_toggle_move_and_broken(

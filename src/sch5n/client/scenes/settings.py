@@ -731,6 +731,32 @@ def set_text_option(app: App, option: Option, text: str) -> None:
     app.update_settings(multiplayer_port=int(digits))
 
 
+def reset_asks(app: App, page: Page) -> bool:
+    """Whether Reset Page would lose something the player typed or set up.
+
+    Values that a click cycles through are one click from coming back. The
+    controls, the name and port and the packs in use are not.
+
+    Returns:
+        bool: True if Reset Page wants a second click on this page.
+
+    """
+    defaults = Settings()
+    settings = app.settings
+    match page:
+        case Page.CONTROLS:
+            return True
+        case Page.MULTIPLAYER:
+            return (
+                settings.player_name != defaults.player_name
+                or settings.multiplayer_port != defaults.multiplayer_port
+            )
+        case Page.RESOURCES:
+            return bool(settings.resource_packs)
+        case _:
+            return False
+
+
 def reset_page(app: App, page: Page, controls: Context) -> None:
     """Restore the defaults of one page and save.
 
@@ -802,8 +828,8 @@ class SettingsScene(Scene):
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
         self.resetting = False
-        """Whether Reset Page awaits a second click: on the controls page it
-        wipes the keys the player chose."""
+        """Whether Reset Page awaits a second click: it would wipe the keys,
+        name, port or packs the player chose (`reset_asks`)."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -1932,7 +1958,9 @@ class SettingsScene(Scene):
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
-            case "reset" if self.page is Page.CONTROLS and not self.resetting:
+            case "reset" if not self.resetting and reset_asks(
+                self.app, self.page
+            ):
                 self.resetting = True
                 self.layout()
             case "reset":
