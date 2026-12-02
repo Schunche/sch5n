@@ -14,6 +14,9 @@ if TYPE_CHECKING:
 
 INPUT, FUEL, OUTPUT = 0, 1, 2
 """Slots of a furnace."""
+FURNACE, LIT_FURNACE = "furnace", "furnace_lit"
+"""The blocks of a furnace with its fire out and burning: the game swaps
+them, so every client sees (and is lit by) the flame."""
 
 
 @dataclass(slots=True)

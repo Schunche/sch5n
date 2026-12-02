@@ -111,6 +111,39 @@ def test_the_game_runs_furnaces_it_has_opened(content: Content) -> None:
     assert out.item.name == "gold_ingot"
 
 
+def test_a_burning_furnace_shows_its_flame_and_goes_cold_after(
+    content: Content,
+) -> None:
+    """The block swaps for its lit twin while the fire is going, and back."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    blocks = content.blocks
+    tile = (4, 9)
+    game.tilemap.set(*tile, blocks.id_of("furnace"))
+    slots = game.chest_at(*tile)
+    assert slots is not None
+    game.tick(TickInput())
+    assert game.tilemap.get(*tile) == blocks.id_of("furnace")
+    slots.slots[INPUT] = ItemStack(content.items["gold_ore"])
+    slots.slots[FUEL] = ItemStack(content.items["stick"])
+    game.tick(TickInput())
+    assert game.tilemap.get(*tile) == blocks.id_of("furnace_lit")
+    lit = blocks.by_name("furnace_lit").spec
+    assert lit.light > 0
+    assert lit.station == "furnace"
+    assert lit.drop == blocks.by_name("furnace").spec.drop
+    # The stick burns out long before the smelting is done.
+    for _ in range(
+        round(content.items["stick"].spec.fuel * game.config.tick_rate) + 5
+    ):
+        game.tick(TickInput())
+    assert game.tilemap.get(*tile) == blocks.id_of("furnace")
+    # A saved world's lit furnace goes cold when nothing burns it any more.
+    game.tilemap.set(*tile, blocks.id_of("furnace_lit"))
+    slots.slots[FUEL] = None
+    game.tick(TickInput())
+    assert game.tilemap.get(*tile) == blocks.id_of("furnace")
+
+
 def test_sand_smelts_into_glass(content: Content) -> None:
     """Glass is a solid block made by smelting sand."""
     assert content.smelting["sand_block"].result.item == "glass_block"
