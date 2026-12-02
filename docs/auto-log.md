@@ -2646,10 +2646,9 @@ Design findings left for the owner (nothing changed):
 
 - The "Logging error ... I/O operation on closed file" noise in full runs came from entry point tests (`server_main`, `world_entry.main`, `viewer_main`) that ran the real `log.logger.init`: it hung a console handler on that test's captured stderr and started a queue listener thread that kept writing to the closed stream. `tests/conftest.py` now stubs `_configure` for every test and fails a test that leaves a handler on the root logger.
 - `net.discovery.Browser.close` only closed the Zeroconf object and left the `ServiceBrowser` thread running (one leaked thread per visit to the server list); it now cancels the browser first. Test in `tests/test_discovery_fakes.py`.
+- Tests that left sockets open (flagged by `python -X dev -W error::ResourceWarning`): the `server` fixture of `tests/test_server.py` now closes the server (and its listener) after the test; TCP guests are closed in the cheats, net edges and steam id tests; `test_listener_accept_errors` closes the real listener it swapped out.
 
 ## Polish backgrounds and sky pass (worker B2) (2026-12-02)
 
 - Moon: the dark side of a new or crescent moon was drawn opaque and read as a dark hole against a dusk or dawn sky; it is now half transparent (`DARK_SIDE_ALPHA`). Test in `tests/test_sky_polish.py`.
-
-- Tests that left sockets open (flagged by `python -X dev -W error::ResourceWarning`): the `server` fixture of `tests/test_server.py` now closes the server (and its listener) after the test; TCP guests are closed in the cheats, net edges and steam id tests; `test_listener_accept_errors` closes the real listener it swapped out.
 - Rain and snow fell through the ground (streaks and flakes were drawn over the dirt and the caves behind it). `WorldRenderer._rain_floor` reads the topmost solid tile of every column in view, `rain.Floor` lets a streak land on it (head stops, tail follows) and drops flakes that are under it; roofs stop the rain over the rest of the view too, not only over the camera column. Tests in `tests/test_sky_polish.py`.
