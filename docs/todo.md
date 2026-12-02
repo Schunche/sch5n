@@ -86,13 +86,7 @@ steps are in `android.md`.
 
 Work stopped on request; these are open, in this order:
 
-- **Tool art: waiting for the user's go.** Retry sheet (iron and copper
-  pickaxe, axe, shovel, lopper) was shown; on approval draw every
-  material in that style, the held lopper, and the shovel drawn behind
-  the body on the step frames. Earlier redraws (eb6d1e0 and two style
-  directions) were rejected: keep shapes unmistakable (T-shaped pick,
-  one-sided wedge axe, spade shovel), held size like the sword, clean
-  1px lines.
+- **Tool art, the rest of the set:** pickaxes are redrawn (Schun approved: head mirror-symmetric about the handle, slim, one pixel handle; made in the diamond coordinates where `x+y=15` is the handle's axis). Still to do in that style, after his go: axes (one-sided wedge), shovels (spade), loppers, the held lopper, and the shovel drawn behind the body on the step frames.
 - **Texture variants:** batches 2 and 3 done (acacia planks, fence, ladder, flowers, dead bush, mushroom). Not varied on purpose: stations, chests, doors, gates, trapdoors, torches (single pieces of furniture). Left: tall grass and fern already have several.
 
 - **Background saver:** a SIGTERM or Ctrl+C landing between `submit` marking a save running and starting its thread would leave the closing save waiting for ever (window of a few bytecodes); the dedicated server never tells a failed background save beyond its log line; chat lines are appended when a background save is asked for, not when it succeeds.
