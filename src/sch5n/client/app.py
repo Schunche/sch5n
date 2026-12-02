@@ -84,6 +84,9 @@ MAX_TICKS_PER_FRAME = 5
 UNFOCUSED_FPS = 30
 """Frames a second drawn while the window is open but another one has the
 focus: nobody is playing, and the game need not race a game of its own."""
+SCREEN_SHARE = 0.95
+"""Share of the screen a window that was too big for it is given, leaving
+room for its title bar and the taskbar."""
 WINDOW_ICON_SIZE = 64
 
 
@@ -192,6 +195,7 @@ class App:  # ruff: ignore[too-many-public-methods]
         )
         self._apply_cursor(None)
         self._restore_position()
+        self._fit_to_screen()
         self._apply_video(None)
         self._init_state()
         self._update_viewport()
@@ -893,6 +897,26 @@ class App:  # ruff: ignore[too-many-public-methods]
         s = self.settings
         if s.window_x is not None and s.window_y is not None:
             self.window.display.place((s.window_x, s.window_y))
+
+    def _fit_to_screen(self) -> None:
+        """Shrink a window that is bigger than its screen to fit on it.
+
+        A size saved on a big monitor would open with its edges, and the
+        title bar, beyond a smaller screen.
+        """
+        if self.settings.display_mode.fullscreen:
+            return
+        desktop = self.window.display.desktop_mode()
+        if desktop is None:
+            return
+        width, height = self.window.size
+        if width <= desktop.width and height <= desktop.height:
+            return
+        room = (
+            int(desktop.width * SCREEN_SHARE),
+            int(desktop.height * SCREEN_SHARE),
+        )
+        self.window.set_size((min(width, room[0]), min(height, room[1])))
 
     def _remember_window(self) -> None:
         """Save where the window is, to open it there next time."""

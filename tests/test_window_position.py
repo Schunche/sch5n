@@ -125,3 +125,20 @@ def test_the_size_of_a_fullscreen_window_is_not_kept(tmp_path: Path) -> None:
     app.release()
     s = load_settings(path.DATA_DIR, tmp_path / "settings.json")
     assert (s.window_width, s.window_height) == (900, 500)
+
+
+def test_a_window_too_big_for_the_screen_opens_smaller(tmp_path: Path) -> None:
+    """A size saved on a bigger monitor does not open beyond this one."""
+    (tmp_path / "settings.json").write_text(
+        '{"window_width": 16000, "window_height": 9000}'
+    )
+    app = open_app(tmp_path)
+    try:
+        desktop = app.window.display.desktop_mode()
+        if desktop is None:
+            pytest.skip("No monitor to measure")
+        width, height = app.window.size
+        assert width <= desktop.width
+        assert height <= desktop.height
+    finally:
+        app.release()
