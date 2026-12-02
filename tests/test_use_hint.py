@@ -1,0 +1,155 @@
+# Copyright (c) 2026 Schunche
+"""The sentence that says why an item did nothing."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from sch5n.client.feedback import Feedback
+from sch5n.client.use_hint import unused_hint
+from sch5n.game.inventory import ItemStack
+from sch5n.game.session import GameSetup, TickInput
+from sch5n.game.vitals import MAX_HUNGER
+from sch5n.i18n import set_language
+from sch5n.server.server import Server
+from tests.test_feedback import FLOOR, HIGH, SIZE, WARMUP, hold, me
+from tests.test_server import join, step
+from tests.test_session import flat_world
+
+if TYPE_CHECKING:
+    from sch5n.game.content import Content
+    from sch5n.game.player import Player
+    from sch5n.net.client import ClientSession, ClientWorld
+
+SETUP = GameSetup(seed=1, spawn=(0, 0))
+
+
+@pytest.fixture
+def server(content: Content) -> Server:
+    """Run a server on a flat world.
+
+    Returns:
+        Server: The server.
+
+    """
+    return Server(content, flat_world(content), SETUP, name="test")
+
+
+def settled(
+    server: Server, content: Content, item: str
+) -> tuple[ClientSession, ClientWorld, Player, int]:
+    """Join, stand on the floor and hold an item.
+
+    Returns:
+        tuple: The session, world, player, and the tile column of the player.
+
+    """
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, item)
+    world, player = me(alice)
+    return alice, world, player, int(player.body.center[0] // SIZE)
+
+
+@pytest.mark.parametrize(
+    ("item", "click", "said"),
+    [
+        (
+            "shears",
+            ((0, FLOOR - 1), "place"),
+            "There is no sheep there to shear",
+        ),
+        (
+            "wooden_hoe",
+            ((1, FLOOR - HIGH + 1), "place"),
+            "Only bare dirt or grass can be tilled",
+        ),
+        ("bucket", ((1, FLOOR - 1), "place"), "Nothing there to fill it with"),
+        (
+            "bone_meal",
+            ((1, FLOOR - 1), "place"),
+            "Aim it at a growing plant or a young animal",
+        ),
+        (
+            "fishing_rod",
+            ((1, FLOOR), "place"),
+            "Fishing needs water: aim the line at a lake",
+        ),
+        ("bread", ((1, FLOOR - 1), "use"), "You are not hungry"),
+    ],
+)
+def test_an_item_that_does_nothing_says_why(
+    server: Server,
+    content: Content,
+    item: str,
+    click: tuple[tuple[int, int], str],
+    said: str,
+) -> None:
+    """Each silent use answers with a sentence, once per press."""
+    _, world, player, column = settled(server, content, item)
+    player.vitals.hunger = MAX_HUNGER
+    tile, button = click
+    target = (column + tile[0], tile[1])
+    assert player.can_reach(target, world.tilemap)
+    feedback = Feedback()
+    pressed = TickInput(
+        target=target, use=button == "use", place=button == "place"
+    )
+    assert feedback.unused(world, player, pressed) == said
+    assert feedback.unused(world, player, pressed) is None
+    assert feedback.unused(world, player, TickInput(target=target)) is None
+    assert feedback.unused(world, player, pressed) == said
+
+
+def test_working_uses_stay_silent(server: Server, content: Content) -> None:
+    """Hoe on dirt, bucket on water, food when hungry: nothing to say."""
+    alice, world, player, column = settled(server, content, "wooden_hoe")
+    ground = (column + 1, FLOOR)
+    assert (
+        unused_hint(world, player, use=False, place=True, target=ground)
+        is None
+    )
+    hold(server, alice, content, "bread")
+    player.vitals.hunger = MAX_HUNGER - 5
+    air = (column + 1, FLOOR - 1)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=air) is None
+    )
+    # Nothing held, nothing to say either.
+    server.game.players[world.local_id].inventory.slots[0] = None  # type: ignore[index]
+    step(server, [alice], 2)
+    assert unused_hint(world, player, use=True, place=True, target=air) is None
+
+
+def test_a_bow_without_arrows_says_so_and_with_them_does_not(
+    server: Server, content: Content
+) -> None:
+    """The missing ammunition is named."""
+    alice, world, player, column = settled(server, content, "bow")
+    target = (column + 2, FLOOR - 2)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        == "You have no Arrow to shoot"
+    )
+    inventory = server.game.players[world.local_id].inventory  # type: ignore[index]
+    inventory.slots[1] = ItemStack(content.items["arrow"], 5)
+    step(server, [alice], 2)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        is None
+    )
+
+
+def test_the_sentences_are_in_hungarian(
+    server: Server, content: Content
+) -> None:
+    """The notices go through the catalog."""
+    set_language("hu")
+    _, world, player, column = settled(server, content, "shears")
+    said = unused_hint(
+        world, player, use=False, place=True, target=(column, FLOOR - 1)
+    )
+    assert said is not None
+    assert "birka" in said

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sch5n.client.placement import placement_refused
+from sch5n.client.use_hint import unused_hint
 
 if TYPE_CHECKING:
     from sch5n.game.player import Player
@@ -48,6 +49,8 @@ class Feedback:
         self.refused: tuple[tuple[int, int], int] | None = None
         """The tile a block was refused at, and ticks of glow left."""
         self._placing = False
+        self._hint_use = False
+        self._hint_place = False
         self._near_full = 0
         self._warned = False
         self._tool: HeldTool | None = None
@@ -87,6 +90,25 @@ class Feedback:
             return False
         self.refused = (inp.target, REFUSED_TICKS)
         return True
+
+    def unused(
+        self, world: ClientWorld, player: Player, inp: TickInput
+    ) -> str | None:
+        """Notice a click with an item that does nothing, and say why.
+
+        Returns:
+            str | None: A sentence the tick a button is pressed, if the
+            held item has no effect where it was aimed.
+
+        """
+        use = inp.use and not self._hint_use
+        place = inp.place and not self._hint_place
+        self._hint_use, self._hint_place = inp.use, inp.place
+        if not use and not place:
+            return None
+        return unused_hint(
+            world, player, use=use, place=place, target=inp.target
+        )
 
     def full(self, world: ClientWorld, player: Player, reach: float) -> bool:
         """Notice items lying at the feet of a player with no room for them.

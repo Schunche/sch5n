@@ -162,6 +162,8 @@ REFUSED_COLOR = (235, 60, 50)
 """Outline of a tile a block was turned down at."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
+UNUSED_NOTICE_TICKS = 150
+"""How long the reason an item did nothing stays up."""
 WARNING_SECONDS = 1.0
 """Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
@@ -2700,6 +2702,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         feedback, world = self.feedback, self.world
         feedback.tick()
         if feedback.placement(world, player, inp):
+            audio.play("deny", settings)
+        if (idle := feedback.unused(world, player, inp)) is not None:
+            self.show_notice(idle, UNUSED_NOTICE_TICKS)
             audio.play("deny", settings)
         reach = self.app.content.game.floating_item.pickup_reach
         if feedback.full(world, player, reach * self.tile_size):

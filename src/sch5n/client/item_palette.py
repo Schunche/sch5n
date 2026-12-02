@@ -83,9 +83,7 @@ class ItemPalette:
         self._base, self._area = base, area
         left, top, right, bottom = area
         pad = scaled(base, PANEL_PAD)
-        field_top = (
-            top + scaled(base, PANEL_TITLE) + scaled(base, SEARCH_GAP)
-        )
+        field_top = top + scaled(base, PANEL_TITLE) + scaled(base, SEARCH_GAP)
         border = base.border
         step = base.slot_size + base.padding
         inside = 2 * (pad + border)
