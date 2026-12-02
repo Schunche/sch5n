@@ -278,6 +278,14 @@ SPLASH_GAIN = 0.7
 """Loudness of diving in, as a share of an effect."""
 SPLASH_OUT_GAIN = 0.35
 """Loudness of climbing out: only a soft drip and wash."""
+HOTBAR_SOUND = "ui_hover"
+"""The soft tick of the menus, which the hotbar borrows."""
+HOTBAR_GAP = 3
+"""Ticks between two ticks of the hotbar selection moving, so a wheel spun
+fast does not chatter."""
+HOTBAR_ECHO = 10
+"""Ticks in which a move of the selection still counts as the answer to a key
+or wheel the player used (the server confirms it, and may be far away)."""
 LAVA_HEARING = 8
 """Tiles from the player within which lava bubbles can be heard."""
 LAVA_BUBBLE_CHANCE = 0.5
@@ -421,6 +429,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._splashed = -SPLASH_GAP
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
+        self._hotbar_seen = 0
+        """The hotbar slot that was selected a tick ago."""
+        self._hotbar_asked = -HOTBAR_ECHO - 1
+        """Tick at which the player last asked to move the selection."""
+        self._hotbar_ticked = -HOTBAR_GAP
+        """Tick of the last tick sound of the selection moving."""
         self.soundscape = Soundscape(app.audio)
         """Hears the world: steps, blows, blocks, the ambience."""
         self.smart = SmartAim()
@@ -1499,7 +1513,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or hit_button(self.buttons, pos) is not None
         )
 
-    def _toggle_inventory(self) -> None:
+    def _toggle_inventory(self, *, sound: bool = True) -> None:
+        # An open chest has its own lid sound, and the world map its own.
+        if sound and self.world.chest is None:
+            self.app.audio.play("ui_click", self.app.settings)
         self.inventory_open = not self.inventory_open
         if not self.inventory_open:
             self.palette.focused = False
@@ -1528,8 +1545,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.DROP_ITEM:
                 self._drop_item(whole=self._ctrl_held())
             case Action.HOTBAR_NEXT if not self.inventory_open:
+                self._hotbar_asked = self.ticks
                 inventory(InventoryAction.SCROLL, 1)
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:
+                self._hotbar_asked = self.ticks
                 inventory(InventoryAction.SCROLL, -1)
             case _ if action.hotbar_slot is not None:
                 self._pick_hotbar(action.hotbar_slot)
@@ -1551,6 +1570,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is None or not self.mouse.swap_hotbar(
             slot, target, self.world.inventory
         ):
+            self._hotbar_asked = self.ticks
             self.session.inventory(InventoryAction.SELECT, target)
 
     def _toggle_map(self, action: Action) -> None:
@@ -1562,7 +1582,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.minimap_open = not self.minimap_open
             return
         if self.inventory_open:
-            self._toggle_inventory()
+            self._toggle_inventory(sound=False)
         self.world_map.show()
 
     def _on_map_event(self, event: Event) -> None:
@@ -1641,6 +1661,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             self.book.open = not self.book.open
             self.furnace_book.open = False
+            self.app.audio.play("ui_click", self.app.settings)
         return True
 
     def _furnace_arrow_rect(self) -> Rect | None:
@@ -1672,6 +1693,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self.furnace_book.open = not self.furnace_book.open
             self.book.open = False
+            self.app.audio.play("ui_click", self.app.settings)
         return True
 
     def _on_gui_click(self, event: MouseButtonEvent) -> bool:
@@ -1692,6 +1714,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if slot is None:
                 return False
             if event.button == keys.MOUSE_BUTTON_LEFT:
+                self._hotbar_asked = self.ticks
                 self.session.inventory(InventoryAction.SELECT, slot)
             return True
         self.palette.focused = False
@@ -3272,6 +3295,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if held > self._items_seen > 0 and not self.inventory_open:
             audio.play("pickup", settings, gain=0.5)
         self._items_seen = held
+        self._tick_hotbar()
         if self.session.chat_count > self._chat_sounded:
             audio.play(
                 "whisper" if self._whispered_to_me() else "chat",
@@ -3279,6 +3303,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 gain=0.6,
             )
         self._chat_sounded = self.session.chat_count
+
+    def _tick_hotbar(self) -> None:
+        """Tick softly as the player moves the selected hotbar slot.
+
+        Their own key, wheel or click does; the world doing it (a respawn)
+        does not.
+        """
+        selected = self.world.inventory.selected
+        if (
+            selected != self._hotbar_seen
+            and self.ticks - self._hotbar_asked <= HOTBAR_ECHO
+            and self.ticks - self._hotbar_ticked >= HOTBAR_GAP
+        ):
+            self._hotbar_ticked = self.ticks
+            self.app.audio.play(HOTBAR_SOUND, self.app.settings)
+        self._hotbar_seen = selected
 
     def _whispered_to_me(self) -> bool:
         """Tell whether someone whispered to this player just now.
