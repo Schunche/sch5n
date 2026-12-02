@@ -279,6 +279,7 @@ TEXT_OPTIONS = {
 """Options typed in, with the longest text each takes."""
 
 PAGE_NOTES: dict[Page, str] = {
+    Page.VIDEO: "Left click: next value. Right click: previous.",
     Page.AUDIO: "Music, effects and ambience mix under the master volume.",
     Page.INTERFACE: "Left click: next value. Right click: previous.",
     Page.MULTIPLAYER: "Used the next time you host or join a game.",
