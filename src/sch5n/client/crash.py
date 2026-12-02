@@ -94,8 +94,11 @@ def _write_to_console(text: str) -> None:
         sys.stderr.write(f"sch5n: {text}\n")
 
 
-def startup_failed(error: BaseException) -> NoReturn:
+def startup_failed(error: BaseException, *, dialog: bool = True) -> NoReturn:
     """Report that the game could not start, and end it.
+
+    `dialog` is off for a run that nobody watches (`--hidden`): a dialog
+    would wait for a click for ever.
 
     Raises:
         SystemExit: Always.
@@ -104,12 +107,15 @@ def startup_failed(error: BaseException) -> NoReturn:
     LOGGER.error("The game could not start", exc_info=error)
     text = describe_startup_failure(error)
     _write_to_console(text)
-    show_dialog(tr("sch5n could not start"), text)
+    if dialog:
+        show_dialog(tr("sch5n could not start"), text)
     raise SystemExit(EXIT_CODE)
 
 
-def crashed(error: BaseException) -> NoReturn:
+def crashed(error: BaseException, *, dialog: bool = True) -> NoReturn:
     """Report that the game stopped by itself, and end it.
+
+    `dialog` is off for a run that nobody watches (`--hidden`).
 
     Raises:
         SystemExit: Always.
@@ -118,5 +124,6 @@ def crashed(error: BaseException) -> NoReturn:
     LOGGER.error("The game stopped on an error", exc_info=error)
     text = describe_crash(error)
     _write_to_console(text)
-    show_dialog(tr("sch5n stopped"), text)
+    if dialog:
+        show_dialog(tr("sch5n stopped"), text)
     raise SystemExit(EXIT_CODE)

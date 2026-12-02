@@ -69,8 +69,12 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _apply_window_choice(args: argparse.Namespace) -> None:
+def _apply_window_choice(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> None:
     """Pass the window options on, before the window opens."""
+    if args.gl == "es" and args.window == "glfw":
+        parser.error("--gl es needs --window sdl")
     request_window(args.window, args.gl)
 
 
@@ -87,11 +91,11 @@ def _play(options: Options, first: Callable[[App], Scene]) -> None:
     try:
         app = App(options)
     except Exception as error:  # ruff: ignore[blind-except]
-        startup_failed(error)
+        startup_failed(error, dialog=not options.hidden)
     try:
         app.run(first)
     except Exception as error:  # ruff: ignore[blind-except]
-        crashed(error)
+        crashed(error, dialog=not options.hidden)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -124,9 +128,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     add_common_arguments(parser)
     args = parser.parse_args(argv)
+    if args.map is not None and not args.map.exists():
+        parser.error(f"the map {args.map} does not exist")
 
     _init()
-    _apply_window_choice(args)
+    _apply_window_choice(parser, args)
     _play(
         Options(
             map_path=args.map,
@@ -202,6 +208,10 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     map_path = args.map or map_file(DEFAULT_MAP)
+    if not map_path.exists() and not (args.edit or args.edit_default):
+        parser.error(
+            f"the map {map_path} does not exist; --edit starts a new one"
+        )
     if args.edit and is_protected(map_path):
         hint = (
             " To change it on purpose, use `view --edit-default`."
@@ -216,7 +226,7 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
         parser.error("--edit-default only edits the default map; use --edit")
 
     _init()
-    _apply_window_choice(args)
+    _apply_window_choice(parser, args)
     _play(
         Options(
             map_path=map_path,

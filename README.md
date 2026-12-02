@@ -93,7 +93,7 @@ their way and how often a prediction was corrected.
       sch5n server --port 47315 --map map1 --name "My server"
       sch5n server --no-lan   # do not announce it on the local network
 
-  Ctrl+C stops and saves it. The world is saved under the server's name
+  Ctrl+C (or SIGTERM, as a service manager sends) stops and saves it. The world is saved under the server's name
   and continued on the next start; `--map` only seeds a new one, and
   `--worlds-dir` saves elsewhere. Port 47315 is the default; players on
   other networks need it forwarded on the server's router.

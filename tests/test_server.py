@@ -6,7 +6,9 @@ from __future__ import annotations
 import logging
 import multiprocessing
 import os
+import signal
 import socket
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import time
 from collections import deque
@@ -75,6 +77,8 @@ SURFACE = 10
 """Top row of `flat_world`."""
 HOTBAR_PICK = 4
 PLAYERS = 2
+SERVER_START_TIMEOUT = 60.0
+"""Seconds a server process may take to start or to stop."""
 # Differs between test processes, so games announced by another run on the
 # same network are not mistaken for this one's.
 DISCOVERY_PORT = 41000 + os.getpid() % 10000 * 2
@@ -634,6 +638,42 @@ def test_dedicated_server_runs_and_keeps_its_world(
     with caplog.at_level(logging.INFO, logger="sch5n"):
         server_main(arguments)
     assert "Continuing the world" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
+def test_a_stopped_dedicated_server_saves_on_sigterm(tmp_path: Path) -> None:
+    """A service manager's SIGTERM stops the server as Ctrl+C does."""
+    command = [
+        sys.executable,
+        "-m",
+        "sch5n.server",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "0",
+        "--no-lan",
+        "--name",
+        "Termed",
+        "--worlds-dir",
+        str(tmp_path),
+    ]
+    with subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
+        command,
+        stderr=subprocess.PIPE,
+        text=True,
+        # Not inherited as ignored from a shell that started this in the
+        # background.
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),  # ruff: ignore[subprocess-popen-preexec-fn]
+    ) as server:
+        assert server.stderr is not None
+        deadline = time.monotonic() + SERVER_START_TIMEOUT
+        while "Players join" not in (line := server.stderr.readline()):
+            assert line, "the server ended before it listened"
+            assert time.monotonic() < deadline
+        server.terminate()
+        assert server.wait(timeout=SERVER_START_TIMEOUT) == 0
+        assert "Stopped" in server.stderr.read()
+    assert world_path(tmp_path, "Termed").exists()
 
 
 def loaded_gui_modules() -> list[str]:

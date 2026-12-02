@@ -19,14 +19,51 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+def _size(text: str) -> int:
+    """Read a size in tiles for the command line.
+
+    Returns:
+        int: The size, at least 1.
+
+    Raises:
+        argparse.ArgumentTypeError: It is not a whole number above 0.
+
+    """
+    try:
+        size = int(text)
+    except ValueError:
+        size = 0
+    if size < 1:
+        msg = f"{text!r} is not a size (a whole number above 0)"
+        raise argparse.ArgumentTypeError(msg)
+    return size
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Generate a map file."""
     defaults = WorldSpec()
     parser = argparse.ArgumentParser(prog="sch5n generate")
-    parser.add_argument("name", nargs="?", default="procedural")
-    parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--width", type=int, default=defaults.right)
-    parser.add_argument("--height", type=int, default=defaults.bottom)
+    parser.add_argument(
+        "name",
+        nargs="?",
+        default="procedural",
+        help="name of the map, saved in the maps folder (default: procedural)",
+    )
+    parser.add_argument(
+        "--seed", type=int, default=None, help="default: a random one"
+    )
+    parser.add_argument(
+        "--width",
+        type=_size,
+        default=defaults.right,
+        help=f"columns (default: {defaults.right})",
+    )
+    parser.add_argument(
+        "--height",
+        type=_size,
+        default=defaults.bottom,
+        help=f"rows (default: {defaults.bottom})",
+    )
     developing = path.is_developing()
     if developing:
         parser.add_argument(

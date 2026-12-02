@@ -80,6 +80,20 @@ def test_failing_to_start_is_shown_logged_and_ends_the_game(
 
 
 @pytest.mark.usefixtures("english")
+def test_a_run_nobody_watches_shows_no_dialog(
+    dialogs: list[tuple[str, str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With `dialog` off (`--hidden`) a failure only ends the run, as text."""
+    with pytest.raises(SystemExit) as ended:
+        crash.startup_failed(WindowError("no context"), dialog=False)
+    assert ended.value.code == 1
+    with pytest.raises(SystemExit):
+        crash.crashed(RuntimeError("boom"), dialog=False)
+    assert not dialogs
+    assert "boom" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("english")
 def test_a_launch_without_a_console_still_ends_cleanly(
     dialogs: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -130,10 +144,26 @@ def test_the_entry_point_reports_instead_of_a_traceback(
     monkeypatch.setattr(client_entry, "init_logging", lambda: None)
     monkeypatch.setattr(client_entry, "request_window", lambda *_: None)
     with pytest.raises(SystemExit) as ended:
-        client_entry.main(["--hidden"])
+        client_entry.main([])
     assert ended.value.code == 1
     assert dialogs[0][0] == title
     assert str(error) in dialogs[0][1]
+    FailingApp.fail = {}
+
+
+@pytest.mark.usefixtures("english")
+def test_a_hidden_run_that_fails_does_not_wait_for_a_click(
+    monkeypatch: pytest.MonkeyPatch, dialogs: list[tuple[str, str]]
+) -> None:
+    """`--hidden` is for scripts: the failure ends the run without a dialog."""
+    FailingApp.fail = {"start": WindowError("no window")}
+    monkeypatch.setattr(client_entry, "App", FailingApp)
+    monkeypatch.setattr(client_entry, "init_logging", lambda: None)
+    monkeypatch.setattr(client_entry, "request_window", lambda *_: None)
+    with pytest.raises(SystemExit) as ended:
+        client_entry.main(["--hidden"])
+    assert ended.value.code == 1
+    assert not dialogs
     FailingApp.fail = {}
 
 

@@ -316,9 +316,32 @@ def test_client_init_and_window_choice(
     )
     client_entry._init()  # ruff: ignore[private-member-access]
     client_entry._apply_window_choice(  # ruff: ignore[private-member-access]
-        SimpleNamespace(window="glfw", gl="es")  # type: ignore[arg-type]
+        argparse.ArgumentParser(),
+        SimpleNamespace(window="sdl", gl="es"),  # type: ignore[arg-type]
     )
-    assert seen == [1, ("glfw", "es")]
+    assert seen == [1, ("sdl", "es")]
+
+
+def test_opengl_es_with_glfw_is_refused_by_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Not a graphics driver complaint, but what is wrong with the options."""
+    with pytest.raises(SystemExit) as stopped:
+        client_entry.main(["--window", "glfw", "--gl", "es", "--hidden"])
+    assert stopped.value.code == 2
+    assert "--gl es needs --window sdl" in capsys.readouterr().err
+
+
+def test_a_map_that_is_not_there_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Playing or viewing one says so at once; only editing may start it."""
+    missing = str(tmp_path / "nowhere.json")
+    for start in (client_entry.main, client_entry.viewer_main):
+        with pytest.raises(SystemExit) as stopped:
+            start(["--map", missing, "--hidden"])
+        assert stopped.value.code == 2
+        assert "does not exist" in capsys.readouterr().err
 
 
 # Server
@@ -326,6 +349,17 @@ def test_client_init_and_window_choice(
 
 def _args(argv: Sequence[str] = ()) -> argparse.Namespace:
     return server_entry.parse_arguments(argv)
+
+
+@pytest.mark.parametrize("port", ["99999", "-1", "http"])
+def test_server_port_must_be_a_port(
+    port: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A number out of range is a usage error, not a traceback."""
+    with pytest.raises(SystemExit) as stopped:
+        _args(["--port", port])
+    assert stopped.value.code == 2
+    assert "is not a port number" in capsys.readouterr().err
 
 
 def test_server_defaults() -> None:
@@ -628,6 +662,18 @@ def test_generate_writes_map(
         "16",
     ])
     assert (tmp_path / "tiny.json").exists()
+
+
+@pytest.mark.parametrize("size", ["0", "-5", "wide"])
+def test_generate_needs_a_real_size(
+    size: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A width or height that is no size is a usage error."""
+    for option in ("--width", "--height"):
+        with pytest.raises(SystemExit) as stopped:
+            world_entry.main(["x", option, size])
+        assert stopped.value.code == 2
+        assert "is not a size" in capsys.readouterr().err
 
 
 def test_generate_random_seed(

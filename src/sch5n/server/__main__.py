@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 AUTOSAVE_SECONDS = 180.0
 """Seconds between the saves of a running dedicated server."""
+MAX_PORT = 65535
 MAX_CATCH_UP_TICKS = 5
 """Ticks skipped instead of run late after a stall, like a slow disk."""
 
@@ -59,7 +60,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--port",
-        type=int,
+        type=_port,
         default=DEFAULT_PORT,
         help=f"TCP port (default: {DEFAULT_PORT}, 0 picks a free one)",
     )
@@ -143,6 +144,26 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         help="stop after this many ticks (for automated runs)",
     )
     return parser.parse_args(argv)
+
+
+def _port(text: str) -> int:
+    """Read a TCP port number for the command line.
+
+    Returns:
+        int: The port, 0 to 65535.
+
+    Raises:
+        argparse.ArgumentTypeError: It is not a number in that range.
+
+    """
+    try:
+        port = int(text)
+    except ValueError:
+        port = -1
+    if not 0 <= port <= MAX_PORT:
+        msg = f"{text!r} is not a port number (0 to {MAX_PORT})"
+        raise argparse.ArgumentTypeError(msg)
+    return port
 
 
 def read_console(commands: queue.SimpleQueue[str]) -> None:
@@ -337,6 +358,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         " Ctrl+C to stop and save.",
         port,
     )
+    # A service manager or `docker stop` ends the server with SIGTERM: stop
+    # and save as for Ctrl+C, not die with the last minutes unsaved.
+    previous = signal.signal(signal.SIGTERM, _interrupt)
     try:
         run(
             server,
@@ -348,12 +372,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     except KeyboardInterrupt:
         # Shutting down takes a moment; another Ctrl+C must not cut it.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         LOGGER.info("Stopping")
     finally:
         server.close()
         finish_closing()
         server.save(save_path)
+        signal.signal(signal.SIGTERM, previous)
     LOGGER.info("Stopped")
+
+
+def _interrupt(_signum: int, _frame: object) -> None:
+    """Stop the server as Ctrl+C does.
+
+    Raises:
+        KeyboardInterrupt: Always.
+
+    """
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":
