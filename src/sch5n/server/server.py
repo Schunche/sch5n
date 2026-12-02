@@ -1227,6 +1227,8 @@ class Server:
                 lines.append(
                     f"The difficulty is {self.game.difficulty.label}."
                 )
+            case "say" if not argument.strip():
+                lines.append("Use say TEXT.")
             case "say":
                 self.say(argument)
             case "players":
@@ -1242,6 +1244,8 @@ class Server:
             case "":
                 pass
             case _:
+                if command not in {"help", "?"}:
+                    lines.append(f"Unknown command '{command}'.")
                 lines.append(
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
                     "players, difficulty."
