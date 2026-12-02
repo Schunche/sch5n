@@ -6,8 +6,8 @@ from __future__ import annotations
 from sch5n.client import keys
 from sch5n.client.chat import (
     RECENT_LINES,
-    SHOWN_LINES,
     SHOW_SECONDS,
+    SHOWN_LINES,
     TIP_PREFIX,
     ChatBox,
     cell_positions,
