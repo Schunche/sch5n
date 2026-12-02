@@ -98,6 +98,8 @@ HEART_PIXEL = 2
 HEART_COLORS = {"#": (255, 82, 122), "o": (255, 214, 224)}
 MIN_NAME = "WWWWWW"
 """The least of a world's name worth showing beside its details."""
+MIN_NAME_WITH_MODE = "WWW"
+"""The least of it beside a mode or cheats: those are cut after the name."""
 MESSAGE_NAME = 22
 """Most characters of a world's name in a message, which has one line."""
 HEART_GAP = 8
@@ -335,8 +337,8 @@ class WorldsScene(Scene):
         The mode is left out for survival and cheats when off. The time goes
         first when the row is too narrow for the whole name.
 
-        Room is kept for the favorite heart on either side, so the label
-        stays centered.
+        A favorite keeps room for its heart on either side, so the label
+        stays centered. A long name is cut before the mode and cheats are.
 
         Returns:
             str: The label.
@@ -353,9 +355,9 @@ class WorldsScene(Scene):
         font = self.app.ui.font(self.app.ui.button.font_size)
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
         heart = len(HEART_ROWS[0]) * cell
-        room = row_width - 2 * (
-            self.app.ui.button_padding() + px(HEART_GAP) + heart
-        )
+        room = row_width - 2 * self.app.ui.button_padding()
+        if world.favorite:
+            room -= 2 * (px(HEART_GAP) + heart)
         measure = self.app.text.measure
         name = measure(world.name, font)[0]
         # What follows the name, most first; the name matters most, so what
@@ -369,10 +371,12 @@ class WorldsScene(Scene):
             "",
         ]
         enough = measure(MIN_NAME + ELLIPSIS, font)[0]
+        least = measure(MIN_NAME_WITH_MODE + ELLIPSIS, font)[0]
         left, suffix = room, ""
         for suffix in suffixes:
             left = room - measure(suffix, font)[0]
-            if name <= left or (suffix != suffixes[0] and left >= enough):
+            floor = least if suffix == suffixes[2] and extras else enough
+            if name <= left or (suffix != suffixes[0] and left >= floor):
                 break
         return self.app.text.fit(world.name, font, left) + suffix
 

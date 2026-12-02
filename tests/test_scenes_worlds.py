@@ -176,6 +176,23 @@ def test_a_narrow_row_keeps_the_name_before_the_details(
     assert "(" not in narrow
 
 
+def test_a_long_name_is_cut_before_the_mode_and_cheats(
+    screen: WorldsScene,
+) -> None:
+    """The name goes to an ellipsis first; the mode and cheats stay."""
+    info = WorldInfo(
+        "W" * 40,
+        screen.worlds[0].path,
+        time.time(),
+        mode=GameMode.CREATIVE,
+        cheats=True,
+    )
+    label = screen.world_label(info, time.time(), 330)
+    assert label.startswith("WW")
+    assert "..." in label or "\u2026" in label
+    assert label.endswith("(Creative, Cheats)")
+
+
 def test_favorite_toggles_and_blocks_deleting(screen: WorldsScene) -> None:
     """A favorite goes on top, and cannot be deleted until unpinned."""
     last = screen.worlds[-1].name
