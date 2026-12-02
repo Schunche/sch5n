@@ -48,10 +48,10 @@ def test_odd_digits_do_not_break_a_command(
 
 
 def test_a_superscript_is_not_an_amount(content: Content) -> None:
-    """`/give stick ²` finds no item called `stick_²` and names it."""
+    """`/give stick ²` finds no item called `stick_²`, names it, offers one."""
     server, alice = alone(content, CHEATY)
     type_lines(server, [alice], alice, ["/give stick ²"])
-    assert said(alice)[-1] == "No item called 'stick ²'."
+    assert said(alice)[-1] == ("No item called 'stick ²'. Did you mean stick?")
     assert "stick" not in held(server, "alice")
 
 
@@ -61,7 +61,7 @@ def test_an_unknown_item_is_named_and_translated(content: Content) -> None:
     type_lines(server, [alice], alice, ["/give wood 3", "/give"])
     lines = said(alice)
     assert lines[-2] == "No item called 'wood'."
-    assert lines[-1].startswith("Use /give")
+    assert lines[-1].startswith("Name an item first. Use /give")
     set_language("hu")
     assert translate_line(lines[-2]) == "Nincs ilyen nevű tárgy: 'wood'."
 
@@ -79,14 +79,16 @@ def test_a_huge_time_skip_is_refused(content: Content) -> None:
     before = server.game.time_offset
     type_lines(server, [alice], alice, ["/time add " + "9" * HUGE])
     assert server.game.time_offset == before
-    assert said(alice)[-1].startswith("Use /time add")
+    assert said(alice)[-1].endswith(
+        "Use /time add <ticks>. A day is 24000 ticks."
+    )
 
 
 def test_recipes_without_an_item_shows_the_use(content: Content) -> None:
     """`/recipes` alone does not dump the first recipes of the book."""
     server, alice = alone(content, CHEATY)
     type_lines(server, [alice], alice, ["/recipes", "/recipe  "])
-    assert said(alice) == ["Use /recipes <item>."] * 2
+    assert said(alice) == ["Name an item first. Use /recipes <item>."] * 2
 
 
 def test_a_bare_slash_shows_the_help(content: Content) -> None:
@@ -230,3 +232,62 @@ def test_clear_empties_everything_carried(content: Content) -> None:
     assert not any(inventory.crafting)
     assert not any(inventory.armor)
     assert inventory.cursor is None
+
+
+MISUSE = {
+    "/kick": "Name a player first. Use /kick <player> [reason].",
+    "/mute": "Name a player first. Use /mute <player>.",
+    "/unban": "Name a player first. Use /unban <player>.",
+    "/msg": "Name a player first. Use /msg <player> <text>.",
+    "/msg bob": "Write a message after the name. Use /msg <player> <text>.",
+    "/msg zed hi": "Nobody is called 'zed'. Use /msg <player> <text>.",
+    "/give": "Name an item first. Use /give [player] <item> [amount].",
+    "/give bob": "Name an item first. Use /give [player] <item> [amount].",
+    "/effect": "Name an effect first. Use /effect [player] <name|clear> "
+    "[seconds].",
+    "/effect swiftness soon": "'soon' is not a number of seconds. Use "
+    "/effect [player] <name|clear> [seconds].",
+    "/effect nonsense": "No effect called 'nonsense'. Try regeneration, "
+    "swiftness, leaping, featherfall, night_vision, sticky, clear.",
+    "/tp": "Name a player first. Use /tp <player> [to-player].",
+    "/tp zed": "Nobody is called 'zed'. Use /tp <player> [to-player].",
+    "/tp alice bob extra": "Unexpected 'extra'. Use /tp <player> [to-player].",
+    "/clear zed": "Nobody is called 'zed'. Use /clear [player].",
+    "/clear bob extra": "Unexpected 'extra'. Use /clear [player].",
+    "/home zed": "Nobody is called 'zed'. Use /home [player].",
+    "/time fast": "Unknown time option 'fast'. Use /time set <moment|ticks> "
+    "| add <ticks> | speed <n> | query.",
+    "/time day": "Did you mean /time set day?",
+    "/time set": "Say what time to set. Use /time set <sunrise|day|noon|"
+    "sunset|night|midnight|ticks>.",
+    "/time set later": "'later' is not a time of day or a number of ticks. "
+    "Use /time set <sunrise|day|noon|sunset|night|midnight|ticks>.",
+    "/time add": "Add a number. Use /time add <ticks>.",
+    "/time add 1.5": "'1.5' is not a number. Use /time add <ticks>.",
+    "/time speed fast": "'fast' is not a number. Use /time speed <0 to 100>.",
+    "/time speed 500": "'500' is out of range. Use /time speed <0 to 100>.",
+    "/weather hail": "'hail' is not a kind of weather. Use /weather "
+    "[clear|cloudy|rain|storm|fog|snow|auto].",
+    "/difficulty brutal": "'brutal' is not a difficulty. Use /difficulty "
+    "[peaceful|easy|normal|hard].",
+    "/locate": "Name a place first. Use /locate "
+    "<vault|hut|mine|well|shrine|biome>.",
+    "/locate moon": "'moon' is not a place or a biome. Use /locate "
+    "<vault|hut|mine|well|shrine|biome>.",
+    "/sign": "Say what to write on the sign. Use /sign <text>.",
+    "/me": "Say what you do. Use /me <action>.",
+}
+"""Commands given too little or the wrong thing, and what they answer."""
+
+
+@pytest.mark.parametrize("line", list(MISUSE))
+def test_a_misused_command_says_what_was_wrong(
+    content: Content, line: str
+) -> None:
+    """Each reply names the mistake and the right way to use the command."""
+    server, alice, bob = hosted(content, CHEATY)
+    type_lines(server, [alice, bob], alice, [line])
+    assert said(alice)[-1] == MISUSE[line]
+    assert any(hint in said(alice)[-1] for hint in ("Use /", "Did you", "Try"))
+    set_language("hu")
+    assert translate_line(said(alice)[-1]) != said(alice)[-1]

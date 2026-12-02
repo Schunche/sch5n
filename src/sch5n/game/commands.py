@@ -550,11 +550,11 @@ def run_command(
             return CommandResult(
                 recipes_for(argument, content)
                 if argument
-                else (f"Use {usage("recipes")}.",)
+                else (f"Name an item first. Use {usage("recipes")}.",)
             )
         case "me" if argument:
             return CommandResult(public=f"* {sender} {argument}")
         case "me":
-            return CommandResult((f"Use {usage("me")}.",))
+            return CommandResult((f"Say what you do. Use {usage("me")}.",))
         case _:
             return CommandResult((unknown_command(command, cheats=cheats),))

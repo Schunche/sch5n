@@ -9,6 +9,7 @@ over TCP. It imports nothing that needs a window, so it runs headless.
 
 from __future__ import annotations
 
+import difflib
 import time
 from collections import deque
 from dataclasses import dataclass, field, replace
@@ -340,6 +341,40 @@ def _count(word: str) -> int | None:
         return int(word)
     except ValueError:
         return None
+
+
+def _not_a_number(text: str, wanted: str) -> str:
+    """Tell that a number was missing or was not one.
+
+    Returns:
+        str: The reply, ending with how to use the command.
+
+    """
+    if not text:
+        return f"Add a number. Use {wanted}."
+    return f"{text!r} is not a number. Use {wanted}."
+
+
+def _unknown_player(words: str, wanted: str) -> str:
+    """Tell that no player here goes by the name a command was given.
+
+    Returns:
+        str: The reply, ending with how to use the command.
+
+    """
+    if not words:
+        return f"Name a player first. Use {wanted}."
+    return f"Nobody is called {words.split(maxsplit=1)[0]!r}. Use {wanted}."
+
+
+def _unexpected(words: str, wanted: str) -> str:
+    """Tell that a command was given more than it takes.
+
+    Returns:
+        str: The reply, ending with how to use the command.
+
+    """
+    return f"Unexpected {words!r}. Use {wanted}."
 
 
 def _tell(client: _Client, text: str) -> None:
@@ -1134,7 +1169,7 @@ class Server:
             reply(self._ban_summary())
             return
         if not who:
-            reply(f"Use {usage(command)}.")
+            reply(f"Name a player first. Use {usage(command)}.")
             return
         if command == "unban":
             lifted = self.bans.unban(who)
@@ -1273,12 +1308,22 @@ class Server:
             reverse=True,
         )
         target = next(
-            (c for c in names if lowered.startswith(c.name.lower() + " ")),
+            (
+                c
+                for c in names
+                if lowered == c.name.lower()
+                or lowered.startswith(c.name.lower() + " ")
+            ),
             None,
         )
         text = sanitize(words[len(target.name) :]) if target else ""
-        if target is None or not text:
-            _tell(client, "Use /msg <player> <text>.")
+        if target is None:
+            _tell(client, _unknown_player(words, usage("msg")))
+        elif not text:
+            _tell(
+                client,
+                f"Write a message after the name. Use {usage("msg")}.",
+            )
         elif target is client:
             _tell(client, "You cannot whisper to yourself.")
         else:
@@ -1313,8 +1358,14 @@ class Server:
             "speed": self._time_speed,
             "query": self._time_query,
         }.get(word)
+        if action is None and word in TIMES:
+            _tell(client, f"Did you mean /time set {word}?")
+        elif action is None:
+            _tell(
+                client,
+                f"Unknown time option {word!r}. Use {usage("time")}.",
+            )
         if action is None:
-            _tell(client, f"Use {usage("time")}.")
             return
         action(client, rest)
 
@@ -1326,7 +1377,14 @@ class Server:
             text = str(ticks % DAY_TICKS)
             self.game.set_time(int(text) / DAY_TICKS)
         else:
-            _tell(client, f"Use /time set <{"|".join(TIMES)}|ticks>.")
+            wanted = f"/time set <{"|".join(TIMES)}|ticks>"
+            _tell(
+                client,
+                f"{text!r} is not a time of day or a number of ticks. "
+                f"Use {wanted}."
+                if text
+                else f"Say what time to set. Use {wanted}.",
+            )
             return
         self.say(f"The time was set to {text}")
 
@@ -1334,10 +1392,15 @@ class Server:
         try:
             ticks = int(text)
         except ValueError:
-            ticks = MAX_TIME_SKIP + 1
+            _tell(client, _not_a_number(text, "/time add <ticks>"))
+            return
         # A number past the limit would make days of absurd length.
         if abs(ticks) > MAX_TIME_SKIP:
-            _tell(client, "Use /time add <ticks>. A day is 24000 ticks.")
+            _tell(
+                client,
+                f"{text!r} is out of range. Use /time add <ticks>. "
+                f"A day is {DAY_TICKS} ticks.",
+            )
             return
         self.game.add_time(ticks / DAY_TICKS)
         back = "back " if ticks < 0 else ""
@@ -1345,12 +1408,14 @@ class Server:
         self.say(f"The time moved {back}by {abs(ticks)} {unit}")
 
     def _time_speed(self, client: _Client, text: str) -> None:
+        wanted = f"/time speed <0 to {MAX_TIME_SPEED:g}>"
         try:
             speed = float(text)
         except ValueError:
-            speed = -1.0
+            _tell(client, _not_a_number(text, wanted))
+            return
         if not 0 <= speed <= MAX_TIME_SPEED:
-            _tell(client, f"Use /time speed <0 to {MAX_TIME_SPEED:g}>.")
+            _tell(client, f"{text!r} is out of range. Use {wanted}.")
             return
         self.game.time_scale = speed
         self.say(f"Time now passes at speed {speed:g}")
@@ -1429,10 +1494,17 @@ class Server:
         name = "_".join(words).lower()
         items = self.game.content.items
         if target.player_id is None or not words:
-            _tell(client, f"Use {usage("give")}.")
+            _tell(client, f"Name an item first. Use {usage("give")}.")
             return
         if name not in items:
-            _tell(client, f"No item called {" ".join(words)!r}.")
+            asked = " ".join(words)
+            close = difflib.get_close_matches(name, [i.name for i in items], 1)
+            _tell(
+                client,
+                f"No item called {asked!r}. Did you mean {close[0]}?"
+                if close
+                else f"No item called {asked!r}.",
+            )
             return
         item = items[name]
         left = self.game.players[target.player_id].inventory.add(
@@ -1467,8 +1539,22 @@ class Server:
             seconds = max(1, min(count, MAX_EFFECT_SECONDS))
         name = "_".join(words).lower()
         kinds = {kind.value: kind for kind in EffectKind}
-        if target.player_id is None or (name != "clear" and name not in kinds):
-            _tell(client, f"Use {usage("effect")}.")
+        if target.player_id is None or not words:
+            _tell(client, f"Name an effect first. Use {usage("effect")}.")
+            return
+        if name != "clear" and name not in kinds:
+            if len(words) > 1 and "_".join(words[:-1]).lower() in kinds:
+                _tell(
+                    client,
+                    f"{words[-1]!r} is not a number of seconds. "
+                    f"Use {usage("effect")}.",
+                )
+                return
+            _tell(
+                client,
+                f"No effect called {" ".join(words)!r}. "
+                f"Try {", ".join((*kinds, "clear"))}.",
+            )
             return
         effects = self.game.players[target.player_id].vitals.effects
         if name == "clear":
@@ -1492,9 +1578,15 @@ class Server:
         first, rest = self._split_player(argument)
         second, extra = self._split_player(rest) if rest else (None, "")
         who, target = (first, second) if rest else (client, first)
-        bad = first is None or bool(extra) or (bool(rest) and second is None)
-        if bad or who is None or target is None:
-            _tell(client, f"Use {usage("tp")}, with players who are here.")
+        wanted = usage("tp")
+        if first is None or (rest and second is None):
+            problem = _unknown_player(rest, wanted)
+        elif extra:
+            problem = _unexpected(extra, wanted)
+        else:
+            problem = ""
+        if problem or who is None or target is None:
+            _tell(client, problem or f"Use {wanted}.")
             return
         if who.player_id is None or target.player_id is None:
             return
@@ -1513,12 +1605,19 @@ class Server:
 
         A cheat, like every way of using it.
         """
-        target, rest = self._split_player(argument)
-        target = target or client
+        found, rest = self._split_player(argument)
+        target = found or client
         if not self._host_only(client):
             return
-        if rest or target.player_id is None:
-            _tell(client, f"Use {usage("clear")}.")
+        if (argument.strip() and found is None) or rest:
+            _tell(
+                client,
+                _unexpected(rest, usage("clear"))
+                if found is not None
+                else _unknown_player(rest, usage("clear")),
+            )
+            return
+        if target.player_id is None:
             return
         inventory = self.game.players[target.player_id].inventory
         # Everything carried: the backpack, the crafting grid, what is
@@ -1550,7 +1649,11 @@ class Server:
             if not self._host_only(client):
                 return
             if word not in {*KINDS, "auto"}:
-                _tell(client, f"Use {usage("weather")}.")
+                _tell(
+                    client,
+                    f"{word!r} is not a kind of weather. "
+                    f"Use {usage("weather")}.",
+                )
                 return
             self.game.sky.set("" if word == "auto" else word, *self._rate())
             _tell(
@@ -1613,7 +1716,7 @@ class Server:
         try:
             difficulty = Difficulty(word)
         except ValueError:
-            reply(f"Use {usage("difficulty")}.")
+            reply(f"{word!r} is not a difficulty. Use {usage("difficulty")}.")
             return
         self.game.difficulty = difficulty
         self.say(f"The difficulty is now {difficulty.label}")
@@ -1632,7 +1735,12 @@ class Server:
                 return
             found, rest = self._split_player(argument)
             if found is None or rest:
-                _tell(client, f"Use {usage("home")}.")
+                _tell(
+                    client,
+                    _unexpected(rest, usage("home"))
+                    if found is not None
+                    else _unknown_player(rest, usage("home")),
+                )
                 return
             target = found
         if target.player_id is None:
@@ -1708,7 +1816,9 @@ class Server:
             return
         text = argument.strip()
         if not text:
-            _tell(client, f"Use {usage("sign")}.")
+            _tell(
+                client, f"Say what to write on the sign. Use {usage("sign")}."
+            )
             return
         player = self.game.players[client.player_id]
         if self.game.write_sign(player, text):
@@ -1755,7 +1865,12 @@ class Server:
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
         if not (what in PLACES or what in BIOMES):
-            _tell(client, f"Use {usage("locate")}.")
+            _tell(
+                client,
+                f"{what!r} is not a place or a biome. Use {usage("locate")}."
+                if what
+                else f"Name a place first. Use {usage("locate")}.",
+            )
             return
         if terrain is None:
             _tell(client, f"No {what} nearby.")
