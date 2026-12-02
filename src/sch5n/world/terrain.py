@@ -880,6 +880,8 @@ class Terrain:
         self._dry: dict[tuple[int, int], int] = {}
         """Answers of `dry_column`."""
         self._lushness: dict[tuple[str, int], float] = {}
+        self._biome_cache: dict[int, Biome] = {}
+        self._ravines_known: dict[int, bool] = {}
         """Answers of `lush`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -975,9 +977,11 @@ class Terrain:
         if not wanted:
             return False
         # The region nearest the column first.
-        index, left, top, width, height = min(
+        index, left, _, width, _ = min(
             wanted, key=lambda box: abs(box[1] + box[3] // 2 - column)
         )
+        # Only what the region will look at: the sky above is left out.
+        _, top, _, height = self._anchors.window(index)
         if not self._caves.warm(left, top, width, height):
             self._anchors.region(index)
         return True
@@ -1569,7 +1573,15 @@ class Terrain:
         return float(noise1(self._salts[name], np.array([x]), wave)[0])
 
     def _biome_at(self, x: int) -> Biome:
-        return BIOMES[self.biome_names(np.array([x]))[0]]
+        # Decoration asks about the same few columns again and again, once
+        # for every column of a rock cell and of a tree's neighbourhood.
+        found = self._biome_cache.get(x)
+        if found is None:
+            found = BIOMES[self.biome_names(np.array([x]))[0]]
+            if len(self._biome_cache) > _LUSH_CACHE:
+                self._biome_cache.clear()
+            self._biome_cache[x] = found
+        return found
 
     # Chunks
 
@@ -3719,10 +3731,18 @@ class Terrain:
         """
         if abs(column) <= RAVINE_SPAWN:
             return False
-        value = self._ravine_noise(np.array([column]))[0]
-        return bool(
-            value > RAVINE_LEVEL and self.surface(column) <= WATER_LEVEL - 3
-        )
+        # Trees, rocks and buildings ask about the same columns over and over.
+        known = self._ravines_known.get(column)
+        if known is None:
+            value = self._ravine_noise(np.array([column]))[0]
+            known = bool(
+                value > RAVINE_LEVEL
+                and self.surface(column) <= WATER_LEVEL - 3
+            )
+            if len(self._ravines_known) > _LUSH_CACHE:
+                self._ravines_known.clear()
+            self._ravines_known[column] = known
+        return known
 
     def opening_at(self, column: int) -> bool:
         """Whether a ravine or a cave mouth opens the ground at a column.

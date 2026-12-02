@@ -376,11 +376,15 @@ class Anchors:
         left = first - PAD
         width = REGION + WIDE + 2 * PAD
         rows = np.arange(self._top, self._bottom)
-        land = (
-            rows[:, None]
-            >= self._ground(np.arange(left, left + width))[None, :]
+        ground = self._ground(np.arange(left, left + width))
+        land = rows[:, None] >= ground[None, :]
+        # Rows above every column's ground are sky: `land` leaves them out,
+        # so the caves there are never looked at.
+        sky = self.sky_rows(ground)
+        hollow = np.zeros(land.shape, dtype=bool)
+        hollow[sky:] = self._carved(
+            left, self._top + sky, width, len(rows) - sky
         )
-        hollow = self._carved(left, self._top, width, len(rows))
         built, free = self._building(left, self._top, width, len(rows))
         plug, gone = plan(
             land & ((~hollow & ~free) | built),
@@ -391,6 +395,30 @@ class Anchors:
             self._regions.clear()
         self._regions[index] = found = Region(left, self._top, plug, gone)
         return found
+
+    def sky_rows(self, ground: np.ndarray) -> int:
+        """Count the rows at a window's top that no column's ground reaches.
+
+        Returns:
+            int: Rows from the window's top that are sky in every column.
+
+        """
+        return min(
+            max(int(ground.min()) - self._top, 0), self._bottom - self._top
+        )
+
+    def window(self, index: int) -> tuple[int, int, int, int]:
+        """Find the box of tiles whose caves a region has to know.
+
+        Returns:
+            tuple[int, int, int, int]: `(left, top, width, height)`, less
+            the sky rows that `region` does not look at.
+
+        """
+        left = index * REGION - PAD
+        width = REGION + WIDE + 2 * PAD
+        sky = self.sky_rows(self._ground(np.arange(left, left + width)))
+        return left, self._top + sky, width, self._bottom - self._top - sky
 
     def pending(
         self, left: int, right: int
