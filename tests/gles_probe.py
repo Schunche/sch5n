@@ -49,6 +49,8 @@ SEED = 7
 SKY_DAY = 0.5
 SKY_NIGHT = 0.0
 """Moments of the day, see `Game.set_time`."""
+MENU_SECONDS = 12.5
+"""A moment of the menu background's animation."""
 DEEP = 600
 """Row of the cave: far under the sky."""
 
@@ -171,6 +173,17 @@ class Probe:
         self.shot(play, "cave", DEEP * TILE)
         play.leave(save=False)
 
+    def menu(self) -> None:
+        """Draw the animated background of the menus, at a set time."""
+        app = self.app
+        app.clear((0, 0, 0, 255))
+        app.background.draw(app.ui.theme.background, MENU_SECONDS)
+        _, _, w, h = app.ctx.viewport
+        data = app.ctx.screen.read(viewport=(0, 0, w, h), components=4)
+        pixels = np.frombuffer(data, np.uint8).reshape(h, w, 4)[::-1, :, :3]
+        _ = app.ctx.error
+        np.save(self.folder / f"{self.kind}-menu.npy", pixels)
+
 
 def main(kind: str, folder: Path) -> int:
     """Draw every scene.
@@ -201,6 +214,7 @@ def main(kind: str, folder: Path) -> int:
         probe.surface,
         probe.valley,
         probe.cave,
+        probe.menu,
     ]
     for scene in scenes:
         scene()

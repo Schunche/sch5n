@@ -40,6 +40,7 @@ SCENES = (
     "valley-deep",
     "valley-rim",
     "cave",
+    "menu",
 )
 CENTER = 80
 """Pixels around the middle of the screen, where the player and the cursor
