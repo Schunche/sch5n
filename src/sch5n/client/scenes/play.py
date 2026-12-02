@@ -2281,7 +2281,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _input(self) -> TickInput:
         tap, self._tap = self._tap, None
-        if self.chat.open or self.sign_box.open or self.world_map.open:
+        # Whatever is typed in a box must not also walk or jump.
+        if (
+            self.chat.open
+            or self.sign_box.open
+            or self.world_map.open
+            or self.palette.focused
+        ):
             return TickInput()
         app = self.app
         window = app.window

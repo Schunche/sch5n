@@ -8,6 +8,7 @@ display.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import glfw
@@ -19,6 +20,7 @@ from sch5n.client.keybinds import Action
 from sch5n.client.scenes.play import CHEST_COLUMNS, PlayScene
 from sch5n.client.scenes.settings import BindRow, Page, SettingsScene
 from sch5n.client.window import TouchEvent, TouchPhase, WindowError
+from sch5n.game.config import GameMode
 from sch5n.game.inventory import ItemStack
 from tests.ui_rig import Rig, open_app, snap_inventory, snap_stack
 
@@ -348,4 +350,36 @@ def test_two_fingers_on_the_stick_and_a_button_let_go_independently(
     finally:
         rig.resize((640, 360))
         rig.frames(2)
+        play.leave(save=False)
+
+
+def test_typing_in_the_palette_search_does_not_walk_the_player(
+    app: App,
+) -> None:
+    """A, D and Space typed into the search box are letters, not moves."""
+    app.options = replace(app.options, game_mode=GameMode.CREATIVE)
+    try:
+        play = PlayScene.singleplayer(app)
+    finally:
+        app.options = replace(app.options, game_mode=GameMode.SURVIVAL)
+    app.scene = play
+    play.on_enter()
+    rig = Rig(app)
+    try:
+        rig.frames(WARMUP)
+        open_inventory(rig)
+        assert play.palette.usable
+        rig.click(play.palette.search.rect.center)
+        rig.frames(SETTLE)
+        assert play.palette.focused
+        start = me(play).body.x
+        rig.press(keys.KEY_D)
+        rig.type_text("d")
+        rig.frames(WARMUP)
+        rig.press(keys.KEY_D, keys.RELEASE)
+        assert me(play).body.x == start
+        assert play.palette.search.text == "d"
+    finally:
+        rig.hold_modifiers(0)
+        app.scene = play
         play.leave(save=False)
