@@ -59,6 +59,7 @@ _MIX_A = np.uint32(0x7FEB352D)
 _MIX_B = np.uint32(0x846CA68B)
 _HASH_A = np.uint32(0x9E3779B1)
 _HASH_B = np.uint32(0x85EBCA6B)
+_PLANE = 2
 
 
 def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
@@ -205,8 +206,68 @@ def noise2(
     tx, ty = _smooth(sx - cx), _smooth(sy - cy)
     ix, iy = cx.astype(np.int64), cy.astype(np.int64)
 
-    c00, c10, c01, c11 = _corners(salt, ix, iy)
+    if x.ndim == y.ndim == _PLANE and x.shape[0] == 1 == y.shape[1]:
+        # A row of columns and a column of rows, the usual grid.
+        shaped = _grid(salt, ix[0], iy[:, 0], tx[0], ty)
+        if shaped is not None:
+            return shaped
+    return _blend(_corners(salt, ix, iy), tx, ty)
+
+
+def _blend(
+    corners: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
+    tx: np.ndarray,
+    ty: np.ndarray,
+) -> np.ndarray:
+    """Blend the corners of each cell by how far across a tile is.
+
+    Returns:
+        np.ndarray: One value per tile.
+
+    """
+    c00, c10, c01, c11 = corners
     top = c00 + (c10 - c00) * tx
     bottom = c01 + (c11 - c01) * tx
+    result: np.ndarray = top + (bottom - top) * ty
+    return result
+
+
+def _grid(
+    salt: int, ix: np.ndarray, iy: np.ndarray, tx: np.ndarray, ty: np.ndarray
+) -> np.ndarray | None:
+    """Do `noise2` over the grid of some columns and rows.
+
+    The same numbers as the general way, but the sides of each lattice row
+    are blended once for the row, not once for every tile in it.
+
+    Returns:
+        np.ndarray | None: One value per tile, or `None` if the wavelength
+        is too short for a lattice to pay.
+
+    """
+    if not (ix.size and iy.size):
+        return None
+    x_first, y_first = int(ix.min()), int(iy.min())
+    wide = int(ix.max()) - x_first + 2
+    tall = int(iy.max()) - y_first + 2
+    if wide * tall >= 4 * ix.size * iy.size:
+        return None
+    lattice = (
+        2.0
+        * unit(
+            hash2(
+                salt,
+                np.arange(x_first, x_first + wide)[None, :],
+                np.arange(y_first, y_first + tall)[:, None],
+            )
+        )
+        - 1.0
+    )
+    px = ix - x_first
+    low = lattice.take(px, axis=1)
+    rows = low + (lattice.take(px + 1, axis=1) - low) * tx
+    py = iy - y_first
+    top = rows.take(py, axis=0)
+    bottom = rows.take(py + 1, axis=0)
     shaped: np.ndarray = top + (bottom - top) * ty
     return shaped

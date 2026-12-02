@@ -416,6 +416,7 @@ class Caves:
         self._lakes: dict[tuple[int, int], Lake | None] = {}
         self._open: dict[tuple[int, int], np.ndarray] = {}
         self._carved: dict[tuple[int, int], np.ndarray] = {}
+        self._slabs: dict[tuple[int, int], tuple] = {}
 
     # Caverns
 
@@ -950,24 +951,32 @@ class Caves:
         cut = np.zeros(wiggle.shape, dtype=bool)
         points, radii = trail.points, trail.radii
         reach = float(radii.max()) + amount + 1
-        for n in range(len(points) - 1):
-            (px, py), (qx, qy) = points[n], points[n + 1]
-            sx0 = max(bx0, math.floor(min(px, qx) - reach))
-            sx1 = min(bx1, math.ceil(max(px, qx) + reach) + 1)
-            sy0 = max(by0, math.floor(min(py, qy) - reach))
-            sy1 = min(by1, math.ceil(max(py, qy) + reach) + 1)
-            if sx0 >= sx1 or sy0 >= sy1:
-                continue
-            gx = np.arange(sx0, sx1, dtype=np.float64)[None, :]
-            gy = np.arange(sy0, sy1, dtype=np.float64)[:, None]
-            vx, vy = qx - px, qy - py
-            length2 = max(vx * vx + vy * vy, 1e-9)
+        # Only the pieces of the line that come within reach of the box.
+        starts, ends = points[:-1], points[1:]
+        near = (
+            (np.minimum(starts[:, 0], ends[:, 0]) - reach < bx1)
+            & (np.maximum(starts[:, 0], ends[:, 0]) + reach + 1 > bx0)
+            & (np.minimum(starts[:, 1], ends[:, 1]) - reach < by1)
+            & (np.maximum(starts[:, 1], ends[:, 1]) + reach + 1 > by0)
+        )
+        pieces = np.nonzero(near)[0]
+        if not len(pieces):
+            return
+        gx = np.arange(bx0, bx1, dtype=np.float64)[None, None, :]
+        gy = np.arange(by0, by1, dtype=np.float64)[None, :, None]
+        # Many pieces at once, a few at a time to keep the arrays small.
+        batch = max(1, 20000 // wiggle.size)
+        for first in range(0, len(pieces), batch):
+            n = pieces[first : first + batch]
+            px, py = starts[n, 0, None, None], starts[n, 1, None, None]
+            vx = ends[n, 0, None, None] - px
+            vy = ends[n, 1, None, None] - py
+            length2 = np.maximum(vx * vx + vy * vy, 1e-9)
             t = np.clip(((gx - px) * vx + (gy - py) * vy) / length2, 0.0, 1.0)
             away = np.hypot(gx - px - t * vx, gy - py - t * vy)
-            part = (slice(sy0 - by0, sy1 - by0), slice(sx0 - bx0, sx1 - bx0))
-            cut[part] |= away < (
-                radii[n] + (radii[n + 1] - radii[n]) * t + wiggle[part]
-            )
+            r0 = radii[n, None, None]
+            r1 = radii[n + 1, None, None]
+            cut |= (away < r0 + (r1 - r0) * t + wiggle).any(axis=0)
         for row, first, last in trail.shelves:
             if by0 <= row < by1:
                 cut[
@@ -1075,6 +1084,46 @@ class Caves:
             known = self._carved[key] = (open_ & ~ledges)[m:-m, m:-m]
         return known
 
+    def _slab(
+        self, left: int, width: int
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+        list[tuple[Cavern, tuple[int, int, int, int]]],
+        list[Trail],
+        list[Trail],
+    ]:
+        """Find what reaches into a stretch of columns, at any depth.
+
+        The blocks stacked in a column of blocks all ask for the same
+        columns, ground, caverns and trails, so they are found once.
+
+        Returns:
+            tuple: The columns, their surface rows, the caverns with their
+            boxes, the passages and the mouths.
+
+        """
+        key = (left, width)
+        known = self._slabs.get(key)
+        if known is None:
+            if len(self._slabs) > KEEP:
+                self._slabs.clear()
+            columns = np.arange(left, left + width)
+            far = 1 << 30
+            caverns = [
+                (cave, self._box(cave))
+                for cave in self._caverns_near(left, -far, left + width, far)
+            ]
+            passages, mouths = self._trails_near(left, -far, left + width, far)
+            known = self._slabs[key] = (
+                columns,
+                self._ground(columns),
+                caverns,
+                passages,
+                mouths,
+            )
+        return known
+
     def _hollow(  # ruff: ignore[too-many-locals]
         self, left: int, top: int, width: int, height: int
     ) -> np.ndarray:
@@ -1087,21 +1136,22 @@ class Caves:
             np.ndarray: Shape (height, width), True where hollow.
 
         """
-        columns = np.arange(left, left + width)
+        columns, ground, caverns, trails, passes = self._slab(left, width)
         rows = np.arange(top, top + height)
-        ground = self._ground(columns)
         depth = rows[:, None] - ground[None, :]
         deep = np.zeros(depth.shape, dtype=bool)
-        right, bottom = left + width, top + height
+        bottom = top + height
         if bottom > int(ground.min()) + self._cave_from:
-            for cave in self._caverns_near(left, top, right, bottom):
-                x0, y0, x1, y1 = self._box(cave)
+            for cave, (x0, y0, x1, y1) in caverns:
+                if not (y0 < bottom and top < y1):
+                    continue
                 cols = slice(max(0, x0 - left), max(0, min(width, x1 - left)))
                 part = slice(max(0, y0 - top), max(0, min(height, y1 - top)))
                 gx = columns[cols].astype(np.float64)[None, :]
                 gy = rows[part].astype(np.float64)[:, None]
                 deep[part, cols] |= self._shape(cave, gx, gy)
-        passages, mouths = self._trails_near(left, top, right, bottom)
+        passages = [t for t in trails if t.box[1] < bottom and top < t.box[3]]
+        mouths = [t for t in passes if t.box[1] < bottom and top < t.box[3]]
         for trail in passages:
             self._paint(trail, deep, left, top)
         deep &= (depth >= self._cave_from) & (rows[:, None] < self._lowest)
