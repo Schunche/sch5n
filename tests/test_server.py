@@ -28,7 +28,9 @@ from sch5n.game.content import AIR
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.net import client as client_module
 from sch5n.net.client import (
+    SILENCE_TIMEOUT,
     ClientSession,
     Dialer,
     SessionState,
@@ -36,6 +38,7 @@ from sch5n.net.client import (
 )
 from sch5n.net.connection import HEADER_SIZE, Connection, local_pair
 from sch5n.net.discovery import Announcer, Browser, lan_addresses
+from sch5n.net.notices import SILENT, describe_end
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,
@@ -1659,3 +1662,36 @@ def test_a_trapdoor_opens_into_a_hatch(
     step(server, [alice], 2)
     assert game.tilemap.get(column, SURFACE - 1) == opened
     assert not game.tilemap.is_solid(column, SURFACE - 1)
+
+
+def test_a_server_that_goes_quiet_is_given_up_on(
+    server: Server,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead connection ends the game with a message, not a frozen world.
+
+    A laptop that loses its network sends no goodbye, and the system takes
+    many minutes to notice. The server speaks every tick, so a long silence
+    is the end; a server that is only slow, or a big world coming in, is not.
+    """
+    session = join(server, content)
+    clock = [time.monotonic()]
+    monkeypatch.setattr(client_module, "monotonic", lambda: clock[0])
+    session._heard = clock[0]  # ruff: ignore[private-member-access]
+    # A hitch of the server, shorter than the limit: nothing happens.
+    clock[0] += SILENCE_TIMEOUT - 1
+    session.poll()
+    assert session.state is SessionState.PLAYING
+    # It speaks again, and the clock starts over.
+    step(server, [session])
+    clock[0] += SILENCE_TIMEOUT - 1
+    session.poll()
+    assert session.state is SessionState.PLAYING
+    # Silence for longer than the limit.
+    clock[0] += 2
+    session.poll()
+    assert session.state is SessionState.CLOSED
+    assert session.error == SILENT
+    assert "stopped answering" in describe_end(SILENT, joined=True)
+    assert "stopped answering" in describe_end(SILENT, joined=False)

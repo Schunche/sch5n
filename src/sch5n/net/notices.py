@@ -24,6 +24,8 @@ UNREADABLE = (
 )
 """How the reasons start of a peer that sends what the game cannot read:
 usually something that is not a game server at all."""
+SILENT = "The server stopped answering"
+"""The reason of a session whose server went quiet."""
 SLOW = "Too slow to keep up"
 """The reason of a connection that fell too far behind."""
 
@@ -73,6 +75,23 @@ def _describe_timeout_english(
     return f"{target} did not answer within {seconds} seconds."
 
 
+def _describe_stalled(reason: str, *, joined: bool) -> str:
+    """Explain a connection that went quiet, or fell behind.
+
+    Returns:
+        str: A sentence for the player.
+
+    """
+    if reason == SLOW:
+        return "The connection was too slow to keep up with the game."
+    if joined:
+        return (
+            "The server stopped answering, so the connection was closed."
+            " Check your network."
+        )
+    return "The server stopped answering."
+
+
 def _describe_lost(reason: str, *, joined: bool) -> str:
     """Explain a connection that broke, or one the peer could not be read on.
 
@@ -105,8 +124,8 @@ def _describe_lost(reason: str, *, joined: bool) -> str:
             " read. Check the address and the port: it may not be a game"
             " server."
         )
-    if reason == SLOW:
-        return "The connection was too slow to keep up with the game."
+    if reason in {SILENT, SLOW}:
+        return _describe_stalled(reason, joined=joined)
     return ""
 
 

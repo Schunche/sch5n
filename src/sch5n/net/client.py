@@ -22,6 +22,7 @@ import threading
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
+from time import monotonic
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -61,7 +62,7 @@ from sch5n.game.worldmap import Explored, Waypoint, clean_waypoint_name
 from sch5n.i18n import tr
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
-from sch5n.net.notices import describe_connect_error
+from sch5n.net.notices import SILENT, describe_connect_error
 from sch5n.net.protocol import (
     MAX_PING,
     MAX_SERVER_FRAME,
@@ -122,6 +123,12 @@ if TYPE_CHECKING:
 
 CONNECT_TIMEOUT = 5.0
 """Seconds to wait for a server to accept the connection."""
+SILENCE_TIMEOUT = 20.0
+"""Seconds without a word from the server after which it is taken to be
+gone. It sends something every tick, so silence this long is a connection
+that died without a goodbye, as when the network of a laptop goes: the
+world would stay frozen until the system gave up on the connection, which
+can take many minutes."""
 MAX_SHOWN_PINGS = 32
 """Most pings remembered at once."""
 MAX_VARIANT = 255
@@ -1036,6 +1043,9 @@ class ClientSession:
         self._seq = 0
         self.snapshots = SnapshotBuffer()
         """Snapshots that came in, applied one per tick."""
+        self._heard = monotonic()
+        """When the server last sent anything."""
+        self._arriving: tuple[int, int] | None = None
         self.ping_meter = PingMeter()
         self.chat: deque[ChatMessage] = deque(maxlen=CHAT_HISTORY)
         """Chat lines received, oldest first."""
@@ -1140,8 +1150,11 @@ class ClientSession:
         """Handle what the server sent."""
         if self.state is SessionState.CLOSED:
             return
+        messages = self.connection.receive()
+        if self._gone(heard=bool(messages)):
+            return
         try:
-            for message in self.connection.receive():
+            for message in messages:
                 self._handle(message)
                 if self._closed():
                     return
@@ -1153,6 +1166,29 @@ class ClientSession:
             return
         if self.connection.closed:
             self._end(self.connection.reason or "Disconnected")
+
+    def _gone(self, *, heard: bool) -> bool:
+        """Note whether the server said anything, and give up on a silent one.
+
+        Part of a message coming in counts as a word, so a big world that
+        is slow to arrive is not mistaken for a server that is gone.
+
+        Returns:
+            bool: Whether the session ended for the silence.
+
+        """
+        now = monotonic()
+        arriving = self.connection.arriving
+        if heard or arriving != self._arriving:
+            self._heard = now
+        self._arriving = arriving
+        if (
+            self.state is not SessionState.PLAYING
+            or now - self._heard <= SILENCE_TIMEOUT
+        ):
+            return False
+        self._end(SILENT)
+        return True
 
     def send_input(self, inp: TickInput) -> None:
         """Tell the server what the player does this tick."""
