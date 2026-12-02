@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -17,6 +18,7 @@ from sch5n.client.hud import (
 from sch5n.client.style import Style
 from sch5n.game.content import load_ui
 from sch5n.game.inventory import ItemStack
+from sch5n.math.rect import Rect
 from sch5n.utility import path
 
 if TYPE_CHECKING:
@@ -30,6 +32,8 @@ SECRETS = ("craft", "recipe", "smelt", "found", "drop", "spawn", "boss")
 """Words that would tell players how to make or where to find things."""
 SCREENS = ((1280, 720), (800, 600), (360, 640))
 SCALES = (1.0, 2.0, 3.0)
+GLIDE = 1.01
+"""Most a tooltip may move sideways for a pixel of mouse."""
 
 
 class FakeText:
@@ -227,3 +231,48 @@ def test_single_stack_storage_is_not_pluralised(content: Content) -> None:
     stats = texts(tooltip(content, "trash_can"), LineKind.STAT)
     assert "Holds a single stack" in stats
     assert "Holds 1 stacks" not in stats
+
+
+@pytest.mark.parametrize("screen", SCREENS)
+@pytest.mark.parametrize("scale", SCALES)
+def test_a_tooltip_keeps_off_the_slot_under_the_mouse(
+    content: Content, style: Style, screen: tuple[int, int], scale: float
+) -> None:
+    """Whatever part of a slot the mouse is on, the tooltip leaves it free."""
+    style.scale = scale
+    lines = tooltip(content, "iron_pickaxe")
+    side = 12 * 4 * scale
+    for fx in (0.05, 0.3, 0.5, 0.95):
+        for fy in (0.05, 0.5, 0.95):
+            for corner in ((20.0, 20.0), (screen[0] / 2, screen[1] / 2)):
+                slot = Rect(corner[0], corner[1], side, side)
+                mouse = (slot.x + fx * side, slot.y + fy * side)
+                layout = lay_out_tooltip(
+                    TEXT, style, lines, mouse, screen, slot
+                )
+                rect = layout.rect
+                # A tooltip as big as the screen has nowhere to go.
+                roomy = (
+                    max(slot.x, screen[0] - slot.right) >= rect.w + 8
+                    or max(slot.y, screen[1] - slot.bottom) >= rect.h + 8
+                )
+                assert not roomy or not rect.collides(slot), (mouse, rect)
+                assert layout.rect.x >= 0
+                assert layout.rect.right <= screen[0]
+    style.scale = 1.0
+
+
+def test_a_tooltip_glides_along_the_slot_instead_of_jumping(
+    style: Style, content: Content
+) -> None:
+    """Crossing the slot moves the tooltip a little at a time."""
+    lines = tooltip(content, "stick")
+    screen = (1280, 720)
+    slot = Rect(100, 100, 48, 48)
+    xs = [
+        lay_out_tooltip(
+            TEXT, style, lines, (100.0 + step, 120.0), screen, slot
+        ).rect.x
+        for step in range(80)
+    ]
+    assert all(b - a <= GLIDE for a, b in itertools.pairwise(xs))

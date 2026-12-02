@@ -328,17 +328,20 @@ def _plural(name: str) -> str:
     return name if name in UNCOUNTABLE else f"{name}s"
 
 
-def tooltip_rect(
+def tooltip_rect(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     size: tuple[float, float],
     mouse: tuple[float, float],
     screen: tuple[float, float],
     offset: float = TOOLTIP_OFFSET,
     margin: float = 0.0,
+    avoid: Rect | None = None,
 ) -> Rect:
     """Place a tooltip of `size` next to the mouse, inside the screen.
 
     It flips to the other side of the mouse where it would not fit, and
-    keeps `margin` from every edge where the screen has room for it.
+    keeps `margin` from every edge where the screen has room for it. With
+    `avoid` (the slot the mouse is over) it also keeps off that rectangle
+    where the screen has room: to its right, else its left, below or above.
 
     Returns:
         Rect: The tooltip's rectangle.
@@ -350,9 +353,31 @@ def tooltip_rect(
         x = mouse[0] - offset - w
     if y + h > screen[1] - margin:
         y = mouse[1] - offset - h
-    x = max(0.0, min(max(x, margin), screen[0] - margin - w))
-    y = max(0.0, min(max(y, margin), screen[1] - margin - h))
-    return Rect(x, y, w, h)
+
+    def inside(left: float, top: float) -> Rect:
+        return Rect(
+            max(0.0, min(max(left, margin), screen[0] - margin - w)),
+            max(0.0, min(max(top, margin), screen[1] - margin - h)),
+            w,
+            h,
+        )
+
+    rect = inside(x, y)
+    gap = max(margin, 1.0)
+    # The gap is kept too, so the tooltip glides along the slot's edge as
+    # the mouse crosses it instead of jumping.
+    if avoid is None or not rect.collides(avoid.inflated(gap)):
+        return rect
+    for left, top in (
+        (avoid.right + gap, y),
+        (avoid.x - gap - w, y),
+        (x, avoid.bottom + gap),
+        (x, avoid.y - gap - h),
+    ):
+        moved = inside(left, top)
+        if not moved.collides(avoid):
+            return moved
+    return rect
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,14 +418,17 @@ def tooltip_styles(style: Style) -> dict[LineKind, TextStyle]:
     }
 
 
-def lay_out_tooltip(
+def lay_out_tooltip(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     text: TextRenderer,
     style: Style,
     lines: Sequence[TooltipLine],
     mouse: tuple[float, float],
     screen: tuple[float, float],
+    avoid: Rect | None = None,
 ) -> TooltipLayout:
     """Wrap a tooltip's lines and place it next to the mouse, on screen.
+
+    `avoid` is the slot under the mouse, which the tooltip keeps off.
 
     Sizes follow the GUI scale. Lines wrap at `TOOLTIP_WIDTH`, or sooner
     on a narrow screen, and a wider gap sets off each part after the
@@ -441,6 +469,7 @@ def lay_out_tooltip(
         screen,
         style.px(TOOLTIP_OFFSET),
         margin,
+        avoid,
     )
     return TooltipLayout(
         rect,
@@ -914,10 +943,11 @@ class Hud:
         lines: list[TooltipLine],
         mouse: tuple[float, float],
         screen: tuple[float, float],
+        avoid: Rect | None = None,
     ) -> None:
-        """Draw a tooltip panel next to the mouse."""
+        """Draw a tooltip panel next to the mouse, off the slot `avoid`."""
         style = self.style
-        layout = lay_out_tooltip(self.text, style, lines, mouse, screen)
+        layout = lay_out_tooltip(self.text, style, lines, mouse, screen, avoid)
         rect = layout.rect
         box = (rect.x, rect.y, rect.w, rect.h)
         radius = style.px(TOOLTIP_RADIUS)

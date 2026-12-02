@@ -1,0 +1,223 @@
+# Copyright (c) 2026 Schunche
+"""Mouse and keyboard gestures on the real play scene, through a hidden window.
+
+Found by fuzzing the client with `tests/ui_rig.py`; skipped without a
+display.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
+import pytest
+
+from sch5n.client import keys
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.window import WindowError
+from sch5n.game.inventory import ItemStack
+from tests.ui_rig import Rig, open_app, snap_inventory, snap_stack
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sch5n.client.app import App
+    from sch5n.game.player import Player
+
+WARMUP = 20
+SETTLE = 4
+BAG = 12
+LEFT, RIGHT = keys.MOUSE_BUTTON_LEFT, keys.MOUSE_BUTTON_RIGHT
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window.
+
+    Yields:
+        App: The application.
+
+    """
+    try:
+        application = open_app(tmp_path_factory.mktemp("user"))
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+@pytest.fixture
+def rig(app: App) -> Iterator[Rig]:
+    """Start a game and let it settle.
+
+    Yields:
+        Rig: The rig driving the game scene.
+
+    """
+    play = PlayScene.singleplayer(app)
+    app.scene = play
+    play.on_enter()
+    rigging = Rig(app)
+    play.mouse.clock = lambda: rigging.now
+    rigging.frames(WARMUP)
+    yield rigging
+    rigging.hold_modifiers(0)
+    app.scene = play
+    play.leave(save=False)
+
+
+def play_of(rig: Rig) -> PlayScene:
+    """Find the game scene, whatever is in front of it.
+
+    Returns:
+        PlayScene: The scene.
+
+    """
+    scene = rig.scene
+    if isinstance(scene, SettingsScene):
+        back = scene.back
+        assert isinstance(back, PlayScene)
+        return back
+    assert isinstance(scene, PlayScene)
+    return scene
+
+
+def me(play: PlayScene) -> Player:
+    """Find the player on the server.
+
+    Returns:
+        Player: The host's own player.
+
+    """
+    assert play.server is not None
+    return play.server.game.players[play.world.local_id]
+
+
+def open_inventory(rig: Rig) -> PlayScene:
+    """Open the inventory with the key and let the game settle.
+
+    Returns:
+        PlayScene: The game.
+
+    """
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(SETTLE)
+    play = play_of(rig)
+    assert play.inventory_open
+    return play
+
+
+def test_a_drag_cut_short_by_the_menu_is_not_finished_by_a_later_click(
+    app: App, rig: Rig
+) -> None:
+    """Letting go while the pause menu is open must not leave the drag on."""
+    play = play_of(rig)
+    player = me(play)
+    items = app.content.items
+    player.inventory.slots[BAG : BAG + 3] = [
+        ItemStack(items["dirt_block"], 30),
+        None,
+        None,
+    ]
+    play = open_inventory(rig)
+    layout = play.inventory_layout
+    spot = [layout.slot_rect(BAG + i).center for i in range(4)]
+    rig.click(spot[0])
+    rig.frames(SETTLE)
+    assert snap_stack(player.inventory.cursor) == ("dirt_block", 30, 0)
+    # Spread over two slots, and the focus goes before the button is let go.
+    rig.move(spot[1])
+    rig.button(LEFT, down=True, pos=spot[1])
+    rig.move(spot[2])
+    rig.frames(2)
+    assert play.mouse.dragging
+    rig.focus(focused=False)
+    rig.frames(2)
+    assert isinstance(rig.scene, SettingsScene)
+    assert not play.mouse.dragging
+    rig.focus(focused=True)
+    rig.down_buttons.clear()
+    rig.tap_key(keys.KEY_ESCAPE)
+    rig.frames(SETTLE)
+    assert rig.scene is play
+    # A plain click on another slot only puts the stack down there.
+    rig.click(spot[3])
+    rig.frames(SETTLE)
+    held = [snap_stack(s) for s in player.inventory.slots[BAG : BAG + 4]]
+    assert held == [None, None, None, ("dirt_block", 30, 0)]
+    assert player.inventory.cursor is None
+
+
+def test_a_door_used_with_the_inventory_open_leaves_nothing_stuck(
+    app: App, rig: Rig
+) -> None:
+    """Using a door must not drop the panel while the cursor holds a stack."""
+    play = play_of(rig)
+    player = me(play)
+    size = play.tile_size
+    column = math.floor(player.body.center[0] / size)
+    row = math.floor((player.body.y + player.body.h + 1) / size) - 1
+    blocks = app.content.blocks
+    tiles = play.server.game.tilemap if play.server else None
+    assert tiles is not None
+    tiles.set(column + 2, row, blocks.id_of("wooden_door"))
+    tiles.set(column + 2, row - 1, blocks.id_of("wooden_door"))
+    player.inventory.slots[BAG] = ItemStack(app.content.items["oak_log"], 5)
+    play = open_inventory(rig)
+    rig.click(play.inventory_layout.slot_rect(BAG).center)
+    rig.frames(SETTLE)
+    assert player.inventory.cursor is not None
+    left, top = play.camera.top_left(app.screen)
+    zoom = play.camera.zoom
+    door = (
+        ((column + 2.5) * size - left) * zoom,
+        ((row + 0.5) * size - top) * zoom,
+    )
+    assert not play._over_gui(door)  # ruff: ignore[private-member-access]
+    rig.click(door, RIGHT)
+    rig.frames(SETTLE)
+    inv = play.world.inventory
+    # Either the panel is still open with its stack, or it closed properly.
+    if play.inventory_open:
+        assert inv.cursor is not None
+    else:
+        assert inv.cursor is None
+        assert play.world.chest is None
+    assert snap_inventory(inv) == snap_inventory(player.inventory)
+
+
+@pytest.mark.parametrize(
+    ("size", "scale"), [((1024, 768), 1.5), ((1024, 768), 3.0)]
+)
+def test_a_big_chest_keeps_clear_of_the_settings_button(
+    app: App, rig: Rig, size: tuple[int, int], scale: float
+) -> None:
+    """The rows that do not fit scroll instead of running under the button."""
+    play = play_of(rig)
+    player = me(play)
+    tile_size = play.tile_size
+    column = math.floor(player.body.center[0] / tile_size)
+    row = math.floor((player.body.y + player.body.h + 1) / tile_size) - 1
+    assert play.server is not None
+    play.server.game.tilemap.set(
+        column + 2, row, app.content.blocks.id_of("large_chest")
+    )
+    before = (app.window.size, app.settings.gui_scale)
+    try:
+        rig.resize(size)
+        app.update_settings(gui_scale=scale)
+        rig.frames(SETTLE)
+        play = open_inventory(rig)
+        rig.queue.clear()
+        play._use_block((column + 2, row), smart=False)  # ruff: ignore[private-member-access]
+        rig.frames(SETTLE)
+        assert play.world.chest is not None
+        button = play.buttons[0].rect
+        assert not play._chest_area().collides(button)  # ruff: ignore[private-member-access]
+    finally:
+        rig.resize(before[0])
+        app.update_settings(gui_scale=before[1])
+        rig.frames(2)

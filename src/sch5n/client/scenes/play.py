@@ -804,8 +804,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ]
         left, top = (wide or spots[-1:])[0]
         if not shape.cells:
-            left, top = self._roomiest_spot(shape, wide or spots[-1:])
-            shape = self._scrolled(shape, top)
+            left, top = self._roomiest_spot(shape, wide or spots[-1:], frame_w)
+            shape = self._scrolled(shape, top, left, frame_w)
         return replace(
             shape,
             origin=(
@@ -814,14 +814,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ),
         )
 
-    def _rows_fit(self, shape: InventoryLayout, top: float) -> int:
-        """Count the rows of a chest that fit under `top` above the bars.
+    def _rows_fit(
+        self, shape: InventoryLayout, spot: tuple[float, float], width: float
+    ) -> int:
+        """Count the rows of a chest framed at `spot` that fit above the bars.
+
+        The frame, `width` wide, also keeps clear of a button under it, like
+        the settings button in the corner.
 
         Returns:
             int: Rows of slots, at least one.
 
         """
-        bottom = self.app.screen[1] - self.app.ui.outer_padding
+        left, top = spot
+        gap = self.app.ui.outer_padding
+        bottom = self.app.screen[1] - gap
+        for button in self.buttons:
+            rect = button.rect
+            if rect.right > left and rect.x < left + width and rect.y > top:
+                bottom = min(bottom, rect.y - gap)
         step = shape.slot_size + shape.padding
         room = (
             bottom
@@ -832,7 +843,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return max(1, int((room + shape.padding) // step))
 
     def _roomiest_spot(
-        self, shape: InventoryLayout, spots: list[tuple[float, float]]
+        self,
+        shape: InventoryLayout,
+        spots: list[tuple[float, float]],
+        width: float,
     ) -> tuple[float, float]:
         """Pick the first spot with room for every row, else the best one.
 
@@ -841,18 +855,24 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         for spot in spots:
-            if self._rows_fit(shape, spot[1]) >= shape.rows:
+            if self._rows_fit(shape, spot, width) >= shape.rows:
                 return spot
-        return max(spots, key=lambda spot: self._rows_fit(shape, spot[1]))
+        return max(spots, key=lambda spot: self._rows_fit(shape, spot, width))
 
-    def _scrolled(self, shape: InventoryLayout, top: float) -> InventoryLayout:
+    def _scrolled(
+        self,
+        shape: InventoryLayout,
+        top: float,
+        left: float,
+        width: float,
+    ) -> InventoryLayout:
         """Show only the rows of a chest that fit, at the scroll offset.
 
         Returns:
             InventoryLayout: `shape`, scrolling if it does not fit.
 
         """
-        fit = self._rows_fit(shape, top)
+        fit = self._rows_fit(shape, (left, top), width)
         if fit >= shape.rows:
             return shape
         scroll = min(self.chest_scroll, shape.rows - fit)
@@ -1138,7 +1158,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
 
     def on_exit(self) -> None:
-        """Let go of the fingers on the screen when a menu comes in front."""
+        """Let go of the fingers and gestures when a menu comes in front.
+
+        The menu gets the release of a button held down, so a drag over
+        slots left running would be finished by the next click back here.
+        """
+        self.mouse.cancel()
         self._run_touch(self.touch.release_all())
 
     def _over_gui(self, pos: tuple[float, float]) -> bool:
@@ -1734,7 +1759,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or spec.door is not None
         ):
             self.session.open_chest(*tile)
-            self.inventory_open = spec.container is not None
+            # A door or bed leaves the panel as it is: shutting it here
+            # would skip the close that returns the cursor stack and
+            # shuts the open chest.
+            if spec.container is not None:
+                self.inventory_open = True
         elif smart and spec.station is not None:
             self.inventory_open = True  # the stations in reach are crafted at
         else:
@@ -3848,7 +3877,42 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 item_tooltip(stack, self.app.tick_rate, self.app.content),
                 mouse,
                 self.app.screen,
+                self.hovered_slot_rect(mouse),
             )
+
+    def hovered_slot_rect(self, mouse: tuple[float, float]) -> Rect | None:
+        """Find where the slot under the mouse is, for its tooltip to keep off.
+
+        Returns:
+            Rect | None: The inside of the slot of the open inventory, the
+            chest, the crafting grid, the armor, the recipe book or the
+            palette that `hovered_stack` describes; the result slot's
+            rectangle over it; `None` elsewhere.
+
+        """
+        if not self.inventory_open:
+            return None
+        layouts: list[InventoryLayout | None] = [
+            self.inventory_layout,
+            self.armor_layout,
+            *(book.grid for book in (self.book, self.furnace_book)),
+            self.palette.grid if self._palette_at(mouse) else None,
+        ]
+        if self.world.chest is not None:
+            layouts.insert(0, self.chest_layout)
+        for layout in layouts:
+            slot = (
+                None
+                if layout is None
+                else layout.slot_at(mouse, hotbar_only=False)
+            )
+            if layout is not None and slot is not None:
+                return layout.slot_rect(slot)
+        crafting = self.crafting_layout
+        slot = crafting.slot_at(mouse)
+        if slot is not None:
+            return crafting.slot_rect(slot)
+        return crafting.result_rect if crafting.on_result(mouse) else None
 
     def _draw_notice(self, area: Rect) -> None:
         app = self.app
