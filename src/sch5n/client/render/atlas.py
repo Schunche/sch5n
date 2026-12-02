@@ -118,13 +118,16 @@ def _blit_extruded(
 
     Prevents neighbouring images bleeding in when sampling at edges.
     """
-    padded = np.pad(
-        image, ((padding, padding), (padding, padding), (0, 0)), mode="edge"
-    )
-    h, w = padded.shape[:2]
-    target[y - padding : y - padding + h, x - padding : x - padding + w] = (
-        padded
-    )
+    h, w = image.shape[:2]
+    target[y : y + h, x : x + w] = image
+    # Edge pixels first along the rows, then the columns of the result, so
+    # the corners take the corner pixel (np.pad's "edge" mode, without its
+    # per call set up).
+    target[y - padding : y, x : x + w] = image[:1]
+    target[y + h : y + h + padding, x : x + w] = image[-1:]
+    rows = slice(y - padding, y + h + padding)
+    target[rows, x - padding : x] = target[rows, x : x + 1]
+    target[rows, x + w : x + w + padding] = target[rows, x + w - 1 : x + w]
 
 
 class AtlasBuilder[K: Hashable]:

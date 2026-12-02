@@ -32,6 +32,7 @@ The result is worked out per chunk and cached; see `TileRenderer`.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -260,6 +261,11 @@ def _turned(art: np.ndarray, side: int) -> np.ndarray:
     return art.T[:, ::-1]
 
 
+_GRID = np.mgrid[0:ART, 0:ART]
+"""Row and column of every art pixel of a tile."""
+
+
+@functools.cache
 def _profile(variant: int, side: int) -> np.ndarray:
     """Make how deep a crown edge is eaten away, along one side.
 
@@ -298,7 +304,7 @@ def _ragged(
 
     """
     cut = np.zeros((ART, ART), dtype=np.bool_)
-    rows, columns = np.mgrid[0:ART, 0:ART]
+    rows, columns = _GRID
     for side in range(4):
         if not mask >> side & 1:
             continue
