@@ -370,8 +370,11 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.PLAYER_LIST: ("key:P",),
         Action.DROP_ITEM: ("key:Q",),
         Action.SORT: ("mouse:MIDDLE",),
-        Action.ZOOM_IN: ("key:EQUAL", "key:KP_ADD", "ctrl+wheel:UP"),
-        Action.ZOOM_OUT: ("key:MINUS", "key:KP_SUBTRACT", "ctrl+wheel:DOWN"),
+        # Two slots each: the numpad keys, once a third, were cut off and
+        # Ctrl+wheel (as the README says) never zoomed; the wheel then
+        # changed the hotbar slot instead.
+        Action.ZOOM_IN: ("key:EQUAL", "ctrl+wheel:UP"),
+        Action.ZOOM_OUT: ("key:MINUS", "ctrl+wheel:DOWN"),
         Action.HOTBAR_NEXT: ("wheel:DOWN",),
         Action.HOTBAR_PREVIOUS: ("wheel:UP",),
     }

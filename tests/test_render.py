@@ -3166,15 +3166,24 @@ def test_zoom_keys_step_through_whole_levels(app: App) -> None:
         play.tick()
     assert play.camera.zoom == pytest.approx(2.0)
     for _ in range(5):
-        play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
+        play.on_event(KeyEvent(keys.KEY_EQUAL, keys.PRESS, 0))
     top = play.camera.zoom_goal
-    play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
+    play.on_event(KeyEvent(keys.KEY_EQUAL, keys.PRESS, 0))
     assert play.camera.zoom_goal == pytest.approx(top)
     for _ in range(8):
         play.on_event(KeyEvent(keys.KEY_MINUS, keys.PRESS, 0))
     for _ in range(WARMUP_TICKS):
         play.tick()
     assert 0 < play.camera.zoom < 1
+    # Ctrl and the wheel zoom too, and leave the hotbar where it was.
+    selected = play.world.inventory.selected
+    ctrl, lowest = keys.MOD_CONTROL, play.camera.zoom_goal
+    play.on_event(ScrollEvent(0.0, 1.0, ctrl))
+    assert play.camera.zoom_goal > lowest
+    goal = play.camera.zoom_goal
+    play.on_event(ScrollEvent(0.0, -1.0, ctrl))
+    assert play.camera.zoom_goal < goal
+    assert play.world.inventory.selected == selected
     draw(app, play)
     play.leave()
 
