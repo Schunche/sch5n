@@ -46,7 +46,7 @@ from sch5n.net.protocol import (
     encode,
     encode_chunks,
 )
-from sch5n.server.server import MAX_HANDSHAKES, Server
+from sch5n.server.server import GUARD_LOGGER, MAX_HANDSHAKES, Server
 from sch5n.world.terrain import MAX_CY, MIN_CY, Terrain
 from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 from tests.test_server import raw_client, step
@@ -67,7 +67,10 @@ WIDE_WORLD = 300_000
 CROWD = 1000
 STALL_INPUTS = 200
 """Ten seconds of inputs, as a server that stalled gets them."""
+LONG_STALL_INPUTS = 1500
+"""Twenty-five seconds of inputs at 60 a second."""
 FLOOD_INPUTS = 1000
+FLOOD_TICKS = 10
 PLAYERS = 2
 
 
@@ -288,9 +291,15 @@ def test_a_stall_of_the_server_does_not_get_clients_kicked(
         patient.send_input(TickInput())
     step(server, [patient, flooder], 3)
     assert patient.state is SessionState.PLAYING
-    for _ in range(FLOOD_INPUTS):
-        flooder.send_input(TickInput())
+    # A client whose network was down for 25 seconds sends it all at once.
+    for _ in range(LONG_STALL_INPUTS):
+        patient.send_input(TickInput())
     step(server, [patient, flooder], 3)
+    assert patient.state is SessionState.PLAYING
+    for _ in range(FLOOD_TICKS):
+        for _ in range(FLOOD_INPUTS):
+            flooder.send_input(TickInput())
+        step(server, [patient, flooder], 1)
     assert flooder.state is SessionState.CLOSED
     assert patient.state is SessionState.PLAYING
 
@@ -311,10 +320,12 @@ def test_a_client_that_joins_again_and_again_changes_nothing(
     assert server.player_count == 1
 
 
+@pytest.mark.guard_errors
 def test_a_failure_in_one_clients_message_drops_only_that_client(
     server: Server,
     content: Content,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A bug a hostile client finds must not take the game down."""
     good = ClientSession(server.connect_local(), content, "good")
@@ -332,12 +343,18 @@ def test_a_failure_in_one_clients_message_drops_only_that_client(
     assert bad.state is SessionState.CLOSED
     assert good.state is SessionState.PLAYING
     assert server.player_count == 1
+    # The failure is logged with its traceback, not swallowed.
+    (record,) = [r for r in caplog.records if r.name == GUARD_LOGGER.name]
+    assert record.exc_info is not None
+    assert record.levelname == "ERROR"
 
 
+@pytest.mark.guard_errors
 def test_a_failure_in_one_players_step_drops_only_that_player(
     server: Server,
     content: Content,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The same for what a player's input does to the world."""
     good = ClientSession(server.connect_local(), content, "good")
@@ -359,6 +376,10 @@ def test_a_failure_in_one_players_step_drops_only_that_player(
     assert bad.state is SessionState.CLOSED
     assert good.state is SessionState.PLAYING
     assert server.player_count == 1
+    # The failure is logged with its traceback, not swallowed.
+    (record,) = [r for r in caplog.records if r.name == GUARD_LOGGER.name]
+    assert record.exc_info is not None
+    assert record.levelname == "ERROR"
 
 
 def test_a_snapshot_or_welcome_with_millions_of_entries_is_refused() -> None:

@@ -74,6 +74,9 @@ testpaths = ["tests"]
 pythonpath = ["src", "."]
 norecursedirs = ["venv", "build", "__pycache__"]
 addopts = "-q"
+markers = [
+    "guard_errors: the test makes the server drop a client on purpose, so a failure the server guards against is expected",
+]
 
 [tool.ruff]
 indent-width = 4

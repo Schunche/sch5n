@@ -7,7 +7,7 @@ import logging
 import os
 import random
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -20,6 +20,7 @@ from sch5n.game.content import (
 )
 from sch5n.i18n import DEFAULT_LANGUAGE, set_language, set_touch
 from sch5n.log import logger
+from sch5n.server.server import GUARD_LOGGER
 from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
 
@@ -72,6 +73,42 @@ def _no_logging_setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     for handler in leaked:
         root.removeHandler(handler)
     assert not leaked, f"a test left logging handlers behind: {leaked}"
+
+
+class _Collect(logging.Handler):
+    """Keeps the records it is given."""
+
+    def __init__(self, level: int) -> None:
+        super().__init__(level)
+        self.records: list[logging.LogRecord] = []
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _no_hidden_server_failures(
+    request: pytest.FixtureRequest,
+) -> Iterator[None]:
+    """Fail a test during which the server dropped a client for a bug.
+
+    The server keeps going when one client's message or input raises: it
+    logs the error and kicks that client. A test that does not expect this
+    (`pytest.mark.guard_errors`) would otherwise see only a client that
+    left, and a real bug would pass as a quiet disconnect.
+    """
+    handler = _Collect(level=logging.ERROR)
+    seen = handler.records
+    guard = logging.getLogger(GUARD_LOGGER.name)
+    guard.addHandler(handler)
+    try:
+        yield
+    finally:
+        guard.removeHandler(handler)
+    if seen and request.node.get_closest_marker("guard_errors") is None:
+        lines = [record.getMessage() for record in seen]
+        pytest.fail(f"the server guard dropped a client: {lines}")
 
 
 @pytest.fixture(autouse=True, scope="module")  # ruff: ignore[pytest-fixture-autouse]

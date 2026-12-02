@@ -180,15 +180,23 @@ MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 PLACE_EVERY = 30
 """Ticks between looks at which biome and depth each player is in."""
-MAX_MESSAGES_PER_TICK = 300
-"""Clients sending more than this in one tick are flooding. A server that
-stalls for a few seconds (a big save) gets every input its clients sent
-meanwhile at once, as many as `MAX_QUEUED_INPUTS` and more."""
+MESSAGES_PER_TICK = 30
+"""Messages a client may send on average each tick, over twenty times what
+one sends (an input a tick and now and then another)."""
+MESSAGE_BURST = 6000
+"""Messages a client may have saved up, a hundred seconds of the average
+above. A server that stalls for a big save, or a client whose network did,
+gets every input sent meanwhile at once: more than `MAX_QUEUED_INPUTS`, and
+nobody is kicked for it. A client sending more than the average for longer
+than that is flooding."""
 INPUT_BACKLOG = 4
 """With more inputs than this waiting, two are used per tick."""
 MAX_QUEUED_INPUTS = 120
 """Older inputs beyond this are dropped; the client gets corrected."""
 SERVER_SETUP = GameSetup(host_player=False)
+GUARD_LOGGER = LOGGER.getChild("guard")
+"""Where the failures are logged that cost a client its place instead of
+stopping the server. The tests treat anything logged here as a failure."""
 
 
 class Acceptor(Protocol):
@@ -220,6 +228,9 @@ class _Client:
     """Server tick of the connection."""
     silent: int = 0
     """Ticks since a message of the client last arrived."""
+    allowance: int = MESSAGE_BURST
+    """Messages the client may still send in one tick; see
+    `MESSAGE_BURST`."""
     player_id: int | None = None
     name: str = ""
     local: bool = False
@@ -2209,17 +2220,22 @@ class Server:
         """Handle what a client sent, dropping it if that goes wrong."""
         try:
             self._receive(client)
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:
             # Whatever one client's message does wrong costs that client
             # its place, not everybody the game.
-            LOGGER.exception("Dropping %s: handling it failed", client.name)
+            GUARD_LOGGER.exception(
+                "Dropping %s: handling it failed", client.name
+            )
             _kick(client, "Server error")
 
     def _receive(self, client: _Client) -> None:
         connection = client.connection
         messages = connection.receive()
         client.silent = 0 if messages else client.silent + 1
-        if len(messages) > MAX_MESSAGES_PER_TICK:
+        client.allowance = min(
+            MESSAGE_BURST, client.allowance + MESSAGES_PER_TICK
+        ) - len(messages)
+        if client.allowance < 0:
             _kick(client, "Too many messages")
             return
         for message in messages:
@@ -2266,10 +2282,12 @@ class Server:
                 continue
             try:
                 self._step_client(client, client.player_id)
-            except Exception:  # ruff: ignore[blind-except]
+            except Exception:
                 # Whatever one client's input does wrong costs that client
                 # its place, not everybody the game.
-                LOGGER.exception("Dropping %s: its input failed", client.name)
+                GUARD_LOGGER.exception(
+                    "Dropping %s: its input failed", client.name
+                )
                 _kick(client, "Server error")
 
     def _step_client(self, client: _Client, player_id: int) -> None:
