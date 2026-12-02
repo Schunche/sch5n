@@ -83,8 +83,8 @@ EMPTY_SIZE = 16
 """Size of the text shown instead of an empty list."""
 MESSAGE_LINES = 2
 """Lines the message at the bottom of the panel may take."""
-MESSAGE_ROOM = 2 * GAP + MESSAGE_LINES * TEXT_SIZE
-"""Room for the message at the bottom of the panel."""
+MESSAGE_GAPS = 2 * GAP
+"""Room for the message at the bottom of the panel: its lines and this."""
 CARET_BLINK_TICKS = 30
 HEART_ROWS = (
     ".##.##.",
@@ -211,6 +211,21 @@ class WorldsScene(Scene):
             self.app.update_settings(player_name=name)
         return True
 
+    def _message_room(self) -> int:
+        """Height kept for the message at the bottom of the panel.
+
+        The lines count at the size the text is drawn in, which a pixel font
+        keeps from shrinking as far as the rest does.
+
+        Returns:
+            int: Pixels.
+
+        """
+        style = self.app.ui
+        return round(
+            style.px(MESSAGE_GAPS) + MESSAGE_LINES * style.font(TEXT_SIZE)
+        )
+
     def _place_panel(self) -> None:
         """Size the panel for the worlds listed, and center it."""
         w = self.app.screen[0]
@@ -231,7 +246,7 @@ class WorldsScene(Scene):
             + 2 * label_gap(self.app.text, style)
             + style.field_height()
             + list_height
-            + px(MESSAGE_ROOM)
+            + self._message_room()
         )
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
@@ -276,7 +291,7 @@ class WorldsScene(Scene):
             2 * px(PANEL_PADDING)
             + 2 * label_gap(self.app.text, style)
             + row
-            + px(MESSAGE_ROOM)
+            + self._message_room()
         )
         footer = px(PANEL_PADDING) + style.button_height() + gap
         free = self.app.screen[1] - px(TITLE_Y) - px(40) - fixed - footer
