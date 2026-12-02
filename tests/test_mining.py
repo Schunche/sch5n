@@ -141,6 +141,24 @@ def test_shovel_is_made_for_dirt(content: Content) -> None:
     assert tool_power(shovel, content.blocks.by_name("stone")) == 0
 
 
+@pytest.mark.parametrize("tier", ["wooden", "stone", "copper", "tin"])
+def test_an_early_shovel_beats_the_pickaxe_on_dirt(
+    content: Content, tier: str
+) -> None:
+    """A shovel of the same tier digs dirt in well under 2/3 of the time."""
+    dirt = content.blocks.by_name("dirt")
+    tilemap = TileMap(content.blocks)
+
+    def seconds(tool: ItemDef) -> float:
+        tilemap.set(0, 0, dirt.id)
+        # The first blow lands at once, so only the waits count.
+        return (hits_to_break(tilemap, tool) - 1) * tool.spec.use_time
+
+    shovel = seconds(content.items[f"{tier}_shovel"])
+    pickaxe = seconds(content.items[f"{tier}_pickaxe"])
+    assert shovel * 3 < pickaxe * 2
+
+
 def test_lopper_is_made_for_leaves(content: Content) -> None:
     """A lopper cuts leaves in two snips; an axe still can, more slowly."""
     leaf = content.blocks.by_name("oak_leaf")
