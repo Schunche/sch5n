@@ -527,6 +527,10 @@ class NewWorldScene(Scene):
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
         active = self.focus.focused(self._stops())
+        # "(random)" is what an empty field means, not what a typed seed is.
+        self.seed_field.label = tr(
+            "Seed" if self.seed_field.text.strip() else "Seed (random)"
+        )
         for field in (self.world_name, self.seed_field):
             field.track_mouse(mouse)
             field.draw(

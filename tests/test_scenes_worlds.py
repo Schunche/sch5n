@@ -254,6 +254,18 @@ def test_a_name_in_use_is_refused_until_it_is_edited(
     assert form.world_name.text == "Alphax"
 
 
+def test_the_seed_label_says_random_only_while_it_is_empty(
+    app: App, screen: WorldsScene
+) -> None:
+    """A typed seed is not random: its label drops the note."""
+    form = NewWorldScene(app, screen, MainMenu(app))
+    form.render()
+    assert form.seed_field.label == "Seed (random)"
+    form.seed_field.text = "42"
+    form.render()
+    assert form.seed_field.label == "Seed"
+
+
 def test_name_is_required(screen: WorldsScene) -> None:
     """Without a name, neither New world nor a world opens."""
     screen.player_name.text = "  "

@@ -123,6 +123,7 @@
  "Normal": "Normál",
  "Hard": "Nehéz",
  "World name": "Világ neve",
+ "Seed": "Mag",
  "Seed (random)": "Mag (véletlen)",
  "A world called {name} already exists": "Már van {name} nevű világ",
  "{player}'s world": "{player} világa",
