@@ -161,6 +161,9 @@ if TYPE_CHECKING:
 
 REFUSED_COLOR = (235, 60, 50)
 """Outline of a tile a block was turned down at."""
+OUT_OF_REACH_COLOR = (150, 156, 178)
+OUT_OF_REACH_ALPHA = 0.3
+"""Outline of a tile under the mouse that is beyond the player's reach."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
 UNUSED_NOTICE_TICKS = 150
@@ -1960,11 +1963,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             pixel=0,
         )
 
-    def _reachable_under_mouse(self) -> tuple[int, int] | None:
-        """Find the tile under the mouse, if the player can use it from here.
+    def _tile_under_mouse(self) -> tuple[tuple[int, int], bool] | None:
+        """Find the tile under the mouse, and whether it can be used from here.
 
         Returns:
-            tuple[int, int] | None: The tile, else `None`.
+            tuple[tuple[int, int], bool] | None: The tile and whether it is
+            within reach and in sight, `None` when the mouse is over the
+            interface or there is no player.
 
         """
         app = self.app
@@ -1975,9 +1980,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         x, y = self.camera.screen_to_world(mouse, app.screen)
         size = self.tile_size
         tile = (math.floor(x / size), math.floor(y / size))
-        if player.can_reach(tile, self.world.tilemap):
-            return tile
-        return None
+        return tile, player.can_reach(tile, self.world.tilemap)
 
     @property
     def block_preview_shown(self) -> bool:
@@ -2011,11 +2014,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         tile = self.smart_tile
         alpha = 0.9
+        color: tuple[int, int, int] = (255, 255, 255)
         if tile is None:
-            tile = self._reachable_under_mouse()
+            under = self._tile_under_mouse()
             alpha = 0.3
+            if under is not None:
+                tile = under[0]
+                if not under[1]:
+                    # Too far or out of sight: a cool grey, not the red of a
+                    # refusal, says the hand cannot get there.
+                    color, alpha = OUT_OF_REACH_COLOR, OUT_OF_REACH_ALPHA
         if tile is not None:
-            self._outline(tile, rgba((255, 255, 255), alpha))
+            self._outline(tile, rgba(color, alpha))
         if self.interact_tile is not None:
             self._outline(self.interact_tile, rgba(INTERACT_OUTLINE, 0.9))
 

@@ -28,7 +28,12 @@ from sch5n.client.aim import (
     tunnel_pick,
 )
 from sch5n.client.app import App, Options
-from sch5n.client.scenes.play import PlayScene
+from sch5n.client.render.batch import rgba
+from sch5n.client.scenes.play import (
+    OUT_OF_REACH_ALPHA,
+    OUT_OF_REACH_COLOR,
+    PlayScene,
+)
 from sch5n.client.scenes.settings import (
     PAGE_OPTIONS,
     Option,
@@ -334,6 +339,38 @@ def test_the_block_preview_hides_behind_panels_and_with_the_setting(
     finally:
         app.update_settings(block_preview=True)
     assert outlines_drawn(play) == 1
+    play.leave()
+
+
+def test_a_tile_out_of_reach_is_outlined_in_grey_not_white(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A far tile under the mouse is still marked, in another colour."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    column = int(player.body.center[0] // SIZE)
+    row = int((player.body.y + player.body.h) // SIZE) - 1
+    monkeypatch.setattr(type(app.window), "held_mods", lambda _self: 0)
+    colors = {}
+    for name, tile in (
+        ("near", (column + 1, row)),
+        ("far", (column + 20, row)),
+    ):
+        pos = screen_of(play, tile)
+        monkeypatch.setattr(
+            type(app.window), "mouse_pos", property(lambda _, pos=pos: pos)
+        )
+        play.tick()
+        with patch.object(play, "_outline") as outline:
+            play.render()
+        play.app.batch.flush()
+        assert outline.call_count == 1
+        colors[name] = outline.call_args.args[1]
+    assert colors["near"] != colors["far"]
+    assert colors["far"] == rgba(OUT_OF_REACH_COLOR, OUT_OF_REACH_ALPHA)
     play.leave()
 
 
