@@ -138,9 +138,12 @@ FIRST_CHOICES = {
 TP_ARGUMENTS = 2
 """`/tp <who> [to-player]` takes two players."""
 TIME_WORDS = ("set", "add", "speed", "query")
+HELP_CHAT = "T, Enter or / opens the chat, Esc closes it."
+"""The help line on opening the chat; a client with other keys for it words
+the line again."""
 HELP = (
     "Commands (type / to browse them, Tab to complete):",
-    "T, Enter or / opens the chat, Esc closes it.",
+    HELP_CHAT,
 )
 
 

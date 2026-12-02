@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client.chat import format_line
 from sch5n.game.chat import ChatKind
+from sch5n.game.commands import HELP_CHAT
 from sch5n.i18n import set_language
 from sch5n.net.protocol import ChatMessage
 
@@ -55,3 +56,23 @@ def test_join_and_whisper_follow_the_language() -> None:
     assert format_line(whisper) == "Ann -> Bob: psst"
     set_language("en")
     assert format_line(join) == "Ann joined the game"
+
+
+def test_help_line_names_the_keys_that_open_the_chat() -> None:
+    """With the chat keys changed the help line names the ones in use."""
+    line = ChatMessage(kind=ChatKind.SYSTEM, text=HELP_CHAT)
+    set_language("en")
+    assert format_line(line) == HELP_CHAT
+    assert format_line(line, chat_keys="Y, F2") == (
+        "Open the chat with Y, F2 or /, close it with Esc."
+    )
+    assert format_line(line, chat_keys="") == (
+        "Open the chat with /, close it with Esc."
+    )
+    set_language("hu")
+    try:
+        assert format_line(line, chat_keys="Y") == (
+            "Csevegés megnyitása: Y vagy /, bezárás: Esc."
+        )
+    finally:
+        set_language("en")
