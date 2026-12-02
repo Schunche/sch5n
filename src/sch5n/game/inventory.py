@@ -65,7 +65,7 @@ class ItemStack:
         """
         amount = min(amount, self.amount)
         self.amount -= amount
-        return ItemStack(self.item, amount)
+        return ItemStack(self.item, amount, self.wear)
 
     @property
     def display_name(self) -> str:
@@ -427,11 +427,13 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
 
         for index, slot in enumerate(self.slots):
             if slot is None:
-                self.slots[index] = ItemStack(
-                    stack.item, stack.amount, stack.wear
-                )
-                stack.amount = 0
-                return None
+                # A stack bigger than a slot holds (a big `/give`) fills as
+                # many slots as it needs, each at most full.
+                part = min(stack.amount, stack.max_amount)
+                self.slots[index] = ItemStack(stack.item, part, stack.wear)
+                stack.amount -= part
+                if stack.amount == 0:
+                    return None
 
         return stack
 
@@ -471,10 +473,9 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
                 stack.amount -= moved
         for index in places:
             if stack.amount and self.slots[index] is None:
-                self.slots[index] = ItemStack(
-                    stack.item, stack.amount, stack.wear
-                )
-                stack.amount = 0
+                part = min(stack.amount, stack.max_amount)
+                self.slots[index] = ItemStack(stack.item, part, stack.wear)
+                stack.amount -= part
 
     def quick_move(
         self,
@@ -500,8 +501,12 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         elif chest is not None:
             chest.add(stack)
         elif part is not None and self.armor[ARMOR_PARTS.index(part)] is None:
-            self.armor[ARMOR_PARTS.index(part)] = stack
-            stack.amount = 0
+            # One piece goes on, as a stack of its own: the slot's stack
+            # empties, and a worn stack must never be left with 0 items.
+            self.armor[ARMOR_PARTS.index(part)] = ItemStack(
+                stack.item, 1, stack.wear
+            )
+            stack.amount -= 1
         elif index < HOTBAR_SIZE:
             self.add_between(stack, HOTBAR_SIZE, len(self.slots))
         else:

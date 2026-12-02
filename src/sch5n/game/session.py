@@ -1349,7 +1349,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return True
 
     def _can_sleep(self, player: Player) -> bool:
-        """Whether it is night and no creature is near enough to stop it.
+        """Whether it is night and no hostile creature is near.
 
         Returns:
             bool: True when the player may lie down.
@@ -1359,8 +1359,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if daylight(phase(self.clock, rate)) >= NIGHT_LIGHT:
             return False
         reach = SLEEP_SAFE_TILES * self.config.tile_size
+        # Only a creature that would hurt the sleeper keeps them up: not
+        # animals, fish, critters or a tamed wolf.
         if any(
-            math.dist(mob.body.center, player.body.center) < reach
+            mob.kind.hostile
+            and not mob.tamed
+            and not mob.baby
+            and not self.ignores(mob, player)
+            and math.dist(mob.body.center, player.body.center) < reach
             for mob in self.mobs.values()
         ):
             self.announcements.append(
@@ -1561,7 +1567,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if slot is None:
             return
         amount = slot.amount if whole else 1
-        stack = ItemStack(slot.item, amount)
+        stack = ItemStack(slot.item, amount, slot.wear)
         slot.amount -= amount
         if slot.amount <= 0:
             storage.slots[index] = None
