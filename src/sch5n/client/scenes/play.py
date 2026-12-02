@@ -172,6 +172,11 @@ FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
 UNUSED_NOTICE_TICKS = 150
 """How long the reason an item did nothing stays up."""
+CATCH_UP_TICKS = 180
+"""How long after joining the chat lines are taken as the old log, unless
+the player's own join line says it is over."""
+OLD_CHAT_TICKS = 1 << 20
+"""How long ago a line of the old log counts as said, so it has faded."""
 WARNING_SECONDS = 1.0
 """Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
@@ -409,6 +414,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """The slots in the open inventory that destroy what is put in."""
         self._chat_seen = 0
         self._chat_sounded = 0
+        self._catching_up = True
+        """Whether the chat lines coming in are the log from before this
+        player joined, which stays in the history but is not popped up or
+        beeped at; it ends with the player's own join line."""
         self.name_tags = NameTags()
         """Which tags the other players have over their heads."""
         self._typing = TypingGate()
@@ -3350,8 +3359,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         session = self.session
         new = min(session.chat_count - self._chat_seen, len(session.chat))
         if new > 0:
-            for message in list(session.chat)[-new:]:
-                self.chat.add(message, self.ticks)
+            lines = list(session.chat)[-new:]
+            old = 0
+            catching = self._catching_up
+            if catching:
+                # The log ends with the player's own join, the last one if
+                # an earlier visit is in it too.
+                joined = [
+                    index
+                    for index, line in enumerate(lines)
+                    if line.kind is ChatKind.JOIN
+                    and line.sender == self.player_name
+                ]
+                old = joined[-1] if joined else len(lines)
+                self._catching_up = not joined
+            for index, message in enumerate(lines):
+                # A line of the old log is already faded: it only shows
+                # when the chat opens, and makes no sound.
+                self.chat.add(
+                    message,
+                    self.ticks - OLD_CHAT_TICKS if index < old else self.ticks,
+                )
+            if catching:
+                self._chat_sounded = session.chat_count
+        if self.ticks > CATCH_UP_TICKS:
+            self._catching_up = False
         self._chat_seen = session.chat_count
         if session.sign_to_edit is not None:
             tile = session.sign_to_edit
