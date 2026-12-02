@@ -446,6 +446,7 @@ GROUPS: dict[Context, tuple[tuple[str, tuple[Action, ...]], ...]] = {
                 Action.NEXT_TILE,
                 Action.PREVIOUS_TILE,
                 Action.SAVE,
+                Action.UNDO,
             ),
         ),
         ("Interface", (Action.SETTINGS,)),
