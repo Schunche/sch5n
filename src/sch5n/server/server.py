@@ -68,7 +68,6 @@ from sch5n.game.worldmap import (
 )
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
-lazy from sch5n.net.discovery import Announcer
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,
@@ -117,6 +116,7 @@ from sch5n.world.bans import BanList, fold
 from sch5n.world.biomes import BIOMES
 from sch5n.world.chatlog import COMMAND, append_line, read_recent
 from sch5n.world.save import save_world
+lazy from sch5n.net.discovery import Announcer
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
