@@ -183,6 +183,11 @@ class App:  # ruff: ignore[too-many-public-methods]
         self._apply_cursor(None)
         self._restore_position()
         self._apply_video(None)
+        self._init_state()
+        self._update_viewport()
+
+    def _init_state(self) -> None:
+        """Set the run state that needs the window and the assets."""
         self._textures: dict[str, moderngl.Texture] = {}
         self._exit_callbacks: list[Callable[[], None]] = []
         self._pause_callbacks: list[Callable[[], None]] = []
@@ -203,12 +208,11 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.frame = 0
         self.fps = 0.0
         self.frame_draw_calls = 0
+        """Draw calls of the last whole frame, for the F3 lines: the count of
+        the frame being drawn is partial while its overlay is made."""
         self.tick_alpha = 1.0
         """How far, from 0 to 1, the frame being drawn is from the last tick
         to the next one."""
-        """Draw calls of the last whole frame, for the F3 lines: the count of
-        the frame being drawn is partial while its overlay is made."""
-        self._update_viewport()
 
     def _open_window(self) -> None:
         """Open the window and its OpenGL context."""
