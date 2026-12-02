@@ -176,6 +176,9 @@ WARNING_SECONDS = 1.0
 """Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
+QUIET_SECONDS = 3.0
+"""Seconds without a word from the server after which the game says it is
+waiting for it, instead of just standing still."""
 NOTICE_SIZE = 16
 MIN_STACK_WIDTH = 100
 """Narrowest the stack at the top left gets beside the player, at 100%."""
@@ -2512,6 +2515,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.server is not None:
             self.server.step()
         self.session.poll()
+        self._watch_silence()
         self._take_chat()
         self._take_achievements()
         self._explore()
@@ -3304,6 +3308,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         }
         if ids:
             self.chat.nicknames.update(ids, self.app.steam.nickname)
+
+    def _watch_silence(self) -> None:
+        """Say so while a server far away has gone quiet.
+
+        The game would freeze with no word until the connection gives up.
+        """
+        quiet = self.session.quiet_seconds
+        if self.server is None and quiet >= QUIET_SECONDS:
+            self.show_notice(
+                tr(
+                    "No word from the server for {seconds} s. Waiting...",
+                    seconds=int(quiet),
+                ),
+                self.app.tick_rate,
+            )
 
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""

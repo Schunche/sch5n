@@ -1697,10 +1697,12 @@ def test_a_server_that_goes_quiet_is_given_up_on(
     clock[0] += SILENCE_TIMEOUT - 1
     session.poll()
     assert session.state is SessionState.PLAYING
+    assert session.quiet_seconds == SILENCE_TIMEOUT - 1
     # Silence for longer than the limit.
     clock[0] += 2
     session.poll()
     assert session.state is SessionState.CLOSED
+    assert session.quiet_seconds == 0
     assert session.error == SILENT
     assert "stopped answering" in describe_end(SILENT, joined=True)
     assert "stopped answering" in describe_end(SILENT, joined=False)
