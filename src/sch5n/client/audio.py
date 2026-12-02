@@ -197,6 +197,9 @@ class Cue:
     """Loudness as a multiple of the volume setting; distance lowers it."""
     pan: float = 0.0
     """Where it is heard, -1 far left to 1 far right."""
+    variant: int | None = None
+    """Which version to play, for a voice that keeps its pitch; `None` lets
+    the version be picked at random."""
 
 
 def _stereo(wave: np.ndarray) -> bytes:
@@ -505,11 +508,13 @@ class Audio:
         *,
         gain: float = 1.0,
         pan: float = 0.0,
+        variant: int | None = None,
     ) -> None:
         """Play a sound at the volume the settings give it.
 
         `gain` scales it (distance makes it smaller); `pan` places it
-        between the speakers, -1 left to 1 right.
+        between the speakers, -1 left to 1 right. `variant` asks for one
+        version (counted round), instead of a random one.
         """
         sound = SOUNDS.get(name)
         bus = sound.bus if sound is not None else Bus.EFFECTS
@@ -517,7 +522,7 @@ class Audio:
         if volume <= 0 or self.paused:
             return
         self.played.append(name)
-        self.cues.append(Cue(name, gain, pan))
+        self.cues.append(Cue(name, gain, pan, variant))
         variants = self.sounds.get(name)
         if not variants:
             return
@@ -527,7 +532,11 @@ class Audio:
             return
         self._last_played[name] = now
         volume *= 1.0 + float(self._rng.uniform(-VOLUME_JITTER, VOLUME_JITTER))
-        chosen = variants[self._pick(name, len(variants))]
+        chosen = variants[
+            self._pick(name, len(variants))
+            if variant is None
+            else variant % len(variants)
+        ]
         channel = chosen.play()
         if channel is not None:  # every channel may be busy
             channel.set_volume(*stereo_volumes(volume, pan))
@@ -553,7 +562,13 @@ class Audio:
 
     def cue(self, cue: Cue, settings: Settings) -> None:
         """Play a sound as the cue says."""
-        self.play(cue.name, settings, gain=cue.gain, pan=cue.pan)
+        self.play(
+            cue.name,
+            settings,
+            gain=cue.gain,
+            pan=cue.pan,
+            variant=cue.variant,
+        )
 
     def ambience(
         self, levels: Mapping[str, float], settings: Settings

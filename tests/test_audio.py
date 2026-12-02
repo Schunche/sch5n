@@ -13,6 +13,7 @@ import pytest
 from sch5n.client.audio import (
     MIN_TRACK_SECONDS,
     Audio,
+    Cue,
     Sounds,
     ambience_volume,
     bus_volume,
@@ -34,6 +35,7 @@ from sch5n.client.synth import (
     STEPS,
     TARGET_RMS,
     VARIANTS,
+    VOICES,
     WATER_STEP,
     Bus,
     render,
@@ -467,6 +469,39 @@ def test_a_sound_asked_for_again_takes_another_version() -> None:
     assert len(set(order)) == VARIANTS
 
 
+def test_a_cue_can_ask_for_one_version_of_a_sound() -> None:
+    """A creature's call keeps its pitch: the asked version, every time."""
+    audio = Audio(enabled=False, seed=5)
+    voices = [_Voice() for _ in range(VARIANTS)]
+    audio.sounds["voice_moo"] = voices  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+    clock = [0.0]
+    audio._now = lambda: clock[0]  # ruff: ignore[private-member-access]
+    for _ in range(4):
+        audio.cue(Cue("voice_moo", 0.5, 0.0, 3), Settings())
+        clock[0] += 0.1
+    assert [voice.started for voice in voices] == [0, 0, 0, 4, 0]
+    # A number past the last version counts round.
+    audio.cue(Cue("voice_moo", 0.5, 0.0, VARIANTS + 1), Settings())
+    assert voices[1].started == 1
+    assert audio.cues[-1].variant == VARIANTS + 1
+
+
+def test_creature_voices_are_quiet_short_and_come_in_pitches() -> None:
+    """Every family has a cry and a last cry, softer than the loud effects."""
+    for family in VOICES:
+        for name in (f"voice_{family}", f"voice_{family}_death"):
+            sound = SOUNDS[name]
+            assert sound.variants == VARIANTS
+            assert sound.bus is Bus.EFFECTS
+            assert sound.level <= HALF
+            waves = [synthesize(name, v) for v in range(VARIANTS)]
+            assert len({len(wave) for wave in waves}) > 1
+        # The last cry is the longer one.
+        assert len(render(f"voice_{family}_death")) >= len(
+            render(f"voice_{family}")
+        )
+
+
 def test_repeating_sounds_have_versions_at_other_pitches() -> None:
     """Repeated sounds come in several takes of different length or grain."""
     for name in (
@@ -480,6 +515,8 @@ def test_repeating_sounds_have_versions_at_other_pitches() -> None:
         "bird",
         "step_grass",
         "break_wood",
+        "voice_moo",
+        "voice_squelch_death",
     ):
         assert SOUNDS[name].variants >= VARIANTS
         waves = [synthesize(name, v) for v in range(SOUNDS[name].variants)]

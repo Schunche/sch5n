@@ -295,6 +295,11 @@ class MobHit:
     x: float
     y: float
     killed: bool = False
+    kind: str = ""
+    """Name of the creature's kind, for its voice."""
+    mob: int = 0
+    """Its id, which keeps its voice the same from one cry to the next."""
+    baby: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -698,9 +703,24 @@ class ClientWorld:
                     and math.dist(player.body.center, old.body.center) <= reach
                     for player in players.values()
                 ):
-                    self.mob_hits.append(MobHit(*old.body.center, killed=True))
+                    self.mob_hits.append(
+                        MobHit(
+                            *old.body.center,
+                            killed=True,
+                            kind=old.kind.name,
+                            mob=mob_id,
+                            baby=bool(old.baby),
+                        )
+                    )
             elif mob.health < old.health:
-                self.mob_hits.append(MobHit(*mob.body.center))
+                self.mob_hits.append(
+                    MobHit(
+                        *mob.body.center,
+                        kind=mob.kind.name,
+                        mob=mob_id,
+                        baby=bool(mob.baby),
+                    )
+                )
         del self.mob_hits[:-MAX_MOB_HITS]
 
     def _note_mobs(

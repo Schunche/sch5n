@@ -328,3 +328,29 @@ def test_missiles_already_flying_on_arrival_are_not_all_heard_at_once(
     step(server, [alice])
     ears.tick(world_of(alice), Settings())
     assert not [c for c in audio.cues if c.name == "shoot"]
+
+
+def test_a_struck_creature_cries_in_its_own_voice(
+    server: Server, content: Content
+) -> None:
+    """A rabbit squeaks from where it is, a snail makes no sound at all."""
+    alice = join(server, content)
+    audio = Audio(enabled=False)
+    ears = Soundscape(audio)
+    listen(server, [alice], ears, WARMUP)
+    me = world_of(alice).player
+    assert me is not None
+    rabbit = Mob(KINDS["rabbit"], (me.body.x + SIDE_MID * SIZE, me.body.y))
+    snail = Mob(KINDS["snail"], (me.body.x - SIDE_MID * SIZE, me.body.y))
+    server.game.mobs[900] = rabbit
+    server.game.mobs[901] = snail
+    listen(server, [alice], ears, 3)
+    audio.cues.clear()
+    rabbit.health -= 1
+    snail.health -= 1
+    listen(server, [alice], ears, 2)
+    cries = [c for c in audio.cues if c.name.startswith("voice_")]
+    assert [c.name for c in cries] == ["voice_squeak"]
+    assert cries[0].pan > 0
+    assert 0 < cries[0].gain < 1.0
+    assert cries[0].variant is not None

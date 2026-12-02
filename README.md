@@ -338,7 +338,7 @@ A pack mirrors the game's `assets` folder:
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
   `step_stone`, `step_sand`, `step_snow`, `step_mud`, `step_wood`,
-  `step_metal`, `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`,
+  `step_metal`, `step_glass` and `step_water`, the creature calls `voice_<family>` and `voice_<family>_death` (families `groan`, `rattle`, `hiss`, `squelch`, `howl`, `moo`, `bleat`, `squeak`, `cluck`, `tweet`, `croak`), and the ambience sounds `drip`, `cricket`,
   `bird` and `thunder`. The ambience beds that loop under them are `wind`,
   `rain_open`, `rain_roof` and `rumble` (a bed should loop without a seam).
   **Music** replaces the tracks `day`, `night` and `cave`, which loop.

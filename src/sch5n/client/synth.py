@@ -1121,6 +1121,205 @@ def _chest_close(variant: int) -> np.ndarray:
     )
 
 
+VOICES = (
+    "groan",
+    "rattle",
+    "hiss",
+    "squelch",
+    "howl",
+    "moo",
+    "bleat",
+    "squeak",
+    "cluck",
+    "tweet",
+    "croak",
+)
+"""The calls of creatures, by family: `voice_<family>` for a cry of pain or
+an idle call, `voice_<family>_death` for the last one."""
+DYING_STRETCH, DYING_FALL = 1.7, 0.6
+"""How much longer a dying cry is, and how far its pitch sinks."""
+
+
+def _vocal(
+    span: tuple[float, float, float],
+    *,
+    harmonics: Sequence[float] = (1.0, 0.4, 0.2),
+    flutter: tuple[float, float] = (5.0, 0.03),
+    tremolo: tuple[float, float] = (0.0, 0.0),
+    grit: tuple[float, int] = (0.0, 0),
+) -> np.ndarray:
+    # A voice: a glide with overtones, a flutter in the pitch, an optional
+    # tremor in the loudness and some breath, swelling and fading smoothly.
+    seconds, start, end = span
+    count = int(SAMPLE_RATE * seconds)
+    t = np.arange(count) / SAMPLE_RATE
+    freq = np.linspace(start, end, count) * (
+        1.0 + flutter[1] * np.sin(2 * np.pi * flutter[0] * t)
+    )
+    phase = np.cumsum(freq) * 2 * np.pi / SAMPLE_RATE
+    wave: np.ndarray = np.sum(
+        [
+            gain * np.sin((index + 1) * phase)
+            for index, gain in enumerate(harmonics)
+        ],
+        axis=0,
+    )
+    if tremolo[1] > 0:
+        wave *= (
+            1.0 - tremolo[1] + tremolo[1] * np.sin(2 * np.pi * tremolo[0] * t)
+        )
+    if grit[0] > 0:
+        wave += grit[0] * _band(_white(count, grit[1]), below=0.7, above=0.3)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 0.7
+    shaped: np.ndarray = wave * swell
+    return shaped
+
+
+def _stretched(
+    seconds: float, start: float, end: float, *, dying: bool
+) -> tuple[float, float, float]:
+    # The length and pitches of a cry: a dying one is longer and sinks.
+    if not dying:
+        return seconds, start, end
+    return seconds * DYING_STRETCH, start, end * DYING_FALL
+
+
+def _groan(*, dying: bool) -> np.ndarray:
+    # Undead: a low moan with a rasp in it.
+    sec, a, b = _stretched(0.4, 140, 95, dying=dying)
+    return _vocal((sec, a, b), flutter=(4.0, 0.04), grit=(0.5, 201))
+
+
+def _rattle(*, dying: bool) -> np.ndarray:
+    # Bones: a run of dry clicks, spread out and slower when dying.
+    rng = np.random.default_rng(203)
+    stretch = DYING_STRETCH if dying else 1.0
+    fall = DYING_FALL if dying else 1.0
+    taps = 7 if dying else 4
+    return _layers(*[
+        (
+            index * 0.05 * stretch + float(rng.uniform(0.0, 0.015)),
+            _ring(
+                0.05,
+                float(rng.uniform(700, 1100)) * fall ** (index / taps),
+                ((1.0, 0.5, 20.0), (2.4, 0.2, 26.0)),
+            ),
+        )
+        for index in range(taps)
+    ])
+
+
+def _hiss(*, dying: bool) -> np.ndarray:
+    # Chitin: a breath of air through the teeth, swelling and fading.
+    count = int(SAMPLE_RATE * 0.3 * (DYING_STRETCH if dying else 1.0))
+    air = _band(_white(count, 205), below=0.75, above=0.3)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 1.2
+    shaped: np.ndarray = air * swell * 3.0
+    return shaped
+
+
+def _squelch(*, dying: bool) -> np.ndarray:
+    # A slime: a wet blip that sinks, with bubbles popping after it.
+    sec, a, b = _stretched(0.16, 260, 110, dying=dying)
+    blob = _vocal(
+        (sec, a, b),
+        harmonics=(1.0, 0.2),
+        flutter=(28.0, 0.12),
+        grit=(0.3, 207),
+    )
+    stretch = DYING_STRETCH if dying else 1.0
+    pops = [
+        (0.1 * (index + 1) * stretch, _blip(210 + 40 * index, 1.5, 0.05))
+        for index in range(3 if dying else 1)
+    ]
+    return _layers((0.0, blob), *pops)
+
+
+def _howl(*, dying: bool) -> np.ndarray:
+    # A wolf: a yelp when hurt, a thin whine that falls when dying.
+    if dying:
+        sec, a, b = _stretched(0.4, 560, 520, dying=True)
+        return _vocal((sec, a, b), harmonics=(1.0, 0.3), flutter=(6.0, 0.03))
+    return _vocal((0.2, 650, 430), harmonics=(1.0, 0.3), flutter=(14.0, 0.04))
+
+
+def _moo(*, dying: bool) -> np.ndarray:
+    # A cow: a long low lowing.
+    sec, a, b = _stretched(0.45, 130, 115, dying=dying)
+    return _vocal((sec, a, b), harmonics=(1.0, 0.7, 0.4), flutter=(5.0, 0.02))
+
+
+def _bleat(*, dying: bool) -> np.ndarray:
+    # A sheep or goat: a nasal quaver, falling a little.
+    sec, a, b = _stretched(0.32, 420, 330, dying=dying)
+    return _vocal(
+        (sec, a, b),
+        harmonics=(1.0, 0.6, 0.4),
+        flutter=(7.0, 0.03),
+        tremolo=(32.0, 0.5),
+    )
+
+
+def _squeak(*, dying: bool) -> np.ndarray:
+    # Something small: a thin rising squeak that breaks off.
+    sec, a, b = _stretched(0.1, 1500, 2000, dying=dying)
+    return _vocal((sec, a, b), harmonics=(1.0, 0.2), flutter=(18.0, 0.04))
+
+
+def _cluck(*, dying: bool) -> np.ndarray:
+    # A hen: quick short clucks, one more of them when dying.
+    sec, a, b = _stretched(0.06, 560, 420, dying=dying)
+    call = _vocal((sec, a, b), harmonics=(1.0, 0.6, 0.3), grit=(0.3, 209))
+    stretch = DYING_STRETCH if dying else 1.0
+    return _layers(*[
+        (index * 0.09 * stretch, call * (1.0 - 0.15 * index))
+        for index in range(3 if dying else 2)
+    ])
+
+
+def _tweet(*, dying: bool) -> np.ndarray:
+    # A bird: a pair of short notes, one long falling one when dying.
+    if dying:
+        return _chirp_wave(0.3, 3800, 2200, 14)
+    return _layers(
+        (0.0, _chirp_wave(0.06, 3300, 4000, 20)),
+        (0.08, _chirp_wave(0.07, 4000, 3200, 20)),
+    )
+
+
+def _croak(*, dying: bool) -> np.ndarray:
+    # A frog: a low throaty croak, pulsed.
+    sec, a, b = _stretched(0.22, 170, 130, dying=dying)
+    return _vocal(
+        (sec, a, b),
+        harmonics=(1.0, 0.6, 0.3),
+        flutter=(3.0, 0.02),
+        tremolo=(45.0, 0.6),
+        grit=(0.2, 211),
+    )
+
+
+_CALLS: dict[str, Callable[..., np.ndarray]] = {
+    "groan": _groan,
+    "rattle": _rattle,
+    "hiss": _hiss,
+    "squelch": _squelch,
+    "howl": _howl,
+    "moo": _moo,
+    "bleat": _bleat,
+    "squeak": _squeak,
+    "cluck": _cluck,
+    "tweet": _tweet,
+    "croak": _croak,
+}
+
+
+def _voice(family: str, dying: bool, _variant: int) -> np.ndarray:  # ruff: ignore[boolean-type-hint-positional-argument]
+    # What a creature of a family sounds like when it is hurt (or calls out
+    # of its own accord), or dies.
+    return _CALLS[family](dying=dying)
+
+
 def _recipes() -> dict[str, Sound]:
     sounds = {
         "break": Sound(
@@ -1313,6 +1512,15 @@ def _recipes() -> dict[str, Sound]:
             level=0.22,
             soften=DULL if name in NOISY_STEPS else SOFTEN,
         )
+    for family in VOICES:
+        for dying in (False, True):
+            sounds[f"voice_{family}{"_death" if dying else ""}"] = Sound(
+                partial(_voice, family, dying),
+                variants=VARIANTS,
+                repitch=True,
+                level=0.5 if dying else 0.4,
+                soften=DULL if family in {"hiss", "rattle"} else SOFTEN,
+            )
     sounds[f"step_{WATER_STEP}"] = Sound(_wade, variants=VARIANTS, level=0.3)
     for action, blow in BLOWS.items():
         for name, voice in STEPS.items():

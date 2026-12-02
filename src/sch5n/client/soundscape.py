@@ -20,7 +20,7 @@ pan between the speakers (`spatial`).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from sch5n.game.physics import Body
     from sch5n.game.player import Player
     from sch5n.game.projectiles import Projectile
-    from sch5n.net.client import ClientWorld
+    from sch5n.net.client import ClientWorld, MobHit
     from sch5n.world.tilemap import TileMap
 
 type Point = tuple[float, float]
@@ -884,6 +884,145 @@ def boss_sounds(
     return now, sounds
 
 
+# Creatures
+
+
+@dataclass(frozen=True, slots=True)
+class Voice:
+    """The call of a kind of creature."""
+
+    family: str
+    """One of `synth.VOICES`: what it sounds like."""
+    pitches: tuple[int, ...]
+    """Versions of the call (see `synth`: each is another pitch) that suit its
+    size; each creature keeps one of them for good."""
+
+
+LOW, MID, HIGH = (1, 3, 0), (0, 1, 2, 3, 4), (2, 4, 0)
+"""Versions of a call: the lower ones, any, and the higher ones."""
+BABY_PITCH = (2,)
+"""A young creature always calls at one of the highest pitches."""
+CALLS = {
+    "zombie": Voice("groan", LOW),
+    "dune_shambler": Voice("groan", LOW),
+    "skeleton": Voice("rattle", MID),
+    "frostbone": Voice("rattle", HIGH),
+    "spider": Voice("hiss", HIGH),
+    "scorpion": Voice("hiss", MID),
+    "slime": Voice("squelch", MID),
+    "magma_slime": Voice("squelch", LOW),
+    "wolf": Voice("howl", MID),
+    "cow": Voice("moo", LOW),
+    "sheep": Voice("bleat", MID),
+    "goat": Voice("bleat", LOW),
+    "rabbit": Voice("squeak", HIGH),
+    "arctic_hare": Voice("squeak", MID),
+    "squirrel": Voice("squeak", HIGH),
+    "bat": Voice("squeak", HIGH),
+    "chicken": Voice("cluck", MID),
+    "bird": Voice("tweet", MID),
+    "frog": Voice("croak", MID),
+}
+"""The creatures that have a voice. Bosses have their own sounds, and snails,
+fish, butterflies and the like make none."""
+HURT_GAIN, DEATH_GAIN, IDLE_GAIN = 0.8, 1.0, 0.45
+"""Loudness of a cry of pain, of a last cry and of a call out of the blue."""
+HURT_GAP, DEATH_GAP = 12, 4
+"""Ticks between two cries of one family: a crowd hit at once, or a creature
+hit again and again, is not a chorus."""
+IDLE_RATE = 0.03
+"""Chance a second that a creature in earshot calls out."""
+IDLE_REACH = 16.0
+"""Tiles within which a creature's idle call can be heard."""
+IDLE_GAP_SECONDS = 3.0
+"""Least time between two idle calls, whoever makes them."""
+
+
+def voice_name(family: str, *, dying: bool) -> str:
+    """Name the sound of a family's call.
+
+    Returns:
+        str: `voice_family`, or `voice_family_death` for the last cry.
+
+    """
+    return f"voice_{family}_death" if dying else f"voice_{family}"
+
+
+@dataclass(frozen=True, slots=True)
+class Cry:
+    """A call that a creature makes."""
+
+    kind: str
+    mob_id: int
+    gain: float
+    baby: bool = False
+    dying: bool = False
+
+
+def voice_cue(
+    cry: Cry, listener: Point, where: Point, tile_size: float
+) -> Cue | None:
+    """Make the cue of a creature's call.
+
+    A creature keeps its pitch (by its id), so each of a herd sounds like
+    itself.
+
+    Returns:
+        Cue | None: The call, quieter by distance and panned, or `None` for
+        a kind that makes no sound or one that is too far.
+
+    """
+    voice = CALLS.get(cry.kind)
+    if voice is None:
+        return None
+    pitches = BABY_PITCH if cry.baby else voice.pitches
+    heard = heard_from(
+        voice_name(voice.family, dying=cry.dying),
+        listener,
+        where,
+        tile_size,
+        cry.gain,
+    )
+    if heard is None:
+        return None
+    return replace(heard, variant=pitches[cry.mob_id % len(pitches)])
+
+
+def idle_call(
+    mobs: Mapping[int, Mob],
+    listener: Point,
+    tile_size: float,
+    rng: np.random.Generator,
+    seconds: float,
+) -> Cue | None:
+    """Roll for a creature calling out of its own accord.
+
+    Only creatures within `IDLE_REACH` tiles are in the running, and one
+    call at the most is made, the loudest of those that rolled in.
+
+    Returns:
+        Cue | None: The call, or `None` when no creature spoke.
+
+    """
+    best: Cue | None = None
+    for mob_id, mob in mobs.items():
+        if (
+            mob.kind.name not in CALLS
+            or mob.roosting
+            or mob.sitting
+            or rng.random() >= IDLE_RATE * seconds
+        ):
+            continue
+        where = mob.body.center
+        if math.dist(listener, where) > IDLE_REACH * tile_size:
+            continue
+        cry = Cry(mob.kind.name, mob_id, IDLE_GAIN, baby=bool(mob.baby))
+        cue = voice_cue(cry, listener, where, tile_size)
+        if cue is not None and (best is None or cue.gain > best.gain):
+            best = cue
+    return best
+
+
 def player_sounds(
     world: SoundWorld, player: Player, seen: Watch, ticks: int
 ) -> list[tuple[str, float]]:
@@ -976,6 +1115,10 @@ class Soundscape:
         self._bosses_seen = False
         """Whether the bosses have been looked at once; those there at the
         first look did not just arrive."""
+        self._voiced: dict[str, int] = {}
+        """The tick each creature call was last cried out at."""
+        self._idled = -AMBIENCE_CHECK * 1000
+        """The tick of the last idle call."""
         self._chest: tuple[int, int] | None = None
         """The chest the own player had open a tick ago."""
         self._flash = 0.0
@@ -1021,6 +1164,7 @@ class Soundscape:
             seconds = AMBIENCE_CHECK / world.config.tick_rate
             for cue in ambient_cues(self.here, self.rng, seconds):
                 self._cue(cue)
+            self._idle_voices(world, listener)
         self._thunder_rolls(world)
         self.blend.step(
             ambience_targets(self.here), 1.0 / world.config.tick_rate
@@ -1100,7 +1244,46 @@ class Soundscape:
             cue = heard_from("thump", listener, (hit.x, hit.y), size, 1.0)
             if cue is not None:
                 self._cue(cue)
+            self._cry(hit, listener, size)
         return places
+
+    def _cry(self, hit: MobHit, listener: Point, tile_size: float) -> None:
+        """Let a creature that was struck cry out, or die with a cry.
+
+        Rate limited by the family of the call, and silent for kinds that
+        make no sound.
+        """
+        cry = Cry(
+            hit.kind,
+            hit.mob,
+            DEATH_GAIN if hit.killed else HURT_GAIN,
+            baby=hit.baby,
+            dying=hit.killed,
+        )
+        cue = voice_cue(cry, listener, (hit.x, hit.y), tile_size)
+        if cue is None:
+            return
+        gap = DEATH_GAP if hit.killed else HURT_GAP
+        if self.ticks - self._voiced.get(cue.name, -gap) < gap:
+            return
+        self._voiced[cue.name] = self.ticks
+        self._cue(cue)
+
+    def _idle_voices(self, world: ClientWorld, listener: Point) -> None:
+        """Now and then let a creature in earshot call out, one at a time."""
+        rate = world.config.tick_rate
+        if self.ticks - self._idled < IDLE_GAP_SECONDS * rate:
+            return
+        cue = idle_call(
+            world.mobs,
+            listener,
+            world.config.tile_size,
+            self.rng,
+            AMBIENCE_CHECK / rate,
+        )
+        if cue is not None:
+            self._idled = self.ticks
+            self._cue(cue)
 
     def _boss_moves(self, world: ClientWorld, listener: Point) -> None:
         """Play what bosses do: windups, volleys, landings and deaths."""

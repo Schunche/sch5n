@@ -13,9 +13,16 @@ import pytest
 
 from sch5n.client.audio import Audio, Cue
 from sch5n.client.soundscape import (
+    BABY_PITCH,
+    CALLS,
     CLAW_GAP,
+    DEATH_GAP,
     HEARING,
     HOOK_GAP,
+    HURT_GAP,
+    IDLE_GAIN,
+    IDLE_GAP_SECONDS,
+    IDLE_REACH,
     IMPACTS,
     LANDING_AIR,
     LANDING_MAX,
@@ -31,6 +38,7 @@ from sch5n.client.soundscape import (
     THUNDER_DELAY,
     Blend,
     BossSeen,
+    Cry,
     Soundscape,
     Stride,
     Surroundings,
@@ -44,6 +52,7 @@ from sch5n.client.soundscape import (
     has_lid,
     heard_from,
     hook_sound,
+    idle_call,
     jab_began,
     landings,
     player_sounds,
@@ -52,8 +61,9 @@ from sch5n.client.soundscape import (
     surface_of,
     thunder_cue,
     tile_sound,
+    voice_cue,
 )
-from sch5n.client.synth import BEDS, NAMES, WATER_STEP
+from sch5n.client.synth import BEDS, NAMES, VOICES, WATER_STEP
 from sch5n.game.config import GameMode
 from sch5n.game.content import Surface
 from sch5n.game.grapple import Hook, HookState
@@ -69,6 +79,7 @@ from sch5n.game.mobs import (
 from sch5n.game.physics import Body
 from sch5n.game.player import CONSUME_STYLE, Action, Player, Swing
 from sch5n.game.weather import STRIKE_SLOT, lightning
+from sch5n.net.client import MobHit
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -958,3 +969,213 @@ def test_a_chest_lid_sounds_as_the_chest_opens_and_closes(
     world.tilemap.set(3, GROUND - 1, 0)
     view.chest_tile = None
     assert heard() == []
+
+
+# Creature voices
+
+SEVERAL = 3
+"""Calls of a herd that twenty seconds must hold."""
+FAR = 12 * TILE
+"""Pixels, a distance that is heard but faint."""
+
+
+def cry(
+    kind: str,
+    mob_id: int = 1,
+    *,
+    gain: float = 1.0,
+    baby: bool = False,
+    dying: bool = False,
+) -> Cry:
+    """Make a call of a creature.
+
+    Returns:
+        Cry: At a gain of 1 unless told.
+
+    """
+    return Cry(kind, mob_id, gain, baby=baby, dying=dying)
+
+
+def test_voices_belong_to_creatures_that_exist_and_sounds_that_do_too() -> (
+    None
+):
+    """Each voiced kind is a real creature, no boss, and its sounds exist."""
+    for kind, voice in CALLS.items():
+        assert kind in KINDS, kind
+        assert not KINDS[kind].boss, kind
+        assert voice.family in VOICES, kind
+        assert voice.pitches
+        assert f"voice_{voice.family}" in NAMES
+        assert f"voice_{voice.family}_death" in NAMES
+    # Every family is used by somebody.
+    assert {voice.family for voice in CALLS.values()} == set(VOICES)
+
+
+def test_silent_kinds_make_no_sound() -> None:
+    """Snails, fish, insects and bosses are not given a voice."""
+    for kind in ("snail", "fish", "butterfly", "firefly", "jellyfish"):
+        assert kind in KINDS
+        assert voice_cue(cry(kind), (0.0, 0.0), (0.0, 0.0), TILE) is None
+    for name, kind in KINDS.items():
+        if kind.boss:
+            assert name not in CALLS
+
+
+def test_a_cry_fades_with_distance_and_is_gone_out_of_earshot() -> None:
+    """Placed by the Soundscape's own rules: near, far, too far, to a side."""
+    here = (0.0, 0.0)
+    near = voice_cue(cry("cow"), here, (0.0, 0.0), TILE)
+    far = voice_cue(cry("cow"), here, (FAR, 0.0), TILE)
+    away = voice_cue(cry("cow"), here, (HEARING * TILE * 1.1, 0.0), TILE)
+    assert near is not None
+    assert far is not None
+    assert near.gain > far.gain > 0
+    assert far.pan > 0
+    assert away is None
+
+
+def test_each_creature_keeps_its_pitch_and_young_ones_are_high() -> None:
+    """The version follows the creature's id and kind, not chance."""
+    here = (0.0, 0.0)
+    for mob_id in range(10):
+        first = voice_cue(cry("goat", mob_id), here, here, TILE)
+        again = voice_cue(cry("goat", mob_id), here, here, TILE)
+        assert first is not None
+        assert again is not None
+        assert first.variant == again.variant
+        assert first.variant in CALLS["goat"].pitches
+    pitches = {
+        voice_cue(cry("sheep", i), here, here, TILE).variant  # type: ignore[union-attr]
+        for i in range(20)
+    }
+    assert len(pitches) > 1
+    baby = voice_cue(cry("sheep", 7, baby=True), here, here, TILE)
+    assert baby is not None
+    assert baby.variant in BABY_PITCH
+    # The last cry is its own sound, with the same pitch.
+    last = voice_cue(cry("goat", 4, dying=True), here, here, TILE)
+    first = voice_cue(cry("goat", 4), here, here, TILE)
+    assert last is not None
+    assert first is not None
+    assert last.name == first.name + "_death"
+    assert last.variant == first.variant
+
+
+def test_voices_are_quiet_by_default() -> None:
+    """A call out of the blue is softer than a cry of pain, never louder."""
+    here = (0.0, 0.0)
+    cue = voice_cue(cry("wolf", gain=IDLE_GAIN), here, here, TILE)
+    assert cue is not None
+    assert cue.gain <= IDLE_GAIN < 1.0
+
+
+def hit_of(kind: str, mob_id: int = 1, *, killed: bool = False) -> MobHit:
+    """Make a blow on a creature standing next to the listener.
+
+    Returns:
+        MobHit: The blow.
+
+    """
+    return MobHit(0.0, 0.0, killed=killed, kind=kind, mob=mob_id)
+
+
+def test_a_crowd_struck_at_once_cries_once_and_not_every_blow() -> None:
+    """One cry of a family per `HURT_GAP`; the last cry has its own gap."""
+    ears = Soundscape(Audio(enabled=False))
+    here = (0.0, 0.0)
+
+    def cried(hit: MobHit) -> list[str]:
+        ears._cues.clear()  # ruff: ignore[private-member-access]
+        ears._cry(hit, here, TILE)  # ruff: ignore[private-member-access]
+        return sorted(ears._cues)  # ruff: ignore[private-member-access]
+
+    ears.ticks = 100
+    assert cried(hit_of("zombie")) == ["voice_groan"]
+    # Another of the same family at once is the same cry.
+    assert cried(hit_of("dune_shambler", 2)) == []
+    # Another family is not held back.
+    assert cried(hit_of("cow", 3)) == ["voice_moo"]
+    ears.ticks += HURT_GAP - 1
+    assert cried(hit_of("zombie")) == []
+    ears.ticks += 1
+    assert cried(hit_of("zombie")) == ["voice_groan"]
+    # Dying is a sound of its own and is held back by a shorter wait.
+    assert cried(hit_of("zombie", killed=True)) == ["voice_groan_death"]
+    assert cried(hit_of("zombie", 2, killed=True)) == []
+    ears.ticks += DEATH_GAP
+    assert cried(hit_of("zombie", 2, killed=True)) == ["voice_groan_death"]
+    # Snails say nothing, and far creatures are not heard.
+    assert cried(hit_of("snail")) == []
+    ears._cry(MobHit(HEARING * TILE * 2, 0.0, kind="cow"), here, TILE)  # ruff: ignore[private-member-access]
+    assert "voice_moo" not in ears._cues  # ruff: ignore[private-member-access]
+
+
+def creature(
+    kind: str, x: float, *, roosting: bool = False, sitting: bool = False
+) -> Mob:
+    """Make a creature at a place on the ground line.
+
+    Returns:
+        Mob: The creature.
+
+    """
+    mob = Mob(KINDS[kind], (x, 0.0))
+    mob.roosting = roosting
+    mob.sitting = sitting
+    return mob
+
+
+def test_idle_calls_come_by_chance_from_creatures_in_earshot() -> None:
+    """Rolled each look; the nearest caller wins, and it is soft."""
+    rng = np.random.default_rng(1)
+    here = (0.0, 0.0)
+    mobs = {1: creature("cow", 2 * TILE), 2: creature("cow", 9 * TILE)}
+    # Nobody calls when the chance is nil.
+    assert idle_call(mobs, here, TILE, rng, 0.0) is None
+    # A long look makes it certain.
+    cue = idle_call(mobs, here, TILE, rng, 1000.0)
+    assert cue is not None
+    assert cue.name == "voice_moo"
+    assert cue.gain <= IDLE_GAIN
+    near = voice_cue(
+        cry("cow", 1, gain=IDLE_GAIN), here, mobs[1].body.center, TILE
+    )
+    assert near is not None
+    assert cue.gain == near.gain
+
+
+def test_idle_calls_skip_the_silent_the_sleeping_and_the_far() -> None:
+    """Snails, hanging bats, a sitting wolf and creatures beyond reach."""
+    rng = np.random.default_rng(2)
+    here = (0.0, 0.0)
+    mobs = {
+        1: creature("snail", 2 * TILE),
+        2: creature("bat", 2 * TILE, roosting=True),
+        3: creature("wolf", 3 * TILE, sitting=True),
+        4: creature("cow", (IDLE_REACH + 2) * TILE),
+    }
+    assert idle_call(mobs, here, TILE, rng, 1000.0) is None
+
+
+def test_idle_calls_are_spaced_out_however_many_creatures_there_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A herd calls one at a time, `IDLE_GAP_SECONDS` apart at least."""
+    # A rate so high that every look has a caller.
+    monkeypatch.setattr("sch5n.client.soundscape.IDLE_RATE", 1000.0)
+    ears = Soundscape(Audio(enabled=False))
+    rate = 60
+    view = SimpleNamespace(
+        mobs={i: creature("sheep", i * TILE) for i in range(1, 9)},
+        config=SimpleNamespace(tick_rate=rate, tile_size=TILE),
+    )
+    calls: list[int] = []
+    for tick in range(0, 20 * rate, 6):
+        ears.ticks = tick
+        ears._cues.clear()  # ruff: ignore[private-member-access]
+        ears.rng = np.random.default_rng(tick)
+        ears._idle_voices(view, (0.0, 0.0))  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+        if ears._cues:  # ruff: ignore[private-member-access]
+            calls.append(tick)
+    assert len(calls) >= SEVERAL
+    assert all(b - a >= IDLE_GAP_SECONDS * rate for a, b in pairwise(calls))
