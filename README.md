@@ -338,8 +338,8 @@ A pack mirrors the game's `assets` folder:
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
   `step_stone`, `step_sand`, `step_snow`, `step_mud`, `step_wood`,
-  `step_metal`, `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`
-  and `bird`. The ambience beds that loop under them are `wind`,
+  `step_metal`, `step_glass` and `step_water`, and the ambience sounds `drip`, `cricket`,
+  `bird` and `thunder`. The ambience beds that loop under them are `wind`,
   `rain_open`, `rain_roof` and `rumble` (a bed should loop without a seam).
   **Music** replaces the tracks `day`, `night` and `cave`, which loop.
   Use `.ogg`, `.wav`, `.flac` or `.mp3`. Add variants as `hit2.ogg`,
