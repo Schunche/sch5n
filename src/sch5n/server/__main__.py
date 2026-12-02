@@ -361,6 +361,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     # A service manager or `docker stop` ends the server with SIGTERM: stop
     # and save as for Ctrl+C, not die with the last minutes unsaved.
     previous = signal.signal(signal.SIGTERM, _interrupt)
+    if previous is None:
+        previous = signal.SIG_DFL
     try:
         run(
             server,
@@ -375,6 +377,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         LOGGER.info("Stopping")
     finally:
+        # However the run ended, a SIGTERM must not cut the closing save.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         server.close()
         finish_closing()
         server.save(save_path)

@@ -640,6 +640,38 @@ def test_dedicated_server_runs_and_keeps_its_world(
     assert "Continuing the world" in caplog.text
 
 
+def test_the_closing_save_of_a_dedicated_server_ignores_sigterm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A SIGTERM must not cut the closing save, however the run ended."""
+    monkeypatch.setattr("sch5n.server.__main__.init_logging", lambda: None)
+    before = signal.getsignal(signal.SIGTERM)
+    seen: list[object] = []
+    original = Server.save
+
+    def watch(self: Server, path: Path, owner: str | None = None) -> None:
+        seen.append(signal.getsignal(signal.SIGTERM))
+        original(self, path, owner)
+
+    monkeypatch.setattr(Server, "save", watch)
+    server_main([
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "0",
+        "--no-lan",
+        "--ticks",
+        "1",
+        "--name",
+        "Quiet",
+        "--worlds-dir",
+        str(tmp_path),
+    ])
+    # The last save is the closing one.
+    assert seen[-1] == signal.SIG_IGN
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
 def test_a_stopped_dedicated_server_saves_on_sigterm(tmp_path: Path) -> None:
     """A service manager's SIGTERM stops the server as Ctrl+C does."""
