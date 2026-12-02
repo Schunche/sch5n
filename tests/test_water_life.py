@@ -296,7 +296,7 @@ def test_a_shy_swimmer_under_a_player_does_not_shake(
 def test_a_cornered_shy_swimmer_holds_still(
     content: Content, name: str
 ) -> None:
-    """Against the shore with a player close behind, it stays put, facing off."""
+    """Against the shore with a player behind it, it stays put, facing off."""
     tilemap, mob = in_lake(content, name, 4, BED - 1)
     physics = content.game.physics
     kind = KINDS[name]
