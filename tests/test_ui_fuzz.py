@@ -23,7 +23,7 @@ from sch5n.game.session import GameSetup
 from sch5n.server.server import Server
 from tests.test_server import connect_tcp
 from tests.test_session import flat_world
-from tests.ui_fuzz import run
+from tests.ui_fuzz import Fuzzer, run, totals
 from tests.ui_rig import Rig, open_app
 
 if TYPE_CHECKING:
@@ -133,3 +133,41 @@ def test_random_input_over_a_connection_breaks_nothing(app: App) -> None:
         app.scene = play
         play.leave(save=False)
         server.close()
+
+
+def test_a_trash_can_in_the_ledger_is_the_block_the_input_broke(
+    app: App,
+) -> None:
+    """Creative breaks a block at once, and its drop is the only new item.
+
+    Creative hands out no trash can; the trash slot holds nothing.
+    """
+    play = local_game(app, GameMode.CREATIVE)
+    rig = Rig(app)
+    rig.frames(WARMUP)
+    server = play.server
+    assert server is not None
+    fuzzer = Fuzzer(rig, play, server, 1)
+    rig.frames(4)
+    try:
+        before = totals(server)[0]
+        assert before["trash_can"] == 0
+        can_block = app.content.blocks.id_of("trash_can")
+        can = next(
+            tile for tile, block in fuzzer.placed.items() if block == can_block
+        )
+        pos = fuzzer.screen_of(can)
+        rig.move(pos)
+        rig.button(0, down=True, pos=pos)
+        rig.frames(5)
+        rig.button(0, down=False, pos=pos)
+        rig.frames(10)
+        assert totals(server)[0]["trash_can"] == 1
+        assert fuzzer.problems == []
+        fuzzer._mend_stations()  # ruff: ignore[private-member-access]
+        assert fuzzer.rebase
+        assert server.game.tilemap.get(*can) == fuzzer.placed[can]
+    finally:
+        rig.hold_modifiers(0)
+        app.scene = play
+        play.leave(save=False)

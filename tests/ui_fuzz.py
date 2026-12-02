@@ -200,6 +200,8 @@ class Fuzzer:
         self.rebase = True
         self.stations: list[tuple[int, int]] = []
         self.sign_tile: tuple[int, int] | None = None
+        self.placed: dict[tuple[int, int], int] = {}
+        """The blocks put around the player, and where."""
         self.logs = LogWatch()
         session = play.session
         inventory, click_chest = session.inventory, session.click_chest
@@ -231,13 +233,26 @@ class Fuzzer:
         row = math.floor((body.y + body.h + 1) / size) - 1
         tiles = self.server.game.tilemap
         for offset, name in STATIONS:
-            tiles.set(
-                column + offset, row, self.app.content.blocks.id_of(name)
-            )
-            self.stations.append((column + offset, row))
+            block = self.app.content.blocks.id_of(name)
+            tiles.set(column + offset, row, block)
+            self.placed[column + offset, row] = block
             if name == "sign":
                 self.sign_tile = (column + offset, row)
-                self.stations.pop()
+            else:
+                self.stations.append((column + offset, row))
+
+    def _mend_stations(self) -> None:
+        """Put back a station the input broke, which made its item.
+
+        A player who holds a button on a block takes it apart (at once in
+        creative), and its drop is new items, so the ledger starts again.
+        """
+        tiles = self.server.game.tilemap
+        for tile, block in self.placed.items():
+            if tiles.get(*tile) != block:
+                self.note(f"(a station at {tile} was broken)")
+                self.rebase = True
+                tiles.set(*tile, block)
 
     def screen_of(self, tile: tuple[int, int]) -> Position:
         """Find where a tile is drawn, in window coordinates.
@@ -560,6 +575,7 @@ class Fuzzer:
         self.problem("the client's inventory differs from the server's")
 
     def _check_items(self) -> None:
+        self._mend_stations()
         now = totals(self.server)
         used = ITEMS_USED.intersection(self.sent)
         steady = self.baseline is not None and not self.rebase and not used
