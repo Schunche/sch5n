@@ -74,6 +74,13 @@ MAX_SEED_LENGTH = 24
 SEED_RANGE = 2**32
 """Seeds are 32 bit numbers."""
 TERRAINS = ("Generated", "Start map")
+DIFFICULTY_HINTS = {
+    Difficulty.PEACEFUL: "Peaceful: no hostile creatures, and no starving.",
+    Difficulty.EASY: "Easy: fewer creatures, gentler hits, slower hunger.",
+    Difficulty.NORMAL: "Normal: the standard game.",
+    Difficulty.HARD: "Hard: more creatures, harder hits and bosses.",
+}
+"""What each difficulty changes, shown under the choices."""
 MESSAGE_NAME = 22
 """Most characters of a world's name in a message, which has one line."""
 MODES = (GameMode.SURVIVAL, GameMode.CREATIVE)
@@ -229,6 +236,38 @@ class NewWorldScene(Scene):
             return tr("{name}: {value}", name=tr(name), value=tr(each))
 
         return ButtonSpec(id_, text(value), tuple(map(text, values)))
+
+    def _hint(self, button_id: str | None) -> str:
+        """Explain a choice, for the line under the choices.
+
+        Returns:
+            str: A short sentence in the language in use; empty for a
+            button that is no choice.
+
+        """
+        match button_id:
+            case "terrain":
+                return tr(
+                    "Generated: new land from the seed."
+                    if self.generated
+                    else "Start map: the game's ready-made world."
+                )
+            case "mode":
+                return tr(
+                    "Creative: build freely, with no harm and no hunger."
+                    if self.mode is GameMode.CREATIVE
+                    else "Survival: gather, craft, eat and stay alive."
+                )
+            case "difficulty":
+                return tr(DIFFICULTY_HINTS[self.difficulty])
+            case "cheats":
+                return tr(
+                    "Cheats on: the host can use commands like /give and /tp."
+                    if self.cheats
+                    else "Cheats off: commands like /give and /tp do nothing."
+                )
+            case _:
+                return ""
 
     def _toggle_buttons(
         self, left: float, top: float, inner: float, *, two_columns: bool
@@ -596,11 +635,16 @@ class NewWorldScene(Scene):
                 focused=field is self.focused and active in {None, field.id},
                 caret=caret,
             )
-        if self.message:
+        hint = self._hint(
+            active
+            if active in {b.id for b in self.buttons}
+            else hit_button(self.buttons, mouse)
+        )
+        if self.message or hint:
             app.text.draw(
                 app.batch,
                 app.text.fit(
-                    self.message,
+                    self.message or hint,
                     style.font(TEXT_SIZE),
                     self.panel.w - 2 * px(PANEL_PADDING),
                 ),
@@ -612,7 +656,9 @@ class NewWorldScene(Scene):
                 ),
                 TextStyle(
                     style.font(TEXT_SIZE),
-                    rgba(style.color("accent")),
+                    rgba(
+                        style.color("accent" if self.message else "text_dim")
+                    ),
                     Anchor.MIDDLE_LEFT,
                 ),
             )
