@@ -55,7 +55,8 @@ VARIANTS: dict[str, str] = {
     "Name the waypoint (Enter to save, Esc to cancel)": (
         "Name the waypoint (Enter to save)"
     ),
-    "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
+    "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
+    "Left click or {ping}: ping   "
     "Right click: waypoint (on one: remove)   "
     "{recenter}: recenter   {close} or Esc: close": "Drag: move   Tap: ping",
 }

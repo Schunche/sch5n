@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -19,6 +20,7 @@ from sch5n.client.world_map import (
     SKY,
     UNSEEN,
     MapView,
+    WorldMap,
     clamp_to_screen,
     map_pixels,
     wrap_hint,
@@ -130,6 +132,13 @@ def test_the_old_minimap_key_moves_to_n() -> None:
     assert binds.action_for(Binding.key(keys.KEY_N)) is Action.MINIMAP
     assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
     assert binds.action_for(Binding.key(keys.KEY_K)) is Action.JUMP
+
+
+def test_the_hint_names_the_zoom_keys_by_their_signs() -> None:
+    """Besides the wheel, the hint says + and - zoom, not Equal and Minus."""
+    app = SimpleNamespace(keybinds=game_keys({}))
+    hint = WorldMap._hint_line(SimpleNamespace(app=app))  # ruff: ignore[private-member-access]
+    assert "Wheel, + or -: zoom" in hint
 
 
 def test_a_changed_minimap_key_stays() -> None:

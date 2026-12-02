@@ -312,7 +312,9 @@ def test_the_recipe_book_filters_by_station(content: Content) -> None:
     assert set(seen[2:-1]) == set(book.stations)
     book.filter = "alembic"
     assert "Alembic" in book.heading
-    assert station_label("cooking_pot") == "Cooking pot"
+    assert station_label("cooking_pot") == "Cooking Pot"
+    assert station_label("mason_table") == "Mason's Table"
+    assert station_label("bench") == "Crafting Bench"
     assert not station_label("")
 
 

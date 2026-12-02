@@ -476,6 +476,10 @@ class _Drag:
     moved: bool = False
 
 
+SIGNS = {"Equal": "+", "Minus": "-"}
+"""Keys the hint writes as the sign on them, for the zoom keys."""
+
+
 class WorldMap:
     """The full screen map of a game: state, input and drawing."""
 
@@ -661,12 +665,17 @@ class WorldMap:
 
         def name(action: Action) -> str:
             first = next((b for b in binds.slots(action) if b), None)
-            return readable(first.label) if first else tr("unbound")
+            if first is None:
+                return tr("unbound")
+            return SIGNS.get(first.label) or readable(first.label)
 
         return tr(
-            "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
+            "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
+            "Left click or {ping}: ping   "
             "Right click: waypoint (on one: remove)   "
             "{recenter}: recenter   {close} or Esc: close",
+            zoom_in=name(Action.ZOOM_IN),
+            zoom_out=name(Action.ZOOM_OUT),
             ping=name(Action.MAP_PING),
             recenter=name(Action.MAP_RECENTER),
             close=name(Action.WORLD_MAP),
@@ -836,7 +845,7 @@ class WorldMap:
         x, y = self._tile_at(self.app.window.mouse_pos)
         pad = self.app.ui.outer_padding
         self._label(
-            f"{x}, {y}    x{self.view.scale}",
+            tr("{x}, {y}    zoom x{scale}", x=x, y=y, scale=self.view.scale),
             (pad, pad),
             rgba(self.app.ui.color("text")),
             Anchor.TOP_LEFT,
