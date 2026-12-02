@@ -50,6 +50,12 @@ CHUNKS = 12
 SETTLE_TICKS = 40
 """Ticks that let the land around a player be made in full."""
 TICKS = 120
+WALK_CHUNKS = 6
+"""Chunk widths a walk covers in `test_no_single_tick_stalls...`."""
+WALK_QUIET_TICKS = 40
+"""Ticks the walk rests between chunks, which warm up the caves ahead."""
+TICK_STALL = 0.1
+"""CPU seconds no single tick of a walk may take: the worst is about 0.015."""
 HOME_SPOT = 600
 FAR_AWAY = 4000
 SCALAR_HASH = 587937495
@@ -283,6 +289,24 @@ def test_a_step_into_new_land_makes_a_chunk_a_tick(content: Content) -> None:
     row = int(game.player.body.y // content.game.tile_size) >> CHUNK_SHIFT
     for dx, dy in STREAM_ORDER:
         assert (column + dx, row + dy) in game.tilemap.generated
+
+
+def test_no_single_tick_stalls_on_a_walk_into_new_land(
+    content: Content,
+) -> None:
+    """The land of a walk is made a little a tick: none of them is a stall."""
+    game = streamed_game(content)
+    for _ in range(SETTLE_TICKS):
+        game.tick({})
+    worst = 0.0
+    for _ in range(WALK_CHUNKS):
+        game.player.body.x += CHUNK_SIZE * content.game.tile_size
+        for _ in range(len(STREAM_ORDER) + WALK_QUIET_TICKS):
+            # CPU time of this process, so a busy computer does not count.
+            started = time.process_time()
+            game.tick({})
+            worst = max(worst, time.process_time() - started)
+    assert worst < TICK_STALL
 
 
 def test_a_jump_far_away_makes_the_land_at_once(content: Content) -> None:
