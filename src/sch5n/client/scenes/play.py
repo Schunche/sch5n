@@ -33,6 +33,7 @@ from sch5n.client.fishing_view import draw_fishing
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
+    ARMOR_SLOT_NAMES,
     BOSS_BAR,
     BOSS_NAME_GAP,
     BOSS_NAME_SIZE,
@@ -67,7 +68,7 @@ from sch5n.client.inventory_mouse import (
     acts_on_world,
 )
 from sch5n.client.item_palette import ItemPalette
-from sch5n.client.keybinds import Action, Context
+from sch5n.client.keybinds import DEFAULTS, Action, Context
 from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
@@ -176,6 +177,9 @@ WARNING_SECONDS = 1.0
 """Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
+QUIET_SECONDS = 3.0
+"""Seconds without a word from the server after which the game says it is
+waiting for it, instead of just standing still."""
 NOTICE_SIZE = 16
 MIN_STACK_WIDTH = 100
 """Narrowest the stack at the top left gets beside the player, at 100%."""
@@ -232,7 +236,7 @@ FURNACE_LABELS_BESIDE = 2
 FURNACE_LABEL_SIZE = 14
 FURNACE_LABEL_MARGIN = 6
 """Free space between a furnace label and the frame."""
-FURNACE_SLOTS = ("Ore", "Fuel", "Result")
+FURNACE_SLOTS = ("Input", "Fuel", "Result")
 """Names above the slots of an open furnace."""
 FURNACE_HINTS = ("ore", "fuel", "result")
 """Silhouettes of the furnace slots, see `assets.SLOT_HINTS`."""
@@ -298,6 +302,16 @@ TOUCH_CONTROLS = Controls(
 """The controls the tips name with the touch controls on."""
 
 
+def _count(number: int, noun: str) -> str:
+    """Write a count for the F3 lines: `1 player`, `2 players`.
+
+    Returns:
+        str: The number and the noun, in the plural unless it is one.
+
+    """
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     """Plays a game served by a server, local or remote."""
 
@@ -349,6 +363,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.sign_box = SignBox()
         self.chat.complete = self._complete_chat
         self.chat.cheats = self.world.cheats
+        self.chat.chat_keys = self._chat_keys
         self.chat.draw_icon = self._draw_chat_icon
         self.chat.labels = {
             item.name: ItemStack(item, 1).display_name
@@ -2512,6 +2527,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.server is not None:
             self.server.step()
         self.session.poll()
+        self._watch_silence()
         self._take_chat()
         self._take_achievements()
         self._explore()
@@ -2636,6 +2652,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             stack is not None and stack.item.name in LIGHT_ITEMS
             for stack in self.world.inventory.slots
         )
+
+    def _chat_keys(self) -> str | None:
+        """Name the keys that open the chat, if the player changed them.
+
+        Returns:
+            str | None: The keys, comma separated; empty when none is
+            left; `None` for the usual keys (or on a touch screen, which
+            has none).
+
+        """
+        if self._touch_on:
+            return None
+        slots = self.app.keybinds[Context.GAME].slots(Action.CHAT)
+        if (
+            tuple(str(b) for b in slots if b)
+            == DEFAULTS[Context.GAME][Action.CHAT]
+        ):
+            return None
+        return ", ".join(b.label for b in slots if b)
 
     def _controls(self) -> Controls:
         """Name the keys the player has set, for the tips.
@@ -3085,7 +3120,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         audio, settings = self.app.audio, self.app.settings
         feedback, world = self.feedback, self.world
         feedback.tick()
-        if feedback.placement(world, player, inp):
+        if (refusal := feedback.placement(world, player, inp)) is not None:
+            self.show_notice(refusal, UNUSED_NOTICE_TICKS)
             audio.play("deny", settings)
         if (idle := feedback.unused(world, player, inp)) is not None:
             self.show_notice(idle, UNUSED_NOTICE_TICKS)
@@ -3304,6 +3340,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         }
         if ids:
             self.chat.nicknames.update(ids, self.app.steam.nickname)
+
+    def _watch_silence(self) -> None:
+        """Say so while a server far away has gone quiet.
+
+        The game would freeze with no word until the connection gives up.
+        """
+        quiet = self.session.quiet_seconds
+        if self.server is None and quiet >= QUIET_SECONDS:
+            self.show_notice(
+                tr(
+                    "No word from the server for {seconds} s. Waiting...",
+                    seconds=int(quiet),
+                ),
+                self.app.tick_rate,
+            )
 
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""
@@ -3860,7 +3911,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_maps(self, plan: HudPlan) -> None:
         """Draw the world map, or else the corner map and the pings."""
         if self.world_map.open:
-            self.world_map.draw(self.ticks)
+            self.world_map.draw(self.ticks, plan.chat)
             return
         if plan.minimap is not None:
             self._draw_minimap(plan.minimap)
@@ -4239,10 +4290,39 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             area,
         )
 
+    def empty_armor_tooltip(
+        self, mouse: tuple[float, float]
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Name the empty armor slot under the mouse, whose picture is faint.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: The slot's name, what
+            it takes and where it is; `None` when the mouse is not on an
+            empty armor slot, or the cursor holds a stack.
+
+        """
+        inventory = self.world.inventory
+        if not self.inventory_open or inventory.cursor is not None:
+            return None
+        slot = self.armor_layout.slot_at(mouse, hotbar_only=False)
+        if slot is None or inventory.armor[slot] is not None:
+            return None
+        return (
+            [
+                TooltipLine(
+                    tr(ARMOR_SLOT_NAMES[ARMOR_PARTS[slot]]), LineKind.TITLE
+                ),
+                TooltipLine(tr("Empty. Armor goes here (shift click).")),
+            ],
+            self.armor_layout.slot_rect(slot),
+        )
+
     def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
         stack = self.hovered_stack(mouse)
         if stack is None:
-            arrow = self.arrow_tooltip(mouse)
+            arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(
+                mouse
+            )
             if arrow is not None:
                 lines, area = arrow
                 self.hud.draw_tooltip(
@@ -4342,16 +4422,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             (
                 f"{len(world.tilemap)} tiles, "
                 f"{len(world.ambience.particles)} particles, "
-                f"{len(world.floating_items)} items"
+                f"{_count(len(world.floating_items), "item")}"
             ),
             f"wind {world.ambience.wind.strength:+.2f}",
             self._clock_line(),
-            f"{len(world.mobs)} creatures",
+            _count(len(world.mobs), "creature"),
             (
                 f"{world.difficulty.label} difficulty, cheats "
                 f"{"on" if world.cheats else "off"}"
             ),
-            f"{world.server_name}: {len(world.players)} players",
+            f"{world.server_name}: {_count(len(world.players), "player")}",
             (
                 f"{len(world.pending)} inputs ahead of the server "
                 f"(~{len(world.pending) * 1000 // app.tick_rate} ms), "

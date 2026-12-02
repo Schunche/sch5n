@@ -103,8 +103,8 @@ HUNGRY = _Tip(
 )
 START = _Tip(
     "start",
-    "Punch leaves for sticks, or chop a log. {inventory} opens your bag, where"
-    " planks make a bench, which makes workstations.",
+    "Punch leaves for sticks, or chop a log. {inventory} opens your"
+    " inventory, where planks make a bench, which makes workstations.",
 )
 PECKISH = _Tip(
     "peckish",
@@ -113,7 +113,7 @@ PECKISH = _Tip(
 )
 DARK = _Tip(
     "dark",
-    "It is dark down here. A stick and a leaf make a torch.",
+    "It is dark down here. A stick and charcoal make torches.",
 )
 RECIPES = _Tip(
     "recipes",

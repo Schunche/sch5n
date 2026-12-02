@@ -776,6 +776,9 @@ class SettingsScene(Scene):
         self.message = ""
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
+        self.resetting = False
+        """Whether Reset Page awaits a second click: on the controls page it
+        wipes the keys the player chose."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -1517,7 +1520,8 @@ class SettingsScene(Scene):
             list[tuple[str, str]]: Button ids and labels.
 
         """
-        entries = [("reset", tr("Reset Page")), ("back", tr("Back"))]
+        reset = tr("Sure?") if self.resetting else tr("Reset Page")
+        entries = [("reset", reset), ("back", tr("Back"))]
         if self.page is Page.RESOURCES:
             entries[1:1] = [
                 ("folder", tr("Open Folder")),
@@ -1667,7 +1671,7 @@ class SettingsScene(Scene):
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
@@ -1703,6 +1707,15 @@ class SettingsScene(Scene):
             line += " " + tr("(takes effect on the next start)")
         return line
 
+    def _preview(self, option: Option) -> None:
+        """Make a click at the new volume, to hear what a slider set.
+
+        Music and ambience are heard as they are; only the effects, and the
+        master volume over them, are silent until something happens.
+        """
+        if option in {Option.MASTER_VOLUME, Option.EFFECTS_VOLUME}:
+            self.app.audio.play("ui_click", self.app.settings)
+
     def _drag_to(self, x: float) -> None:
         """Move the dragged slider to screen position `x`."""
         option = self.dragging
@@ -1734,7 +1747,7 @@ class SettingsScene(Scene):
             option_value(self.app, option),
             TEXT_OPTIONS[option],
         )
-        self.message = tr("Type, then press Enter. Esc cancels")
+        self.message = tr("Type, then press Enter. Esc cancels.")
 
     def _finish_editing(self) -> bool:
         """Save what was typed.
@@ -1762,7 +1775,7 @@ class SettingsScene(Scene):
         match event.key:
             case keys.KEY_ESCAPE:
                 self.editing = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self._finish_editing()
             case _:
@@ -1817,7 +1830,7 @@ class SettingsScene(Scene):
     def _tell_capturing(self) -> None:
         self.message = tr(
             "Press a key, mouse button or wheel (modifiers allowed). "
-            "Esc cancels, Backspace clears"
+            "Esc cancels, Backspace clears."
         )
 
     def _click_pack(self, row: PackRow, event: MouseButtonEvent) -> None:
@@ -1853,15 +1866,28 @@ class SettingsScene(Scene):
     def _click_button(self, pos: tuple[float, float]) -> None:
         self._act(hit_button(self.sidebar + self.buttons, pos))
 
+    def _withdraw(self, keep: str | None = None) -> None:
+        """Take back the question of a button that asks twice.
+
+        `keep` is the button just clicked: its own question stands.
+        """
+        if (self.discarding and keep != "discard") or (
+            self.resetting and keep != "reset"
+        ):
+            self.discarding = self.resetting = False
+            self.layout()
+
     def _act(self, button_id: str | None) -> None:
         """Do what a clicked or picked page or footer button asks."""
-        if self.discarding and button_id != "discard":
-            self.discarding = False
-            self.layout()
+        self._withdraw(keep=button_id)
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
+            case "reset" if self.page is Page.CONTROLS and not self.resetting:
+                self.resetting = True
+                self.layout()
             case "reset":
+                self.resetting = False
                 reset_page(self.app, self.page, self.controls)
                 self.message = tr(
                     "{page} reset to defaults", page=tr(self.page)
@@ -1943,6 +1969,7 @@ class SettingsScene(Scene):
                 self.editing = None
         index = self.table.row_at(event.pos, self.scroll)
         if index is not None:
+            self._withdraw()  # working on the page takes a question back
             match self.rows[index]:
                 case OptionRow(option):
                     self._click_option(index, option, event)
@@ -1955,8 +1982,9 @@ class SettingsScene(Scene):
             self._click_button(event.pos)
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.pressed and event.key == keys.KEY_ESCAPE and self.discarding:
-            self.discarding = False
+        asking = self.discarding or self.resetting
+        if event.pressed and event.key == keys.KEY_ESCAPE and asking:
+            self.discarding = self.resetting = False
             self.layout()
         elif event.pressed and event.key == keys.KEY_ESCAPE:
             self._leave()
@@ -2015,6 +2043,7 @@ class SettingsScene(Scene):
             case OptionRow(option) if option not in TEXT_OPTIONS:
                 change_option(self.app, option, step)
                 self.message = self._option_message(option)
+                self._preview(option)
                 self.layout()
             case PackRow() as pack_row if pack_row.pack.usable:
                 self._use_pack(pack_row, step)
@@ -2071,6 +2100,8 @@ class SettingsScene(Scene):
             case MouseButtonEvent() if event.pressed:
                 self._on_click(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
+                if self.dragging is not None:
+                    self._preview(self.dragging)
                 self.dragging = None
             case MouseMoveEvent(pos=(x, _)):
                 self.focus.index = None

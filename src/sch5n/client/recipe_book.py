@@ -40,6 +40,10 @@ UNMADE_VEIL = 0.55
 """Opacity of the shade over recipes the inventory cannot make yet."""
 SCROLLBAR_WIDTH = 4
 HINT = "Point at a recipe"
+HINT_FILTER = "Point at a recipe, or click the title to filter by station"
+"""The hint of the book whose title narrows the list to a station."""
+EMPTY = "No recipes yet. Pick up items to find out what they make."
+"""Shown in place of the hint while no recipe is listed."""
 Area = tuple[float, float, float, float]
 """Left, top, right and bottom of the free space on screen."""
 
@@ -127,14 +131,19 @@ def smelting_entries(content: Content) -> list[Entry]:
     ]
 
 
+STATION_NAMES = {"bench": "Crafting Bench", "mason_table": "Mason's Table"}
+"""Stations whose item is not named after the id."""
+
+
 def station_label(station: str) -> str:
     """Write a station's name for people.
 
     Returns:
-        str: `Cooking pot` for `cooking_pot`, empty for hand crafting.
+        str: `Cooking Pot` for `cooking_pot`, as its item is named; empty
+            for hand crafting.
 
     """
-    return station.replace("_", " ").capitalize()
+    return STATION_NAMES.get(station) or station.replace("_", " ").title()
 
 
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
@@ -335,6 +344,7 @@ class RecipeBook:
     def __init__(self, content: Content, *, smelting: bool = False) -> None:
         """Prepare the recipes, or only what a furnace makes."""
         self.title = "Smelting" if smelting else "Recipes"
+        self.smelting = smelting
         self.entries = (
             smelting_entries(content) if smelting else entries(content)
         )
@@ -625,9 +635,13 @@ class RecipeBook:
         line = strip.bottom - scaled(grid, LINE_HEIGHT) / 2
         dim = rgba(style.color("text_dim"))
         small = style.font(SMALL_SIZE)
-        if self.pointed is None:
+        listed = bool(self.shown)
+        if self.pointed is None or not listed:
             # A long hint (in another language) wraps instead of running out.
-            lines = wrap_to_width(text, tr(HINT), small, strip.w)
+            hint = HINT_FILTER if self.stations and not self.smelting else HINT
+            lines = wrap_to_width(
+                text, tr(hint if listed else EMPTY), small, strip.w
+            )
             height = text.measure("Mg", small)[1]
             top = strip.center[1] - len(lines) * height / 2
             for index, part in enumerate(lines):

@@ -13,6 +13,7 @@ from sch5n.game.chat import ChatKind
 from sch5n.game.commands import (
     COMMANDS,
     NOTES,
+    PLAIN_NOTES,
     help_lines,
     suggestion_note,
     usage,
@@ -225,7 +226,9 @@ def test_every_command_note_is_translated() -> None:
     """The note beside a command in the suggestions has a translation."""
     translated = catalog()
     assert not [
-        note for note in NOTES.values() if not translated.get(note, "").strip()
+        note
+        for note in (*NOTES.values(), *PLAIN_NOTES.values())
+        if not translated.get(note, "").strip()
     ]
     assert suggestion_note("", "players") == "Kik vannak online"
 

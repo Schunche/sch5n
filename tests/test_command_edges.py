@@ -48,11 +48,22 @@ def test_odd_digits_do_not_break_a_command(
 
 
 def test_a_superscript_is_not_an_amount(content: Content) -> None:
-    """`/give stick ²` finds no item called `stick_²` and shows the use."""
+    """`/give stick ²` finds no item called `stick_²` and names it."""
     server, alice = alone(content, CHEATY)
     type_lines(server, [alice], alice, ["/give stick ²"])
-    assert said(alice)[-1].startswith("Use /give")
+    assert said(alice)[-1] == "No item called 'stick ²'."
     assert "stick" not in held(server, "alice")
+
+
+def test_an_unknown_item_is_named_and_translated(content: Content) -> None:
+    """`/give wood` says no item has that name; no words show the use."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/give wood 3", "/give"])
+    lines = said(alice)
+    assert lines[-2] == "No item called 'wood'."
+    assert lines[-1].startswith("Use /give")
+    set_language("hu")
+    assert translate_line(lines[-2]) == "Nincs ilyen nevű tárgy: 'wood'."
 
 
 def test_other_scripts_count(content: Content) -> None:
@@ -164,6 +175,25 @@ def test_the_clock_never_runs_back_past_the_first_day(
     assert translate_line(said(alice)[-2]) == (
         "Az idő 24000000 tickkel hátrébb lépett"
     )
+
+
+def test_one_tick_is_not_ticks(content: Content) -> None:
+    """`/time add 1` says "1 tick", in both languages."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/time add 1", "/time add -1"])
+    assert said(alice)[-2] == "The time moved by 1 tick"
+    assert said(alice)[-1] == "The time moved back by 1 tick"
+    set_language("hu")
+    assert translate_line(said(alice)[-2]) == "Az idő 1 tickkel előrébb lépett"
+    assert translate_line(said(alice)[-1]) == "Az idő 1 tickkel hátrébb lépett"
+
+
+def test_time_set_says_the_moment_it_set(content: Content) -> None:
+    """A number past the day wraps, and the reply names the wrapped tick."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/time set 30000", "/time set 007"])
+    assert "The time was set to 6000" in said(alice)
+    assert "The time was set to 7" in said(alice)
 
 
 def test_every_suggestion_of_recipes_has_a_recipe(content: Content) -> None:

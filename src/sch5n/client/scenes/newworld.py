@@ -48,6 +48,7 @@ from sch5n.math.rect import Rect
 from sch5n.world.save import (
     MAX_NAME_LENGTH,
     clean_name,
+    list_worlds,
     unique_name,
     world_path,
 )
@@ -56,6 +57,7 @@ lazy from sch5n.client.scenes.menu import draw_menu_background
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
     from sch5n.client.app import App
     from sch5n.client.window import Event
@@ -91,6 +93,31 @@ def seed_from_text(text: str) -> int | None:
     if text.isdecimal():
         return int(text) % SEED_RANGE
     return zlib.crc32(text.encode()) % SEED_RANGE
+
+
+def taken_message(name: str, path: Path) -> str:
+    """Say why `name` cannot be used: its file is taken.
+
+    Names that differ only in characters left out of file names, or in
+    case on a system that ignores it, share a file: the message names
+    the world that has it.
+
+    Returns:
+        str: The refusal, already translated.
+
+    """
+    other = next(
+        (w.name for w in list_worlds(path.parent) if w.path == path), name
+    )
+    if clean_name(other) == name:
+        return tr(
+            "A world called {name} already exists",
+            name=repr(short(name, MESSAGE_NAME)),
+        )
+    return tr(
+        "Too similar to the world {name}: change the name",
+        name=repr(short(other, MESSAGE_NAME)),
+    )
 
 
 class NewWorldScene(Scene):
@@ -405,11 +432,9 @@ class NewWorldScene(Scene):
         """Start the world, named as typed."""
         directory = self.app.worlds_dir
         name = clean_name(self.world_name.text)
-        if world_path(directory, name).exists():
-            self.message = tr(
-                "A world called {name} already exists",
-                name=repr(short(name, MESSAGE_NAME)),
-            )
+        taken = world_path(directory, name)
+        if taken.exists():
+            self.message = taken_message(name, taken)
             return
         app = self.app
         if self.generated:

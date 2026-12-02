@@ -969,7 +969,10 @@ class Server:
             suffix = f": {ban.reason}" if ban.reason else "."
             return f"You are banned from this server{suffix}"
         if self.whitelist and fold(name) not in self.whitelist:
-            return "You are not on this server's whitelist."
+            return (
+                "You are not on this server's whitelist. "
+                "Ask the host to add your name."
+            )
         if self.player_count >= self.max_players:
             return "The server is full."
         return ""
@@ -1248,6 +1251,8 @@ class Server:
             case "":
                 pass
             case _:
+                if command not in {"help", "?"}:
+                    lines.append(f"Unknown command '{command}'.")
                 lines.append(
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
                     "players, difficulty."
@@ -1316,7 +1321,9 @@ class Server:
         if text in TIMES:
             self.game.set_time(TIMES[text])
         elif (ticks := _count(text)) is not None:
-            self.game.set_time((ticks % DAY_TICKS) / DAY_TICKS)
+            # A number past the day goes round, and the reply says where.
+            text = str(ticks % DAY_TICKS)
+            self.game.set_time(int(text) / DAY_TICKS)
         else:
             _tell(client, f"Use /time set <{"|".join(TIMES)}|ticks>.")
             return
@@ -1332,10 +1339,9 @@ class Server:
             _tell(client, "Use /time add <ticks>. A day is 24000 ticks.")
             return
         self.game.add_time(ticks / DAY_TICKS)
-        if ticks < 0:
-            self.say(f"The time moved back by {-ticks} ticks")
-        else:
-            self.say(f"The time moved by {ticks} ticks")
+        back = "back " if ticks < 0 else ""
+        unit = "tick" if abs(ticks) == 1 else "ticks"
+        self.say(f"The time moved {back}by {abs(ticks)} {unit}")
 
     def _time_speed(self, client: _Client, text: str) -> None:
         try:
@@ -1421,8 +1427,11 @@ class Server:
             amount = max(1, min(count, MAX_GIVE))
         name = "_".join(words).lower()
         items = self.game.content.items
-        if target.player_id is None or name not in items:
+        if target.player_id is None or not words:
             _tell(client, f"Use {usage("give")}.")
+            return
+        if name not in items:
+            _tell(client, f"No item called {" ".join(words)!r}.")
             return
         item = items[name]
         left = self.game.players[target.player_id].inventory.add(
@@ -1719,7 +1728,12 @@ class Server:
             for pet in pets:
                 pet.body.x, pet.body.y = player.body.x, player.body.y
                 pet.body.vx = pet.body.vy = 0.0
-            _tell(client, f"Called {len(pets)} wolves to your side.")
+            _tell(
+                client,
+                "Called a wolf to your side."
+                if len(pets) == 1
+                else f"Called {len(pets)} wolves to your side.",
+            )
             return
         for pet in pets:
             x, y = (int(v // size) for v in pet.body.center)

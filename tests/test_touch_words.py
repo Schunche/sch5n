@@ -8,8 +8,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.client.chat import format_line
 from sch5n.client.hints import RECIPES, tip_text
-from sch5n.i18n import LANGUAGES, load_catalog, set_language, set_touch, tr
+from sch5n.game.chat import ChatKind
+from sch5n.game.commands import HELP_CHAT
+from sch5n.i18n import (
+    LANGUAGES,
+    load_catalog,
+    set_language,
+    set_touch,
+    tr,
+    translate_line,
+)
+from sch5n.net.protocol import ChatMessage
 from sch5n.touch_words import VARIANTS, for_touch
 
 if TYPE_CHECKING:
@@ -22,7 +33,7 @@ MOUSE_WORDS = re.compile(
 """What no text on a touch screen says."""
 REBINDING = (
     "Press a key, mouse button or wheel (modifiers allowed). Esc cancels,"
-    " Backspace clears"
+    " Backspace clears."
 )
 ASKS_FOR_A_KEYBOARD = {
     REBINDING,
@@ -57,6 +68,28 @@ def test_no_text_names_a_click_on_a_touch_screen(language: str) -> None:
         if text not in ASKS_FOR_A_KEYBOARD and MOUSE_WORDS.search(tr(text))
     }
     assert not wrong
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_lines_from_the_server_are_worded_for_touch_too(language: str) -> None:
+    """The server's own replies say tap, whatever the language."""
+    set_language(language)
+    set_touch(on=True)
+    wrong = {
+        text: translate_line(text)
+        for text in load_catalog("hu")
+        if text not in ASKS_FOR_A_KEYBOARD | VARIANTS.keys()
+        and MOUSE_WORDS.search(translate_line(text))
+    }
+    assert not wrong
+    line = (
+        "You have too many waypoints. Remove one first: right click it on"
+        " the map."
+    )
+    if language == "en":
+        assert translate_line(line).endswith("tap it on the map.")
+    else:
+        assert "koppints rá a térképen" in translate_line(line)
 
 
 def test_the_mouse_wording_stays_with_a_mouse() -> None:
@@ -140,3 +173,31 @@ def test_the_recipe_book_tip_says_tap_on_a_touch_screen(language: str) -> None:
     assert tapped != clicked
     assert not MOUSE_WORDS.search(tapped)
     assert tapped.startswith("Tap" if language == "en" else "Koppints")
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
+    language: str,
+) -> None:
+    """Writing on a sign says how to save, and names no Esc key to press."""
+    set_language(language)
+    set_touch(on=True)
+    for title in (
+        "Write on the sign (Enter to save, Esc to cancel)",
+        "Name the waypoint (Enter to save, Esc to cancel)",
+    ):
+        assert "Esc" not in tr(title)
+        assert "Enter" in tr(title)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_help_line_on_a_touch_screen_points_at_the_chat_button(
+    language: str,
+) -> None:
+    """`/help` does not tell to press T or Esc where there is no keyboard."""
+    set_language(language)
+    set_touch(on=True)
+    line = ChatMessage(kind=ChatKind.SYSTEM, text=HELP_CHAT)
+    shown = format_line(line)
+    assert shown == tr("Tap Chat to open the chat.")
+    assert "Esc" not in shown

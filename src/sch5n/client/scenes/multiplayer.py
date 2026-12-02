@@ -80,6 +80,9 @@ STATUS_GAP = 30
 ERROR_COLOR = (1.0, 0.55, 0.5, 1.0)
 REFRESH_TICKS = 30
 """How often the list of games on the network is refreshed."""
+SEARCH_SECONDS = 5
+"""How long the list says it is looking, before it says nothing was found.
+It goes on looking: a game that appears later is listed."""
 JOIN_TIMEOUT_SECONDS = 10
 """Give up joining after this long without an answer. The clock restarts
 once connected, for the server to let the player in."""
@@ -929,7 +932,9 @@ class MultiplayerScene(Scene):
         )
         if not self.game_rows:
             self._text(
-                tr("Looking for games..."),
+                tr("Looking for games...")
+                if self.ticks < SEARCH_SECONDS * self.app.tick_rate
+                else tr("No games found on your network."),
                 (
                     left,
                     self.games_top + self.app.ui.fit_height(ROW_HEIGHT) / 2,

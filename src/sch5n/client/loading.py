@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
 from sch5n.i18n import tr, translate_line
+lazy from sch5n.world.save import DamagedWorldError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -134,6 +135,11 @@ def describe_load_error(error: BaseException, what: str) -> str:
         str: A line saying `what` could not be done, and why.
 
     """
+    if isinstance(error, DamagedWorldError):
+        # The file's name and what the JSON parser said help nobody here.
+        return tr(
+            "Cannot {what}: its file is damaged", what=translate_line(what)
+        )
     if isinstance(error, ParseError):
         return tr(
             "Cannot {what}: {error}", what=translate_line(what), error=error

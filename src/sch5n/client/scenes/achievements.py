@@ -68,7 +68,7 @@ DESCRIPTION_LINES = 3
 LINE_SPACING = 0.8
 """Share of its height that a line of a description takes in a row."""
 CLEAR = "Clear All"
-CONFIRM_CLEAR = "Click Again to Clear"
+CONFIRM_CLEAR = "Sure?"
 """Clear asks for a second click: it cannot be undone."""
 SCROLLBAR_GAP = 8
 SCROLLBAR_WIDTH = 4

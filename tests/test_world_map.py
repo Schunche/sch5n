@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -19,8 +20,10 @@ from sch5n.client.world_map import (
     SKY,
     UNSEEN,
     MapView,
+    WorldMap,
     clamp_to_screen,
     map_pixels,
+    wrap_hint,
 )
 from sch5n.game.config import Settings
 from sch5n.game.inventory import Inventory
@@ -129,6 +132,13 @@ def test_the_old_minimap_key_moves_to_n() -> None:
     assert binds.action_for(Binding.key(keys.KEY_N)) is Action.MINIMAP
     assert binds.action_for(Binding.key(keys.KEY_M)) is Action.WORLD_MAP
     assert binds.action_for(Binding.key(keys.KEY_K)) is Action.JUMP
+
+
+def test_the_hint_names_the_zoom_keys_by_their_signs() -> None:
+    """Besides the wheel, the hint says + and - zoom, not Equal and Minus."""
+    app = SimpleNamespace(keybinds=game_keys({}))
+    hint = WorldMap._hint_line(SimpleNamespace(app=app))  # ruff: ignore[private-member-access]
+    assert "Wheel, + or -: zoom" in hint
 
 
 def test_a_changed_minimap_key_stays() -> None:
@@ -719,3 +729,21 @@ def test_map_pixels_paint_known_sky_cave_and_dark_tiles(
     assert tuple(pixels[1, 2]) == CAVE
     assert tuple(pixels[1, 9]) == UNSEEN
     assert tuple(pixels[0, 7]) == UNSEEN
+
+
+class _Ruler:
+    """A text measure of one pixel per character."""
+
+    @staticmethod
+    def measure(text: str, size: int) -> tuple[int, int]:
+        return len(text), size
+
+
+def test_the_key_hint_breaks_between_items_and_keeps_their_gaps() -> None:
+    """Narrow windows wrap the hint between items, not inside them."""
+    hint = "Drag: move   Wheel: zoom   Click: ping"
+    assert wrap_hint(_Ruler(), hint, 16, 100) == [hint]
+    assert wrap_hint(_Ruler(), hint, 16, 30) == [
+        "Drag: move   Wheel: zoom",
+        "Click: ping",
+    ]

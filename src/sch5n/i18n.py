@@ -200,7 +200,7 @@ def _shapeless_recipe(line: str) -> str | None:
     return f"{made}: {_translated_value("needs", needs)}"
 
 
-def translate_line(line: str) -> str:
+def _translate_line(line: str) -> str:
     """Translate a finished line by the catalog's exact texts and templates.
 
     For lines made elsewhere in English, like the server's chat replies.
@@ -223,3 +223,17 @@ def translate_line(line: str) -> str:
             }
             return translated.format(**values)
     return line
+
+
+def translate_line(line: str) -> str:
+    """Translate a finished line, worded for a touch screen when it is one.
+
+    Like `tr`, the clicks of a line made by the server ("right click it
+    on the map") become taps with the touch controls on.
+
+    Returns:
+        str: The translation, or `line` when nothing matches.
+
+    """
+    result = _translate_line(line)
+    return for_touch(result, _language) if _touch else result

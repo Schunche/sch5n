@@ -210,6 +210,9 @@ def start_console() -> queue.SimpleQueue[str] | None:
     if not sys.stdin or not sys.stdin.isatty():
         return None
     commands: queue.SimpleQueue[str] = queue.SimpleQueue()
+    LOGGER.info(
+        "Type a command here, like players or kick NAME; help lists them."
+    )
     threading.Thread(
         target=read_console,
         args=(commands,),

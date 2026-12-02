@@ -35,7 +35,7 @@ from sch5n.client.world_start import (
 )
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import GameMode
-from sch5n.world.save import list_worlds, world_path
+from sch5n.world.save import DamagedWorldError, list_worlds, world_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -177,6 +177,11 @@ def test_errors_are_worded_for_the_player() -> None:
     assert (
         describe_load_error(ParseError("not a world"), "open Home")
         == "Cannot open Home: not a world"
+    )
+    damaged = DamagedWorldError("Home.world.json is damaged: Expecting value")
+    assert (
+        describe_load_error(damaged, "open Home")
+        == "Cannot open Home: its file is damaged"
     )
     assert (
         describe_load_error(MemoryError("no room"), "open Home")

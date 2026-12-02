@@ -483,9 +483,17 @@ def test_rebind_in_settings_and_play(app: App) -> None:
     settings.on_event(click(cell, right=True))
     assert binds.slots(Action.JUMP)[0] is None
 
-    # Reset restores the defaults.
-    reset = next(b for b in settings.buttons if b.id == "reset")
+    # Reset asks first (it would wipe the player's keys), then restores
+    # the defaults; Escape takes the question back.
+    reset = footer_button(settings, "reset")
     settings.on_event(click(reset.rect.center))
+    assert footer_button(settings, "reset").label == "Sure?"
+    assert binds.slots(Action.JUMP)[0] is None
+    settings.on_event(press(keys.KEY_ESCAPE))
+    assert footer_button(settings, "reset").label == "Reset Page"
+    assert binds.slots(Action.JUMP)[0] is None
+    settings.on_event(click(footer_button(settings, "reset").rect.center))
+    settings.on_event(click(footer_button(settings, "reset").rect.center))
     assert binds.action_for(Binding.key(keys.KEY_SPACE)) is Action.JUMP
 
 
@@ -1180,8 +1188,9 @@ def test_reset_controls_keeps_other_programs(
         Action.RESET_CAMERA, 0, Binding.key(keys.KEY_K)
     )
     settings = SettingsScene(app, back=viewer, page=Page.CONTROLS)
-    reset = next(b for b in settings.buttons if b.id == "reset")
-    settings.on_event(click(reset.rect.center))
+    for _ in range(2):  # the first click only asks
+        reset = next(b for b in settings.buttons if b.id == "reset")
+        settings.on_event(click(reset.rect.center))
     assert (
         app.keybinds[Context.VIEWER].action_for(Binding.key(keys.KEY_R))
         is Action.RESET_CAMERA
@@ -1376,6 +1385,9 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     settings.on_event(press(keys.KEY_ESCAPE))
     assert footer_button(settings, "discard").label == "Quit Without Saving"
     settings.on_event(click(footer_button(settings, "discard").rect.center))
+    settings.on_event(click(footer_button(settings, "discard").rect.center))
+    assert "again to confirm" in settings.message
+    assert not isinstance(app.pending_scene, MainMenu)
     settings.on_event(click(footer_button(settings, "discard").rect.center))
     world = load_world(worlds.worlds[0].path, app.content)
     assert world.tilemap.get(0, -40) == stone
@@ -2531,12 +2543,22 @@ def test_debug_lines_show_the_time_of_day(app: App) -> None:
     assert any(
         line.startswith("tile ") and ", chunk " in line for line in lines
     )
-    assert any(line.endswith("creatures") for line in lines)
+    assert any(line.endswith(("creature", "creatures")) for line in lines)
     assert any(line.startswith("ping ") for line in lines)
     # The test map is drawn by hand, not generated: it has no biomes.
     assert "biome unknown" in lines
     play.debug = True
     play.render()
+    play.leave()
+
+
+def test_debug_lines_count_one_player_in_the_singular(app: App) -> None:
+    """F3 says `1 player`, not `1 players`."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(3):
+        play.tick()
+    assert len(play.world.players) == 1
+    assert any(line.endswith(": 1 player") for line in play.debug_lines())
     play.leave()
 
 

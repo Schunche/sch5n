@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from sch5n.client.app import App
     from sch5n.client.render.batch import RGBA, SpriteBatch
+    from sch5n.client.render.text import TextRenderer
     from sch5n.client.window import Event
     from sch5n.game.worldmap import Explored
     from sch5n.net.client import ClientSession, ClientWorld, MapPingMark
@@ -97,6 +98,8 @@ FADE_SECONDS = 1.5
 RING_GROWTH = 22.0
 """Pixels a ping's ring grows by."""
 HINT_PAD = 8
+HINT_GAP = "   "
+"""Between the items of the key hint line: wider than a word space."""
 WAYPOINT_TITLE = "Name the waypoint (Enter to save, Esc to cancel)"
 
 
@@ -157,6 +160,37 @@ def clear_of(
         min(max(x, EDGE_MARGIN), screen[0] - EDGE_MARGIN),
         min(max(y, EDGE_MARGIN), screen[1] - EDGE_MARGIN),
     )
+
+
+def wrap_hint(
+    text: TextRenderer, hint: str, size: int, width: float
+) -> list[str]:
+    """Break the key hint into lines, between its items, keeping the gaps.
+
+    Returns:
+        list[str]: At least one line; an item wider than a line is wrapped
+        on its own.
+
+    """
+    lines: list[str] = []
+    current = ""
+    for item in hint.split(HINT_GAP):
+        joined = f"{current}{HINT_GAP}{item}" if current else item
+        if not current or text.measure(joined, size)[0] <= width:
+            current = joined
+            continue
+        lines.append(current)
+        current = item
+    lines.append(current)
+    return [
+        part
+        for line in lines
+        for part in (
+            [line]
+            if text.measure(line, size)[0] <= width
+            else wrap_to_width(text, line, size, width)
+        )
+    ]
 
 
 class MapView:
@@ -442,6 +476,10 @@ class _Drag:
     moved: bool = False
 
 
+SIGNS = {"Equal": "+", "Minus": "-"}
+"""Keys the hint writes as the sign on them, for the zoom keys."""
+
+
 class WorldMap:
     """The full screen map of a game: state, input and drawing."""
 
@@ -627,12 +665,17 @@ class WorldMap:
 
         def name(action: Action) -> str:
             first = next((b for b in binds.slots(action) if b), None)
-            return readable(first.label) if first else tr("unbound")
+            if first is None:
+                return tr("unbound")
+            return SIGNS.get(first.label) or readable(first.label)
 
         return tr(
-            "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
+            "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
+            "Left click or {ping}: ping   "
             "Right click: waypoint (on one: remove)   "
             "{recenter}: recenter   {close} or Esc: close",
+            zoom_in=name(Action.ZOOM_IN),
+            zoom_out=name(Action.ZOOM_OUT),
             ping=name(Action.MAP_PING),
             recenter=name(Action.MAP_RECENTER),
             close=name(Action.WORLD_MAP),
@@ -802,14 +845,46 @@ class WorldMap:
         x, y = self._tile_at(self.app.window.mouse_pos)
         pad = self.app.ui.outer_padding
         self._label(
-            f"{x}, {y}    x{self.view.scale}",
+            tr("{x}, {y}    zoom x{scale}", x=x, y=y, scale=self.view.scale),
             (pad, pad),
             rgba(self.app.ui.color("text")),
             Anchor.TOP_LEFT,
         )
 
-    def draw(self, ticks: int) -> None:
-        """Queue the whole map, over everything else in the game."""
+    def _draw_hint(self, keep_clear: Rect | None) -> None:
+        """Queue the key hint along the bottom, beside the chat if it is there.
+
+        A narrow window wraps the hint instead of cutting it off.
+        """
+        app = self.app
+        screen = self._screen()
+        height = app.text.measure("Ag", HINT_SIZE)[1]
+        left, right = 0.0, screen[0]
+        if (
+            keep_clear is not None
+            and keep_clear.h > 0
+            and keep_clear.right < screen[0] / 2
+            and keep_clear.bottom > screen[1] - 2 * (height + HINT_PAD)
+        ):
+            left = keep_clear.right
+        lines = wrap_hint(
+            app.text,
+            self._hint_line(),
+            HINT_SIZE,
+            right - left - 4 * HINT_PAD,
+        )
+        for number, line in enumerate(reversed(lines)):
+            self._label(
+                line,
+                ((left + right) / 2, screen[1] - HINT_PAD - number * height),
+                rgba(app.ui.color("text_dim")),
+            )
+
+    def draw(self, ticks: int, keep_clear: Rect | None = None) -> None:
+        """Queue the whole map, over everything else in the game.
+
+        `keep_clear` is the chat, which the key hint stays beside.
+        """
         app = self.app
         batch = app.batch
         screen = self._screen()
@@ -825,17 +900,7 @@ class WorldMap:
         self._draw_pings()
         self._draw_players()
         self._draw_readout()
-        # A narrow window wraps the hint instead of cutting it off.
-        lines = wrap_to_width(
-            app.text, self._hint_line(), HINT_SIZE, screen[0] - 4 * HINT_PAD
-        )
-        height = app.text.measure("Ag", HINT_SIZE)[1]
-        for number, line in enumerate(reversed(lines)):
-            self._label(
-                line,
-                (screen[0] / 2, screen[1] - HINT_PAD - number * height),
-                rgba(app.ui.color("text_dim")),
-            )
+        self._draw_hint(keep_clear)
         self.box.draw(
             batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
         )

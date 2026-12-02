@@ -717,6 +717,24 @@ def test_a_closing_save_that_fails_is_logged_not_raised(
     assert "Could not save the world" in caplog.text
 
 
+def test_a_map_that_does_not_exist_is_told_not_dumped_as_a_traceback(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The operator is told what to give to --map."""
+    with (
+        caplog.at_level(logging.ERROR, logger="sch5n"),
+        pytest.raises(SystemExit),
+    ):
+        server_main([
+            "--map",
+            "no_such_map",
+            "--no-lan",
+            "--worlds-dir",
+            str(tmp_path),
+        ])
+    assert "There is no map called no_such_map" in caplog.text
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
 def test_a_stopped_dedicated_server_saves_on_sigterm(tmp_path: Path) -> None:
     """A service manager's SIGTERM stops the server as Ctrl+C does."""
@@ -1481,7 +1499,7 @@ def test_the_host_can_give_items(server: Server, content: Content) -> None:
     assert "gold_ore" not in held["bob"]
     said = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
     assert "Gave 12 Gold Ore." in said
-    assert "Use /give [player] <item> [amount]." in said
+    assert "No item called 'nonsense'." in said
     assert any("Only the host" in m.text for m in bob.chat)
 
 
@@ -1697,10 +1715,12 @@ def test_a_server_that_goes_quiet_is_given_up_on(
     clock[0] += SILENCE_TIMEOUT - 1
     session.poll()
     assert session.state is SessionState.PLAYING
+    assert session.quiet_seconds == SILENCE_TIMEOUT - 1
     # Silence for longer than the limit.
     clock[0] += 2
     session.poll()
     assert session.state is SessionState.CLOSED
+    assert session.quiet_seconds == 0
     assert session.error == SILENT
     assert "stopped answering" in describe_end(SILENT, joined=True)
     assert "stopped answering" in describe_end(SILENT, joined=False)

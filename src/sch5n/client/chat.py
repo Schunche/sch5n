@@ -24,7 +24,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
-from sch5n.game.commands import suggestion_note, usage_line
+from sch5n.game.commands import HELP_CHAT, suggestion_note, usage_line
 from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 
@@ -327,8 +327,12 @@ def format_line(
     message: ChatMessage,
     labels: dict[str, str] | None = None,
     titles: dict[str, str] | None = None,
+    chat_keys: str | None = None,
 ) -> str:
     """Write a chat message as shown on screen.
+
+    `chat_keys` names the keys that open the chat when they are not the
+    usual ones (empty for none), so the help line about them is right.
 
     Returns:
         str: The line.
@@ -350,6 +354,17 @@ def format_line(
             # Made by the game in English; translated now, so a language
             # change also applies to the lines already in the log.
             text = translate_line(message.text)
+            if chat_keys is not None and message.text == HELP_CHAT:
+                text = (
+                    tr(
+                        "Open the chat with {keys} or /, close it with Esc.",
+                        keys=chat_keys,
+                    )
+                    if chat_keys
+                    else tr("Open the chat with /, close it with Esc.")
+                )
+            elif message.text == HELP_CHAT:
+                text = tr(HELP_CHAT)
             return show_links(text, labels or {}, titles)
         case ChatKind.TIP:
             return f"{tr(TIP_PREFIX)}{translate_line(message.text)}"
@@ -393,6 +408,20 @@ class Entry:
     tick: int
     stamp: int = 0
     """When the line was said; the arrival if the server did not say."""
+
+
+def clip(text: str, fits: int) -> str:
+    """Cut text to `fits` characters, ending with `...` if it was cut.
+
+    Returns:
+        str: The text, or its start and `...`.
+
+    """
+    if len(text) <= fits:
+        return text
+    if fits <= len("..."):
+        return text[:fits]
+    return text[: fits - len("...")] + "..."
 
 
 def word_start(text: str) -> int:
@@ -539,6 +568,9 @@ class ChatBox:
         self.cheats = True
         """Whether the world has cheats on: the hints leave out what only
         works with them when not."""
+        self.chat_keys: Callable[[], str | None] = lambda: None
+        """Names of the keys that open the chat when they are not the
+        usual ones; `None` for the usual ones."""
         self.labels: dict[str, str] = {}
         """Display name of every item by item name, for item links."""
         self.draw_icon: Callable[
@@ -714,7 +746,10 @@ class ChatBox:
 
     def _format(self, message: ChatMessage) -> str:
         return format_line(
-            self.nicknames.message(message), self.labels, self.titles
+            self.nicknames.message(message),
+            self.labels,
+            self.titles,
+            self.chat_keys(),
         )
 
     def _wrapped(
@@ -950,6 +985,7 @@ class ChatBox:
                 width - 4 * PADDING,
                 caret=caret,
             )
+            self._draw_scrolled(batch, text, style, self.field_rect)
 
     def _draw_suggestions(
         self,
@@ -1218,6 +1254,36 @@ class ChatBox:
                 rgba(style.color("text")),
             )
 
+    def _draw_scrolled(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+    ) -> None:
+        """Say at the end of the box how far back the lines are scrolled.
+
+        Nothing is said when the typed text would run under it.
+        """
+        if not self.scroll:
+            return
+        label = tr("{count} newer lines (PgDn)", count=self.scroll)
+        room = field.w - 2 * PADDING
+        taken = text.measure(self.edit.text, TEXT_SIZE)[0]
+        width, height = text.measure(label, TEXT_SIZE)
+        if taken + width + 2 * PADDING > room:
+            return
+        text.draw(
+            batch,
+            label,
+            (field.right - PADDING, field.y + (field.h - height) / 2),
+            TextStyle(
+                size=TEXT_SIZE,
+                color=rgba(style.color("text_dim")),
+                anchor=Anchor.TOP_RIGHT,
+            ),
+        )
+
     def hint(self) -> str:
         """Possible words or the usage, for the line above the box.
 
@@ -1284,7 +1350,7 @@ class ChatBox:
             if note and lead < room:
                 text.draw(
                     batch,
-                    note[: max(0, room - lead - pad)],
+                    clip(note, max(0, room - lead - pad)),
                     (point + (len(line) + pad) * char_w, y),
                     TextStyle(
                         size=TEXT_SIZE, color=rgba(style.color("text_dim"))
@@ -1304,7 +1370,7 @@ class ChatBox:
         if not hint:
             return
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
-        hint = hint[: max(8, int((width - 2 * PADDING) // char_w))]
+        hint = clip(hint, max(8, int((width - 2 * PADDING) // char_w)))
         x, y = origin
         height = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         batch.shape(
