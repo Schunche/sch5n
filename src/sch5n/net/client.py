@@ -29,7 +29,7 @@ import numpy as np
 
 from sch5n.game.ambient import Ambience, nearest
 from sch5n.game.chat import CHAT_HISTORY, MAX_CHAT_LENGTH, sanitize
-from sch5n.game.config import DEFAULT_PORT, MAX_PORT
+from sch5n.game.config import DEFAULT_PORT, MAX_PORT, MAX_SERVER_NAME
 from sch5n.game.content import AIR
 from sch5n.game.death import PLAYER, Death, note
 from sch5n.game.effects import Effect, EffectKind
@@ -365,7 +365,8 @@ class ClientWorld:
         self.difficulty = welcome.difficulty
         self.cheats = welcome.cheats
         self.local_id = welcome.player_id
-        self.server_name = welcome.server_name
+        # A server chooses this text; it is shown and remembered.
+        self.server_name = sanitize(welcome.server_name, MAX_SERVER_NAME)
         self.tilemap = _world_map(content, welcome)
         decode_chunks(welcome.chunks, self.tilemap)
         bounds = self.tilemap.bounds()

@@ -13,8 +13,11 @@ import pytest
 from sch5n.client.trophies import Trophies
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import (
+    MAX_ADDRESS_LENGTH,
     MAX_FPS_LIMIT,
     MAX_NAME_LENGTH,
+    MAX_RECENT_SERVERS,
+    MAX_SERVER_NAME,
     MAX_WINDOW_SIZE,
     MIN_WINDOW_SIZE,
     Settings,
@@ -209,6 +212,20 @@ def test_settings_that_are_out_of_range_go_to_the_nearest(
     assert len(settings.last_server) < LONG
     assert not problems
     assert Settings(fps_limit=LONG).fps_limit == MAX_FPS_LIMIT
+
+
+def test_remembered_servers_are_few_and_short() -> None:
+    """A long list, address or name (a server picks its own) is cut."""
+    settings = Settings.model_validate({
+        "recent_servers": [
+            {"address": "h" * LONG, "name": "n\x00 " * LONG} for _ in range(50)
+        ]
+    })
+    assert len(settings.recent_servers) == MAX_RECENT_SERVERS
+    entry = settings.recent_servers[0]
+    assert len(entry.address) == MAX_ADDRESS_LENGTH
+    assert len(entry.name) <= MAX_SERVER_NAME
+    assert "\x00" not in entry.name
 
 
 def test_a_blank_name_becomes_the_default() -> None:

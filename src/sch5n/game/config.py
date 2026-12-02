@@ -33,6 +33,8 @@ MAX_WINDOW_SIZE = 16384
 """Smallest and largest side of the window, in pixels; a hand edited
 setting outside goes to the nearest."""
 MAX_FPS_LIMIT = 1000
+MAX_SERVER_NAME = 80
+"""Longest remembered server name."""
 MAX_ADDRESS_LENGTH = 300
 """Longest remembered server address (a host name is at most 253)."""
 
@@ -490,6 +492,33 @@ class RecentServer(_Model):
     name: str = ""
     """The server's world name when last joined, empty if unknown."""
 
+    @field_validator("address", mode="before")
+    @classmethod
+    def _short_address(cls, value: object) -> object:
+        """Cut an address that is far too long to be one.
+
+        Returns:
+            object: The address, at most `MAX_ADDRESS_LENGTH` characters.
+
+        """
+        if isinstance(value, str):
+            return value.strip()[:MAX_ADDRESS_LENGTH]
+        return value
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _short_name(cls, value: object) -> object:
+        """Clean a server name, which the server chose.
+
+        Returns:
+            object: The name without control characters, at most
+            `MAX_SERVER_NAME` characters.
+
+        """
+        if isinstance(value, str):
+            return sanitize(value, MAX_SERVER_NAME)
+        return value
+
 
 def remember_server(
     recent: list[RecentServer], address: str, name: str
@@ -674,6 +703,17 @@ class Settings(_Model):
         if not isinstance(value, str):
             return value
         return sanitize(value, MAX_NAME_LENGTH) or "Player"
+
+    @field_validator("recent_servers", mode="after")
+    @classmethod
+    def _few_servers(cls, value: list[RecentServer]) -> list[RecentServer]:
+        """Keep the newest servers a hand edited file lists, no more.
+
+        Returns:
+            list[RecentServer]: At most `MAX_RECENT_SERVERS`.
+
+        """
+        return value[:MAX_RECENT_SERVERS]
 
     @field_validator("last_server", mode="before")
     @classmethod

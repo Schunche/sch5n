@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
+from sch5n.game.config import MAX_SERVER_NAME
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.net.client import ClientSession, SessionState
 from sch5n.net.connection import frame, local_pair
@@ -108,6 +109,19 @@ def test_a_client_sent_a_bad_chunk_ends_the_session(content: Content) -> None:
     session.poll()
     assert session.state is SessionState.CLOSED
     assert session.error
+
+
+def test_a_server_name_is_cleaned_and_cut(content: Content) -> None:
+    """The server picks it; the client shows it and remembers it."""
+    client_end, server_end = local_pair()
+    session = ClientSession(client_end, content, "x")
+    server_end.send(
+        Welcome(player_id=1, server_name="a\x00\n" * 100_000, chunks=[])
+    )
+    session.poll()
+    assert session.world is not None
+    assert len(session.world.server_name) <= MAX_SERVER_NAME
+    assert "\x00" not in session.world.server_name
 
 
 def test_random_bytes_from_sockets_never_cost_a_good_client(
