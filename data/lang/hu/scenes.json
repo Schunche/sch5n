@@ -307,6 +307,7 @@
  "Something went wrong while starting the game.": "Valami elromlott a játék indításakor.",
  "The game ran into an error and has to close. It tried to save your world before closing.": "A játék hibába ütközött, és be kell zárnia. Bezárás előtt megpróbálta elmenteni a világot.",
  "The log is in {folder}": "A napló itt van: {folder}",
+ "When you report this, attach {file} from there: it is the log of this start.": "Ha jelented a hibát, csatold onnan a(z) {file} fájlt: ez ennek az indításnak a naplója.",
  "sch5n could not start": "A sch5n nem tudott elindulni",
  "sch5n stopped": "A sch5n leállt",
  "Close": "Bezárás",

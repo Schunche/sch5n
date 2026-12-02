@@ -37,6 +37,10 @@ if TYPE_CHECKING:
     from sch5n.client.scenes.base import Scene
 
 
+INTERRUPTED = 130
+"""Exit code of a program stopped with Ctrl+C, by the shells' convention."""
+
+
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     """Options shared by every windowed program."""
     parser.add_argument(
@@ -104,7 +108,8 @@ def _play(
     is started again with it (see `software_gl`).
 
     Raises:
-        SystemExit: The game started again with the software OpenGL ended.
+        SystemExit: The game started again with the software OpenGL ended,
+            or Ctrl+C stopped it.
 
     """
     try:
@@ -129,6 +134,11 @@ def _play(
         startup_failed(error, dialog=not options.hidden)
     try:
         app.run(first)
+    except KeyboardInterrupt:
+        # Ctrl+C in the console: the game has already saved and closed (see
+        # `App.run`), so this is a way to quit, not a failure to explain.
+        LOGGER.info("Stopped with Ctrl+C")
+        raise SystemExit(INTERRUPTED) from None
     except Exception as error:  # ruff: ignore[blind-except]
         crashed(error, dialog=not options.hidden)
 

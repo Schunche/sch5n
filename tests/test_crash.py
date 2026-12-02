@@ -51,6 +51,7 @@ def test_a_window_that_cannot_open_points_at_the_graphics_driver() -> None:
     assert "OpenGL 3.3" in text
     assert "WindowError: no context" in text
     assert "The log is in" in text
+    assert "attach latest.log.jsonl" in text
     other = crash.describe_startup_failure(ValueError("bad"))
     assert "OpenGL" not in other
     assert "ValueError: bad" in other
@@ -215,3 +216,22 @@ def test_the_failure_texts_are_in_hungarian() -> None:
         )
     finally:
         set_language("en")
+
+
+@pytest.mark.usefixtures("english")
+def test_ctrl_c_in_the_console_quits_without_a_traceback_or_dialog(
+    monkeypatch: pytest.MonkeyPatch,
+    dialogs: list[tuple[str, str]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ctrl+C is a way to stop the game, not a crash to explain."""
+    FailingApp.fail = {"run": KeyboardInterrupt()}
+    monkeypatch.setattr(client_entry, "App", FailingApp)
+    monkeypatch.setattr(client_entry, "init_logging", lambda: None)
+    monkeypatch.setattr(client_entry, "request_window", lambda *_: None)
+    with pytest.raises(SystemExit) as ended:
+        client_entry.main([])
+    FailingApp.fail = {}
+    assert ended.value.code == client_entry.INTERRUPTED
+    assert not dialogs
+    assert not capsys.readouterr().err
