@@ -3649,30 +3649,6 @@ def test_the_boss_name_has_a_dark_plate_over_a_bright_sky(app: App) -> None:
     assert (name_rows < 200).mean() > 0.5  # ruff: ignore[magic-value-comparison]
 
 
-def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
-    """Water and lava keep a faded copy for the creatures to be tinted by."""
-    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
-
-    blocks = app.content.blocks
-    tiles = TileMap(blocks)
-    water, lava, dirt = (blocks.id_of(n) for n in ("water", "lava", "dirt"))
-    tiles.set(0, 0, water)
-    tiles.set(1, 0, lava)
-    tiles.set(2, 0, dirt)
-    renderer = world_view.TileRenderer(app.assets, app.content.game.tile_size)
-    batch = app.batch
-    batch.begin(app.screen)
-    # Something sits in the water and the lava; none near the dirt's far side.
-    sunk = np.array([[0.0, 0.0, 40.0, 16.0]], dtype=np.float32)
-    renderer.draw_front(batch, tiles, Rect(0, 0, 64, 64), sunk)
-    # Only the two liquids, each fainter than its own picture.
-    rows = batch._instances[: batch._count]  # ruff: ignore[private-member-access]
-    assert len(rows) == 2  # ruff: ignore[magic-value-comparison]
-    assert (rows[:, 11] < 1).all()
-    assert app.assets.front_alpha[dirt] == 0
-    batch.flush()
-
-
 MIN_LAVA_LOOKS = 2
 """Fewest textures that make lava look like more than a pattern."""
 
@@ -3703,36 +3679,53 @@ def test_lava_is_shown_in_textures_picked_by_position(app: App) -> None:
     assert (again[:, 4:8] == rows[:, 4:8]).all()
 
 
-def test_still_liquid_is_not_drawn_again_and_nearness_fades_it_in(
+def test_water_beside_a_fish_looks_like_the_rest_of_the_pond(
     app: App,
 ) -> None:
-    """Nothing sunk, nothing queued; a body close by tints the tile partly."""
-    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
-
+    """Only the sprite is tinted: no denser box of water around the fish."""
     blocks = app.content.blocks
     tiles = TileMap(blocks)
     water = blocks.id_of("water")
-    for x in range(4):
-        tiles.set(x, 0, water)
+    for x in range(-6, 7):
+        for y in range(-3, 4):
+            tiles.set(x, y, water)
+    play = PlayScene.singleplayer(app, World("pond", tiles, {}))
+    assert play.server is not None
     size = app.content.game.tile_size
-    renderer = world_view.TileRenderer(app.assets, size)
-    batch = app.batch
-    view = Rect(0, 0, 8 * size, 4 * size)
-    batch.begin(app.screen)
-    renderer.draw_front(batch, tiles, view, np.zeros((0, 4), np.float32))
-    far = np.array([[size * 6, 0, size * 7, size]], dtype=np.float32)
-    renderer.draw_front(batch, tiles, view, far)
-    assert batch._count == 0  # ruff: ignore[private-member-access]
-    # In the first tile: half the fade from the second, far from the third.
-    near = np.array([[0, 0, size - 3, size]], dtype=np.float32)
-    renderer.draw_front(batch, tiles, view, near)
-    rows = batch._instances[: batch._count]  # ruff: ignore[private-member-access]
-    full = app.assets.front_alpha[water]
-    by_x = {int(r[0] // size): r[11] for r in rows}
-    assert by_x[0] == pytest.approx(full)
-    assert by_x[1] == pytest.approx(full / 2)
-    assert 2 not in by_x  # ruff: ignore[magic-value-comparison]
-    batch.flush()
+    game = play.server.game
+    fish = Mob(KINDS["carp"], (-size / 2, 0.0))
+    game.mobs[1000] = fish
+    for _ in range(3):
+        play.tick()
+    centre = fish.body.center
+    play.camera.zoom = 1.0
+    play.camera.center_x, play.camera.center_y = centre
+    app.tick_alpha = 1.0
+    play.render()
+    app.batch.flush()
+    with_fish = read_pixels(app).astype(int)
+    # The same frame with the fish gone.
+    del game.mobs[1000]
+    for _ in range(3):
+        play.tick()
+    play.camera.center_x, play.camera.center_y = centre
+    play.render()
+    app.batch.flush()
+    without = read_pixels(app).astype(int)
+    play.leave()
+    middle_y, middle_x = with_fish.shape[0] // 2, with_fish.shape[1] // 2
+    # The water a tile and a bit from the fish's middle is the same.
+    beside = (
+        slice(middle_y - 8, middle_y + 8),
+        slice(middle_x + size, middle_x + 2 * size),
+    )
+    assert abs(with_fish[beside] - without[beside]).max() <= 2  # ruff: ignore[magic-value-comparison]
+    # While the fish's own pixels are tinted.
+    own = (
+        slice(middle_y - 6, middle_y + 6),
+        slice(middle_x - 12, middle_x + 12),
+    )
+    assert abs(with_fish[own] - without[own]).max() > 0
 
 
 POOL_HALF = 8

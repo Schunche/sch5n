@@ -15,6 +15,7 @@ from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
+from sch5n.client.liquid_tint import sunk_rows
 from sch5n.client.mob_look import WALK_SPEED, Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
@@ -149,8 +150,6 @@ class ChunkDraw:
     revision: int
     blocks: np.ndarray
     """Instance rows of the blocks."""
-    front: np.ndarray
-    """Rows of the liquids again, faded, drawn over what is sunk in them."""
     plants: np.ndarray
     """Which of the blocks are plants."""
     walls: np.ndarray
@@ -290,10 +289,7 @@ class TileRenderer:
             self.assets.wall_uvs[wall_ids, picks],
             (WALL_SHADE, WALL_SHADE, WALL_SHADE, 1.0),
         )
-        liquid = self.assets.front_alpha[chunk.blocks[mask]]
-        front = instances[liquid > 0].copy()
-        front[:, 11] *= liquid[liquid > 0]
-        drawn = ChunkDraw(chunk.revision, instances, front, plants, walls)
+        drawn = ChunkDraw(chunk.revision, instances, plants, walls)
         drawn.used = self._clock
         self._cache[key] = drawn
         return drawn
@@ -555,139 +551,6 @@ class TileRenderer:
             oldest = sorted(self._cache, key=lambda k: self._cache[k].used)
             for key in oldest[:extra]:
                 del self._cache[key]
-
-    def draw_front(
-        self,
-        batch: SpriteBatch,
-        tilemap: TileMap,
-        view: Rect,
-        over: np.ndarray,
-        *,
-        color: RGBA = WHITE,
-    ) -> None:
-        """Queue the liquids near `over`, faded, for what is sunk in them.
-
-        Called after the creatures, so the part of a body under the surface
-        is tinted like the water behind it instead of looking pasted on.
-        Only liquid tiles that something touches are drawn again, and they
-        fade in over `FRONT_FADE` pixels as it comes close, so that still
-        water keeps its own look and nothing pops at a tile edge.
-
-        Args:
-            batch: Where to queue.
-            tilemap: The world.
-            view: What is on screen, in pixels.
-            over: `(n, 4)` array of left, top, right, bottom of whatever
-                may be sunk: bodies, items, arrows.
-            color: Tint multiplied into the rows.
-
-        """
-        if not len(over):
-            return
-        span = self.tile_size * CHUNK_SIZE
-        rows = []
-        for cy in range(
-            math.floor(view.top / span), math.floor(view.bottom / span) + 1
-        ):
-            for cx in range(
-                math.floor(view.left / span),
-                math.floor(view.right / span) + 1,
-            ):
-                if (chunk := tilemap.chunks.get((cx, cy))) is None:
-                    continue
-                left, top = cx * span, cy * span
-                near = over[
-                    (over[:, 0] < left + span + FRONT_FADE)
-                    & (over[:, 2] > left - FRONT_FADE)
-                    & (over[:, 1] < top + span + FRONT_FADE)
-                    & (over[:, 3] > top - FRONT_FADE)
-                ]
-                if not len(near):
-                    continue
-                front = self._chunk_instances((cx, cy), chunk).front
-                if len(front):
-                    rows.append(fade_near(front, near))
-        if not rows:
-            return
-        front = np.concatenate(rows)
-        if color != WHITE and len(front):
-            front[:, 8:12] *= color
-        batch.extend(self.assets.atlas, front)
-
-
-FRONT_FADE = 6.0
-"""Pixels over which the front liquid fades in towards something sunk."""
-FRONT_ARROW = 12.0
-"""Pixels around an arrow in flight that count as the arrow's own."""
-
-
-def fade_near(front: np.ndarray, over: np.ndarray) -> np.ndarray:
-    """Scale the opacity of liquid rows by how close `over` comes to each.
-
-    Args:
-        front: `(n, INSTANCE_FLOATS)` rows of liquid tiles, whole opacity.
-        over: `(m, 4)` left, top, right, bottom of the bodies.
-
-    Returns:
-        np.ndarray: The rows that something is within `FRONT_FADE` of, as a
-        copy with their opacity scaled between 0 and its own value.
-
-    """
-    # Most of a pond is nowhere near anything: drop those rows first.
-    box = (
-        over[:, 0].min() - FRONT_FADE,
-        over[:, 1].min() - FRONT_FADE,
-        over[:, 2].max() + FRONT_FADE,
-        over[:, 3].max() + FRONT_FADE,
-    )
-    front = front[
-        (front[:, 0] + front[:, 2] > box[0])
-        & (front[:, 0] < box[2])
-        & (front[:, 1] + front[:, 3] > box[1])
-        & (front[:, 1] < box[3])
-    ]
-    tile_left, tile_top = front[:, 0:1], front[:, 1:2]
-    tile_right = tile_left + front[:, 2:3]
-    tile_bottom = tile_top + front[:, 3:4]
-    gap_x = np.maximum(
-        np.maximum(over[:, 0] - tile_right, tile_left - over[:, 2]), 0.0
-    )
-    gap_y = np.maximum(
-        np.maximum(over[:, 1] - tile_bottom, tile_top - over[:, 3]), 0.0
-    )
-    nearest = np.hypot(gap_x, gap_y).min(axis=1)
-    share = np.clip(1.0 - nearest / FRONT_FADE, 0.0, 1.0)
-    shown = share > 0
-    out = front[shown].copy()
-    out[:, 11] *= share[shown]
-    return out
-
-
-def sunk_rects(world: WorldView) -> np.ndarray:
-    """Boxes of everything that may sit in a liquid, for `draw_front`.
-
-    Returns:
-        np.ndarray: `(n, 4)` of left, top, right, bottom.
-
-    """
-    boxes = [
-        (b.x, b.y, b.x + b.w, b.y + b.h)
-        for b in (
-            *(p.body for p in world.players.values()),
-            *(m.body for m in world.mobs.values()),
-            *(i.body for i in world.floating_items),
-        )
-    ]
-    boxes.extend(
-        (
-            a.x - FRONT_ARROW,
-            a.y - FRONT_ARROW,
-            a.x + FRONT_ARROW,
-            a.y + FRONT_ARROW,
-        )
-        for a in world.projectiles.values()
-    )
-    return np.array(boxes, dtype=np.float64).reshape(-1, 4)
 
 
 type Placed = tuple[tuple[float, float, float, float], Transform]
@@ -2777,6 +2640,10 @@ class WorldRenderer:
             size=game.tile_size,
         )
         draw_puddles(batch, app.assets, world.puddles)
+        # What may be sunk in a liquid is noted as it is queued; the
+        # particles and numbers between are not.
+        sunk: list[np.ndarray] = []
+        mark = batch.mark()
         if show_players:
             for player_id, player in world.players.items():
                 self.player_renderer.draw(
@@ -2785,9 +2652,11 @@ class WorldRenderer:
                     self._animator(player_id, player),
                     self.flashes.left(player_id),
                 )
+        sunk.append(batch.rows_since(mark))
         draw_particles(batch, app.assets, world.ambience, game.tile_size)
         self._draw_numbers(world.ambience)
         draw_wind_streaks(batch, world.ambience)
+        mark = batch.mark()
         draw_floating_items(batch, app.assets, world.floating_items)
         draw_mobs(
             batch,
@@ -2798,7 +2667,15 @@ class WorldRenderer:
         )
         self.deaths.draw(batch, app.assets.atlas, players=show_players)
         draw_projectiles(batch, app.assets, world.projectiles)
-        self.tiles.draw_front(batch, world.tilemap, view, sunk_rects(world))
+        sunk.append(batch.rows_since(mark))
+        rows = sunk_rows(
+            np.concatenate(sunk),
+            batch.origin,
+            world.tilemap,
+            game.tile_size,
+            app.assets.liquid_tints,
+        )
+        batch.extend(app.assets.atlas, rows, relative=True)
         if show_players:
             draw_hooks(batch, app.assets, world.players)
 

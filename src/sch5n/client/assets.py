@@ -12,6 +12,7 @@ from sch5n.client.breaking import art_alpha, art_dark
 from sch5n.client.chest_lid import lid_table
 from sch5n.client.death_fx import palettes
 from sch5n.client.door_swing import door_pairs
+from sch5n.client.liquid_tint import liquid_tints
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
 from sch5n.client.render.connect import (
     ConnectTable,
@@ -62,27 +63,6 @@ SLOT_HINTS = (
 )
 """Silhouettes faintly shown in an empty slot with a use of its own, as
 `gui/slot_<name>`: white, tinted and dimmed when drawn."""
-FRONT_LIQUID = {"water": 0.65, "lava": 0.45}
-"""Opacity factor of the liquids drawn again over whatever is sunk in them:
-water's own picture is half see-through, lava's is solid."""
-FRONT_LIQUID_DEFAULT = 0.5
-"""The same for any other liquid."""
-
-
-def front_alphas(content: Content) -> np.ndarray:
-    """Work out the opacity factor of each liquid drawn over its swimmers.
-
-    Returns:
-        np.ndarray: A factor per block id, 0 for blocks that are no liquid.
-
-    """
-    factors = np.zeros(len(content.blocks), dtype=np.float32)
-    for block_def in content.blocks:
-        if block_def.spec.liquid:
-            factors[block_def.id] = FRONT_LIQUID.get(
-                block_def.name, FRONT_LIQUID_DEFAULT
-            )
-    return factors
 
 
 def frame_files(directory: Path) -> list[Path]:
@@ -793,9 +773,9 @@ class ClientAssets:
         self.chest_lids = lid_table(content)
         """`chest_lids[block]`: where the lid of a chest is cut, see
         `chest_lid`; zeros for blocks that are no chest."""
-        self.front_alpha = front_alphas(content)
-        """`front_alpha[block]`: how much of a liquid is drawn again over the
-        creatures in it, so they look sunk in it; 0 for other blocks."""
+        self.liquid_tints = liquid_tints(content)
+        """`liquid_tints[block]`: the colour a liquid gives to creatures sunk
+        in it (see `liquid_tint`); white for other blocks."""
 
     def _first_clip(self, mob: str) -> Animation | None:
         """Find a clip of a mob, whichever it has first.

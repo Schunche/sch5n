@@ -371,6 +371,28 @@ class SpriteBatch:
             rows[:, 1] = instances[:, 1].astype(np.float64) - self.origin[1]
         self._count += len(instances)
 
+    def mark(self) -> tuple[int, int]:
+        """Note the place in the queue, to read the rows queued after it.
+
+        Returns:
+            tuple[int, int]: Draw calls so far and rows queued.
+
+        """
+        return (self.draw_calls, self._count)
+
+    def rows_since(self, mark: tuple[int, int]) -> np.ndarray:
+        """Copy the rows queued since `mark`.
+
+        Returns:
+            np.ndarray: The rows as queued, positions relative to `origin`;
+            none if the queue was drawn in between (they are gone then).
+
+        """
+        calls, count = mark
+        if calls != self.draw_calls or count > self._count:
+            return self._instances[:0].copy()
+        return self._instances[count : self._count].copy()
+
     def flush(self) -> None:
         """Draw everything queued so far."""
         if self._count == 0:
