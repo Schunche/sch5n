@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 26
+TERRAIN_VERSION = 27
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -80,7 +80,9 @@ torch on a wall, every generated torch leans on what holds it, the tundra
 shrine is whole, no mineshaft runs through a vault, no single tile of water
 lies alone in a dip, and the spawn point is on level ground. Version 25 hangs
 a background wall behind the rooms of huts and shrines. Version 26 keeps
-the cattails of swamp caves within a few rows of their lake."""
+the cattails of swamp caves within a few rows of their lake. Version 27
+lets the spawn point stand on uneven ground when no level ground has a tree
+in reach (the land itself is unchanged)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -197,6 +199,12 @@ DAMP_VERSION = 26
 """First terrain version whose cave cattails stand within `WATER_ROWS` rows
 of a lake as well as within `WATER_REACH` columns: any lake in the rows of
 their chunk used to do, so some stood twenty rows from the water."""
+HILL_WOOD_VERSION = 27
+"""First terrain version whose spawn point may stand on uneven ground when
+that is the only ground with a tree within `SPAWN_WOOD` columns. Before, about
+one world in two hundred started on level ground with no wood in reach (the
+trees of a wide plain or tundra stand far apart), and the first minutes had
+nothing to chop."""
 SPAWN_WOOD = 30
 """Columns on each side of a spawn point that must hold a tree's trunk."""
 LUSH_WAVES = (48.0, 14.0)
@@ -3349,25 +3357,36 @@ class Terrain:
         return known
 
     def _find_dry(self, near: int, reach: int) -> int:
-        # What each pass asks for besides dry land: 1 level ground, 2 also
-        # a tree close by.
+        # What each pass asks for besides dry land: level ground, and a tree
+        # close by.
         passes = [
-            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 0),
-            (2, 1, reach, 0),
+            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, False, False),
+            (2, 1, reach, False, False),
         ]
         if self.version >= STRUCTURES_VERSION:
             # Dry land first on level ground: a lake at the home column
             # sent the spawn point up a cliff or a peak.
-            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 1))
+            passes.insert(
+                0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, True, False)
+            )
+        if self.version >= HILL_WOOD_VERSION:
+            # Where no level ground has a tree in reach (a plain of
+            # meadows, say), uneven ground with one is better than level
+            # ground without.
+            passes.insert(
+                0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, False, True)
+            )
         if self.version >= WOOD_VERSION:
-            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 2))
-        for room, shore, limit, wanted in passes:
+            passes.insert(
+                0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, True, True)
+            )
+        for room, shore, limit, level, wood in passes:
             for step in range(limit):
                 for column in (near + step, near - step):
                     if (
                         self.is_land(column, room, shore)
-                        and (wanted < 1 or self._is_level(column))
-                        and (wanted < 2 or self._has_wood(column))  # ruff: ignore[magic-value-comparison]
+                        and (not level or self._is_level(column))
+                        and (not wood or self._has_wood(column))
                     ):
                         return column
         return near

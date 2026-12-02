@@ -9,6 +9,7 @@ import pytest
 
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.world.terrain import (
+    HILL_WOOD_VERSION,
     SPAWN_ROOM,
     SPAWN_SHORE,
     SPAWN_WOOD,
@@ -137,3 +138,41 @@ def test_a_new_player_starts_with_a_tree_in_reach(
         and block.spec.tree is not None
     ]
     assert trunks
+
+
+TREELESS_SEEDS = (215, 260, 491, 2025, 2062, 2146, 2185, 2205, 2301)
+"""Worlds found by scanning seeds 0 to 2499: version 26 starts them on level
+ground with no tree within `SPAWN_WOOD` columns."""
+HOMES_26 = [0, 161, 0, -71, -63, 0, 0, 0, 0]
+"""Their spawn columns in terrain version 26."""
+HOMES_27 = [-31, 97, 231, -71, -136, 0, -178, -138, 215]
+"""Their spawn columns in terrain version 27."""
+STILL_TREELESS = (2025, 2146)
+"""Of them, the worlds with no land with a tree in reach at all."""
+
+
+def test_old_worlds_keep_their_spawn_even_without_wood(
+    content: Content,
+) -> None:
+    """Version 26 and before start where they always did."""
+    found = [
+        Terrain(
+            content.blocks, seed, version=HILL_WOOD_VERSION - 1
+        ).dry_column(0)
+        for seed in TREELESS_SEEDS
+    ]
+    assert found == HOMES_26
+
+
+def test_a_world_without_wood_on_level_ground_starts_on_uneven_ground(
+    content: Content,
+) -> None:
+    """Better a slope with a tree in reach than level ground with none."""
+    homes = []
+    for seed in TREELESS_SEEDS:
+        terrain = Terrain(content.blocks, seed)
+        column = terrain.dry_column(0)
+        homes.append(column)
+        wooded = terrain._has_wood(column)  # ruff: ignore[private-member-access]
+        assert wooded == (seed not in STILL_TREELESS)
+    assert homes == HOMES_27
