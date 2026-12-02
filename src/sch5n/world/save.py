@@ -801,6 +801,22 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     ).write(path)
 
 
+def describe_save_error(error: BaseException) -> str:
+    """Say why a world could not be written, in a few words.
+
+    A failed write is an `OSError` whose number the system worded ("No
+    space left on device", "Permission denied"); the file's path and the
+    error number around it help nobody at the screen.
+
+    Returns:
+        str: The reason, without a final period.
+
+    """
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror
+    return str(error) or type(error).__name__
+
+
 def load_world(path: Path, content: Content) -> World:
     """Read a world file.
 

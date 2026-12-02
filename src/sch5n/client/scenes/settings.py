@@ -1916,6 +1916,23 @@ class SettingsScene(Scene):
             case _:
                 pass
 
+    def _save_and_quit(self) -> None:
+        """Save the world and go to the main menu, unless it cannot be saved.
+
+        A world that cannot be saved is not left behind: the problem is
+        shown here, and Quit Without Saving gives it up on purpose.
+        """
+        game = self.back
+        if isinstance(game, PlayScene):
+            problem = game.save_before_leaving()
+            if problem is not None:
+                self.message = problem
+                return
+            game.leave(save=False)
+        else:
+            game.leave()
+        self.app.switch(MainMenu(self.app))
+
     def _click_world_button(self, button_id: str) -> None:
         """Do what a button of the game behind asks."""
         match button_id:
@@ -1930,8 +1947,7 @@ class SettingsScene(Scene):
             case "invite" | "friends" if isinstance(self.back, PlayScene):
                 self._click_friends_button(button_id, self.back)
             case "menu":
-                self.back.leave()
-                self.app.switch(MainMenu(self.app))
+                self._save_and_quit()
             case "discard" if not self.discarding:
                 # Unsaved play is lost: ask once more, as the world list
                 # does before deleting.

@@ -444,6 +444,8 @@ def fake_game(**extra: Any) -> SimpleNamespace:
         server=None,
     )
     game.leave = lambda save=True: game.calls.append(("leave", save))
+    game.problem = None
+    game.save_before_leaving = lambda: game.problem
     game.open_to_lan = lambda: None
     game.save_copy = lambda: "Copy"
     game.invite_friends = lambda: "Invited"
@@ -490,14 +492,24 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     scene._click_world_button("difficulty")
     assert changed == ["hard"]
     assert scene.message == "The difficulty is now Normal"
+    game.problem = "Could not save Home: Permission denied. Try again."
     scene._click_world_button("menu")
-    assert game.calls[-1] == ("leave", True)
+    # The world is not left behind unsaved: the player is told why.
+    assert scene.message == game.problem
+    assert "leave" not in [call[0] for call in game.calls if call != "close"]
+    game.problem = None
+    scene._click_world_button("menu")
+    # Already written, so the game need not save again.
+    assert game.calls[-1] == ("leave", False)
     assert isinstance(app.pending_scene, MainMenu)
     scene._click_world_button("discard")
     assert scene.discarding
-    assert game.calls[-1] == ("leave", True)
+    assert game.calls[-1] == ("leave", False)
+    left = len(game.calls)
+    assert len(game.calls) == left
     scene._click_world_button("discard")
     assert game.calls[-1] == ("leave", False)
+    assert len(game.calls) == left + 1
     game.can_open_to_lan = False
     assert scene.hosted_game is None
     scene._open_to_lan()

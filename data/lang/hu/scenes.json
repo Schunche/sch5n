@@ -300,6 +300,7 @@
  "Damaged": "Sérült",
  "{name} was damaged, so the save before it was opened": "{name}: sérült volt, ezért az előző mentést nyitottuk meg",
  "Could not save {name}: {error}": "{name} mentése nem sikerült: {error}",
+ "{problem}. Check the free disk space and the worlds folder, then try again.": "{problem}. Ellenőrizd a szabad lemezterületet és a világok mappáját, aztán próbáld újra.",
  "The software renderer, started because the graphics driver did not work, could not open a window either. See GETTING_STARTED.md, section \"Problems\".": "A szoftveres megjelenítő, amelyet azért indítottunk el, mert a grafikus illesztőprogram nem működött, sem tudott ablakot nyitni. Lásd a GETTING_STARTED.md „Problems” (Problémák) részét.",
  "The game also tried a software renderer, which needs a one-time download, and could not set it up: {reason}. Check the internet connection and start the game again.": "A játék szoftveres megjelenítőt is megpróbált használni, amihez egyszeri letöltés kell, de nem sikerült beállítani: {reason}. Ellenőrizd az internetkapcsolatot, és indítsd újra a játékot.",
  "The game needs a graphics driver with OpenGL 3.3 or newer, and could not get a window with one. Update the graphics driver. On an old or virtual machine, starting the game with the options --window sdl --gl es may work.": "A játékhoz OpenGL 3.3-as vagy újabb grafikus illesztőprogram kell, és nem sikerült ilyen ablakot nyitni. Frissítsd a grafikus illesztőprogramot. Régi vagy virtuális gépen a --window sdl --gl es kapcsolókkal indítva működhet.",
