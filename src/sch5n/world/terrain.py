@@ -1539,6 +1539,15 @@ class Terrain:
 
     # Chunks
 
+    def _trim_mounts(self) -> None:
+        """Start the notes of torches over when there are too many.
+
+        Only between chunks: a chunk being made needs the torches its
+        buildings noted, and clearing them in the middle would lose some.
+        """
+        if len(self._mounts) > MOUNTS_KEPT:
+            self._mounts.clear()
+
     def chunk(self, cx: int, cy: int) -> Chunk | None:
         """Make the chunk at a chunk coordinate.
 
@@ -1549,6 +1558,7 @@ class Terrain:
         if not MIN_CY <= cy <= MAX_CY:
             return None
         x0, y0 = cx * CHUNK_SIZE, cy * CHUNK_SIZE
+        self._trim_mounts()
         heights = self.heights(cx)
         if y0 + CHUNK_SIZE <= int(heights.min()) - 1 and not self.decorate:
             return None
@@ -2372,8 +2382,6 @@ class Terrain:
         for (x, y), block in plan.items():
             if block != torch:
                 continue
-            if len(self._mounts) > MOUNTS_KEPT:
-                self._mounts.clear()
             held = [
                 solid[plan.get(tile, AIR)]
                 for tile in ((x, y + 1), (x, y - 1), (x - 1, y), (x + 1, y))

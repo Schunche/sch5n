@@ -2304,6 +2304,7 @@ Keyboard focus now looks different from a button that is switched on (an outline
 
 - A furnace with more fuel waiting went cold for one tick (and back) each time a piece of fuel ran out: the lit block, its light and two tile changes flickered. `_show_fire` now counts a fire that will relight on the next tick (`smelting.will_light`) as lit. Test: `test_a_furnace_with_more_fuel_waiting_never_flashes_cold`.
 - A chest broken while its lid was still falling drew a whole tile of the empty block for a few ticks; the lid is dropped as soon as its block is no chest (`ChestLid.tick`). Test: `test_a_chest_broken_while_its_lid_falls_draws_nothing`.
+- Terrain cache: the notes of building torches (`Terrain._mounts`, which give a wall torch its picture) were cleared in the middle of laying a building once 4096 were kept, so the torches noted earlier in that chunk came out with the floor picture and the chunk depended on how many chunks had been made before. They are now trimmed only between chunks (`_trim_mounts`). Checked while there: the same chunks made in a shuffled order in one process, one fresh `Terrain` per chunk, and under two `PYTHONHASHSEED`s give identical blocks, walls and variants (2 seeds, 168 chunks each, surface to deep). Test: `tests/test_mount_cache.py`.
 
 ## Polish performance and memory in long sessions (2026-12-02, worker A7)
 
