@@ -11,6 +11,7 @@ from sch5n.net.jitter import (
     CALM_TICKS,
     MAX_CALM_TICKS,
     MAX_HELD,
+    MAX_SMOOTH_PILE,
     PingMeter,
     SnapshotBuffer,
 )
@@ -55,12 +56,33 @@ def test_a_steady_stream_is_applied_at_once() -> None:
     assert buffer.target == 0
 
 
-def test_everything_waiting_is_applied_while_nothing_was_late() -> None:
-    """Several snapshots at once, before any was late, all go in."""
+def test_a_pile_is_worked_off_two_a_tick_while_nothing_was_late() -> None:
+    """Several snapshots at once go in at two a tick, all of them in order."""
     buffer = SnapshotBuffer()
     for tick in range(BURST):
         buffer.push(snapshot(tick))
-    assert ticks(buffer.take()) == list(range(BURST))
+    assert ticks(buffer.take()) == [0, 1]
+    assert ticks(buffer.take()) == [2]
+    assert buffer.take() == []
+
+
+def test_a_pile_is_not_run_through_for_longer_than_it_took_to_grow() -> None:
+    """Bodies run fast to catch up, but not for seconds; a big pile goes in.
+
+    A pile of half a second is worked off in a quarter, two snapshots a
+    tick; a bigger one is a world nobody watched, like the one that built up
+    while a world was coming in, and goes in at once.
+    """
+    buffer = SnapshotBuffer()
+    for tick in range(MAX_SMOOTH_PILE + 1):
+        buffer.push(snapshot(tick))
+    taken = []
+    while buffer.queue:
+        taken.append(ticks(buffer.take()))
+    assert taken == [[n, n + 1] for n in range(0, 30, 2)] + [[30]]
+    for tick in range(MAX_SMOOTH_PILE + 2):
+        buffer.push(snapshot(tick))
+    assert ticks(buffer.take()) == list(range(MAX_SMOOTH_PILE + 2))
 
 
 def test_a_late_snapshot_makes_the_buffer_hold_one_back() -> None:

@@ -23,6 +23,13 @@ the network proved it needs; a connection that jitters by more than a tenth
 of a second stuttered with fewer."""
 CALM_TICKS = 300
 """Ticks without a late snapshot after which one fewer is held back."""
+MAX_CATCH_UP = 2
+"""Most snapshots applied in one tick to work off a pile, so a creature that
+was a few ticks behind runs a little fast for a moment instead of jumping."""
+MAX_SMOOTH_PILE = 30
+"""Snapshots of a pile (half a second) above which the pile is applied at
+once: working it off would take as long as it grew, and a pile this big is
+a world that was not being watched, as when the world came in."""
 MAX_CALM_TICKS = 4800
 """Longest calm, in ticks, asked for before one fewer snapshot is held back,
 for a network whose jitter makes the lower step late again and again."""
@@ -59,7 +66,8 @@ class SnapshotBuffer:
         """Pick the snapshots to apply this tick, oldest first.
 
         Usually one. None when the network fell behind, and then more are
-        held back from now on. Several when too many piled up: every
+        held back from now on. Two when too many piled up, until they are
+        worked off, or all of them at once if it is a big pile: every
         snapshot carries changes, so none can be skipped.
 
         Returns:
@@ -78,7 +86,9 @@ class SnapshotBuffer:
             return []
         self._started = True
         taken = [queue.popleft()]
-        while len(queue) > self.target:
+        pile = len(queue) - self.target
+        limit = MAX_CATCH_UP if pile <= MAX_SMOOTH_PILE else len(queue) + 1
+        while len(queue) > self.target and len(taken) < limit:
             taken.append(queue.popleft())
         self._calm += 1
         if self._calm >= self._patience:

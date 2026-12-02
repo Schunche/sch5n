@@ -974,7 +974,10 @@ def test_server_uses_one_input_per_tick(
     assert len(queued) == burst - 2
     while queued:
         server.step()
+    # The snapshots that piled up are applied a few a tick.
     session.poll()
+    while session.snapshots.queue:
+        session.poll()
     assert session.world.pending == deque()
 
 
