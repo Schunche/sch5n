@@ -15,11 +15,14 @@ import pytest
 import sch5n
 from sch5n import about
 from sch5n.client.map import Map
+from sch5n.log import logger
 from sch5n.log.formatter import JsonFormatter
 from sch5n.log.logger import archive_latest, default_config, ensure_config
 from sch5n.utility import path
 from sch5n.world.save import user_worlds_dir
 
+# The real setup, taken before the autouse fixture of the tests replaces it.
+REAL_CONFIGURE = logger._configure  # ruff: ignore[private-member-access]
 RED = (255, 0, 0)
 KEPT = 3
 OLDEST = 1_700_000_000
@@ -118,6 +121,34 @@ def test_logging_config_is_made_once(tmp_path: Path) -> None:
     config.write_text('{"version": 1}', encoding="utf-8")
     ensure_config(config, log_file)
     assert json.loads(config.read_text(encoding="utf-8")) == {"version": 1}
+
+
+def test_logging_is_set_up_from_the_config_for_real(tmp_path: Path) -> None:
+    """The configuration of the entry points writes the log file.
+
+    The tests stub `_configure` out (it would hang handlers on the whole
+    run), so this one runs it by hand and puts the root logger back.
+    """
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    config = tmp_path / "logging.json"
+    ensure_config(config, tmp_path / "logs" / path.LATEST_LOG)
+    try:
+        REAL_CONFIGURE(config, None)
+        listener = logging.getHandlerByName("queue_handler").listener  # type: ignore[union-attr]
+        logging.getLogger("sch5n").warning("written for real")
+        assert listener is not None
+        listener.stop()
+        for handler in listener.handlers:
+            handler.close()
+    finally:
+        for handler in list(root.handlers):
+            root.removeHandler(handler)
+        for handler in handlers:
+            root.addHandler(handler)
+        root.setLevel(level)
+    text = (tmp_path / "logs" / path.LATEST_LOG).read_text(encoding="utf-8")
+    assert "written for real" in text
 
 
 def test_data_lives_next_to_assets() -> None:
