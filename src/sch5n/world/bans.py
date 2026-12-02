@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sch5n.log.logger import LOGGER
+from sch5n.utility.files import set_aside
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,10 +54,13 @@ class BanList:
     def __init__(self, path: Path | None = None) -> None:
         """Read the bans in `path`, if it exists.
 
-        An unreadable file is logged and treated as empty.
+        An unreadable file is logged and treated as empty; it is set aside
+        as `.bad` so the next ban does not write over it.
         """
         self.path = path
         self._bans: dict[str, Ban] = {}
+        self._unreadable = False
+        """The file exists but could not be read, so it is not written over."""
         if path is not None:
             self._load(path)
 
@@ -66,17 +70,19 @@ class BanList:
             entries = data["bans"]
         except FileNotFoundError:
             return
-        except (
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-            RecursionError,
-        ):
+        except OSError:
+            # Not set aside: it may be a passing failure, and the list
+            # kept in the file must not be rewritten from nothing.
+            self._unreadable = True
             LOGGER.warning("Ignoring the unreadable ban list %s", path)
+            return
+        except ValueError, KeyError, TypeError, RecursionError:
+            LOGGER.warning("Ignoring the unreadable ban list %s", path)
+            set_aside(path)
             return
         if not isinstance(entries, list):
             LOGGER.warning("Ignoring the unreadable ban list %s", path)
+            set_aside(path)
             return
         for entry in entries:
             # One odd entry costs only itself, so the other bans hold.
@@ -93,7 +99,7 @@ class BanList:
                 LOGGER.warning("Skipping the odd ban %r in %s", entry, path)
 
     def _save(self) -> None:
-        if self.path is None:
+        if self.path is None or self._unreadable:
             return
         data = {
             "bans": [

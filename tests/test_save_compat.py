@@ -294,6 +294,32 @@ def test_a_broken_favorites_file_is_ignored(
     assert path.exists()
 
 
+def test_a_broken_favorites_file_is_kept_before_it_is_rewritten(
+    content: Content, tmp_path: Path
+) -> None:
+    """Marking a favorite sets the unreadable list aside, not over."""
+    path, _ = saved_data(content, tmp_path, streamed(content, 13))
+    favorites = tmp_path / "favorites.json"
+    for number, text in enumerate(("{nope", '{"a": 1}'), 1):
+        favorites.write_text(text, encoding="utf-8")
+        set_favorite(path, favorite=True)
+        assert json.loads(favorites.read_text()) == [path.name]
+        suffix = ".bad" if number == 1 else f".bad{number}"
+        kept = favorites.with_name(favorites.name + suffix)
+        assert kept.read_text() == text
+
+
+def test_favorites_that_cannot_be_read_now_are_left_alone(
+    content: Content, tmp_path: Path
+) -> None:
+    """A favorites file that exists but cannot be opened is not rewritten."""
+    path, _ = saved_data(content, tmp_path, streamed(content, 13))
+    # A folder in its place: reading it is an OSError, not a parse error.
+    (tmp_path / "favorites.json").mkdir()
+    set_favorite(path, favorite=True)
+    assert (tmp_path / "favorites.json").is_dir()
+
+
 def test_old_settings_files_keep_what_still_fits(tmp_path: Path) -> None:
     """An entry the game does not know or accept costs only that entry."""
     file = tmp_path / "settings.json"

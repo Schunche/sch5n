@@ -75,6 +75,17 @@ def test_a_broken_file_starts_an_empty_list(tmp_path: Path) -> None:
     assert (tmp_path / "achievements.json.bad").read_text() == "{not json"
 
 
+def test_a_file_of_another_shape_is_kept_too(tmp_path: Path) -> None:
+    """Valid JSON that is not a list is set aside, not written over."""
+    file = tmp_path / "achievements.json"
+    file.write_text('{"a": 1}', encoding="utf-8")
+    trophies = Trophies(file)
+    assert not trophies.started
+    trophies.add(["first_log"])
+    assert (tmp_path / "achievements.json.bad").read_text() == '{"a": 1}'
+    assert Trophies(file).earned == {"first_log"}
+
+
 def test_steam_unlocks_and_clears_by_id() -> None:
     """Unlocks and clears reach Steam; nothing is sent for nothing."""
     fake = FakeStats()

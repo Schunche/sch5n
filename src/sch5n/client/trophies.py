@@ -48,6 +48,11 @@ class Trophies:
                 return
             if isinstance(data, list):
                 self.earned = {str(entry) for entry in data}
+            else:
+                # Valid JSON of another shape: kept too, not written over.
+                LOGGER.warning("%s is not a list", file)
+                set_aside(file)
+                self.started = False
 
     def add(self, ids: Iterable[str]) -> list[str]:
         """Note newly earned achievements and save them.

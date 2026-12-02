@@ -191,14 +191,48 @@ def _read_favorites(directory: Path) -> set[str]:
     return {entry for entry in data if isinstance(entry, str)}
 
 
+def _favorites_to_change(directory: Path) -> set[str] | None:
+    """Read the favorites before a change is written over them.
+
+    A file that is broken (not a list, not JSON) is set aside as
+    `favorites.json.bad` first, so the change does not erase what was in it.
+
+    Returns:
+        set[str] | None: The favorites; `None` if the file exists but
+        cannot be read now, so it must not be written over.
+
+    """
+    file = directory / FAVORITES_FILE
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set()
+    except OSError as error:
+        LOGGER.warning("Could not read %s: %s", file, error)
+        return None
+    except ValueError, RecursionError:
+        LOGGER.warning("The favorites in %s are broken", file)
+        set_aside(file)
+        return set()
+    if not isinstance(data, list):
+        LOGGER.warning("The favorites in %s are not a list", file)
+        set_aside(file)
+        return set()
+    return {entry for entry in data if isinstance(entry, str)}
+
+
 def set_favorite(path: Path, *, favorite: bool) -> None:
     """Mark a world as a favorite, or not.
 
     Favorites are kept beside the worlds, so saving a world never
-    changes them.
+    changes them. A favorites file that is broken is kept as
+    `favorites.json.bad`; one that cannot be read at the moment is left
+    alone and nothing changes.
     """
     directory = path.parent
-    names = _read_favorites(directory)
+    names = _favorites_to_change(directory)
+    if names is None:
+        return
     if favorite:
         names.add(path.name)
     else:
@@ -225,10 +259,11 @@ def delete_world(path: Path) -> None:
         ".tmp",
     ):
         path.with_name(path.name + name).unlink(missing_ok=True)
-    for stray in path.parent.glob(
-        f"{glob.escape(path.name)}{DAMAGED_SUFFIX}*"
-    ):
-        stray.unlink(missing_ok=True)
+    for owner in (path, bans_path(path)):
+        for stray in path.parent.glob(
+            f"{glob.escape(owner.name)}{DAMAGED_SUFFIX}*"
+        ):
+            stray.unlink(missing_ok=True)
     chat_log_path(path).unlink(missing_ok=True)
     bans_path(path).unlink(missing_ok=True)
     bans_path(path).with_suffix(".tmp").unlink(missing_ok=True)

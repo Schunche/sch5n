@@ -166,6 +166,34 @@ def test_a_broken_ban_file_is_ignored(tmp_path: Path) -> None:
         assert BanList(path).bans == []
 
 
+def test_a_broken_ban_file_is_kept_before_the_next_ban(
+    tmp_path: Path,
+) -> None:
+    """A ban list that cannot be read is set aside, not written over."""
+    path = tmp_path / "x.bans.json"
+    path.write_text("[not json", encoding="utf-8")
+    bans = BanList(path)
+    assert bans.ban("dave")
+    assert (tmp_path / "x.bans.json.bad").read_text() == "[not json"
+    assert [ban.name for ban in BanList(path).bans] == ["dave"]
+    # A list of another shape is kept as well.
+    path.write_text('{"bans": 5}', encoding="utf-8")
+    BanList(path).ban("eve")
+    assert (tmp_path / "x.bans.json.bad2").read_text() == '{"bans": 5}'
+
+
+def test_a_ban_list_that_cannot_be_read_is_not_rewritten(
+    tmp_path: Path,
+) -> None:
+    """A file that is there but cannot be read now keeps its bans."""
+    # A folder where the file should be: reading it is an OSError.
+    path = tmp_path / "x.bans.json"
+    path.mkdir()
+    bans = BanList(path)
+    assert bans.ban("dave")
+    assert path.is_dir()
+
+
 def test_an_odd_entry_costs_only_itself(tmp_path: Path) -> None:
     """The bans that can be read still hold; they are not lost with one."""
     path = tmp_path / "x.bans.json"
