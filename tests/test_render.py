@@ -3568,12 +3568,46 @@ def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
     renderer = world_view.TileRenderer(app.assets, app.content.game.tile_size)
     batch = app.batch
     batch.begin(app.screen)
-    renderer.draw_front(batch, tiles, Rect(0, 0, 64, 64))
+    # Something sits in the water and the lava; none near the dirt's far side.
+    sunk = np.array([[0.0, 0.0, 40.0, 16.0]], dtype=np.float32)
+    renderer.draw_front(batch, tiles, Rect(0, 0, 64, 64), sunk)
     # Only the two liquids, each fainter than its own picture.
     rows = batch._instances[: batch._count]  # ruff: ignore[private-member-access]
     assert len(rows) == 2  # ruff: ignore[magic-value-comparison]
     assert (rows[:, 11] < 1).all()
     assert app.assets.front_alpha[dirt] == 0
+    batch.flush()
+
+
+def test_still_liquid_is_not_drawn_again_and_nearness_fades_it_in(
+    app: App,
+) -> None:
+    """Nothing sunk, nothing queued; a body close by tints the tile partly."""
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    blocks = app.content.blocks
+    tiles = TileMap(blocks)
+    water = blocks.id_of("water")
+    for x in range(4):
+        tiles.set(x, 0, water)
+    size = app.content.game.tile_size
+    renderer = world_view.TileRenderer(app.assets, size)
+    batch = app.batch
+    view = Rect(0, 0, 8 * size, 4 * size)
+    batch.begin(app.screen)
+    renderer.draw_front(batch, tiles, view, np.zeros((0, 4), np.float32))
+    far = np.array([[size * 6, 0, size * 7, size]], dtype=np.float32)
+    renderer.draw_front(batch, tiles, view, far)
+    assert batch._count == 0  # ruff: ignore[private-member-access]
+    # In the first tile: half the fade from the second, far from the third.
+    near = np.array([[0, 0, size - 3, size]], dtype=np.float32)
+    renderer.draw_front(batch, tiles, view, near)
+    rows = batch._instances[: batch._count]  # ruff: ignore[private-member-access]
+    full = app.assets.front_alpha[water]
+    by_x = {int(r[0] // size): r[11] for r in rows}
+    assert by_x[0] == pytest.approx(full)
+    assert by_x[1] == pytest.approx(full / 2)
+    assert 2 not in by_x  # ruff: ignore[magic-value-comparison]
     batch.flush()
 
 
