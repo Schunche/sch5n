@@ -64,9 +64,21 @@ def _glow(radius: int) -> np.ndarray:
     return glow.astype(np.float32)
 
 
-def _stamp(field: np.ndarray, row: int, column: int, radius: int) -> None:
-    """Add the glow of one source; overlapping lights add up, capped at 1."""
+def _stamp(
+    field: np.ndarray,
+    row: int,
+    column: int,
+    radius: int,
+    seen: np.ndarray | None = None,
+) -> None:
+    """Add the glow of one source; overlapping lights add up, capped at 1.
+
+    `seen`, if given, is a boolean square like the glow: where it is False
+    the source does not shine (it is walled off there).
+    """
     glow = _glow(radius)
+    if seen is not None:
+        glow = np.where(seen, glow, np.float32(0.0))
     reach = radius + 1
     top, left = max(row - reach, 0), max(column - reach, 0)
     bottom = min(row + reach + 1, field.shape[0])
@@ -139,6 +151,8 @@ def light_field(radii: np.ndarray) -> np.ndarray:
 def _box_max(level: np.ndarray) -> np.ndarray:
     """Find the highest value in the 3 by 3 block around every tile.
 
+    `level` may be a stack of arrays: the last two axes are the tiles.
+
     Two passes of three, one along each axis, instead of eight shifted
     copies; the tile itself counts too, which callers allow for.
 
@@ -147,11 +161,11 @@ def _box_max(level: np.ndarray) -> np.ndarray:
 
     """
     tall = level.copy()
-    np.maximum(tall[1:], level[:-1], out=tall[1:])
-    np.maximum(tall[:-1], level[1:], out=tall[:-1])
+    np.maximum(tall[..., 1:, :], level[..., :-1, :], out=tall[..., 1:, :])
+    np.maximum(tall[..., :-1, :], level[..., 1:, :], out=tall[..., :-1, :])
     wide = tall.copy()
-    np.maximum(wide[:, 1:], tall[:, :-1], out=wide[:, 1:])
-    np.maximum(wide[:, :-1], tall[:, 1:], out=wide[:, :-1])
+    np.maximum(wide[..., 1:], tall[..., :-1], out=wide[..., 1:])
+    np.maximum(wide[..., :-1], tall[..., 1:], out=wide[..., :-1])
     return wide
 
 
@@ -180,6 +194,84 @@ def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
     open_lit = level > 0
     # A solid tile is never lit itself, so its own value adds nothing.
     return open_lit | (solid & (_box_max(open_lit.astype(np.int16)) > 0))
+
+
+def _own_reach(
+    padded: np.ndarray,
+    margin: int,
+    rows: np.ndarray,
+    columns: np.ndarray,
+    radius: int,
+) -> np.ndarray:
+    """Find the tiles each of some lights of one radius can see, alone.
+
+    Like `light_reach` for a single source, for all of them at once.
+
+    Args:
+        padded: Whether each tile blocks light, with `margin` open tiles
+            added on every side.
+        margin: Width of that padding, at least `radius + 1`.
+        rows: Row of each source, in the unpadded tiles.
+        columns: Column of each source.
+        radius: Light radius of all of them.
+
+    Returns:
+        np.ndarray: Booleans `(sources, side, side)` with `side` of
+        `2 * radius + 3`, the squares `_glow` gives, True where it shines.
+
+    """
+    reach = radius + 1
+    steps = np.arange(-reach, reach + 1)
+    solid = padded[
+        (rows + margin)[:, None, None] + steps[None, :, None],
+        (columns + margin)[:, None, None] + steps[None, None, :],
+    ]
+    level = np.zeros(solid.shape, dtype=np.int16)
+    level[:, reach, reach] = radius
+    for _ in range(radius):
+        new = np.where(solid, 0, np.maximum(level, _box_max(level) - 1))
+        if np.array_equal(new, level):
+            break
+        level = new
+    open_lit = level > 0
+    near = _box_max(open_lit.astype(np.int16)) > 0
+    return open_lit | (solid & near)
+
+
+def torch_field(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
+    """Spread the light of the sources, each stopped by solid blocks.
+
+    Every light shines only where it can itself be seen, so one behind a
+    floor or a wall does not light what lies beyond it just because another
+    light reaches there.
+
+    Args:
+        radii: Light radius of every tile, 0 for tiles that give none.
+        solid: Whether each tile blocks light.
+
+    Returns:
+        np.ndarray: Float array like `radii`, 0 (dark) to 1 (lit).
+
+    """
+    field = np.zeros(radii.shape, dtype=np.float32)
+    rows, columns = np.nonzero(radii)
+    if len(rows) > MAX_SOURCES:
+        keep = np.linspace(0, len(rows) - 1, MAX_SOURCES).astype(int)
+        rows, columns = rows[keep], columns[keep]
+    if not len(rows):
+        return field
+    sizes = radii[rows, columns].astype(np.int64)
+    margin = int(sizes.max()) + 1
+    padded = np.pad(solid, margin)
+    for size in np.unique(sizes).tolist():
+        picked = sizes == size
+        near_rows, near_columns = rows[picked], columns[picked]
+        seen = _own_reach(padded, margin, near_rows, near_columns, size)
+        for row, column, mask in zip(
+            near_rows.tolist(), near_columns.tolist(), seen, strict=True
+        ):
+            _stamp(field, row, column, size, mask)
+    return field
 
 
 def _near_max(level: np.ndarray) -> np.ndarray:
@@ -261,7 +353,7 @@ def torch_light(around: Surroundings, player_light: int) -> np.ndarray:
         row, column = spot[0] - edge, spot[1] - edge
         if 0 <= row < radii.shape[0] and 0 <= column < radii.shape[1]:
             radii[row, column] = max(radii[row, column], player_light)
-    field = light_field(radii) * light_reach(radii, around.solid[near])
+    field = torch_field(radii, around.solid[near])
     shaped: np.ndarray = field[reach:-reach, reach:-reach]
     return shaped
 

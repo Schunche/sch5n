@@ -11,6 +11,7 @@ from sch5n.client.render.lightmap import (
     light_field,
     night_pixels,
     sky_light,
+    torch_field,
 )
 
 NEARLY_OPAQUE = 240
@@ -187,3 +188,22 @@ def test_flames_waver_but_only_by_a_tile_and_not_in_step() -> None:
         sizes.add(int((out == 6).sum()))  # ruff: ignore[magic-value-comparison]
     assert len(sizes) > 1
     assert (flicker(radii, flames, (0, 0), 0) == radii).sum() > 0
+
+
+def test_a_light_behind_a_floor_does_not_leak_through_it() -> None:
+    """Another light's reach must not let a walled off torch glow through."""
+    solid = np.zeros((9, 21), dtype=bool)
+    solid[3] = True  # a floor, with a torch above it and a room below
+    torch = np.zeros(solid.shape, dtype=np.uint8)
+    torch[2, 10] = 7
+    lamp = np.zeros(solid.shape, dtype=np.uint8)
+    lamp[5, 8] = 3
+    both = torch_field(torch + lamp, solid)
+    alone = torch_field(lamp, solid)
+    # The lamp lights the room, so the room is reached; the torch's glow
+    # was added to it before.
+    assert alone[5, 10] > 0.0
+    assert both[5, 10] == pytest.approx(alone[5, 10])
+    # Above the floor the torch still shines.
+    assert both[2, 12] == pytest.approx(torch_field(torch, solid)[2, 12])
+    assert both[2, 12] > 0.0
