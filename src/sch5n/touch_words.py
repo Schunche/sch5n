@@ -46,6 +46,9 @@ VARIANTS: dict[str, str] = {
         "Tap a slot, press a key."
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
+    "T, Enter or / opens the chat, Esc closes it.": (
+        "Tap Chat to open the chat."
+    ),
     "Write on the sign (Enter to save, Esc to cancel)": (
         "Write on the sign (Enter to save)"
     ),

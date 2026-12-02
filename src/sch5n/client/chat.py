@@ -363,6 +363,8 @@ def format_line(
                     if chat_keys
                     else tr("Open the chat with /, close it with Esc.")
                 )
+            elif message.text == HELP_CHAT:
+                text = tr(HELP_CHAT)
             return show_links(text, labels or {}, titles)
         case ChatKind.TIP:
             return f"{tr(TIP_PREFIX)}{translate_line(message.text)}"

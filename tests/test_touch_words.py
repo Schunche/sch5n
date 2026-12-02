@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.client.chat import format_line
 from sch5n.client.hints import RECIPES, tip_text
+from sch5n.game.chat import ChatKind
+from sch5n.game.commands import HELP_CHAT
 from sch5n.i18n import (
     LANGUAGES,
     load_catalog,
@@ -17,6 +20,7 @@ from sch5n.i18n import (
     tr,
     translate_line,
 )
+from sch5n.net.protocol import ChatMessage
 from sch5n.touch_words import VARIANTS, for_touch
 
 if TYPE_CHECKING:
@@ -184,3 +188,16 @@ def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
     ):
         assert "Esc" not in tr(title)
         assert "Enter" in tr(title)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_help_line_on_a_touch_screen_points_at_the_chat_button(
+    language: str,
+) -> None:
+    """`/help` does not tell to press T or Esc where there is no keyboard."""
+    set_language(language)
+    set_touch(on=True)
+    line = ChatMessage(kind=ChatKind.SYSTEM, text=HELP_CHAT)
+    shown = format_line(line)
+    assert shown == tr("Tap Chat to open the chat.")
+    assert "Esc" not in shown
