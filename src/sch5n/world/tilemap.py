@@ -21,6 +21,8 @@ CHUNK_SHIFT = 5
 CHUNK_SIZE = 1 << CHUNK_SHIFT
 """Width and height of a chunk in tiles."""
 _CHUNK_MASK = CHUNK_SIZE - 1
+_FEW_TILES = 6
+"""Most tiles of a rectangle that is looked at one by one."""
 FLOOR_BLOCK = "deep_basalt"
 """The block the world's floor is made of, below its last row."""
 
@@ -327,14 +329,22 @@ class TileMap:
             chunk = self.chunks.get((cx, cy))
             if chunk is None:
                 return bool(table[AIR])
-            return bool(
-                table[
-                    chunk.blocks[
-                        y0 & _CHUNK_MASK : ((y1 - 1) & _CHUNK_MASK) + 1,
-                        x0 & _CHUNK_MASK : ((x1 - 1) & _CHUNK_MASK) + 1,
-                    ]
-                ].any()
+            left, top = x0 & _CHUNK_MASK, y0 & _CHUNK_MASK
+            right, bottom = (
+                ((x1 - 1) & _CHUNK_MASK) + 1,
+                ((y1 - 1) & _CHUNK_MASK) + 1,
             )
+            blocks = chunk.blocks
+            if (right - left) * (bottom - top) <= _FEW_TILES:
+                # A creature's body: a few lookups cost less than the
+                # slice, the fancy index and the reduction of numpy.
+                for row in range(top, bottom):
+                    line = blocks[row]
+                    for column in range(left, right):
+                        if table[line[column]]:
+                            return True
+                return False
+            return bool(table[blocks[top:bottom, left:right]].any())
         return bool(table[self.region(x0, y0, x1, y1)].any())
 
     def any_solid(self, x0: int, y0: int, x1: int, y1: int) -> bool:

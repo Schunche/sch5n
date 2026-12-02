@@ -100,3 +100,25 @@ def test_iter_tiles(tilemap: TileMap) -> None:
     tilemap.set(-40, 7, 3, 0)
     tilemap.set(1, 2, 1, 0)
     assert sorted(tilemap.iter_tiles()) == [(-40, 7, 3, 0), (1, 2, 1, 0)]
+
+
+def test_small_and_large_queries_give_the_same_answer(
+    content: Content,
+) -> None:
+    """A body's few tiles are looked up one by one, a big area as a block."""
+    rng = np.random.default_rng(4)
+    blocks = content.blocks
+    tilemap = TileMap(blocks)
+    ids = [blocks.id_of(name) for name in ("stone", "water", "dirt")]
+    for _ in range(60):
+        x, y = rng.integers(-40, 40, 2)
+        tilemap.set(int(x), int(y), int(rng.choice(ids)))
+    for _ in range(600):
+        x0, y0 = (int(v) for v in rng.integers(-45, 45, 2))
+        x1, y1 = x0 + int(rng.integers(0, 5)), y0 + int(rng.integers(0, 5))
+        region = tilemap.region(x0, y0, x1, y1)
+        for table, answer in (
+            (blocks.solid, tilemap.any_solid(x0, y0, x1, y1)),
+            (blocks.liquid, tilemap.any_liquid(x0, y0, x1, y1)),
+        ):
+            assert answer == bool(table[region].any())
