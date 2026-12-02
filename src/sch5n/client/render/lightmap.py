@@ -488,7 +488,9 @@ def sky_light(
         free = ~shaded[top:bottom]
         for slant, light in SKY_SLANTS:
             for flip in (slice(None), slice(None, None, -1)):
-                beam = _beam_reaches(shaded[:bottom, flip], slant)[top:, flip]
+                beam = _beam_reaches(shaded[:bottom, flip], slant, top)[
+                    :, flip
+                ]
                 np.maximum(level, np.where(beam & free, light, 0), out=level)
     for _ in range(SKY_PASSES):
         level = np.where(
@@ -498,30 +500,42 @@ def sky_light(
     return (level[first - top : last - top] / SKY_STEPS).astype(np.float32)
 
 
-def _beam_reaches(shaded: np.ndarray, slant: int) -> np.ndarray:
+def _beam_reaches(shaded: np.ndarray, slant: int, top: int = 0) -> np.ndarray:
     """Tell which tiles a sunbeam slanting down and to the right reaches.
 
     The beam into a tile comes from `slant` columns further left for every
     row up; it reaches the tile if nothing on its way to row 0 shades it.
     Past the left edge the beam is taken to pass the edge column's tiles.
 
+    The beams are followed down a row at a time, from the beams that got
+    through the row above, and the work stops at the first row no beam
+    reaches: under a roof that is a few rows, however deep the view is.
+
+    Args:
+        shaded: Whether each tile shades, `(rows, columns)`, row 0 at the
+            top.
+        slant: Columns the beam moves right for every row down.
+        top: First row wanted.
+
     Returns:
         np.ndarray: True where the way up the beam is open (the tile itself
-        is not looked at).
+        is not looked at), for the rows from `top`.
 
     """
     rows, columns = shaded.shape
-    row = np.arange(rows)[:, None]
-    lean = slant * (rows - 1)
-    # Shear the tiles so every beam is one column: `sheared[r, u]` is the
-    # tile at row r of the beam that lands in column `u - lean` of row 0.
-    source = np.clip(
-        np.arange(-lean, columns)[None, :] + slant * row, 0, columns - 1
-    )
-    sheared = np.take_along_axis(shaded, source, axis=1).astype(np.int16)
-    above = np.cumsum(sheared, axis=0) - sheared
-    back = np.arange(columns)[None, :] - slant * row + lean
-    reached: np.ndarray = np.take_along_axis(above, back, axis=1) == 0
+    reached = np.zeros((max(rows - top, 0), columns), dtype=np.bool_)
+    # A beam into the tile below comes through the tile `slant` columns
+    # left of it, the edge column's for those next to the edge.
+    through = np.ones(columns, dtype=np.bool_)
+    for row in range(rows):
+        if row >= top:
+            reached[row - top] = through
+        free = through & ~shaded[row]
+        if row == rows - 1 or not free.any():
+            break
+        through = np.empty(columns, dtype=np.bool_)
+        through[:slant] = free[0]
+        through[slant:] = free[: max(columns - slant, 0)]
     return reached
 
 

@@ -45,6 +45,8 @@ LIGHT_BUDGET = 0.1
 """Seconds the sky light of a whole screen may take, at best of a few
 tries: it takes about 0.02 on a quiet computer."""
 LIGHT_TRIES = 3
+DEEP_LIGHT_BUDGET = 0.05
+"""Seconds the sky light of a view 600 rows down may take: about 0.001."""
 PLAYERS = 4
 CHUNKS = 12
 SETTLE_TICKS = 40
@@ -187,6 +189,50 @@ def test_sky_light_of_some_rows_is_those_rows() -> None:
         assert (
             sky_light(solid, walled, rows=(first, last)) == whole[first:last]
         ).all()
+
+
+def test_sky_light_follows_slanting_beams_down_pits_and_ledges() -> None:
+    """Shafts, overhangs and narrow views light as the row by row trace."""
+    rng = np.random.default_rng(4)
+    for width in (1, 2, 3, 5, 9, 30):
+        for _ in range(8):
+            height = int(rng.integers(20, 120))
+            # Rock with shafts of every depth, so beams run a long way down
+            # and meet ledges; row 0 is the open sky.
+            depth = rng.integers(0, height, size=width)
+            solid = np.arange(height)[:, None] >= depth[None, :]
+            solid &= ~scatter(rng, (height, width), 0.1)
+            solid[0] = False
+            walled = scatter(rng, (height, width), SOME) & solid
+            whole = plain_sky_light(solid, walled)
+            assert (sky_light(solid, walled) == whole).all()
+            first = int(rng.integers(0, height - 1))
+            assert (
+                sky_light(solid, walled, rows=(first, height)) == whole[first:]
+            ).all()
+
+
+def test_the_sky_light_of_a_deep_view_costs_no_more_than_a_shallow_one() -> (
+    None
+):
+    """A cave far under the ground does not pay for the rock above it."""
+    rng = np.random.default_rng(6)
+    took = {}
+    for depth in (60, 600):
+        solid = np.ones((depth + 30, 100), dtype=bool)
+        solid[0] = False
+        solid[depth : depth + 25, 10:90] = scatter(rng, (25, 80), SOME)
+        walled = solid.copy()
+        best = 1.0
+        for _ in range(LIGHT_TRIES):
+            started = time.perf_counter()
+            sky_light(solid, walled, rows=(depth, depth + 25))
+            best = min(best, time.perf_counter() - started)
+        took[depth] = best
+    # It used to grow with the square of the depth: 15 times for 10 times
+    # deeper was 100.
+    assert took[600] < DEEP_LIGHT_BUDGET
+    assert took[600] < took[60] * 15 + 0.005
 
 
 def test_the_light_of_a_screen_is_quick() -> None:
