@@ -35,7 +35,12 @@ from sch5n.client.world_start import (
 )
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import GameMode
-from sch5n.world.save import DamagedWorldError, list_worlds, world_path
+from sch5n.world.save import (
+    DamagedWorldError,
+    NewerWorldError,
+    list_worlds,
+    world_path,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -183,6 +188,10 @@ def test_errors_are_worded_for_the_player() -> None:
         describe_load_error(damaged, "open Home")
         == "Cannot open Home: its file is damaged"
     )
+    assert describe_load_error(
+        NewerWorldError("Home.world.json was saved by a newer version"),
+        "open Home",
+    ) == ("Cannot open Home: it was saved by a newer version of the game")
     assert (
         describe_load_error(MemoryError("no room"), "open Home")
         == "Cannot open Home: MemoryError: no room"

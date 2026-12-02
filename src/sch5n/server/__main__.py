@@ -30,7 +30,13 @@ from sch5n.utility import path
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
-from sch5n.world.save import World, load_world, user_worlds_dir, world_path
+from sch5n.world.save import (
+    DamagedWorldError,
+    World,
+    load_world,
+    user_worlds_dir,
+    world_path,
+)
 from sch5n.world.saver import log_failed_save
 
 if TYPE_CHECKING:
@@ -290,7 +296,13 @@ def open_world(
         try:
             world = load_world(path, content)
         except ParseError as error:
-            LOGGER.error("%s", error)
+            hint = (
+                ". There is no earlier save to fall back on: restore a "
+                "backup of the file, or move it away to start a new world"
+                if isinstance(error, DamagedWorldError)
+                else ""
+            )
+            LOGGER.error("%s%s", error, hint)
             sys.exit(1)
         LOGGER.info("Continuing the world saved in %s", path)
         return world
