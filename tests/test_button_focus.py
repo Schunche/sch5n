@@ -18,7 +18,12 @@ from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
-from sch5n.client.scenes.settings import Option, Page, SettingsScene
+from sch5n.client.scenes.settings import (
+    BindRow,
+    Option,
+    Page,
+    SettingsScene,
+)
 from sch5n.client.scenes.worlds import MAX_LISTED_WORLDS, WorldsScene
 from sch5n.client.ui import Button
 from sch5n.client.window import (
@@ -478,6 +483,34 @@ def test_enter_changes_a_toggle_row_and_edits_a_typed_one(app: App) -> None:
     assert app.pending_scene is not scene.back
     scene.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is scene.back
+
+
+def test_both_bindings_of_an_action_are_set_from_the_keyboard(
+    app: App,
+) -> None:
+    """Enter or Left capture the first slot, Right the second."""
+    scene = SettingsScene(app, back=MainMenu(app), page=Page.CONTROLS)
+    app.switch(scene)
+    index = next(
+        i for i, row in enumerate(scene.rows) if isinstance(row, BindRow)
+    )
+    scene.focus.follow(f"row:{index}", scene._stops())
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.capturing is scene.rows[index]
+    assert scene.capture_slot == 0
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.capturing is None
+    scene.on_event(press(keys.KEY_RIGHT))
+    assert scene.capturing is scene.rows[index]
+    assert scene.capture_slot == 1
+    # The repeat of the key that started it is not what gets bound.
+    scene.on_event(repeat(keys.KEY_RIGHT))
+    assert scene.capturing is not None
+    scene.on_event(press(keys.KEY_ESCAPE))
+    scene.on_event(press(keys.KEY_LEFT))
+    assert scene.capture_slot == 0
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is not scene.back
 
 
 def repeat(key: int) -> KeyEvent:

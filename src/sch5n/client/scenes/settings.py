@@ -1581,10 +1581,13 @@ class SettingsScene(Scene):
         if event.button == keys.MOUSE_BUTTON_RIGHT:
             self._assign(None)
         else:
-            self.message = tr(
-                "Press a key, mouse button or wheel (modifiers allowed). "
-                "Esc cancels, Backspace clears"
-            )
+            self._tell_capturing()
+
+    def _tell_capturing(self) -> None:
+        self.message = tr(
+            "Press a key, mouse button or wheel (modifiers allowed). "
+            "Esc cancels, Backspace clears"
+        )
 
     def _click_pack(self, row: PackRow, event: MouseButtonEvent) -> None:
         cell = self.table.cell_at(event.pos, self.scroll)
@@ -1773,6 +1776,11 @@ class SettingsScene(Scene):
                 self.layout()
             case PackRow() as pack_row if pack_row.pack.usable:
                 self._use_pack(pack_row, step)
+            case BindRow() as bind_row:
+                # Right takes the second binding, Left the first.
+                self.capturing = bind_row
+                self.capture_slot = 1 if step > 0 else 0
+                self._tell_capturing()
             case _:
                 pass
 
@@ -1792,10 +1800,7 @@ class SettingsScene(Scene):
                 self._step_row(index, 1)
             case BindRow() as bind_row:
                 self.capturing, self.capture_slot = bind_row, 0
-                self.message = tr(
-                    "Press a key, mouse button or wheel (modifiers allowed). "
-                    "Esc cancels, Backspace clears"
-                )
+                self._tell_capturing()
             case PackRow() as pack_row:
                 if pack_row.pack.usable:
                     self._use_pack(pack_row, None)

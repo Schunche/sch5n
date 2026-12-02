@@ -2687,6 +2687,7 @@ Design findings left for the owner (nothing changed):
 - The world list showed only the first 6 worlds; the rest (not favorited, older) could neither be played nor deleted. The list now scrolls: the wheel, or Down/Up (and Tab) past the last/first listed world move it a row, with "3-8 / 12" at the right of the "Your worlds" label. Test: `test_a_long_list_of_worlds_scrolls_with_the_keys_and_the_wheel`. Left: multiplayer lists 4 LAN games and 3 of the 5 remembered servers with no scrolling.
 - Typing in the creative palette's search box walked and jumped the player (the keys A, D and Space of a word still counted as held movement: only the chat, sign and map boxes cleared the input). The search box clears it too. Test: `test_typing_in_the_palette_search_does_not_walk_the_player`.
 - The loading screen said "Esc cancels" on touch screens too, where the Cancel button is the way; the line now shows only without the touch controls (`LoadingScene.key_hint`). Test: `test_the_escape_hint_is_for_keyboards_only`.
+- Controls page: only the first binding of an action could be set from the keyboard (Enter); the second slot needed a click. On a focused binding row Right now captures the second slot and Left the first (Esc cancels, Backspace clears, as with Enter). Test: `test_both_bindings_of_an_action_are_set_from_the_keyboard`.
 
 ## Polish missing sounds (worker AU2) (2026-12-02)
 
