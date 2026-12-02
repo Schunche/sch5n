@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
     from sch5n.game.content import BlockRegistry
     from sch5n.math.vector import IntTuple2
+    from sch5n.vendor.json import Json
     from sch5n.world.terrain import Terrain
 
 CHUNK_SHIFT = 5
@@ -57,7 +58,7 @@ class Chunk:
     """What the network layer last made of the chunk, and the `revision` it
     was at then; theirs to use, so that a chunk nobody changed is packed
     once."""
-    written: tuple[int, int, dict[str, str]] | None = None
+    written: tuple[int, int, dict[str, Json]] | None = None
     """What saving last made of the chunk, with the `revision` and the
     palette it was made for; `world.io`'s to use, so that a save only
     compresses the chunks changed since the one before."""

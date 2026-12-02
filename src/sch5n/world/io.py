@@ -252,7 +252,7 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
     for (cx, cy), chunk in sorted(tilemap.chunks.items()):
         written = chunk.written
         if written is None or written[:2] != (chunk.revision, palette):
-            saved: dict[str, str] = {
+            saved: dict[str, Json] = {
                 "blocks": _pack(lookup[chunk.blocks]),
                 "variants": _pack(chunk.variants),
             }
