@@ -118,7 +118,10 @@ class AchievementsScene(Scene):
         self._rows = 0
         """How many rows the layout was made for."""
         self._lines = 1
-        """Lines of the longest description, which rows have room for."""
+        """Lines of the longest description."""
+        self._tops: list[float] = [0.0]
+        """Distance from the list's top to each row's top, and then to the
+        end of the last (with its gap): a row is as tall as its own words."""
         self.panel = Rect(0, 0, 0, 0)
         self.area = Rect(0, 0, 0, 0)
         """Where the rows are, between the count and the panel's bottom."""
@@ -182,11 +185,14 @@ class AchievementsScene(Scene):
         room = h - top - footer - 2 * margin
         width = min(px(LIST_WIDTH) + 2 * pad, w - 2 * pad)
         self._lines = self._most_lines(width - 2 * pad)
-        row = self.row_height
         chrome = 2 * pad + px(COUNT_HEIGHT)
         total = self._rows = len(self.listed)
-        shown = max(1, min(total, int((room - chrome + gap) // row)))
-        list_height = shown * row - gap
+        self._measure_rows(width - 2 * pad)
+        # Whole rows only, as many as the room holds.
+        shown = 1
+        while shown < total and self._tops[shown + 1] - gap <= room - chrome:
+            shown += 1
+        list_height = self._tops[shown] - gap
         self.panel = Rect((w - width) / 2, top, width, chrome + list_height)
         self.area = Rect(
             self.panel.x + pad,
@@ -204,19 +210,48 @@ class AchievementsScene(Scene):
         self.back_button = self.buttons[-1]
         self.scroll = self.clamp_scroll(self.scroll)
 
-    @property
-    def row_height(self) -> int:
-        """Distance from one row's top to the next's, at the GUI scale.
+    def _measure_rows(self, row_width: float) -> None:
+        """Work out how tall each row is, from the lines of its words.
 
-        A row holds the title and every line of the longest description,
-        and is at least `ROW_HEIGHT` interface pixels: the pixel font does
-        not shrink below a size, so in a small window the text needs more
-        than the scale gives.
+        A row holds the title and the lines of its own description, and is
+        at least `ROW_HEIGHT` interface pixels: the pixel font does not
+        shrink below a size, so in a small window the text needs more than
+        the scale gives. A short row does not pay for a long one's room.
         """
         style = self.app.ui
         title, line = self._line_heights()
-        content = title + line * self._lines + style.px(ROW_PADDING)
-        return max(style.px(ROW_HEIGHT), round(content) + style.px(GAP))
+        size = style.font(DESCRIPTION_SIZE)
+        room = self._text_room(row_width)[1]
+        minimum = style.px(ROW_HEIGHT)
+        tops = [0.0]
+        for achievement in self.listed:
+            count = len(
+                self._description_lines(
+                    tr(achievement.description), size, room
+                )
+            )
+            content = title + line * count + style.px(ROW_PADDING)
+            tops.append(
+                tops[-1] + max(minimum, round(content) + style.px(GAP))
+            )
+        self._tops = tops
+
+    def row_pitch(self, index: int) -> float:
+        """Distance from a row's top to the next row's.
+
+        Returns:
+            float: Pixels, with the gap between the rows.
+
+        """
+        return self._tops[index + 1] - self._tops[index]
+
+    @property
+    def row_height(self) -> float:
+        """The tallest row's pitch: the step of a page and of a key."""
+        return max(
+            (self.row_pitch(i) for i in range(self._rows)),
+            default=float(self.app.ui.px(ROW_HEIGHT)),
+        )
 
     def _line_heights(self) -> tuple[float, float]:
         """Measure the title and one line of a description.
@@ -261,7 +296,7 @@ class AchievementsScene(Scene):
     @property
     def max_scroll(self) -> float:
         """Largest useful scroll offset."""
-        content = self._rows * self.row_height - self.app.ui.px(GAP)
+        content = self._tops[self._rows] - self.app.ui.px(GAP)
         return max(0.0, content - self.area.h)
 
     def clamp_scroll(self, scroll: float) -> float:
@@ -282,9 +317,9 @@ class AchievementsScene(Scene):
         """
         return Rect(
             self.area.x,
-            self.area.y + index * self.row_height - self.scroll,
+            self.area.y + self._tops[index] - self.scroll,
             self.area.w,
-            self.row_height - self.app.ui.px(GAP),
+            self.row_pitch(index) - self.app.ui.px(GAP),
         )
 
     def is_visible(self, index: int) -> bool:
@@ -322,9 +357,7 @@ class AchievementsScene(Scene):
                 self.focus.index = None
                 self._click(hit_button(self.buttons, event.pos))
             case ScrollEvent(dy=dy) if dy:
-                self.scroll = self.clamp_scroll(
-                    self.scroll - dy * self.row_height
-                )
+                self._scroll_by(-dy)
             case _:
                 self._click_picked(
                     self.focus.handle(event, self.buttons, current="list")
@@ -334,20 +367,53 @@ class AchievementsScene(Scene):
         if button_id is not None:
             self._click(button_id)
 
+    def _scroll_by(self, rows: float) -> None:
+        """Scroll a number of rows: whole rows land on a row's top.
+
+        A finger's drag gives fractions, which follow it smoothly.
+        """
+        if rows != int(rows):
+            self.scroll = self.clamp_scroll(
+                self.scroll + rows * self.row_height
+            )
+            return
+        # The first row that starts inside the list, then so many further.
+        first = next(
+            (i for i in range(self._rows) if self._tops[i] >= self.scroll - 1),
+            self._rows - 1,
+        )
+        last = max(0, self._rows - 1)
+        index = min(max(first + int(rows), 0), last)
+        self.scroll = self.clamp_scroll(self._tops[index])
+
     def _scroll_key(self, key: int, action: int) -> None:
         """Scroll by the keyboard: a row, a page, or to either end."""
         if action not in {keys.PRESS, keys.REPEAT}:
             return
-        page = self.area.h - self.row_height
+        page = max(self.area.h - self.row_height, self.row_height)
+        if key in {keys.KEY_UP, keys.KEY_DOWN}:
+            self._scroll_by(-1 if key == keys.KEY_UP else 1)
+            return
         target = {
-            keys.KEY_UP: self.scroll - self.row_height,
-            keys.KEY_DOWN: self.scroll + self.row_height,
-            keys.KEY_PAGE_UP: self.scroll - page,
-            keys.KEY_PAGE_DOWN: self.scroll + page,
+            keys.KEY_PAGE_UP: self._snap(self.scroll - page, up=True),
+            keys.KEY_PAGE_DOWN: self._snap(self.scroll + page, up=False),
             keys.KEY_HOME: 0.0,
             keys.KEY_END: self.max_scroll,
         }[key]
         self.scroll = self.clamp_scroll(target)
+
+    def _snap(self, offset: float, *, up: bool) -> float:
+        """Move an offset to the top of a row, so no row is left half shown.
+
+        Returns:
+            float: Going up, the nearest row top at or after `offset`;
+            going down, the nearest at or before it.
+
+        """
+        tops = self._tops[: max(1, self._rows)]
+        if up:
+            return min((t for t in tops if t >= offset - 1), default=0.0)
+        return max((t for t in tops if t <= offset + 1), default=0.0)
 
     def _footer_specs(self) -> list[ButtonSpec]:
         """Buttons under the list: Clear, from the main menu, and Back.
@@ -536,7 +602,7 @@ class AchievementsScene(Scene):
     def _draw_scrollbar(self) -> None:
         area = self.area
         px = self.app.ui.px
-        content = self._rows * self.row_height - px(GAP)
+        content = self._tops[self._rows] - px(GAP)
         height = area.h * area.h / content
         top = area.y + (area.h - height) * (self.scroll / self.max_scroll)
         width = px(SCROLLBAR_WIDTH)
