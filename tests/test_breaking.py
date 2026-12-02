@@ -13,6 +13,7 @@ from sch5n.client.breaking import (
     STAGES,
     Breaking,
     art_alpha,
+    art_dark,
     chip_rows,
     crack_pattern,
     crack_pixels,
@@ -239,6 +240,29 @@ def test_debris_lands_bounces_and_fades(
     assert len(rested) >= count // 2
     assert faded
     assert not ambience.chips
+
+
+def test_dark_blocks_get_a_pale_crack(tilemap: TileMap) -> None:
+    """Obsidian's picture is dark, so its crack is light, not lost in it."""
+    pixels = np.zeros((64, 64, 4), dtype=np.uint8)
+    pixels[0:32, 0:32] = (20, 14, 36, 255)
+    pixels[0:32, 32:64] = (150, 120, 90, 255)
+    uvs = np.array([[[0.0, 0.0, 0.5, 0.5], [0.5, 0.0, 1.0, 0.5]]])
+    dark = art_dark(pixels, uvs)
+    assert dark.tolist() == [[True, False]]
+    breaking = Breaking(TILE)
+    damaged(tilemap, 0.05)
+    settle(breaking, tilemap)
+    stone = tilemap.get(*SPOT)
+    alpha = np.ones((stone + 1, 1, ART, ART), dtype=np.bool_)
+    breaking.dark = np.zeros((stone + 1, 1), dtype=np.bool_)
+    plain = breaking.crack_rows(tilemap, alpha)
+    breaking.dark[stone, 0] = True
+    pale = breaking.crack_rows(tilemap, alpha)
+    assert len(pale) == len(plain)
+    strong = pale[:, 11] >= SOLID_ALPHA
+    assert (pale[strong][:, 8:11] > 0.5).all()  # ruff: ignore[magic-value-comparison]
+    assert (plain[plain[:, 11] >= SOLID_ALPHA][:, 8:11] < DARK_COLOR).all()
 
 
 def test_cracks_are_clearly_visible(tilemap: TileMap) -> None:

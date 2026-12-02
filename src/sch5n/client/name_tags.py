@@ -167,7 +167,7 @@ class NameTags:
         """
         screen = view.screen
         local = players.get(local_id)
-        left, top = view.camera.top_left(screen)
+        left, top = view.camera.offset(screen)
         zoom = view.camera.zoom
         tags: list[Tag] = []
         seen: dict[int, float] = {}

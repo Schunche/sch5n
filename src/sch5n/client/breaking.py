@@ -61,6 +61,15 @@ SHADE = (0.0, 0.0, 0.0, 0.5)
 """The soft darkening above and left of the line."""
 LIP = (1.0, 0.96, 0.88, 0.35)
 """The pale broken edge below and right of the line."""
+DARK_BELOW = 0.2
+"""Average brightness (0 to 1) of a block's picture under which its cracks are
+drawn pale: a dark line is lost on obsidian."""
+DARK_CORE = (0.82, 0.78, 0.94)
+DARK_SHADE = (0.0, 0.0, 0.0, 0.55)
+DARK_LIP = (1.0, 1.0, 1.0, 0.18)
+"""The line, soft shadow and edge of a crack in a dark block."""
+LUMA = (0.2126, 0.7152, 0.0722)
+MAX_CHANNEL = 255.0
 
 
 def crack_stage(fraction: float) -> int:
@@ -230,6 +239,8 @@ class Breaking:
         """Watch tiles `tile_size` pixels across."""
         self.tile_size = tile_size
         self.cracks: dict[tuple[int, int], Crack] = {}
+        self.dark: np.ndarray | None = None
+        """`dark[block, variant]`: pictures cracks are drawn pale on."""
 
     def tick(
         self, tilemap: TileMap, hitters: Iterable[tuple[float, float]]
@@ -282,7 +293,8 @@ class Breaking:
         """Instance rows of every crack, one plain square per art pixel.
 
         `block_alpha[block, variant]` says which art pixels of a block are
-        opaque; the cracks keep to those.
+        opaque; the cracks keep to those. The pictures marked in `dark` get
+        a pale line instead of a dark one.
 
         Returns:
             np.ndarray: `(n, INSTANCE_FLOATS)` rows, in world pixels.
@@ -311,7 +323,10 @@ class Breaking:
             strength = (
                 CORE_ALPHA[0] + (CORE_ALPHA[1] - CORE_ALPHA[0]) * crack.reach
             )
-            colours = ((*CORE, strength), SHADE, LIP)
+            if self.dark is not None and self.dark[block, variant]:
+                colours = ((*DARK_CORE, strength), DARK_SHADE, DARK_LIP)
+            else:
+                colours = ((*CORE, strength), SHADE, LIP)
             for mask, colour in zip(masks, colours, strict=True):
                 rows, cols = np.nonzero(mask)
                 if rows.size == 0:
@@ -375,6 +390,28 @@ class Breaking:
         batch.extend(atlas, self.crack_rows(tilemap, block_alpha))
 
 
+def _art_samples(
+    pixels: np.ndarray, uvs: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Look up the atlas pixel under every art pixel of each picture.
+
+    Returns:
+        tuple: The `(n, ART, ART, 4)` atlas pixels and which of the `n`
+        pictures are empty.
+
+    """
+    height, width = pixels.shape[:2]
+    flat = uvs.reshape(-1, 4).astype(np.float64)
+    steps = (np.arange(ART) + 0.5) / ART
+    xs = flat[:, 0:1] + (flat[:, 2:3] - flat[:, 0:1]) * steps
+    ys = flat[:, 1:2] + (flat[:, 3:4] - flat[:, 1:2]) * steps
+    cols = np.clip((xs * width).astype(np.int64), 0, width - 1)
+    rows = np.clip((ys * height).astype(np.int64), 0, height - 1)
+    sampled = pixels[rows[:, :, None], cols[:, None, :]]
+    empty = (flat[:, 2] <= flat[:, 0]) | (flat[:, 3] <= flat[:, 1])
+    return sampled, empty
+
+
 def art_alpha(pixels: np.ndarray, uvs: np.ndarray) -> np.ndarray:
     """Which art pixels of each picture in an atlas are opaque.
 
@@ -386,17 +423,27 @@ def art_alpha(pixels: np.ndarray, uvs: np.ndarray) -> np.ndarray:
         np.ndarray: Booleans shaped `uvs.shape[:-1] + (ART, ART)`.
 
     """
-    height, width = pixels.shape[:2]
-    flat = uvs.reshape(-1, 4).astype(np.float64)
-    steps = (np.arange(ART) + 0.5) / ART
-    xs = flat[:, 0:1] + (flat[:, 2:3] - flat[:, 0:1]) * steps
-    ys = flat[:, 1:2] + (flat[:, 3:4] - flat[:, 1:2]) * steps
-    cols = np.clip((xs * width).astype(np.int64), 0, width - 1)
-    rows = np.clip((ys * height).astype(np.int64), 0, height - 1)
-    alpha = pixels[rows[:, :, None], cols[:, None, :], 3] > 0
-    empty = (flat[:, 2] <= flat[:, 0]) | (flat[:, 3] <= flat[:, 1])
+    sampled, empty = _art_samples(pixels, uvs)
+    alpha = sampled[..., 3] > 0
     alpha[empty] = False
     return alpha.reshape((*uvs.shape[:-1], ART, ART))
+
+
+def art_dark(pixels: np.ndarray, uvs: np.ndarray) -> np.ndarray:
+    """Which pictures in an atlas are too dark for a dark crack to show.
+
+    Returns:
+        np.ndarray: Booleans shaped `uvs.shape[:-1]`: whether the opaque
+        pixels of the picture are on average darker than `DARK_BELOW`.
+
+    """
+    sampled, empty = _art_samples(pixels, uvs)
+    opaque = sampled[..., 3] > 0
+    luma = sampled[..., :3].astype(np.float64) @ np.array(LUMA) / MAX_CHANNEL
+    count = np.maximum(opaque.sum(axis=(1, 2)), 1)
+    dark = (luma * opaque).sum(axis=(1, 2)) / count < DARK_BELOW
+    dark[empty] = False
+    return dark.reshape(uvs.shape[:-1])
 
 
 def _chip_uvs(

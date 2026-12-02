@@ -2020,7 +2020,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Draw a border around a tile of the world."""
         app = self.app
         size, zoom = self.tile_size, self.camera.zoom
-        left, top = self.camera.top_left(app.screen)
+        # The world is drawn from the snapped, shaken offset: use the same,
+        # or the border sits a pixel off its tile.
+        left, top = self.camera.offset(app.screen)
         rect = (
             (tile[0] * size - left) * zoom,
             (tile[1] * size - top) * zoom,
@@ -3302,7 +3304,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if player is None or not self.world.signs:
             return
         size, zoom = self.tile_size, self.camera.zoom
-        left, top = self.camera.top_left(self.app.screen)
+        left, top = self.camera.offset(self.app.screen)
         reach = SIGN_READ_TILES * size
         text_size = max(10, round(SIGN_TEXT_SIZE * min(zoom, 2.0)))
         for (x, y), words in self.world.signs.items():

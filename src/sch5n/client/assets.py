@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from sch5n.client.breaking import art_alpha
+from sch5n.client.breaking import art_alpha, art_dark
 from sch5n.client.chest_lid import lid_table
 from sch5n.client.death_fx import palettes
 from sch5n.client.door_swing import door_pairs
@@ -722,6 +722,8 @@ class ClientAssets:
                 self.block_uvs[block, variant] = region.uv
         self.block_alpha = art_alpha(pixels, self.block_uvs)
         """`block_alpha[block, variant]`: its opaque art pixels."""
+        self.block_dark = art_dark(pixels, self.block_uvs)
+        """`block_dark[block, variant]`: pictures cracks must be pale on."""
         self.veins = VeinTable.build(
             content.blocks,
             vein_regions(

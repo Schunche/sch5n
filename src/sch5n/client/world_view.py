@@ -499,6 +499,8 @@ class TileRenderer:
                 self.lid.rows_for(tilemap, self.assets.block_uvs, color),
             )
             if breakage:
+                # Looked up now: new textures replace the arrays.
+                self.breaking.dark = self.assets.block_dark
                 self.breaking.draw(
                     batch,
                     self.assets.atlas,
@@ -2190,7 +2192,7 @@ class WorldRenderer:
         )
         x0, y0, x1, y1 = bounds
         size, zoom = game.tile_size, camera.zoom
-        left, top = camera.top_left(app.screen)
+        left, top = camera.offset(app.screen)
         rect = (
             (x0 * size - left) * zoom,
             (y0 * size - top) * zoom,
