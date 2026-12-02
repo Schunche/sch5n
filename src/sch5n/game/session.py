@@ -450,6 +450,13 @@ BLOOMS = (
 BLOOM_REACH = 2
 """Columns either side of the clicked grass that may bloom too."""
 BLOOM_CHANCE = 0.5
+LANE_NEAR = 1.25
+"""Tiles within which hostile creatures share out the places round a player."""
+LANE_STEP = 0.4
+"""Tiles between two creatures sharing out the places round a player."""
+LANE_TOUCH = 0.7
+"""Share of the reach of a touch within which a creature stays to a lane, so
+that it still hurts the player it is spreading round."""
 PET_CALL_REACH = 4
 """Tiles either side of its player where a called pet looks for room."""
 PET_SIGHT = 8
@@ -4230,6 +4237,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             target = None if nearest is None else nearest.body.center
             if nearest is not None and not self._hunts(mob_id, mob, nearest):
                 target = None
+            if target is not None and nearest is not None:
+                target = (
+                    target[0] + self._lane(mob_id, mob, nearest.body.w),
+                    target[1],
+                )
             if mob.sitting or self.ignores(mob, nearest):
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))
@@ -4294,6 +4306,46 @@ class Game:  # ruff: ignore[too-many-public-methods]
         for player in self.players.values():
             player.hurt_cooldown = max(0, player.hurt_cooldown - 1)
             player.spawn_shield = max(0, player.spawn_shield - 1)
+
+    def _lane(self, mob_id: int, mob: Mob, player_width: float) -> float:
+        """Tell how far to the side of a player a hostile creature aims.
+
+        Chasers that arrive together would all stand on the one spot. Those
+        within `LANE_NEAR` tiles of each other take places side by side, in
+        the order of their ids (not of where they stand, which would swap
+        two that drift past each other and make them shake). The places stay
+        within reach of a touch.
+
+        Returns:
+            float: Pixels to add to the player's centre, zero when alone.
+
+        """
+        kind = mob.kind
+        if not kind.hostile or kind.boss or kind.ranged or mob.tamed:
+            return 0.0
+        size = self.config.tile_size
+        near = LANE_NEAR * size
+        cx, cy = mob.body.center
+        before = alongside = 0
+        for other_id, other in self.mobs.items():
+            if (
+                other_id == mob_id
+                or not other.kind.hostile
+                or other.kind.boss
+                or other.kind.ranged
+                or other.tamed
+            ):
+                continue
+            ox, oy = other.body.center
+            if abs(ox - cx) >= near or abs(oy - cy) >= near:
+                continue
+            alongside += 1
+            before += other_id < mob_id
+        if not alongside:
+            return 0.0
+        reach = LANE_TOUCH * (player_width + mob.body.w) / 2
+        place = (before - alongside / 2) * LANE_STEP * size
+        return max(-reach, min(reach, place))
 
     def _despawn_range(self) -> float:
         """Work out how far from every player a creature may be, in pixels.

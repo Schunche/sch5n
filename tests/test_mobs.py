@@ -346,6 +346,31 @@ def test_zombies_hit_harder_and_drop_cloth(content: Content) -> None:
     assert game.player.vitals.health == before - zombie.damage
 
 
+@pytest.mark.parametrize("name", ["zombie", "spider", "bat", "dune_shambler"])
+def test_chasers_do_not_stack_on_one_spot(content: Content, name: str) -> None:
+    """Hostiles that arrive together stand side by side, still in touch."""
+    game = make_game(content)
+    game.ticks = MIDNIGHT
+    kind = KINDS[name]
+    y = GROUND - kind.size[1] if not kind.flying else GROUND - 2 * TILE
+    for index in range(3):
+        game.mobs[500 + index] = Mob(kind, (6 * TILE, y))
+    touched: set[int] = set()
+    for _ in range(500):
+        game.player.hurt_cooldown = 10_000
+        game.tick(TickInput())
+        touched.update(
+            i
+            for i, mob in game.mobs.items()
+            if mob.body.rect.collides(game.player.body.rect)
+        )
+    centres = sorted(mob.body.center[0] for mob in game.mobs.values())
+    assert len(centres) == len(touched)
+    # No two within a fifth of a tile of each other, as they were.
+    assert min(b - a for a, b in pairwise(centres)) > TILE / 5
+    assert touched == {500, 501, 502}
+
+
 def test_both_kinds_spawn_at_night(content: Content) -> None:
     """Over many tries the dark brings slimes and zombies."""
     game = make_game(content)
