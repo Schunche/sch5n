@@ -85,7 +85,7 @@ NOTES = {
     "me": "Do an action in chat",
     "msg": "Whisper to one player",
     "home": "Go to spawn (host: send a player)",
-    "weather": "Look at or change the weather",
+    "weather": "Look at the weather (host: or change it)",
     "tp": "Teleport to a player (host)",
     "sort": "Merge and order your backpack",
     "clear": "Empty an inventory (host)",
@@ -97,10 +97,17 @@ NOTES = {
     "unmute": "Let a player talk again (host)",
     "give": "Give items, to you by default (host)",
     "effect": "Give a status effect or clear them (host)",
-    "time": "Look at or change the time (host)",
-    "difficulty": "Look at or change how hard the world is (host)",
+    "time": "Look at the time (host: or change it)",
+    "difficulty": "Look at how hard the world is (host: or change it)",
 }
 """One line on what each command does, shown beside its suggestion."""
+PLAIN_NOTES = {
+    "time": "Look at the time",
+    "weather": "Look at the weather",
+    "pets": "List your tamed wolves",
+}
+"""What the `PLAIN_USAGE` commands do without cheats, where only part of
+`NOTES` is true."""
 CHEAT_COMMANDS = frozenset({"give", "effect", "tp", "locate", "clear", "home"})
 """Commands that do nothing unless the world has cheats on: they change the
 world or give an advantage, whoever they are aimed at."""
@@ -270,6 +277,19 @@ def needs_cheats(text: str) -> bool:
     return word not in {"", *PLAIN_USAGE[command].split()}
 
 
+def note(command: str, *, cheats: bool = True) -> str:
+    """Say what a command does.
+
+    Returns:
+        str: Its line from `NOTES`; without `cheats`, only what works
+        without them.
+
+    """
+    if not cheats and command in PLAIN_NOTES:
+        return PLAIN_NOTES[command]
+    return NOTES[command]
+
+
 def usage(command: str, *, cheats: bool = True) -> str:
     """How a command is used.
 
@@ -435,9 +455,9 @@ def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     if " " in before or word not in listed(cheats=cheats):
         return ""
     args = usage(word, cheats=cheats).removeprefix(f"/{word}").strip()
-    note = tr(NOTES.get(word, ""))
+    text = tr(note(word, cheats=cheats)) if word in NOTES else ""
     short = args if len(args) <= MAX_ARGS_SHOWN else ""
-    return f"{short}  {note}".strip()
+    return f"{short}  {text}".strip()
 
 
 def usage_line(text: str, *, cheats: bool = True) -> str:
@@ -462,7 +482,7 @@ def _help_line(command: str, *, cheats: bool) -> str:
         str: The usage and the note, two spaces apart.
 
     """
-    return f"{usage(command, cheats=cheats)}  {NOTES[command]}"
+    return f"{usage(command, cheats=cheats)}  {note(command, cheats=cheats)}"
 
 
 def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
