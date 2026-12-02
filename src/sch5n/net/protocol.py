@@ -44,6 +44,26 @@ MAX_SERVER_FRAME = 256 * 1024 * 1024
 world."""
 MAX_ITEM_NAME = 64
 """Longest item name a client may send."""
+MAX_WELCOME_CHUNKS = 1 << 17
+"""Most chunks a welcome may carry. A world of generated land holds about
+six chunks to the 32 tiles of its width, so this is a world over 600,000
+tiles wide that was walked end to end (and a message of about 100 MB)."""
+MAX_WELCOME_SIGNS = 1 << 17
+"""Most signs a welcome may name."""
+MAX_SNAPSHOT_THINGS = 20_000
+"""Most creatures, dropped items, missiles or puddles one snapshot may
+show, far more than the world lets live near a player."""
+MAX_SNAPSHOT_TILES = 250_000
+"""Most changed tiles or walls one snapshot may carry; an explosion changes
+hundreds."""
+MAX_SNAPSHOT_CHUNKS = 4096
+"""Most chunks one snapshot may carry; a player who travels far makes a
+few dozen at a time."""
+MAX_SNAPSHOT_SMALL = 4096
+"""Most signs, cracks, deaths or players one snapshot may list."""
+MAX_LIST = 4096
+"""Most entries of the short lists of the other messages (slots, ids, items,
+waypoints, effects), several times what any of them holds."""
 _TILES = CHUNK_SIZE * CHUNK_SIZE
 
 
@@ -307,13 +327,15 @@ class Welcome(_Message):
     type: Literal["welcome"] = "welcome"
     player_id: int
     server_name: str
-    chunks: list[ChunkData]
+    chunks: list[ChunkData] = Field(max_length=MAX_WELCOME_CHUNKS)
     horizon: float | None = None
     """World y where the sky begins, `None` to work it out from `chunks`."""
     surface: float | None = None
     """World y of the typical ground, where the underground starts; `None`
     to use the horizon."""
-    signs: list[tuple[int, int, str]] = []
+    signs: list[tuple[int, int, str]] = Field(
+        default=[], max_length=MAX_WELCOME_SIGNS
+    )
     """The writing on every sign: `(x, y, text)`."""
     mode: GameMode = GameMode.SURVIVAL
     """How forgiving the game is, for how players move and what the screen
@@ -398,7 +420,7 @@ class PlayerState(_Message):
     use_cooldown: int = 0
     health: int = 20
     hunger: int = 20
-    effects: list[EffectState] = []
+    effects: list[EffectState] = Field(default=[], max_length=MAX_LIST)
     deaths: int = 0
     hook: HookInfo | None = None
     """The grappling hook the player has out, if any."""
@@ -502,24 +524,36 @@ class Snapshot(_Message):
     """Kind of weather the host set, empty for natural weather."""
     difficulty: Difficulty = Difficulty.NORMAL
     """The world's difficulty now, which its host may change."""
-    players: list[PlayerState]
-    items: list[ItemState]
-    mobs: list[MobState] = []
-    projectiles: list[ProjectileState] = []
-    puddles: list[PuddleState] = []
-    deaths: list[DeathState] = []
+    players: list[PlayerState] = Field(max_length=MAX_SNAPSHOT_SMALL)
+    items: list[ItemState] = Field(max_length=MAX_SNAPSHOT_THINGS)
+    mobs: list[MobState] = Field(default=[], max_length=MAX_SNAPSHOT_THINGS)
+    projectiles: list[ProjectileState] = Field(
+        default=[], max_length=MAX_SNAPSHOT_THINGS
+    )
+    puddles: list[PuddleState] = Field(
+        default=[], max_length=MAX_SNAPSHOT_THINGS
+    )
+    deaths: list[DeathState] = Field(default=[], max_length=MAX_SNAPSHOT_SMALL)
     """What died since the last snapshot, near the player."""
-    tiles: list[tuple[int, int, int, int]] = []
+    tiles: list[tuple[int, int, int, int]] = Field(
+        default=[], max_length=MAX_SNAPSHOT_TILES
+    )
     """Tiles changed since the last snapshot: `(x, y, block, variant)`."""
-    walls: list[tuple[int, int, int]] = []
+    walls: list[tuple[int, int, int]] = Field(
+        default=[], max_length=MAX_SNAPSHOT_TILES
+    )
     """Walls changed since the last snapshot: `(x, y, wall)`, 0 for none."""
-    damage: list[tuple[int, int, float]] = []
+    damage: list[tuple[int, int, float]] = Field(
+        default=[], max_length=MAX_SNAPSHOT_SMALL
+    )
     """Partially broken tiles that changed since the last snapshot:
     `(x, y, remaining durability)`, 0 once the tile is whole or out of
     sight."""
-    chunks: list[ChunkData] = []
+    chunks: list[ChunkData] = Field(default=[], max_length=MAX_SNAPSHOT_CHUNKS)
     """Chunks the terrain made since the last snapshot, as they are now."""
-    signs: list[tuple[int, int, str]] = []
+    signs: list[tuple[int, int, str]] = Field(
+        default=[], max_length=MAX_SNAPSHOT_SMALL
+    )
     """Signs written on or broken since the last snapshot: `(x, y, text)`,
     empty text for none."""
 
@@ -536,12 +570,12 @@ class InventoryState(_Message):
     """The client's own inventory, sent whenever it changes."""
 
     type: Literal["inventory_state"] = "inventory_state"
-    slots: list[StackState | None]
+    slots: list[StackState | None] = Field(max_length=MAX_LIST)
     cursor: StackState | None
     selected: int
-    crafting: list[StackState | None]
-    armor: list[StackState | None] = []
-    stations: list[str] = []
+    crafting: list[StackState | None] = Field(max_length=MAX_LIST)
+    armor: list[StackState | None] = Field(default=[], max_length=MAX_LIST)
+    stations: list[str] = Field(default=[], max_length=MAX_LIST)
     """Crafting stations in reach, which some recipes need."""
 
 
@@ -551,7 +585,9 @@ class ChestState(_Message):
     type: Literal["chest_state"] = "chest_state"
     x: int = 0
     y: int = 0
-    slots: list[StackState | None] | None = None
+    slots: list[StackState | None] | None = Field(
+        default=None, max_length=MAX_LIST
+    )
     fuel: int = 0
     """For a furnace: percent of the burning fuel left."""
     progress: int = 0
@@ -565,9 +601,9 @@ class AchievementState(_Message):
     """
 
     type: Literal["achievement_state"] = "achievement_state"
-    unlocked: list[str] = []
+    unlocked: list[str] = Field(default=[], max_length=MAX_LIST)
     """Ids of every achievement the player has."""
-    fresh: list[str] = []
+    fresh: list[str] = Field(default=[], max_length=MAX_LIST)
     """Ids that were just unlocked, for the client to celebrate."""
 
 
@@ -578,7 +614,7 @@ class SeenState(_Message):
     """
 
     type: Literal["seen_state"] = "seen_state"
-    items: list[str] = []
+    items: list[str] = Field(default=[], max_length=MAX_LIST)
     """Names of the items."""
 
 
@@ -607,7 +643,9 @@ class MapState(_Message):
     explored: str | None = None
     """The land the player has seen, packed by `Explored.pack`; `None` when
     it is not sent again, because the client keeps its own."""
-    waypoints: list[tuple[int, int, str]] = []
+    waypoints: list[tuple[int, int, str]] = Field(
+        default=[], max_length=MAX_LIST
+    )
     """The player's waypoints: `(x, y, name)`."""
     death: tuple[int, int] | None = None
     """Tile where the player last died."""

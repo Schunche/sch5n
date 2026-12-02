@@ -5,12 +5,17 @@ from __future__ import annotations
 
 import contextlib
 import json
+import socket
+import time
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
 from sch5n.game.config import MAX_NAME_LENGTH, MAX_SERVER_NAME
+from sch5n.game.inventory import ItemStack
+from sch5n.game.mobs import KINDS as MOB_KINDS
+from sch5n.game.mobs import Mob
 from sch5n.game.session import MAX_SIGN, GameSetup, TickInput
 from sch5n.game.worldmap import MAX_WAYPOINT_NAME
 from sch5n.net.client import (
@@ -19,8 +24,13 @@ from sch5n.net.client import (
     ClientSession,
     SessionState,
 )
-from sch5n.net.connection import frame, local_pair
+from sch5n.net.connection import SocketConnection, frame, local_pair
 from sch5n.net.protocol import (
+    MAX_SERVER_FRAME,
+    MAX_SNAPSHOT_CHUNKS,
+    MAX_SNAPSHOT_SMALL,
+    MAX_SNAPSHOT_TILES,
+    MAX_WELCOME_CHUNKS,
     PROTOCOL_VERSION,
     ChatMessage,
     ChunkData,
@@ -28,14 +38,17 @@ from sch5n.net.protocol import (
     InputMessage,
     MapState,
     ProtocolError,
+    Snapshot,
     Welcome,
     content_fingerprint,
     decode_chunks,
     decode_server_message,
     encode,
+    encode_chunks,
 )
 from sch5n.server.server import MAX_HANDSHAKES, Server
-from sch5n.world.tilemap import TileMap
+from sch5n.world.terrain import MAX_CY, MIN_CY, Terrain
+from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 from tests.test_server import raw_client, step
 from tests.test_session import flat_world
 
@@ -48,6 +61,10 @@ NOT_ASCII = "é"
 JUNK_SIZE = 200
 HOSTILE_SOCKETS = 40
 REJOINS = 100
+WIDE = 12
+"""Chunk columns either side of the middle of the honest world."""
+WIDE_WORLD = 300_000
+CROWD = 1000
 STALL_INPUTS = 200
 """Ten seconds of inputs, as a server that stalled gets them."""
 FLOOD_INPUTS = 1000
@@ -342,3 +359,95 @@ def test_a_failure_in_one_players_step_drops_only_that_player(
     assert bad.state is SessionState.CLOSED
     assert good.state is SessionState.PLAYING
     assert server.player_count == 1
+
+
+def test_a_snapshot_or_welcome_with_millions_of_entries_is_refused() -> None:
+    """Lists are bounded, against a client building millions of objects."""
+    tile = [0, 0, 1, 0]
+    for field, entry, limit in (
+        ("tiles", tile, MAX_SNAPSHOT_TILES),
+        ("walls", tile[:3], MAX_SNAPSHOT_TILES),
+        ("damage", [0, 0, 1.0], MAX_SNAPSHOT_SMALL),
+        ("signs", [0, 0, "x"], MAX_SNAPSHOT_SMALL),
+    ):
+        assert decode_server_message(snapshot_json(**{field: [entry] * limit}))
+        with pytest.raises(ProtocolError):
+            decode_server_message(
+                snapshot_json(**{field: [entry] * (limit + 1)})
+            )
+    with pytest.raises(ProtocolError):
+        decode_server_message(snapshot_json(items=[{}] * 3))
+    chunk = ChunkData(x=0, y=0, blocks="", variants="").model_dump()
+    with pytest.raises(ProtocolError):
+        decode_server_message(
+            snapshot_json(chunks=[chunk] * (MAX_SNAPSHOT_CHUNKS + 1))
+        )
+    welcome = {
+        "type": "welcome",
+        "player_id": 1,
+        "server_name": "x",
+        "chunks": [chunk] * (MAX_WELCOME_CHUNKS + 1),
+    }
+    with pytest.raises(ProtocolError):
+        decode_server_message(json.dumps(welcome).encode())
+    welcome["chunks"] = [chunk] * MAX_WELCOME_CHUNKS
+    assert decode_server_message(json.dumps(welcome).encode())
+
+
+def test_a_hostile_server_with_too_many_entries_ends_the_session(
+    content: Content,
+) -> None:
+    """Over a real socket the player is told of the invalid message."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        ours = socket.create_connection(listener.getsockname())
+        theirs, _ = listener.accept()
+    with ours, theirs:
+        session = ClientSession(
+            SocketConnection(ours, decode_server_message, MAX_SERVER_FRAME),
+            content,
+            "x",
+        )
+        welcome = Welcome(player_id=1, server_name="x", chunks=[])
+        theirs.sendall(frame(encode(welcome)))
+        theirs.sendall(
+            frame(
+                snapshot_json(tiles=[[0, 0, 1, 0]] * (MAX_SNAPSHOT_TILES + 1))
+            )
+        )
+        deadline = time.monotonic() + 5
+        while session.state is not SessionState.CLOSED:
+            assert time.monotonic() < deadline
+            session.poll()
+        assert session.error
+
+
+def test_what_an_honest_server_sends_stays_far_under_the_caps(
+    server: Server, content: Content
+) -> None:
+    """A big world of generated land and a crowd of creatures fit."""
+    tilemap = TileMap(content.blocks)
+    tilemap.terrain = Terrain(content.blocks, 1)
+    for cx in range(-WIDE, WIDE):
+        for cy in range(MIN_CY, MAX_CY + 1):
+            tilemap.ensure(cx, cy)
+    chunks = encode_chunks(tilemap)
+    # Even with every row of every column filled
+    # the cap allows a world over 300,000 tiles wide.
+    rows = MAX_CY - MIN_CY + 1
+    assert 0 < len(chunks) <= 2 * WIDE * rows
+    assert MAX_WELCOME_CHUNKS // rows * CHUNK_SIZE > WIDE_WORLD
+    big = Welcome(player_id=1, server_name="x", chunks=chunks)
+    back = decode_server_message(encode(big))
+    assert isinstance(back, Welcome)
+    assert len(back.chunks) == len(chunks)
+    # A crowd: a thousand creatures and as many dropped items.
+    kind = MOB_KINDS["slime"]
+    for number in range(CROWD):
+        server.game.mobs[number] = Mob(kind, (number, 0.0))
+    for _ in range(CROWD):
+        server.game.drop(ItemStack(content.items["stick"], 1), (0, 0))
+    snapshot = server._snapshot()  # ruff: ignore[private-member-access]
+    assert len(snapshot.mobs) == CROWD
+    heard = decode_server_message(encode(snapshot))
+    assert isinstance(heard, Snapshot)
+    assert len(heard.mobs) == CROWD
