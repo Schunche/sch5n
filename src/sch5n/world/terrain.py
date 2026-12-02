@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 30
+TERRAIN_VERSION = 31
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -87,7 +87,9 @@ under a thin roof that the top rows without a wall had left bare
 (`SEALED_VERSION`). Version 29 sets a hut level with the ground outside its
 door (`DOORSTEP_VERSION`) and hangs no cave vine or stalactite from a lone
 tile of rock that was cleared (`LONE_ROCK_VERSION`). Version 30 keeps the
-small mass of rock that a cave lake lies on (`LAKEBED_VERSION`)."""
+small mass of rock that a cave lake lies on (`LAKEBED_VERSION`). Version 31
+makes the layers under the surface uneven: each boundary wanders on its own,
+and lenses of dirt, stone, sand and sandstone cross them (`LAYERS_VERSION`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -195,6 +197,13 @@ LAKEBED_VERSION = 30
 24 tiles, which `Anchors` clears) that a cave lake lies on or against: where a
 passage cut the floor of a lake down to such a slab, the slab went and the
 lake hung over a hole, running down on the first tick."""
+LAYERS_VERSION = 31
+"""First terrain version whose layers under the surface (the top material,
+the dirt or the biome's `base` under it, the stone and the deep rock) no
+longer lie as even stripes that follow the surface: each boundary swings on
+its own with a slow and a quick noise, and flat lenses of one layer reach
+into the next (dirt pockets in stone, stone patches reaching up, sand lenses
+in sandstone)."""
 RAGGED_REACH = 7
 """Columns on each side of a column that the stagger of the walls reaches."""
 RAGGED_SLOPES = (2, 5)
@@ -475,6 +484,38 @@ BASE_SWING = (2.0, 17.0)
 thins."""
 DIRT_FINE = (1.0, 5.0)
 """Rows and wavelength of a finer noise on the depth of the dirt."""
+LAYER_BODY = ((1.4, 57.0), (1.8, 6.0))
+"""Share of a biome's top layer, and rows, and the wavelengths by which its
+thickness also swings from terrain version 31: a slow noise and a quick one."""
+LAYER_DIRT = ((6.0, 53.0), (2.4, 9.0))
+"""Rows and wavelength of the slow and the quick noise that vary the depth of
+the dirt from terrain version 31."""
+LAYER_BASE = ((6.0, 47.0), (2.2, 8.0))
+"""The same for the layer of a biome's `base` (sandstone under desert sand)."""
+LAYER_DEEP = ((9.0, 61.0), (4.0, 17.0), (2.0, 5.0))
+"""Rows and wavelength of the three noises that raise and lower the deep rock
+of a biome (`strata.layer`) from terrain version 31."""
+BASE_MOST = 12
+"""Most rows the layer of a biome's `base` may have from version 31."""
+DIRT_LEAST = 2
+"""Fewest rows of dirt under the surface from version 31."""
+LENS_STONE = (31.0, 3.0, 0.45)
+"""Wavelength, vertical squash and noise level of the stone patches that reach
+up into the dirt from terrain version 31."""
+LENS_DIRT = (37.0, 3.0, 0.5)
+"""The same for the pockets of dirt in the stone."""
+LENS_BODY = (27.0, 2.5, 0.4)
+"""The same for the lenses of a biome's `body` in its `base` (sand in
+sandstone), and of the base in the stone below (negative noise)."""
+LENS_BASE = (29.0, 2.5, 0.4)
+"""The same for the lenses of the `base` that reach up into the `body`."""
+LENS_TOP = 2
+"""Fewest rows under the surface where a lens reaches up."""
+LENS_REACH = 5
+"""Rows under the `base` that a lens of it may sink into the stone."""
+LENS_DEPTH = 0.012
+"""How much the noise level of a dirt pocket rises with each row of depth, so
+they thin out down in the stone."""
 DRAPE = 5
 """Columns on each side whose ground is averaged to find how deep the
 layers under a column reach: under the edge of high ground they sink with
@@ -817,6 +858,14 @@ _FEATURES = {
         "rock",
         "bush",
         "cave_life",
+        "layer_body",
+        "layer_dirt",
+        "layer_base",
+        "layer_deep",
+        "lens_dirt",
+        "lens_stone",
+        "lens_body",
+        "lens_base",
     ))
 }
 
@@ -3652,11 +3701,26 @@ class Terrain:
         grid_x = np.broadcast_to(columns[None, :], depth.shape)
         grid_y = np.broadcast_to(rows[:, None], depth.shape)
         stone = out == self._ids["stone"]
+        rock_depth = depth
+        if self.version >= LAYERS_VERSION:
+            # The deep rock lies at a depth of its own, not at a fixed one
+            # under the surface.
+            rock_depth = (
+                depth
+                + np.round(
+                    self._wander("layer_deep", columns, LAYER_DEEP)
+                ).astype(np.int64)[None, :]
+            )
         for name in np.unique(lands):
             if name not in strata.STEPS:
                 continue
             block, hit = strata.layer(
-                str(name), depth, grid_x, grid_y, self._deep_salts, self._ids
+                str(name),
+                rock_depth,
+                grid_x,
+                grid_y,
+                self._deep_salts,
+                self._ids,
             )
             mask = stone & hit & (lands == name)
             out[mask] = block[mask]
@@ -3784,13 +3848,110 @@ class Terrain:
             swing += amount * noise1(self._salts["dirt_fine"], columns, wave)
             layered = rows[:, None] - self._drape(columns, heights)[None, :]
             body_rows, base_rows = self._strata(columns, body_rows)
+        if self.version >= LAYERS_VERSION:
+            swing += self._wander("layer_dirt", columns, LAYER_DIRT)
         dirt_rows = DIRT_ROWS + np.round(swing).astype(np.int64)
+        if self.version >= LAYERS_VERSION:
+            dirt_rows = np.maximum(dirt_rows, DIRT_LEAST)
         in_dirt = layered < dirt_rows[None, :]
         in_body = (depth >= 0) & (depth < body_rows[None, :])
         in_base = (depth >= body_rows[None, :]) & (
             layered < (body_rows + base_rows)[None, :]
         )
+        if self.version >= LAYERS_VERSION:
+            return self._lenses(
+                columns,
+                rows,
+                (in_dirt, in_body, in_base),
+                (depth, body_rows, base_rows),
+                names,
+            )
         return in_dirt, in_body, in_base
+
+    def _wander(
+        self,
+        name: str,
+        columns: np.ndarray,
+        terms: tuple[tuple[float, float], ...],
+    ) -> np.ndarray:
+        """Sum noises along the land, each with its own salt, in rows.
+
+        `terms` are the rows and the wavelength of every noise; the first is
+        slow and the others quicker, so a boundary rises and falls over long
+        stretches and is also a little ragged (terrain version 31).
+
+        Returns:
+            np.ndarray: One value per column.
+
+        """
+        total = np.zeros(len(columns))
+        for index, (amount, wave) in enumerate(terms):
+            salt = (self._salts[name] + index * 0x9E3779B1) & 0xFFFFFFFF
+            total += amount * noise1(salt, columns, wave)
+        return total
+
+    def _lenses(  # ruff: ignore[too-many-locals]
+        self,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        masks: tuple[np.ndarray, np.ndarray, np.ndarray],
+        sizes: tuple[np.ndarray, np.ndarray, np.ndarray],
+        names: list[str],
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Cross the layers with flat lenses of their neighbours.
+
+        Stone patches reach up into the dirt, pockets of dirt lie in the
+        stone, and, where a biome has a `base`, its `body` (sand) drops in
+        lenses into the base (sandstone) while the base reaches up into the
+        body and down into the stone; the noises are flat, so a lens is a
+        few rows thick and many columns wide (terrain version 31).
+
+        Returns:
+            tuple[np.ndarray, np.ndarray, np.ndarray]: The masks given, with
+            the lenses worked in, so that no tile is in both of the last two.
+
+        """
+        in_dirt, in_body, in_base = masks
+        depth, body_rows, base_rows = sizes
+
+        def lens(name: str, shape: tuple[float, float, float]) -> np.ndarray:
+            found: np.ndarray = noise2(
+                self._salts[name],
+                columns[None, :],
+                rows[:, None] * shape[1],
+                shape[0],
+            )
+            return found
+
+        soil = np.array([
+            BIOMES[name].base is None and BIOMES[name].top != "stone"
+            for name in names
+        ])[None, :]
+        stone = (lens("lens_stone", LENS_STONE) > LENS_STONE[2]) & soil
+        in_dirt &= ~(stone & (depth >= LENS_TOP))
+        pocket = lens("lens_dirt", LENS_DIRT) > (
+            LENS_DIRT[2] + LENS_DEPTH * np.maximum(depth, 0)
+        )
+        in_dirt |= pocket & soil & (depth > DIRT_ROWS)
+        banded = np.array([BIOMES[name].base is not None for name in names])
+        if not banded.any():
+            return in_dirt, in_body, in_base
+        sand = lens("lens_body", LENS_BODY)
+        rock = lens("lens_base", LENS_BASE)
+        reach = (depth >= 0) & (
+            depth < (body_rows + base_rows)[None, :] + LENS_REACH
+        )
+        drops = (sand > LENS_BODY[2]) & in_base
+        thin = (sand < -LENS_BODY[2]) & in_base & (depth > body_rows[None, :])
+        rises = (rock > LENS_BASE[2]) & in_body & (depth >= LENS_TOP)
+        sinks = (rock < -LENS_BASE[2]) & reach & ~in_body & ~in_base
+        base = (in_base | rises | sinks) & ~drops & ~thin
+        body = (in_body | drops) & ~rises
+        return (
+            in_dirt,
+            np.where(banded[None, :], body, in_body),
+            np.where(banded[None, :], base, in_base),
+        )
 
     def _drape(self, columns: np.ndarray, heights: np.ndarray) -> np.ndarray:
         """Find the row each column's layers are measured from.
@@ -3836,16 +3997,27 @@ class Terrain:
         swing = share * body_rows * noise1(
             self._salts["strata"], columns, wave
         ) + fine * noise1(self._salts["strata_fine"], columns, fine_wave)
+        if self.version >= LAYERS_VERSION:
+            (share_slow, wave_slow), (fine_rows, wave_fine) = LAYER_BODY
+            swing += share_slow * body_rows * noise1(
+                self._salts["layer_body"], columns, wave_slow
+            ) + fine_rows * noise1(
+                self._salts["layer_body"] + 1, columns, wave_fine
+            )
         body = np.where(
             body_rows > 0,
             np.maximum(1, np.round(body_rows + swing)),
             0,
         ).astype(np.int64)
         amount, base_wave = BASE_SWING
-        base = np.round(
-            BASE_ROWS
-            + amount * noise1(self._salts["strata_base"], columns, base_wave)
-        ).astype(np.int64)
+        wander = amount * noise1(
+            self._salts["strata_base"], columns, base_wave
+        )
+        if self.version >= LAYERS_VERSION:
+            wander += self._wander("layer_base", columns, LAYER_BASE)
+        base = np.round(BASE_ROWS + wander).astype(np.int64)
+        if self.version >= LAYERS_VERSION:
+            base = np.clip(base, 0, BASE_MOST)
         return body, base
 
     def body_rows(self, column: int) -> int:
