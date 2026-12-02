@@ -10,6 +10,7 @@ from sch5n.client.chat import (
     TIP_PREFIX,
     ChatBox,
     cell_positions,
+    clip,
     format_line,
     wrap,
 )
@@ -235,3 +236,10 @@ def test_a_held_escape_or_enter_acts_once() -> None:
         assert not box.handle(held, lambda: "")
         assert box.open
         assert box.text == "hi"
+
+
+def test_clipped_text_ends_with_dots_and_short_text_is_left_alone() -> None:
+    """A suggestion's note that does not fit says so with dots."""
+    assert clip("Remove a player", 20) == "Remove a player"
+    assert clip("Whisper to one player", 12) == "Whisper t..."
+    assert clip("Whisper to one player", 2) == "Wh"

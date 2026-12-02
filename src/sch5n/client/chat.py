@@ -395,6 +395,20 @@ class Entry:
     """When the line was said; the arrival if the server did not say."""
 
 
+def clip(text: str, fits: int) -> str:
+    """Cut text to `fits` characters, ending with `...` if it was cut.
+
+    Returns:
+        str: The text, or its start and `...`.
+
+    """
+    if len(text) <= fits:
+        return text
+    if fits <= len("..."):
+        return text[:fits]
+    return text[: fits - len("...")] + "..."
+
+
 def word_start(text: str) -> int:
     """Find where the last word of a chat line starts, after any slash.
 
@@ -1284,7 +1298,7 @@ class ChatBox:
             if note and lead < room:
                 text.draw(
                     batch,
-                    note[: max(0, room - lead - pad)],
+                    clip(note, max(0, room - lead - pad)),
                     (point + (len(line) + pad) * char_w, y),
                     TextStyle(
                         size=TEXT_SIZE, color=rgba(style.color("text_dim"))
@@ -1304,7 +1318,7 @@ class ChatBox:
         if not hint:
             return
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
-        hint = hint[: max(8, int((width - 2 * PADDING) // char_w))]
+        hint = clip(hint, max(8, int((width - 2 * PADDING) // char_w)))
         x, y = origin
         height = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         batch.shape(

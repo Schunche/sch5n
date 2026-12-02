@@ -3860,7 +3860,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_maps(self, plan: HudPlan) -> None:
         """Draw the world map, or else the corner map and the pings."""
         if self.world_map.open:
-            self.world_map.draw(self.ticks)
+            self.world_map.draw(self.ticks, plan.chat)
             return
         if plan.minimap is not None:
             self._draw_minimap(plan.minimap)
