@@ -33,6 +33,8 @@ WIDTH = 70
 """Columns of ground either side of the middle."""
 ROLLS = [n / 100 for n in range(100)]
 SPAWN_TRIES = 300
+VIEW_ZOOMED_OUT = 2560
+"""World pixels a window of 1280 shows at a zoom of one half."""
 SEEDS = range(4)
 FEW_WALKS = 10
 """Fewest separate walks a wanderer makes in a test run."""
@@ -482,3 +484,25 @@ def test_nothing_comes_out_in_plain_view(
         game._spawn_animal()  # ruff: ignore[private-member-access]
     for mob in game.mobs.values():
         assert abs(mob.body.center[0] - player.body.center[0]) >= view[0] / 2
+
+
+def test_animals_and_critters_still_come_out_when_the_view_is_zoomed_out(
+    monkeypatch: pytest.MonkeyPatch, content: Content
+) -> None:
+    """A view wider than the usual band has them appear beyond its edge."""
+    game = Game(
+        content, ground(content, "grass"), GameSetup(seed=1, spawn=(0, 0))
+    )
+    game.tick(TickInput())
+    game.mobs.clear()
+    (player_id,) = game.players
+    game.views[player_id] = (VIEW_ZOOMED_OUT, 4320)
+    monkeypatch.setattr(game, "_biome_at", lambda _column: "plains")
+    game._fish_rng = np.random.default_rng(3)  # ruff: ignore[private-member-access]
+    for _ in range(SPAWN_TRIES):
+        game._spawn_animal()  # ruff: ignore[private-member-access]
+        game._spawn_critters(day=True)  # ruff: ignore[private-member-access]
+    assert game.mobs
+    centre = game.players[player_id].body.center[0]
+    for mob in game.mobs.values():
+        assert abs(mob.body.center[0] - centre) >= VIEW_ZOOMED_OUT / 2

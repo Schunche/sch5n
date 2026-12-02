@@ -3892,12 +3892,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             for kind in KINDS.values()
             if kind.home is not None
         }
-        for player in self.players.values():
+        for player_id, player in self.players.items():
             roll = rng.random()
-            side = int(rng.choice((-1, 1)))
-            column = int(player.body.center[0] // size) + side * int(
-                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
-            )
+            column, reach = self._animal_column(player_id, player)
             row = int(player.body.center[1] // size)
             ground = self.tilemap.surface_y(
                 column, row - SPAWN_SPAN, row + SPAWN_SPAN
@@ -3925,7 +3922,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             near = sum(
                 mob.kind is kind
                 and abs(mob.body.center[0] - player.body.center[0])
-                < ANIMAL_RANGE * size
+                < reach * size
                 for mob in self.mobs.values()
             )
             if near >= ANIMALS_PER_PLAYER:
@@ -3938,6 +3935,32 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 ground * size - kind.size[1] - lift,
             )
             self._come_out(kind, pos)
+
+    def _animal_column(
+        self, player_id: int, player: Player
+    ) -> tuple[int, int]:
+        """Pick the column where an animal may come out near a player.
+
+        Usually `ANIMAL_RANGE` over three to `ANIMAL_RANGE` tiles either
+        side; a view as wide as that would show every one of them appearing,
+        so for a zoomed out view the band starts at the edge of the view.
+
+        Returns:
+            tuple[int, int]: The column, and how many tiles from the player
+            the band reaches at most (what counts as near).
+
+        """
+        rng = self._fish_rng
+        size = self.config.tile_size
+        half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
+        reach = math.ceil(half_width / size) + SPAWN_MARGIN
+        if reach + 2 <= ANIMAL_RANGE:
+            low, high = ANIMAL_RANGE // 3, ANIMAL_RANGE
+        else:
+            low, high = reach, reach + ANIMAL_RANGE // 3
+        side = int(rng.choice((-1, 1)))
+        offset = side * int(rng.integers(low, high))
+        return int(player.body.center[0] // size) + offset, high
 
     def _come_out(self, kind: MobKind, pos: tuple[float, float]) -> None:
         """Bring an animal or critter out at `pos`.
@@ -3962,13 +3985,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
                     del self.mobs[mob_id]
         size = self.config.tile_size
         rain = self.sky.now(self.clock, self.config.tick_rate).rain > 0
-        for player in self.players.values():
+        for player_id, player in self.players.items():
             if rng.random() >= CRITTER_CHANCE:
                 continue
-            side = int(rng.choice((-1, 1)))
-            column = int(player.body.center[0] // size) + side * int(
-                rng.integers(ANIMAL_RANGE // 3, ANIMAL_RANGE)
-            )
+            column, reach = self._animal_column(player_id, player)
             row = int(player.body.center[1] // size)
             ground = self.tilemap.surface_y(
                 column, row - SPAWN_SPAN, row + SPAWN_SPAN
@@ -4001,7 +4021,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 for mob in self.mobs.values()
                 if mob.kind.name in CRITTERS
                 and abs(mob.body.center[0] - player.body.center[0])
-                < ANIMAL_RANGE * size
+                < reach * size
             ]
             if len(near) >= CRITTERS_PER_PLAYER or near.count(
                 kind.name
