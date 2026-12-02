@@ -148,6 +148,8 @@ class BlockSpec(_Model):
     """Block left behind instead of air when broken."""
     particle: str | None = None
     """Ambient particle emitted by the block."""
+    smoke: str | None = None
+    """A second ambient particle the block emits, like smoke over a flame."""
     trim: Trim | None = None
     """Like a lopper turning a leafy log into a log: nothing drops and
     nothing falls."""
@@ -655,7 +657,8 @@ class BlockRegistry:
         self.flickers = np.zeros(count, dtype=np.bool_)
         """`flickers[block_id]` lookup table, flames that waver."""
         self.particle = np.zeros(count, dtype=np.bool_)
-        """`particle[block_id]` lookup table, whether it emits particles."""
+        """`particle[block_id]` lookup table, whether it emits particles
+        (of either kind)."""
         for block in self._by_name.values():
             self.solid[block.id] = block.spec.solid
             self.light[block.id] = block.spec.light
@@ -666,7 +669,9 @@ class BlockRegistry:
             self.hurts[block.id] = block.spec.hurts
             self.water[block.id] = block.spec.liquid and not block.spec.hurts
             self.flickers[block.id] = block.spec.flickers
-            self.particle[block.id] = block.spec.particle is not None
+            self.particle[block.id] = (
+                block.spec.particle is not None or block.spec.smoke is not None
+            )
 
     def _register_walls(self, data: BlocksFile) -> None:
         """Register the background walls. Id 0 means no wall.

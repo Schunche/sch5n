@@ -21,6 +21,7 @@ SEE_THROUGH = (
     "particle/bubble/",
     "particle/dust/",
     "particle/splash/",
+    "particle/torch_smoke/",
     "tile/glass/",
     "tile/water/",
     "wall/glass_backwall/",

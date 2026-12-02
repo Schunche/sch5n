@@ -985,6 +985,30 @@ PUNCH_STYLE = "punch"
 
 SWIM_DROP = 2
 """Pixels a swimmer is drawn below the middle of its hitbox."""
+FLAME_TIP = (0.47, 0.12)
+"""Where a flame burns on the picture of a held item, as shares of its width
+and height: the tip of a torch."""
+
+
+def place_on_pose(
+    placed: Placed, point: tuple[float, float]
+) -> tuple[float, float]:
+    """Find where a point of an item's picture lands once it is posed.
+
+    The picture is mirrored (when it is) and turned clockwise about its
+    pivot, as `SpriteBatch.sprite` does.
+
+    Returns:
+        tuple[float, float]: Relative to the same corner as `placed`.
+
+    """
+    (x, y, w, h), transform = placed
+    u = 1 - point[0] if transform.flip_x else point[0]
+    pivot_x = x + transform.pivot[0] * w
+    pivot_y = y + transform.pivot[1] * h
+    dx, dy = x + u * w - pivot_x, y + point[1] * h - pivot_y
+    sin, cos = math.sin(transform.rotation), math.cos(transform.rotation)
+    return pivot_x + dx * cos - dy * sin, pivot_y + dx * sin + dy * cos
 
 
 class PlayerRenderer:
@@ -1071,6 +1095,32 @@ class PlayerRenderer:
                 rotation=-math.pi / 2 if player.facing_left else math.pi / 2,
             ),
         )
+
+    def held_point(
+        self,
+        player: Player,
+        animator: Animator,
+        point: tuple[float, float] = FLAME_TIP,
+    ) -> tuple[float, float] | None:
+        """Find where a spot of the item a player swings is, in the world.
+
+        Returns:
+            tuple[float, float] | None: `point`, as shares of the item's
+            picture, as drawn this tick; `None` when no item is swung.
+
+        """
+        swing = player.swing
+        if (
+            swing is None
+            or swing.item is None
+            or self.tool_use is None
+            or player.sleeping
+        ):
+            return None
+        _, pose = self._swing_pose(player, animator, swing)
+        corner = self.frame_corner(player, animator.frame)
+        x, y = place_on_pose((pose.item_rect, pose.item_transform), point)
+        return corner[0] + x, corner[1] + y
 
     def swing_keys(
         self, kind: str, swing: Swing, *, swimming: bool
@@ -2044,6 +2094,8 @@ class WorldRenderer:
         self.tiles = TileRenderer(app.assets, app.content.game.tile_size)
         self.animators: dict[int, Animator] = {}
         """Animation of each player, by id."""
+        self._flame_kinds: dict[str, tuple[str, ...]] = {}
+        """Particles of the flame of each item, by name."""
         self.flashes = Flashes()
         """Who was hurt just now, for the red flash."""
         self.lightmap = LightMap(app.ctx)
@@ -2637,6 +2689,57 @@ class WorldRenderer:
                 busy=player.swing is not None or player.sleeping,
                 rate=_stride_rate(player),
             )
+        self._emit_held_flames(world, view)
+
+    def flame_kinds(self, item: ItemDef) -> tuple[str, ...]:
+        """Tell what particles a flame of an item gives off.
+
+        These are the sparks and smoke of the item's block, if it has any.
+
+        Returns:
+            tuple[str, ...]: Particle kinds; none for most items.
+
+        """
+        kinds = self._flame_kinds.get(item.name)
+        if kinds is None:
+            content = self.app.content
+            block = (
+                None
+                if item.spec.places is None
+                else content.blocks.by_name(item.spec.places)
+            )
+            kinds = ()
+            if block is not None:
+                particles = content.game.particles
+                kinds = tuple(
+                    kind
+                    for kind in (block.spec.particle, block.spec.smoke)
+                    if kind in particles and not particles[kind].sheds
+                )
+            self._flame_kinds[item.name] = kinds
+        return kinds
+
+    def _emit_held_flames(self, world: WorldView, view: Rect | None) -> None:
+        """Let torches and the like in swinging hands spark and smoke.
+
+        Only for the players in `view`. Cosmetic and local: it reads what
+        every client already knows of a swing.
+        """
+        if view is None:
+            return
+        reach = self.app.content.game.tile_size
+        for player_id, player in world.players.items():
+            swing = player.swing
+            if swing is None or swing.item is None:
+                continue
+            kinds = self.flame_kinds(swing.item)
+            if not kinds:
+                continue
+            tip = self.player_renderer.held_point(
+                player, self._animator(player_id, player)
+            )
+            if tip is not None and view.inflated(reach).contains_point(*tip):
+                world.ambience.flame(kinds, tip)
 
     def _draw_numbers(self, ambience: Ambience) -> None:
         """Draw the damage figures floating up."""

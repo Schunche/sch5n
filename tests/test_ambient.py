@@ -11,6 +11,7 @@ import pytest
 from sch5n.client.render.atlas import Region
 from sch5n.client.world_view import CLOUD_SCALE, cloud_image, place_cloud
 from sch5n.game.ambient import (
+    HELD_JITTER,
     MAX_NATURAL_PARTICLES,
     Ambience,
     Cloud,
@@ -18,7 +19,9 @@ from sch5n.game.ambient import (
     WindStreak,
 )
 from sch5n.game.config import WindConfig
+from sch5n.game.content import load_animations
 from sch5n.math.rect import Rect
+from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
 lazy from sch5n.game.content import Content
 
@@ -411,3 +414,134 @@ def test_a_forest_in_view_leaves_room_for_splashes(content: Content) -> None:
     ambience.burst("splash", (100.0, 100.0), DROPLETS, spread=1.0, lift=(1, 2))
     splashes = [p for p in ambience.particles if p.kind == "splash"]
     assert len(splashes) == DROPLETS
+
+
+TORCH_TICKS = 1200
+"""Ticks a lone flame is watched for, 20 seconds."""
+FLAME_ROW = 5
+
+
+def flames(content: Content, name: str, count: int = 1) -> TileMap:
+    """Put `count` blocks of `name` on a row, far enough apart not to touch.
+
+    Returns:
+        TileMap: The map.
+
+    """
+    tilemap = TileMap(content.blocks)
+    block = content.blocks.id_of(name)
+    for i in range(count):
+        tilemap.set(i * 3, FLAME_ROW, block)
+    return tilemap
+
+
+def count_emitted(
+    content: Content, name: str, ticks: int, seed: int
+) -> dict[str, int]:
+    """Watch a flame and count the particles it emits, by kind.
+
+    Returns:
+        dict[str, int]: Particles started, by kind.
+
+    """
+    ambience = Ambience(content.game, np.random.default_rng(seed))
+    tilemap = flames(content, name)
+    seen: dict[str, int] = {}
+    for _ in range(ticks):
+        before = {id(p) for p in ambience.particles}
+        ambience.tick(tilemap, VIEW, TILE)
+        for particle in ambience.particles:
+            if id(particle) not in before:
+                seen[particle.kind] = seen.get(particle.kind, 0) + 1
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("name", "spark", "smoke"),
+    [
+        ("torch", "spark", "torch_smoke"),
+        ("campfire", "campfire_ember", "campfire_smoke"),
+        ("furnace_lit", "spark", "furnace_smoke"),
+    ],
+)
+def test_flames_give_off_sparks_and_smoke(
+    content: Content, name: str, spark: str, smoke: str
+) -> None:
+    """A burning block emits both its sparks and its smoke, at their rate."""
+    spec = content.blocks.by_name(name).spec
+    assert (spec.particle, spec.smoke) == (spark, smoke)
+    assert content.blocks.particle[content.blocks.id_of(name)]
+    seen = count_emitted(content, name, TORCH_TICKS, seed=4)
+    for kind in (spark, smoke):
+        expected = content.game.particles[kind].spawn_chance * TORCH_TICKS
+        assert expected / 2 < seen.get(kind, 0) < expected * 2, kind
+
+
+def test_torch_smoke_is_fainter_than_its_sparks_and_rises(
+    content: Content,
+) -> None:
+    """Smoke over a torch is a little sparse, lives longer and rises."""
+    particles = content.game.particles
+    assert (
+        particles["torch_smoke"].spawn_chance < particles["spark"].spawn_chance
+    )
+    assert particles["torch_smoke"].lifetime > particles["spark"].lifetime
+    ambience = Ambience(content.game, np.random.default_rng(5))
+    strong_wind(ambience, 0.0)
+    tilemap = flames(content, "torch")
+    run(ambience, tilemap, 400)
+    smoke = [p for p in ambience.particles if p.kind == "torch_smoke"]
+    assert smoke
+    assert all(p.vy <= 0 for p in smoke)
+    assert all(p.y < (FLAME_ROW + 0.3) * TILE for p in smoke if p.age > 0)
+
+
+def test_flames_in_hands_emit_near_the_tip_and_obey_the_cap(
+    content: Content,
+) -> None:
+    """A carried flame sparks around its tip, more than a placed one."""
+    ambience = Ambience(content.game, np.random.default_rng(6))
+    kinds = ("spark", "torch_smoke")
+    for _ in range(TORCH_TICKS):
+        ambience.flame(kinds, (100.0, 200.0))
+    assert {p.kind for p in ambience.particles} == set(kinds)
+    assert all(abs(p.x - 100.0) <= HELD_JITTER for p in ambience.particles)
+    assert all(abs(p.y - 200.0) <= HELD_JITTER for p in ambience.particles)
+    assert len(ambience.particles) <= MAX_NATURAL_PARTICLES
+    # Unknown kinds make nothing.
+    other = Ambience(content.game, np.random.default_rng(6))
+    other.flame(("no_such_kind",) * 50, (0.0, 0.0))
+    assert not other.particles
+    # A full sky of particles leaves room for none.
+    full = Ambience(content.game, np.random.default_rng(6))
+    for _ in range(MAX_NATURAL_PARTICLES):
+        full.emit("dust", (0.0, 0.0))
+    for _ in range(TORCH_TICKS):
+        full.flame(kinds, (0.0, 0.0))
+    assert len(full.particles) == MAX_NATURAL_PARTICLES
+
+
+def test_many_torches_in_view_leave_room_for_splashes(
+    content: Content,
+) -> None:
+    """A wall of torches and campfires stops short of the natural cap."""
+    tilemap = TileMap(content.blocks)
+    for x in range(-40, 40, 2):
+        for y in range(-20, 20, 2):
+            name = ("torch", "campfire", "furnace_lit")[(x + y) // 2 % 3]
+            tilemap.set(x, y, content.blocks.id_of(name))
+    ambience = Ambience(content.game, np.random.default_rng(9))
+    run(ambience, tilemap, 600)
+    assert len(ambience.particles) <= MAX_NATURAL_PARTICLES
+
+
+def test_smoke_textures_exist_and_are_registered(content: Content) -> None:
+    """Each smoke kind has a configuration, a clip and the four puffs."""
+    animations = load_animations(path.DATA_DIR)
+    frames = sorted((path.TEXTURES_DIR / "particle/torch_smoke").glob("*.png"))
+    assert [f.name for f in frames] == [f"{i:02d}.png" for i in range(4)]
+    for name in ("torch", "campfire", "furnace_lit"):
+        kind = content.blocks.by_name(name).spec.smoke
+        assert kind is not None
+        assert kind in content.game.particles
+        assert animations.particles[kind].path == "particle/torch_smoke"

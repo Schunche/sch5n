@@ -124,11 +124,38 @@
         },
         "spark": {
             "lifetime": 54,
-            "spawn_chance": 0.008,
+            "spawn_chance": 0.016,
             "drift": [0.1, -0.6],
-            "sway_amplitude": 0.12,
+            "sway_amplitude": 0.2,
             "sway_frequency": 0.09,
-            "origin": [0.4, 0.1, 0.2, 0.15]
+            "origin": [0.3, 0.05, 0.4, 0.15]
+        },
+        "torch_smoke": {
+            "lifetime": 80,
+            "spawn_chance": 0.012,
+            "drift": [0.2, -0.45],
+            "sway_amplitude": 0.1,
+            "sway_frequency": 0.05,
+            "follows_wind": true,
+            "origin": [0.3, 0.0, 0.4, 0.1]
+        },
+        "campfire_smoke": {
+            "lifetime": 96,
+            "spawn_chance": 0.02,
+            "drift": [0.3, -0.5],
+            "sway_amplitude": 0.14,
+            "sway_frequency": 0.04,
+            "follows_wind": true,
+            "origin": [0.25, 0.1, 0.5, 0.2]
+        },
+        "furnace_smoke": {
+            "lifetime": 80,
+            "spawn_chance": 0.01,
+            "drift": [0.2, -0.45],
+            "sway_amplitude": 0.1,
+            "sway_frequency": 0.05,
+            "follows_wind": true,
+            "origin": [0.3, 0.0, 0.4, 0.1]
         },
         "campfire_ember": {
             "lifetime": 72,

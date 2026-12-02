@@ -83,6 +83,11 @@ MAX_CHIPS = 400
 MAX_NUMBERS = 60
 MAX_BURST_PARTICLES = 500
 """Most particles of bursts (splashes, dust, bubbles) alive at once."""
+HELD_RATE = 4.0
+"""How many times as often a flame in a hand gives off sparks and smoke as one
+on a tile: it is only in view for as long as a swing lasts."""
+HELD_JITTER = 2.0
+"""Pixels around the tip of a carried flame that a particle appears in."""
 MAX_NATURAL_PARTICLES = 400
 """Particles alive above which blocks stop shedding leaves and sparks. Lower
 than `MAX_BURST_PARTICLES`, so a forest in view, or a screen zoomed far out,
@@ -500,20 +505,25 @@ class Ambience:
 
         for block_id in np.unique(region[ys, xs]).tolist():
             block = tilemap.blocks.get(block_id)
-            if block is None or block.spec.particle is None:
-                continue
-            kind = block.spec.particle
-            config = self.particle_config.get(kind)
-            if config is None:
+            if block is None:
                 continue
             mask = region[ys, xs] == block_id
-            if config.sheds:
-                mask &= free_below
-            rolls = self.rng.random(int(mask.sum())) < config.spawn_chance
-            for tx, ty in zip(
-                xs[mask][rolls].tolist(), ys[mask][rolls].tolist(), strict=True
-            ):
-                self._grow(kind, config, (x0 + tx, y0 + ty), tile_size)
+            for kind in (block.spec.particle, block.spec.smoke):
+                config = (
+                    None if kind is None else self.particle_config.get(kind)
+                )
+                if kind is None or config is None:
+                    continue
+                chosen = mask & free_below if config.sheds else mask
+                rolls = (
+                    self.rng.random(int(chosen.sum())) < config.spawn_chance
+                )
+                for tx, ty in zip(
+                    xs[chosen][rolls].tolist(),
+                    ys[chosen][rolls].tolist(),
+                    strict=True,
+                ):
+                    self._grow(kind, config, (x0 + tx, y0 + ty), tile_size)
 
     def _grow(
         self,
@@ -525,18 +535,53 @@ class Ambience:
         """Let a particle of `kind` appear in a tile, where it is emitted."""
         if len(self.particles) >= MAX_NATURAL_PARTICLES:
             return
-        drift_x, drift_y = config.drift
         left, top, width, height = config.origin
+        self._launch(
+            kind,
+            config,
+            (
+                (tile[0] + left + self.rng.random() * width) * tile_size,
+                (tile[1] + top + self.rng.random() * height) * tile_size,
+            ),
+        )
+
+    def _launch(
+        self, kind: str, config: ParticleConfig, pos: tuple[float, float]
+    ) -> None:
+        """Add a particle of `kind` at a world position."""
+        drift_x, drift_y = config.drift
         push = self.wind.strength if config.follows_wind else self.rng.random()
         self.particles.append(
             Particle(
                 kind=kind,
-                x=(tile[0] + left + self.rng.random() * width) * tile_size,
-                y=(tile[1] + top + self.rng.random() * height) * tile_size,
+                x=float(pos[0]),
+                y=float(pos[1]),
                 vx=push * drift_x,
                 vy=float(self.rng.random()) * drift_y,
             )
         )
+
+    def flame(self, kinds: Iterable[str], pos: tuple[float, float]) -> None:
+        """Let a flame carried in a hand give off its sparks and smoke.
+
+        Each of `kinds` is rolled at `HELD_RATE` times the rate of a placed
+        flame, and appears within `HELD_JITTER` pixels of `pos`. Like the
+        natural particles it stops at `MAX_NATURAL_PARTICLES`.
+        """
+        if len(self.particles) >= MAX_NATURAL_PARTICLES:
+            return
+        for kind in kinds:
+            config = self.particle_config.get(kind)
+            if config is None or (
+                self.rng.random() >= config.spawn_chance * HELD_RATE
+            ):
+                continue
+            jitter = self.rng.uniform(-HELD_JITTER, HELD_JITTER, 2)
+            self._launch(
+                kind,
+                config,
+                (pos[0] + float(jitter[0]), pos[1] + float(jitter[1])),
+            )
 
     def windiness(self) -> float:
         """How much the wind shows: 0 up to `min_wind`, 1 at `full_wind`.

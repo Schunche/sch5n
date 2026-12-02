@@ -3489,6 +3489,62 @@ def test_a_swing_during_a_fidget_draws(app: App) -> None:
     play.leave()
 
 
+HELD_FLAME_TICKS = 240
+"""Ticks a torch is swung for, long enough for sparks and smoke to show."""
+HAND_REACH = 48.0
+"""Pixels from the middle of a body that a swung torch's flame stays within."""
+
+
+def test_a_swung_torch_sparks_and_smokes_at_its_flame(app: App) -> None:
+    """A torch in a swinging hand gives off sparks and smoke at its tip.
+
+    A pickaxe gives off none.
+    """
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    ambience = play.world.ambience
+    view = play.camera.view(app.screen)
+    items = app.content.items
+    ambience.particles.clear()
+    for age in range(HELD_FLAME_TICKS):
+        player.swing = Swing(items["iron_pickaxe"], 40, age % 40)
+        play.renderer.tick(play.world, [], view)
+    assert not ambience.particles
+    kinds = set()
+    for age in range(HELD_FLAME_TICKS):
+        player.swing = Swing(items["torch"], 40, age % 40)
+        play.renderer.tick(play.world, [], view)
+        tip = play.renderer.player_renderer.held_point(
+            player, play.renderer.animators[play.world.local_id]
+        )
+        assert tip is not None
+        assert math.dist(tip, player.body.center) < HAND_REACH
+        kinds |= {p.kind for p in ambience.particles}
+    assert {"spark", "torch_smoke"} <= kinds
+    play.leave()
+
+
+def test_a_flame_in_a_hand_stays_inside_the_view(app: App) -> None:
+    """Nothing is emitted for a swing far outside the view, or without one."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    player = play.player
+    assert player is not None
+    ambience = play.world.ambience
+    player.swing = Swing(app.content.items["torch"], 40, 10)
+    far = Rect(player.body.x + 5000, player.body.y, 100, 100)
+    ambience.particles.clear()
+    for _ in range(HELD_FLAME_TICKS):
+        play.renderer.tick(play.world, [], far)
+        play.renderer.tick(play.world, [], None)
+    assert not ambience.particles
+    play.leave()
+
+
 def test_a_punch_is_heard_as_a_jab(app: App) -> None:
     """A new jab near the player whooshes once, not again as it goes on."""
     play = PlayScene.singleplayer(app)
