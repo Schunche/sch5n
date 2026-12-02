@@ -199,7 +199,13 @@ class SceneryRenderer:
         uniform(program, "u_pit").value = view.pit
         uniform(program, "u_foot").value = config.foot_fade
         uniform(program, "u_base").value = [float(f[0]) for f in feet]
-        uniform(program, "u_shift").value = [float(f[1]) for f in feet]
+        # Each band repeats every picture width, so only the part of the
+        # scroll inside one repeat counts: a float32 uniform cannot hold the
+        # whole of it far from the origin (the bands jumped by pixels).
+        uniform(program, "u_shift").value = [
+            float(f[1] % (texture.width * config.scale))
+            for f, texture in zip(feet, self._textures, strict=True)
+        ]
         uniform(program, "u_haze").value = [layer.haze for layer in layers]
         uniform(program, "u_haze_color").value = tuple(
             c / 255 for c in view.haze

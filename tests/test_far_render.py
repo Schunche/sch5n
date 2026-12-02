@@ -17,7 +17,10 @@ import pytest
 
 from sch5n.client.app import App, Options
 from sch5n.client.breaking import Breaking, chip_rows
+from sch5n.client.camera import Camera
 from sch5n.client.render.connect import ART
+from sch5n.client.render.program import uniform
+from sch5n.client.render.scenery import LAYERS, SceneryView
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
 from sch5n.game.ambient import Ambience
@@ -37,6 +40,8 @@ STRONG = 40
 BAND = slice(440, 610)
 """Screen rows that show only the ground: no sky, clouds or hills."""
 ZOOMS = (1.0, 1.5, 2.3)
+MAX_PERIOD = 4096
+"""More than the screen pixels of any band's picture (texels times scale)."""
 FLOATING = 0.15
 """Share of the air above the ground that holds a block."""
 MOST_CHANGED = 300
@@ -173,3 +178,25 @@ def test_chips_far_away_sit_on_their_art_pixels(content: Content) -> None:
     assert (rows[:, 0] >= MARGIN - 4 * TILE).all()
     assert (rows[:, 0] <= MARGIN + 5 * TILE).all()
     assert ((rows[:, 0] % pixel) == 0).all()
+
+
+def test_scenery_scroll_is_kept_small_far_from_the_origin(app: App) -> None:
+    """A band repeats, so what is sent to the card is one repeat at most."""
+    config = app.content.game.scenery
+    app.scenery.load(app.assets.textures, config, app.assets.generation)
+    view = SceneryView(
+        camera=Camera((FAR_COLUMN * TILE + 0.5, 0.0)),
+        screen=(1280, 720),
+        anchor=0.0,
+        ground=0.0,
+        weights={"plains": 1.0},
+        haze=(184, 226, 246),
+        light=1.0,
+        visible=1.0,
+        underground=(640.0, 2400.0),
+    )
+    app.scenery.draw(config, view)
+    shifts = uniform(app.scenery.program, "u_shift").value
+    assert len(shifts) == len(LAYERS)
+    for shift in shifts:
+        assert 0 <= shift < MAX_PERIOD
