@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
 
 SEED = 4242
+TILE = 32
 SLOT = 2
 """Inventory slot the tests put items in."""
 SPAWN = GameSetup(seed=1, spawn=(0, 0))
@@ -421,6 +422,37 @@ def test_wall_changes_reach_clients(content: Content) -> None:
     assert server.game.tilemap.get_wall(*target) == 0
     assert first.world.tilemap.get_wall(*target) == 0
     assert late.world.tilemap.get_wall(*target) == 0
+
+
+def test_a_block_in_front_of_a_lone_wall_reaches_clients(
+    content: Content,
+) -> None:
+    """A wall with no neighbour and no block holds a block; all see both."""
+    server = Server(content, flat_world(content), SPAWN, name="test")
+    first = join(server, content, "alice")
+    assert first.world is not None
+    player = server.game.players[first.world.local_id]
+    glass = wall(content, "glass_backwall")
+    # A chunk of its own, with nothing in it but this wall.
+    lone = (4 * CHUNK_SIZE + 3, -2 * CHUNK_SIZE + 5)
+    server.game.tilemap.set_wall(*lone, glass)
+    player.body.x, player.body.y = lone[0] * TILE, (lone[1] - 2) * TILE
+    player.body.vx = player.body.vy = 0.0
+    player.inventory.slots[SLOT] = ItemStack(content.items["dirt_block"], 3)
+    player.inventory.select(SLOT)
+    for _ in range(PLACE_TICKS):
+        first.send_input(TickInput(place=True, target=lone))
+        step(server, [first])
+    dirt = content.blocks.id_of("dirt")
+    late = join(server, content, "bob")
+    assert late.world is not None
+    for tilemap in (
+        server.game.tilemap,
+        first.world.tilemap,
+        late.world.tilemap,
+    ):
+        assert tilemap.get(*lone) == dirt
+        assert tilemap.get_wall(*lone) == glass
 
 
 def test_chunks_carry_walls(content: Content) -> None:
