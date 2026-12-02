@@ -178,7 +178,7 @@ OUT_OF_REACH_ALPHA = 0.3
 """Outline of a tile under the mouse that is beyond the player's reach."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
-UNUSED_NOTICE_TICKS = 150
+UNUSED_NOTICE_TICKS = 300
 """How long the reason an item did nothing stays up."""
 CATCH_UP_TICKS = 180
 """How long after joining the chat lines are taken as the old log, unless
