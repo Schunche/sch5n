@@ -58,6 +58,8 @@ FADE_SECONDS = 1.5
 MAX_WIDTH = 520
 WIDTH_SHARE = 0.45
 """Largest share of the window the chat takes."""
+DEFAULT_FITS = 60
+"""Characters per line assumed before the chat has been drawn."""
 MAX_SENT_HISTORY = 50
 HINT_WORDS = 8
 """Suggestions listed above the box."""
@@ -591,6 +593,9 @@ class ChatBox:
         """The popup of words that could finish the typed one."""
         self._recall: int | None = None
         self._pending = ""
+        self._fits = DEFAULT_FITS
+        """Characters per line as the chat was last drawn, so scrolling
+        counts the lines the way they were broken."""
         self.field_rect: Rect | None = None
         """Where the typing field was drawn last, for the on-screen
         keyboard."""
@@ -788,13 +793,17 @@ class ChatBox:
                 )
         return shown
 
-    def total_lines(self, fits: int = 60) -> int:
+    def total_lines(self, fits: int | None = None) -> int:
         """Screen lines the whole log takes, for scrolling.
+
+        Args:
+            fits: Characters per line; those of the last drawing if unset.
 
         Returns:
             int: The count.
 
         """
+        fits = self._fits if fits is None else fits
         return sum(
             len(wrap(self._format(entry.message), fits))
             for entry in self.entries
@@ -847,6 +856,7 @@ class ChatBox:
         """
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
         fits = max(8, int((width - 2 * PADDING) // char_w))
+        self._fits = fits
         lines = self._wrapped(clock[0], clock[1], fits)
         end = len(lines) - self.scroll
         line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
@@ -1267,7 +1277,11 @@ class ChatBox:
         """
         if not self.scroll:
             return
-        label = tr("{count} newer lines (PgDn)", count=self.scroll)
+        label = (
+            tr("{count} newer lines (PgDn)", count=self.scroll)
+            if self.scroll > 1
+            else tr("1 newer line (PgDn)")
+        )
         room = field.w - 2 * PADDING
         taken = text.measure(self.edit.text, TEXT_SIZE)[0]
         width, height = text.measure(label, TEXT_SIZE)

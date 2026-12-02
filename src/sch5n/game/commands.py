@@ -20,6 +20,7 @@ from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
 from sch5n.i18n import plain, tr
+from sch5n.plural import counted
 from sch5n.world.biomes import BIOMES
 
 if TYPE_CHECKING:
@@ -178,7 +179,7 @@ def describe_recipe(recipe: RecipeSpec, content: Content) -> str:
 
     made = items[recipe.result.item].spec.name
     if recipe.result.amount > 1:
-        made = f"{recipe.result.amount} {made}"
+        made = counted(recipe.result.amount, made)
     if recipe.pattern:
         needs = ", ".join(
             f"{symbol} = {label(recipe.choices(symbol))}"
@@ -190,7 +191,7 @@ def describe_recipe(recipe: RecipeSpec, content: Content) -> str:
     for name in recipe.ingredients:
         counts[name] = counts.get(name, 0) + 1
     needs = ", ".join(
-        f"{amount} {label([name])}" for name, amount in counts.items()
+        counted(amount, label([name])) for name, amount in counts.items()
     )
     return f"{made}: {needs}"
 
@@ -205,7 +206,7 @@ def describe_smelting(smelt: SmeltSpec, content: Content) -> str:
     items = content.items
     made = items[smelt.result.item].spec.name
     if smelt.result.amount > 1:
-        made = f"{smelt.result.amount} {made}"
+        made = counted(smelt.result.amount, made)
     return f"{made}: smelt {items[smelt.input].spec.name} in a furnace"
 
 
@@ -549,11 +550,11 @@ def run_command(
             return CommandResult(
                 recipes_for(argument, content)
                 if argument
-                else (f"Use {usage("recipes")}.",)
+                else (f"Name an item first. Use {usage("recipes")}.",)
             )
         case "me" if argument:
             return CommandResult(public=f"* {sender} {argument}")
         case "me":
-            return CommandResult((f"Use {usage("me")}.",))
+            return CommandResult((f"Say what you do. Use {usage("me")}.",))
         case _:
             return CommandResult((unknown_command(command, cheats=cheats),))

@@ -339,7 +339,9 @@ def test_give_names_an_item_it_does_not_know(content: Content) -> None:
     server, alice, bob = hosted(content, CHEATY)
     alice.say("/give oak plankz 3")
     step(server, [alice, bob], 2)
-    assert said(alice)[-1] == "No item called 'oak plankz'."
+    assert said(alice)[-1] == (
+        "No item called 'oak plankz'. Did you mean oak_planks?"
+    )
 
 
 def test_a_guest_may_go_home_with_cheats_on(content: Content) -> None:
@@ -619,7 +621,7 @@ def test_me_without_words_says_how_to_use_it(content: Content) -> None:
     """`/me` alone is a missing argument, not an unknown command."""
     server, alice = alone(content, PLAIN)
     type_lines(server, [alice], alice, ("/me",))
-    assert said(alice)[-1] == "Use /me <action>."
+    assert said(alice)[-1] == "Say what you do. Use /me <action>."
 
 
 def test_help_for_a_command_ignores_what_follows_it() -> None:

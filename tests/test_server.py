@@ -1166,7 +1166,8 @@ def test_whispers_reach_only_their_target(
     whisper = next(m for m in bob.chat if m.kind is ChatKind.WHISPER)
     assert whisper.target == "bob smith"
     mine = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
-    assert mine.count("Use /msg <player> <text>.") == 2  # ruff: ignore[magic-value-comparison]
+    assert "Nobody is called 'nobody'. Use /msg <player> <text>." in mine
+    assert "Write a message after the name. Use /msg <player> <text>." in mine
     assert "You cannot whisper to yourself." in mine
 
 
@@ -1346,11 +1347,16 @@ def test_the_host_can_set_the_time(server: Server, content: Content) -> None:
     alice.say("/time lunchtime")
     step(server, [alice, bob], 2)
     assert any("Only the host" in m.text for m in bob.chat)
-    assert any(m.text.startswith("Use /time") for m in alice.chat)
+    assert any(
+        m.text.startswith("Unknown time option 'lunchtime'. Use /time")
+        for m in alice.chat
+    )
     alice.chat.clear()
     alice.say("/time midnight")
     step(server, [alice, bob], 2)
-    assert any(m.text.startswith("Use /time") for m in alice.chat)
+    assert any(
+        m.text == "Did you mean /time set midnight?" for m in alice.chat
+    )
     alice.say("/time set midnight")
     step(server, [alice, bob], 2)
     assert alice.world is not None
@@ -1498,7 +1504,7 @@ def test_the_host_can_give_items(server: Server, content: Content) -> None:
     assert held["alice"]["iron_pickaxe"] >= 1
     assert "gold_ore" not in held["bob"]
     said = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
-    assert "Gave 12 Gold Ore." in said
+    assert "Gave 12 Gold Ores." in said
     assert "No item called 'nonsense'." in said
     assert any("Only the host" in m.text for m in bob.chat)
 
@@ -1577,7 +1583,10 @@ def test_the_host_can_teleport_to_a_player(
     alice.say("/tp nobody")
     step(server, [alice, bob], 2)
     assert any("Only the host" in m.text for m in bob.chat)
-    assert any(m.text.startswith("Use /tp") for m in alice.chat)
+    assert any(
+        m.text.startswith("Nobody is called 'nobody'. Use /tp")
+        for m in alice.chat
+    )
     alice.say("/tp bob")
     step(server, [alice, bob], 2)
     assert players["alice"].body.x == pytest.approx(

@@ -7,6 +7,7 @@ from sch5n.client import keys
 from sch5n.client.chat import (
     RECENT_LINES,
     SHOW_SECONDS,
+    SHOWN_LINES,
     TIP_PREFIX,
     ChatBox,
     cell_positions,
@@ -243,3 +244,32 @@ def test_clipped_text_ends_with_dots_and_short_text_is_left_alone() -> None:
     assert clip("Remove a player", 20) == "Remove a player"
     assert clip("Whisper to one player", 12) == "Whisper t..."
     assert clip("Whisper to one player", 2) == "Wh"
+
+
+class Mono:
+    """A font of letters 8 pixels wide and 16 tall."""
+
+    def measure(  # ruff: ignore[no-self-use]
+        self, text: str, size: int
+    ) -> tuple[int, int]:
+        """Measure text.
+
+        Returns:
+            tuple[int, int]: Width and height.
+
+        """
+        return (8 * len(text), size)
+
+
+def test_scrolling_counts_lines_as_they_were_wrapped() -> None:
+    """In a narrow chat the whole log can be scrolled back to."""
+    box = ChatBox()
+    box.start()
+    for number in range(20):
+        box.add(ChatMessage(sender="x", text=f"{number} " + "word " * 20), 0)
+    box.shape(Mono(), 240, (0, TICK_RATE))  # type: ignore[arg-type]
+    fits = (240 - 16) // 8
+    assert box.total_lines() == box.total_lines(fits)
+    assert box.total_lines() > box.total_lines(60)
+    box.handle(ScrollEvent(0, 1000), lambda: "")
+    assert box.scroll == box.total_lines() - SHOWN_LINES

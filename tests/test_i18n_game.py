@@ -80,8 +80,8 @@ def test_every_template_resolves_to_itself() -> None:
 
 def test_templates_keep_their_values() -> None:
     """Values in a line carry over to the translation."""
-    assert translate_line("Gave 3 Stick to Bob.") == (
-        "Átadva Bob játékosnak: 3 Stick."
+    assert translate_line("Gave 3 Sticks to Bob.") == (
+        "Átadva Bob játékosnak: 3 Sticks."
     )
     assert "Bob" in translate_line("Bob was shot")
     assert translate_line("Bob was shot") != "Bob was shot"
@@ -131,7 +131,7 @@ def test_command_replies_translate(content: Content) -> None:
     untouched = [
         line
         for line in heard
-        if translate_line(line) == line and "Torch:" not in line
+        if translate_line(line) == line and "Torches:" not in line
     ]
     assert untouched == [], untouched
 
@@ -141,7 +141,7 @@ def test_chosen_server_lines() -> None:
     cases = {
         "You are muted.": "Némítva vagy.",
         "The server is full.": "A szerver megtelt.",
-        "Day 3 begins": "Elkezdődik a(z) 3. nap",
+        "Day 3 begins": "Új nap kezdődik: 3",
         "Bob is in bed (1/2 sleeping)": "Bob ágyban van (1/2 alszik)",
         "Bob was slain by a slime": "Bob elesett: egy nyálka megölte",
         "Bob unlocked {achievement:first_log}": (
@@ -248,3 +248,14 @@ def test_help_for_one_command_is_translated(*, cheats: bool) -> None:
     for command in COMMANDS:
         for line in help_lines(command, cheats=cheats):
             assert translate_line(line) != line, line
+
+
+def test_no_translation_hedges_its_article() -> None:
+    """A "a(z)" before a value reads as unfinished; words around it change.
+
+    The line is worded so the value needs no article, whatever it is.
+    """
+    for file in sorted((path.DATA_DIR / "lang" / "hu").glob("*.json")):
+        texts = json.loads(file.read_text(encoding="utf-8"))
+        hedged = [k for k, v in texts.items() if "a(z)" in v.lower()]
+        assert hedged == [], (file.name, hedged)
