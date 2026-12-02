@@ -149,6 +149,11 @@ SEND_REACH_Y = 72 * 32
 """Pixels up and down, likewise."""
 SEND_TILE = 32
 """Pixels in a tile, for the reaches below."""
+WIRE_DECIMALS = 2
+"""Decimals of the places and speeds of creatures, items, arrows and other
+players on the wire. A hundredth of a pixel is far below what a screen shows,
+and the digits float noise leaves behind (`515.7000000000013`) cost the
+stream most of what a crowded snapshot weighs."""
 SEND_MARGIN = 12 * 32
 """Pixels beyond the edge of a player's view within which things are still
 sent, so they do not pop in at the edge."""
@@ -560,6 +565,30 @@ def inventory_state(inventory: Inventory) -> InventoryState:
         crafting=[_stack_state(slot) for slot in inventory.crafting],
         armor=[_stack_state(slot) for slot in inventory.armor],
         stations=sorted(inventory.stations),
+    )
+
+
+def _rounded(value: float) -> float:
+    return round(value, WIRE_DECIMALS)
+
+
+def for_others(state: PlayerState) -> PlayerState:
+    """Shorten the numbers of a player for the other players to see.
+
+    The player itself gets them exactly: its client replays its inputs from
+    them and must land where the server does.
+
+    Returns:
+        PlayerState: The state with places and speeds rounded.
+
+    """
+    return state.model_copy(
+        update={
+            "x": _rounded(state.x),
+            "y": _rounded(state.y),
+            "vx": _rounded(state.vx),
+            "vy": _rounded(state.vy),
+        }
     )
 
 
@@ -2420,8 +2449,8 @@ class Server:
                 ItemState(
                     item=floating.stack.item.name,
                     amount=floating.stack.amount,
-                    x=floating.sprite_rect.x,
-                    y=floating.sprite_rect.y,
+                    x=_rounded(floating.sprite_rect.x),
+                    y=_rounded(floating.sprite_rect.y),
                 )
                 for floating in game.floating_items[:MAX_SNAPSHOT_THINGS]
             ],
@@ -2429,8 +2458,8 @@ class Server:
                 MobState(
                     id=mob_id,
                     kind=mob.kind.name,
-                    x=mob.body.x,
-                    y=mob.body.y,
+                    x=_rounded(mob.body.x),
+                    y=_rounded(mob.body.y),
                     facing_left=mob.facing_left,
                     hurt=mob.hurt > 0,
                     roosting=mob.roosting,
@@ -2448,10 +2477,10 @@ class Server:
             projectiles=[
                 ProjectileState(
                     item=arrow.item,
-                    x=arrow.x,
-                    y=arrow.y,
-                    vx=arrow.vx,
-                    vy=arrow.vy,
+                    x=_rounded(arrow.x),
+                    y=_rounded(arrow.y),
+                    vx=_rounded(arrow.vx),
+                    vy=_rounded(arrow.vy),
                     hostile=arrow.hostile,
                 )
                 for arrow in islice(
@@ -2497,9 +2526,10 @@ class Server:
         self._offer_signs()
 
         snapshot = self._snapshot()
+        others = {state.id: for_others(state) for state in snapshot.players}
         for client in self.clients:
             if client.player_id is not None:
-                self._send_tick(client, client.player_id, snapshot)
+                self._send_tick(client, client.player_id, snapshot, others)
         for client in self.clients:
             client.connection.flush()
 
@@ -2513,9 +2543,16 @@ class Server:
         self.game.announcement_kinds.clear()
 
     def _send_tick(
-        self, client: _Client, player_id: int, snapshot: Snapshot
+        self,
+        client: _Client,
+        player_id: int,
+        snapshot: Snapshot,
+        others: dict[int, PlayerState],
     ) -> None:
-        """Send one player what is around them and what they carry."""
+        """Send one player what is around them and what they carry.
+
+        `others` holds each player as the other players are told of them.
+        """
         player = self.game.players[player_id]
         body = player.body
         reach = send_reach(self.game.views.get(player_id, DEFAULT_VIEW))
@@ -2527,6 +2564,10 @@ class Server:
                 update={
                     "ack": client.ack,
                     "damage": crack_changes(client.sent_damage, near.damage),
+                    "players": [
+                        state if state.id == player_id else others[state.id]
+                        for state in near.players
+                    ],
                 }
             )
         )

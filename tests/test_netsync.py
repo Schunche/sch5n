@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 
 from sch5n.game.inventory import ItemStack
+from sch5n.game.mobs import KINDS as MOB_KINDS
+from sch5n.game.mobs import Mob
 from sch5n.game.session import TickInput
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import InventoryAction
@@ -282,3 +284,38 @@ def test_leaving_and_coming_back_keeps_the_inventory(table: Table) -> None:
     assert held is not None
     assert (held.item.name, held.amount) == ("oak_log", 7)
     assert table.disagreements() == []
+
+
+def test_places_go_out_in_hundredths_of_a_pixel_except_the_own(
+    table: Table,
+) -> None:
+    """Float noise is cut from what others and creatures show, not the own.
+
+    A player's own client replays its inputs from the place it is told, so
+    that must be exact; for everything else a hundredth of a pixel is
+    invisible and the noise digits made most of a crowded snapshot.
+    """
+    kind = MOB_KINDS["slime"]
+    table.server.game.mobs[0] = Mob(kind, (100.123456789, 200.987654321))
+    ann = table.player("ann")
+    ann.body.x = 321.123456789012
+    ann.body.vx = 0.1234567
+    table.step(SETTLE)
+    own = table.sessions["bob"].world
+    seen = table.sessions["ann"].world
+    assert own is not None
+    assert seen is not None
+    # Ann sees herself as the server has her, Bob sees her rounded.
+    assert seen.player is not None
+    assert seen.player.body.x == table.player("ann").body.x
+    other = own.players[seen.local_id]
+    assert other.body.x == round(table.player("ann").body.x, 2)
+    assert other.body.vx == round(table.player("ann").body.vx, 2)
+    # The creature is rounded for everyone.
+    slime = own.mobs[0]
+    truth = table.server.game.mobs[0].body
+    assert (slime.body.x, slime.body.y) == pytest.approx(
+        (truth.x, truth.y), abs=0.005
+    )
+    assert slime.body.x == round(slime.body.x, 2)
+    assert slime.body.y == round(slime.body.y, 2)
