@@ -4774,6 +4774,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.tilemap.set(x, y, below)  # the liquid takes its place
         self._crushed[x, y + 1] = hits
         self._loose.add((x, y + 1))
+        # Sand that lands on grass smothers it, like a placed block.
+        self.garden.plant(x, y + 1)
         self._unmount((x, y))
 
     def _bodies(self) -> dict[tuple[str, int], Body]:

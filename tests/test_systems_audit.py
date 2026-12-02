@@ -239,3 +239,18 @@ def test_falling_sand_breaks_a_flower_instead_of_hovering(
         assert game.tilemap.get(10, 9) == blocks.id_of("sand")
         assert game.tilemap.get(10, 8) == 0
         assert any(f.stack.item.name == name for f in game.floating_items)
+
+
+def test_sand_that_lands_on_grass_smothers_it(content: Content) -> None:
+    """Grass under a fallen block turns to dirt, as under a placed one."""
+    blocks = content.blocks
+    game = make_game(content)
+    # The random spread of grass would smother it too, in time.
+    game.garden._spread_grass = lambda: None  # type: ignore[method-assign]  # ruff: ignore[private-member-access]
+    game.tilemap.set(10, 10, blocks.id_of("grass"))
+    game.tilemap.set(10, 6, blocks.id_of("sand"))
+    game.tilemap.set(11, 6, blocks.id_of("stone"))
+    for _ in range(45 * game.config.tick_rate):
+        game.tick(TickInput())
+    assert game.tilemap.get(10, 9) == blocks.id_of("sand")
+    assert game.tilemap.get(10, 10) == blocks.id_of("dirt")
