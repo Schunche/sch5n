@@ -51,8 +51,11 @@ from sch5n.client.hud import (
     draw_boss,
     draw_breath,
     draw_vitals,
+    effect_tooltip,
     item_tooltip,
     stack_title,
+    vital_boxes,
+    vital_tooltip,
 )
 from sch5n.client.hud_layout import (
     EFFECT_LABEL,
@@ -3784,6 +3787,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )
         self._draw_link_tooltip()
+        self._draw_hud_tooltip(plan)
         if plan.debug is not None:
             self._draw_debug(plan.debug, plan.debug_lines)
         app.draw_cursor()
@@ -4104,6 +4108,47 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         full = player.tuning.breath_ticks
         return None if player.breath >= full else player.breath / full
 
+    def hud_tooltip(
+        self, mouse: tuple[float, float], plan: HudPlan
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Describe the bar or the status effect under the mouse.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: The lines and the place
+            they keep clear of; `None` over none of them.
+
+        """
+        player = self.player
+        if player is None or self.death_ticks:
+            return None
+        vitals = player.vitals
+        if plan.vitals is not None:
+            health, hunger = vital_boxes(plan.vitals, self._unit)
+            if health.contains_point(*mouse):
+                return vital_tooltip(
+                    "health", vitals.health, MAX_HEALTH
+                ), health
+            if hunger.contains_point(*mouse):
+                return vital_tooltip(
+                    "hunger", vitals.hunger, MAX_HUNGER
+                ), hunger
+        for area, effect in zip(plan.effects, vitals.effects, strict=False):
+            if area.contains_point(*mouse):
+                return effect_tooltip(effect, self.app.tick_rate), area
+        return None
+
+    def _draw_hud_tooltip(self, plan: HudPlan) -> None:
+        """Name the bar or the status effect the mouse rests on."""
+        if self._touch_on or plan.death is not None:
+            return
+        mouse = self._pointer()
+        found = self.hud_tooltip(mouse, plan)
+        if found is not None:
+            lines, area = found
+            self.hud.draw_tooltip(
+                self.app.batch, lines, mouse, self.app.screen, area
+            )
+
     def _draw_breath(self, area: Rect, share: float) -> None:
         """Show a row of bubbles while the air runs out under water."""
         draw_breath(self.app.batch, area, share, self._unit)
@@ -4173,12 +4218,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         size = self.tile_size
         cx, cy = (int(v // size) for v in player.body.center)
         scale = self.minimap.scale = max(1, int(area.w // MAP_TILES[0]))
-        x, y, _w, _h = self.minimap.draw(
+        x, y, w, h = self.minimap.draw(
             app.batch,
             self.world.tilemap,
             (cx, cy),
             (area.right, area.y),
             sky_top=math.floor(self.world.horizon / size) - 1,
+        )
+        # The sky of the map is see-through: a frame keeps its edge visible.
+        app.batch.shape(
+            (x, y, w, h),
+            rgba(app.ui.color("button_border")),
+            border=app.ui.px(1),
         )
         half_w, half_h = MAP_TILES[0] // 2, MAP_TILES[1] // 2
 

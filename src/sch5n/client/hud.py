@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from sch5n.client.ui import CraftingLayout, InventoryLayout
     from sch5n.game.config import Color
     from sch5n.game.content import Content, ItemDef, ItemSpec
+    from sch5n.game.effects import Effect
     from sch5n.game.inventory import Inventory, ItemStack
 
 
@@ -552,6 +553,9 @@ def lay_out_tooltip(  # ruff: ignore[too-many-arguments, too-many-positional-arg
 
 
 VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
+VITAL_NAMES = {"health": "Health", "hunger": "Hunger"}
+"""What each bar is called: its name goes before the number if it fits, as
+the two bars differ only by a red and an orange fill."""
 BAR_NUMBER_SIZE = 12
 """Font size of the number on a bar, at the 100% scale."""
 BAR_RADIUS = 3
@@ -579,6 +583,52 @@ def _toward(
     return (*mixed, *color[len(mixed) :])
 
 
+def vital_boxes(area: Rect, unit: float) -> tuple[Rect, Rect]:
+    """Split the bars' `area` into the health bar and the hunger bar.
+
+    Returns:
+        tuple[Rect, Rect]: Health on the left, hunger on the right.
+
+    """
+    gap = scaled(GAP, unit)
+    width = (area.w - gap) / 2
+    return (
+        Rect(area.x, area.y, width, area.h),
+        Rect(area.x + width + gap, area.y, width, area.h),
+    )
+
+
+def vital_tooltip(name: str, value: int, top: int) -> list[TooltipLine]:
+    """Describe a health or hunger bar, for hovering it.
+
+    Returns:
+        list[TooltipLine]: The bar's name and how much of it is left.
+
+    """
+    return [
+        TooltipLine(tr(VITAL_NAMES[name]), LineKind.TITLE),
+        TooltipLine(f"{value} / {top}", LineKind.STAT),
+    ]
+
+
+def effect_tooltip(effect: Effect, tick_rate: int) -> list[TooltipLine]:
+    """Describe a status effect, for hovering its icon.
+
+    Returns:
+        list[TooltipLine]: The effect's name, with its strength above the
+        first, and the time it has left.
+
+    """
+    strength = f" {effect.strength}" if effect.strength > 1 else ""
+    seconds = math.ceil(effect.ticks / tick_rate)
+    return [
+        TooltipLine(tr(effect.kind.label) + strength, LineKind.TITLE),
+        TooltipLine(
+            tr("{time} left", time=format_duration(seconds)), LineKind.STAT
+        ),
+    ]
+
+
 def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     text: TextRenderer,
@@ -596,13 +646,13 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
     in `WARNING_COLOR` by `pulse`, 0 to 1, which the caller makes rise and
     fall.
     """
-    gap = scaled(GAP, unit)
-    width = (area.w - gap) / 2
-    for index, (name, (value, top)) in enumerate((
-        ("health", health),
-        ("hunger", hunger),
-    )):
-        x = area.x + index * (width + gap)
+    boxes = vital_boxes(area, unit)
+    for bar, (name, (value, top)) in zip(
+        boxes,
+        (("health", health), ("hunger", hunger)),
+        strict=True,
+    ):
+        x, width = bar.x, bar.w
         box = (x, area.y, width, area.h)
         batch.shape(
             box, rgba(style.color("button_inner"), 0.95), radius=BAR_RADIUS
@@ -622,12 +672,17 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
             radius=BAR_RADIUS,
             border=1.5 + warn,
         )
-        text.draw(
+        size = scaled(BAR_NUMBER_SIZE, unit)
+        shown = f"{value}"
+        named = f"{tr(VITAL_NAMES[name])} {value}"
+        if text.measure(named, size)[0] + 2 * BAR_RADIUS <= width:
+            shown = named
+        text.draw_shadowed(
             batch,
-            f"{value}",
+            shown,
             (x + width / 2, area.y + area.h / 2),
             TextStyle(
-                size=scaled(BAR_NUMBER_SIZE, unit),
+                size=size,
                 color=rgba(_toward(style.color("text"), WARNING_COLOR, warn)),
                 anchor=Anchor.CENTER,
             ),
