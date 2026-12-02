@@ -16,6 +16,7 @@ from sch5n.client import keys
 from sch5n.client.hints import DARK, RECIPES, RESPAWN, tip_text
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
+from sch5n.game.config import GameMode
 from sch5n.game.inventory import ItemStack
 from tests.ui_rig import Rig, open_app
 
@@ -79,6 +80,27 @@ def test_the_recipe_book_is_pointed_out_once_the_bag_was_opened(
             break
     assert tip_text(RECIPES) in shown
     assert RECIPES.key in play.hints.shown
+
+
+def test_the_crafting_arrow_has_a_tooltip(rig: Rig) -> None:
+    """The arrow that opens the recipe book says so under the mouse."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    assert play.arrow_tooltip((0.0, 0.0)) is None
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(2)
+    assert play.inventory_open
+    area = play._arrow_rect()  # ruff: ignore[private-member-access]
+    tip = play.arrow_tooltip(area.center)
+    assert tip is not None
+    assert tip[0][0].text == "Recipe book"
+    assert tip[1] == area
+    # Moving over it draws the tooltip without trouble.
+    rig.move(area.center)
+    rig.frames(2)
+    # In creative mode the arrow does nothing, so it says nothing.
+    play.world.mode = GameMode.CREATIVE
+    assert play.arrow_tooltip(area.center) is None
 
 
 def _told(app: App, play: PlayScene, text: str) -> bool:

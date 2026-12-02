@@ -2552,3 +2552,7 @@ Design findings left for the owner (nothing changed):
 - Timings (seed 101, game minutes, scripted bot): first wooden tools about 3, furnace about 10 (ore trip dominates), first night survived at the bed. Targets met.
 - Launch from menu to playable took about 3.4 s on this machine; no exceptions in the log across all runs. Walking on fresh terrain showed frame stalls (median 11 ms, 107 of 1800 frames over 50 ms, worst about 21 s once while chunks generated on a cold cache); worth a separate perf look.
 - Obtainability: statically 250 of 267 items are reachable from recipes, drops or world generation; the rest come from hand-coded sources (shops, events, loot) and were not checked in play.
+
+## Polish QA leftovers (worker W) (2026-12-02)
+
+- The unlabeled arrows beside the crafting grid and on the furnace now have a tooltip ("Recipe book" / "Smelting recipes" and "Click to open or close the recipes."), drawn off the arrow like an item tooltip. The crafting arrow says nothing in creative, where it does nothing (`PlayScene.arrow_tooltip`). Hungarian text added. Tests: `tests/test_first_hour.py`, `tests/test_render.py`.

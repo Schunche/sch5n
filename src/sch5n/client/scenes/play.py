@@ -3938,8 +3938,49 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case _:
                 return None
 
+    def arrow_tooltip(
+        self, mouse: tuple[float, float]
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Describe the arrow under the mouse, which has no label.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: What the arrow of the
+            crafting grid or of the furnace opens, and where the arrow is;
+            `None` when the mouse is not on one. The crafting arrow does
+            nothing in creative mode.
+
+        """
+        if not self.inventory_open:
+            return None
+        furnace = self._furnace_arrow_rect()
+        if furnace is not None and furnace.contains_point(*mouse):
+            return (
+                [
+                    TooltipLine(tr("Smelting recipes"), LineKind.TITLE),
+                    TooltipLine(tr("Click to open or close the recipes.")),
+                ],
+                furnace,
+            )
+        area = self._arrow_rect()
+        if self.world.mode.creative or not area.contains_point(*mouse):
+            return None
+        return (
+            [
+                TooltipLine(tr("Recipe book"), LineKind.TITLE),
+                TooltipLine(tr("Click to open or close the recipes.")),
+            ],
+            area,
+        )
+
     def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
         stack = self.hovered_stack(mouse)
+        if stack is None:
+            arrow = self.arrow_tooltip(mouse)
+            if arrow is not None:
+                lines, area = arrow
+                self.hud.draw_tooltip(
+                    self.app.batch, lines, mouse, self.app.screen, area
+                )
         if stack is not None:
             self.hud.draw_tooltip(
                 self.app.batch,

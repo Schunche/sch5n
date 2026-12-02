@@ -2212,6 +2212,11 @@ def test_furnace_arrow_opens_its_own_recipes(app: App) -> None:
     play.render()
     area = play._furnace_arrow_rect()  # ruff: ignore[private-member-access]
     assert area is not None
+    # The unlabeled arrow says what it opens when the mouse rests on it.
+    assert (play.arrow_tooltip(area.center) or ([], area))[0][
+        0
+    ].text == "Smelting recipes"
+    assert play.arrow_tooltip((0.0, 0.0)) is None
     click = MouseButtonEvent(
         keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, area.center
     )
