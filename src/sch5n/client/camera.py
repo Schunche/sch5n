@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import math
+
 from sch5n.math.rect import Rect
 from sch5n.math.scalar import clamp
 
@@ -17,8 +19,26 @@ LEAD_EASE = 0.04
 DEAD_ZONE_Y = 20.0
 """Pixels the body may rise or sink before the camera follows vertically, so
 one block steps and small hops leave the view still."""
+KEEP_IN_VIEW = 0.3
+"""How far from the middle, as a share of the screen, a body may be before
+the camera pulls it back harder (0.3 leaves a fifth of the screen at each
+edge): a body falling at full speed outran the slow follow and left the
+screen."""
+PULL_BACK = 0.35
+"""Share of the way past that limit the camera covers each tick."""
 SHAKE_TICKS = 12
 """Ticks a shake lasts."""
+
+
+def _pulled(distance: float, reach: float) -> float:
+    """Tell how far to pull in a body `distance` from the middle.
+
+    Returns:
+        float: Nothing within `reach`, else a share of the part beyond it.
+
+    """
+    beyond = abs(distance) - reach
+    return math.copysign(beyond * PULL_BACK, distance) if beyond > 0 else 0.0
 
 
 class Camera:
@@ -142,7 +162,11 @@ class Camera:
         self.center_y += (point[1] - self.center_y) * factor
 
     def track(
-        self, point: tuple[float, float], speed_x: float, factor: float
+        self,
+        point: tuple[float, float],
+        speed_x: float,
+        factor: float,
+        screen: tuple[float, float] | None = None,
     ) -> None:
         """Follow a moving body, looking ahead of where it runs.
 
@@ -154,13 +178,27 @@ class Camera:
         `PlayerRenderer.frame_corner`): body and camera both snap to the
         pixel grid, and apart they snapped on different ticks, so a runner
         shook a pixel to and fro against the background.
+
+        With the `screen` size given, a body further from the middle than
+        `KEEP_IN_VIEW` of it is pulled back in harder, smoothly: the slow
+        follow alone leaves a body at terminal speed off the screen, most of
+        all when zoomed in.
         """
         wanted = clamp(speed_x * LOOK_AHEAD_TICKS, -MAX_LEAD, MAX_LEAD)
         self.lead_x += (wanted - self.lead_x) * LEAD_EASE
-        self.center_x += (point[0] + self.lead_x - self.center_x) * factor
+        reach = (
+            (math.inf, math.inf)
+            if screen is None
+            else (
+                screen[0] / self._zoom * KEEP_IN_VIEW,
+                screen[1] / self._zoom * KEEP_IN_VIEW,
+            )
+        )
+        behind = point[0] + self.lead_x - self.center_x
+        self.center_x += behind * factor + _pulled(behind, reach[0])
         off = point[1] - self.center_y
         over = off - clamp(off, -DEAD_ZONE_Y, DEAD_ZONE_Y)
-        self.center_y += over * factor
+        self.center_y += over * factor + _pulled(off, reach[1])
         self._anchor_x = round(point[0]) - point[0]
 
     @property

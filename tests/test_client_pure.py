@@ -560,3 +560,20 @@ def test_a_runner_holds_still_on_the_screen_while_the_camera_follows(
         del tick
     settled = places[-300:]
     assert max(settled) - min(settled) == 0
+
+
+@pytest.mark.parametrize("zoom", [0.5, 1.0, 2.0, 4.0])
+def test_a_body_falling_at_full_speed_stays_on_the_screen(zoom: float) -> None:
+    """The slow follow alone lagged 300 pixels behind a body at 10 a tick."""
+    screen = (1280.0, 720.0)
+    cam = Camera((0.0, 0.0), zoom)
+    fall, drop = 10.0, 0.0
+    for _ in range(400):
+        drop += fall
+        cam.track((0.0, drop), 0.0, 2.0 / 60, screen)
+        shown = (drop - cam.top_left(screen)[1]) * zoom
+        assert 0 <= shown <= screen[1]
+    # Stopped, it settles back to the usual place.
+    for _ in range(600):
+        cam.track((0.0, drop), 0.0, 2.0 / 60, screen)
+    assert cam.center_y == pytest.approx(drop - DEAD_ZONE_Y, abs=1)

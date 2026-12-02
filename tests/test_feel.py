@@ -3,19 +3,27 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
 
 from sch5n.client.render.batch import WHITE
-from sch5n.client.world_view import BLINK_TINT, HURT_TINT, hurt_tint
+from sch5n.client.world_view import (
+    BLINK_TINT,
+    HURT_FLASH_TICKS,
+    HURT_TINT,
+    Flashes,
+    hurt_tint,
+)
 from sch5n.game.ambient import DEBRIS_LIFE, NUMBER_LIFE, Ambience
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import CONTACT_COOLDOWN, KINDS, Mob
-from sch5n.game.player import STRIKE_AT
+from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.vitals import Vitals
 from sch5n.net.client import CRUMBS_HIT, CRUMBS_WALL
 from sch5n.server.server import Server
 from sch5n.world.tilemap import TileMap
@@ -23,6 +31,8 @@ from tests.test_server import SETUP, join, step
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from sch5n.game.content import Content
 
 STEP_COLUMN = 3
@@ -210,11 +220,41 @@ def test_the_damage_a_player_takes_floats_up_too(
 
 
 def test_a_hurt_player_blinks_and_flashes() -> None:
-    """Fresh hits tint the player red; the protection after it blinks."""
+    """A hit tints the player red; the protection after it blinks."""
     assert hurt_tint(0) == WHITE
-    assert hurt_tint(CONTACT_COOLDOWN) == HURT_TINT
-    seen = {hurt_tint(left) for left in range(1, CONTACT_COOLDOWN - 10)}
+    assert hurt_tint(CONTACT_COOLDOWN, flash=3) == HURT_TINT
+    assert hurt_tint(0, flash=1) == HURT_TINT
+    seen = {hurt_tint(left) for left in range(1, CONTACT_COOLDOWN)}
     assert seen == {WHITE, BLINK_TINT}
+
+
+def test_any_loss_of_health_flashes_the_player_red_once() -> None:
+    """Arrows, falls and lava flash too, a respawn's protection does not."""
+    players = {
+        7: SimpleNamespace(vitals=Vitals(), hurt_cooldown=0),
+        8: SimpleNamespace(vitals=Vitals(), hurt_cooldown=0),
+    }
+    flashes = Flashes()
+    flashes.tick(cast("Mapping[int, Player]", players))
+    assert flashes.left(7) == 0
+    players[7].vitals.health -= 3
+    flashes.tick(cast("Mapping[int, Player]", players))
+    assert flashes.left(7) == HURT_FLASH_TICKS
+    assert flashes.left(8) == 0
+    # Healing, or the same health, adds nothing; the flash runs out.
+    players[7].vitals.health += 2
+    for _ in range(HURT_FLASH_TICKS):
+        flashes.tick(cast("Mapping[int, Player]", players))
+    assert flashes.left(7) == 0
+    # A respawn with a long protection time: no red in the middle of it.
+    players[8].hurt_cooldown = 180
+    for left in range(180, 0, -1):
+        players[8].hurt_cooldown = left
+        flashes.tick(cast("Mapping[int, Player]", players))
+        assert flashes.left(8) == 0
+    del players[7]
+    flashes.tick(cast("Mapping[int, Player]", players))
+    assert flashes.left(7) == 0
 
 
 def test_crumbs_and_numbers_die_out(content: Content) -> None:

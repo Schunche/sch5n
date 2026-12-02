@@ -2267,6 +2267,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 player.body.center if held is None else held,
                 player.body.vx if held is None else 0.0,
                 app.content.game.camera.smoothing / app.tick_rate,
+                app.screen,
             )
         self.camera.settle()
 

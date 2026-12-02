@@ -76,7 +76,6 @@ from sch5n.game.mobs import (
     ACT_PUFF,
     ACT_SPLIT,
     ACT_WOBBLE,
-    CONTACT_COOLDOWN,
     KINDS,
 )
 from sch5n.game.player import CONSUME_STYLE, Action
@@ -913,22 +912,63 @@ def place_item(
     )
 
 
-def hurt_tint(cooldown: int) -> RGBA:
+def hurt_tint(cooldown: int, flash: int = 0) -> RGBA:
     """Colour for a player with `cooldown` ticks of protection left.
 
-    A fresh hit tints the player red; while the protection lasts it blinks.
+    A hit (`flash` ticks of it left, see `Flashes`) tints the player red;
+    while the protection lasts it blinks.
 
     Returns:
         RGBA: White when nothing is wrong.
 
     """
+    if flash > 0:
+        return HURT_TINT
     if cooldown <= 0:
         return WHITE
-    if CONTACT_COOLDOWN - HURT_FLASH_TICKS < cooldown <= CONTACT_COOLDOWN:
-        return HURT_TINT
     if cooldown // BLINK_TICKS % 2:
         return BLINK_TINT
     return WHITE
+
+
+class Flashes:
+    """Notices the players who lost health, so their sprite flashes red.
+
+    The red used to be told from the protection after a touch of a creature,
+    which showed nothing for an arrow, a fall or lava, and a red flash in the
+    middle of the longer protection after a respawn. Losing health is what
+    every hurt has in common, and is mirrored for every player.
+    """
+
+    def __init__(self) -> None:
+        """Start with nobody flashing."""
+        self._health: dict[int, int] = {}
+        self._left: dict[int, int] = {}
+
+    def tick(self, players: Mapping[int, Player]) -> None:
+        """Start a flash for each player whose health dropped, and age them."""
+        for player_id in self._health.keys() - players.keys():
+            del self._health[player_id]
+            self._left.pop(player_id, None)
+        for player_id, left in list(self._left.items()):
+            if left > 1:
+                self._left[player_id] = left - 1
+            else:
+                del self._left[player_id]
+        for player_id, player in players.items():
+            health = player.vitals.health
+            if health < self._health.get(player_id, health):
+                self._left[player_id] = HURT_FLASH_TICKS
+            self._health[player_id] = health
+
+    def left(self, player_id: int) -> int:
+        """Tell how many ticks of red a player has left.
+
+        Returns:
+            int: Zero when not flashing.
+
+        """
+        return self._left.get(player_id, 0)
 
 
 SWIM_STYLE = "swim"
@@ -954,15 +994,20 @@ class PlayerRenderer:
         """Colour the player being drawn is tinted with."""
 
     def draw(
-        self, batch: SpriteBatch, player: Player, animator: Animator
+        self,
+        batch: SpriteBatch,
+        player: Player,
+        animator: Animator,
+        flash: int = 0,
     ) -> None:
         """Queue the player, standing on the bottom of the hitbox.
 
         Frames are drawn at their own size, centered on the hitbox, so
-        they may be wider than the body for swinging arms and legs.
+        they may be wider than the body for swinging arms and legs. `flash`
+        is the ticks of red left after a hit.
         """
         frame = animator.frame
-        self._tint = hurt_tint(player.hurt_cooldown)
+        self._tint = hurt_tint(player.hurt_cooldown, flash)
         if player.sleeping:
             # A sleeper has its own pose, eyes shut, hands on the belt.
             sleep = self.assets.mobs.get(("player", "sleep"))
@@ -1925,6 +1970,8 @@ class WorldRenderer:
         self.tiles = TileRenderer(app.assets, app.content.game.tile_size)
         self.animators: dict[int, Animator] = {}
         """Animation of each player, by id."""
+        self.flashes = Flashes()
+        """Who was hurt just now, for the red flash."""
         self.lightmap = LightMap(app.ctx)
         self._sky_memo: Memo[np.ndarray] = Memo()
         self._torch_memo: Memo[np.ndarray] = Memo()
@@ -2436,6 +2483,7 @@ class WorldRenderer:
             world.tilemap, (p.body.center for p in world.players.values())
         )
         self.tiles.doors.tick(world.tilemap)
+        self.flashes.tick(world.players)
         for player_id in self.animators.keys() - world.players.keys():
             del self.animators[player_id]
         for player_id, player in world.players.items():
@@ -2519,7 +2567,10 @@ class WorldRenderer:
         if show_players:
             for player_id, player in world.players.items():
                 self.player_renderer.draw(
-                    batch, player, self._animator(player_id, player)
+                    batch,
+                    player,
+                    self._animator(player_id, player),
+                    self.flashes.left(player_id),
                 )
         draw_particles(batch, app.assets, world.ambience, game.tile_size)
         self._draw_numbers(world.ambience)
