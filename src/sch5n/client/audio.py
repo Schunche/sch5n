@@ -350,8 +350,13 @@ class Audio:
         """The same with the loudness and place of each, for tests."""
         self.beds: dict[str, float] = dict.fromkeys(BEDS, 0.0)
         """The volume each ambience bed is asked to play at."""
+        self._levels: dict[str, float] = dict.fromkeys(BEDS, 0.0)
+        """The level, 0 to 1, each bed was last asked for, before the
+        volume settings scale it."""
         self.track: str | None = None
         """The music that is meant to be playing."""
+        self._music_level = 0.0
+        """The volume the music was last set to."""
         self.paused = False
         """Whether everything holds, while the app is in the background."""
         self._pieces: dict[str, mixer.Sound] = {}
@@ -447,6 +452,7 @@ class Audio:
         self.replaced.clear()
         self._pieces.clear()
         self.beds = dict.fromkeys(BEDS, 0.0)
+        self._levels = dict.fromkeys(BEDS, 0.0)
         if not self._ready:
             self.track = None
             return
@@ -549,7 +555,9 @@ class Audio:
         """
         volume = ambience_volume(settings)
         for name in BEDS:
-            level = max(0.0, min(1.0, levels.get(name, 0.0))) * volume
+            asked = max(0.0, min(1.0, levels.get(name, 0.0)))
+            self._levels[name] = asked
+            level = asked * volume
             self.beds[name] = level
             channel = self._bed_channels.get(name)
             if not self._ready or channel is None or self.paused:
@@ -561,6 +569,15 @@ class Audio:
             if not channel.get_busy():
                 channel.play(self.sounds[name][0], loops=-1)
             channel.set_volume(level)
+
+    def follow(self, settings: Settings) -> None:
+        """Bring the music and the beds that play to new volume settings.
+
+        The scene that asks for them only does so while it runs, and the
+        settings page that moves the sliders is a scene of its own.
+        """
+        self.ambience(self._levels, settings)
+        self._set_music_volume(music_volume(settings))
 
     def music(self, name: str | None, settings: Settings) -> None:
         """Play a track on a loop, fading from the one before; `None` stops.
@@ -590,9 +607,15 @@ class Audio:
             self._pieces[name] = piece
         self._turn = 1 - self._turn
         channel = self._channels[self._turn]
+        self._music_level = volume
         channel.set_volume(volume)
         channel.play(piece, loops=-1, fade_ms=FADE_MS)
 
     def _set_music_volume(self, volume: float) -> None:
+        # Setting the volume of a channel in the middle of its fade in cuts
+        # the fade short, so only a change of settings is passed on.
+        if volume == self._music_level:
+            return
+        self._music_level = volume
         if self._ready and self.track is not None:
             self._channels[self._turn].set_volume(volume)

@@ -404,6 +404,7 @@ class App:  # ruff: ignore[too-many-public-methods]
         if previous.language != self.settings.language:
             set_language(self.settings.language or DEFAULT_LANGUAGE)
         self._apply_cursor(previous)
+        self.audio.follow(self.settings)
         if previous.gui_scale != self.settings.gui_scale:
             self._update_viewport()
         if previous.resource_packs != self.settings.resource_packs:

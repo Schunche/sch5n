@@ -321,6 +321,52 @@ def test_the_mixer_plays_everything(monkeypatch: pytest.MonkeyPatch) -> None:
         pygame.mixer.quit()
 
 
+def test_changed_volume_settings_reach_what_already_plays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sliders act on the music and the beds that keep playing.
+
+    The settings page is a scene of its own, so they cannot wait for the
+    game to ask again.
+    """
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    audio = Audio()
+    if not audio.sounds:
+        pytest.skip("No audio device, not even a dummy one")
+    try:
+        loud = Settings(master_volume=100, music_volume=100)
+        audio.ambience({"wind": 1.0}, loud)
+        audio.music("day", loud)
+        bed = audio._bed_channels["wind"]  # ruff: ignore[private-member-access]
+        music = audio._channels[audio._turn]  # ruff: ignore[private-member-access]
+        assert bed.get_volume() == pytest.approx(
+            ambience_volume(loud), abs=0.01
+        )
+        # Asking for the same track again leaves its fade in alone.
+        music.set_volume(0.1)
+        audio.music("day", loud)
+        assert music.get_volume() == pytest.approx(0.1, abs=0.01)
+        half = Settings(master_volume=50, music_volume=100)
+        audio.follow(half)
+        assert bed.get_volume() == pytest.approx(
+            ambience_volume(half), abs=0.01
+        )
+        assert music.get_volume() == pytest.approx(
+            music_volume(half), abs=0.01
+        )
+        # Muted, the bed stops; the next slider position starts it again.
+        audio.follow(Settings(master_volume=0))
+        assert not bed.get_busy()
+        assert music.get_volume() == 0
+        audio.follow(loud)
+        assert bed.get_busy()
+        assert bed.get_volume() == pytest.approx(
+            ambience_volume(loud), abs=0.01
+        )
+    finally:
+        pygame.mixer.quit()
+
+
 class _Voice:
     """Stands in for a loaded sound and counts how often it was started."""
 

@@ -2666,3 +2666,7 @@ Design findings left for the owner (nothing changed):
 ## Review R6 (2026-12-02)
 
 - Snow with a floor looked the ground up with a numpy call for every flake (160 a frame, about 1 ms); `draw_snow` now works the flakes out as arrays and looks the floor up once (0.06 ms, same flakes drawn). Test in `tests/test_sky_polish.py`.
+## Polish audio pass (worker AU) (2026-12-02)
+
+- The volume sliders did nothing to the music and the ambience beds while the settings page was open in a game (the play scene does not tick then, and it is the scene that sets their volume). `App.update_settings` now calls `Audio.follow`, which rescales the beds (`Audio` keeps the level each was asked for) and the music at once; a master volume of 0 stops the beds and raising it starts them again. Test in `tests/test_audio.py`.
+- The game re-set the music channel volume every 30 ticks, which cut the 3 s fade in of a new track short (the volume jumped to full within 1.5 s). The volume is now only set when the settings change. Same test.
