@@ -185,9 +185,13 @@ class BlockSpec(_Model):
     hand_pickup: bool = False
     """An empty hand picks it up at once."""
     flickers: bool = False
+    """Whether its light wavers like a flame."""
+    scatter: bool = False
+    """Whether the client shows each tile with a texture picked from its
+    position, ignoring the variant stored with the tile: for a liquid, whose
+    stored variant means the surface, and that fills whole caves."""
     cooks: bool = False
     """Raw food used on it is cooked on the spot."""
-    """Whether its light wavers like a flame."""
     washes_away: bool = False
     """Whether flowing liquid sweeps the block away."""
     clings: bool = False

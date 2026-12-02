@@ -224,12 +224,14 @@ class TileRenderer:
             [xs, ys, np.full_like(xs, size), np.full_like(xs, size)], axis=1
         )
 
-    def _variants(self, chunk: Chunk, mask: np.ndarray) -> np.ndarray:
+    def _variants(
+        self, key: IntTuple2, chunk: Chunk, mask: np.ndarray
+    ) -> np.ndarray:
         """Pick the texture variant of the tiles in `mask`.
 
         Leaves show the texture of their place, two across by two down, so
-        crowns join up; every other block shows the variant it was placed
-        with.
+        crowns join up; a `scatter` block (lava) one picked from its
+        position; every other block shows the variant it was placed with.
 
         Returns:
             np.ndarray: A variant per tile.
@@ -238,10 +240,20 @@ class TileRenderer:
         variants = np.minimum(
             chunk.variants[mask], self.assets.block_uvs.shape[1] - 1
         )
+        across, down = self._local_x[mask], self._local_y[mask]
+        counts = self.assets.scatter_counts[chunk.blocks[mask]]
+        if counts.any():
+            tiles_x = across + (key[0] << CHUNK_SHIFT)
+            tiles_y = down + (key[1] << CHUNK_SHIFT)
+            hashed = (tiles_x * WALL_HASH_X) ^ (tiles_y * WALL_HASH_Y)
+            variants = np.where(
+                counts > 0,
+                (hashed & WALL_HASH_MASK) % np.maximum(counts, 1),
+                variants,
+            )
         leafy = self.assets.connect.leafy[chunk.blocks[mask]]
         if not leafy.any():
             return variants
-        across, down = self._local_x[mask], self._local_y[mask]
         return np.where(leafy, (across & 1) | ((down & 1) << 1), variants)
 
     def _chunk_instances(self, key: IntTuple2, chunk: Chunk) -> ChunkDraw:
@@ -263,7 +275,7 @@ class TileRenderer:
 
         mask = chunk.blocks != 0
         uvs = self.assets.block_uvs[
-            chunk.blocks[mask], self._variants(chunk, mask)
+            chunk.blocks[mask], self._variants(key, chunk, mask)
         ]
         instances = sprite_instances(self._rects(key, mask), uvs)
         plants = self.assets.plants[chunk.blocks[mask]]

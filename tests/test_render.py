@@ -3661,6 +3661,36 @@ def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
     batch.flush()
 
 
+MIN_LAVA_LOOKS = 2
+"""Fewest textures that make lava look like more than a pattern."""
+
+
+def test_lava_is_shown_in_textures_picked_by_position(app: App) -> None:
+    """A pool of lava is not one picture repeated, whatever variant it has."""
+    from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
+
+    blocks = app.content.blocks
+    lava = blocks.id_of("lava")
+    block = blocks.get(lava)
+    assert block is not None
+    assert app.assets.scatter_counts[lava] == len(block.spec.textures)
+    assert app.assets.scatter_counts[lava] > MIN_LAVA_LOOKS
+    tiles = TileMap(blocks)
+    for x in range(8):
+        for y in range(8):
+            tiles.set(x, y, lava, 0)
+    renderer = world_view.TileRenderer(app.assets, app.content.game.tile_size)
+    chunk = tiles.chunks[0, 0]
+    rows = renderer._chunk_instances((0, 0), chunk).blocks  # ruff: ignore[private-member-access]
+    looks = {tuple(row[4:8]) for row in rows}
+    assert len(looks) == app.assets.scatter_counts[lava]
+    # What the tile was stored with does not matter.
+    chunk.variants[:] = 1
+    chunk.revision += 1
+    again = renderer._chunk_instances((0, 0), chunk).blocks  # ruff: ignore[private-member-access]
+    assert (again[:, 4:8] == rows[:, 4:8]).all()
+
+
 def test_still_liquid_is_not_drawn_again_and_nearness_fades_it_in(
     app: App,
 ) -> None:

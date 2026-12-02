@@ -469,6 +469,21 @@ def item_images(
     return ItemImages(icons, drawn, visible, ground)
 
 
+def scatter_table(content: Content) -> np.ndarray:
+    """Count the textures of every block that is shown by position.
+
+    Returns:
+        np.ndarray: Per block id, the number of textures of a `scatter`
+        block, 0 for the others.
+
+    """
+    counts = np.zeros(len(content.blocks), dtype=np.int64)
+    for block in content.blocks:
+        if block.spec.scatter:
+            counts[block.id] = len(block.spec.textures)
+    return counts
+
+
 @dataclass(frozen=True, slots=True)
 class Animation:
     """An animation clip with its atlas regions."""
@@ -768,6 +783,9 @@ class ClientAssets:
                 "_leaf",
                 "fern",
             ))
+        self.scatter_counts = scatter_table(content)
+        """`scatter_counts[block]`: how many textures a block that is shown
+        by position has (see `BlockSpec.scatter`); 0 for other blocks."""
         self.door_partner, self.door_opened = door_pairs(content)
         """`door_partner[block]`: the other state of a door, trapdoor or gate
         (0 for other blocks), and `door_opened[block]` whether it is the open
