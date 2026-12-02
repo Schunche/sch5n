@@ -126,6 +126,7 @@
  "Seed": "Mag",
  "Seed (random)": "Mag (véletlen)",
  "A world called {name} already exists": "Már van {name} nevű világ",
+ "Too similar to the world {name}: change the name": "Túl hasonlít a(z) {name} világhoz: változtasd meg a nevet",
  "{player}'s world": "{player} világa",
  "Terrain": "Terep",
  "Mode": "Mód",

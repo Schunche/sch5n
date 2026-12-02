@@ -271,6 +271,17 @@ def test_a_name_in_use_is_refused_until_it_is_edited(
     assert form.world_name.text == "Alphax"
 
 
+def test_a_name_with_the_same_file_says_which_world_it_clashes_with(
+    app: App, screen: WorldsScene
+) -> None:
+    """Names that differ only in dropped characters share a file."""
+    form = NewWorldScene(app, screen, MainMenu(app))
+    form.world_name.text = "Alpha!"
+    form.create()
+    assert "similar" in form.message
+    assert "'Alpha'" in form.message
+
+
 def test_the_seed_label_says_random_only_while_it_is_empty(
     app: App, screen: WorldsScene
 ) -> None:
