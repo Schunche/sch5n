@@ -3883,7 +3883,7 @@ def test_walls_are_drawn_first_and_dimmed(app: App) -> None:
         Rect(0, 0, 4 * size, 4 * size),
         breakage=False,
     )
-    walls, blocks, _edges = recorder.queued
+    walls, blocks, _edges, *_ = recorder.queued
     assert len(blocks) == 1
     # The walls come first, then the rims along them, dimmed the same way.
     assert (walls[:WALL_TILES, 8:11] == WALL_SHADE).all()
@@ -3898,7 +3898,8 @@ def queued_rows(
     """Draw some tiles into a recorder.
 
     Returns:
-        list[np.ndarray]: Walls, blocks and edge overlays, as queued.
+        list[np.ndarray]: Walls, blocks, veins (if any) and edge overlays,
+        as queued; not the swinging doors and the chest lid after them.
 
     """
     size = app.content.game.tile_size
@@ -3909,7 +3910,7 @@ def queued_rows(
         Rect(-size, -size, 70 * size, 8 * size),
         breakage=False,
     )
-    return recorder.queued
+    return recorder.queued[:-2]
 
 
 def test_edges_follow_neighbours_even_across_chunks(app: App) -> None:
