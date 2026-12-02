@@ -890,12 +890,15 @@ class SettingsScene(Scene):
         self.focus.follow(focused, self._stops())
 
     def _starved(self) -> bool:
-        """Tell whether the page has rows but the table shows none of them.
+        """Tell whether the panel is too short for what it holds.
 
         Returns:
-            bool: True if no row fits the table's room.
+            bool: True if the page has rows but the table shows none of
+            them, or the page buttons run past the panel's bottom.
 
         """
+        if any(b.rect.bottom > self.panel.bottom for b in self.sidebar):
+            return True
         return bool(self.rows) and not self.table.is_visible(0, 0)
 
     def _best_footer(
