@@ -2613,3 +2613,9 @@ Design findings left for the owner (nothing changed):
 - Tin items and tools were nearly the same grey as iron (ingots 5 apart in RGB) and its tool heads lacked the dark outline every other metal has. Tin icons (ingot, armor, pickaxe, axe, sword, shovel, lopper) are recoloured a warm pewter and the tool outlines darkened.
 - Bog hag `cast` had two identical frames (a frozen pose, unlike the frost warden and pharaoh): the second frame now moves the sparkles and flickers the orb.
 - Chicken (and brown chicken) walk was one tucked-legs frame and three identical standing frames: frame 3 now has the legs apart so the cycle is tuck, stand, stride, stand.
+
+
+## Review R5 (2026-12-02)
+
+- Reviewed lightmap `torch_field`, both `scenery.frag` copies (in sync), `_free_trapped`, `_lost_interest`, terrain 27 and 28, the pause-menu Achievements button, the recipe-book arrow tooltip, `FloatingItem._nearest_room`, the shovel numbers and the new tips; checked by small experiments (walk of 6000 ticks on three generated worlds never sits inside blocks; v27 against v28 chunks differ only by added walls on air, blocks identical).
+- Hungarian grappling hook description began its second sentence in lowercase ("hatótávon belül"); fixed, with a test that no Hungarian text has a lowercase word after the end of a sentence (`tests/test_i18n_data.py`).

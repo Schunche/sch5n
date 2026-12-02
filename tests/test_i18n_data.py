@@ -59,3 +59,18 @@ def test_placeholders_match() -> None:
         != sorted(PLACEHOLDER.findall(hungarian))
     ]
     assert not bad, bad
+
+
+SENTENCE_BREAK = re.compile(r"[a-záéíóöőúüű]{4}[.!?] [a-záéíóöőúüű]")
+"""A word, then the end of a sentence, then a lowercase word."""
+
+
+def test_a_sentence_starts_with_a_capital() -> None:
+    """A translation made of several sentences begins each with a capital."""
+    catalog = i18n.load_catalog("hu")
+    bad = [
+        hungarian
+        for hungarian in catalog.values()
+        if SENTENCE_BREAK.search(hungarian)
+    ]
+    assert not bad, bad
