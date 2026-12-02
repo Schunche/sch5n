@@ -127,6 +127,15 @@ def test_a_server_error_is_not_left_as_two_bare_words() -> None:
     assert "Join again" in text
 
 
+def test_dropped_for_flooding_or_silence_says_what_to_do() -> None:
+    """Two reasons a good client can meet are sentences, not bare phrases."""
+    flood = describe_end("Too many messages", joined=True)
+    assert flood.startswith("The server dropped you")
+    assert "tell the host" in flood
+    silent = describe_end("Connection timed out", joined=True)
+    assert "Check your network" in silent
+
+
 def test_a_session_that_ends_is_logged_with_why(
     app: App, host: Server, caplog: pytest.LogCaptureFixture
 ) -> None:

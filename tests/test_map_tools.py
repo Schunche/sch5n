@@ -12,6 +12,7 @@ import pytest
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.map_tools import MapScene
 from sch5n.client.window import WindowError
+from sch5n.game.content import AIR
 from sch5n.i18n import DEFAULT_LANGUAGE, set_language
 
 if TYPE_CHECKING:
@@ -82,3 +83,49 @@ def test_the_editor_fits_its_window(
     pad = 2 * app.ui.px(12)
     assert app.text.measure(editor.toast.text, size)[0] + pad <= width
     app.close_guard = None
+
+
+def test_the_editor_says_what_changed_and_what_is_under_the_cursor(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Edits mark the title and status; saving clears them."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    editor.layout()
+    monkeypatch.setattr(editor, "mouse_tile", lambda: (3, 4))
+    monkeypatch.setattr(editor, "over_palette", lambda _pos: False)
+    assert not editor.edited
+    assert editor._hovered_name() is None  # ruff: ignore[private-member-access]
+    block, variant = editor.palette[editor.selected]
+    editor._edit(3, 4, AIR, 0)  # ruff: ignore[private-member-access]
+    assert not editor.edited, "erasing air changes nothing"
+    editor._edit(3, 4, block, variant)  # ruff: ignore[private-member-access]
+    assert editor.edited
+    assert editor._hovered_name() == editor._block_name(editor.selected)  # ruff: ignore[private-member-access]
+    lines = " ".join(editor.status_lines())
+    assert "Unsaved changes" in lines
+    assert "Ctrl+S: save" in lines
+    assert editor._hovered_name() in lines  # ruff: ignore[private-member-access]
+    editor.save()
+    assert not editor.edited
+    assert "Unsaved changes" not in " ".join(editor.status_lines())
+
+
+def test_undo_takes_back_the_last_stroke(app: App, tmp_path: Path) -> None:
+    """A stroke is undone whole, back to what was there."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    block, variant = editor.palette[editor.selected]
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert editor.toast is not None
+    assert editor.toast.text == "Nothing to undo"
+    for x in range(3):
+        editor._edit(x, 0, block, variant)  # ruff: ignore[private-member-access]
+    editor._undo.append(editor._stroke)  # ruff: ignore[private-member-access]
+    editor._stroke = []  # ruff: ignore[private-member-access]
+    editor._edit(1, 0, AIR, 0)  # ruff: ignore[private-member-access]
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert editor.tilemap.get(1, 0) == block
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert len(editor.tilemap) == 0
+    assert editor.toast.text == "Undone"

@@ -72,6 +72,9 @@ PALETTE_LABEL = PALETTE_TEXT_SIZE + 8
 """Height of the palette's title and of the block name below it."""
 PALETTE_SCROLLBAR = 4
 
+UNDO_STROKES = 50
+"""How many strokes (a press of the mouse to its release) can be undone."""
+
 TOAST_TEXT_SIZE = 18
 TOAST_PADDING = 12
 TOAST_TOP = 16
@@ -135,6 +138,13 @@ class MapScene(Scene):
             self.tilemap = TileMap(blocks)
         self._saved = tilemap_to_json(self.tilemap)
         """The map as loaded or last saved."""
+        self.edited = False
+        """Whether a tile changed since the map was loaded or last saved.
+        Cheap to ask every frame, unlike `unsaved`, which is exact."""
+        self._undo: list[list[tuple[int, int, int, int]]] = []
+        """Strokes made, each the tiles as they were: x, y, block, variant."""
+        self._stroke: list[tuple[int, int, int, int]] = []
+        """The stroke being made, while a button is held."""
         self.prompting = False
         """Whether the unsaved changes question is shown."""
         self.buttons: list[Button] = []
@@ -159,8 +169,13 @@ class MapScene(Scene):
         """Rows of the palette scrolled past."""
         self._wheel = 0.0
         """Wheel movement over the palette not yet worth a row."""
-        title = tr("Map Editor") if editing else tr("Map Viewer")
-        app.window.set_title(f"{map_path.stem} - {title}")
+        self._set_title()
+
+    def _set_title(self) -> None:
+        """Name the map and the tool in the window's title, `*` if edited."""
+        title = tr("Map Editor") if self.editing else tr("Map Viewer")
+        mark = " *" if self.edited else ""
+        self.app.window.set_title(f"{self.map_path.stem}{mark} - {title}")
 
     @property
     def keys(self) -> ContextBinds:
@@ -201,6 +216,8 @@ class MapScene(Scene):
             self._notify(tr("Not saved, {reason}", reason=reason), error=True)
             return False
         self._saved = tilemap_to_json(self.tilemap)
+        self.edited = False
+        self._set_title()
         self._notify(tr("Saved {name}", name=self.map_path.name))
         LOGGER.info("Saved %s tiles to %s", len(self.tilemap), self.map_path)
         return True
@@ -361,6 +378,8 @@ class MapScene(Scene):
                 self.app.switch(SettingsScene(self.app, back=self))
             case Action.SAVE if self.editing:
                 self.save()
+            case Action.UNDO if self.editing:
+                self._undo_stroke()
             case Action.NEXT_TILE if self.editing:
                 self._select(self.selected + 1)
             case Action.PREVIOUS_TILE if self.editing:
@@ -450,15 +469,50 @@ class MapScene(Scene):
         x, y = self.mouse_tile()
         place = binds.is_held(Action.PLACE_TILE, window)
         erase = binds.is_held(Action.ERASE_TILE, window)
+        if not (place or erase) and self._stroke:
+            self._undo.append(self._stroke)
+            self._stroke = []
+            del self._undo[:-UNDO_STROKES]
         if self._await_release:
             self._await_release = place or erase
         elif self.over_palette(window.mouse_pos):
             return
         elif place:
             block, variant = self.palette[self.selected]
-            self.tilemap.set(x, y, block, variant)
+            self._edit(x, y, block, variant)
         elif erase:
-            self.tilemap.set(x, y, AIR)
+            self._edit(x, y, AIR, 0)
+
+    def _undo_stroke(self) -> None:
+        """Put back the tiles of the last stroke."""
+        if self._stroke:
+            self._undo.append(self._stroke)
+            self._stroke = []
+        if not self._undo:
+            self._notify(tr("Nothing to undo"))
+            return
+        stroke = self._undo.pop()
+        for x, y, block, variant in reversed(stroke):
+            self.tilemap.set(x, y, block, variant)
+        self._notify(tr("Undone"))
+
+    def _edit(self, x: int, y: int, block: int, variant: int) -> None:
+        """Put a tile on the map, and note that the map changed if it did."""
+        tilemap = self.tilemap
+        if tilemap.get(x, y) == block and (
+            block == AIR or tilemap.get_variant(x, y) == variant
+        ):
+            return
+        self._stroke.append((
+            x,
+            y,
+            tilemap.get(x, y),
+            tilemap.get_variant(x, y),
+        ))
+        tilemap.set(x, y, block, variant)
+        if not self.edited:
+            self.edited = True
+            self._set_title()
 
     def status_lines(self) -> list[str]:
         """Text shown in the corner.
@@ -478,10 +532,33 @@ class MapScene(Scene):
                 tiles=len(self.tilemap),
             )
         ]
+        if self.editing:
+            if (name := self._hovered_name()) is not None:
+                parts.append(name)
+            if self.edited:
+                parts.append(tr(PROMPT_TITLE))
+            save = self.keys.slots(Action.SAVE)[0]
+            if save:
+                parts.append(tr("{key}: save", key=save.label))
         if settings:
             parts.append(tr("{key}: controls", key=settings.label))
         parts.append(tr("Esc: quit"))
         return self._wrapped(parts)
+
+    def _hovered_name(self) -> str | None:
+        """Name of the block under the mouse cursor.
+
+        Returns:
+            str | None: None over air, the palette and the question.
+
+        """
+        if self.prompting or self.over_palette(self.app.window.mouse_pos):
+            return None
+        x, y = self.mouse_tile()
+        block = self.tilemap.get(x, y)
+        if block == AIR:
+            return None
+        return self._name(block, self.tilemap.get_variant(x, y))
 
     def _wrapped(self, parts: list[str]) -> list[str]:
         """Put the parts of the status text on as few lines as fit.
@@ -564,7 +641,15 @@ class MapScene(Scene):
             str: The name.
 
         """
-        block_id, variant = self.palette[index]
+        return self._name(*self.palette[index])
+
+    def _name(self, block_id: int, variant: int) -> str:
+        """Name of a block, numbered if it has variants.
+
+        Returns:
+            str: The name.
+
+        """
         block = self.app.content.blocks.get(block_id)
         if block is None:
             return "?"

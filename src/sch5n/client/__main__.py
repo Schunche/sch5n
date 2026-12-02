@@ -20,11 +20,13 @@ from sch5n.client.window import (
     GL_VARIABLE,
     request_window,
 )
-from sch5n.game.config import GameMode
+from sch5n.error.exceptions import ParseError
+from sch5n.game.config import GameMode, load_model
+from sch5n.game.content import BlockRegistry, BlocksFile
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
-from sch5n.utility.path import MAPS_DIR, is_developing
-from sch5n.world.io import DEFAULT_MAP, is_protected, map_file
+from sch5n.utility.path import DATA_DIR, MAPS_DIR, is_developing
+from sch5n.world.io import DEFAULT_MAP, is_protected, load_tilemap, map_file
 lazy from sch5n.client.app import App, Options
 lazy from sch5n.client.scenes.language import LanguageScene
 lazy from sch5n.client.scenes.map_tools import MapScene
@@ -94,6 +96,22 @@ def _missing_map(map_path: Path) -> str:
     names = sorted(file.stem for file in MAPS_DIR.glob("*.json"))
     found = f" (the maps are: {", ".join(names)})" if names else ""
     return f"there is no map named {map_path.stem!r}{found}"
+
+
+def _unreadable_map(map_path: Path) -> str | None:
+    """Say why an existing map file cannot be read, before a window opens.
+
+    Returns:
+        str | None: The reason, or None if the map loads.
+
+    """
+    blocks = BlockRegistry(load_model(BlocksFile, DATA_DIR / "blocks.json"))
+    try:
+        load_tilemap(map_path, blocks)
+    except (OSError, ValueError, ParseError) as error:
+        reason = error.strerror if isinstance(error, OSError) else None
+        return f"cannot read the map {map_path}: {reason or error}"
+    return None
 
 
 def _apply_window_choice(
@@ -205,6 +223,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.map is not None and not args.map.exists():
         parser.error(_missing_map(args.map))
+    if args.map is not None and (problem := _unreadable_map(args.map)):
+        parser.error(problem)
 
     software_gl.enter()
     _init()
@@ -287,6 +307,8 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
     map_path = args.map or map_file(DEFAULT_MAP)
     if not map_path.exists() and not (args.edit or args.edit_default):
         parser.error(f"{_missing_map(map_path)}; --edit starts a new one")
+    if map_path.exists() and (problem := _unreadable_map(map_path)):
+        parser.error(problem)
     if args.edit and is_protected(map_path):
         hint = (
             " To change it on purpose, use `view --edit-default`."

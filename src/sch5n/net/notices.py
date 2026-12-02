@@ -30,8 +30,23 @@ HOST_LEFT = "The host left the game"
 """The reason a hosting player gives the guests when they leave."""
 SERVER_ERROR = "Server error"
 """The reason of a player the server dropped after a bug of its own."""
+FLOODING = "Too many messages"
+"""The reason of a player who sent more than the server takes."""
+TIMED_OUT = "Connection timed out"
+"""The reason of a player the server has not heard from for a while."""
 SLOW = "Too slow to keep up"
 """The reason of a connection that fell too far behind."""
+DROPPED = {
+    FLOODING: (
+        "The server dropped you for sending too many messages. Join again;"
+        " if it keeps happening, tell the host."
+    ),
+    TIMED_OUT: (
+        "The server had not heard from you for a while and closed the"
+        " connection. Check your network and join again."
+    ),
+}
+"""What to tell a player the server dropped for one of those reasons."""
 
 
 def _describe_connect_error_english(
@@ -147,7 +162,7 @@ def _describe_end_english(reason: str, *, joined: bool) -> str:
         str: A sentence for the player.
 
     """
-    if lost := _describe_lost(reason, joined=joined):
+    if lost := _describe_lost(reason, joined=joined) or DROPPED.get(reason):
         return lost
     if reason == "The server closed":
         return "The server was shut down."
