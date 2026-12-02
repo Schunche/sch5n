@@ -22,7 +22,7 @@ import numpy as np
 from sch5n.game.content import AIR
 from sch5n.game.mining import MOUNT_FLOOR, MOUNT_LEFT, MOUNT_RIGHT
 from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
-from sch5n.world import strata
+from sch5n.world import cavelife, strata
 from sch5n.world.anchors import Anchors
 from sch5n.world.biomes import (
     BASE_ROWS,
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 23
+TERRAIN_VERSION = 24
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -168,6 +168,10 @@ WOOD_VERSION = 23
 columns: with a lake at the home column the spawn was found a long way off
 (in a desert or at the end of a clearing, with no tree in reach for the
 first minutes)."""
+UNDERGROWTH_VERSION = 24
+"""First terrain version whose caves grow what suits their biome (`cavelife`):
+cobwebs, bones and dead bushes in the dry lands, ferns and thick vines in the
+jungle, cattails and lily pads in the swamp, frozen pools in the tundra."""
 SPAWN_WOOD = 30
 """Columns on each side of a spawn point that must hold a tree's trunk."""
 LUSH_WAVES = (48.0, 14.0)
@@ -297,6 +301,10 @@ BED_ROWS = 3
 WATER_LEVEL = BASE + 9
 """Tile row of the surface of lakes: land lower than this is flooded."""
 _LUSH_CACHE = 20000
+CACHE_KEPT = 4096
+"""Most answers a small cache of the land (huts, wells, shrines, region
+edges, `is_land`, `dry_column`) keeps; it is emptied past that, and the
+answers are worked out again from the seed when asked, the same."""
 """Answers of `Terrain.lush` kept before the cache starts over."""
 EXTRAS_VERSION = 2
 """First terrain version with the lilies, ferns, rocks and fallen logs."""
@@ -746,8 +754,15 @@ _FEATURES = {
         "lush_rock",
         "rock",
         "bush",
+        "cave_life",
     ))
 }
+
+
+def _make_room[K, V](cache: dict[K, V]) -> None:
+    """Empty a small cache of the land that has filled up (`CACHE_KEPT`)."""
+    if len(cache) >= CACHE_KEPT:
+        cache.clear()
 
 
 def _share(
@@ -983,15 +998,35 @@ class Terrain:
                 2 * REGION_JITTER + 1
             )
             edge = region * REGION - HOME_HALF + jitter - REGION_JITTER
+        _make_room(self._bounds)
         self._bounds[region] = edge
         return edge
 
     def _region_biome(self, region: int) -> str:
         """Biome of a region: plains at home, never the same twice in a row."""  # ruff: ignore[docstring-missing-returns]
-        if region in self._biome_of_region:
-            return self._biome_of_region[region]
+        known = self._biome_of_region.get(region)
+        if known is not None:
+            return known
+        # Each region follows the one nearer home, so walk out from the
+        # nearest known one (a loop: a recursion hit the limit at about a
+        # thousand regions, 90 000 columns from home).
         step = 1 if region > 0 else -1
-        previous = self._region_biome(region - step)
+        edge = region
+        while edge not in self._biome_of_region:
+            edge -= step
+        for here in range(edge + step, region + step, step):
+            self._biome_of_region[here] = self._next_biome(
+                here, self._biome_of_region[here - step]
+            )
+        return self._biome_of_region[region]
+
+    def _next_biome(self, region: int, previous: str) -> str:
+        """Pick the biome of a region from the one before it (towards home).
+
+        Returns:
+            str: A biome name, not `previous`.
+
+        """
         options = [name for name in self._names if name != previous]
         if self.version >= 2:  # ruff: ignore[magic-value-comparison]
             near = [
@@ -1001,7 +1036,6 @@ class Terrain:
             ]
             options = near or options
         pick = int(hash2(self._salts["biome"], region, 0)) % len(options)
-        self._biome_of_region[region] = options[pick]
         return options[pick]
 
     def biome_names(self, columns: np.ndarray) -> list[str]:
@@ -1651,6 +1685,8 @@ class Terrain:
         self._vaults(blocks, x0, y0)
         self._mines(blocks, x0, y0)
         self._cave_decor(blocks, window, x0, y0, names)
+        if self.version >= UNDERGROWTH_VERSION:
+            self._undergrowth(blocks, window, columns, rows, heights, names)
         return blocks
 
     def _cave_decor(
@@ -1696,6 +1732,62 @@ class Terrain:
             (plan.crystal, "glow_crystal"),
         ):
             blocks[mask & free] = ids[name]
+
+    def _undergrowth(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, too-many-locals]
+        self,
+        blocks: np.ndarray,
+        window: np.ndarray,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+        names: list[str],
+    ) -> None:
+        """Grow what each biome's caves hold (version 24, `cavelife`).
+
+        The lakes are looked at a row above and below the chunk, and a few
+        columns to the sides, so a pool's skin of ice or a lily pad on the
+        edge of a chunk is the same in both chunks.
+        """
+        assert self._caves is not None  # ruff: ignore[assert]
+        x0, y0, size = int(columns[0]), int(rows[0]), len(columns)
+        inner = (slice(MARGIN, MARGIN + size),) * 2
+        cave = window[inner]
+        wide = self._structure_mask(x0 - 1, y0, size + 2, size)
+        built = wide[:, 1:-1] | wide[:, :-2] | wide[:, 2:]
+        reach = cavelife.WATER_REACH
+        lakes = self._caves.liquids(
+            x0 - reach, y0 - 1, size + 2 * reach, size + 2
+        )
+        lake = lakes.get("water")
+        surface = np.zeros((size + 2, size), dtype=bool)
+        near = np.zeros(size, dtype=bool)
+        if lake is not None:
+            carved = window[
+                MARGIN - 1 : MARGIN + size + 1,
+                MARGIN - reach : MARGIN + size + reach,
+            ]
+            wet = lake & carved
+            middle = wet[:, reach : reach + size]
+            free = carved[:, reach : reach + size] & ~middle
+            surface[1:] = middle[1:] & free[:-1]
+            around = wet[1:-1].any(axis=0)
+            for shift in range(2 * reach + 1):
+                near |= around[shift : shift + size]
+        tiles = cavelife.Tiles(
+            blocks=blocks,
+            cave=cave,
+            depth=rows[:, None] - heights[None, :],
+            built=built,
+            solid=self.blocks.solid,
+            lands=names,
+            columns=columns,
+            rows=rows,
+            ids=self._ids,
+            salt=self._salts["cave_life"],
+            surface=surface,
+            shore=near,
+        )
+        cavelife.grow(tiles)
 
     def _structure_mask(
         self, left: int, top: int, width: int, height: int
@@ -2159,7 +2251,9 @@ class Terrain:
 
         """
         if cell not in self._huts_made:
-            self._huts_made[cell] = self._hut_at(cell)
+            found = self._hut_at(cell)
+            _make_room(self._huts_made)
+            self._huts_made[cell] = found
         return self._huts_made[cell]
 
     def _well_spot(self, cell: int) -> tuple[int, int] | None:
@@ -2170,7 +2264,9 @@ class Terrain:
 
         """
         if cell not in self._wells_made:
-            self._wells_made[cell] = self._well_at(cell)
+            found = self._well_at(cell)
+            _make_room(self._wells_made)
+            self._wells_made[cell] = found
         return self._wells_made[cell]
 
     def _standing(
@@ -2355,6 +2451,7 @@ class Terrain:
                     and not self._standing(left, right, ("hut",))
                 ):
                     found = (left, min(tops), kind)
+        _make_room(self._shrines_made)
         self._shrines_made[cell] = found
         return found
 
@@ -3042,11 +3139,13 @@ class Terrain:
         key = (column, room, shore)
         known = self._land.get(key)
         if known is None:
-            known = self._land[key] = all(
+            known = all(
                 self.surface(column + d) <= WATER_LEVEL - shore
                 and (self._caves is None or not self.opening_at(column + d))
                 for d in range(-room, room + 1)
             )
+            _make_room(self._land)
+            self._land[key] = known
         return known
 
     def dry_column(self, near: int, *, reach: int = 4000) -> int:
@@ -3062,7 +3161,9 @@ class Terrain:
         """
         known = self._dry.get((near, reach))
         if known is None:
-            known = self._dry[near, reach] = self._find_dry(near, reach)
+            known = self._find_dry(near, reach)
+            _make_room(self._dry)
+            self._dry[near, reach] = known
         return known
 
     def _find_dry(self, near: int, reach: int) -> int:
