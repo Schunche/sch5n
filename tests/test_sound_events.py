@@ -216,6 +216,36 @@ def test_a_creature_struck_down_is_heard_too(
     assert "thump" in audio.played
 
 
+def test_a_client_hears_the_voice_of_a_creature_the_server_hurt(
+    server: Server, content: Content
+) -> None:
+    """The kind and id of a creature reach the client with the blow."""
+    alice = join(server, content)
+    audio = Audio(enabled=False)
+    ears = Soundscape(audio)
+    listen(server, [alice], ears, WARMUP)
+    me = world_of(alice).player
+    assert me is not None
+    server.game.mobs[900] = Mob(
+        KINDS["rabbit"], (me.body.x + 2 * SIZE, me.body.y)
+    )
+    listen(server, [alice], ears, 3)
+    audio.cues.clear()
+    server.game.mobs[900].health -= 1
+    listen(server, [alice], ears, 2)
+    hurt = [c for c in audio.cues if c.name == "voice_squeak"]
+    assert len(hurt) == 1
+    # The id keeps the pitch of its voice from one cry to the next.
+    assert hurt[0].variant is not None
+    swinger = server.game.players[world_of(alice).local_id]
+    swinger.start_swing(None, me.body.center[0] + SIZE, punch=True)
+    del server.game.mobs[900]
+    audio.cues.clear()
+    listen(server, [alice], ears, 2)
+    dying = [c for c in audio.cues if c.name == "voice_squeak_death"]
+    assert [c.variant for c in dying] == [hurt[0].variant]
+
+
 def test_sand_lands_with_a_thud_and_crushes_what_is_under_it(
     server: Server, content: Content
 ) -> None:
