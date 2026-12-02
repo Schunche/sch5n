@@ -1184,6 +1184,9 @@ class ClientSession:
         self._arriving = arriving
         if (
             self.state is not SessionState.PLAYING
+            # A connection that closed has its own reason, as when the
+            # server dropped a client that did not poll for a long while.
+            or self.connection.closed
             or now - self._heard <= SILENCE_TIMEOUT
         ):
             return False

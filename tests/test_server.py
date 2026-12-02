@@ -1706,6 +1706,28 @@ def test_a_server_that_goes_quiet_is_given_up_on(
     assert "stopped answering" in describe_end(SILENT, joined=False)
 
 
+def test_a_connection_closed_during_a_long_pause_keeps_its_reason(
+    server: Server,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A client that did not poll for a while is told why it was dropped.
+
+    After a suspend longer than the silence limit the server may have hung
+    up on the client already; its reason must not be replaced by "the
+    server stopped answering".
+    """
+    session = join(server, content)
+    clock = [time.monotonic()]
+    monkeypatch.setattr(client_module, "monotonic", lambda: clock[0])
+    session._heard = clock[0]  # ruff: ignore[private-member-access]
+    session.connection.close("Too slow to keep up")
+    clock[0] += SILENCE_TIMEOUT + 5
+    session.poll()
+    assert session.state is SessionState.CLOSED
+    assert session.error == "Too slow to keep up"
+
+
 def test_a_player_whose_client_is_still_getting_the_world_cannot_be_hurt(
     server: Server, content: Content
 ) -> None:

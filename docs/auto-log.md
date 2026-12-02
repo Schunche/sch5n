@@ -2833,3 +2833,6 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 ## Polish small-window HUD (worker H2) (2026-12-02)
 
 - Chat over the player's figure at 400x300 to 480x340: the chat is 45 % of the window wide and starts at the left edge, so below a 520 px window its reserved place reached the figure (6 px at 400 wide). Only the touch layout stopped the top left stack short of the figure (`_stop_short`); now every layout does. Test in `tests/test_small_window_hud.py`, which also sweeps the extreme sizes (`ui_rig.EXTREME_SIZES`).
+
+## Review R10 (2026-12-02)
+- Silent-server check: a connection that had closed (the server dropped a client that was suspended or not polled for over 20 s) was reported as "the server stopped answering" in place of its own reason; a closed connection now keeps its reason (test in `tests/test_server.py`).
