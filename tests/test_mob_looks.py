@@ -213,3 +213,48 @@ def test_the_look_memory_forgets_the_oldest_first() -> None:
         looks.of(mob_id, bird)
     assert looks.of(REMEMBERED + 4, bird) is looks.of(REMEMBERED + 4, bird)
     assert looks.of(0, bird).kind == first.kind
+
+
+MANNER_CLIPS = ("idle", "idle_1", "idle_2", "idle_3")
+"""The ways to stand about."""
+MANNERS = ("zombie", "skeleton", "spider", "slime")
+"""Creatures with several ways to stand about, and a flinch and a reach."""
+ART_PIXEL = {"zombie": 2, "skeleton": 2, "spider": 2, "slime": 1}
+"""Side of a whole art pixel in the frames of each creature."""
+
+
+@pytest.mark.parametrize("name", MANNERS)
+def test_every_manner_flinch_and_reach_is_drawn(name: str) -> None:
+    """Clips exist with frames of the idle size, in whole art pixels."""
+    animations = load_animations(path.DATA_DIR)
+    clips = animations.mobs[name]
+    assert {"idle_1", "idle_2", "idle_3", "hurt", "reach"} <= clips.keys()
+    size = pygame.image.load(
+        TEXTURES.parent / clips["idle"].path / "0.png"
+    ).get_size()
+    side = ART_PIXEL[name]
+    for action in ("idle_1", "idle_2", "idle_3", "hurt", "reach"):
+        frames = sorted((TEXTURES.parent / clips[action].path).glob("*.png"))
+        assert frames, (name, action)
+        for frame in frames:
+            image = pygame.image.load(frame)
+            assert image.get_size() == size, frame
+            data = np.frombuffer(pygame.image.tobytes(image, "RGBA"), np.uint8)
+            grid = data.reshape(size[1], size[0], 4)
+            blocks = grid[::side, ::side]
+            assert (
+                np.repeat(np.repeat(blocks, side, 0), side, 1) == grid
+            ).all()
+    # The manners really differ in what they show.
+    assert len({
+        tuple(clips[a].sequence) for a in clips if a.startswith("idle")
+    }) == len(MANNER_CLIPS)
+
+
+def test_birds_butterflies_and_bats_have_several_ways_to_fly() -> None:
+    """Fliers have flight patterns besides the plain flap."""
+    animations = load_animations(path.DATA_DIR)
+    for name in ("bat", "bird", "bird_snow", "butterfly_blue", "firefly"):
+        assert {"fly_1", "fly_2", "fly_3"} <= animations.mobs[name].keys(), (
+            name
+        )

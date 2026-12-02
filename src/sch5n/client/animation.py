@@ -72,6 +72,8 @@ class Animator:
         """The clip playing now: `action`, or a transition into it."""
         self.age = 0
         """Ticks since `clip` started."""
+        self._spare = 0.0
+        """Part of a tick that a slowed or hurried clip has not yet used."""
 
     @property
     def in_transition(self) -> bool:
@@ -93,24 +95,35 @@ class Animator:
         return int(self._rng.integers(FIDGET_WAIT[0], FIDGET_WAIT[1] + 1))
 
     def update(
-        self, action: str, *, paused: bool = False, busy: bool = False
+        self,
+        action: str,
+        *,
+        paused: bool = False,
+        busy: bool = False,
+        rate: float = 1.0,
     ) -> None:
         """Advance one tick, following the mob's current action.
 
         A `paused` clip keeps its frame (a change of action still plays).
-        A `busy` mob (swinging a tool, say) shows no fidget.
+        A `busy` mob (swinging a tool, say) shows no fidget. The clip runs
+        `rate` times as fast as its frame time says, so legs can follow the
+        speed of the feet.
         """
         if action != self.action:
             bridge = self._bridges.get((self.action, action))
             self.action = action
             self.clip = bridge if bridge is not None else action
             self.age = 0
+            self._spare = 0.0
             self._calm = 0
             return
 
         if paused:
             return
-        self.age += 1
+        self._spare += rate
+        whole = int(self._spare)
+        self._spare -= whole
+        self.age += whole
         if busy:
             self._calm = 0
             if self.fidgeting:

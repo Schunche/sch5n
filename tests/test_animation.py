@@ -233,3 +233,15 @@ def test_a_sequenced_clip_lasts_its_sequence() -> None:
         clip(2, loop=False).frames,
     )
     assert sequenced.duration == 4 * TICKS
+
+
+def test_a_clip_runs_faster_or_slower_with_its_rate() -> None:
+    """Half the rate takes twice the ticks to reach a frame."""
+    fast, slow, even = animator("run"), animator("run"), animator("run")
+    for _ in range(TICKS * 2):
+        fast.update("run", rate=2.0)
+        slow.update("run", rate=0.5)
+        even.update("run")
+    assert fast.age == TICKS * 4
+    assert slow.age == TICKS
+    assert even.age == TICKS * 2

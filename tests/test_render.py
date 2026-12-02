@@ -3315,6 +3315,68 @@ def test_creatures_animate_from_how_they_move(app: App) -> None:
     assert len(frames) > 1
 
 
+def test_hostile_creatures_flinch_reach_and_idle_in_their_own_way(
+    app: App,
+) -> None:
+    """A hit one flinches, one by a player reaches, and idlers differ."""
+    from sch5n.client.mob_look import MobLooks  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.world_view import mob_clip_name, mob_frame  # ruff: ignore[import-outside-top-level]
+
+    looks = MobLooks(app.animations.variants, 32)
+    for kind in ("zombie", "skeleton", "spider", "slime"):
+        mob = Mob(KINDS[kind], (0.0, 0.0))
+        look = looks.of(1, mob)
+        assert mob_clip_name(app.assets, mob, look) == (kind, "idle")
+        mob.hurt = 1
+        assert mob_clip_name(app.assets, mob, look) == (kind, "hurt")
+        mob.hurt = 0
+        looks.tick({1: mob}, None, [(40.0, 20.0)])
+        assert mob_clip_name(app.assets, mob, looks.of(1, mob))[1] == "reach"
+        looks.tick({1: mob}, None, [(900.0, 20.0)])
+        assert mob_clip_name(app.assets, mob, looks.of(1, mob))[1] == "idle"
+    # Individuals differ in manner, and a manner is a clip of its own.
+    zombie = Mob(KINDS["zombie"], (0.0, 0.0))
+    manners = {
+        mob_clip_name(app.assets, zombie, looks.of(i, zombie))[1]
+        for i in range(40)
+    }
+    assert manners == {"idle", "idle_1", "idle_2", "idle_3"}
+    seen = set()
+    for age in range(0, 600, 4):
+        zombie.age = age
+        seen.add(mob_frame(app.assets, zombie, looks.of(2, zombie)).uv)
+    assert len(seen) > 1
+
+
+STEPS_RUN = 100
+"""Ticks the creatures of the stride test walk."""
+
+
+def test_a_walk_cycle_follows_the_ground_covered(app: App) -> None:
+    """A creature that moves at twice the pace steps twice as often."""
+    from sch5n.client.mob_look import MobLooks  # ruff: ignore[import-outside-top-level]
+
+    looks = MobLooks(app.animations.variants, 32)
+    zombie = Mob(KINDS["zombie"], (0.0, 0.0))
+    speed = KINDS["zombie"].speed
+    stride = {}
+    for name, pace in (
+        ("slow", speed / 2),
+        ("usual", speed),
+        ("fast", speed * 2),
+    ):
+        mob_id = len(stride) + 1
+        zombie.body.vx = pace
+        for _ in range(STEPS_RUN):
+            looks.tick({mob_id: zombie}, None, [])
+        stride[name] = looks.of(mob_id, zombie).gait
+    assert stride["slow"] < stride["usual"] < stride["fast"]
+    assert stride["usual"] == STEPS_RUN
+    zombie.body.vx = 0.0
+    looks.tick({3: zombie}, None, [])
+    assert looks.of(3, zombie).gait == stride["fast"]
+
+
 def test_every_sword_style_has_a_drawn_swing(app: App) -> None:
     """The combo's underhand and stab swings have keyframes, and draw."""
     from sch5n.game.player import Swing  # ruff: ignore[import-outside-top-level]

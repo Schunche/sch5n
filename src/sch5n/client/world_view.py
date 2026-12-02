@@ -15,7 +15,7 @@ from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
-from sch5n.client.mob_look import Look, MobLooks
+from sch5n.client.mob_look import WALK_SPEED, Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
     WHITE,
@@ -1525,14 +1525,32 @@ GLOW_PULSE = 0.55
 dimmest."""
 
 
-WALK_SPEED = 0.1
-"""Pixels per tick above which a creature is walking."""
 AIR_SPEED = 0.5
 """Vertical pixels per tick above which a creature is jumping or falling."""
 
 
 WARNINGS = {ACT_WOBBLE: "wobble", ACT_PUFF: "puff", ACT_SPLIT: "wobble"}
 """Animation a boss plays while it warns of what it does next."""
+
+
+RUN_RATE = (0.5, 1.5)
+"""Slowest and fastest a player's run cycle plays, as a share of its pace."""
+
+
+def _stride_rate(player: Player) -> float:
+    """Tell how fast a player's legs go, from how fast the player moves.
+
+    Returns:
+        float: 1 at the usual top speed, less while speeding up or in a
+        slowing effect, more while sprinting; always 1 off the ground.
+
+    """
+    if player.action is not Action.RUN:
+        return 1.0
+    low, high = RUN_RATE
+    return min(
+        high, max(low, abs(player.body.vx) / max(player.tuning.max_speed, 0.1))
+    )
 
 
 def mob_action(mob: Mob) -> str:  # ruff: ignore[too-many-return-statements]
@@ -1564,6 +1582,40 @@ def mob_action(mob: Mob) -> str:  # ruff: ignore[too-many-return-statements]
             return "walk" if abs(vx) > WALK_SPEED else "idle"
 
 
+BUSY_ACTIONS = frozenset({"cast", "wobble", "puff", "hang"})
+"""Actions that a flinch or a reach never replaces."""
+
+
+def mob_clip_name(
+    assets: ClientAssets, mob: Mob, look: Look | None
+) -> tuple[str, str]:
+    """Choose the clip a creature plays: its kind's name and the action.
+
+    A creature that is hurt flinches and one reaching for a player lifts its
+    arms, where its kind has such a clip; a standing or flying one plays its
+    own manner of it (`idle_2`) if its kind has more than one.
+
+    Returns:
+        tuple[str, str]: Kind (or variant) name, and action.
+
+    """
+    name = mob.kind.name if look is None else look.kind
+    action = mob_action(mob)
+    if action in BUSY_ACTIONS:
+        return name, action
+    if mob.hurt and (name, "hurt") in assets.mobs:
+        return name, "hurt"
+    if look is None:
+        return name, action
+    if look.reach and (name, "reach") in assets.mobs:
+        return name, "reach"
+    if look.style and action in {"idle", "fly"}:
+        styled = f"{action}_{look.style}"
+        if (name, styled) in assets.mobs:
+            return name, styled
+    return name, action
+
+
 def mob_frame(
     assets: ClientAssets, mob: Mob, look: Look | None = None
 ) -> Region:
@@ -1578,11 +1630,15 @@ def mob_frame(
         Region: What to draw.
 
     """
-    name = mob.kind.name if look is None else look.kind
-    clip = assets.mobs.get((name, mob_action(mob)))
+    name, action = mob_clip_name(assets, mob, look)
+    clip = assets.mobs.get((name, action))
     if clip is None:
         return assets.mob_sprites[mob.kind.name]
-    return clip.frame(mob.age + (0 if look is None else look.phase))
+    if look is None:
+        return clip.frame(mob.age)
+    # A walker's legs go by the ground it covered, not by the clock.
+    age = look.gait if action == "walk" and look.gait is not None else mob.age
+    return clip.frame(age + look.phase)
 
 
 def fall_of(
@@ -2596,6 +2652,11 @@ class WorldRenderer:
         """
         deaths = list(deaths)
         self.crowd.tick(world.mobs, {death.mob for death in deaths}, view)
+        self.looks.tick(
+            world.mobs,
+            world.tilemap,
+            [player.body.center for player in world.players.values()],
+        )
         for death in deaths:
             if death.kind == PLAYER or death.kind in KINDS:
                 look = None
@@ -2621,6 +2682,7 @@ class WorldRenderer:
                 paused=player.action is Action.CLIMB
                 and player.body.vy > -CLIMB_MOVING,
                 busy=player.swing is not None or player.sleeping,
+                rate=_stride_rate(player),
             )
 
     def _draw_numbers(self, ambience: Ambience) -> None:

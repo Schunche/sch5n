@@ -19,11 +19,21 @@
         },
         "zombie": {
             "idle": {"path": "mob/zombie/idle", "frame_ticks": 30, "loop": true},
-            "walk": {"path": "mob/zombie/walk", "frame_ticks": 8, "loop": true}
+            "walk": {"path": "mob/zombie/walk", "frame_ticks": 8, "loop": true},
+            "idle_1": {"path": "mob/zombie/sway", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 2, 2, 0, 0]},
+            "idle_2": {"path": "mob/zombie/sway", "frame_ticks": 18, "loop": true, "sequence": [0, 0, 0, 3, 3, 3, 0, 0, 1, 1, 0, 0]},
+            "idle_3": {"path": "mob/zombie/sway", "frame_ticks": 14, "loop": true, "sequence": [0, 2, 0, 0, 0, 2, 2, 0, 0, 0, 3, 0, 0]},
+            "hurt": {"path": "mob/zombie/hurt", "frame_ticks": 8, "loop": true},
+            "reach": {"path": "mob/zombie/reach", "frame_ticks": 10, "loop": true, "sequence": [0, 1, 0, 0, 1]}
         },
         "skeleton": {
             "idle": {"path": "mob/skeleton/idle", "frame_ticks": 30, "loop": true},
-            "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true}
+            "walk": {"path": "mob/skeleton/walk", "frame_ticks": 8, "loop": true},
+            "idle_1": {"path": "mob/skeleton/rattle", "frame_ticks": 5, "loop": true, "sequence": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 1, 2, 0]},
+            "idle_2": {"path": "mob/skeleton/rattle", "frame_ticks": 6, "loop": true, "sequence": [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 3, 0, 3, 3, 0]},
+            "idle_3": {"path": "mob/skeleton/rattle", "frame_ticks": 18, "loop": true, "sequence": [0, 0, 1, 1, 0, 0, 2, 2]},
+            "hurt": {"path": "mob/skeleton/hurt", "frame_ticks": 8, "loop": true},
+            "reach": {"path": "mob/skeleton/reach", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 0, 1, 1]}
         },
         "cow": {
             "idle": {"path": "mob/cow/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 0, 0]},
@@ -58,7 +68,10 @@
             "walk": {"path": "mob/scorpion/walk", "frame_ticks": 5, "loop": true}
         },
         "bird": {
-            "fly": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/bird/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 1, 1, 1, 1]},
+            "fly_2": {"path": "mob/bird/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "fly_3": {"path": "mob/bird/fly", "frame_ticks": 7, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "dune_shambler": {
             "idle": {"path": "mob/dune_shambler/idle", "frame_ticks": 30, "loop": true},
@@ -71,7 +84,12 @@
         "slime": {
             "idle": {"path": "mob/slime/idle", "frame_ticks": 24, "loop": true},
             "jump": {"path": "mob/slime/jump", "frame_ticks": 8, "loop": true},
-            "fall": {"path": "mob/slime/fall", "frame_ticks": 8, "loop": true}
+            "fall": {"path": "mob/slime/fall", "frame_ticks": 8, "loop": true},
+            "idle_1": {"path": "mob/slime/squish", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 0, 2, 0, 3, 0, 0, 1]},
+            "idle_2": {"path": "mob/slime/squish", "frame_ticks": 30, "loop": true, "sequence": [0, 1, 0, 1, 3, 1, 0, 2, 0, 0]},
+            "idle_3": {"path": "mob/slime/squish", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 2, 2, 0, 0, 0, 0, 3, 0, 1, 0]},
+            "hurt": {"path": "mob/slime/hurt", "frame_ticks": 8, "loop": true},
+            "reach": {"path": "mob/slime/reach", "frame_ticks": 8, "loop": true}
         },
         "magma_slime": {
             "idle": {"path": "mob/magma_slime/idle", "frame_ticks": 24, "loop": true},
@@ -117,7 +135,11 @@
         },
         "bat": {
             "fly": {"path": "mob/bat/fly", "frame_ticks": 4, "loop": true},
-            "hang": {"path": "mob/bat/hang", "frame_ticks": 40, "loop": true}
+            "hang": {"path": "mob/bat/hang", "frame_ticks": 40, "loop": true},
+            "fly_1": {"path": "mob/bat/fly", "frame_ticks": 5, "loop": true, "sequence": [1, 1, 1, 1, 1, 0, 1, 2, 3, 2, 1]},
+            "fly_2": {"path": "mob/bat/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 2, 0, 2, 0, 2, 0, 2, 1, 1, 1, 1]},
+            "fly_3": {"path": "mob/bat/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "hurt": {"path": "mob/bat/fly", "frame_ticks": 8, "loop": true, "sequence": [3]}
         },
         "squirrel": {
             "idle": {"path": "mob/squirrel/idle", "frame_ticks": 13, "loop": true, "sequence": [0, 0, 1, 0, 0, 0, 1, 1]},
@@ -134,7 +156,12 @@
         },
         "spider": {
             "idle": {"path": "mob/spider/idle", "frame_ticks": 30, "loop": true},
-            "walk": {"path": "mob/spider/walk", "frame_ticks": 6, "loop": true}
+            "walk": {"path": "mob/spider/walk", "frame_ticks": 6, "loop": true},
+            "idle_1": {"path": "mob/spider/twitch", "frame_ticks": 6, "loop": true, "sequence": [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 2, 0]},
+            "idle_2": {"path": "mob/spider/twitch", "frame_ticks": 8, "loop": true, "sequence": [0, 0, 0, 0, 0, 0, 2, 0, 2, 2, 0, 0, 0, 1, 1, 0]},
+            "idle_3": {"path": "mob/spider/twitch", "frame_ticks": 5, "loop": true, "sequence": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 1, 2, 0]},
+            "hurt": {"path": "mob/spider/hurt", "frame_ticks": 8, "loop": true},
+            "reach": {"path": "mob/spider/reach", "frame_ticks": 8, "loop": true, "sequence": [0, 1, 0, 1, 1]}
         },
         "crab": {
             "idle": {"path": "mob/crab/idle", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 1, 0, 0, 1, 1, 0]},
@@ -145,10 +172,16 @@
             "walk": {"path": "mob/snail/walk", "frame_ticks": 30, "loop": true}
         },
         "butterfly": {
-            "fly": {"path": "mob/butterfly/fly", "frame_ticks": 6, "loop": true}
+            "fly": {"path": "mob/butterfly/fly", "frame_ticks": 6, "loop": true},
+            "fly_1": {"path": "mob/butterfly/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]},
+            "fly_2": {"path": "mob/butterfly/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 2, 1, 0, 1, 2, 1, 3, 3, 3]},
+            "fly_3": {"path": "mob/butterfly/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "firefly": {
-            "fly": {"path": "mob/firefly/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/firefly/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/firefly/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 0, 1, 1, 1, 0, 0]},
+            "fly_2": {"path": "mob/firefly/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 0, 0, 1, 1]},
+            "fly_3": {"path": "mob/firefly/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 0, 1, 1, 0]}
         },
         "minnow": {
             "idle": {"path": "mob/minnow/idle", "frame_ticks": 14, "loop": true},
@@ -175,34 +208,64 @@
             "walk": {"path": "mob/glowfish/walk", "frame_ticks": 8, "loop": true}
         },
         "bird_cardinal": {
-            "fly": {"path": "mob/bird_cardinal/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/bird_cardinal/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/bird_cardinal/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 1, 1, 1, 1]},
+            "fly_2": {"path": "mob/bird_cardinal/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "fly_3": {"path": "mob/bird_cardinal/fly", "frame_ticks": 7, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "bird_parakeet": {
-            "fly": {"path": "mob/bird_parakeet/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/bird_parakeet/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/bird_parakeet/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 1, 1, 1, 1]},
+            "fly_2": {"path": "mob/bird_parakeet/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "fly_3": {"path": "mob/bird_parakeet/fly", "frame_ticks": 7, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "bird_sparrow": {
-            "fly": {"path": "mob/bird_sparrow/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/bird_sparrow/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/bird_sparrow/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 1, 1, 1, 1]},
+            "fly_2": {"path": "mob/bird_sparrow/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "fly_3": {"path": "mob/bird_sparrow/fly", "frame_ticks": 7, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "bird_snow": {
-            "fly": {"path": "mob/bird_snow/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/bird_snow/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/bird_snow/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 1, 1, 1, 1]},
+            "fly_2": {"path": "mob/bird_snow/fly", "frame_ticks": 3, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]},
+            "fly_3": {"path": "mob/bird_snow/fly", "frame_ticks": 7, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "butterfly_white": {
-            "fly": {"path": "mob/butterfly_white/fly", "frame_ticks": 6, "loop": true}
+            "fly": {"path": "mob/butterfly_white/fly", "frame_ticks": 6, "loop": true},
+            "fly_1": {"path": "mob/butterfly_white/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]},
+            "fly_2": {"path": "mob/butterfly_white/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 2, 1, 0, 1, 2, 1, 3, 3, 3]},
+            "fly_3": {"path": "mob/butterfly_white/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "butterfly_blue": {
-            "fly": {"path": "mob/butterfly_blue/fly", "frame_ticks": 6, "loop": true}
+            "fly": {"path": "mob/butterfly_blue/fly", "frame_ticks": 6, "loop": true},
+            "fly_1": {"path": "mob/butterfly_blue/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]},
+            "fly_2": {"path": "mob/butterfly_blue/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 2, 1, 0, 1, 2, 1, 3, 3, 3]},
+            "fly_3": {"path": "mob/butterfly_blue/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "butterfly_purple": {
-            "fly": {"path": "mob/butterfly_purple/fly", "frame_ticks": 6, "loop": true}
+            "fly": {"path": "mob/butterfly_purple/fly", "frame_ticks": 6, "loop": true},
+            "fly_1": {"path": "mob/butterfly_purple/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]},
+            "fly_2": {"path": "mob/butterfly_purple/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 2, 1, 0, 1, 2, 1, 3, 3, 3]},
+            "fly_3": {"path": "mob/butterfly_purple/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "butterfly_pink": {
-            "fly": {"path": "mob/butterfly_pink/fly", "frame_ticks": 6, "loop": true}
+            "fly": {"path": "mob/butterfly_pink/fly", "frame_ticks": 6, "loop": true},
+            "fly_1": {"path": "mob/butterfly_pink/fly", "frame_ticks": 6, "loop": true, "sequence": [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]},
+            "fly_2": {"path": "mob/butterfly_pink/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 2, 1, 0, 1, 2, 1, 3, 3, 3]},
+            "fly_3": {"path": "mob/butterfly_pink/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 1, 2, 3, 2, 1]}
         },
         "firefly_amber": {
-            "fly": {"path": "mob/firefly_amber/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/firefly_amber/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/firefly_amber/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 0, 1, 1, 1, 0, 0]},
+            "fly_2": {"path": "mob/firefly_amber/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 0, 0, 1, 1]},
+            "fly_3": {"path": "mob/firefly_amber/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 0, 1, 1, 0]}
         },
         "firefly_blue": {
-            "fly": {"path": "mob/firefly_blue/fly", "frame_ticks": 5, "loop": true}
+            "fly": {"path": "mob/firefly_blue/fly", "frame_ticks": 5, "loop": true},
+            "fly_1": {"path": "mob/firefly_blue/fly", "frame_ticks": 5, "loop": true, "sequence": [0, 1, 0, 1, 1, 1, 0, 0]},
+            "fly_2": {"path": "mob/firefly_blue/fly", "frame_ticks": 9, "loop": true, "sequence": [0, 0, 0, 1, 1]},
+            "fly_3": {"path": "mob/firefly_blue/fly", "frame_ticks": 4, "loop": true, "sequence": [0, 1, 0, 1, 1, 0]}
         },
         "fish_golden": {
             "idle": {"path": "mob/fish_golden/idle", "frame_ticks": 12, "loop": true},
