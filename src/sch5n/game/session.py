@@ -3576,6 +3576,9 @@ class Game:  # ruff: ignore[too-many-public-methods]
             HEARING_TILES * size
         ) or (
             (self.ticks + mob_id) % SIGHT_EVERY == 0
+            # Seeing a player it cannot yet react to (too far, or a bat
+            # still hanging) must not hold it alert.
+            and mob.can_notice(player.body.center, size)
             and rect_in_sight(
                 self.tilemap, eye_of(mob.body), player.body.rect, size
             )

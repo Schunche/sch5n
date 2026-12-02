@@ -116,6 +116,12 @@ script = "uv"
 [tool.ruff.lint.per-file-ignores]
 # pytest is built on plain `assert` statements.
 "tests/**" = ["S101"]
+# The creature audit is a measuring script: it prints, and it is long
+# rather than elegant.
+"tests/mob_audit.py" = [
+    "T201", "C901", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "FBT003",
+    "SLF001", "B007", "PERF102",
+]
 # Stubs of other packages keep those packages' names.
 "typings/**" = ["N801", "N816", "N802", "N803", "N815", "PYI021"]
 # The Android build: an app folder and build scripts, not packages.

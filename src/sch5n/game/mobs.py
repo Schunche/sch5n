@@ -1107,6 +1107,23 @@ class Mob:
             self.body.vy = -2.5
         return self.health <= 0
 
+    def can_notice(
+        self, target: tuple[float, float], tile_size: int
+    ) -> bool:
+        """Tell whether a point is close enough for it to react to.
+
+        A hanging bat only stirs for what comes near (`ROOST_WAKE`); anything
+        else reacts within its sight. The game uses this to leave a creature
+        unaware of a player it could see but cannot answer.
+
+        Returns:
+            bool: Whether the point lies within its reach.
+
+        """
+        reach = (ROOST_WAKE if self.roosting else self.kind.sight) * tile_size
+        cx, cy = self.body.center
+        return abs(target[0] - cx) < reach and abs(target[1] - cy) < reach
+
     def _walk_towards(self, dx: float, tile_size: int) -> float:
         """Horizontal speed for a target `dx` pixels away.
 

@@ -273,6 +273,35 @@ def test_bats_hang_from_ceilings(content: Content) -> None:
     assert not bat.roosting
 
 
+def test_a_hostile_only_stays_alert_to_a_player_it_can_answer(
+    content: Content,
+) -> None:
+    """Seeing a player from beyond its reach, or from a perch, is no alert."""
+    game = make_game(content)
+    game.mobs.clear()
+    bat = Mob(KINDS["bat"], (game.player.body.x + 40 * TILE, 4 * TILE))
+    game.mobs[900] = bat
+    # Open sky between them, but the player is out of the bat's reach.
+    for _ in range(60):
+        game._hunts(900, bat, game.player)  # ruff: ignore[private-member-access]
+        game.ticks += 1
+    assert not bat.alert
+    # Within its reach it notices and closes in.
+    bat.body.x = game.player.body.x + 15 * TILE
+    bat.body.y = 5 * TILE
+    for _ in range(12):
+        game._hunts(900, bat, game.player)  # ruff: ignore[private-member-access]
+        game.ticks += 1
+    assert bat.alert
+    # A hanging bat only stirs for something close.
+    bat.alert = 0
+    bat.roosting = True
+    for _ in range(12):
+        game._hunts(900, bat, game.player)  # ruff: ignore[private-member-access]
+        game.ticks += 1
+    assert not bat.alert
+
+
 def test_mobs_are_synced_to_clients(content: Content) -> None:
     """Clients get the creatures and the death counter."""
     from sch5n.server.server import Server  # ruff: ignore[import-outside-top-level]
