@@ -86,8 +86,9 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=GameMode,
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
-        help="mode of a new world; a saved world keeps its own unless this"
-        " names another",
+        help="mode of a new world (creative and admin take no harm and jump"
+        " without limit; creative also builds freely, admin also climbs"
+        " walls); a saved world keeps its own unless this names another",
     )
     parser.add_argument(
         "--difficulty",
@@ -104,7 +105,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         help="allow or forbid cheat commands (default: the world's own, off"
         " for a new one); it is saved with the world",
     )
-    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="seed for the game's random events, to repeat a run (default:"
+        " a random one)",
+    )
     parser.add_argument(
         "--config",
         type=Path,

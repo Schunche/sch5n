@@ -144,9 +144,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=GameMode,
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
-        help="admin allows unlimited jumps (default: survival)",
+        help=(
+            "creative and admin take no harm and jump without limit; "
+            "creative also builds freely, admin also climbs walls "
+            "(default: survival)"
+        ),
     )
-    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="seed for the game's random events, to repeat a run (default:"
+        " a random one)",
+    )
     parser.add_argument(
         "--connect",
         metavar="ADDRESS",
