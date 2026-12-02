@@ -1437,8 +1437,11 @@ class Server:
             _tell(client, f"Use {usage("clear")}.")
             return
         inventory = self.game.players[target.player_id].inventory
-        for index in range(len(inventory)):
-            inventory.slots[index] = None
+        # Everything carried: the backpack, the crafting grid, what is
+        # worn and what the cursor holds.
+        for slots in (inventory.slots, inventory.crafting, inventory.armor):
+            slots[:] = [None] * len(slots)
+        inventory.cursor = None
         if target is client:
             _tell(client, "Your inventory was cleared.")
             return

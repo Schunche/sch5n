@@ -14,6 +14,7 @@ from sch5n.game.commands import (
     craftable,
     recipes_for,
 )
+from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from tests.test_cheats import alone, held, hosted, said, type_lines
@@ -181,3 +182,17 @@ def test_every_suggestion_of_recipes_has_a_recipe(content: Content) -> None:
 def test_recipes_find_items_by_id(content: Content) -> None:
     """The id completion offers finds the Mason's Table, named with a 's."""
     assert recipes_for("mason_table", content)[0].startswith("Mason's Table")
+
+
+def test_clear_empties_everything_carried(content: Content) -> None:
+    """The grid, the armor and the cursor go too, not only the slots."""
+    server, alice = alone(content, CHEATY)
+    inventory = next(iter(server.game.players.values())).inventory
+    inventory.crafting[0] = ItemStack(content.items["stick"])
+    inventory.armor[0] = ItemStack(content.items["iron_helmet"])
+    inventory.cursor = ItemStack(content.items["stick"])
+    type_lines(server, [alice], alice, ["/clear"])
+    assert not held(server, "alice")
+    assert not any(inventory.crafting)
+    assert not any(inventory.armor)
+    assert inventory.cursor is None
