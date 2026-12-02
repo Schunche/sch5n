@@ -78,6 +78,8 @@ def test_an_empty_handed_player_is_told_where_to_start() -> None:
     assert pick(situation(empty=True)) is START
     assert pick(situation(empty=True, night=True)) is NIGHT
     assert pick(situation(empty=False)) is None
+    # A creative player has every item: nothing to punch leaves for.
+    assert pick(situation(empty=True, survival=False)) is None
 
 
 def test_a_hungry_player_is_told_to_eat() -> None:

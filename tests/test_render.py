@@ -1877,6 +1877,34 @@ def test_chat_in_the_game(app: App) -> None:
     play.leave()
 
 
+def test_the_chat_log_from_before_joining_does_not_pop_up(app: App) -> None:
+    """Old lines stay in the history but are neither shown nor beeped at."""
+    play = PlayScene.singleplayer(app)
+    play.session.chat.clear()
+    play.chat.entries.clear()
+    play._catching_up = True  # ruff: ignore[private-member-access]
+    play._chat_seen = play.session.chat_count  # ruff: ignore[private-member-access]
+    me = play.player_name
+    old = [
+        ChatMessage(kind=ChatKind.JOIN, sender=me),
+        ChatMessage(kind=ChatKind.JOIN, sender="Bo"),
+        ChatMessage(sender="Bo", text="hi"),
+        ChatMessage(kind=ChatKind.JOIN, sender=me),
+        ChatMessage(kind=ChatKind.SYSTEM, text="Welcome"),
+    ]
+    play.session.chat.extend(old)
+    play.session.chat_count += len(old)
+    play._take_chat()  # ruff: ignore[private-member-access]
+    assert not play._catching_up  # ruff: ignore[private-member-access]
+    assert play._chat_sounded == play.session.chat_count  # ruff: ignore[private-member-access]
+    assert len(play.chat.entries) == len(old)
+    assert [e.message.text for e in play.chat.entries][-1] == "Welcome"
+    ticks = [e.tick for e in play.chat.entries]
+    assert all(t < play.ticks - 1000 for t in ticks[:3])
+    assert all(t == play.ticks for t in ticks[3:])
+    play.leave()
+
+
 def test_slash_opens_chat_with_a_suggestion_popup(app: App) -> None:
     """Typing / opens the chat prefilled, listing the commands to pick."""
     play = PlayScene.singleplayer(app)

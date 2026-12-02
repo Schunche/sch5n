@@ -166,7 +166,9 @@ def pick(
         (situation.survival and situation.dark, DARK),
         (situation.walled, CLAWS),
         (
-            situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,
+            situation.survival
+            and situation.empty
+            and situation.seconds_played >= BASICS_SECONDS / 2,
             START,
         ),
         (situation.survival and situation.browsing, RECIPES),

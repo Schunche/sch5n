@@ -479,6 +479,29 @@ def test_refresh_lists_compatible_games_first(
     screen.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, 1, 0, (0, 0)))
 
 
+def test_a_new_game_does_not_move_the_listed_ones(
+    screen: MultiplayerScene,
+) -> None:
+    """A new game goes last; a click just after rows moved is ignored."""
+    first = LanGame("Z", "h", 1)
+    second = LanGame("A", "h", 2)
+    screen.browser = SimpleNamespace(games=[first], close=lambda: None)  # pyright: ignore[reportAttributeAccessIssue]
+    screen._refresh_games()
+    screen.ticks = 1000
+    screen.browser = SimpleNamespace(games=[second, first], close=lambda: None)  # pyright: ignore[reportAttributeAccessIssue]
+    screen._refresh_games()
+    assert screen.games == [first, second]
+    screen.browser = SimpleNamespace(games=[second], close=lambda: None)  # pyright: ignore[reportAttributeAccessIssue]
+    screen._refresh_games()
+    assert screen.games == [second]
+    screen._click_game(0)
+    assert not screen.joining
+    screen.ticks += multiplayer.SETTLE_TICKS
+    screen._click_game(0)
+    assert screen.joining
+    screen.cancel()
+
+
 def test_enter_creates_a_browser_once(screen: MultiplayerScene) -> None:
     """Entering starts a browser; exiting closes it."""
     screen.on_enter()

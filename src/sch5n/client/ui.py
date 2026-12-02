@@ -141,18 +141,22 @@ class Button:
         *,
         selected: bool = False,
         focused: bool = False,
+        enabled: bool = True,
     ) -> None:
         """Queue the button for drawing.
 
         `selected` adds an accent border, for a button that is on. `focused`
         is where the keyboard is: the accent border too, and lit like under
-        the mouse, so it shows even on a button that is on.
+        the mouse, so it shows even on a button that is on. A button that is
+        not `enabled` is dim and does not light up; acting on it is up to
+        the caller.
         """
         b = style.button
         r = self.rect
         rect = (r.x, r.y, r.w, r.h)
-        selected = selected or focused
-        under = self.contains(mouse)
+        selected = (selected or focused) and enabled
+        under = self.contains(mouse) and enabled
+        focused = focused and enabled
         if under:
             note_hover(self.id)
         lit = focused or under
@@ -174,7 +178,7 @@ class Button:
             r.center,
             TextStyle(
                 size=style.font(b.font_size),
-                color=rgba(style.color("text")),
+                color=rgba(style.color("text" if enabled else "text_dim")),
                 anchor=Anchor.CENTER,
             ),
         )

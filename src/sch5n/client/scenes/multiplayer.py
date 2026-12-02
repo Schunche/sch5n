@@ -80,6 +80,9 @@ STATUS_GAP = 30
 ERROR_COLOR = (1.0, 0.55, 0.5, 1.0)
 REFRESH_TICKS = 30
 """How often the list of games on the network is refreshed."""
+SETTLE_TICKS = 20
+"""Ticks after the list of games changed in which a click on a game is
+ignored: the rows moved, and the click was aimed at what was there before."""
 SEARCH_SECONDS = 5
 """How long the list says it is looking, before it says nothing was found.
 It goes on looking: a game that appears later is listed."""
@@ -192,7 +195,7 @@ class MultiplayerScene(Scene):
         lock_to_steam(self.name, app)
         self.address = TextField(
             "address",
-            tr("Server address"),
+            tr("Server address (host or host:port)"),
             Rect(0, 0, 0, 0),
             settings.last_server,
         )
@@ -230,6 +233,9 @@ class MultiplayerScene(Scene):
         self.arrived: tuple[int, int] | None = None
         """How much of the world had come at the last tick, and its size."""
         self.ticks = 0
+        self.settle_until = 0
+        """Tick until which a click on a game is ignored, after its rows
+        moved."""
         self.update_layout()
 
     @property
@@ -451,11 +457,25 @@ class MultiplayerScene(Scene):
     def _refresh_games(self) -> None:
         if self.browser is None:
             return
-        games = sorted(
-            self.browser.games, key=lambda g: (not g.compatible, g.name)
+        found = {g.address: g for g in self.browser.games}
+        # Games already listed keep their place, so a new one does not push
+        # the row someone is about to click.
+        games = [found[g.address] for g in self.games if g.address in found]
+        games += sorted(
+            (
+                g
+                for a, g in found.items()
+                if a not in {x.address for x in games}
+            ),
+            key=lambda g: (not g.compatible, g.name),
         )
         if games != self.games:
             before = self.games_listed
+            shown = self.games_listed
+            if [g.address for g in games[:shown]] != [
+                g.address for g in self.games[:shown]
+            ]:
+                self.settle_until = self.ticks + SETTLE_TICKS
             self.games = games
             self._fit_lists()
             if self.games_listed != before:
@@ -704,7 +724,7 @@ class MultiplayerScene(Scene):
         self._scroll(kind, rows)
 
     def _click_game(self, index: int) -> None:
-        if index >= len(self.games):
+        if index >= len(self.games) or self.ticks < self.settle_until:
             return
         game = self.games[index]
         reason = refusal(game)

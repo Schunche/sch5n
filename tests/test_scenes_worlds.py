@@ -294,6 +294,21 @@ def test_the_seed_label_says_random_only_while_it_is_empty(
     assert form.seed_field.label == "Seed"
 
 
+def test_every_choice_of_the_new_world_form_explains_itself(
+    app: App, screen: WorldsScene
+) -> None:
+    """Each choice has a hint that follows its value, in both languages."""
+    form = NewWorldScene(app, screen, MainMenu(app))
+    for choice in ("terrain", "mode", "difficulty", "cheats"):
+        before = form._hint(choice)
+        assert before
+        form._act(choice)
+        assert form._hint(choice) != before
+    assert not form._hint("create")
+    assert not form._hint(None)
+    form.render()
+
+
 def test_name_is_required(screen: WorldsScene) -> None:
     """Without a name, neither New world nor a world opens."""
     screen.player_name.text = "  "
