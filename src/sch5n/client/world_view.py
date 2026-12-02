@@ -12,6 +12,7 @@ import numpy as np
 
 from sch5n.client.animation import Animator, fidget_clip
 from sch5n.client.breaking import Breaking, chip_rows
+from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
 from sch5n.client.mob_look import Look, MobLooks
@@ -200,6 +201,8 @@ class TileRenderer:
             assets.door_partner, assets.door_opened, tile_size
         )
         """Doors that are swinging open or shut."""
+        self.lid = ChestLid(assets.chest_lids, tile_size)
+        """The lid of the chest the own player has open."""
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
@@ -482,7 +485,7 @@ class TileRenderer:
             if color != WHITE:
                 veins[:, 8:12] = color
             # Rows of the concatenation, not the cached ones.
-            instances = self.doors.hide(instances)
+            instances = self.lid.hide(self.doors.hide(instances))
             batch.extend(self.assets.atlas, instances)
             if len(veins):
                 batch.extend(self.assets.atlas, veins)
@@ -490,6 +493,10 @@ class TileRenderer:
             batch.extend(
                 self.assets.atlas,
                 self.doors.rows_for(self.assets.block_uvs, color),
+            )
+            batch.extend(
+                self.assets.atlas,
+                self.lid.rows_for(tilemap, self.assets.block_uvs, color),
             )
             if breakage:
                 self.breaking.draw(

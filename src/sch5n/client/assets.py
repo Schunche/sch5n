@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.breaking import art_alpha
+from sch5n.client.chest_lid import lid_table
 from sch5n.client.death_fx import palettes
 from sch5n.client.door_swing import door_pairs
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
@@ -769,6 +770,9 @@ class ClientAssets:
         """`door_partner[block]`: the other state of a door, trapdoor or gate
         (0 for other blocks), and `door_opened[block]` whether it is the open
         one."""
+        self.chest_lids = lid_table(content)
+        """`chest_lids[block]`: where the lid of a chest is cut, see
+        `chest_lid`; zeros for blocks that are no chest."""
         self.front_alpha = front_alphas(content)
         """`front_alpha[block]`: how much of a liquid is drawn again over the
         creatures in it, so they look sunk in it; 0 for other blocks."""

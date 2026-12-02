@@ -2247,6 +2247,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.renderer.tick(
             self.world, self.world.take_deaths(), self.camera.view(app.screen)
         )
+        self.renderer.tiles.lid.tick(self.world.tilemap, self.world.chest_tile)
         if self.notice_ticks:
             self.notice_ticks -= 1
         self._watch_deaths()
