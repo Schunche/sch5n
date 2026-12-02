@@ -20,6 +20,7 @@ from sch5n.game.critters import (
     CRITTERS,
     CRITTERS_PER_PLAYER,
     DAWN_LEAVE,
+    DAY_ONLY,
     NIGHT_ONLY,
     SHORE_REACH,
     choose,
@@ -4118,13 +4119,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
     def _spawn_critters(self, *, day: bool) -> None:
         """Let a critter come out near each player, where one lives.
 
-        Night critters go away again by day. See `game.critters`.
+        Night critters go away again by day, and butterflies at night. See
+        `game.critters`.
         """
         rng = self._fish_rng
-        if day:
-            for mob_id, mob in list(self.mobs.items()):
-                if mob.kind.name in NIGHT_ONLY and rng.random() < DAWN_LEAVE:
-                    del self.mobs[mob_id]
+        leaving = DAY_ONLY if not day else NIGHT_ONLY
+        for mob_id, mob in list(self.mobs.items()):
+            if mob.kind.name in leaving and rng.random() < DAWN_LEAVE:
+                del self.mobs[mob_id]
         size = self.config.tile_size
         rain = self.sky.now(self.clock, self.config.tick_rate).rain > 0
         for player_id, player in self.players.items():

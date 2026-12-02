@@ -119,6 +119,9 @@ NIGHT_ONLY = frozenset(
     if all(h.when is When.NIGHT for h in HAUNTS if h.kind == haunt.kind)
 )
 """Critters that only come out at night, and go away by day."""
+DAY_ONLY = frozenset({"butterfly"})
+"""Fliers of the day, which go away again at dusk; the walkers that live in
+daylight are left where they are."""
 SHORE_REACH = 4
 """Tiles to either side, and one up or down, in which water makes a shore."""
 CRITTER_CHANCE = 0.5
@@ -130,7 +133,8 @@ SWARM = {"firefly": 5, "crab": 3}
 CRITTERS_PER_PLAYER = 7
 """Most critters of all kinds near a player."""
 DAWN_LEAVE = 0.3
-"""Chance, each time, that a night critter goes away by day."""
+"""Chance, each time, that a night critter goes away by day (or a day
+flier, once it is dark)."""
 
 
 def choose(  # ruff: ignore[too-many-arguments]

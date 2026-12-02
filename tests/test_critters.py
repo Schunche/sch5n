@@ -295,6 +295,19 @@ def test_fireflies_go_away_by_day(
     assert not any(m.kind.name == "firefly" for m in game.mobs.values())
 
 
+def test_butterflies_go_away_at_night(
+    monkeypatch: pytest.MonkeyPatch, content: Content
+) -> None:
+    """Butterflies of the day are gone soon after dark; other critters stay."""
+    game = spawned(monkeypatch, content, "grass", "plains", day=True, seed=1)
+    kept = {k for k, m in game.mobs.items() if m.kind.name != "butterfly"}
+    assert any(m.kind.name == "butterfly" for m in game.mobs.values())
+    for _ in range(40):
+        game._spawn_critters(day=False)  # ruff: ignore[private-member-access]
+    assert not any(m.kind.name == "butterfly" for m in game.mobs.values())
+    assert kept <= set(game.mobs)
+
+
 def test_no_fireflies_by_a_lamp(
     monkeypatch: pytest.MonkeyPatch, content: Content
 ) -> None:

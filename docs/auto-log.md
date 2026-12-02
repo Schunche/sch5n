@@ -2591,6 +2591,7 @@ Design findings left for the owner (nothing changed):
 - Shy swimmers (minnow, glowfish, tadpole, crayfish) shook and flipped facing every tick when a player moved back and forth within a pixel or two of their column (seen headless). They now keep their heading inside `SHY_DEAD_ZONE` (8 px) of the player's column. Test: `tests/test_water_life.py`.
 - A shy swimmer or crawler pushed against the shore by a nearby player turned round and was sent back by its own flight, every tick: a 1.6 px shake and a facing flip per tick. A cornered one now holds still, facing away. Test: `tests/test_water_life.py`.
 - A leaping minnow or carp that jumped towards a bank came down on dry land and lay there for good (dry swimmers in the audit). A leap now follows its arc first (`Mob._leap_lands_wet`) and is only made if it comes down in water. Test: `tests/test_water_life.py`.
+- Butterflies (a day flier) kept fluttering all night while fireflies already left by day. Butterflies now go away after dusk the way fireflies do at dawn (`critters.DAY_ONLY`); ground critters are left alone. Test: `tests/test_critters.py`.
 
 ## Polish early balance and items (worker Y) (2026-12-02)
 
