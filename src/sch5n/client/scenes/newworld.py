@@ -8,7 +8,7 @@ import zlib
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
-from sch5n.client.button_focus import ButtonFocus, field_stop
+from sch5n.client.button_focus import ONCE_KEYS, ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -403,7 +403,9 @@ class NewWorldScene(Scene):
         self.message = text
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.action not in {keys.PRESS, keys.REPEAT}:
+        if event.action not in {keys.PRESS, keys.REPEAT} or (
+            event.key in ONCE_KEYS and not event.pressed
+        ):
             return
         match event.key:
             case keys.KEY_ESCAPE:

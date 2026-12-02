@@ -665,7 +665,15 @@ class ChatBox:
         match event:
             case CharEvent(char=char):
                 self.type(char)
-            case KeyEvent(action=keys.RELEASE):
+            # A held Escape or Enter acts once: not a second time after the
+            # suggestions went away or a completion was taken.
+            case (
+                KeyEvent(action=keys.RELEASE)
+                | KeyEvent(
+                    key=keys.KEY_ESCAPE | keys.KEY_ENTER | keys.KEY_KP_ENTER,
+                    action=keys.REPEAT,
+                )
+            ):
                 pass
             case KeyEvent(key=keys.KEY_ESCAPE):
                 if not self.suggest.dismiss():

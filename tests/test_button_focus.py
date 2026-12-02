@@ -477,3 +477,50 @@ def test_enter_changes_a_toggle_row_and_edits_a_typed_one(app: App) -> None:
     assert app.pending_scene is not scene.back
     scene.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is scene.back
+
+
+def repeat(key: int) -> KeyEvent:
+    """Make the repeat a held key sends.
+
+    Returns:
+        KeyEvent: The repeat.
+
+    """
+    return KeyEvent(key, keys.REPEAT, 0)
+
+
+@pytest.mark.usefixtures("worlds")
+def test_a_held_enter_or_escape_acts_once_in_the_forms(app: App) -> None:
+    """Repeats of Enter and Escape do not go on to the form's default."""
+    menu = MainMenu(app)
+    worlds = WorldsScene(app, back=menu)
+    app.switch(worlds)
+    # `switch` leaves the scene itself pending: another one would be a move.
+    # Enter on the Fav button, held: it must not open the new world form.
+    for key in (keys.KEY_DOWN, keys.KEY_RIGHT, keys.KEY_ENTER):
+        worlds.on_event(press(key))
+    worlds.on_event(repeat(keys.KEY_ENTER))
+    assert app.pending_scene is worlds
+    # Enter in the name field, held, goes only once to New World.
+    worlds.on_event(MouseMoveEvent((1.0, 1.0)))
+    worlds.on_event(repeat(keys.KEY_ENTER))
+    assert app.pending_scene is worlds
+    # Escape held does not go back a level more.
+    worlds.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is menu
+    app.switch(worlds)
+    worlds.on_event(repeat(keys.KEY_ESCAPE))
+    assert app.pending_scene is worlds
+    form = NewWorldScene(app, worlds, menu)
+    app.switch(form)
+    form.on_event(repeat(keys.KEY_ENTER))
+    form.on_event(repeat(keys.KEY_ESCAPE))
+    assert app.pending_scene is form
+    multi = MultiplayerScene(app, back=menu)
+    app.switch(multi)
+    try:
+        multi.on_event(repeat(keys.KEY_ESCAPE))
+        multi.on_event(repeat(keys.KEY_ENTER))
+        assert app.pending_scene is multi
+    finally:
+        multi.on_exit()

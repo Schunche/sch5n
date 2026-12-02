@@ -25,6 +25,13 @@ if TYPE_CHECKING:
 NEXT_KEYS = frozenset({keys.KEY_DOWN, keys.KEY_TAB})
 PREVIOUS_KEYS = frozenset({keys.KEY_UP})
 PICK_KEYS = frozenset({keys.KEY_ENTER, keys.KEY_KP_ENTER, keys.KEY_SPACE})
+ONCE_KEYS = frozenset({
+    keys.KEY_ESCAPE,
+    keys.KEY_ENTER,
+    keys.KEY_KP_ENTER,
+})
+"""Keys that act once per press: a held Escape must not go back a second
+level, nor a held Enter do the form's default after the focused button."""
 HELD = frozenset({keys.PRESS, keys.REPEAT})
 """Key actions that move the focus; only a press picks."""
 SIDEWAYS_KEYS = frozenset({keys.KEY_LEFT, keys.KEY_RIGHT})

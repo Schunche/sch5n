@@ -33,3 +33,13 @@ def test_enter_gives_the_text_and_escape_cancels() -> None:
     box.start((1, 1))
     assert box.handle(key(keys.KEY_ESCAPE), lambda: "") is None
     assert not box.open
+
+
+def test_a_held_enter_or_escape_does_nothing() -> None:
+    """Only the press of Enter or Escape ends the box."""
+    box = SignBox()
+    box.start((1, 1), "x")
+    for code in (keys.KEY_ENTER, keys.KEY_ESCAPE):
+        held = KeyEvent(key=code, action=keys.REPEAT, mods=0)
+        assert box.handle(held, lambda: "") is None
+        assert box.open

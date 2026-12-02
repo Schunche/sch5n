@@ -197,3 +197,18 @@ def test_names_line_up_in_a_font_with_narrow_spaces() -> None:
     name_end = x_at(len("Schunche"))
     assert name_end == NarrowSpaces().measure("Schunche", 16)[0]
     assert x_at(len("Schunche ")) > name_end
+
+
+def test_a_held_escape_or_enter_acts_once() -> None:
+    """Repeats of Escape and Enter do nothing.
+
+    So a held key closes or sends once and not again.
+    """
+    box = ChatBox()
+    box.start()
+    type_text(box, "hi")
+    for code in (keys.KEY_ENTER, keys.KEY_ESCAPE):
+        held = KeyEvent(code, keys.REPEAT, 0)
+        assert not box.handle(held, lambda: "")
+        assert box.open
+        assert box.text == "hi"

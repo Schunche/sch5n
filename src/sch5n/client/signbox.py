@@ -75,6 +75,12 @@ class SignBox:
                 self.edit.type(char)
             case KeyEvent(action=keys.RELEASE):
                 pass
+            # A held Enter or Escape acts once.
+            case KeyEvent(
+                key=keys.KEY_ESCAPE | keys.KEY_ENTER | keys.KEY_KP_ENTER,
+                action=keys.REPEAT,
+            ):
+                pass
             case KeyEvent(key=keys.KEY_ESCAPE):
                 self.tile = None
             case KeyEvent(key=keys.KEY_ENTER | keys.KEY_KP_ENTER):
