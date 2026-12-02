@@ -213,6 +213,9 @@ class MultiplayerScene(Scene):
         """Rows each list has room for."""
         self.message_lines = MESSAGE_LINES
         """Lines the panel keeps for messages, fewer in a short window."""
+        self.squeezed = False
+        """Whether the panel pads less above and below, in a window too short
+        for its fields, a row and the Back button otherwise."""
         self.message = ""
         self.dialer: Dialer | None = None
         self.session: ClientSession | None = None
@@ -284,12 +287,13 @@ class MultiplayerScene(Scene):
         pad, field = px(PADDING), style.field_height()
         gap = label_gap(self.app.text, style, FIELD_GAP)
         self._fit_lists()
+        top_pad = self._vertical_padding()
         games = self.games_listed
         row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         self._place_panel()
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
-        y = self.panel.y + pad + gap
+        y = self.panel.y + top_pad + gap
         self.name.rect = Rect(left, y, inner / 2, field)
         y += field + gap
         join_width = fitted_width(self.app.text, [tr("Join")], style)
@@ -314,6 +318,17 @@ class MultiplayerScene(Scene):
             (w - width) / 2, px(PANEL_TOP), width, self._panel_height()
         )
 
+    def _vertical_padding(self) -> float:
+        """Space inside the panel at its top and bottom, and above Back.
+
+        Returns:
+            float: Pixels: half as much in a window too short for the panel
+            and Back with the full padding.
+
+        """
+        pad = self.app.ui.px(PADDING)
+        return pad / 2 if self.squeezed else pad
+
     def _fit_lists(self) -> None:
         """Choose how many rows each list shows, for the window's height.
 
@@ -329,18 +344,25 @@ class MultiplayerScene(Scene):
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(recent, MAX_LISTED_RECENT)
         line = px(MESSAGE_LINE_HEIGHT)
-        fixed = (
-            2 * px(PADDING)
-            + 2 * (gap + style.field_height())
-            + gap
-            + (gap if recent else 0)
-        )
-        below = px(PADDING) + style.button_height() + px(FOOTER_ROOM)
-        space = self.app.screen[1] - px(PANEL_TOP) - fixed - below
-        # A window too short for a row of each list loses message lines.
-        lines, least = MESSAGE_LINES, 1 + (1 if recent else 0)
-        while lines > 1 and (space - lines * line) // row < least:
-            lines -= 1
+        # A window too short for a row of each list loses message lines,
+        # and then padding.
+        least = 1 + (1 if recent else 0)
+        for squeezed in (False, True):
+            self.squeezed = squeezed
+            pad = self._vertical_padding()
+            fixed = (
+                2 * pad
+                + 2 * (gap + style.field_height())
+                + gap
+                + (gap if recent else 0)
+            )
+            below = pad + style.button_height() + px(FOOTER_ROOM)
+            space = self.app.screen[1] - px(PANEL_TOP) - fixed - below
+            lines = MESSAGE_LINES
+            while lines > 1 and (space - lines * line) // row < least:
+                lines -= 1
+            if (space - lines * line) // row >= least:
+                break
         self.message_lines = lines
         room = (space - lines * line) // row
         # Take a row from the longer list until both fit, the games first.
@@ -375,7 +397,7 @@ class MultiplayerScene(Scene):
         recent = self.recent_listed
         row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         return round(
-            2 * px(PADDING)
+            2 * self._vertical_padding()
             + 2 * (gap + self.app.ui.field_height())
             + gap
             + self.games_listed * row
@@ -398,7 +420,7 @@ class MultiplayerScene(Scene):
             else ButtonSpec("back", tr("Back"))
         )
         top = min(
-            self.panel.bottom + style.px(PADDING),
+            self.panel.bottom + self._vertical_padding(),
             h - style.button_height() - style.px(FOOTER_ROOM),
         )
         return footer_buttons([spec], self.app.text, style, w, top)
@@ -852,7 +874,9 @@ class MultiplayerScene(Scene):
             self.app.text, translate_line(self.message), size, width
         )
         top = (
-            self.panel.bottom - px(PADDING) - self.message_lines * line_height
+            self.panel.bottom
+            - self._vertical_padding()
+            - self.message_lines * line_height
         )
         for index, line in enumerate(lines[: self.message_lines]):
             self._text(
