@@ -2613,7 +2613,7 @@ Design findings left for the owner (nothing changed):
 - Tin items and tools were nearly the same grey as iron (ingots 5 apart in RGB) and its tool heads lacked the dark outline every other metal has. Tin icons (ingot, armor, pickaxe, axe, sword, shovel, lopper) are recoloured a warm pewter and the tool outlines darkened.
 - Bog hag `cast` had two identical frames (a frozen pose, unlike the frost warden and pharaoh): the second frame now moves the sparkles and flickers the orb.
 - Chicken (and brown chicken) walk was one tucked-legs frame and three identical standing frames: frame 3 now has the legs apart so the cycle is tuck, stand, stride, stand.
-
+- Potato plants had exactly the pixels of carrot plants in the first four stages (seedling stages and the planted tile were byte-identical files) and the same greens later. The potato foliage is now a deeper blue-green; carrots and wheat are untouched.
 
 ## Review R5 (2026-12-02)
 
