@@ -295,3 +295,20 @@ def test_a_misused_command_says_what_was_wrong(
     assert any(hint in said(alice)[-1] for hint in ("Use /", "Did you", "Try"))
     set_language("hu")
     assert translate_line(said(alice)[-1]) != said(alice)[-1]
+
+
+def test_the_weather_is_told_in_adjectives(content: Content) -> None:
+    """The sky is "rainy" or "stormy", never "rain" or "storm"."""
+    server, alice = alone(content, CHEATY)
+    type_lines(
+        server,
+        [alice],
+        alice,
+        ["/weather rain", "/weather", "/weather storm", "/weather"],
+    )
+    assert said(alice) == [
+        "The weather is now rainy.",
+        "The weather is rainy.",
+        "The weather is now stormy.",
+        "The weather is stormy.",
+    ]

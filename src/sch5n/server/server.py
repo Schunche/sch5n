@@ -180,6 +180,16 @@ CHEATS_OFF = (
 """What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
+WEATHER_WORDS = {
+    "clear": "clear",
+    "cloudy": "cloudy",
+    "rain": "rainy",
+    "storm": "stormy",
+    "fog": "foggy",
+    "snow": "snowy",
+}
+"""How each kind of weather reads in "The weather is ...", as it is typed in
+`/weather`: the sky is "rainy", not "rain"."""
 MAX_TIME_SKIP = DAY_TICKS * 1000
 """Most ticks one `/time add` moves the clock, either way."""
 MAX_CLOCK = DAY_TICKS * 10**9
@@ -1663,7 +1673,7 @@ class Server:
                 client,
                 "The weather is natural again."
                 if word == "auto"
-                else f"The weather is now {word}.",
+                else f"The weather is now {WEATHER_WORDS[word]}.",
             )
             return
         rate = self.game.config.tick_rate
@@ -1671,7 +1681,7 @@ class Server:
         now = self.game.sky.now(clock, rate)
         if self.game.sky.override or now.rain > 0:
             kind = self.game.sky.override or ("storm" if now.storm else "rain")
-            _tell(client, f"The weather is {kind}.")
+            _tell(client, f"The weather is {WEATHER_WORDS[kind]}.")
             return
         parts = [
             name
