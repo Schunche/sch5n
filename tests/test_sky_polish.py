@@ -43,3 +43,65 @@ def test_the_dark_side_of_the_moon_lets_the_sky_shine_through() -> None:
     alphas = {round(c[3], 3) for r, c in batch.shapes if r[2] == MOON_CELL}
     # A full moon has lit cells at full strength.
     assert 1.0 in alphas
+
+
+def test_rain_ends_on_the_ground_instead_of_falling_through_it() -> None:
+    """No streak reaches under the floor, and a floor of 0 leaves none."""
+    from unittest.mock import MagicMock  # ruff: ignore[import-outside-top-level]
+
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.render import rain  # ruff: ignore[import-outside-top-level]
+
+    screen = (640, 360)
+    ground = 200.0
+    floor = rain.Floor(0.0, 32.0, np.full(20, ground))
+    batch = MagicMock()
+    rain.draw_rain(batch, screen, 1.0, 40, floor=floor)
+    (streaks, _color), _ = batch.shapes.call_args
+    assert len(streaks) > 0
+    # Rows are x, y, width, height: the foot of every streak is above it.
+    assert (streaks[:, 1] + streaks[:, 3] <= ground + 1e-6).all()
+    assert (streaks[:, 3] > 0).all()
+    covered = rain.Floor(0.0, 32.0, np.full(20, -5.0))
+    batch = MagicMock()
+    rain.draw_rain(batch, screen, 1.0, 40, floor=covered)
+    # Under a roof nothing is left on screen (above the top edge, at most).
+    for call in batch.shapes.call_args_list:
+        (streaks, _color), _ = call
+        assert (streaks[:, 1] + streaks[:, 3] <= 0.0).all()
+
+
+def test_snow_stops_at_the_floor_too() -> None:
+    """Flakes that would be under the ground are not drawn."""
+    from unittest.mock import MagicMock  # ruff: ignore[import-outside-top-level]
+
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.render import rain  # ruff: ignore[import-outside-top-level]
+
+    batch = MagicMock()
+    rain.draw_snow(batch, (640, 360), 1.0, 9, floor=None)
+    free = batch.shape.call_count
+    batch = MagicMock()
+    rain.draw_snow(
+        batch,
+        (640, 360),
+        1.0,
+        9,
+        floor=rain.Floor(0.0, 32.0, np.full(20, 180.0)),
+    )
+    assert batch.shape.call_count < free
+    flakes = [call.args[0] for call in batch.shape.call_args_list[1:]]
+    assert all(rect[1] + rect[3] <= 180.0 + 4.0 for rect in flakes)
+
+
+def test_the_floor_follows_the_columns() -> None:
+    """A floor looks up the column under a screen x, clamped to the view."""
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.render import rain  # ruff: ignore[import-outside-top-level]
+
+    floor = rain.Floor(-10.0, 32.0, np.array([1.0, 2.0, 3.0]))
+    found = floor.at(np.array([-50.0, -10.0, 21.9, 22.0, 54.0, 500.0]))
+    assert found.tolist() == [1.0, 1.0, 1.0, 2.0, 3.0, 3.0]

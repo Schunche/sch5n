@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 
@@ -55,12 +55,54 @@ class _Table:
 _STREAKS = _Table((0, SEED_Y, SEED_SPEED, SEED_LENGTH))
 
 
-def draw_rain(
+class Floor(NamedTuple):
+    """Where the ground or a roof stops the rain, column by column."""
+
+    left: float
+    """Screen x of the left edge of the first column."""
+    step: float
+    """Screen width of a column."""
+    y: np.ndarray
+    """Screen y of the topmost solid tile of each column, `inf` if none."""
+
+    def at(self, x: np.ndarray) -> np.ndarray:
+        """Find where the rain stops at some screen x.
+
+        Returns:
+            np.ndarray: Screen y of the floor under each x.
+
+        """
+        index = np.floor((x - self.left) / self.step).astype(np.int64)
+        return self.y[np.clip(index, 0, len(self.y) - 1)]
+
+    def land(self, streaks: np.ndarray) -> np.ndarray:
+        """Let streaks end on the ground.
+
+        The head of a streak stops there, its tail follows, and it is gone
+        once all of it is under.
+
+        Args:
+            streaks: Rows of `x, y, width, height`.
+
+        Returns:
+            np.ndarray: The streaks that are left, cut short at the floor.
+
+        """
+        cut = streaks.copy()
+        foot = np.minimum(
+            streaks[:, 1] + streaks[:, 3], self.at(streaks[:, 0])
+        )
+        cut[:, 3] = foot - streaks[:, 1]
+        return cut[cut[:, 3] > 0.0]
+
+
+def draw_rain(  # ruff: ignore[too-many-arguments, too-many-locals, too-many-positional-arguments]
     batch: SpriteBatch,
     screen: tuple[int, int],
     amount: float,
     time: int,
     wind: tuple[float, float] = (0.0, 1.0),
+    floor: Floor | None = None,
 ) -> None:
     """Draw rain over the screen. Does nothing when it is dry.
 
@@ -71,6 +113,8 @@ def draw_rain(
         time: Ticks, which move the streaks.
         wind: Wind strength, which bends the fall, and how dense the
             streaks are: 1 for a shower, more for a storm.
+        floor: Where the ground is, so a streak ends on it instead of
+            falling through the earth; `None` lets it fall everywhere.
 
     """
     bend, density = wind
@@ -89,10 +133,10 @@ def draw_rain(
     length = STREAK_LENGTH[0] + size * (STREAK_LENGTH[1] - STREAK_LENGTH[0])
     fall = (down * h + time * speed) % (h + length)
     x = (across * (w + h * slant) + fall * slant) % (w + 20) - 10
-    batch.shapes(
-        np.stack((x, fall - length, np.full(count, 2.0), length), axis=1),
-        color,
-    )
+    streaks = np.stack((x, fall - length, np.full(count, 2.0), length), axis=1)
+    if floor is not None:
+        streaks = floor.land(streaks)
+    batch.shapes(streaks, color)
 
 
 FOG_COLOR = (200, 205, 212)
@@ -120,14 +164,18 @@ FOG_DRIFT = 0.15
 _FLAKES = _Table((0, SEED_Y, SEED_SPEED, SEED_FLAKE_SIZE, SEED_FLAKE_PHASE))
 
 
-def draw_snow(
+def draw_snow(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     screen: tuple[int, int],
     amount: float,
     time: int,
     wind: float = 0.0,
+    floor: Floor | None = None,
 ) -> None:
-    """Draw drifting flakes over the screen. Does nothing when it is dry."""
+    """Draw drifting flakes over the screen. Does nothing when it is dry.
+
+    With a `floor`, a flake is gone once it reaches the ground.
+    """
     if amount <= 0.01:  # ruff: ignore[magic-value-comparison]
         return
     w, h = screen
@@ -144,6 +192,8 @@ def draw_snow(
         fall = (down[index] * h + time * speed) % (h + size)
         sway = math.sin(time * 0.03 + phase) * w * FLAKE_SWAY * 0.1
         x = (across[index] * w + sway + time * wind * 0.8) % (w + 20) - 10
+        if floor is not None and fall > floor.at(np.array([x]))[0]:
+            continue
         batch.shape((x, fall - size, size, size), color, pixel=0)
 
 

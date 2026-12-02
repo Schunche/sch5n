@@ -55,6 +55,7 @@ from sch5n.client.render.lightmap import (
 )
 from sch5n.client.render.lying import ENDS, lying
 from sch5n.client.render.rain import (
+    Floor,
     draw_cloud_gloom,
     draw_flash,
     draw_fog,
@@ -2004,6 +2005,8 @@ SKY_SAMPLES = (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4)
 """Sampled columns, of six, that must be land for the biome backdrop."""
 ROOF_SEARCH = 24
 """Rows above the top of the world searched for a roof over the camera."""
+MIN_FALL = 0.01
+"""Least rain or snow worth working out where the ground stops it."""
 SNOW_DEPTH = 40
 """Rows below the camera searched for the ground, to tell if it is snow."""
 STORM_BEND = 2.5
@@ -2245,6 +2248,32 @@ class WorldRenderer:
         blocks = self.app.content.blocks
         return block in {blocks.id_of("snow"), blocks.id_of("snowy_grass")}
 
+    def _rain_floor(self, world: WorldView, camera: Camera) -> Floor:
+        """Find where the ground or a roof stops the rain, per column.
+
+        Returns:
+            Floor: Screen y of the topmost solid tile of every column in
+            view, looking from above the world's top down to the view's
+            bottom edge.
+
+        """
+        app = self.app
+        size = app.content.game.tile_size
+        view = camera.view(app.screen)
+        first = math.floor(view.x / size)
+        last = math.ceil(view.right / size)
+        top = math.floor(world.horizon / size) - ROOF_SEARCH
+        bottom = max(math.ceil(view.bottom / size), top + 1)
+        solid = world.tilemap.blocks.solid[
+            world.tilemap.region(first, top, last, bottom)
+        ]
+        hits = solid.any(axis=0)
+        rows = np.where(hits, solid.argmax(axis=0) + top, 0)
+        left, upper = camera.offset(app.screen)
+        zoom = camera.zoom
+        stop = np.where(hits, (rows * size - upper) * zoom, np.inf)
+        return Floor((first * size - left) * zoom, size * zoom, stop)
+
     def draw_rain(self, world: WorldView, camera: Camera) -> None:
         """Draw the weather over the world: rain, snow, fog, flashes.
 
@@ -2272,8 +2301,11 @@ class WorldRenderer:
         draw_cloud_gloom(app.batch, app.screen, weather.cloud)
         fall = weather.rain * self.rain_cover
         fall *= 1.0 - dryness(self.biome_sky.weights)
+        floor = self._rain_floor(world, camera) if fall > MIN_FALL else None
         if self.snowing_here(world, camera):
-            draw_snow(app.batch, app.screen, fall, world.clock, wind)
+            draw_snow(
+                app.batch, app.screen, fall, world.clock, wind, floor=floor
+            )
         else:
             draw_rain(
                 app.batch,
@@ -2284,6 +2316,7 @@ class WorldRenderer:
                     wind * (STORM_BEND if weather.storm else 1.0),
                     STORM_DENSITY if weather.storm else 1.0,
                 ),
+                floor=floor,
             )
         draw_fog(app.batch, app.screen, weather.fog, world.clock)
         draw_flash(app.batch, app.screen, flash * self.rain_cover)
