@@ -348,7 +348,10 @@ class TouchControls:
         self.style = style
         self.hold_ticks = max(1, round(style.hold_seconds * tick_rate))
         """Ticks a finger rests on the world before it uses the item."""
-        self.layout = lay_out_touch(style, (0, 0), GUI_PIXELS_AT_ONE)
+        self._laid = self.layout = lay_out_touch(
+            style, (0, 0), GUI_PIXELS_AT_ONE
+        )
+        """The layout for the window, before a panel made a button lower."""
         self.unit: float = GUI_PIXELS_AT_ONE
         self.shown = True
         """Whether the stick, the buttons and the world take touches."""
@@ -376,7 +379,7 @@ class TouchControls:
         some languages.
         """
         self.unit = unit
-        self.layout = lay_out_touch(
+        self._laid = self.layout = lay_out_touch(
             self.style, screen, unit, avoid, self._label_width(text, unit)
         )
         for finger in self._fingers.values():
@@ -443,6 +446,7 @@ class TouchControls:
         """
         self.shown = controls
         self.blocked = tuple(blocked)
+        self.layout = self._clear_inventory_button(self._laid)
         for finger_id, finger in self._fingers.items():
             match finger.role:
                 case Role.STICK if not self.stick_usable:
@@ -458,6 +462,40 @@ class TouchControls:
                         self._pinch = None
                 case _:
                     pass
+
+    def _clear_inventory_button(self, layout: TouchLayout) -> TouchLayout:
+        """Make the inventory button lower where a panel would lie under it.
+
+        It stays shown, as the way out of the inventory, so in a small
+        window it gives up height (down to `SMALLEST_SHRINK`, from the
+        bottom edge up) rather than hide the slots it covers.
+
+        Returns:
+            TouchLayout: `layout`, or a copy with a flatter button.
+
+        """
+        old = next(
+            (b for b in layout.buttons if b.action is Action.INVENTORY), None
+        )
+        if old is None or not any(old.rect.collides(r) for r in self.blocked):
+            return layout
+        rect = old.rect
+        share = 1.0
+        while share - SHRINK_STEP >= SMALLEST_SHRINK - 1e-9:
+            share -= SHRINK_STEP
+            rect = Rect(
+                old.rect.x,
+                old.rect.bottom - old.rect.h * share,
+                old.rect.w,
+                old.rect.h * share,
+            )
+            if not any(rect.collides(r) for r in self.blocked):
+                break
+        flat = replace(old, rect=rect)
+        return replace(
+            layout,
+            buttons=tuple(flat if b is old else b for b in layout.buttons),
+        )
 
     def _release_stick(self, finger_id: int) -> None:
         if self._stick_finger == finger_id:

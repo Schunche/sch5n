@@ -400,11 +400,31 @@ def test_the_inventory_button_stays_under_an_open_panel() -> None:
     """A panel over it must not leave a finger no way to close the panel."""
     touch = controls()
     items = button(touch, Action.INVENTORY)
-    touch.show(controls=True, blocked=[items])
-    assert items in touch.shown_rects()
-    assert touch.handle(down(1, items.center), nowhere) == [Action.INVENTORY]
-    touch.show(controls=False, blocked=[items])
-    assert items not in touch.shown_rects()
+    panel = Rect(items.x, items.y, items.w, items.h)
+    touch.show(controls=True, blocked=[panel])
+    low = (items.center[0], items.bottom - 1)
+    assert touch.handle(down(1, low), nowhere) == [Action.INVENTORY]
+    touch.show(controls=False, blocked=[panel])
+    assert not any(r.collides(items) for r in touch.shown_rects())
+
+
+def test_the_inventory_button_gets_flat_to_clear_a_panel() -> None:
+    """A panel that ends part way down the button leaves it the room below."""
+    touch = controls()
+    items = button(touch, Action.INVENTORY)
+    panel = Rect(items.x - 10, items.y - 10, items.w + 20, items.h / 2 + 10)
+    touch.show(controls=True, blocked=[panel])
+    flat = next(
+        b.rect for b in touch.layout.buttons if b.action is Action.INVENTORY
+    )
+    assert flat.bottom == items.bottom
+    assert flat.x == items.x
+    assert items.h / 2 <= flat.h < items.h
+    assert not flat.collides(panel)
+    assert touch.handle(down(1, flat.center), nowhere) == [Action.INVENTORY]
+    # Closed again, it is as tall as before.
+    touch.show(controls=True)
+    assert button(touch, Action.INVENTORY) == items
 
 
 def test_letting_go_of_everything_releases_the_mouse() -> None:
