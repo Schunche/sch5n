@@ -9,7 +9,12 @@ from sch5n.game.content import AIR
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS, Mob
-from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.session import (
+    DAMAGE_HEAL_SECONDS,
+    Game,
+    GameSetup,
+    TickInput,
+)
 from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world
@@ -148,3 +153,29 @@ def test_a_walled_in_bed_does_not_bury_the_player(
     game._respawn(player)  # ruff: ignore[private-member-access]
     assert has_room(game)
     assert int(player.body.center[0] // TILE) != spot[0]
+
+
+def test_holding_the_button_breaks_a_tile_before_it_can_heal(
+    content: Content,
+) -> None:
+    """Damage fades only for tiles left alone: mining on keeps it all."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    tile = (3, GROUND)
+    hold(game, content, "iron_pickaxe")
+    stone = content.blocks.id_of("stone")
+    game.tilemap.set(*tile, stone)
+    hurt = False
+    for _ in range(DAMAGE_HEAL_SECONDS * game.config.tick_rate):
+        game.tick(TickInput(use=True, target=tile))
+        hurt = hurt or tile in game.tilemap.damage
+        if game.tilemap.get(*tile) == AIR:
+            break
+    assert hurt
+    assert game.tilemap.get(*tile) == AIR
+    # A tile hit once and left alone is whole again after the wait.
+    other = (4, GROUND)
+    game.tilemap.set(*other, stone)
+    game.tilemap.hurt(*other, 1)
+    for _ in range(DAMAGE_HEAL_SECONDS * game.config.tick_rate + 1):
+        game.tick(TickInput())
+    assert not game.tilemap.damage
