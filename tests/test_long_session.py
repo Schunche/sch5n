@@ -171,3 +171,26 @@ def test_a_save_only_writes_the_chunks_changed_since_the_last(
     # What the cache gives is what writing everything again gives.
     forget_saves(tilemap)
     assert chunks_of(tilemap) == after
+
+
+def test_a_chunk_emptied_and_built_again_is_not_drawn_from_the_old_rows(
+    app: App,
+) -> None:
+    """Placing, breaking and placing elsewhere in a sky chunk shows the new."""
+    blocks = app.content.blocks
+    stone = blocks.id_of("stone")
+    tilemap = TileMap(blocks)
+    renderer = TileRenderer(app.assets, app.content.game.tile_size)
+    tilemap.set(1, 1, stone)
+    first = rows_of(renderer, tilemap, 0)
+    assert first
+    # The chunk is deleted when it empties; its replacement counts again.
+    tilemap.set(1, 1, 0)
+    assert not tilemap.chunks
+    tilemap.set(5, 7, stone)
+    second = rows_of(renderer, tilemap, 0)
+    assert second != first
+    fresh = rows_of(
+        TileRenderer(app.assets, app.content.game.tile_size), tilemap, 0
+    )
+    assert second == fresh

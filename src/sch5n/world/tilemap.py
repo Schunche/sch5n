@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -31,6 +32,10 @@ FLOOR_BLOCK = "deep_basalt"
 """The block the world's floor is made of, below its last row."""
 
 
+_NEW_REVISIONS = itertools.count(0, 1 << 40)
+"""Where the `revision` of each new chunk starts, far from every other's."""
+
+
 @dataclass(slots=True)
 class Chunk:
     """A `CHUNK_SIZE`² block of tiles. Arrays are indexed `[y, x]`."""
@@ -47,8 +52,11 @@ class Chunk:
     )
     filled: int = 0
     """Number of non-air tiles."""
-    revision: int = 0
-    """Incremented on every change. Lets renderers cache chunk meshes."""
+    revision: int = field(default_factory=lambda: next(_NEW_REVISIONS))
+    """Incremented on every change. Lets renderers cache chunk meshes. A new
+    chunk starts at a number no other chunk reaches, so one that was emptied
+    (and so forgotten) and built again at the same place never looks like the
+    chunk a renderer kept rows of."""
     walls: np.ndarray = field(
         default_factory=lambda: np.zeros(
             (CHUNK_SIZE, CHUNK_SIZE), dtype=np.uint8
