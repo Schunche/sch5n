@@ -50,6 +50,8 @@ LOUD_ENOUGH = 0.4
 SEAM_STEPS = 6
 """Times the usual step between samples that a loop's seam may jump."""
 HALF = 0.5
+TRACK_SPREAD = 1.15
+"""Most the loudest track may stand over the quietest."""
 MUSIC_LOUD = 8000
 LOOP_SEAM = 4000
 STEP_VARIANTS = VARIANTS
@@ -294,6 +296,15 @@ def test_music_is_composed_and_follows_the_settings() -> None:
     assert audio.track == "day"
     audio.music(None, Settings())
     assert audio.track is None
+
+
+def test_the_tracks_are_about_as_loud() -> None:
+    """Music fades from one track to the next, so none may stand out."""
+    levels = [
+        float(np.sqrt(np.mean((compose(name) / 32767.0) ** 2)))
+        for name in TRACKS
+    ]
+    assert max(levels) < min(levels) * TRACK_SPREAD
 
 
 def test_the_mixer_plays_everything(monkeypatch: pytest.MonkeyPatch) -> None:

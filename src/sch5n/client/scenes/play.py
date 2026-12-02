@@ -2732,6 +2732,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if player.deaths > self._deaths_seen:
             self.death_ticks = DEATH_TICKS
             self.mouse.cancel()
+            # The killing blow comes with full health again, so the drop in
+            # health that makes the sound below is never seen.
+            self.app.audio.play("hurt", self.app.settings)
         elif (
             self._health_seen is not None
             and player.vitals.health < self._health_seen

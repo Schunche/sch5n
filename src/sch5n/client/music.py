@@ -17,6 +17,10 @@ BAR = 4.0
 BARS = 8
 PEAK = 0.5
 """Loudest sample, as a share of the full range."""
+RMS = 0.1
+"""Loudness every track is brought to (the day track, whose peaks reach
+`PEAK` first, is the loudest). Without it the cave's sustained low chords
+played 3 dB over the day track, a jump when one fades into the other."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,14 @@ def _frequency(root: float, semitones: int) -> float:
     return root * float(2.0 ** (semitones / 12.0))
 
 
+def _levelled(wave: np.ndarray) -> np.ndarray:
+    # Scale a track to the common loudness, short of `PEAK`.
+    peak = float(np.max(np.abs(wave))) or 1.0
+    loudness = float(np.sqrt(np.mean(wave**2))) or 1.0
+    levelled: np.ndarray = wave * min(PEAK / peak, RMS / loudness)
+    return levelled
+
+
 def compose(name: str) -> np.ndarray:
     """Make a track, ready to loop.
 
@@ -128,8 +140,7 @@ def compose(name: str) -> np.ndarray:
             )
     out[:tail] += out[total:]  # wrap the tails round so the loop is smooth
     out = out[:total]
-    peak = float(np.max(np.abs(out))) or 1.0
-    return (out / peak * PEAK * 32767).astype(np.int16)
+    return (_levelled(out) * 32767).astype(np.int16)
 
 
 def pick_track(*, underground: bool, daylight: float) -> str:

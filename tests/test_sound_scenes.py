@@ -405,3 +405,22 @@ def test_walking_makes_steps_and_standing_does_not(
         play.tick()
     assert [n for n in app.audio.played if n.startswith("step_")]
     play.leave(save=False)
+
+
+def test_a_hurt_and_a_death_both_cry_out(app: App) -> None:
+    """Dying is heard as the hurt sound, not left in silence."""
+    play = warmed(app)
+    player = play.player
+    assert player is not None
+    app.audio.played.clear()
+    player.vitals.health -= 1
+    play._watch_deaths()  # ruff: ignore[private-member-access]
+    assert list(app.audio.played) == ["hurt"]
+    app.audio.played.clear()
+    player.deaths += 1
+    play._watch_deaths()  # ruff: ignore[private-member-access]
+    assert list(app.audio.played) == ["hurt"]
+    app.audio.played.clear()
+    play._watch_deaths()  # ruff: ignore[private-member-access]
+    assert not app.audio.played
+    play.leave(save=False)
