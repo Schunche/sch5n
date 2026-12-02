@@ -40,9 +40,10 @@ NAMED_VALUES = frozenset({"mob", "boss", "detail"})
 """Placeholders that hold a creature's name, which a line's translation
 translates too ("a zombie", "Slime Baron") instead of keeping it, or the
 reason the system gave for a broken connection ("Broken pipe")."""
-ITEM_VALUES = frozenset({"made", "source", "needs"})
-"""Placeholders that hold item names of a recipe line: a name with an
-amount ("2 Oak Planks"), or names joined by "/", ", " and " = "."""
+ITEM_VALUES = frozenset({"made", "source", "needs", "item"})
+"""Placeholders that hold item names: of a recipe line, a name with an
+amount ("2 Oak Planks") or names joined by "/", ", " and " = ", or the
+one item of a line like "Gave 3 Stick"."""
 _ITEM_SEPARATORS = re.compile(r"(, |/| = )")
 
 

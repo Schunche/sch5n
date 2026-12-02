@@ -30,6 +30,7 @@ from sch5n.game.commands import (
     ALIASES,
     DAY_TICKS,
     MAX_TIME_SPEED,
+    PLACES,
     TIMES,
     needs_cheats,
     run_command,
@@ -1334,6 +1335,14 @@ class Server:
             ItemStack(item, amount)
         )
         given = amount - (left.amount if left else 0)
+        if not given:
+            _tell(
+                client,
+                f"No room for {item.spec.name}."
+                if target is client
+                else f"{target.name} has no room for {item.spec.name}.",
+            )
+            return
         if target is client:
             _tell(client, f"Gave {given} {item.spec.name}.")
             return
@@ -1383,6 +1392,9 @@ class Server:
             _tell(client, f"Use {usage("tp")}, with players who are here.")
             return
         if who.player_id is None or target.player_id is None:
+            return
+        if who is target:
+            _tell(client, "That would send a player to themselves.")
             return
         players = self.game.players
         teleport(players[who.player_id], players[target.player_id])
@@ -1629,9 +1641,11 @@ class Server:
             return
         terrain = self.game.tilemap.terrain
         what = argument.strip().lower()
-        places = {"vault", "hut", "mine", "well", "shrine"}
-        if terrain is None or not (what in places or what in BIOMES):
+        if not (what in PLACES or what in BIOMES):
             _tell(client, f"Use {usage("locate")}.")
+            return
+        if terrain is None:
+            _tell(client, f"No {what} nearby.")
             return
         size = self.content.game.tile_size
         cx, cy = self.game.players[client.player_id].body.center

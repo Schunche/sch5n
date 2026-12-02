@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from sch5n.game.commands import COMMANDS, TIMES, completions
+from sch5n.world.biomes import BIOMES
 
 PLAYERS = ["Alice", "Bob"]
 ITEMS = ["iron_axe", "stick"]
@@ -84,3 +85,25 @@ def test_aliases_follow_the_same_grammar() -> None:
     """`/w` is `/msg`."""
     assert offered("/w ") == PLAYERS
     assert offered("/w Bob ") == []
+
+
+def test_locate_offers_structures_and_every_biome() -> None:
+    """The places `/locate` knows, one value, then nothing."""
+    assert set(offered("/locate ")) == {
+        "vault",
+        "hut",
+        "mine",
+        "well",
+        "shrine",
+        *BIOMES,
+    }
+    assert offered("/locate j") == ["jungle"]
+    assert offered("/locate vault ") == []
+    assert completions("/locate ", PLAYERS, ITEMS, cheats=False) == []
+
+
+def test_pets_offers_call_with_cheats_only() -> None:
+    """Calling the wolves is a cheat; without them nothing is offered."""
+    assert offered("/pets ") == ["call"]
+    assert offered("/pets call ") == []
+    assert completions("/pets ", PLAYERS, ITEMS, cheats=False) == []

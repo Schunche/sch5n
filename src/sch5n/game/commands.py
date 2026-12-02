@@ -20,6 +20,7 @@ from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
 from sch5n.i18n import tr
+from sch5n.world.biomes import BIOMES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -125,6 +126,15 @@ PLAYER_COMMANDS = frozenset({
     "home",
     "clear",
 })
+PLACES = ("vault", "hut", "mine", "well", "shrine")
+"""Structures `/locate` finds, besides the biomes."""
+FIRST_CHOICES = {
+    "difficulty": tuple(difficulty.value for difficulty in Difficulty),
+    "weather": (*KINDS, "auto"),
+    "locate": (*PLACES, *BIOMES),
+    "pets": ("call",),
+}
+"""The values a command takes as its one argument."""
 TP_ARGUMENTS = 2
 """`/tp <who> [to-player]` takes two players."""
 TIME_WORDS = ("set", "add", "speed", "query")
@@ -353,12 +363,10 @@ def _arguments(
     if not cheats and (command in CHEAT_COMMANDS or command in PLAIN_USAGE):
         return _plain_arguments(command, typed)
     match command:
-        case "difficulty" if first:
-            pool = [difficulty.value for difficulty in Difficulty]
         case "time":
             pool = _time_arguments(typed)
-        case "weather" if first:
-            pool = (*KINDS, "auto")
+        case _ if first and command in FIRST_CHOICES:
+            pool = FIRST_CHOICES[command]
         case "recipes" if first:
             pool = items
         case "give":
@@ -479,14 +487,18 @@ def run_command(
     command, _, argument = text.removeprefix("/").partition(" ")
     argument = argument.strip()
     match command.lower():
-        case "help" | "?":
+        case "" | "help" | "?":
             return CommandResult(help_lines(argument, cheats=cheats))
         case "players" | "list":
             return CommandResult((
                 f"{len(players)} online: {", ".join(players)}",
             ))
         case "recipes" | "recipe":
-            return CommandResult(recipes_for(argument, content))
+            return CommandResult(
+                recipes_for(argument, content)
+                if argument
+                else (f"Use {usage("recipes")}.",)
+            )
         case "me" if argument:
             return CommandResult(public=f"* {sender} {argument}")
         case "me":
