@@ -51,7 +51,7 @@
         "magnet_range": 5.0,
         "magnet_speed": 9.0,
         "magnet_ease": 0.15,
-        "pickup_reach": 0.5,
+        "pickup_reach": 0.15,
         "terminal_velocity": 8.0,
         "gravity": 0.3,
         "air_resistance": 0.03,

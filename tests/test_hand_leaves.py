@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 STICKS = 4
 TICKS = 300
-LEAVES = 40
+LEAVES = 80
 
 
 def test_hands_break_leaves_and_the_sticks_make_planks(
@@ -41,7 +41,7 @@ def test_hands_break_leaves_and_the_sticks_make_planks(
 
     for column in range(LEAVES):
         x = player_x + column % 3 - 1
-        y = row - 1 - column // 3
+        y = row - 1 - column // 3 % 3
         game.tilemap.set(x, y, leaf)
         for _ in range(TICKS):
             game.tick(TickInput(use=True, target=(x, y)))

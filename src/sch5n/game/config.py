@@ -271,7 +271,7 @@ class FloatingItemConfig(_Model):
     """Top speed, in pixels a tick, of an item flying to a player."""
     magnet_ease: float = Field(default=0.15, gt=0, le=1)
     """Share of the way to top speed a pulled item speeds up each tick."""
-    pickup_reach: float = Field(default=0.5, ge=0)
+    pickup_reach: float = Field(default=0.15, ge=0)
     """How far, in tiles, an item may be from a player's body and still be
     picked up."""
     terminal_velocity: float = 8.0
