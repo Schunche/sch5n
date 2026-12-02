@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 21
+TERRAIN_VERSION = 22
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -150,6 +150,19 @@ belongs to one biome (the one at its cell's centre, so the two sides of a
 border no longer each roll a heap of their own) and it is left out where a
 tree's crown, and not only its trunk, would take a column of it. Before, a
 column that lost out left a single stone standing alone."""
+RAGGED_VERSION = 22
+"""First terrain version whose background walls end raggedly: where the wall
+of a roofed column meets a column that is open (a cliff face, a cave mouth, a
+step in the ground), the wall's top steps down over a few columns, each by
+a different amount, instead of ending in one straight vertical edge."""
+RAGGED_REACH = 7
+"""Columns on each side of a column that the stagger of the walls reaches."""
+RAGGED_SLOPES = (2, 5)
+"""Fewest and most rows a wall's top drops from one column to the next
+towards a column that is open."""
+RAGGED_HEIGHT = 18
+"""Most rows lower than the unbroken ground line's usual start a wall's
+top may be raised to by an open column beside it."""
 LUSH_WAVES = (48.0, 14.0)
 """Wavelengths of the coarse and the fine noise a stretch's lushness is made
 of."""
@@ -1560,7 +1573,7 @@ class Terrain:
                 self._shrines(blocks, x0, y0)
             self._wells(blocks, x0, y0)
             self._ledges(blocks, x0, y0)
-        walls = self._backwalls(columns, rows, heights)
+        walls = self._backwalls(columns, rows, heights, blocks)
         if not blocks.any() and walls is None:
             return None
         chunk = Chunk()
@@ -1917,7 +1930,11 @@ class Terrain:
         blocks[layer] = self._ids[FLOOR_BLOCK]
 
     def _backwalls(
-        self, columns: np.ndarray, rows: np.ndarray, heights: np.ndarray
+        self,
+        columns: np.ndarray,
+        rows: np.ndarray,
+        heights: np.ndarray,
+        blocks: np.ndarray,
     ) -> np.ndarray | None:
         """Lay dirt and stone walls behind everything underground.
 
@@ -1939,6 +1956,12 @@ class Terrain:
             return None
         if self.version >= MOUTHS_VERSION and self._caves is not None:
             walled &= rows[:, None] >= self._closed_from(int(columns[0]) >> 5)
+        if self.version >= RAGGED_VERSION:
+            whole = walled
+            walled = whole & (
+                rows[:, None] >= self._ragged(int(columns[0]) >> 5)
+            )
+            self._mend_pockets(walled, whole, blocks)
         walls = np.zeros(depth.shape, dtype=np.uint8)
         walls[walled] = self._walls["stone_backwall"]
         walls[walled & (depth < STONE_WALL_DEPTH)] = self._walls[
@@ -1956,6 +1979,101 @@ class Terrain:
             )
             walls[walled & (own > 0)] = own[walled & (own > 0)]
         return walls
+
+    @staticmethod
+    def _mend_pockets(
+        walled: np.ndarray, whole: np.ndarray, blocks: np.ndarray
+    ) -> None:
+        """Give a wall back to bare air that the ragged ends shut in.
+
+        Air that lost its wall to the staggered ends must stay open to the
+        rest of the bare air (or to the chunk's edge, where the next chunk
+        takes over): a pocket of bare sky inside a wall is walled again.
+        """
+        lost = whole & ~walled & (blocks == AIR)
+        if not lost.any():
+            return
+        bare = (blocks == AIR) & ~walled
+        seen = np.zeros_like(bare)
+        last = bare.shape[0] - 1
+        for y, x in zip(*np.nonzero(lost), strict=True):
+            if seen[y, x]:
+                continue
+            found = [(int(y), int(x))]
+            seen[y, x] = True
+            index = 0
+            while index < len(found):
+                fy, fx = found[index]
+                index += 1
+                for ny, nx in (
+                    (fy - 1, fx),
+                    (fy + 1, fx),
+                    (fy, fx - 1),
+                    (fy, fx + 1),
+                ):
+                    if (
+                        0 <= ny <= last
+                        and 0 <= nx <= last
+                        and bare[ny, nx]
+                        and not seen[ny, nx]
+                    ):
+                        seen[ny, nx] = True
+                        found.append((ny, nx))
+            # A tile on the chunk's border is open to the next chunk.
+            if not any(fy in {0, last} or fx in {0, last} for fy, fx in found):
+                for fy, fx in found:
+                    walled[fy, fx] = whole[fy, fx]
+
+    def _ragged(self, cx: int) -> np.ndarray:
+        """Find the row each column's wall starts at once its ends are ragged.
+
+        A column's wall starts `WALL_DEPTH` under the ground (or where a
+        cave mouth closes over again), so where the ground steps, the walls
+        end in a vertical edge. Each column that starts a wall lower than
+        its neighbours' pushes their starts down in a staircase: the start
+        of a column `k` columns away, less `k` steps of a random 2 to 5
+        rows (whole numbers, fixed per column). A tile that loses its wall
+        this way always touches one that has already lost its own (the
+        column towards the open one), so no pocket of bare sky is left
+        inside a wall.
+
+        Returns:
+            np.ndarray: First row with a wall, per column of chunk column
+            `cx` (never above where the wall would start without it).
+
+        """
+        reach = RAGGED_REACH
+        span = np.arange((cx - 1) * CHUNK_SIZE, (cx + 2) * CHUNK_SIZE)
+        ground = np.concatenate([
+            self.heights(c) for c in (cx - 1, cx, cx + 1)
+        ])
+        plain = ground + WALL_DEPTH
+        start = plain
+        if self._caves is not None and self.version >= MOUTHS_VERSION:
+            start = np.maximum(
+                plain,
+                np.concatenate([
+                    self._closed_from(c) for c in (cx - 1, cx, cx + 1)
+                ]),
+            )
+        # An open column all the way down would lift its neighbours' walls
+        # for good: cap what a column can push.
+        source = np.minimum(start, plain + RAGGED_HEIGHT)
+        low, high = RAGGED_SLOPES
+        step = low + (
+            hash2(self._salts["decor"], span, 11) % (high - low + 1)
+        ).astype(np.int64)
+        total = np.cumsum(step)
+        found = start.copy()
+        count = len(span)
+        for far in range(1, reach + 1):
+            # From the column `far` to the right: its start less the steps
+            # between, and the same from the left.
+            right = source[far:] - (total[far:] - total[:-far])
+            found[: count - far] = np.maximum(found[: count - far], right)
+            left = source[:-far] - (total[far:] - total[:-far])
+            found[far:] = np.maximum(found[far:], left)
+        return found[CHUNK_SIZE : 2 * CHUNK_SIZE]
 
     def _closed_from(self, cx: int) -> np.ndarray:
         """Find where each column of a chunk column is roofed or filled.
@@ -3832,12 +3950,13 @@ class Terrain:
 
         """
         cell = x // ROCK_CELL
-        whole = self.version >= WHOLE_VERSION
-        if whole:
+        if self.version >= WHOLE_VERSION:
             # The cell's own biome decides, whatever lies at this column.
             biome = self._biome_at(cell * ROCK_CELL + ROCK_CELL // 2).name
         spec = ROCKS.get(biome)
-        if spec is None or (not whole and ground >= WATER_LEVEL - 1):
+        if spec is None or (
+            self.version < WHOLE_VERSION and ground >= WATER_LEVEL - 1
+        ):
             return
         chance, (base, cap), widest, tallest = spec
         bits = int(hash2(self._salts["rock"], cell, 0))
@@ -3854,7 +3973,12 @@ class Terrain:
             or max(grounds) >= WATER_LEVEL - 1
         ):
             return
-        if self._crowded(start, width, tallest, biome if whole else None):
+        if self._crowded(
+            start,
+            width,
+            tallest,
+            biome if self.version >= WHOLE_VERSION else None,
+        ):
             return
         peak = (bits >> 24) % width
         high = min(tallest, 1 + width // 2)
