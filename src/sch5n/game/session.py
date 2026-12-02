@@ -1893,7 +1893,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_consuming(held.item)
         player.inventory.consume_held()
         player.use_cooldown = 0
-        self._hand_over(player, spec.becomes)
+        self._hand_over(player, spec.becomes, leftover=True)
 
     def _use_tool_or_food(self, player: Player, inp: TickInput) -> None:
         held = player.inventory.held
@@ -1971,7 +1971,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (x + 0.5) * self.config.tile_size)
         player.inventory.consume_held()
         player.use_cooldown = 0
-        self._hand_over(player, item.spec.becomes)
+        self._hand_over(player, item.spec.becomes, leftover=True)
 
     def _tame_or_breed(
         self, player: Player, item: ItemDef, inp: TickInput
@@ -2011,7 +2011,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             player.start_consuming(held.item)
             player.inventory.consume_held()
             player.use_cooldown = 0
-            self._hand_over(player, held.item.spec.becomes)
+            self._hand_over(player, held.item.spec.becomes, leftover=True)
             self.achieve(player, TriggerKind.EAT, held.item.name)
 
     def _fish(self, player: Player, item: ItemDef, inp: TickInput) -> None:
@@ -2368,11 +2368,19 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return FISH_TREASURE[int(rng.integers(len(FISH_TREASURE)))]
         return "raw_fish"
 
-    def _hand_over(self, player: Player, name: str | None) -> None:
-        """Give a player an item, or drop it if there is no room."""
+    def _hand_over(
+        self, player: Player, name: str | None, *, leftover: bool = False
+    ) -> None:
+        """Give a player an item, or drop it if there is no room.
+
+        A `leftover` (the empty bucket of a poured one) is not handed to
+        those whose items never run out: what they used up is still there.
+        """
         if name is None:
             return
         inventory = player.inventory
+        if leftover and inventory.endless:
+            return
         # What was just used up leaves its place to its leftover (an empty
         # bucket, a bowl), so it does not jump to the first free slot.
         if (
@@ -2453,7 +2461,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         player.start_swing(item, (x + 0.5) * size)
         player.inventory.consume_held()
         player.use_cooldown = 0
-        self._hand_over(player, item.spec.becomes)
+        self._hand_over(player, item.spec.becomes, leftover=True)
         self.achieve(player, TriggerKind.PLACE, block.name)
 
     def _lift_items(self, tile: Rect) -> None:

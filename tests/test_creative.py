@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.style import Style
 from sch5n.client.ui import InventoryLayout
@@ -322,3 +324,40 @@ def test_the_palette_groups_by_kind_not_by_a_name_prefix(
     assert names.index("iron_hoe") < names.index("copper_ingot")
     assert names.index("acacia_log") < names.index("stone_block")
     assert names.index("cloth_block") < names.index("wooden_door")
+
+
+@pytest.mark.parametrize(
+    ("item", "target"),
+    [
+        ("water_bucket", (3, 9)),
+        ("lava_bucket", (3, 9)),
+        ("swiftness_potion", None),
+    ],
+)
+def test_using_an_item_leaves_no_empty_bottles(
+    content: Content, item: str, target: tuple[int, int] | None
+) -> None:
+    """Pouring or drinking in creative leaves no bucket or bottle behind."""
+    game = creative(content)
+    game.inventory.slots[SLOT] = ItemStack(content.items[item])
+    game.inventory.select(SLOT)
+    for _ in range(BREAK_TICKS * 2):
+        game.tick(TickInput(use=True, place=True, target=target))
+    names = [s.item.name for s in game.inventory.slots if s]
+    assert "bucket" not in names
+    assert "glass_bottle" not in names
+    held = game.inventory[SLOT]
+    assert held is not None
+    assert held.item.name == item
+
+
+def test_survival_still_gets_the_empty_bucket(content: Content) -> None:
+    """The leftover is only skipped for endless stacks."""
+    game = make_game(content)
+    game.inventory.slots[SLOT] = ItemStack(content.items["water_bucket"])
+    game.inventory.select(SLOT)
+    for _ in range(BREAK_TICKS):
+        game.tick(TickInput(use=True, place=True, target=(3, 9)))
+    held = game.inventory[SLOT]
+    assert held is not None
+    assert held.item.name == "bucket"
