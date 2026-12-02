@@ -323,3 +323,75 @@ def test_the_software_game_that_cannot_open_a_window_says_so(
         client_entry.main([])
     assert "GETTING_STARTED.md" in capsys.readouterr().err
     assert entry == ["sch5n could not start"]
+
+
+def test_a_network_that_breaks_one_way_may_leave_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Python, then curl, then PowerShell: the first that works wins."""
+    tried: list[str] = []
+
+    def broken(url: str) -> bytes:
+        del url
+        tried.append("Python")
+        msg = "certificate verify failed"
+        raise OSError(msg)
+
+    def works(url: str) -> bytes:
+        tried.append("curl")
+        return url.encode()
+
+    monkeypatch.setattr(
+        software_gl,
+        "METHODS",
+        (("Python", broken), ("curl", works), ("PowerShell", broken)),
+    )
+    assert software_gl.read_url("u") == b"u"
+    assert tried == ["Python", "curl"]
+
+
+def test_when_every_way_fails_the_message_says_how_each_did(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The dialog can tell what to fix, not just that it failed."""
+
+    def refuse(reason: str) -> object:
+        def method(url: str) -> bytes:
+            del url
+            raise OSError(reason)
+
+        return method
+
+    monkeypatch.setattr(
+        software_gl,
+        "METHODS",
+        (("Python", refuse("no certificate")), ("curl", refuse("exit 6"))),
+    )
+    with pytest.raises(software_gl.SoftwareGLError) as failed:
+        software_gl.fetch(tmp_path)
+    text = str(failed.value)
+    assert "Python: OSError: no certificate" in text
+    assert "curl: OSError: exit 6" in text
+
+
+def test_a_wrong_file_says_what_it_got(tmp_path: Path) -> None:
+    """The size and the start of the hash help to see what was served."""
+    with pytest.raises(software_gl.SoftwareGLError, match=r"3 bytes"):
+        software_gl.fetch(tmp_path, lambda _url: b"abc")
+
+
+def test_a_file_a_scanner_holds_is_written_directly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rename that keeps failing does not fail the whole set-up."""
+
+    def locked(self: Path, target: object) -> Path:
+        del self, target
+        msg = "held by another process"
+        raise PermissionError(msg)
+
+    monkeypatch.setattr("pathlib.Path.replace", locked)
+    monkeypatch.setattr(software_gl, "REPLACE_WAIT", 0)
+    software_gl.write_dll(tmp_path / "libEGL.dll", b"dll")
+    assert (tmp_path / "libEGL.dll").read_bytes() == b"dll"
+    assert not list(tmp_path.glob("*.part"))

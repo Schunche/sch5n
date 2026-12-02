@@ -115,8 +115,11 @@ def _play(
                 code = software_gl.retry(arguments)
             except software_gl.SoftwareGLError as failure:
                 LOGGER.error(
-                    "The software OpenGL is not available", exc_info=failure
+                    "The software OpenGL is not available: %s",
+                    failure,
+                    exc_info=failure,
                 )
+                sys.stderr.write(f"sch5n: {failure}\n")
                 startup_failed(
                     error, dialog=not options.hidden, failure=failure
                 )

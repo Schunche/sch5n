@@ -19,8 +19,11 @@ import hashlib
 import io
 import os
 import platform
+import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
+import tempfile
+import time
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -57,6 +60,12 @@ MARKER = "wheel.sha256"
 """Written last: its content is the hash of the wheel the DLLs came from."""
 TIMEOUT = 60
 """Seconds to wait for the network."""
+REPLACE_TRIES = 4
+"""Times a new DLL is renamed before it is written directly."""
+REPLACE_WAIT = 0.25
+"""Seconds to wait after the first failed rename, more after each."""
+CURL_TIMEOUT = 180
+"""Seconds `curl` and PowerShell may take for the whole file."""
 MACHINES = ("amd64", "x86_64")
 """The processors the DLLs are built for."""
 ARGUMENT_OPTIONS = ("--window", "--gl")
@@ -105,8 +114,8 @@ def ready(target: Path) -> bool:
     )
 
 
-def _download(url: str) -> bytes:
-    """Read a file from the net.
+def _with_urllib(url: str) -> bytes:
+    """Read a file from the net with Python's own HTTPS.
 
     Returns:
         bytes: Its content.
@@ -116,9 +125,98 @@ def _download(url: str) -> bytes:
         return response.read()
 
 
+def _with_curl(url: str) -> bytes:
+    """Read a file with `curl`, which Windows 10 and 11 ship.
+
+    It uses the system's own certificates and proxy settings, which Python's
+    HTTPS may not.
+
+    Returns:
+        bytes: Its content.
+
+    Raises:
+        OSError: There is no `curl`, or it failed.
+
+    """
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if curl is None:
+        msg = "curl is not installed"
+        raise OSError(msg)
+    command = [curl, "--location", "--fail", "--silent", "--show-error"]
+    command += ["--max-time", str(CURL_TIMEOUT), url]
+    done = subprocess.run(command, capture_output=True, check=False)  # ruff: ignore[subprocess-without-shell-equals-true]
+    if done.returncode:
+        detail = done.stderr.decode("utf-8", "replace").strip()
+        msg = f"curl ended with {done.returncode}: {detail}"
+        raise OSError(msg)
+    return done.stdout
+
+
+def _with_powershell(url: str) -> bytes:
+    """Read a file with PowerShell's `Invoke-WebRequest`.
+
+    Returns:
+        bytes: Its content.
+
+    Raises:
+        OSError: There is no PowerShell, or it failed.
+
+    """
+    shell = shutil.which("powershell.exe") or shutil.which("pwsh")
+    if shell is None:
+        msg = "PowerShell is not installed"
+        raise OSError(msg)
+    with tempfile.TemporaryDirectory() as folder:
+        saved = Path(folder) / "download"
+        script = (
+            "$ProgressPreference='SilentlyContinue';"
+            "Invoke-WebRequest -UseBasicParsing -Uri $args[0] "
+            "-OutFile $args[1]"
+        )
+        command = [shell, "-NoProfile", "-Command", script, url, str(saved)]
+        done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            command, capture_output=True, check=False, timeout=CURL_TIMEOUT
+        )
+        if done.returncode:
+            detail = done.stderr.decode("utf-8", "replace").strip()
+            msg = f"PowerShell ended with {done.returncode}: {detail}"
+            raise OSError(msg)
+        return saved.read_bytes()
+
+
+METHODS: tuple[tuple[str, Callable[[str], bytes]], ...] = (
+    ("Python", _with_urllib),
+    ("curl", _with_curl),
+    ("PowerShell", _with_powershell),
+)
+"""Ways to read a file from the net, tried in this order: a network that
+breaks one (a proxy, a certificate store) often leaves another working."""
+
+
+def read_url(url: str) -> bytes:
+    """Read a file from the net, by the first of `METHODS` that works.
+
+    Returns:
+        bytes: Its content.
+
+    Raises:
+        OSError: Every way failed; the message says how each did.
+
+    """
+    failures: list[str] = []
+    for name, method in METHODS:
+        try:
+            return method(url)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            LOGGER.warning("Downloading with %s failed: %s", name, error)
+            failures.append(f"{name}: {type(error).__name__}: {error}")
+    msg = "; ".join(failures)
+    raise OSError(msg)
+
+
 def fetch(
     target: Path,
-    download: Callable[[str], bytes] = _download,
+    download: Callable[[str], bytes] = read_url,
 ) -> None:
     """Put the DLLs in `target`, unless they are there.
 
@@ -133,10 +231,15 @@ def fetch(
     try:
         wheel = download(WHEEL_URL)
     except (OSError, ValueError) as error:
-        msg = f"Could not download the software OpenGL: {error}"
+        msg = f"Could not download the software OpenGL ({error})"
         raise SoftwareGLError(msg) from error
-    if hashlib.sha256(wheel).hexdigest() != WHEEL_SHA256:
-        msg = "The download of the software OpenGL is not the expected file"
+    found = hashlib.sha256(wheel).hexdigest()
+    if found != WHEEL_SHA256:
+        msg = (
+            "The download of the software OpenGL is not the expected file "
+            f"({len(wheel)} bytes, SHA-256 {found[:16]}, expected "
+            f"{WHEEL_SHA256[:16]})"
+        )
         raise SoftwareGLError(msg)
     try:
         _unpack(wheel, target)
@@ -153,10 +256,27 @@ def _unpack(wheel: bytes, target: Path) -> None:
     # Without the marker the folder counts as unfinished.
     (target / MARKER).unlink(missing_ok=True)
     for name, content in contents.items():
-        part = target / f"{name}.part"
-        part.write_bytes(content)
-        part.replace(target / name)
+        write_dll(target / name, content)
     (target / MARKER).write_text(WHEEL_SHA256, encoding="ascii")
+
+
+def write_dll(path: Path, content: bytes) -> None:
+    """Write a DLL, through a temporary name when the system allows.
+
+    A virus scanner may hold a new file for a moment, so the rename is tried
+    a few times and then given up for a plain write.
+    """
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(content)
+    for attempt in range(REPLACE_TRIES):
+        try:
+            part.replace(path)
+        except OSError:
+            time.sleep(REPLACE_WAIT * (attempt + 1))
+        else:
+            return
+    path.write_bytes(content)
+    part.unlink(missing_ok=True)
 
 
 def enter(environ: MutableMapping[str, str] | None = None) -> bool:
@@ -209,7 +329,7 @@ def retry(
     environ: Mapping[str, str] | None = None,
     target: Path | None = None,
     run: Callable[..., int] = subprocess.call,
-    download: Callable[[str], bytes] = _download,
+    download: Callable[[str], bytes] = read_url,
 ) -> int | None:
     """Start the game again with the software OpenGL.
 
