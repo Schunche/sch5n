@@ -280,6 +280,66 @@ def _blend(
     return result
 
 
+_BLOCK = 32
+"""Lattice points across the pieces the lattice is made in."""
+_BLOCKS_KEPT = 256
+_blocks: dict[tuple[int, int, int], np.ndarray] = {}
+
+
+def _hashed(
+    salt: int, x_first: int, y_first: int, wide: int, tall: int
+) -> np.ndarray:
+    """Find the noise values of a box of lattice points.
+
+    Returns:
+        np.ndarray: Shape `(tall, wide)`, from the `hash2` of every point,
+        kept as 32 bit numbers on the way.
+
+    """
+    mixed = _mix32(
+        np.arange(x_first, x_first + wide, dtype=np.int64)[None, :].astype(
+            np.uint32
+        )
+        * _HASH_A
+        + np.uint32(salt & 0xFFFFFFFF)
+    )
+    other = (
+        np.arange(y_first, y_first + tall, dtype=np.int64)[:, None].astype(
+            np.uint32
+        )
+        * _HASH_B
+    )
+    return 2.0 * (_mix32(mixed ^ other).astype(np.float64) / _SCALE) - 1.0
+
+
+def _lattice(
+    salt: int, x_first: int, y_first: int, wide: int, tall: int
+) -> np.ndarray:
+    """Find the noise values of a box of lattice points, from a kept piece.
+
+    Pieces twice `_BLOCK` points across start every `_BLOCK` points, so any
+    box up to `_BLOCK` across lies in one. The same numbers as `_hashed`,
+    which many small boxes next to each other need not work out again.
+
+    Returns:
+        np.ndarray: Shape `(tall, wide)`; do not change it.
+
+    """
+    if wide > _BLOCK or tall > _BLOCK:
+        return _hashed(salt, x_first, y_first, wide, tall)
+    block_x, block_y = x_first // _BLOCK, y_first // _BLOCK
+    key = (salt, block_x, block_y)
+    block = _blocks.get(key)
+    if block is None:
+        if len(_blocks) > _BLOCKS_KEPT:
+            _blocks.clear()
+        block = _blocks[key] = _hashed(
+            salt, block_x * _BLOCK, block_y * _BLOCK, 2 * _BLOCK, 2 * _BLOCK
+        )
+    x, y = x_first - block_x * _BLOCK, y_first - block_y * _BLOCK
+    return block[y : y + tall, x : x + wide]
+
+
 def _grid(
     salt: int, ix: np.ndarray, iy: np.ndarray, tx: np.ndarray, ty: np.ndarray
 ) -> np.ndarray | None:
@@ -300,21 +360,7 @@ def _grid(
     tall = int(iy.max()) - y_first + 2
     if wide * tall >= 4 * ix.size * iy.size:
         return None
-    # `hash2` of every lattice point, kept as 32 bit numbers.
-    mixed = _mix32(
-        np.arange(x_first, x_first + wide, dtype=np.int64)[None, :].astype(
-            np.uint32
-        )
-        * _HASH_A
-        + np.uint32(salt & 0xFFFFFFFF)
-    )
-    other = (
-        np.arange(y_first, y_first + tall, dtype=np.int64)[:, None].astype(
-            np.uint32
-        )
-        * _HASH_B
-    )
-    lattice = 2.0 * (_mix32(mixed ^ other).astype(np.float64) / _SCALE) - 1.0
+    lattice = _lattice(salt, x_first, y_first, wide, tall)
     px = ix - x_first
     low = lattice.take(px, axis=1)
     rows = low + (lattice.take(px + 1, axis=1) - low) * tx

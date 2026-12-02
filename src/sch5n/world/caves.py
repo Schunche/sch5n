@@ -983,13 +983,6 @@ class Caves:
         if bx0 >= bx1 or by0 >= by1:
             return
         amount, length = WALL_WIGGLE
-        wiggle = amount * noise2(
-            self._salts["cave_wall"],
-            np.arange(bx0, bx1, dtype=np.float64)[None, :],
-            np.arange(by0, by1, dtype=np.float64)[:, None],
-            length,
-        )
-        cut = np.zeros(wiggle.shape, dtype=bool)
         points, radii = trail.points, trail.radii
         reach = float(radii.max()) + amount + 1
         # Each straight piece of the line looks at the tiles within reach
@@ -1011,6 +1004,16 @@ class Caves:
         n = np.nonzero((wide > 0) & (tall > 0))[0]
         if not len(n):
             return
+        # The wall noise, only over the box of the tiles looked at.
+        wx0, wx1 = int(x_low[n].min()), int(x_high[n].max())
+        wy0, wy1 = int(y_low[n].min()), int(y_high[n].max())
+        wiggle = amount * noise2(
+            self._salts["cave_wall"],
+            np.arange(wx0, wx1, dtype=np.float64)[None, :],
+            np.arange(wy0, wy1, dtype=np.float64)[:, None],
+            length,
+        )
+        cut = np.zeros((by1 - by0, bx1 - bx0), dtype=bool)
         wide, tall = wide[n], tall[n]
         sizes = wide * tall
         first_tile = np.cumsum(sizes) - sizes
@@ -1028,7 +1031,7 @@ class Caves:
         away = np.hypot(gx - px - t * vx, gy - py - t * vy)
         r0 = np.repeat(radii[n], sizes)
         r1 = np.repeat(radii[n + 1], sizes)
-        hit = away < r0 + (r1 - r0) * t + wiggle[ys - by0, xs - bx0]
+        hit = away < r0 + (r1 - r0) * t + wiggle[ys - wy0, xs - wx0]
         cut[ys[hit] - by0, xs[hit] - bx0] = True
         for row, first, last in trail.shelves:
             if by0 <= row < by1:
