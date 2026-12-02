@@ -153,6 +153,53 @@ def test_clients_hear_of_deaths(content: Content) -> None:
     assert alice.world.take_deaths() == []
 
 
+def test_any_death_near_is_heard_with_its_voice(content: Content) -> None:
+    """Killed by anything, nobody swinging, a creature still cries out."""
+    server = Server(content, flat_world(content), SETUP, name="test")
+    alice = join(server, content, "alice")
+    step(server, [alice], 3)
+    game = server.game
+    put(game, "zombie", 96.0, ZOMBIE_ID)
+    put(game, "sheep", 128.0, SHEEP_ID)
+    step(server, [alice])
+    world = alice.world
+    assert world is not None
+    assert all(player.swing is None for player in world.players.values())
+    world.take_mob_hits()
+    game._mob_died(ZOMBIE_ID)  # ruff: ignore[private-member-access]
+    game._mob_died(SHEEP_ID)  # ruff: ignore[private-member-access]
+    step(server, [alice])
+    hits = world.take_mob_hits()
+    assert sorted((hit.kind, hit.mob) for hit in hits if hit.killed) == [
+        ("sheep", SHEEP_ID),
+        ("zombie", ZOMBIE_ID),
+    ]
+    zombie = next(hit for hit in hits if hit.kind == "zombie")
+    assert zombie.x == pytest.approx(
+        96.0 + KINDS["zombie"].size[0] / 2, abs=TILE
+    )
+    assert world.take_mob_hits() == []
+
+
+def test_a_creature_that_only_leaves_is_not_a_death_cry(
+    content: Content,
+) -> None:
+    """Gone without a death in the snapshot, no voice is made up for it."""
+    server = Server(content, flat_world(content), SETUP, name="test")
+    alice = join(server, content, "alice")
+    step(server, [alice], 3)
+    game = server.game
+    put(game, "zombie", 96.0, ZOMBIE_ID)
+    step(server, [alice])
+    world = alice.world
+    assert world is not None
+    world.take_mob_hits()
+    del game.mobs[ZOMBIE_ID]
+    step(server, [alice])
+    assert ZOMBIE_ID not in world.mobs
+    assert world.take_mob_hits() == []
+
+
 def test_a_player_hears_of_its_own_death_from_spawn(content: Content) -> None:
     """Far from where it now stands, its own death is still sent."""
     server = Server(content, flat_world(content), SETUP, name="test")

@@ -16,7 +16,6 @@ where the server will put it, so lag delays only what others do.
 
 from __future__ import annotations
 
-import math
 import socket
 import threading
 from collections import deque
@@ -317,9 +316,6 @@ class MapPingMark:
     """Server tick it arrived at."""
 
 
-KILL_REACH = 4.0
-"""Tiles within which a creature that vanished while a player was swinging
-counts as struck down."""
 MAX_MOB_HITS = 32
 """Most blows on creatures kept for the sounds."""
 
@@ -599,7 +595,7 @@ class ClientWorld:
         except KeyError as error:
             msg = f"Unknown creature {error}"
             raise ProtocolError(msg) from error
-        self._note_mobs(mobs, players, snapshot.deaths)
+        self._note_mobs(mobs, snapshot.deaths)
         self._float_player_damage(had, players)
         self.mobs = mobs
         self.projectiles = {
@@ -735,35 +731,15 @@ class ClientWorld:
                 )
 
     def _note_mob_hits(
-        self,
-        before: dict[int, Mob],
-        after: dict[int, Mob],
-        players: dict[int, Player],
+        self, before: dict[int, Mob], after: dict[int, Mob]
     ) -> None:
-        """Note the blows that landed on creatures.
+        """Note the blows that landed on creatures: those that lost health.
 
-        A creature that lost health was hit; so was one that vanished while
-        a player swung nearby.
+        Deaths are noted by `_note_deaths`, whatever killed the creature.
         """
-        reach = KILL_REACH * self.config.tile_size
         for mob_id, old in before.items():
             mob = after.get(mob_id)
-            if mob is None:
-                if any(
-                    player.swing is not None
-                    and math.dist(player.body.center, old.body.center) <= reach
-                    for player in players.values()
-                ):
-                    self.mob_hits.append(
-                        MobHit(
-                            *old.body.center,
-                            killed=True,
-                            kind=old.kind.name,
-                            mob=mob_id,
-                            baby=bool(old.baby),
-                        )
-                    )
-            elif mob.health < old.health:
+            if mob is not None and mob.health < old.health:
                 self.mob_hits.append(
                     MobHit(
                         *mob.body.center,
@@ -777,16 +753,16 @@ class ClientWorld:
     def _note_mobs(
         self,
         mobs: dict[int, Mob],
-        players: dict[int, Player],
         deaths: list[DeathState],
     ) -> None:
         """Compare the creatures with those of the last snapshot.
 
-        Damage floats up, blows are noted for the sounds, and what died is
+        Damage floats up, blows and deaths (of any cause, near the player,
+        as the server tells them) are noted for the sounds, and what died is
         kept to be shown going.
         """
         self._float_damage(self.mobs, mobs)
-        self._note_mob_hits(self.mobs, mobs, players)
+        self._note_mob_hits(self.mobs, mobs)
         self._note_deaths(deaths)
 
     def _note_deaths(self, deaths: list[DeathState]) -> None:
@@ -816,6 +792,18 @@ class ClientWorld:
                     seen=seen,
                 ),
             )
+            if state.mob is not None and state.kind != PLAYER:
+                self.mob_hits.append(
+                    MobHit(
+                        state.x + state.w / 2,
+                        state.y + state.h / 2,
+                        killed=True,
+                        kind=state.kind,
+                        mob=state.mob,
+                        baby=state.baby,
+                    )
+                )
+        del self.mob_hits[:-MAX_MOB_HITS]
 
     def take_deaths(self) -> list[Death]:
         """Hand over what died and was not shown going yet.
