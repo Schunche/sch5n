@@ -1015,6 +1015,10 @@ def test_multiplayer_settings(app: App) -> None:
     assert saved["max_players"] == MIN_PLAYERS
 
     reset = next(b for b in settings.buttons if b.id == "reset")
+    # The name and port were typed: Reset Page asks before wiping them.
+    settings.on_event(click(reset.rect.center))
+    assert app.settings.player_name == "Ann Lee"
+    assert footer_button(settings, "reset").label == "Sure?"
     settings.on_event(click(reset.rect.center))
     defaults = Settings()
     assert app.settings.player_name == defaults.player_name
