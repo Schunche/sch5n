@@ -83,6 +83,8 @@ MOON_COLORS: dict[str, Color] = {
 }
 """Lit moon, its craters, and the dark side."""
 MOON_PHASES = 8
+MOON_LIFT = 1.25
+"""Most the moon is made brighter, to stand against the night tint."""
 FULL_MOON = 0.5
 CRATERS = ((3, 3), (6, 5), (4, 7), (7, 3), (5, 8))
 MOON_HIDDEN_BELOW = -0.1
@@ -202,6 +204,34 @@ def moon_bitmap(moon_phase: float) -> list[str]:
     return rows
 
 
+def _draw_stars(
+    batch: SpriteBatch,
+    sky: tuple[float, float, float],
+    night: float,
+    lift: float,
+    clock: int,
+) -> None:
+    """Draw the stars of a sky `(width, horizon_y, span)` high."""
+    width, horizon_y, span = sky
+    scale = batch.ui_pixel / STAR_SIZE
+    for star in STARS:
+        y = horizon_y - 8 - star.up * span
+        if y < 0 or y > horizon_y:
+            continue
+        light = star.brightness
+        if star.rate:
+            wave = 0.5 + 0.5 * math.sin(clock * star.rate + star.offset)
+            light *= 1.0 - TWINKLE_DEPTH * wave
+        # Whole screen pixels (`pixel=0`): in the interface's chunky pixels a
+        # big star was one or two of them depending on where it stood.
+        side = round(star.size * scale)
+        batch.shape(
+            (round(star.across * width), round(y), side, side),
+            rgba(star.tint, min(1.0, night * light * lift)),
+            pixel=0,
+        )
+
+
 def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     screen: tuple[int, int],
@@ -225,35 +255,31 @@ def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional
     span = min(horizon_y, screen[1]) * SKY_SHARE
     if span <= 0:
         return
-    for star in STARS:
-        y = horizon_y - 8 - star.up * span
-        if y < 0 or y > horizon_y:
-            continue
-        light = star.brightness
-        if star.rate:
-            wave = 0.5 + 0.5 * math.sin(clock * star.rate + star.offset)
-            light *= 1.0 - TWINKLE_DEPTH * wave
-        batch.shape(
-            (star.across * width, y, star.size, star.size),
-            rgba(star.tint, night * light),
-        )
+    # The night tint darkens the sky too, so stars and the moon are drawn
+    # brighter by what it takes away, and keep their colours.
+    lift = 1.0 / (1.0 - MAX_DARKNESS * night)
+    _draw_stars(batch, (width, horizon_y, span), night, lift, clock)
     moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
-    if moon_up > MOON_HIDDEN_BELOW:
-        y = horizon_y - moon_up * span
-        size = MOON_SIZE * MOON_CELL
-        left, top = round(moon_across * width - size / 2), round(y - size / 2)
-        for row, line in enumerate(moon_bitmap(moon_phase)):
-            for column, cell in enumerate(line):
-                if cell == " ":
-                    continue
-                color = MOON_COLORS[cell]
-                batch.shape(
-                    (
-                        left + column * MOON_CELL,
-                        top + row * MOON_CELL,
-                        MOON_CELL,
-                        MOON_CELL,
-                    ),
-                    rgba(color, night),
-                    pixel=0,
-                )
+    if moon_up <= MOON_HIDDEN_BELOW:
+        return
+    moon_lift = min(lift, MOON_LIFT)
+    y = horizon_y - moon_up * span
+    size = MOON_SIZE * MOON_CELL
+    left, top = round(moon_across * width - size / 2), round(y - size / 2)
+    for row, line in enumerate(moon_bitmap(moon_phase)):
+        for column, cell in enumerate(line):
+            if cell == " ":
+                continue
+            color = tuple(
+                min(255, round(c * moon_lift)) for c in MOON_COLORS[cell]
+            )
+            batch.shape(
+                (
+                    left + column * MOON_CELL,
+                    top + row * MOON_CELL,
+                    MOON_CELL,
+                    MOON_CELL,
+                ),
+                rgba(color, night),
+                pixel=0,
+            )

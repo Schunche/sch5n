@@ -5302,3 +5302,40 @@ def test_many_shapes_at_once_look_like_one_at_a_time(app: App) -> None:
         app.batch.shapes(rects, (0.2, 0.4, 0.9, 0.7), pixel=pixel)
         app.batch.flush()
         assert (read_pixels(app) == singly).all()
+
+
+def test_stars_keep_their_size_wherever_they_stand() -> None:
+    """A star is drawn in whole screen pixels, not snapped to the UI grid."""
+    from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
+        STARS,
+        draw_stars_and_moon,
+    )
+
+    class Recorder:
+        ui_pixel = 3
+
+        def __init__(self) -> None:
+            self.shapes: list[
+                tuple[tuple[float, ...], tuple[float, ...], object]
+            ] = []
+
+        def shape(
+            self,
+            rect: tuple[float, ...],
+            color: tuple[float, ...],
+            *_args: float,
+            pixel: float | None = None,
+        ) -> None:
+            self.shapes.append((rect, color, pixel))
+
+    sizes = set()
+    for horizon in (400.0, 401.0, 402.0, 403.0):
+        batch = Recorder()
+        draw_stars_and_moon(batch, (1280, 720), horizon, 0.0)  # type: ignore[arg-type]
+        stars = [s for s in batch.shapes if s[0][2] in {3, 6}]
+        sizes.add(len(stars))
+        assert all(pixel == 0 for _, _, pixel in batch.shapes)
+        assert {rect[2] for rect, _, _ in stars} == {3, 6}
+        assert all(rect[2] == rect[3] for rect, _, _ in stars)
+    assert len(STARS) > 0
+    assert len(sizes) == 1
