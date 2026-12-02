@@ -11,6 +11,8 @@ from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.session import (
     DAMAGE_HEAL_SECONDS,
+    TRAPPED_EVERY,
+    TRAPPED_LOOKS,
     Game,
     GameSetup,
     TickInput,
@@ -179,3 +181,52 @@ def test_holding_the_button_breaks_a_tile_before_it_can_heal(
     for _ in range(DAMAGE_HEAL_SECONDS * game.config.tick_rate + 1):
         game.tick(TickInput())
     assert not game.tilemap.damage
+
+
+def bury(game: Game, content: Content, rows: int) -> list[tuple[int, int]]:
+    """Set stone into the tiles of the player's body, to `rows` tiles up.
+
+    Returns:
+        list[tuple[int, int]]: The tiles set.
+
+    """
+    body = game.player.body
+    stone = content.blocks.id_of("stone")
+    column = int(body.center[0] // TILE)
+    top = int(body.y // TILE)
+    tiles = [(column, y) for y in range(top - rows, top + 2)]
+    for tile in tiles:
+        game.tilemap.set(*tile, stone)
+    return tiles
+
+
+def test_a_player_stuck_inside_blocks_is_lifted_out(content: Content) -> None:
+    """A block that fell on a player, then a step, can leave it in rock."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    for _ in range(PLACE_TICKS):
+        game.tick(TickInput())
+    assert has_room(game)
+    bury(game, content, 2)
+    assert not has_room(game)
+    for _ in range(TRAPPED_EVERY * (TRAPPED_LOOKS + 1)):
+        game.tick(TickInput())
+    assert has_room(game)
+    assert game.player.body.y + game.player.body.h <= GROUND * TILE
+
+
+def test_a_block_only_passing_through_a_player_does_not_lift_it(
+    content: Content,
+) -> None:
+    """Blocks gone again before the third look leave the player alone."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    for _ in range(PLACE_TICKS):
+        game.tick(TickInput())
+    y = game.player.body.y
+    tiles = bury(game, content, 0)
+    for _ in range(TRAPPED_EVERY * (TRAPPED_LOOKS - 1)):
+        game.tick(TickInput())
+    for tile in tiles:
+        game.tilemap.set(*tile, AIR)
+    for _ in range(TRAPPED_EVERY * 3):
+        game.tick(TickInput())
+    assert game.player.body.y >= y

@@ -603,6 +603,13 @@ MERGE_REACH = 14
 """Pixels within which dropped stacks of one item fold together."""
 LOOSE_EVERY = 4
 """Ticks a falling block takes to drop one tile."""
+TRAPPED_EVERY = 10
+"""Ticks between two looks at whether a player is stuck inside blocks."""
+TRAPPED_LOOKS = 3
+"""Looks in a row that find a player inside blocks before it is lifted out:
+a block falling through a player is out of the way in less time."""
+TRAPPED_LIFT = 8
+"""Most tiles a player stuck inside blocks is lifted to get out."""
 SHEAR_REGROW = 90
 """Seconds a shorn sheep takes to grow its wool back."""
 ITEM_LIFETIME = 600
@@ -691,6 +698,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._loose: set[tuple[int, int]] = set()
         self._crushed: dict[tuple[int, int], set[tuple[str, int]]] = {}
         """Falling blocks by where they are now: who each has hurt."""
+        self._trapped: dict[int, int] = {}
+        """Players found inside blocks, and in how many looks in a row."""
         tilemap.on_change = self._tile_changed
         tilemap.on_chunk = self.fluids.settle
         for cx, cy in list(tilemap.chunks):
@@ -4655,6 +4664,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             raining=self.sky.now(self.clock, self.config.tick_rate).rain > 0,
         )
         self._tick_loose()
+        self._free_trapped()
         if not self.ticks % FLOW_EVERY:
             self.fluids.step()
         self._tick_furnaces()
@@ -4831,6 +4841,52 @@ class Game:  # ruff: ignore[too-many-public-methods]
         # Sand that lands on grass smothers it, like a placed block.
         self.garden.plant(x, y + 1)
         self._unmount((x, y))
+
+    def _free_trapped(self) -> None:
+        """Lift a player out of the blocks it has been stuck in.
+
+        A block that fell onto a player leaves it where it stood, and a step
+        sideways can push it into the next block, from where the physics
+        cannot free it. Looked at every few ticks, so that a block that is
+        only falling through is let go by.
+        """
+        if self.ticks % TRAPPED_EVERY:
+            return
+        size = self.config.tile_size
+        for player_id in [p for p in self._trapped if p not in self.players]:
+            del self._trapped[player_id]
+        for player_id, player in self.players.items():
+            body = player.body
+            if not self._in_blocks(body.x, body.y, body):
+                self._trapped.pop(player_id, None)
+                continue
+            looks = self._trapped.get(player_id, 0) + 1
+            self._trapped[player_id] = looks
+            if looks < TRAPPED_LOOKS:
+                continue
+            feet = math.floor((body.y + body.h - 1) / size)
+            for row in range(feet, feet - TRAPPED_LIFT, -1):
+                y = row * size - body.h
+                if not self._in_blocks(body.x, y, body):
+                    body.y = y
+                    body.vy = 0.0
+                    self._trapped.pop(player_id)
+                    break
+
+    def _in_blocks(self, x: float, y: float, body: Body) -> bool:
+        """Tell whether a body of this size at a spot overlaps a solid block.
+
+        Returns:
+            bool: True when it does.
+
+        """
+        size = self.config.tile_size
+        return self.tilemap.any_solid(
+            math.floor(x / size),
+            math.floor(y / size),
+            math.ceil((x + body.w) / size),
+            math.ceil((y + body.h) / size),
+        )
 
     def _bodies(self) -> dict[tuple[str, int], Body]:
         """Collect every player and creature body.
