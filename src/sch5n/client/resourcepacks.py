@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import json
 import logging
+import lzma
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import threading
 import zipfile
+import zlib
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -39,6 +41,21 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 cannot fill the memory."""
 
 
+BAD_ARCHIVE = (
+    OSError,
+    zipfile.BadZipFile,
+    NotImplementedError,
+    EOFError,
+    RuntimeError,
+    ValueError,
+    OverflowError,
+    zlib.error,
+    lzma.LZMAError,
+)
+"""What reading a zip file raises when it is damaged, cut off, encrypted or
+made with a method this Python does not know."""
+
+
 class PackKind(StrEnum):
     """How a pack is stored."""
 
@@ -55,7 +72,9 @@ def clean(relative: str) -> str | None:
 
     """
     parts = PurePosixPath(relative.replace("\\", "/")).parts
-    if any(part in {"..", "/"} or ":" in part for part in parts):
+    if "\0" in relative or any(
+        part in {"..", "/"} or ":" in part for part in parts
+    ):
         return None
     return "/".join(p for p in parts if p != ".")
 
@@ -189,7 +208,7 @@ class ZipSource:
                 if self._zip is None:
                     self._zip = zipfile.ZipFile(self.file)
                 return self._zip.read(info)
-            except (OSError, zipfile.BadZipFile, RuntimeError) as error:
+            except BAD_ARCHIVE as error:
                 LOGGER.warning("Cannot read %s: %s", info.filename, error)
                 return None
 
@@ -292,7 +311,7 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
     pack_id = path.name
     try:
         source = _open_source(path, kind)
-    except (OSError, zipfile.BadZipFile) as error:
+    except BAD_ARCHIVE as error:
         info = PackInfo(
             pack_id, path, kind, path.stem, problem=f"Cannot open: {error}"
         )
@@ -356,7 +375,7 @@ def _read_info(path: Path, kind: PackKind, source: Source) -> PackInfo:
     if raw is not None:
         try:
             name, description, version = _parse_meta(raw, name)
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError, OverflowError, RecursionError) as error:
             LOGGER.warning("%s: bad %s: %s", path.name, META_FILE, error)
     if version > FORMAT:
         LOGGER.warning(

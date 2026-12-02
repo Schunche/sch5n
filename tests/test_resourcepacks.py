@@ -170,6 +170,84 @@ def test_broken_packs_are_reported_not_raised(tmp_path: Path) -> None:
     assert stack.pack_ids == ()
 
 
+def corrupt_zip(file: Path, method: int) -> Path:
+    """Write a zip whose one picture is stored with a damaged stream.
+
+    Returns:
+        Path: The archive.
+
+    """
+    with zipfile.ZipFile(file, "w", method) as archive:
+        archive.writestr("textures/tile/stone.png", b"x" * 500)
+        archive.writestr("pack.json", b"{}")
+    data = bytearray(file.read_bytes())
+    # Spoil the packed bytes of the first entry, not the directory.
+    for index in range(40, 70):
+        data[index] ^= 0xA5
+    file.write_bytes(bytes(data))
+    return file
+
+
+@pytest.mark.parametrize(
+    "method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA]
+)
+def test_a_damaged_archive_stream_is_a_broken_pack_not_a_crash(
+    tmp_path: Path, method: int
+) -> None:
+    """Listing, opening and reading survive bad compressed data."""
+    file = corrupt_zip(tmp_path / "bad.zip", method)
+    assert [info.id for info in discover(tmp_path)] == ["bad.zip"]
+    source, _ = open_pack(file)
+    assert source.read("textures/tile/stone.png") is None
+    open_stack(tmp_path, tmp_path, ["bad.zip"]).close()
+
+
+def test_an_archive_from_a_newer_zip_version_is_a_broken_pack(
+    tmp_path: Path,
+) -> None:
+    """The reader refuses versions it does not know; the pack list copes."""
+    file = make_zip(tmp_path / "new.zip", {"textures/a.png": b"x"})
+    data = bytearray(file.read_bytes())
+    # The central directory entry says which version is needed to extract.
+    data[data.rindex(b"PK\x01\x02") + 6] = 99
+    file.write_bytes(bytes(data))
+    info = open_pack(file)[1]
+    assert not info.usable
+    assert [found.id for found in discover(tmp_path)] == ["new.zip"]
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        b'{"format": 1e400}',
+        b'{"format": NaN}',
+        b'{"format": [1]}',
+        b'{"name": [1], "description": {"a": 1}}',
+        b"[" * 200_000,
+        b"\xff\xfe",
+    ],
+)
+def test_a_pack_json_that_cannot_be_read_keeps_the_pack_usable(
+    tmp_path: Path, meta: bytes
+) -> None:
+    """A pack with odd metadata is still listed, under its file name."""
+    folder = make_folder(
+        tmp_path / "p", {"pack.json": meta, "textures/a.png": b"x"}
+    )
+    info = open_pack(folder)[1]
+    assert info.usable
+    assert info.name
+
+
+def test_a_name_with_a_null_character_is_not_a_file(tmp_path: Path) -> None:
+    """The file system would refuse it with an error; it is just missing."""
+    folder = make_folder(tmp_path / "p", {"textures/a.png": b"x"})
+    source, _ = open_pack(folder)
+    assert clean("textures/a\0.png") is None
+    assert source.read("textures/a\0.png") is None
+    assert not source.exists("textures/a\0.png")
+
+
 def test_pack_ids_cannot_escape_the_packs_folder(tmp_path: Path) -> None:
     """A setting naming a path is ignored."""
     make_folder(tmp_path / "outside", {"textures/a.png": b"x"})
