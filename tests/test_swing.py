@@ -182,6 +182,8 @@ def test_eating_and_drinking_show_a_swing(
         ("dirt_block", "place"),
         ("dirt_backwall", "place"),
         ("torch", "place"),
+        ("bucket", "place"),
+        ("water_bucket", "place"),
         ("stick", ""),
     ],
 )

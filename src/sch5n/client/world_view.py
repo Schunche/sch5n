@@ -668,8 +668,9 @@ def swing_kind(swing: Swing) -> str:
     Returns:
         str: The tool kind (`axe`, `hammer`, ...); `eat` or `drink` for a
         bite or sip; `hoe`, `shears`, `cast` (a fishing rod), `shoot` (a
-        bow or sling), `throw` (a snowball) or `place` for the other things
-        an item does; empty for the rest.
+        bow or sling), `throw` (a snowball) or `place` (building, or
+        dipping a bucket) for the other things an item does; empty for the
+        rest.
 
     """
     item = swing.item
@@ -686,7 +687,15 @@ def swing_kind(swing: Swing) -> str:
         ("cast", spec.fishes),
         ("shoot", spec.ammo is not None and spec.ammo != item.name),
         ("throw", spec.ammo == item.name),
-        ("place", spec.places is not None or spec.places_wall is not None),
+        # Dipping a bucket or milking is held out like pouring one.
+        (
+            "place",
+            spec.places is not None
+            or spec.places_wall is not None
+            or spec.scoops is not None
+            or bool(spec.scoops_into)
+            or spec.milks is not None,
+        ),
     ):
         if used:
             return kind
