@@ -2590,6 +2590,7 @@ Design findings left for the owner (nothing changed):
 - New measuring script `tests/mob_audit.py` (headless, generated worlds, many seeds; `PYTHONPATH=. uv run python tests/mob_audit.py --seeds 1-8`): counts stuck-while-alert, facing flips, dry swimmers, flyers in blocks, creatures in lava, long lived creatures and pile ups per kind.
 - Shy swimmers (minnow, glowfish, tadpole, crayfish) shook and flipped facing every tick when a player moved back and forth within a pixel or two of their column (seen headless). They now keep their heading inside `SHY_DEAD_ZONE` (8 px) of the player's column. Test: `tests/test_water_life.py`.
 - A shy swimmer or crawler pushed against the shore by a nearby player turned round and was sent back by its own flight, every tick: a 1.6 px shake and a facing flip per tick. A cornered one now holds still, facing away. Test: `tests/test_water_life.py`.
+- A leaping minnow or carp that jumped towards a bank came down on dry land and lay there for good (dry swimmers in the audit). A leap now follows its arc first (`Mob._leap_lands_wet`) and is only made if it comes down in water. Test: `tests/test_water_life.py`.
 
 ## Polish early balance and items (worker Y) (2026-12-02)
 

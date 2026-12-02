@@ -857,6 +857,8 @@ LEAP_SPEED = 5.5
 """Upward speed of a leap out of the water."""
 LEAP_REACH = 2.5
 """How much faster a leap goes sideways than the swim."""
+LEAP_LOOKAHEAD = 120
+"""Ticks of a leap's arc followed to see where it comes down."""
 DRIFT_PULSE = 100
 DRIFT_PUSH = 14
 """Ticks between two pulses of a drifter, and ticks a pulse lasts."""
@@ -1377,14 +1379,16 @@ class Mob:
             else:
                 self.facing_left = not self.facing_left
                 direction = -direction
+        leap_speed = direction * max(speed, 1.0) * LEAP_REACH / 2
         if (
             self.kind.leaps
             and self._at_surface(tilemap, tile_size)
             and random.random() < LEAP_CHANCE  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+            and self._leap_lands_wet(tilemap, physics, tile_size, leap_speed)
         ):
             self.leaping = True
             body.vy = -LEAP_SPEED
-            self.hop_speed = direction * max(speed, 1.0) * LEAP_REACH / 2
+            self.hop_speed = leap_speed
             return
         rise = (
             self._drift(tilemap, tile_size)
@@ -1398,6 +1402,38 @@ class Mob:
         if hits.horizontal:
             self.facing_left = not self.facing_left
         self._fade_hit()
+
+    def _leap_lands_wet(
+        self,
+        tilemap: TileMap,
+        physics: PhysicsConfig,
+        tile_size: int,
+        speed: float,
+    ) -> bool:
+        """Follow a leap's arc to see that it comes down in water.
+
+        A leap off the edge of a pond would strand the swimmer on the bank.
+
+        Returns:
+            bool: Whether the arc ends in water, not in rock or after a
+            long fall.
+
+        """
+        cx, cy = self.body.center
+        vy = -LEAP_SPEED
+        for _ in range(LEAP_LOOKAHEAD):
+            vy = min(vy + physics.gravity, physics.max_fall_speed)
+            cx += speed
+            cy += vy
+            column, row = (
+                math.floor(cx / tile_size),
+                math.floor(cy / tile_size),
+            )
+            if tilemap.any_solid(column, row, column + 1, row + 1):
+                return False
+            if vy > 0 and tilemap.any_liquid(column, row, column + 1, row + 1):
+                return True
+        return False
 
     def _fly_out(
         self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int

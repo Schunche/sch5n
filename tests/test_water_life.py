@@ -337,6 +337,27 @@ def test_a_fish_leaps_out_and_falls_back_in(
     assert tilemap.blocks.liquid[tilemap.get(cx, cy)]
 
 
+def test_a_fish_at_the_shore_does_not_leap_onto_the_bank(
+    monkeypatch: pytest.MonkeyPatch, content: Content
+) -> None:
+    """A leap that would come down on dry land is not made."""
+    tilemap, mob = in_lake(content, "minnow", 4, BED - 4)
+    physics = content.game.physics
+    monkeypatch.setattr(mobs_module.random, "random", lambda: 0.0)
+    # Out in the lake it jumps; at the shore, facing the bank, it does not.
+    mob.tick(tilemap, physics, TILE, None)
+    assert mob.leaping
+    tilemap, mob = in_lake(content, "minnow", 4, BED - 4)
+    # A bank flush with the water, instead of the lake's high walls.
+    for x in range(HALF, HALF + 3):
+        for y in range(BED - 6, BED - 4):
+            tilemap.set(x, y, 0)
+    mob.body.x = HALF * TILE - 2 * mob.body.w
+    mob.facing_left = False
+    mob.tick(tilemap, physics, TILE, None)
+    assert not mob.leaping
+
+
 def test_deep_down_no_fish_leaps(
     monkeypatch: pytest.MonkeyPatch, content: Content
 ) -> None:
