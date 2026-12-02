@@ -24,6 +24,7 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.ui_sound import note_hover, take_hovered
 from sch5n.client.window import KeyEvent, WindowError
 from sch5n.client.world_start import (
     NewWorld,
@@ -395,3 +396,20 @@ def test_the_escape_hint_is_for_keyboards_only(
     finally:
         scene.job.task.cancel()
         release.set()
+
+
+def test_the_screen_behind_a_quick_job_makes_no_button_sounds(
+    app: App,
+) -> None:
+    """Until the progress shows, the old screen is drawn but is no menu."""
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    take_hovered()
+    # The old screen draws a button under the mouse as it is rendered.
+    menu.render = lambda: note_hover("play")  # type: ignore[method-assign]
+    assert not scene.shown
+    scene.render()
+    assert take_hovered() == frozenset()
+    scene.job.task.cancel()
+    release.set()

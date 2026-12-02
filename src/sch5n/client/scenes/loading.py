@@ -29,6 +29,7 @@ from sch5n.client.ui import (
     footer_buttons,
     hit_button,
 )
+from sch5n.client.ui_sound import take_hovered
 from sch5n.client.window import KeyEvent, MouseButtonEvent, Window
 from sch5n.client.world_start import Launch, launch
 from sch5n.i18n import tr, translate_line
@@ -269,6 +270,8 @@ class LoadingScene[T](Scene):
         self._poll()
         if self._over or not self.shown:
             self.behind.render()
+            # Its buttons do nothing while the job runs: no ticks for them.
+            take_hovered()
             return
         app = self.app
         draw_menu_background(app, self.backdrop, DIM)
