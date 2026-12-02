@@ -91,7 +91,6 @@ Work stopped on request; these are open, in this order:
   directions) were rejected: keep shapes unmistakable (T-shaped pick,
   one-sided wedge axe, spade shovel), held size like the sword, clean
   1px lines.
-- **Schun's own art redrawn by mistake (b7be2dc, 2026-11-30): ask him before restoring.** The cursor is back. Still in the redrawn style: `cloud/0-6.png`, `icon/main.png`, `particle/leaf/00-17.png` (originals: `git show 43ab36a:src/img/<path>` or the first commit that added each file; the tests for them assume the new style).
 - **Texture variants:** batches 2 and 3 done (acacia planks, fence, ladder, flowers, dead bush, mushroom). Not varied on purpose: stations, chests, doors, gates, trapdoors, torches (single pieces of furniture). Left: tall grass and fern already have several.
 
 - **Background saver:** a SIGTERM or Ctrl+C landing between `submit` marking a save running and starting its thread would leave the closing save waiting for ever (window of a few bytecodes); the dedicated server never tells a failed background save beyond its log line; chat lines are appended when a background save is asked for, not when it succeeds.

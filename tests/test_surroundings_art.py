@@ -25,7 +25,6 @@ ART_PIXEL = 2
 """World pixels of one art pixel."""
 MAX_BAND_COLORS = 32
 """Calm shading: a scenery band uses a handful of flat tones."""
-ICON_BLOCK = 8
 MAX_SHOT = 16
 """Largest side of a shot's picture, in world pixels."""
 
@@ -69,12 +68,6 @@ def test_small_art_is_made_of_whole_art_pixels(folder: str) -> None:
     for name in files:
         pixels = load_rgba(path.TEXTURES_DIR / name)
         assert blocks_are_whole(pixels, ART_PIXEL), name
-
-
-def test_the_window_icon_is_made_of_whole_art_pixels() -> None:
-    """The window icon is 8x8 blocks (the cursor is Schun's own, as it was)."""
-    pixels = load_rgba(path.TEXTURES_DIR / "icon/main.png")
-    assert blocks_are_whole(pixels, ICON_BLOCK)
 
 
 def test_scenery_is_drawn_at_the_art_pixel_size() -> None:
