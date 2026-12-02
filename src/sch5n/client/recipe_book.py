@@ -127,14 +127,19 @@ def smelting_entries(content: Content) -> list[Entry]:
     ]
 
 
+STATION_NAMES = {"bench": "Crafting Bench", "mason_table": "Mason's Table"}
+"""Stations whose item is not named after the id."""
+
+
 def station_label(station: str) -> str:
     """Write a station's name for people.
 
     Returns:
-        str: `Cooking pot` for `cooking_pot`, empty for hand crafting.
+        str: `Cooking Pot` for `cooking_pot`, as its item is named; empty
+            for hand crafting.
 
     """
-    return station.replace("_", " ").capitalize()
+    return STATION_NAMES.get(station) or station.replace("_", " ").title()
 
 
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
