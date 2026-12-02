@@ -205,6 +205,74 @@ def test_atlas_regions_point_at_pixels() -> None:
     assert tuple(pixels[y - 1, x]) == (255, 0, 0, 255)
 
 
+TILE_SPACE = 34
+"""A 32 px tile with its padding."""
+
+
+def _crowded(
+    count: int, width: int, max_size: int | None
+) -> tuple[np.ndarray, dict[int, Region]]:
+    """Pack `count` tiles of 32 px, each filled with its number.
+
+    Returns:
+        tuple[np.ndarray, dict[int, Region]]: The atlas and its regions.
+
+    """
+    builder: AtlasBuilder[int] = AtlasBuilder(width=width, max_size=max_size)
+    for key in range(count):
+        builder.add(key, np.full((32, 32, 4), key, np.uint8))
+    return builder.build()
+
+
+def _assert_tiles_found(
+    pixels: np.ndarray, regions: dict[int, Region]
+) -> None:
+    """Check that every region of the atlas shows its own tile."""
+    for key, region in regions.items():
+        x = round(region.u0 * pixels.shape[1])
+        y = round(region.v0 * pixels.shape[0])
+        assert (pixels[y : y + 32, x : x + 32] == key).all()
+
+
+def test_atlas_height_is_a_power_of_two_with_room() -> None:
+    """With no limit, or room under it, the atlas is as tall as it was."""
+    for limit in (None, 4096):
+        pixels, regions = _crowded(9, 3 * TILE_SPACE, limit)
+        assert pixels.shape == (128, 3 * TILE_SPACE, 4)
+        _assert_tiles_found(pixels, regions)
+
+
+def test_atlas_takes_the_height_it_uses_before_going_wider() -> None:
+    """Too tall by a power of two, but fitting as it is: no padding up."""
+    pixels, regions = _crowded(9, 3 * TILE_SPACE, 3 * TILE_SPACE + 8)
+    assert pixels.shape == (3 * TILE_SPACE, 3 * TILE_SPACE, 4)
+    _assert_tiles_found(pixels, regions)
+
+
+def test_atlas_goes_wider_when_it_cannot_be_taller() -> None:
+    """A small texture limit is met with a wider atlas, still all in it."""
+    pixels, regions = _crowded(40, 3 * TILE_SPACE, 256)
+    assert pixels.shape == (256, 6 * TILE_SPACE, 4)
+    _assert_tiles_found(pixels, regions)
+
+
+def test_atlas_that_cannot_fit_the_limit_says_so() -> None:
+    """Images that need more than a limit-sized square are an error."""
+    with pytest.raises(ValueError, match=r"do not fit in a 64px"):
+        _crowded(40, 64, 64)
+
+
+def test_an_image_wider_than_the_atlas_widens_it_up_to_the_limit() -> None:
+    """A wide picture of a resource pack makes the atlas wider."""
+    builder: AtlasBuilder[int] = AtlasBuilder(width=64, max_size=256)
+    builder.add(0, np.full((8, 200, 4), 7, np.uint8))
+    pixels, _ = builder.build()
+    assert pixels.shape[1] == builder.max_size
+    builder.max_size = 128
+    with pytest.raises(ValueError, match=r"does not fit"):
+        builder.build()
+
+
 def test_colorkey() -> None:
     """The color key turns only matching pixels transparent."""
     pixels = np.array([[[255, 0, 254, 255], [1, 2, 3, 255]]], np.uint8)

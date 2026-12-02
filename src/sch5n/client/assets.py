@@ -537,7 +537,9 @@ class ClientAssets:
         self._content = content
         self.animations = animations
         self.colorkey = animations.transparent_color
-        builder: AtlasBuilder[Key] = AtlasBuilder(width=1024)
+        builder: AtlasBuilder[Key] = AtlasBuilder(
+            width=1024, max_size=int(ctx.info["GL_MAX_TEXTURE_SIZE"])
+        )
 
         def add(key: Key) -> Key:
             if key not in builder.images:

@@ -133,10 +133,25 @@ def _blit_extruded(
 class AtlasBuilder[K: Hashable]:
     """Collects images, then packs them into one RGBA pixel array."""
 
-    def __init__(self, width: int = 1024, padding: int = 1) -> None:
-        """Create an empty builder."""
+    def __init__(
+        self,
+        width: int = 1024,
+        padding: int = 1,
+        max_size: int | None = None,
+    ) -> None:
+        """Create an empty builder.
+
+        Args:
+            width: Width of the atlas to try first.
+            padding: Free border around every image.
+            max_size: Largest side the graphics card takes in a texture
+                (`GL_MAX_TEXTURE_SIZE`; OpenGL ES 3.0 only promises 2048).
+                `None` puts no limit on the atlas.
+
+        """
         self.width = width
         self.padding = padding
+        self.max_size = max_size
         self.images: dict[K, np.ndarray] = {}
 
     def add(self, key: K, pixels: np.ndarray) -> None:
@@ -146,25 +161,50 @@ class AtlasBuilder[K: Hashable]:
     def build(self) -> tuple[np.ndarray, dict[K, Region]]:
         """Pack all images.
 
+        The height is a power of two while that fits `max_size`, else just
+        what is used; if even that is too tall, the atlas is made wider.
+
         Returns:
-            tuple[np.ndarray, dict[K, Region]]: Atlas pixels (power of two
-            height) and the region of every image.
+            tuple[np.ndarray, dict[K, Region]]: Atlas pixels and the region
+            of every image.
+
+        Raises:
+            ValueError: The images do not fit in `max_size` by `max_size`.
 
         """
         sizes = {
             k: (img.shape[1], img.shape[0]) for k, img in self.images.items()
         }
-        positions, used = pack_shelves(sizes, self.width, self.padding)
-        height = next_power_of_two(max(used, 1))
-        pixels = np.zeros((height, self.width, 4), dtype=np.uint8)
+        limit = self.max_size or 0
+        width = min(self.width, limit) if limit else self.width
+        while True:
+            try:
+                positions, used = pack_shelves(sizes, width, self.padding)
+            except ValueError:
+                # An image wider than the atlas: only a wider one helps.
+                if not limit or width >= limit:
+                    raise
+                width = min(width * 2, limit)
+                continue
+            height = next_power_of_two(max(used, 1))
+            if not limit or height <= limit:
+                break
+            if used <= limit:
+                height = used
+                break
+            if width >= limit:
+                msg = f"The images do not fit in a {limit}px texture"
+                raise ValueError(msg)
+            width = min(width * 2, limit)
+        pixels = np.zeros((height, width, 4), dtype=np.uint8)
         regions: dict[K, Region] = {}
         for key, (x, y) in positions.items():
             w, h = sizes[key]
             _blit_extruded(pixels, self.images[key], x, y, self.padding)
             regions[key] = Region(
-                x / self.width,
+                x / width,
                 y / height,
-                (x + w) / self.width,
+                (x + w) / width,
                 (y + h) / height,
                 w,
                 h,
