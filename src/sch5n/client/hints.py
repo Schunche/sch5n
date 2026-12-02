@@ -32,6 +32,7 @@ class Controls:
     jump: str = "Space"
     use: str = "Left click"
     place: str = "Right click"
+    inventory: str = "Tab"
     smart_cursor: str | None = "Ctrl"
     """`None` without one, like on touch screens: no tip about it."""
 
@@ -96,8 +97,8 @@ HUNGRY = _Tip(
 )
 START = _Tip(
     "start",
-    "Punch leaves for sticks, or chop a log. Planks make a bench, which makes"
-    " workstations.",
+    "Punch leaves for sticks, or chop a log. {inventory} opens your bag, where"
+    " planks make a bench, which makes workstations.",
 )
 RECIPES = _Tip(
     "recipes",

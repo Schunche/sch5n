@@ -164,3 +164,10 @@ def test_a_player_who_opened_the_bag_is_told_about_the_recipe_book() -> None:
     assert pick(situation(browsing=True, survival=False)) is None
     assert pick(situation(browsing=True, night=True)) is NIGHT
     assert "recipe book" in tip_text(RECIPES)
+
+
+def test_the_start_tip_names_the_key_that_opens_the_bag() -> None:
+    """Crafting starts in the bag, so the first tip says how to open it."""
+    assert "Tab opens your bag" in tip_text(START)
+    keys = Controls(inventory="I")
+    assert "I opens your bag" in tip_text(START, keys)

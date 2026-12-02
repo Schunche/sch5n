@@ -284,6 +284,7 @@ TOUCH_CONTROLS = Controls(
     jump="Jump",
     use="Holding",
     place="a tap",
+    inventory="Items",
     smart_cursor=None,
 )
 """The controls the tips name with the touch controls on."""
@@ -2449,6 +2450,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             jump=name(Action.JUMP, usual.jump),
             use=name(Action.USE_ITEM, usual.use),
             place=name(Action.PLACE_BLOCK, usual.place),
+            inventory=name(Action.INVENTORY, usual.inventory),
         )
 
     def panels(self) -> list[Rect]:
