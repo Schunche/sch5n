@@ -442,6 +442,9 @@ class Window:  # ruff: ignore[too-many-public-methods]
     """Where the cursor was when the events were last polled."""
     _focused: bool = False
     """Whether the window has the focus, as its events last said."""
+    minimized: bool = False
+    """Whether the window is minimized to the taskbar or dock, where nothing
+    that is drawn can be seen."""
 
     def __new__(
         cls,

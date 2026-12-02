@@ -515,6 +515,7 @@ class GlfwWindow(Window):
         self._note_focus(focused=bool(focused))
 
     def _on_iconify(self, _w: object, iconified: int) -> None:
+        self.minimized = bool(iconified)
         # Restoring it gives the focus back, which says so itself.
         if iconified:
             self._note_focus(focused=False)

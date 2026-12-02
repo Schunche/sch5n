@@ -36,6 +36,7 @@ from sch5n.client.window import (
     AppPauseEvent,
     AppResumeEvent,
     AppTerminateEvent,
+    FocusEvent,
     KeyEvent,
     MouseButtonEvent,
     ResizeEvent,
@@ -72,6 +73,9 @@ if TYPE_CHECKING:
 
 MAX_TICKS_PER_FRAME = 5
 """Ticks are dropped beyond this, so a slow frame does not snowball."""
+UNFOCUSED_FPS = 30
+"""Frames a second drawn while the window is open but another one has the
+focus: nobody is playing, and the game need not race a game of its own."""
 WINDOW_ICON_SIZE = 64
 
 
@@ -187,6 +191,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.paused = False
         """In the background (Android): nothing is drawn, the sound holds
         and a single player game waits, as behind the settings."""
+        self.unfocused = False
+        """Another window has the focus, after this one had it. A window that
+        never reported having it is not counted: it may simply not say."""
 
         self.screen: tuple[int, int] = self.window.size
         self.scene: Scene | None = None
@@ -662,48 +669,65 @@ class App:  # ruff: ignore[too-many-public-methods]
                     time.sleep(tick)
                     continue
 
-                # How far to the next tick this frame is, for drawing bodies
-                # between their last two.
-                self.tick_alpha = lag / tick
-                self.frame_draw_calls = self.batch.draw_calls
-                self.batch.draw_calls = 0
-                scene.update_layout()
-                scene.render()
-                self.batch.flush()
-                self.window.swap()
+                # A minimized window shows nothing, so nothing is drawn
+                # for it; the game goes on, as a hosted one must.
+                shown = not self.window.minimized
+                if shown:
+                    self.frame_draw_calls = self.batch.draw_calls
+                    self.batch.draw_calls = 0
+                    scene.update_layout()
+                    scene.render()
+                    self.batch.flush()
+                    self.window.swap()
                 scene = self._apply_scene_switch(scene)
                 self.keyboard.follow(scene)
                 self.steam.set_status(scene.presence)
                 self.steam.tick()
                 follow_steam(self, scene)
 
-                self.frame += 1
-                if self.frame == 1:
-                    LOGGER.info(
-                        "First frame shown: %s at %dx%d",
-                        type(scene).__name__,
-                        *self.screen,
-                    )
-                fps_frames += 1
-                if now - fps_timer >= 1.0:
-                    self.fps = fps_frames / (now - fps_timer)
-                    fps_timer, fps_frames = now, 0
+                if shown:
+                    self.frame += 1
+                    if self.frame == 1:
+                        LOGGER.info(
+                            "First frame shown: %s at %dx%d",
+                            type(scene).__name__,
+                            *self.screen,
+                        )
+                    fps_frames += 1
+                    if now - fps_timer >= 1.0:
+                        self.fps = fps_frames / (now - fps_timer)
+                        fps_timer, fps_frames = now, 0
 
-                if (
-                    self.options.max_frames is not None
-                    and self.frame >= self.options.max_frames
-                ):
-                    break
-                frame_limit = (
-                    0 if self.settings.vsync else self.settings.fps_limit
-                )
-                if frame_limit > 0:
-                    remaining = 1.0 / frame_limit - (Window.time() - now)
-                    if remaining > 0:
-                        time.sleep(remaining)
+                    if (
+                        self.options.max_frames is not None
+                        and self.frame >= self.options.max_frames
+                    ):
+                        break
+                self._wait_for_next_frame(now, shown=shown)
         finally:
             scene.on_exit()
             self.release()
+
+    def _wait_for_next_frame(self, started: float, *, shown: bool) -> None:
+        """Sleep off what is left of the frame, when the frames are capped.
+
+        Capped by the settings (without vsync), by another window having
+        the focus, and, with nothing drawn, to the pace of the ticks.
+        """
+        if not shown:
+            time.sleep(1.0 / self.tick_rate)
+            return
+        frame_limit = 0 if self.settings.vsync else self.settings.fps_limit
+        if self.unfocused:
+            frame_limit = (
+                min(frame_limit, UNFOCUSED_FPS)
+                if frame_limit > 0
+                else UNFOCUSED_FPS
+            )
+        if frame_limit > 0:
+            remaining = 1.0 / frame_limit - (Window.time() - started)
+            if remaining > 0:
+                time.sleep(remaining)
 
     def _dispatch(self, scene: Scene) -> bool:
         """Hand the window's events to the app and the scene.
@@ -718,6 +742,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         ):
             if self._on_app_event(event):
                 continue
+            if isinstance(event, FocusEvent):
+                self.unfocused = not event.focused
             if isinstance(event, ResizeEvent):
                 if self.paused:
                     continue  # Laid out again on resuming.

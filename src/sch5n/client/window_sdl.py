@@ -722,6 +722,7 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
                 | pygame.WINDOWFOCUSGAINED
                 | pygame.WINDOWFOCUSLOST
                 | pygame.WINDOWMINIMIZED
+                | pygame.WINDOWRESTORED
             ):
                 self._on_window_event(event)
             case pygame.QUIT | pygame.WINDOWCLOSE:
@@ -736,12 +737,18 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
         match event.type:
             case pygame.WINDOWSIZECHANGED:
                 self._events.append(ResizeEvent(event.x, event.y))
+            case pygame.WINDOWRESTORED:
+                self.minimized = False
             case _ if IS_ANDROID:
                 pass  # The app events tell of going to the background.
             case pygame.WINDOWFOCUSGAINED:
+                self.minimized = False
                 self._note_focus(focused=True)
+            case pygame.WINDOWMINIMIZED:
+                self.minimized = True
+                # Restoring gives the focus back.
+                self._note_focus(focused=False)
             case _:
-                # Lost, or minimized: restoring gives the focus back.
                 self._note_focus(focused=False)
 
     def _on_app_event(self, event_type: int) -> None:
