@@ -286,9 +286,19 @@ class Fuzzer:
         )
 
     def _watch_world(self) -> None:
-        """Note when input may use up items: a button held on the world."""
+        """Note when input may use up items: a button held on the world.
+
+        A tool lands its blow some ticks after the swing starts, so while a
+        swing waits to land (the button may be up and the step over by
+        then) the ledger is not steady either.
+        """
         play = self.play
         if self.rig.down_buttons and not play._over_gui(self.rig.mouse):
+            self.rebase = True
+        if any(
+            p.swing is not None and p.swing.target is not None
+            for p in self.server.game.players.values()
+        ):
             self.rebase = True
         chest = play.world.chest_tile
         if chest is not None and play._chest_voids():
