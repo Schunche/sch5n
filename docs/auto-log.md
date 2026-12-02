@@ -2662,3 +2662,7 @@ Design findings left for the owner (nothing changed):
 ## Fix ES/desktop render parity (worker E) (2026-12-02)
 
 - `test_es_draws_what_desktop_draws` failed since "Clouds follow the camera more slowly" (9f87081). Not a shader divergence: the two shader copies are identical apart from the header, and desktop against desktop differed by the same 2% too. The client rolls its clouds with an unseeded `np.random.default_rng()` (`net/client.py`), so every run put them elsewhere; the slower parallax left them in view on top of the hills, where before they were mostly hidden (the test passed by luck). `tests/gles_probe.py` now gives an unseeded `default_rng` a fixed seed while it starts a game, so both kinds draw the same clouds; the test limit is unchanged and the five and the other scenes pass repeatedly.
+
+## Review R6 (2026-12-02)
+
+- Snow with a floor looked the ground up with a numpy call for every flake (160 a frame, about 1 ms); `draw_snow` now works the flakes out as arrays and looks the floor up once (0.06 ms, same flakes drawn). Test in `tests/test_sky_polish.py`.

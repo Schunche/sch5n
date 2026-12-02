@@ -116,6 +116,22 @@ def test_snow_stops_at_the_floor_too() -> None:
     assert all(rect[1] + rect[3] <= 180.0 + 4.0 for rect in flakes)
 
 
+def test_snow_looks_the_ground_up_once_for_all_its_flakes() -> None:
+    """The floor is searched for every flake at once, not one by one."""
+    from unittest.mock import MagicMock  # ruff: ignore[import-outside-top-level]
+
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.render import rain  # ruff: ignore[import-outside-top-level]
+
+    floor = rain.Floor(0.0, 32.0, np.full(20, 180.0))
+    looked = MagicMock(wraps=floor.at)
+    floor_at = MagicMock()
+    floor_at.at = looked
+    rain.draw_snow(MagicMock(), (640, 360), 1.0, 9, floor=floor_at)
+    assert looked.call_count == 1
+
+
 def test_the_floor_follows_the_columns() -> None:
     """A floor looks up the column under a screen x, clamped to the view."""
     import numpy as np  # ruff: ignore[import-outside-top-level]

@@ -182,19 +182,23 @@ def draw_snow(  # ruff: ignore[too-many-arguments, too-many-positional-arguments
     batch.shape((0, 0, w, h), rgba(VEIL_COLOR, VEIL_ALPHA * amount * 0.5))
     color = rgba(FLAKE_COLOR, 0.9 * amount)
     count = int(MAX_FLAKES * amount)
+    _FLAKES.upto(count)
     across, down, pace, big, phases = (
-        values[:count] for values in _FLAKES.upto(count)
+        values[:count] for values in _FLAKES.arrays
     )
-    for index in range(count):
-        size = FLAKE_SIZE[0] + big[index] * (FLAKE_SIZE[1] - FLAKE_SIZE[0])
-        speed = FLAKE_FALL[0] + pace[index] * (FLAKE_FALL[1] - FLAKE_FALL[0])
-        phase = phases[index] * math.tau
-        fall = (down[index] * h + time * speed) % (h + size)
-        sway = math.sin(time * 0.03 + phase) * w * FLAKE_SWAY * 0.1
-        x = (across[index] * w + sway + time * wind * 0.8) % (w + 20) - 10
-        if floor is not None and fall > floor.at(np.array([x]))[0]:
-            continue
-        batch.shape((x, fall - size, size, size), color, pixel=0)
+    size = FLAKE_SIZE[0] + big * (FLAKE_SIZE[1] - FLAKE_SIZE[0])
+    speed = FLAKE_FALL[0] + pace * (FLAKE_FALL[1] - FLAKE_FALL[0])
+    fall = (down * h + time * speed) % (h + size)
+    sway = np.sin(time * 0.03 + phases * math.tau) * w * FLAKE_SWAY * 0.1
+    x = (across * w + sway + time * wind * 0.8) % (w + 20) - 10
+    # One lookup of the ground for all of the flakes, not one each.
+    gone = np.zeros(count, dtype=bool) if floor is None else fall > floor.at(x)
+    for index in np.flatnonzero(~gone):
+        batch.shape(
+            (x[index], fall[index] - size[index], size[index], size[index]),
+            color,
+            pixel=0,
+        )
 
 
 def draw_fog(
