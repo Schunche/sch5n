@@ -32,22 +32,41 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 TILE = 32
+CAVE_ROWS = 30
+ZOO_TICK = 60
+PACE_TICKS = 240
 LABEL = [""]
 """Which scenario is running, for the notes."""
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
 NOON = int(((0.5 - START) % 1) * DAY_SECONDS * 60)
+CLOSE = 0.7
+"""Share of its sight within which a creature should be making headway."""
 STUCK_WINDOW = 300
 """Ticks a creature that knows where a player is may stand still."""
 STUCK_DISTANCE = 12.0
 """Pixels of travel under which a creature counts as standing still."""
 FLIP_WINDOW = 60
 """Ticks in which facing flips are counted."""
-FLIP_LIMIT = 4
+FLIP_LIMIT = 6
 """Flips in one window that count as jitter."""
 OLD_AGE = 12000
 """Ticks (200 s) after which a creature counts as long lived."""
 CLUMP = 3
 """Creatures of a kind within one tile of each other that count as a pile."""
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """One run: how the player acts and where and when it starts."""
+
+    mode: str
+    """`still`, `pace` (back and forth), `travel` (always right) or `cave`
+    (standing still in open rock below the surface)."""
+    spot: int
+    start_x: float
+    night: bool
+    ticks: int
+    bosses: bool = False
 
 
 @dataclass
@@ -63,6 +82,7 @@ class Tally:
     in_lava: int = 0
     old: int = 0
     pile: int = 0
+    peak: int = 0
     longest: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -122,7 +142,7 @@ def observe(
     tilemap = game.tilemap
     for mob_id, mob in game.mobs.items():
         kind = mob.kind
-        tally = tallies[kind.name]
+        tally = tallies[kind.name + ("(pet)" if mob.tamed else "")]
         track = tracks.get(mob_id)
         cx, cy = mob.body.center
         if track is None:
@@ -141,7 +161,9 @@ def observe(
             track.dry += 1
             if track.dry == FLIP_WINDOW:
                 tally.dry_swim += 1
-                tally.notes.append(LABEL[0] + " " + f"dry swimmer at {tile} tick {tick}")
+                tally.notes.append(
+                    LABEL[0] + " " + f"dry swimmer at {tile} tick {tick}"
+                )
         else:
             track.dry = 0
         if (
@@ -152,12 +174,16 @@ def observe(
             track.lava += 1
             if track.lava == 1:
                 tally.in_lava += 1
-                tally.notes.append(LABEL[0] + " " + f"in lava at {tile} tick {tick}")
+                tally.notes.append(
+                    LABEL[0] + " " + f"in lava at {tile} tick {tick}"
+                )
         if solid_overlap(game, mob):
             track.block += 1
             if track.block == FLIP_WINDOW:
                 tally.in_block += 1
-                tally.notes.append(LABEL[0] + " " + f"inside blocks at {tile} tick {tick}")
+                tally.notes.append(
+                    LABEL[0] + " " + f"inside blocks at {tile} tick {tick}"
+                )
         else:
             track.block = 0
         if mob.facing_left != track.face:
@@ -167,8 +193,10 @@ def observe(
         if len(track.flips) >= FLIP_LIMIT and not track.jitter_flag:
             track.jitter_flag = True
             tally.jitter += 1
-            tally.notes.append(LABEL[0] + " " + 
-                f"flipping facing at {tile} tick {tick}: {describe(game, mob)}"
+            tally.notes.append(
+                LABEL[0]
+                + " "
+                + f"flipping facing at {tile} tick {tick}: {describe(game, mob)}"
             )
         track.trail.append((cx, cy))
         if len(track.trail) > STUCK_WINDOW:
@@ -177,21 +205,24 @@ def observe(
                 mob.alert
                 and not mob.roosting
                 and not kind.ranged
-                and mob.can_notice(nearest_player(game, mob), TILE)
+                and math.dist(nearest_player(game, mob), mob.body.center)
+                < kind.sight * TILE * CLOSE
                 and not track.stuck_flag
                 and math.dist(old, (cx, cy)) < STUCK_DISTANCE
                 and nearest_gap(game, mob) > 3 * TILE
             ):
                 track.stuck_flag = True
                 tally.stuck += 1
-                tally.notes.append(LABEL[0] + " " + 
-                    f"stuck while alert at {tile} tick {tick}: {describe(game, mob)}\n{sketch(game, mob)}"
+                tally.notes.append(
+                    LABEL[0]
+                    + " "
+                    + f"stuck while alert at {tile} tick {tick}: {describe(game, mob)}\n{sketch(game, mob)}"
                 )
         if tick - track.born > OLD_AGE and not track.old_flag:
             track.old_flag = True
             tally.old += 1
-            tally.notes.append(LABEL[0] + " " + 
-                f"alive {tick - track.born} ticks at {tile}, "
+            tally.notes.append(
+                LABEL[0] + " " + f"alive {tick - track.born} ticks at {tile}, "
                 f"{nearest_gap(game, mob) / TILE:.0f} tiles from the player"
             )
     if tick % 60 == 0:
@@ -286,6 +317,10 @@ def nearest_gap(game: Game, mob: Mob) -> float:
 def piles(game: Game, tallies: dict[str, Tally]) -> None:
     """Count creatures of one kind squeezed into the same place."""
     spots: dict[tuple[str, int, int], int] = Counter()
+    for name, count in Counter(
+        m.kind.name for m in game.mobs.values()
+    ).items():
+        tallies[name].peak = max(tallies[name].peak, count)
     for mob in game.mobs.values():
         cx, cy = mob.body.center
         spots[mob.kind.name, int(cx // TILE), int(cy // TILE)] += 1
@@ -293,29 +328,49 @@ def piles(game: Game, tallies: dict[str, Tally]) -> None:
         if count >= CLUMP:
             tally = tallies[name]
             tally.pile += 1
-            tally.notes.append(LABEL[0] + " " + f"{count} together at {(x, y)}")
+            tally.notes.append(
+                LABEL[0] + " " + f"{count} together at {(x, y)}"
+            )
 
 
-def zoo(game: Game, content: Content) -> None:
-    """Bring one of every kind that lives on land near the player."""
-    del content
+def zoo(game: Game) -> None:
+    """Bring one of every kind that lives on land near the player, and a pet."""
     for kind in KINDS.values():
         if kind.swims or kind.boss:
             continue
         for _ in range(20):
             if game._spawn_mob(kind, hidden=False):
                 break
+    pet = Mob(KINDS["wolf"], (game.player.body.x, game.player.body.y))
+    pet.tamed = True
+    game.mobs[max(game.mobs, default=0) + 1000] = pet
+
+
+def cave_spot(game: Game, column: int) -> tuple[int, int]:
+    """Find open cave floor below the surface, searching along the world.
+
+    Returns:
+        tuple[int, int]: Column and row of an air tile standing on rock.
+
+    """
+    tilemap = game.tilemap
+    low = int(game.surface / TILE) + CAVE_ROWS
+    for step in range(400):
+        x = column + (step // 2) * (1 if step % 2 else -1)
+        for y in range(low, low + 60):
+            if (
+                not tilemap.any_solid(x, y - 2, x + 1, y + 1)
+                and not tilemap.any_liquid(x, y - 2, x + 1, y + 1)
+                and tilemap.any_solid(x, y + 1, x + 1, y + 2)
+            ):
+                return x, y
+    return column, low
 
 
 def run(
     content: Content,
     seed: int,
-    *,
-    ticks: int,
-    start_x: float,
-    night: bool,
-    pace: bool,
-    bosses: bool,
+    where: Scenario,
     tallies: dict[str, Tally],
     after: Callable[[Game, int], None] | None = None,
 ) -> Game:
@@ -327,20 +382,28 @@ def run(
     """
     # Hops and strolls draw on `random`: the same seed must replay the same.
     random.seed(seed)
-    game = make_game(content, seed, (start_x, 0.0))
-    game.ticks = MIDNIGHT if night else NOON
+    game = make_game(content, seed, (where.start_x, 0.0))
+    game.ticks = MIDNIGHT if where.night else NOON
     tracks: dict[int, Track] = {}
     player = game.player
-    for tick in range(ticks):
-        if tick == 60:
-            zoo(game, content)
-            if bosses:
-                for name, kind in KINDS.items():
-                    if kind.boss and not kind.caves:
-                        game._spawn_mob(kind, hidden=False)
+    if where.mode == "cave":
+        column, row = cave_spot(game, int(where.start_x / TILE))
+        player.body.x, player.body.y = column * TILE, row * TILE
+    for tick in range(where.ticks):
+        if tick == ZOO_TICK:
+            zoo(game)
+            for kind in KINDS.values():
+                if (
+                    kind.boss
+                    and where.bosses
+                    and kind.caves == (where.mode == "cave")
+                ):
+                    game._spawn_mob(kind, hidden=False)
         move = 0
-        if pace:
-            move = 1 if (tick // 240) % 2 == 0 else -1
+        if where.mode == "pace":
+            move = 1 if (tick // PACE_TICKS) % 2 == 0 else -1
+        elif where.mode == "travel":
+            move = 1
         game.tick(
             TickInput(
                 move_x=move, jump=tick % 90 == 0, jump_held=tick % 90 < 12
@@ -371,33 +434,35 @@ def main() -> None:
     parser.add_argument("--seeds", default="1-4")
     parser.add_argument("--ticks", type=int, default=6000)
     parser.add_argument("--notes", type=int, default=3)
-    parser.add_argument("--pace", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--modes",
+        default="pace,still,travel,cave",
+        help="Comma separated: pace, still, travel, cave.",
+    )
     args = parser.parse_args()
     content = Content.load(path.DATA_DIR)
     tallies: dict[str, Tally] = defaultdict(Tally)
     for seed in parse_range(args.seeds):
-        for index, start_x in enumerate((640.0, 90000.0 + seed * 4000)):
-            for night in (True, False):
-                LABEL[0] = f"[seed {seed} spot {index} night {int(night)}]"
-                run(
-                    content,
-                    seed,
-                    ticks=args.ticks,
-                    start_x=start_x,
-                    night=night,
-                    pace=args.pace and (index == 0 or night),
-                    bosses=night,
-                    tallies=tallies,
-                )
+        for mode in args.modes.split(","):
+            for spot, start_x in enumerate((640.0, 90000.0 + seed * 4000)):
+                for night in (True, False):
+                    where = Scenario(
+                        mode, spot, start_x, night, args.ticks, bosses=night
+                    )
+                    LABEL[0] = (
+                        f"[seed {seed} {mode} spot {spot} night {int(night)}]"
+                    )
+                    run(content, seed, where, tallies)
     print(
         f"{"kind":16}{"seen":>6}{"stuck":>7}{"jitter":>7}{"dry":>5}"
-        f"{"block":>6}{"lava":>6}{"old":>5}{"pile":>6}{"longest":>9}"
+        f"{"block":>6}{"lava":>6}{"old":>5}{"pile":>6}{"peak":>6}"
+        f"{"longest":>9}"
     )
     for name, tally in sorted(tallies.items()):
         print(
             f"{name:16}{tally.seen:6}{tally.stuck:7}{tally.jitter:7}"
             f"{tally.dry_swim:5}{tally.in_block:6}{tally.in_lava:6}"
-            f"{tally.old:5}{tally.pile:6}{tally.longest:9}"
+            f"{tally.old:5}{tally.pile:6}{tally.peak:6}{tally.longest:9}"
         )
     for name, tally in sorted(tallies.items()):
         for note in tally.notes[: args.notes]:

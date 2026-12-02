@@ -1365,12 +1365,18 @@ class Mob:
         if self.age % FISH_TURN == 0 and (self.age // FISH_TURN) % 3 == 0:
             self.facing_left = not self.facing_left
         speed = self.kind.speed
-        if self._shy_of(target, tile_size):
+        shy = self._shy_of(target, tile_size)
+        if shy:
             speed = self.kind.flee_speed
         direction = -1.0 if self.facing_left else 1.0
         if not self._water_ahead(tilemap, tile_size, direction):
-            self.facing_left = not self.facing_left
-            direction = -direction
+            if shy:
+                # Cornered, with the player behind it: it holds still, as
+                # turning would only make it face the player again next tick.
+                speed = 0.0
+            else:
+                self.facing_left = not self.facing_left
+                direction = -direction
         if (
             self.kind.leaps
             and self._at_surface(tilemap, tile_size)
@@ -1506,7 +1512,8 @@ class Mob:
         )
         walk = 0.0
         if wet and body.collisions.down:
-            if self._shy_of(target, tile_size):
+            shy = self._shy_of(target, tile_size)
+            if shy:
                 walk = (
                     -self.kind.flee_speed
                     if self.facing_left
@@ -1518,7 +1525,10 @@ class Mob:
                 tilemap, tile_size, math.copysign(1.0, walk)
             ):
                 self.stroll = 0
-                self.facing_left = not self.facing_left
+                # Cornered, a shy one holds still and keeps facing away.
+                self.facing_left = (
+                    self.facing_left if shy else not self.facing_left
+                )
                 walk = 0.0
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size

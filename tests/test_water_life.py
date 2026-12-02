@@ -292,6 +292,30 @@ def test_a_shy_swimmer_under_a_player_does_not_shake(
     assert flips <= 1
 
 
+@pytest.mark.parametrize("name", ["minnow", "glowfish", "tadpole", "crayfish"])
+def test_a_cornered_shy_swimmer_holds_still(
+    content: Content, name: str
+) -> None:
+    """Against the shore with a player close behind, it stays put, facing off."""
+    tilemap, mob = in_lake(content, name, 4, BED - 1)
+    physics = content.game.physics
+    kind = KINDS[name]
+    # Right against the east shore.
+    mob.body.x = HALF * TILE - kind.size[0] - 1
+    player = (mob.body.x - TILE, mob.body.center[1])
+    for _ in range(40):
+        mob.tick(tilemap, physics, TILE, player)
+    corner = mob.body.x
+    flips = 0
+    facing = mob.facing_left
+    for _ in range(120):
+        mob.tick(tilemap, physics, TILE, player)
+        flips += mob.facing_left != facing
+        facing = mob.facing_left
+    assert flips == 0
+    assert abs(mob.body.x - corner) < TILE / 2
+
+
 def test_a_fish_leaps_out_and_falls_back_in(
     monkeypatch: pytest.MonkeyPatch, content: Content
 ) -> None:
