@@ -1056,10 +1056,12 @@ def test_escape_withdraws_the_clear_question_before_leaving(app: App) -> None:
 
 
 def test_the_buttons_stay_on_a_narrow_tall_window(app: App) -> None:
-    """Buttons stacked in a narrow window take the room of both rows.
+    """Buttons in a narrow window take the room they need and stay on it.
 
     At 400x1200 the list was sized for one row of buttons, and Back ended
-    below the window.
+    below the window when they stacked. With the short "Sure?" label they
+    fit side by side there; either way no button leaves the window or
+    touches another.
     """
     app.window.set_size((400, 1200))
     app._update_viewport()
@@ -1070,9 +1072,9 @@ def test_the_buttons_stay_on_a_narrow_tall_window(app: App) -> None:
             screen.update_layout()
             height = app.screen[1]
             clear, back = screen.buttons
-            assert clear.rect.bottom <= back.rect.y
+            assert not clear.rect.collides(back.rect)
             assert screen.back_button.rect.bottom <= height
-            assert screen.panel.bottom <= clear.rect.y
+            assert screen.panel.bottom <= min(clear.rect.y, back.rect.y)
     finally:
         app.update_settings(language="en")
         app.window.set_size((1280, 720))
