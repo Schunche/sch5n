@@ -86,7 +86,8 @@ def seed_from_text(text: str) -> int | None:
     text = text.strip()
     if not text:
         return None
-    if text.isdigit():
+    # `isdigit` also takes "²", which `int` cannot read.
+    if text.isdecimal():
         return int(text) % SEED_RANGE
     return zlib.crc32(text.encode()) % SEED_RANGE
 

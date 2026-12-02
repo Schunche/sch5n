@@ -3616,6 +3616,8 @@ def test_typed_seed_makes_the_same_world(app: App) -> None:
     assert seed_from_text(" 42 ") == SEED_TYPED
     assert seed_from_text("hello") == seed_from_text("hello")
     assert seed_from_text("hello") != seed_from_text("world")
+    # A superscript digit is text, not a number: it must not raise.
+    assert seed_from_text("\u00b2") == seed_from_text("\u00b2") is not None
     app.update_settings(player_name="Seedy")
     menu = MainMenu(app)
     worlds = NewWorldScene(app, WorldsScene(app, back=menu), menu)
