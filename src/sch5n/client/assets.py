@@ -10,6 +10,7 @@ import numpy as np
 
 from sch5n.client.breaking import art_alpha
 from sch5n.client.death_fx import palettes
+from sch5n.client.door_swing import door_pairs
 from sch5n.client.render.atlas import AtlasBuilder, Region, create_texture
 from sch5n.client.render.connect import (
     ConnectTable,
@@ -764,6 +765,10 @@ class ClientAssets:
                 "_leaf",
                 "fern",
             ))
+        self.door_partner, self.door_opened = door_pairs(content)
+        """`door_partner[block]`: the other state of a door, trapdoor or gate
+        (0 for other blocks), and `door_opened[block]` whether it is the open
+        one."""
         self.front_alpha = front_alphas(content)
         """`front_alpha[block]`: how much of a liquid is drawn again over the
         creatures in it, so they look sunk in it; 0 for other blocks."""

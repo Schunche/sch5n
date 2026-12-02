@@ -13,6 +13,7 @@ import numpy as np
 from sch5n.client.animation import Animator, fidget_clip
 from sch5n.client.breaking import Breaking, chip_rows
 from sch5n.client.death_fx import Deaths, Fall
+from sch5n.client.door_swing import DoorSwings
 from sch5n.client.mob_look import Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
@@ -195,6 +196,10 @@ class TileRenderer:
         self._generation = assets.generation
         self.breaking = Breaking(tile_size)
         """Cracks and jolts of the tiles being mined."""
+        self.doors = DoorSwings(
+            assets.door_partner, assets.door_opened, tile_size
+        )
+        """Doors that are swinging open or shut."""
         local = np.arange(CHUNK_SIZE)
         self._local_y, self._local_x = np.meshgrid(local, local, indexing="ij")
 
@@ -476,10 +481,16 @@ class TileRenderer:
             veins = np.concatenate([p.veins for p in parts])
             if color != WHITE:
                 veins[:, 8:12] = color
+            # Rows of the concatenation, not the cached ones.
+            instances = self.doors.hide(instances)
             batch.extend(self.assets.atlas, instances)
             if len(veins):
                 batch.extend(self.assets.atlas, veins)
             batch.extend(self.assets.atlas, edges)
+            batch.extend(
+                self.assets.atlas,
+                self.doors.rows_for(self.assets.block_uvs, color),
+            )
             if breakage:
                 self.breaking.draw(
                     batch,
@@ -2408,6 +2419,7 @@ class WorldRenderer:
         self.tiles.breaking.tick(
             world.tilemap, (p.body.center for p in world.players.values())
         )
+        self.tiles.doors.tick(world.tilemap)
         for player_id in self.animators.keys() - world.players.keys():
             del self.animators[player_id]
         for player_id, player in world.players.items():
