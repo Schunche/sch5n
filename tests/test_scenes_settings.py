@@ -560,6 +560,24 @@ def test_no_label_is_cut_in_a_small_window(
         app._update_viewport()
 
 
+@pytest.mark.parametrize("size", [(400, 300), (480, 320)], ids=str)
+def test_the_table_has_room_for_a_row_in_the_smallest_windows(
+    app: App, size: tuple[int, int]
+) -> None:
+    """The page buttons and the message leave the table a whole row."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.CONTROLS):
+            scene = open_page(app, page)
+            scene.update_layout()
+            assert scene.table.is_visible(0, 0), page
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+
+
 @pytest.mark.parametrize("language", ["en", "hu"])
 @pytest.mark.parametrize("size", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_touch_button_labels_are_whole_in_a_small_window(

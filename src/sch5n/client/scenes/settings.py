@@ -914,7 +914,7 @@ class SettingsScene(Scene):
         )
 
     def _least_room(self) -> float:
-        """Height the panel wants at least: the page grid and a table row.
+        """Height the panel wants at least: page grid, a row and the message.
 
         Returns:
             float: Pixels.
@@ -922,7 +922,11 @@ class SettingsScene(Scene):
         """
         style = self.app.ui
         pitch = self._high() + style.px(GAP)
-        return (PAGE_GRID_ROWS + 1) * pitch + 2 * style.px(PANEL_PADDING)
+        return (
+            (PAGE_GRID_ROWS + 1) * pitch
+            + self._message_height()
+            + 2 * style.px(PANEL_PADDING)
+        )
 
     def _flowed(
         self,
