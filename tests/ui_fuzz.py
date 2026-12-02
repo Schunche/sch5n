@@ -123,6 +123,9 @@ ITEMS_USED = frozenset({
     "TAKE_ITEM_QUICK",
 })
 """Actions that make or destroy items on purpose."""
+WORLD_MADE = frozenset({"egg"})
+"""Items the world makes or loses by itself (a chicken lays one, a thrown one
+breaks), so a long run's count of them changes without any input."""
 SCALES = (0.5, 1.0, 1.5, 2.0, 3.0, 0)
 EDGE = 20
 
@@ -139,7 +142,11 @@ def totals(server: Server) -> tuple[collections.Counter[str], ...]:
     worn: collections.Counter[str] = collections.Counter()
 
     def add(stack: ItemStack | None) -> None:
-        if stack is not None and stack.amount > 0:
+        if (
+            stack is not None
+            and stack.amount > 0
+            and stack.item.name not in WORLD_MADE
+        ):
             amounts[stack.item.name] += stack.amount
             if stack.wear:
                 worn[f"{stack.item.name}:{stack.wear}"] += 1
