@@ -336,6 +336,10 @@ class CloudConfig(_Model):
     """How strongly depth separates the cloud layers. 1 moves each layer
     with its depth; higher values make distant clouds follow the camera
     and the wind less, so the layers drift apart more."""
+    follow: tuple[float, float] = (0.02, 0.15)
+    """How much the farthest and the nearest cloud move with the camera.
+    The clouds are drawn behind the hills, so they must not outrun the
+    ridges that hide them; the nearest stops at the sky's own `parallax`."""
 
 
 class WindConfig(_Model):

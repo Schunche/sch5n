@@ -359,12 +359,14 @@ def test_cloud_image_follows_size(size: float, index: int) -> None:
 
 
 def test_parallax_separates_layers(content: Content) -> None:
-    """Distant clouds follow the camera less than their depth alone."""
+    """Distant clouds follow the camera less than near ones."""
     ambience = Ambience(content.game, np.random.default_rng(8))
-    strength = content.game.clouds.parallax
-    for cloud in ambience.clouds:
-        assert cloud.parallax == pytest.approx(cloud.depth**strength)
-        assert cloud.parallax < cloud.depth
+    far, near = content.game.clouds.follow
+    ordered = sorted(ambience.clouds, key=lambda c: c.depth)
+    for cloud in ordered:
+        assert far <= cloud.parallax <= near
+    # Nearer clouds follow the camera more.
+    assert [c.parallax for c in ordered] == sorted(c.parallax for c in ordered)
 
     camera_moves = 100.0
     shifts = []

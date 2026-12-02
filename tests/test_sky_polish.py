@@ -105,3 +105,21 @@ def test_the_floor_follows_the_columns() -> None:
     floor = rain.Floor(-10.0, 32.0, np.array([1.0, 2.0, 3.0]))
     found = floor.at(np.array([-50.0, -10.0, 21.9, 22.0, 54.0, 500.0]))
     assert found.tolist() == [1.0, 1.0, 1.0, 2.0, 3.0, 3.0]
+
+
+def test_clouds_do_not_outrun_the_scenery_in_front_of_them() -> None:
+    """Clouds are drawn behind the hills, so they never move faster."""
+    from sch5n.game.config import (  # ruff: ignore[import-outside-top-level]
+        CloudConfig,
+        SceneryConfig,
+        SkyConfig,
+    )
+
+    follow = CloudConfig().follow
+    assert 0 < follow[0] <= follow[1]
+    # The nearest cloud moves no faster than the sky's horizon or any band.
+    assert follow[1] <= SkyConfig().parallax
+    bands = SceneryConfig()
+    assert follow[1] <= min(
+        getattr(bands, name).parallax for name in ("mid", "hill", "near")
+    )

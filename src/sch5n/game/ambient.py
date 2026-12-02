@@ -463,16 +463,16 @@ class Ambience:
         for _ in range(config.count):
             depth = float(rng.uniform(0.2, 0.9))
             nearness = (depth - 0.2) / 0.7
-            parallax = depth**config.parallax
+            drift = depth**config.parallax
+            far, near = config.follow
+            parallax = far + (near - far) * nearness
             clouds.append(
                 Cloud(
                     x=float(rng.random() * 99999),
                     altitude=float(rng.uniform(low, high)),
                     depth=depth,
                     parallax=parallax,
-                    speed=config.speed
-                    * parallax
-                    * float(rng.uniform(0.7, 1.3)),
+                    speed=config.speed * drift * float(rng.uniform(0.7, 1.3)),
                     size=float(
                         np.clip(
                             nearness + rng.uniform(-SIZE_JITTER, SIZE_JITTER),
