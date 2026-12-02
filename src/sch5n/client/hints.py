@@ -113,7 +113,7 @@ PECKISH = _Tip(
 )
 DARK = _Tip(
     "dark",
-    "It is dark down here. A stick and a leaf make a torch.",
+    "It is dark down here. A stick and charcoal make torches.",
 )
 RECIPES = _Tip(
     "recipes",

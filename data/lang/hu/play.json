@@ -11,7 +11,7 @@
   "You are hungry and cannot sprint. Eat bread, meat, fish or fruit.": "Éhes vagy, és nem tudsz futni. Egyél kenyeret, húst, halat vagy gyümölcsöt.",
   "Punch leaves for sticks, or chop a log. {inventory} opens your bag, where planks make a bench, which makes workstations.": "Üss le leveleket botért, vagy vágj ki egy rönköt. {inventory}: megnyitja a táskát, ahol a deszkából barkácsasztal lesz, abból munkaállomások.",
   "Your stomach rumbles, and health no longer comes back by itself. Fruit, mushrooms, bread or meat fill it.": "Korog a gyomrod, és az életerőd már nem tér vissza magától. Gyümölcs, gomba, kenyér vagy hús csillapítja.",
-  "It is dark down here. A stick and a leaf make a torch.": "Itt lent sötét van. Egy botból és egy levélből fáklya készül.",
+  "It is dark down here. A stick and charcoal make torches.": "Itt lent sötét van. Egy botból és faszénből fáklyák készülnek.",
   "Click the arrow beside the crafting grid to open the recipe book.": "Kattints a barkácsrács melletti nyílra a receptkönyv megnyitásához.",
   "Walls give no grip. Climbing claws let you slide down and jump off.": "A falba nem tudsz kapaszkodni. A mászókarmokkal lecsúszhatsz, és elugorhatsz róla.",
   "Hold {smart_cursor} for the smart cursor: it picks what your item works on.": "Okos kurzorhoz tartsd nyomva: {smart_cursor}. Kiválasztja, min működik a tárgyad.",
