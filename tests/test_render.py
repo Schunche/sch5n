@@ -211,6 +211,17 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     application.release()
 
 
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _empty_batch(app: App) -> None:
+    """Start every test with nothing queued.
+
+    A test that queued shapes and never flushed them would otherwise have
+    them drawn into the first frame of the next one (`begin` flushes), which
+    made the tests that compare two pictures fail only in some orders.
+    """
+    app.batch.flush()
+
+
 def read_pixels(app: App) -> np.ndarray:
     """Read back the screen.
 
