@@ -380,7 +380,7 @@ def test_pets_command_lists_and_calls_wolves(content: Content) -> None:
     ask("/pets")
     assert any("Wolf at x" in m.text for m in session.chat)
     ask("/pets call")
-    assert any("Called 1 wolves" in m.text for m in session.chat)
+    assert any("Called a wolf" in m.text for m in session.chat)
     assert abs(wolf.body.x - 5000.0) > 100  # ruff: ignore[magic-value-comparison]
 
 

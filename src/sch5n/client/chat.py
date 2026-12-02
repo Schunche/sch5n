@@ -24,7 +24,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
 from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
-from sch5n.game.commands import suggestion_note, usage_line
+from sch5n.game.commands import HELP_CHAT, suggestion_note, usage_line
 from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 
@@ -327,8 +327,12 @@ def format_line(
     message: ChatMessage,
     labels: dict[str, str] | None = None,
     titles: dict[str, str] | None = None,
+    chat_keys: str | None = None,
 ) -> str:
     """Write a chat message as shown on screen.
+
+    `chat_keys` names the keys that open the chat when they are not the
+    usual ones (empty for none), so the help line about them is right.
 
     Returns:
         str: The line.
@@ -350,6 +354,15 @@ def format_line(
             # Made by the game in English; translated now, so a language
             # change also applies to the lines already in the log.
             text = translate_line(message.text)
+            if chat_keys is not None and message.text == HELP_CHAT:
+                text = (
+                    tr(
+                        "Open the chat with {keys} or /, close it with Esc.",
+                        keys=chat_keys,
+                    )
+                    if chat_keys
+                    else tr("Open the chat with /, close it with Esc.")
+                )
             return show_links(text, labels or {}, titles)
         case ChatKind.TIP:
             return f"{tr(TIP_PREFIX)}{translate_line(message.text)}"
@@ -539,6 +552,9 @@ class ChatBox:
         self.cheats = True
         """Whether the world has cheats on: the hints leave out what only
         works with them when not."""
+        self.chat_keys: Callable[[], str | None] = lambda: None
+        """Names of the keys that open the chat when they are not the
+        usual ones; `None` for the usual ones."""
         self.labels: dict[str, str] = {}
         """Display name of every item by item name, for item links."""
         self.draw_icon: Callable[
@@ -714,7 +730,10 @@ class ChatBox:
 
     def _format(self, message: ChatMessage) -> str:
         return format_line(
-            self.nicknames.message(message), self.labels, self.titles
+            self.nicknames.message(message),
+            self.labels,
+            self.titles,
+            self.chat_keys(),
         )
 
     def _wrapped(

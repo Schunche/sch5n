@@ -67,7 +67,7 @@ from sch5n.client.inventory_mouse import (
     acts_on_world,
 )
 from sch5n.client.item_palette import ItemPalette
-from sch5n.client.keybinds import Action, Context
+from sch5n.client.keybinds import DEFAULTS, Action, Context
 from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
@@ -349,6 +349,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.sign_box = SignBox()
         self.chat.complete = self._complete_chat
         self.chat.cheats = self.world.cheats
+        self.chat.chat_keys = self._chat_keys
         self.chat.draw_icon = self._draw_chat_icon
         self.chat.labels = {
             item.name: ItemStack(item, 1).display_name
@@ -2636,6 +2637,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             stack is not None and stack.item.name in LIGHT_ITEMS
             for stack in self.world.inventory.slots
         )
+
+    def _chat_keys(self) -> str | None:
+        """Name the keys that open the chat, if the player changed them.
+
+        Returns:
+            str | None: The keys, comma separated; empty when none is
+            left; `None` for the usual keys (or on a touch screen, which
+            has none).
+
+        """
+        if self._touch_on:
+            return None
+        slots = self.app.keybinds[Context.GAME].slots(Action.CHAT)
+        if (
+            tuple(str(b) for b in slots if b)
+            == DEFAULTS[Context.GAME][Action.CHAT]
+        ):
+            return None
+        return ", ".join(b.label for b in slots if b)
 
     def _controls(self) -> Controls:
         """Name the keys the player has set, for the tips.

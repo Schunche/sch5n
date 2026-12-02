@@ -9,7 +9,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.client.hints import RECIPES, tip_text
-from sch5n.i18n import LANGUAGES, load_catalog, set_language, set_touch, tr
+from sch5n.i18n import (
+    LANGUAGES,
+    load_catalog,
+    set_language,
+    set_touch,
+    tr,
+    translate_line,
+)
 from sch5n.touch_words import VARIANTS, for_touch
 
 if TYPE_CHECKING:
@@ -22,7 +29,7 @@ MOUSE_WORDS = re.compile(
 """What no text on a touch screen says."""
 REBINDING = (
     "Press a key, mouse button or wheel (modifiers allowed). Esc cancels,"
-    " Backspace clears"
+    " Backspace clears."
 )
 ASKS_FOR_A_KEYBOARD = {
     REBINDING,
@@ -57,6 +64,28 @@ def test_no_text_names_a_click_on_a_touch_screen(language: str) -> None:
         if text not in ASKS_FOR_A_KEYBOARD and MOUSE_WORDS.search(tr(text))
     }
     assert not wrong
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_lines_from_the_server_are_worded_for_touch_too(language: str) -> None:
+    """The server's own replies say tap, whatever the language."""
+    set_language(language)
+    set_touch(on=True)
+    wrong = {
+        text: translate_line(text)
+        for text in load_catalog("hu")
+        if text not in ASKS_FOR_A_KEYBOARD | VARIANTS.keys()
+        and MOUSE_WORDS.search(translate_line(text))
+    }
+    assert not wrong
+    line = (
+        "You have too many waypoints. Remove one first: right click it on"
+        " the map."
+    )
+    if language == "en":
+        assert translate_line(line).endswith("tap it on the map.")
+    else:
+        assert "koppints rá a térképen" in translate_line(line)
 
 
 def test_the_mouse_wording_stays_with_a_mouse() -> None:

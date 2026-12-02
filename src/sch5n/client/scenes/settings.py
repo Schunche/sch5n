@@ -1642,7 +1642,7 @@ class SettingsScene(Scene):
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
@@ -1709,7 +1709,7 @@ class SettingsScene(Scene):
             option_value(self.app, option),
             TEXT_OPTIONS[option],
         )
-        self.message = tr("Type, then press Enter. Esc cancels")
+        self.message = tr("Type, then press Enter. Esc cancels.")
 
     def _finish_editing(self) -> bool:
         """Save what was typed.
@@ -1737,7 +1737,7 @@ class SettingsScene(Scene):
         match event.key:
             case keys.KEY_ESCAPE:
                 self.editing = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self._finish_editing()
             case _:
@@ -1792,7 +1792,7 @@ class SettingsScene(Scene):
     def _tell_capturing(self) -> None:
         self.message = tr(
             "Press a key, mouse button or wheel (modifiers allowed). "
-            "Esc cancels, Backspace clears"
+            "Esc cancels, Backspace clears."
         )
 
     def _click_pack(self, row: PackRow, event: MouseButtonEvent) -> None:

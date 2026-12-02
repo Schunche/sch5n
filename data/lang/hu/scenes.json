@@ -10,7 +10,7 @@
  "Join": "Csatlakozás",
  "On": "Be",
  "Off": "Ki",
- "Cancelled": "Megszakítva",
+ "Canceled": "Megszakítva",
  "That key cannot be used": "Ez a billentyű nem használható",
  "Player": "Játékos",
  "Full": "Tele",
@@ -92,8 +92,8 @@
  "Packs go in {folder}": "A csomagok ide kerülnek: {folder}",
  "The name cannot be empty": "A név nem lehet üres",
  "The port must be a number from 1 to {max}": "A portnak 1 és {max} közötti számnak kell lennie",
- "Type, then press Enter. Esc cancels": "Írd be, majd Enter. Esc megszakítja",
- "Press a key, mouse button or wheel (modifiers allowed). Esc cancels, Backspace clears": "Nyomj billentyűt, egérgombot vagy görgőt (módosítóval is). Esc megszakít, Backspace töröl",
+ "Type, then press Enter. Esc cancels.": "Írd be, majd Enter. Esc megszakítja.",
+ "Press a key, mouse button or wheel (modifiers allowed). Esc cancels, Backspace clears.": "Nyomj billentyűt, egérgombot vagy görgőt (módosítóval is). Esc megszakítja, Backspace törli.",
  "{binding} cannot be rebound": "{binding} nem köthető át",
  "Cannot open: {error}": "Nem nyitható meg: {error}",
  "Nothing to replace inside": "Nincs benne cserélhető elem",
@@ -300,5 +300,5 @@
  "Tap: next value.": "Koppintás: következő érték.",
  "Tap a pack to turn it on. Higher packs win; use Up and Down to reorder.": "Koppints egy csomagra a bekapcsoláshoz. A feljebb lévő erősebb; a Fel és Le átrendezi.",
  "Tap a slot, press a key.": "Koppints, majd nyomj billentyűt.",
- "Type, then press Enter": "Írd be, majd Enter"
+ "Type, then press Enter.": "Írd be, majd Enter."
 }

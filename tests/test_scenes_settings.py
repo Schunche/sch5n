@@ -171,7 +171,7 @@ def test_capture_cancel_delete_and_modifiers(app: App) -> None:
     scene = open_page(app, Page.CONTROLS)
     start_capture(scene)
     scene.on_event(press(keys.KEY_ESCAPE))
-    assert scene.message == "Cancelled"
+    assert scene.message == "Canceled"
     assert scene.capturing is None
     row = start_capture(scene)
     scene.on_event(press(keys.KEY_DELETE))
@@ -244,7 +244,7 @@ def test_editing_escape_paste_and_click_away(app: App) -> None:
     scene.on_event(click(value))
     scene.on_event(press(keys.KEY_ESCAPE))
     assert scene.editing is None
-    assert scene.message == "Cancelled"
+    assert scene.message == "Canceled"
     scene.on_event(click(value))
     # Clicking inside the edited row keeps editing.
     scene.on_event(click(scene.table.span_rect(index, scene.scroll).center))
