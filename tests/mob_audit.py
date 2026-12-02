@@ -48,6 +48,10 @@ STUCK_DISTANCE = 12.0
 FLIP_WINDOW = 60
 """Ticks in which facing flips are counted."""
 FLIP_LIMIT = 6
+TWITCH_STEP = 0.05
+"""Pixels of sideways travel in a tick that count as a move."""
+TWITCH_LIMIT = 10
+"""Reversals of the sideways move in one window that count as shaking."""
 """Flips in one window that count as jitter."""
 OLD_AGE = 12000
 """Ticks (200 s) after which a creature counts as long lived."""
@@ -83,6 +87,7 @@ class Tally:
     old: int = 0
     pile: int = 0
     peak: int = 0
+    twitch: int = 0
     longest: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -97,6 +102,9 @@ class Track:
     face: bool = False
     stuck_flag: bool = False
     jitter_flag: bool = False
+    twitches: list[int] = field(default_factory=list)
+    twitch_flag: bool = False
+    step: float = 0.0
     dry: int = 0
     lava: int = 0
     block: int = 0
@@ -194,29 +202,42 @@ def observe(
             track.jitter_flag = True
             tally.jitter += 1
             tally.notes.append(
-                LABEL[0]
-                + " "
-                + f"flipping facing at {tile} tick {tick}: {describe(game, mob)}"
+                note(f"flipping facing at {tile} tick {tick}", game, mob)
+            )
+        step = cx - track.last[0] if track.trail else 0.0
+        if abs(step) > TWITCH_STEP and step * track.step < 0:
+            track.twitches.append(tick)
+        track.twitches = [t for t in track.twitches if tick - t < FLIP_WINDOW]
+        if abs(step) > TWITCH_STEP:
+            track.step = step
+        track.last = (cx, cy)
+        if len(track.twitches) >= TWITCH_LIMIT and not track.twitch_flag:
+            track.twitch_flag = True
+            tally.twitch += 1
+            tally.notes.append(
+                note(f"shaking sideways at {tile} tick {tick}", game, mob)
             )
         track.trail.append((cx, cy))
         if len(track.trail) > STUCK_WINDOW:
             old = track.trail.pop(0)
+            gap = nearest_gap(game, mob)
+            hunting = (
+                mob.alert and not mob.roosting and not kind.ranged
+            ) and 3 * TILE < gap < kind.sight * TILE * CLOSE
             if (
-                mob.alert
-                and not mob.roosting
-                and not kind.ranged
-                and math.dist(nearest_player(game, mob), mob.body.center)
-                < kind.sight * TILE * CLOSE
+                hunting
                 and not track.stuck_flag
                 and math.dist(old, (cx, cy)) < STUCK_DISTANCE
-                and nearest_gap(game, mob) > 3 * TILE
             ):
                 track.stuck_flag = True
                 tally.stuck += 1
                 tally.notes.append(
-                    LABEL[0]
-                    + " "
-                    + f"stuck while alert at {tile} tick {tick}: {describe(game, mob)}\n{sketch(game, mob)}"
+                    note(
+                        f"stuck while alert at {tile} tick {tick}",
+                        game,
+                        mob,
+                        drawing=True,
+                    )
                 )
         if tick - track.born > OLD_AGE and not track.old_flag:
             track.old_flag = True
@@ -229,6 +250,17 @@ def observe(
         piles(game, tallies)
     for mob_id in [i for i in tracks if i not in game.mobs]:
         del tracks[mob_id]
+
+
+def note(text: str, game: Game, mob: Mob, *, drawing: bool = False) -> str:
+    """Write a finding, with the scenario and the creature's state.
+
+    Returns:
+        str: The note.
+
+    """
+    more = f"\n{sketch(game, mob)}" if drawing else ""
+    return f"{LABEL[0]} {text}: {describe(game, mob)}{more}"
 
 
 def describe(game: Game, mob: Mob) -> str:
@@ -247,7 +279,8 @@ def describe(game: Game, mob: Mob) -> str:
     return (
         f"player at ({dx:.0f}, {dy:.0f}) tiles, alert={mob.alert} "
         f"blocked={mob.blocked} sulk={mob.sulk} stroll={mob.stroll} "
-        f"hop_wait={mob.hop_wait} hurt={mob.hurt} down={mob.body.collisions.down}"
+        f"hop_wait={mob.hop_wait} hurt={mob.hurt} "
+        f"down={mob.body.collisions.down}"
     )
 
 
@@ -316,6 +349,7 @@ def nearest_gap(game: Game, mob: Mob) -> float:
 
 def piles(game: Game, tallies: dict[str, Tally]) -> None:
     """Count creatures of one kind squeezed into the same place."""
+    tallies["(all)"].peak = max(tallies["(all)"].peak, len(game.mobs))
     spots: dict[tuple[str, int, int], int] = Counter()
     for name, count in Counter(
         m.kind.name for m in game.mobs.values()
@@ -334,7 +368,7 @@ def piles(game: Game, tallies: dict[str, Tally]) -> None:
 
 
 def zoo(game: Game) -> None:
-    """Bring one of every kind that lives on land near the player, and a pet."""
+    """Bring one of every land kind near the player, and a pet."""
     for kind in KINDS.values():
         if kind.swims or kind.boss:
             continue
@@ -454,13 +488,13 @@ def main() -> None:
                     )
                     run(content, seed, where, tallies)
     print(
-        f"{"kind":16}{"seen":>6}{"stuck":>7}{"jitter":>7}{"dry":>5}"
+        f"{"kind":16}{"seen":>6}{"stuck":>7}{"jitter":>7}{"twitch":>7}{"dry":>5}"
         f"{"block":>6}{"lava":>6}{"old":>5}{"pile":>6}{"peak":>6}"
         f"{"longest":>9}"
     )
     for name, tally in sorted(tallies.items()):
         print(
-            f"{name:16}{tally.seen:6}{tally.stuck:7}{tally.jitter:7}"
+            f"{name:16}{tally.seen:6}{tally.stuck:7}{tally.jitter:7}{tally.twitch:7}"
             f"{tally.dry_swim:5}{tally.in_block:6}{tally.in_lava:6}"
             f"{tally.old:5}{tally.pile:6}{tally.peak:6}{tally.longest:9}"
         )
