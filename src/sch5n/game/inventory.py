@@ -207,8 +207,13 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         """Move the hotbar selection."""
         self.select(self.selected + steps)
 
-    def copy(self) -> Inventory:
+    def copy(self, *, share_land: bool = False) -> Inventory:
         """Copy the inventory and every stack in it.
+
+        Args:
+            share_land: Give the copy this inventory's explored land itself,
+                not a copy of it. For a copy that only shows or compares
+                stacks: a long walked world has thousands of chunks of it.
 
         Returns:
             Inventory: An independent copy.
@@ -228,7 +233,7 @@ class Inventory:  # ruff: ignore[too-many-public-methods]
         copied.armor = [stack_copy(s) for s in self.armor]
         copied.home = self.home
         copied.death = self.death
-        copied.explored = self.explored.copy()
+        copied.explored = self.explored if share_land else self.explored.copy()
         copied.waypoints = list(self.waypoints)
         copied.achievements = set(self.achievements)
         copied.seen = set(self.seen)

@@ -257,7 +257,7 @@ class InventoryMouse:
         drag = self._drag
         if drag is None or len(drag.slots) == 1:
             return inventory
-        shown = inventory.copy()
+        shown = inventory.copy(share_land=True)
         single = drag.action is InventoryAction.SPREAD_SINGLE
         shown.spread(drag.slots, single=single)
         return shown

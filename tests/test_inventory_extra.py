@@ -377,3 +377,12 @@ def test_clicks(inv: Inventory, gear: ItemRegistry) -> None:
     inv.slots[7] = ItemStack(gear["rock"])
     inv.right_click(7)
     assert inv.cursor is None
+
+
+def test_a_copy_for_showing_shares_the_explored_land(inv: Inventory) -> None:
+    """Copying thousands of chunks of land each frame was slow."""
+    inv.explored.mark(0, 0, 64, 64)
+    assert inv.copy().explored is not inv.explored
+    shown = inv.copy(share_land=True)
+    assert shown.explored is inv.explored
+    assert shown.slots is not inv.slots

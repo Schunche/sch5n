@@ -284,7 +284,7 @@ def fill_recipe(
     layout = _layout(recipe, inventory.crafting_side)
     if layout is None:
         return False
-    before = inventory.copy()
+    before = inventory.copy(share_land=True)
     for slot in range(len(inventory.crafting)):
         inventory.stow_crafting(slot)
     if any(stack is not None for stack in inventory.crafting):
