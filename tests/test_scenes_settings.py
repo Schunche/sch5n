@@ -611,6 +611,49 @@ def test_the_table_keeps_a_row_under_the_pause_menu_buttons(
 
 
 @pytest.mark.parametrize("language", ["en", "hu"])
+def test_the_message_is_never_written_over_the_page_buttons(
+    app: App, language: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page buttons and the message never overlap, even at 400x300.
+
+    The page buttons go in a grid, or the message is left out.
+    """
+    from sch5n.i18n import set_language  # ruff: ignore[import-outside-top-level]
+
+    drawn: list[tuple[float, float]] = []
+    monkeypatch.setattr(
+        SettingsScene, "_text", lambda _, __, pos, ___: drawn.append(pos)
+    )
+    monkeypatch.setattr(
+        SettingsScene,
+        "_game_entries",
+        lambda _: [
+            ("achievements", "Achievements"),
+            ("lan", "Open to LAN"),
+            ("difficulty", "Difficulty: Normal"),
+            ("menu", "Save & Quit"),
+            ("discard", "Quit Without Saving"),
+        ],
+    )
+    before = app.window.size
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    set_language(language)
+    try:
+        for page in Page:
+            scene = open_page(app, page)
+            scene.update_layout()
+            drawn.clear()
+            scene._draw_message()
+            below = max((b.rect.bottom for b in scene.sidebar), default=0.0)
+            assert all(y >= below for _, y in drawn), page
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
 def test_new_world_toggles_are_whole_in_the_smallest_window(
     app: App, language: str
 ) -> None:

@@ -894,10 +894,14 @@ class SettingsScene(Scene):
 
         Returns:
             bool: True if the page has rows but the table shows none of
-            them, or the page buttons run past the panel's bottom.
+            them, or the page buttons run past the panel's bottom or into
+            the message.
 
         """
         if any(b.rect.bottom > self.panel.bottom for b in self.sidebar):
+            return True
+        if not self._message_clear():
+            # The page buttons would run into the message under them.
             return True
         return bool(self.rows) and not self.table.is_visible(0, 0)
 
@@ -1185,13 +1189,34 @@ class SettingsScene(Scene):
         lines = self._message_lines
         return max(ui.px(MESSAGE_HEIGHT), lines * line + ui.px(GAP))
 
+    def _message_top(self) -> float:
+        """Where the room of the message under the table starts.
+
+        Returns:
+            float: Pixels from the window's top.
+
+        """
+        return self.panel.bottom - self.gutter - self._message_height()
+
+    def _message_clear(self) -> bool:
+        """Tell whether the message has room under the page buttons.
+
+        Returns:
+            bool: False in a window so short that, with the pause menu's
+            buttons, the panel has no room for the message: it is left out
+            rather than written over the buttons.
+
+        """
+        top = self._message_top()
+        return all(b.rect.bottom <= top + FIT_SLACK for b in self.sidebar)
+
     def _draw_message(self) -> None:
         """Write the message under the table, wrapped to the panel.
 
         It lies under the sidebar too, where long messages have room. What
         does not fit in `MESSAGE_LINES` is cut with an ellipsis.
         """
-        if not self.message:
+        if not self.message or not self._message_clear():
             return
         app = self.app
         style = app.ui
@@ -1207,7 +1232,7 @@ class SettingsScene(Scene):
             ]
         height = self._message_height()
         step = height / count
-        top = self.panel.bottom - self.gutter - height
+        top = self._message_top()
         # A single line sits in the middle of the room, as it always did.
         top += (count - len(lines)) * step / 2
         for number, line in enumerate(lines):
@@ -1280,7 +1305,7 @@ class SettingsScene(Scene):
         self.scroll = self.table.clamp_scroll(self.scroll)
 
     def _pages_fit(self) -> bool:
-        """Tell whether the page buttons end inside the panel.
+        """Tell whether the page buttons end in the panel, above the message.
 
         Returns:
             bool: False where the panel is too short for them, which makes
@@ -1288,7 +1313,7 @@ class SettingsScene(Scene):
 
         """
         bottom = max((b.rect.bottom for b in self.sidebar), default=0.0)
-        return bottom <= self.panel.bottom - self.gutter + FIT_SLACK
+        return bottom <= self._message_top() + FIT_SLACK
 
     def _page_grid(
         self, left: float, top: float, width: float, pitch: float
@@ -1361,10 +1386,7 @@ class SettingsScene(Scene):
             left,
             top,
             self.panel.right - self.gutter - left,
-            max(
-                self.panel.bottom - self.gutter - self._message_height() - top,
-                0,
-            ),
+            max(self._message_top() - top, 0),
         )
         table = TableLayout.placed(
             len(self.rows), area, pitch, scale=style.scale
