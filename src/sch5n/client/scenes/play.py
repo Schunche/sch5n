@@ -19,7 +19,7 @@ from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.boss_bar import boss_bar
-from sch5n.client.camera import SHAKE_SCALE, Camera, quake
+from sch5n.client.camera import FLASH_SCALE, SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
     ChatBox,
     ChatFrame,
@@ -3021,6 +3021,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         w, h = self.app.screen
         share = self.hurt_ticks / HURT_FLASH_TICKS
+        share *= FLASH_SCALE[self.app.settings.screen_shake]
         self.app.batch.shape(
             (0, 0, w, h), rgba((200, 0, 0), HURT_FLASH_ALPHA * share)
         )

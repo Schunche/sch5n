@@ -193,7 +193,7 @@ class Option(StrEnum):
     CURSOR = "Cursor"
     HINTS = "Tips"
     BLOCK_PREVIEW = "Block preview"
-    SCREEN_SHAKE = "Screen shake"
+    SCREEN_SHAKE = "Shake and flashes"
     PAUSE_UNFOCUSED = "Pause when unfocused"
     PLAYER_NAME = "Your name"
     PORT = "Port"

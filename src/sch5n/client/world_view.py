@@ -12,6 +12,7 @@ import numpy as np
 
 from sch5n.client.animation import Animator, fidget_clip
 from sch5n.client.breaking import Breaking, chip_rows
+from sch5n.client.camera import FLASH_SCALE
 from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
@@ -2388,6 +2389,7 @@ class WorldRenderer:
             floor=floor,
         )
         draw_fog(app.batch, app.screen, weather.fog, world.clock)
+        flash *= FLASH_SCALE[app.settings.screen_shake]
         draw_flash(app.batch, app.screen, flash * self.rain_cover)
 
     def _night_tiles(self, camera: Camera) -> tuple[int, int, int, int]:
