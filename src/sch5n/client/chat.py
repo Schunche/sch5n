@@ -1277,7 +1277,11 @@ class ChatBox:
         """
         if not self.scroll:
             return
-        label = tr("{count} newer lines (PgDn)", count=self.scroll)
+        label = (
+            tr("{count} newer lines (PgDn)", count=self.scroll)
+            if self.scroll > 1
+            else tr("1 newer line (PgDn)")
+        )
         room = field.w - 2 * PADDING
         taken = text.measure(self.edit.text, TEXT_SIZE)[0]
         width, height = text.measure(label, TEXT_SIZE)
