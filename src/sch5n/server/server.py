@@ -164,6 +164,9 @@ MAX_GIVE = 1024
 """Most items one `/give` hands over."""
 MAX_TIME_SKIP = DAY_TICKS * 1000
 """Most ticks one `/time add` moves the clock, either way."""
+MAX_HANDSHAKES = 64
+"""Connections that may be waiting to say hello at once; more are turned
+away, so sockets that never speak cannot fill the server."""
 HELLO_TIMEOUT_TICKS = 600
 """Clients that do not say hello within this many ticks are dropped."""
 IDLE_TIMEOUT_TICKS = 1800
@@ -174,8 +177,10 @@ MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 PLACE_EVERY = 30
 """Ticks between looks at which biome and depth each player is in."""
-MAX_MESSAGES_PER_TICK = 64
-"""Clients sending more than this in one tick are flooding."""
+MAX_MESSAGES_PER_TICK = 300
+"""Clients sending more than this in one tick are flooding. A server that
+stalls for a few seconds (a big save) gets every input its clients sent
+meanwhile at once, as many as `MAX_QUEUED_INPUTS` and more."""
 INPUT_BACKLOG = 4
 """With more inputs than this waiting, two are used per tick."""
 MAX_QUEUED_INPUTS = 120
@@ -771,11 +776,24 @@ class Server:
         )
         return client_end
 
+    def _handshakes(self) -> int:
+        """Count the connections that have not said hello yet.
+
+        Returns:
+            int: How many there are.
+
+        """
+        return sum(1 for c in self.clients if c.player_id is None)
+
     def _accept(self) -> None:
         while (
             self.listener is not None
             and (sock := self.listener.accept()) is not None
         ):
+            if self._handshakes() >= MAX_HANDSHAKES:
+                LOGGER.info("Too many connections waiting; turned one away")
+                sock.close()
+                continue
             connection: ServerSide = SocketConnection(
                 sock, decode_client_message, MAX_CLIENT_FRAME
             )

@@ -26,7 +26,7 @@ from sch5n.net.protocol import (
     decode_server_message,
     encode,
 )
-from sch5n.server.server import Server
+from sch5n.server.server import MAX_HANDSHAKES, Server
 from sch5n.world.tilemap import TileMap
 from tests.test_server import raw_client, step
 from tests.test_session import flat_world
@@ -40,6 +40,9 @@ NOT_ASCII = "é"
 JUNK_SIZE = 200
 HOSTILE_SOCKETS = 40
 REJOINS = 100
+STALL_INPUTS = 200
+"""Ten seconds of inputs, as a server that stalled gets them."""
+FLOOD_INPUTS = 1000
 PLAYERS = 2
 
 
@@ -160,6 +163,44 @@ def test_random_bytes_from_sockets_never_cost_a_good_client(
     step(server, [good], 5)
     assert good.state is SessionState.PLAYING
     assert server.player_count == 1
+
+
+def test_sockets_that_never_speak_cannot_fill_the_server(
+    server: Server, content: Content
+) -> None:
+    """Only so many connections wait to say hello; the rest are turned away."""
+    port = server.listen("127.0.0.1", 0, announce=False)
+    sockets = [raw_client(port) for _ in range(MAX_HANDSHAKES + 20)]
+    try:
+        step(server, [], 5)
+        assert len(server.clients) == MAX_HANDSHAKES
+        assert server.player_count == 0
+    finally:
+        for sock in sockets:
+            sock.close()
+    step(server, [], 5)
+    assert not server.clients
+    good = ClientSession(server.connect_local(), content, "good")
+    step(server, [good], 3)
+    assert good.state is SessionState.PLAYING
+
+
+def test_a_stall_of_the_server_does_not_get_clients_kicked(
+    server: Server, content: Content
+) -> None:
+    """Seconds of inputs arriving at once are not a flood; a flood is."""
+    patient = ClientSession(server.connect_local(), content, "patient")
+    flooder = ClientSession(server.connect_local(), content, "flooder")
+    step(server, [patient, flooder], 3)
+    for _ in range(STALL_INPUTS):
+        patient.send_input(TickInput())
+    step(server, [patient, flooder], 3)
+    assert patient.state is SessionState.PLAYING
+    for _ in range(FLOOD_INPUTS):
+        flooder.send_input(TickInput())
+    step(server, [patient, flooder], 3)
+    assert flooder.state is SessionState.CLOSED
+    assert patient.state is SessionState.PLAYING
 
 
 def test_a_client_that_joins_again_and_again_changes_nothing(
