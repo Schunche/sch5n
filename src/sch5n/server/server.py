@@ -2162,6 +2162,16 @@ class Server:
             case _:
                 _kick(client, f"Unexpected {message.type} message")
 
+    def _receive_safely(self, client: _Client) -> None:
+        """Handle what a client sent, dropping it if that goes wrong."""
+        try:
+            self._receive(client)
+        except Exception:  # ruff: ignore[blind-except]
+            # Whatever one client's message does wrong costs that client
+            # its place, not everybody the game.
+            LOGGER.exception("Dropping %s: handling it failed", client.name)
+            _kick(client, "Server error")
+
     def _receive(self, client: _Client) -> None:
         connection = client.connection
         messages = connection.receive()
@@ -2211,37 +2221,47 @@ class Server:
         for client in self.clients:
             if client.player_id is None:
                 continue
-            if client.typing_left > 0:
-                client.typing_left -= 1
-                if client.typing_left == 0:
-                    self.game.players[client.player_id].typing = False
-            queue = client.inputs
-            while len(queue) > MAX_QUEUED_INPUTS:
-                queue.popleft()
-            count = 2 if len(queue) > INPUT_BACKLOG else 1
-            for _ in range(min(count, len(queue))):
-                message = queue.popleft()
-                self.game.step_player(
-                    client.player_id,
-                    TickInput(
-                        move_x=message.move_x,
-                        jump=message.jump,
-                        jump_held=message.jump_held,
-                        sprint=message.sprint,
-                        use=message.use,
-                        place=message.place,
-                        target=message.target,
-                    ),
-                )
-                if message.view is not None:
-                    self.game.views[client.player_id] = message.view
-                self._explore(client, self.game.players[client.player_id])
-                if message.ping is not None:
-                    client.ping = message.ping
-                client.ack = message.seq
-                self._release_hotbar(client)
-            if not queue:
-                self._release_hotbar(client, everything=True)
+            try:
+                self._step_client(client, client.player_id)
+            except Exception:  # ruff: ignore[blind-except]
+                # Whatever one client's input does wrong costs that client
+                # its place, not everybody the game.
+                LOGGER.exception("Dropping %s: its input failed", client.name)
+                _kick(client, "Server error")
+
+    def _step_client(self, client: _Client, player_id: int) -> None:
+        """Step one player on the inputs its client sent."""
+        if client.typing_left > 0:
+            client.typing_left -= 1
+            if client.typing_left == 0:
+                self.game.players[player_id].typing = False
+        queue = client.inputs
+        while len(queue) > MAX_QUEUED_INPUTS:
+            queue.popleft()
+        count = 2 if len(queue) > INPUT_BACKLOG else 1
+        for _ in range(min(count, len(queue))):
+            message = queue.popleft()
+            self.game.step_player(
+                player_id,
+                TickInput(
+                    move_x=message.move_x,
+                    jump=message.jump,
+                    jump_held=message.jump_held,
+                    sprint=message.sprint,
+                    use=message.use,
+                    place=message.place,
+                    target=message.target,
+                ),
+            )
+            if message.view is not None:
+                self.game.views[player_id] = message.view
+            self._explore(client, self.game.players[player_id])
+            if message.ping is not None:
+                client.ping = message.ping
+            client.ack = message.seq
+            self._release_hotbar(client)
+        if not queue:
+            self._release_hotbar(client, everything=True)
 
     def _release_hotbar(
         self, client: _Client, *, everything: bool = False
@@ -2380,10 +2400,10 @@ class Server:
         # Players who left go before new ones are welcomed, so a player who
         # comes straight back is not told their name is taken.
         for client in [c for c in self.clients if c.player_id is not None]:
-            self._receive(client)
+            self._receive_safely(client)
         self._drop_closed()
         for client in [c for c in self.clients if c.player_id is None]:
-            self._receive(client)
+            self._receive_safely(client)
         self._drop_closed()
         self._refresh_announcement()
 

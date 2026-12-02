@@ -10,7 +10,6 @@ back a `Snapshot` of everything that moves every tick.
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import json
 import zlib
@@ -53,7 +52,9 @@ class ProtocolError(ValueError):
 
 
 class _Message(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # NaN and infinity are valid JSON to Python; a position of NaN would
+    # crash the physics of whoever reads it.
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
 
 # Client to server.
@@ -742,7 +743,7 @@ def _unpack(text: str, dtype: str) -> np.ndarray:
         raw = inflater.decompress(
             base64.b64decode(text, validate=True), limit + 1
         )
-    except (binascii.Error, zlib.error) as error:
+    except (ValueError, zlib.error) as error:
         msg = "Corrupt chunk data"
         raise ProtocolError(msg) from error
     if len(raw) != limit:

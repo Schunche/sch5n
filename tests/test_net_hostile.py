@@ -1,0 +1,214 @@
+# Copyright (c) 2026 Schunche
+"""Hostile peers: a server or a client that sends what no game would."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pytest
+
+from sch5n.game.session import GameSetup, TickInput
+from sch5n.net.client import ClientSession, SessionState
+from sch5n.net.connection import frame, local_pair
+from sch5n.net.protocol import (
+    PROTOCOL_VERSION,
+    ChunkData,
+    Hello,
+    InputMessage,
+    ProtocolError,
+    Welcome,
+    content_fingerprint,
+    decode_chunks,
+    decode_server_message,
+    encode,
+)
+from sch5n.server.server import Server
+from sch5n.world.tilemap import TileMap
+from tests.test_server import raw_client, step
+from tests.test_session import flat_world
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sch5n.game.content import Content
+
+NOT_ASCII = "é"
+JUNK_SIZE = 200
+HOSTILE_SOCKETS = 40
+REJOINS = 100
+PLAYERS = 2
+
+
+@pytest.fixture
+def server(content: Content) -> Iterator[Server]:
+    """Run a server on a flat world.
+
+    Yields:
+        Server: The server, closed after the test.
+
+    """
+    running = Server(
+        content, flat_world(content), GameSetup(seed=1, spawn=(0, 0))
+    )
+    yield running
+    running.close()
+
+
+def snapshot_json(**changes: object) -> bytes:
+    """Write a snapshot, with some fields replaced.
+
+    Returns:
+        bytes: JSON; Python writes NaN and infinity as the bare words.
+
+    """
+    fields: dict[str, object] = {
+        "type": "snapshot",
+        "tick": 1,
+        "wind": 0.0,
+        "players": [],
+        "items": [],
+    }
+    fields.update(changes)
+    return json.dumps(fields).encode()
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf")])
+def test_a_number_that_is_not_a_number_is_a_protocol_error(
+    number: float,
+) -> None:
+    """Python's JSON reads NaN, which would crash a client's physics."""
+    with pytest.raises(ProtocolError):
+        decode_server_message(snapshot_json(wind=number))
+    assert decode_server_message(snapshot_json(wind=1.5)).type == "snapshot"
+
+
+def test_chunk_text_that_is_not_ascii_is_corrupt_data(
+    content: Content,
+) -> None:
+    """Base64 of letters outside ASCII is a protocol error, not a crash."""
+    chunk = ChunkData(x=0, y=0, blocks=NOT_ASCII * 4, variants="")
+    with pytest.raises(ProtocolError):
+        decode_chunks([chunk], TileMap(content.blocks))
+
+
+def test_a_client_sent_a_bad_chunk_ends_the_session(content: Content) -> None:
+    """The player is told why; the client does not crash."""
+    client_end, server_end = local_pair()
+    session = ClientSession(client_end, content, "x")
+    server_end.send(
+        Welcome(
+            player_id=1,
+            server_name="x",
+            chunks=[ChunkData(x=0, y=0, blocks=NOT_ASCII, variants="")],
+        )
+    )
+    session.poll()
+    assert session.state is SessionState.CLOSED
+    assert session.error
+
+
+def test_random_bytes_from_sockets_never_cost_a_good_client(
+    server: Server, content: Content
+) -> None:
+    """Hostile connections come and go; the player already in stays."""
+    port = server.listen("127.0.0.1", 0, announce=False)
+    good = ClientSession(server.connect_local(), content, "good")
+    step(server, [good], 2)
+    assert good.state is SessionState.PLAYING
+    rng = np.random.default_rng(3)
+    hello = frame(
+        encode(
+            Hello(
+                protocol=PROTOCOL_VERSION,
+                content=content_fingerprint(content),
+                name="mallory",
+            )
+        )
+    )
+    for round_ in range(HOSTILE_SOCKETS):
+        junk = rng.bytes(JUNK_SIZE)
+        payloads = [
+            junk,
+            hello + junk,
+            hello[: int(rng.integers(1, len(hello)))],
+            frame(encode(InputMessage(seq=1))) * 50,
+            frame(junk, compressed=True),
+            b"\xff\xff\xff\xff" + junk,
+            b"",
+        ]
+        with raw_client(port) as sock:
+            with contextlib.suppress(OSError):
+                sock.sendall(payloads[round_ % len(payloads)])
+            step(server, [good], 2)
+    step(server, [good], 5)
+    assert good.state is SessionState.PLAYING
+    assert server.player_count == 1
+
+
+def test_a_client_that_joins_again_and_again_changes_nothing(
+    server: Server, content: Content
+) -> None:
+    """Joining and leaving a hundred times leaves the player in."""
+    good = ClientSession(server.connect_local(), content, "good")
+    step(server, [good], 2)
+    for index in range(REJOINS):
+        guest = ClientSession(server.connect_local(), content, f"g{index % 3}")
+        step(server, [good, guest], 2)
+        guest.close()
+        step(server, [good], 1)
+    step(server, [good], 3)
+    assert good.state is SessionState.PLAYING
+    assert server.player_count == 1
+
+
+def test_a_failure_in_one_clients_message_drops_only_that_client(
+    server: Server,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bug a hostile client finds must not take the game down."""
+    good = ClientSession(server.connect_local(), content, "good")
+    bad = ClientSession(server.connect_local(), content, "bad")
+    step(server, [good, bad], 3)
+    assert server.player_count == PLAYERS
+
+    def explode(*_: object) -> None:
+        msg = "boom"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(server, "_chat", explode)
+    bad.say("hello")
+    step(server, [good, bad], 3)
+    assert bad.state is SessionState.CLOSED
+    assert good.state is SessionState.PLAYING
+    assert server.player_count == 1
+
+
+def test_a_failure_in_one_players_step_drops_only_that_player(
+    server: Server,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same for what a player's input does to the world."""
+    good = ClientSession(server.connect_local(), content, "good")
+    bad = ClientSession(server.connect_local(), content, "bad")
+    step(server, [good, bad], 3)
+    bad_id = next(c.player_id for c in server.clients if c.name == "bad")
+    real = server.game.step_player
+
+    def explode(player_id: int, inp: TickInput) -> None:
+        if player_id == bad_id:
+            msg = "boom"
+            raise RuntimeError(msg)
+        real(player_id, inp)
+
+    monkeypatch.setattr(server.game, "step_player", explode)
+    good.send_input(TickInput())
+    bad.send_input(TickInput())
+    step(server, [good, bad], 3)
+    assert bad.state is SessionState.CLOSED
+    assert good.state is SessionState.PLAYING
+    assert server.player_count == 1
