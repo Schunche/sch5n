@@ -13,6 +13,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import cached_property
 from itertools import islice
 from typing import TYPE_CHECKING, Protocol
 
@@ -53,6 +54,7 @@ from sch5n.game.session import (
     Game,
     GameSetup,
     TickInput,
+    longest_use_wait,
     teleport,
 )
 from sch5n.game.smelting import FUEL, INPUT, click_slot, fill_furnace
@@ -600,12 +602,16 @@ def player_state(  # ruff: ignore[too-many-arguments]
     *,
     host: bool = False,
     steam_id: int | None = None,
+    use_cap: int | None = None,
 ) -> PlayerState:
     """Describe a player for everyone.
 
     `place` is the biome and whether the player is deep underground, `host`
     whether the player hosts the game, `steam_id` the Steam id Steam vouches
-    for.
+    for. `use_cap` is the longest wait the ticks since the player last used
+    an item are compared with (see `longest_use_wait`): a player who stood
+    still for minutes is told no more than that, so the number does not
+    change, and cost bytes, in every snapshot.
 
     Returns:
         PlayerState: The description.
@@ -624,7 +630,6 @@ def player_state(  # ruff: ignore[too-many-arguments]
         vy=body.vy,
         facing_left=player.facing_left,
         action=player.action.value,
-        action_age=player.action_age,
         swing=None
         if swing is None
         else SwingState(
@@ -647,7 +652,9 @@ def player_state(  # ruff: ignore[too-many-arguments]
         steam_id=steam_id,
         wall_slide=player.wall_slide,
         sleeping=player.sleeping,
-        use_cooldown=player.use_cooldown,
+        use_cooldown=player.use_cooldown
+        if use_cap is None
+        else min(player.use_cooldown, use_cap),
         health=player.vitals.health,
         hunger=player.vitals.hunger,
         effects=[
@@ -751,6 +758,11 @@ class Server:
         self._announced = (0, 0)
         """Player counts the network was last told."""
         """Other ways in, like Steam. See `add_acceptor`."""
+
+    @cached_property
+    def _use_cap(self) -> int:
+        """Ticks since the last use that players are told exactly, no more."""
+        return longest_use_wait(self.content)
 
     @property
     def port(self) -> int | None:
@@ -2442,6 +2454,7 @@ class Server:
                     places[player_id],
                     host=player_id in hosts,
                     steam_id=steam_ids.get(player_id),
+                    use_cap=self._use_cap,
                 )
                 for player_id, player in game.players.items()
             ],

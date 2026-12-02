@@ -276,6 +276,29 @@ def mob_at(
     )
 
 
+def longest_use_wait(content: Content) -> int:
+    """Find the longest wait a player's `use_cooldown` is ever compared with.
+
+    Past it the counter tells nothing more: it is only asked whether it
+    reached a wait. Every comparison is with an item's `use_time`, the
+    punch, the bare hand, cooking or sitting a pet (see the sites of
+    `use_cooldown` in this module); a new one belongs here.
+
+    Returns:
+        int: Ticks.
+
+    """
+    config = content.game
+    return max(
+        *(item.spec.use_time for item in content.items),
+        COOK_TICKS,
+        PET_SIT_WAIT,
+        SMASH_TICKS,
+        HAND_USE_TICKS,
+        round(config.player.punch_seconds * config.tick_rate),
+    )
+
+
 def hand_wait(
     player: Player,
     target: tuple[int, int],

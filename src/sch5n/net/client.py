@@ -501,7 +501,6 @@ class ClientWorld:
         player.name = state.name
         player.facing_left = state.facing_left
         player.action = Action(state.action)
-        player.action_age = state.action_age
         player.jumps = state.jumps
         player.air_time = state.air_time
         player.jump_hold = state.jump_hold

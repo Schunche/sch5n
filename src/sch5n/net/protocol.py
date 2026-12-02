@@ -406,6 +406,8 @@ class PlayerState(_Message):
     facing_left: bool
     action: str
     action_age: int = 0
+    """Not sent any more, and not read: only a counter that changed every
+    tick and was a tenth of a quiet snapshot."""
     swing: SwingState | None = None
     jumps: int = 0
     air_time: int = 0

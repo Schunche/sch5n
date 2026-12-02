@@ -3,17 +3,21 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
+import sch5n
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS as MOB_KINDS
 from sch5n.game.mobs import Mob
-from sch5n.game.session import TickInput
+from sch5n.game.session import TickInput, longest_use_wait
 from sch5n.net.client import ClientSession
 from sch5n.net.protocol import InventoryAction
+from sch5n.server.server import player_state
 from tests.test_server import SURFACE, join, server, step
 
 if TYPE_CHECKING:
@@ -319,3 +323,60 @@ def test_places_go_out_in_hundredths_of_a_pixel_except_the_own(
     )
     assert slime.body.x == round(slime.body.x, 2)
     assert slime.body.y == round(slime.body.y, 2)
+
+
+def test_counters_nobody_reads_are_not_sent(table: Table) -> None:
+    """A tick counter that no one reads is not put on the wire.
+
+    `action_age` changed every tick, so it was a tenth of what a quiet
+    server sent each player.
+    """
+    table.step(SETTLE)
+    ann = table.player("ann")
+    ann.action_age = SETTLE
+    state = player_state(0, ann)
+    assert state.action_age == 0
+    snapshot = table.server._snapshot()  # ruff: ignore[private-member-access]
+    assert {p.action_age for p in snapshot.players} == {0}
+
+
+def test_time_since_the_last_use_is_told_only_as_far_as_it_matters(
+    table: Table,
+) -> None:
+    """A player who stood still for minutes tells the same number each tick.
+
+    The ticks since an item was last used are only compared with the waits
+    of using one; beyond the longest of them they changed every tick for
+    nothing, in the state of every player sent to every other.
+    """
+    ann = table.player("ann")
+    wait = longest_use_wait(table.content)
+    assert wait >= max(i.spec.use_time for i in table.content.items)
+    ann.use_cooldown = wait - 1
+    assert table.server._snapshot().players[0].use_cooldown == wait - 1  # ruff: ignore[private-member-access]
+    ann.use_cooldown = wait + 1000
+    assert table.server._snapshot().players[0].use_cooldown == wait  # ruff: ignore[private-member-access]
+
+
+def test_every_wait_a_use_is_compared_with_is_counted_in_the_longest() -> None:
+    """A new wait must be added to `longest_use_wait`, or it could be cut.
+
+    Reads the game's source for what `use_cooldown` is compared with.
+    """
+    allowed = {
+        "spec.use_time",
+        "item.spec.use_time",
+        "held.item.spec.use_time",
+        "COOK_TICKS",
+        "PET_SIT_WAIT",
+        "wait",
+        "round(tuning.punch_seconds * rate)",
+    }
+    found: set[str] = set()
+    pattern = re.compile(
+        r"use_cooldown\s*(?:<|>=)\s*([^\n:]+?)\s*(?::|\n|\s+or\b|\s+and\b|\)$)"
+    )
+    for source in Path(sch5n.__file__).parent.rglob("*.py"):
+        found.update(pattern.findall(source.read_text(encoding="utf-8")))
+    assert found
+    assert found <= allowed, found - allowed
