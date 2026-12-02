@@ -187,7 +187,7 @@ def test_stone_drops_cobblestone(game: Game, content: Content) -> None:
     game.tilemap.set(*target, content.blocks.id_of("stone"))
     run(game, 300, use=True, target=target)
     assert game.tilemap.get(*target) == AIR
-    run(game, 300)
+    run(game, 300, move_x=1)  # Walks up to it: the magnet reaches far less.
     stones = [s for s in game.inventory if s and s.item.name == "cobblestone"]
     assert sum(s.amount for s in stones) == 1
     assert stones[0].item.spec.places == "cobblestone"

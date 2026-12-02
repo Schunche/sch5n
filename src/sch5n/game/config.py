@@ -264,7 +264,7 @@ class CameraConfig(_Model):
 class FloatingItemConfig(_Model):
     """Dropped item physics."""
 
-    magnet_range: float = Field(default=5.0, gt=0)
+    magnet_range: float = Field(default=2.0, gt=0)
     """How far, in tiles between middles, a player's magnet reaches. It
     only pulls items it can see and the player has room for."""
     magnet_speed: float = Field(default=9.0, gt=0)

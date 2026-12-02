@@ -48,7 +48,7 @@
         "smoothing": 2.0
     },
     "floating_item": {
-        "magnet_range": 5.0,
+        "magnet_range": 2.0,
         "magnet_speed": 9.0,
         "magnet_ease": 0.15,
         "pickup_reach": 0.15,
