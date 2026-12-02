@@ -316,7 +316,7 @@ def test_the_palette_searches_in_both_languages(content: Content) -> None:
 
 
 def test_the_palette_search_ignores_apostrophes(content: Content) -> None:
-    """ "masons" and "mason's" both find the Mason's Table."""
+    """The search finds the Mason's Table as masons, and the Bird's Nest."""
     palette = ItemPalette(content)
     for query in ("masons", "mason's", "birds nest"):
         palette.search.text = query
