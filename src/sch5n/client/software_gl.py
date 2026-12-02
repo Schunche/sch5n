@@ -143,6 +143,9 @@ def _with_curl(url: str) -> bytes:
         msg = "curl is not installed"
         raise OSError(msg)
     command = [curl, "--location", "--fail", "--silent", "--show-error"]
+    if sys.platform == "win32":
+        # Schannel fails when it cannot reach the revocation servers.
+        command.append("--ssl-no-revoke")
     command += ["--max-time", str(CURL_TIMEOUT), url]
     done = subprocess.run(command, capture_output=True, check=False)  # ruff: ignore[subprocess-without-shell-equals-true]
     if done.returncode:
@@ -185,12 +188,15 @@ def _with_powershell(url: str) -> bytes:
 
 
 METHODS: tuple[tuple[str, Callable[[str], bytes]], ...] = (
-    ("Python", _with_urllib),
     ("curl", _with_curl),
     ("PowerShell", _with_powershell),
+    ("Python", _with_urllib),
 )
 """Ways to read a file from the net, tried in this order: a network that
-breaks one (a proxy, a certificate store) often leaves another working."""
+breaks one (a proxy, a certificate store) often leaves another working.
+Windows' own tools come first: they fetch a missing root certificate by
+themselves, which Python's HTTPS does not (a fresh virtual machine fails
+with "unable to get local issuer certificate")."""
 
 
 def read_url(url: str) -> bytes:

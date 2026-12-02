@@ -10,6 +10,9 @@ here stands in for them.
 from __future__ import annotations
 
 import ctypes
+import os
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import moderngl
@@ -24,6 +27,9 @@ GLES_LIBRARIES: Final = ("libGLESv3.so", "libGLESv2.so", "libGLESv2.so.2")
 """Where the core OpenGL ES functions are, Android names first."""
 
 EGL_LIBRARIES: Final = ("libEGL.so", "libEGL.so.1")
+
+ANGLE_VARIABLE: Final = "SCH5N_ANGLE"
+"""The folder of the ANGLE DLLs (see `client.software_gl`)."""
 
 EXTENSION_SUFFIXES: Final = ("OES", "EXT", "KHR", "NV", "ANGLE", "QCOM")
 """Only these are asked of `eglGetProcAddress`.
@@ -53,9 +59,25 @@ _clear_depth_f = ctypes.CFUNCTYPE(None, ctypes.c_float)
 _proc_address = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p)
 
 
+def _names(names: tuple[str, ...], dll: str) -> tuple[str, ...]:
+    """List the names to try; on Windows the ANGLE DLL, by full path first.
+
+    Returns:
+        tuple[str, ...]: `names`, or the Windows names for `dll`.
+
+    """
+    if sys.platform != "win32":
+        return names
+    folder = os.environ.get(ANGLE_VARIABLE)
+    return (str(Path(folder) / dll), dll) if folder else (dll,)
+
+
 def _open(names: tuple[str, ...], short: str) -> ctypes.CDLL:
     found = find_library(short)
-    for name in (*names, *([found] if found else [])):
+    for name in (
+        *_names(names, f"lib{short}.dll"),
+        *([found] if found else []),
+    ):
         try:
             return ctypes.CDLL(name)
         except OSError:

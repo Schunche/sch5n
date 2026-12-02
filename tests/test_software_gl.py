@@ -6,18 +6,19 @@ from __future__ import annotations
 import hashlib
 import io
 import zipfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from sch5n.client import __main__ as client_entry
 from sch5n.client import crash, software_gl
+from sch5n.client.render import gles
 from sch5n.client.window import WindowError
 from sch5n.i18n import set_language
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 pytestmark = pytest.mark.usefixtures("english")
 
@@ -395,3 +396,17 @@ def test_a_file_a_scanner_holds_is_written_directly(
     software_gl.write_dll(tmp_path / "libEGL.dll", b"dll")
     assert (tmp_path / "libEGL.dll").read_bytes() == b"dll"
     assert not list(tmp_path.glob("*.part"))
+
+
+def test_the_es_loader_looks_for_the_angle_dlls_on_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On Windows the loader tries the DLL in the ANGLE folder first."""
+    monkeypatch.setattr(gles.sys, "platform", "win32")
+    monkeypatch.setenv(gles.ANGLE_VARIABLE, "angle")
+    names = gles._names(gles.GLES_LIBRARIES, "libGLESv2.dll")  # ruff: ignore[private-member-access]
+    assert names == (str(Path("angle") / "libGLESv2.dll"), "libGLESv2.dll")
+    monkeypatch.delenv(gles.ANGLE_VARIABLE)
+    assert gles._names(gles.EGL_LIBRARIES, "libEGL.dll") == ("libEGL.dll",)  # ruff: ignore[private-member-access]
+    monkeypatch.setattr(gles.sys, "platform", "linux")
+    assert gles._names(gles.EGL_LIBRARIES, "libEGL.dll") == gles.EGL_LIBRARIES  # ruff: ignore[private-member-access]
