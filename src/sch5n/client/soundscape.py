@@ -37,6 +37,7 @@ from sch5n.game.mobs import (
     ACT_PUFF,
     ACT_SPLIT,
     ACT_WOBBLE,
+    KINDS,
 )
 from sch5n.game.player import CONSUME_STYLE, GROUND_REACH, Action
 from sch5n.game.projectiles import GRAVITY
@@ -811,16 +812,38 @@ class BossSeen:
 
     act: str
     where: Point
+    weak: bool = False
+    """Whether it was seen at half its health or less."""
+
+
+def _heirs() -> frozenset[str]:
+    # Kinds a boss breaks into; their arrival is not a boss coming.
+    return frozenset(
+        kind.splits_into for kind in KINDS.values() if kind.splits_into
+    )
+
+
+HEIRS = _heirs()
+BOSS_SPAWN_GAIN, BOSS_PHASE_GAIN = 0.8, 0.8
+"""Loudness of the stinger of a boss arriving, and of one growing weak."""
+PHASE_SHARE = 0.5
+"""Share of its health at which a boss is told to have changed."""
 
 
 def boss_sounds(
-    before: Mapping[int, BossSeen], mobs: Mapping[int, Mob]
+    before: Mapping[int, BossSeen],
+    mobs: Mapping[int, Mob],
+    *,
+    first: bool = False,
 ) -> tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]:
     """Find the sounds of what bosses did since they were last seen.
 
     A boss that starts a windup is heard gathering itself, one whose windup
     ended lets go, one that bounces comes down heavily, and one that is
-    gone (but did not split in two) roars its last.
+    gone (but did not split in two) roars its last. A boss that appears
+    sounds a stinger (not one that is only the pieces of a boss that split,
+    and none for those already there when `first` looks are made), and so
+    does one that is seen at half its health for the first time.
 
     Returns:
         tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]: What is
@@ -834,9 +857,18 @@ def boss_sounds(
         if not mob.kind.boss:
             continue
         where = mob.body.center
-        now[mob_id] = BossSeen(mob.act, where)
         old = before.get(mob_id)
-        if old is None or old.act == mob.act:
+        weak = 0 < mob.health <= mob.kind.health * PHASE_SHARE
+        now[mob_id] = BossSeen(
+            mob.act, where, weak=weak or (old is not None and old.weak)
+        )
+        if old is None:
+            if not first and mob.kind.name not in HEIRS:
+                sounds.append(("boss_spawn", where, BOSS_SPAWN_GAIN))
+            continue
+        if weak and not old.weak:
+            sounds.append(("boss_phase", where, BOSS_PHASE_GAIN))
+        if old.act == mob.act:
             continue
         if mob.act in WINDUPS:
             sounds.append(("boss_windup", where, 1.0))
@@ -941,6 +973,9 @@ class Soundscape:
         self.tremors: list[tuple[float, Point]] = []
         """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
+        self._bosses_seen = False
+        """Whether the bosses have been looked at once; those there at the
+        first look did not just arrive."""
         self._chest: tuple[int, int] | None = None
         """The chest the own player had open a tick ago."""
         self._flash = 0.0
@@ -1069,7 +1104,10 @@ class Soundscape:
 
     def _boss_moves(self, world: ClientWorld, listener: Point) -> None:
         """Play what bosses do: windups, volleys, landings and deaths."""
-        self._bosses, sounds = boss_sounds(self._bosses, world.mobs)
+        self._bosses, sounds = boss_sounds(
+            self._bosses, world.mobs, first=not self._bosses_seen
+        )
+        self._bosses_seen = True
         size = world.config.tile_size
         self.tremors = [
             (TREMORS[name], where)

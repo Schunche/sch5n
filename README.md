@@ -334,7 +334,7 @@ A pack mirrors the game's `assets` folder:
   `hit_...`; a pack's plain `break` serves every one it has no file for),
   `thud`, `thump`, `jab`, `door_open`, `door_close`, `chest_open`, `chest_close`, `hurt`, `splash`, `splash_out`, `bubble`, `growl`,
   `chat`, `whisper`, `pickup`, `ping`, `craft`, `clang`, `clack`, `brew`, `simmer`,
-  `chisel`, `eat`, `drink`, `shoot`, `throw`, `arrow_hit`, `splat`, `deny`, `tool_break`, `boss_windup`, `boss_volley`, `boss_roar`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
+  `chisel`, `eat`, `drink`, `shoot`, `throw`, `arrow_hit`, `splat`, `deny`, `tool_break`, `boss_windup`, `boss_volley`, `boss_roar`, `boss_spawn`, `boss_phase`, `crumple`, `sand_land`, `crush`, `waypoint`, `map_open`,
   `map_close`, `ready`, `achievement`, `hook_fire`, `hook_latch`,
   `hook_release`, `claw`, the footsteps `step_grass`, `step_dirt`,
   `step_stone`, `step_sand`, `step_snow`, `step_mud`, `step_wood`,

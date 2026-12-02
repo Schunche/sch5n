@@ -1027,6 +1027,31 @@ def _boss_roar(_variant: int) -> np.ndarray:
     return (voice + 0.6 * grit) * swell
 
 
+def _boss_spawn(_variant: int) -> np.ndarray:
+    # A boss arriving: a low fifth that swells like a horn and a deep boom.
+    count = int(SAMPLE_RATE * 0.8)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 1.5
+    horn = (
+        _tone(0.8, 98, 104, 0.0)
+        + 0.7 * _tone(0.8, 147, 156, 0.0)
+        + 0.3 * _tone(0.8, 196, 208, 0.0)
+    )
+    return _layers(
+        (0.0, horn * swell),
+        (0.0, _tone(0.5, 70, 40, 5.0) * 0.8),
+    )
+
+
+def _boss_phase(_variant: int) -> np.ndarray:
+    # A boss changing: a sharp falling stab of two clashing notes.
+    stab = _tone(0.4, 330, 300, 5.0) + 0.8 * _tone(0.4, 466, 420, 5.0)
+    return _layers(
+        (0.0, stab * 0.6),
+        (0.0, _noise(0.08, 10.0, low=0.5, seed=191) * 0.8),
+        (0.0, _tone(0.3, 110, 55, 7.0) * 0.8),
+    )
+
+
 def _thunder(variant: int) -> np.ndarray:
     # A crack that rolls away: a dull knock, then rumble that swells again
     # once or twice as it dies down.
@@ -1258,6 +1283,8 @@ def _recipes() -> dict[str, Sound]:
         "boss_windup": Sound(_boss_windup, level=0.8),
         "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
         "boss_roar": Sound(_boss_roar, level=0.95),
+        "boss_spawn": Sound(_boss_spawn, level=0.6),
+        "boss_phase": Sound(_boss_phase, level=0.6),
         "thunder": Sound(
             _thunder,
             variants=VARIANTS,

@@ -503,7 +503,7 @@ def test_a_boss_is_heard_winding_up_letting_go_and_falling() -> None:
     """Each move a boss warns of, and its end, has a sound; a rest none."""
     seen: dict[int, BossSeen] = {}
     steps = (
-        ({1: boss("slime_baron")}, []),
+        ({1: boss("slime_baron")}, ["boss_spawn"]),
         ({1: boss("slime_baron")}, []),
         ({1: boss("slime_baron", ACT_PUFF)}, ["boss_windup"]),
         ({1: boss("slime_baron", ACT_PUFF)}, []),
@@ -516,6 +516,56 @@ def test_a_boss_is_heard_winding_up_letting_go_and_falling() -> None:
     for mobs, expected in steps:
         seen, heard = boss_sounds(seen, mobs)
         assert [name for name, _, _ in heard] == expected
+
+
+def test_a_boss_that_was_already_there_does_not_arrive() -> None:
+    """Bosses in view at the first look, and heirs of a split, are no spawn."""
+    _, heard = boss_sounds({}, {1: boss("slime_baron")}, first=True)
+    assert heard == []
+    seen, heard = boss_sounds({}, {1: boss("slime_baron")})
+    assert [n for n, _, _ in heard] == ["boss_spawn"]
+    assert 0 < heard[0][2] <= 1.0
+    _, heard = boss_sounds(
+        seen, {1: boss("slime_baron"), 2: boss("slime_baronet")}
+    )
+    assert heard == []
+
+
+def test_a_boss_changes_once_when_it_is_first_seen_at_half_health() -> None:
+    """A stinger for the half way mark, not again while it stays weak."""
+    mob = boss("slime_baron")
+    seen, _ = boss_sounds({}, {1: mob}, first=True)
+    mob.health = mob.kind.health // 2 + 1
+    seen, heard = boss_sounds(seen, {1: mob})
+    assert heard == []
+    mob.health = mob.kind.health // 2
+    seen, heard = boss_sounds(seen, {1: mob})
+    assert [n for n, _, _ in heard] == ["boss_phase"]
+    mob.health = 1
+    seen, heard = boss_sounds(seen, {1: mob})
+    assert heard == []
+    # A health that is not told (zero) is no change.
+    other = boss("dune_pharaoh")
+    other.health = 0
+    seen, _ = boss_sounds({}, {2: other}, first=True)
+    _, heard = boss_sounds(seen, {2: other})
+    assert heard == []
+
+
+def test_the_soundscape_hears_a_boss_arrive_only_after_the_first_look() -> (
+    None
+):
+    """Joining a world with a boss in view is quiet; a new one is not."""
+    ears = Soundscape(Audio(enabled=False))
+    view = SimpleNamespace(
+        mobs={1: boss("slime_baron")}, config=SimpleNamespace(tile_size=TILE)
+    )
+    where = (X_OF_BOSS, 0.0)
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    assert not ears._cues  # ruff: ignore[private-member-access]
+    view.mobs[2] = boss("frost_warden")
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    assert "boss_spawn" in ears._cues  # ruff: ignore[private-member-access]
 
 
 def test_a_boss_that_splits_in_two_does_not_roar() -> None:
@@ -590,6 +640,7 @@ def test_every_sound_the_events_name_exists(content: Content) -> None:
     picked |= {"jab", "claw", "hook_fire", "hook_latch", "hook_release"}
     picked |= {"crumple", "waypoint", "map_open", "map_close", "ready"}
     picked |= {"achievement", "bird", "cricket", "drip"}
+    picked |= {"boss_spawn", "boss_phase", "boss_windup", "boss_roar"}
     picked |= {"door_open", "door_close", "chest_open", "chest_close"}
     picked |= {name for name, _ in (*LAUNCHES.values(), THROWN)}
     picked |= set(IMPACTS.values()) | {"hit"}
