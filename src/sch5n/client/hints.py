@@ -23,6 +23,11 @@ CROWDED_STACKS = 16
 AIM_SECONDS = 160
 """The smart cursor tip stays useful this long after the controls tip; long
 enough to come after the quiet that follows the first tips."""
+SPRINT_FROM_SECONDS = 240
+"""The sprint tip waits until the first tips are well behind: running faster
+is a convenience, not something a new player is stuck without."""
+SPRINT_UNTIL_SECONDS = 900
+"""After this long a player who never sprinted has found it not wanted."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +44,8 @@ class Controls:
     """`None` without one, like on touch screens: no tip about it."""
     sort: str | None = "Middle click"
     """`None` without one, like on touch screens: no tip about it."""
+    sprint: str | None = "Shift"
+    """`None` without a key for it: touch screens sprint with the stick."""
 
 
 def readable(label: str) -> str:
@@ -87,6 +94,8 @@ class Situation:
     """Whether the player is deep underground with nothing to light the way."""
     crowded: bool = False
     """Whether the inventory is open with many stacks in the backpack."""
+    sprinted: bool = False
+    """Whether the player has sprinted already in this game."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +147,10 @@ SORT = _Tip(
     "sort",
     "{sort} over the backpack or a chest sorts it.",
 )
+SPRINT = _Tip(
+    "sprint",
+    "Hold {sprint} while you walk to sprint.",
+)
 RESPAWN = _Tip(
     "respawn",
     "You came back at spawn. Sleep in a bed to set a new home.",
@@ -185,6 +198,14 @@ def pick(
         (situation.crowded and situation.controls.sort is not None, SORT),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
+        (
+            SPRINT_FROM_SECONDS
+            <= situation.seconds_played
+            < SPRINT_UNTIL_SECONDS
+            and situation.controls.sprint is not None
+            and not situation.sprinted,
+            SPRINT,
+        ),
     )
     return next(
         (

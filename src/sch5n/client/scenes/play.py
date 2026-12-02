@@ -19,7 +19,7 @@ from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.boss_bar import boss_bar
-from sch5n.client.camera import SHAKE_SCALE, Camera, quake
+from sch5n.client.camera import FLASH_SCALE, SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
     ChatBox,
     ChatFrame,
@@ -187,7 +187,7 @@ OUT_OF_REACH_ALPHA = 0.3
 """Outline of a tile under the mouse that is beyond the player's reach."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
-UNUSED_NOTICE_TICKS = 150
+UNUSED_NOTICE_TICKS = 300
 """How long the reason an item did nothing stays up."""
 CATCH_UP_TICKS = 180
 """How long after joining the chat lines are taken as the old log, unless
@@ -322,6 +322,7 @@ TOUCH_CONTROLS = Controls(
     inventory="Items",
     smart_cursor=None,
     sort=None,
+    sprint=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -467,6 +468,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the inventory was opened in this game."""
         self._book_seen = False
         """Whether the recipe book was opened in this game."""
+        self._sprinted = False
+        """Whether the player ever ran with the sprint key held."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -2661,15 +2664,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._held(Action.MOVE_LEFT)
         )
         tapped = None if tap is None else tap[1]
+        sprint = acting and (
+            window.is_key_down(keys.KEY_LEFT_SHIFT)
+            or (self._touch_on and self.touch.sprinting)
+        )
+        self._sprinted = self._sprinted or (sprint and move_x != 0)
         return TickInput(
             move_x=move_x,
             jump=self._jump_requested,
             jump_held=self._held(Action.JUMP),
-            sprint=acting
-            and (
-                window.is_key_down(keys.KEY_LEFT_SHIFT)
-                or (self._touch_on and self.touch.sprinting)
-            ),
+            sprint=sprint,
             use=acting
             and (self._held(Action.USE_ITEM) or tapped is Action.USE_ITEM),
             place=acting
@@ -2793,6 +2797,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 crowded=self.inventory_open
                 and sum(s is not None for s in self.world.inventory.slots)
                 >= CROWDED_STACKS,
+                sprinted=self._sprinted,
             )
         )
         if shown is not None:
@@ -3135,6 +3140,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         w, h = self.app.screen
         share = self.hurt_ticks / HURT_FLASH_TICKS
+        share *= FLASH_SCALE[self.app.settings.screen_shake]
         self.app.batch.shape(
             (0, 0, w, h), rgba((200, 0, 0), HURT_FLASH_ALPHA * share)
         )
@@ -3603,11 +3609,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if name in self._achievements
         ]
         session.new_achievements.clear()
-        for name in fresh:
-            self.toasts.push(name)
+        # The fanfare goes with the toast it belongs to, not all at once
+        # when several unlock together.
+        chimes = sum(self.toasts.push(name) for name in fresh)
+        chimes += self.toasts.tick()
+        if chimes:
             self.app.audio.play("achievement", self.app.settings)
         self._keep_trophies(fresh)
-        self.toasts.tick()
 
     def _keep_trophies(self, fresh: list[str]) -> None:
         """Add achievements earned here to the player's list, and Steam's.
