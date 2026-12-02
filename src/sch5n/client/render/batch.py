@@ -67,7 +67,10 @@ def rgba(color: tuple[int, ...], alpha: float | None = None) -> RGBA:
 
 
 def sprite_instances(
-    rects: np.ndarray, uvs: np.ndarray, color: RGBA = WHITE
+    rects: np.ndarray,
+    uvs: np.ndarray,
+    color: RGBA = WHITE,
+    origin: tuple[float, float] = (0.0, 0.0),
 ) -> np.ndarray:
     """Build instance rows for many sprites at once.
 
@@ -75,6 +78,8 @@ def sprite_instances(
         rects: `(n, 4)` array of x, y, width, height.
         uvs: `(n, 4)` array of u0, v0, u1, v1.
         color: Tint shared by all sprites.
+        origin: Taken off x and y in 64 bit before they become 32 bit; the
+            rows then go to `SpriteBatch.extend` with `relative=True`.
 
     Returns:
         np.ndarray: `(n, INSTANCE_FLOATS)` float32 array.
@@ -82,6 +87,9 @@ def sprite_instances(
     """
     out = np.zeros((len(rects), INSTANCE_FLOATS), dtype=np.float32)
     out[:, 0:4] = rects
+    if origin != (0.0, 0.0):
+        out[:, 0] = np.asarray(rects)[:, 0] - origin[0]
+        out[:, 1] = np.asarray(rects)[:, 1] - origin[1]
     out[:, 4:8] = uvs
     out[:, 8:12] = color
     return out
@@ -119,6 +127,11 @@ class SpriteBatch:
         self._clean = False
         """Size of one chunky interface pixel, in screen pixels."""
         self._pixel = 0.0
+        self.origin = (0.0, 0.0)
+        """World pixel at the top left of the screen. Queued world rects are
+        moved by it here, in 64 bit, before they become 32 bit floats: far
+        from the world's origin a 32 bit position is coarser than a pixel,
+        and what is left after taking the camera away is small."""
 
     def _allocate(self, capacity: int) -> None:
         self._capacity = capacity
@@ -162,8 +175,10 @@ class SpriteBatch:
     ) -> None:
         """Set the projection: world pixel `offset` maps to the top left."""
         self.flush()
+        self.origin = (float(offset[0]), float(offset[1]))
         uniform(self.program, "u_screen").value = screen
-        uniform(self.program, "u_offset").value = offset
+        # Queued rects are already relative to the offset (`origin`).
+        uniform(self.program, "u_offset").value = (0.0, 0.0)
         uniform(self.program, "u_zoom").value = zoom
         # Only the screen space interface is drawn in chunky pixels.
         screen_space = offset == (0.0, 0.0) and math.isclose(zoom, 1.0)
@@ -189,7 +204,10 @@ class SpriteBatch:
         if transform.flip_x:
             u0, u1 = u1, u0
         self._instances[self._count] = (
-            *rect,
+            rect[0] - self.origin[0],
+            rect[1] - self.origin[1],
+            rect[2],
+            rect[3],
             u0,
             v0,
             u1,
@@ -242,7 +260,10 @@ class SpriteBatch:
                 else float((left * 7 + top * 13) % 97)
             )
         self._instances[self._count] = (
-            *rect,
+            rect[0] - self.origin[0],
+            rect[1] - self.origin[1],
+            rect[2],
+            rect[3],
             0,
             0,
             0,
@@ -278,6 +299,12 @@ class SpriteBatch:
             self._texture = self._white
         self._reserve(count)
         step = self._pixel if pixel is None else pixel
+        if self.origin != (0.0, 0.0):
+            rects = np.asarray(rects, dtype=np.float64) - (
+                *self.origin,
+                0.0,
+                0.0,
+            )
         rows = self._instances[self._count : self._count + count]
         rows[:] = 0
         rows[:, 8:12] = color
@@ -314,13 +341,34 @@ class SpriteBatch:
         finally:
             self._clean = False
 
-    def extend(self, texture: moderngl.Texture, instances: np.ndarray) -> None:
-        """Queue prebuilt instance rows (see `sprite_instances`)."""
+    def extend(
+        self,
+        texture: moderngl.Texture,
+        instances: np.ndarray,
+        *,
+        relative: bool = False,
+    ) -> None:
+        """Queue prebuilt instance rows (see `sprite_instances`).
+
+        Args:
+            texture: The atlas the rows' uvs are in.
+            instances: The rows, in world pixels.
+            relative: The rows already have `origin` taken off (made with
+                `sprite_instances(..., origin=batch.origin)`), as they must
+                be when their positions are not whole numbers of pixels.
+                Otherwise they are moved here, which is exact for rows of
+                whole tiles, whatever the distance from the origin.
+
+        """
         if len(instances) == 0:
             return
         self._use_texture(texture)
         self._reserve(len(instances))
-        self._instances[self._count : self._count + len(instances)] = instances
+        rows = self._instances[self._count : self._count + len(instances)]
+        rows[:] = instances
+        if not relative and self.origin != (0.0, 0.0):
+            rows[:, 0] = instances[:, 0].astype(np.float64) - self.origin[0]
+            rows[:, 1] = instances[:, 1].astype(np.float64) - self.origin[1]
         self._count += len(instances)
 
     def flush(self) -> None:

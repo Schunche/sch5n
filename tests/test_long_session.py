@@ -57,9 +57,17 @@ class Recorder:
     def __init__(self) -> None:
         """Start with nothing queued."""
         self.queued: list[np.ndarray] = []
+        self.origin = (0.0, 0.0)
 
-    def extend(self, _texture: object, instances: np.ndarray) -> None:
+    def extend(
+        self,
+        _texture: object,
+        instances: np.ndarray,
+        *,
+        relative: bool = False,
+    ) -> None:
         """Remember a block of instances."""
+        del relative
         self.queued.append(instances)
 
 

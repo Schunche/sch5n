@@ -119,8 +119,11 @@ class ChestLid:
         tilemap: TileMap,
         block_uvs: np.ndarray,
         tint: tuple[float, float, float, float],
+        origin: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
         """Instance rows of the open chest: hollow, body and raised lid.
+
+        `origin` is taken off the positions, in 64 bit.
 
         Returns:
             np.ndarray: `(n, INSTANCE_FLOATS)` rows, empty when none is open.
@@ -133,7 +136,10 @@ class ChestLid:
         variant = min(tilemap.get_variant(x, y), block_uvs.shape[1] - 1)
         top, seam, margin = (int(v) for v in self.lids[block])
         art = self.tile_size / ART
-        corner = (x * self.tile_size, y * self.tile_size)
+        corner = (
+            x * self.tile_size - origin[0],
+            y * self.tile_size - origin[1],
+        )
         lift = min(self.lift, LIFT)
         pictures = sprite_instances(
             np.array([

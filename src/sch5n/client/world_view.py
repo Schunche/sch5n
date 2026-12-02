@@ -451,11 +451,11 @@ class TileRenderer:
         """Queue the doors in the middle of a swing and the open chest."""
         block_uvs = self.assets.block_uvs
         rows = np.concatenate([
-            self.doors.rows_for(block_uvs, color),
-            self.lid.rows_for(tilemap, block_uvs, color),
+            self.doors.rows_for(block_uvs, color, batch.origin),
+            self.lid.rows_for(tilemap, block_uvs, color, batch.origin),
         ])
         if len(rows):
-            batch.extend(self.assets.atlas, rows)
+            batch.extend(self.assets.atlas, rows, relative=True)
 
     def draw(  # ruff: ignore[too-many-arguments]
         self,
@@ -687,7 +687,7 @@ def sunk_rects(world: WorldView) -> np.ndarray:
         )
         for a in world.projectiles.values()
     )
-    return np.array(boxes, dtype=np.float32).reshape(-1, 4)
+    return np.array(boxes, dtype=np.float64).reshape(-1, 4)
 
 
 type Placed = tuple[tuple[float, float, float, float], Transform]
@@ -1940,8 +1940,11 @@ def draw_particles(
         ))
     rows = np.zeros((len(drawn), INSTANCE_FLOATS), dtype=np.float32)
     rows[:, 0:8] = drawn
+    # Taken off in 64 bit: far from the origin a 32 bit position is coarse.
+    rows[:, 0] = np.array([d[0] for d in drawn]) - batch.origin[0]
+    rows[:, 1] = np.array([d[1] for d in drawn]) - batch.origin[1]
     rows[:, 8:12] = WHITE
-    batch.extend(assets.atlas, rows)
+    batch.extend(assets.atlas, rows, relative=True)
 
 
 def draw_chips(
@@ -1961,7 +1964,9 @@ def draw_chips(
                 assets.wall_uvs,
                 WALL_SHADE,
                 assets.veins,
+                batch.origin,
             ),
+            relative=True,
         )
 
 

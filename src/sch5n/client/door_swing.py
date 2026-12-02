@@ -232,7 +232,10 @@ class DoorSwings:
         return rows
 
     def rows_for(
-        self, block_uvs: np.ndarray, tint: tuple[float, float, float, float]
+        self,
+        block_uvs: np.ndarray,
+        tint: tuple[float, float, float, float],
+        origin: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
         """Instance rows of every door in between, to draw over the tiles.
 
@@ -254,7 +257,7 @@ class DoorSwings:
             if swing.done:
                 continue
             variant = min(swing.variant, last)
-            x, y = tile[0] * size, tile[1] * size
+            x, y = tile[0] * size - origin[0], tile[1] * size - origin[1]
             if not swing.opening:
                 rects.append((x, y, size, size))
                 uvs.append(block_uvs[self.partner[swing.closed], variant])

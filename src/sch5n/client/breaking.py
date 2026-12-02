@@ -288,13 +288,17 @@ class Breaking:
         return (dx * pixel, dy * pixel)
 
     def crack_rows(
-        self, tilemap: TileMap, block_alpha: np.ndarray
+        self,
+        tilemap: TileMap,
+        block_alpha: np.ndarray,
+        origin: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
         """Instance rows of every crack, one plain square per art pixel.
 
         `block_alpha[block, variant]` says which art pixels of a block are
         opaque; the cracks keep to those. The pictures marked in `dark` get
-        a pale line instead of a dark one.
+        a pale line instead of a dark one. `origin` is taken off the
+        positions while they are still 64 bit.
 
         Returns:
             np.ndarray: `(n, INSTANCE_FLOATS)` rows, in world pixels.
@@ -317,8 +321,8 @@ class Breaking:
             )
             dx, dy = self.jolt(tile)
             left, top = (
-                tile[0] * self.tile_size + dx,
-                tile[1] * self.tile_size + dy,
+                tile[0] * self.tile_size + dx - origin[0],
+                tile[1] * self.tile_size + dy - origin[1],
             )
             strength = (
                 CORE_ALPHA[0] + (CORE_ALPHA[1] - CORE_ALPHA[0]) * crack.reach
@@ -342,11 +346,16 @@ class Breaking:
             return np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
         return np.concatenate(parts)
 
-    def jolted_rows(self, rows: Sequence[np.ndarray]) -> np.ndarray:
+    def jolted_rows(
+        self,
+        rows: Sequence[np.ndarray],
+        origin: tuple[float, float] = (0.0, 0.0),
+    ) -> np.ndarray:
         """Copy the rows drawn in jolted tiles, moved with them.
 
         `rows` are the instance rows drawn for the tiles in view (blocks,
         then their overlays): every row centred in a jolted tile is taken.
+        The copies have `origin` taken off, in 64 bit.
 
         Returns:
             np.ndarray: Rows to draw over the tiles.
@@ -364,14 +373,16 @@ class Breaking:
         for group in rows:
             if len(group) == 0:
                 continue
-            cx = np.floor((group[:, 0] + group[:, 2] / 2) / size)
-            cy = np.floor((group[:, 1] + group[:, 3] / 2) / size)
+            left = group[:, 0].astype(np.float64)
+            top = group[:, 1].astype(np.float64)
+            cx = np.floor((left + group[:, 2] / 2) / size)
+            cy = np.floor((top + group[:, 3] / 2) / size)
             for tile, (dx, dy) in jolted:
                 inside = (cx == tile[0]) & (cy == tile[1])
                 if inside.any():
                     part = group[inside].copy()
-                    part[:, 0] += dx
-                    part[:, 1] += dy
+                    part[:, 0] = left[inside] + dx - origin[0]
+                    part[:, 1] = top[inside] + dy - origin[1]
                     moved.append(part)
         if not moved:
             return np.zeros((0, INSTANCE_FLOATS), dtype=np.float32)
@@ -386,8 +397,14 @@ class Breaking:
         drawn: Sequence[np.ndarray],
     ) -> None:
         """Queue the jolted tiles over their places, then every crack."""
-        batch.extend(atlas, self.jolted_rows(drawn))
-        batch.extend(atlas, self.crack_rows(tilemap, block_alpha))
+        batch.extend(
+            atlas, self.jolted_rows(drawn, batch.origin), relative=True
+        )
+        batch.extend(
+            atlas,
+            self.crack_rows(tilemap, block_alpha, batch.origin),
+            relative=True,
+        )
 
 
 def _art_samples(
@@ -488,8 +505,11 @@ def chip_rows(  # ruff: ignore[too-many-arguments, too-many-positional-arguments
     wall_uvs: np.ndarray | None = None,
     wall_shade: float = 1.0,
     veins: VeinTable | None = None,
+    origin: tuple[float, float] = (0.0, 0.0),
 ) -> np.ndarray:
     """Instance rows of chips, each whole art pixels of its block's picture.
+
+    `origin` is taken off the positions in 64 bit (see `SpriteBatch.origin`).
 
     A chip is placed on the art pixel grid of the world and shows the same
     number of art pixels of the block's texture, so it looks like a piece
@@ -521,8 +541,8 @@ def chip_rows(  # ruff: ignore[too-many-arguments, too-many-positional-arguments
     side = cells * pixel
     xs = np.array([c.x for c in chips]) - side / 2
     ys = np.array([c.y for c in chips]) - side / 2
-    rows[:, 0] = np.floor(xs / pixel) * pixel
-    rows[:, 1] = np.floor(ys / pixel) * pixel
+    rows[:, 0] = np.floor(xs / pixel) * pixel - origin[0]
+    rows[:, 1] = np.floor(ys / pixel) * pixel - origin[1]
     rows[:, 2] = side
     rows[:, 3] = side
     rows[:, 4] = uv[:, 0] + cols * du
