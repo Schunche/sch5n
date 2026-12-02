@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -13,7 +12,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, TextField
 from sch5n.game.inventory import ItemStack
-from sch5n.i18n import tr
+from sch5n.i18n import plain, tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -37,20 +36,6 @@ Area = tuple[float, float, float, float]
 """Left, top, right and bottom of the free space on screen."""
 
 
-def _plain(text: str) -> str:
-    """Lower the case and drop the accents, so "tolgy" finds "Tölgy".
-
-    Returns:
-        str: The text to compare.
-
-    """
-    return "".join(
-        char
-        for char in unicodedata.normalize("NFKD", text.casefold())
-        if not unicodedata.combining(char)
-    )
-
-
 def _words(item: ItemDef) -> str:
     """Everything a search may match in an item.
 
@@ -59,7 +44,7 @@ def _words(item: ItemDef) -> str:
         without accents and in lower case.
 
     """
-    return _plain(
+    return plain(
         f"{item.name.replace("_", " ")} {item.spec.name} {tr(item.spec.name)}"
     )
 
@@ -143,7 +128,7 @@ class ItemPalette:
 
     def refresh(self) -> None:
         """Filter the items again if the search text changed."""
-        query = _plain(self.search.text.strip())
+        query = plain(self.search.text.strip())
         if query == self._query:
             return
         self._query = query

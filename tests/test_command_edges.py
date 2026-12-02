@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.game.commands import recipes_for
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from tests.test_cheats import alone, held, hosted, said, type_lines
@@ -108,3 +109,12 @@ def test_item_names_in_replies_are_translated() -> None:
     )
     assert translate_line("bob's Iron Axe broke").startswith("bob ")
     assert "Iron Axe" not in translate_line("bob's Iron Axe broke")
+
+
+def test_recipes_are_found_by_the_hungarian_name(content: Content) -> None:
+    """`/recipes tolgy deszka` finds Oak Planks, with or without accents."""
+    set_language("hu")
+    english = recipes_for("oak planks", content)
+    assert english
+    assert recipes_for("tölgy deszka", content) == english
+    assert recipes_for("TOLGY_deszka", content) == english

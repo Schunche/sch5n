@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from sch5n.log.logger import LOGGER
@@ -107,6 +108,20 @@ def set_language(code: str, data_dir: Path | None = None) -> None:
         (_template_pattern(english), translated)
         for _, english, translated in ranked
     ]
+
+
+def plain(text: str) -> str:
+    """Lower the case and drop the accents, so "tolgy" matches "Tölgy".
+
+    Returns:
+        str: The text to compare in a search.
+
+    """
+    return "".join(
+        char
+        for char in unicodedata.normalize("NFKD", text.casefold())
+        if not unicodedata.combining(char)
+    )
 
 
 def set_touch(*, on: bool) -> None:

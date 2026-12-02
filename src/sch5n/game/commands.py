@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
-from sch5n.i18n import tr
+from sch5n.i18n import plain, tr
 from sch5n.world.biomes import BIOMES
 
 if TYPE_CHECKING:
@@ -206,18 +206,21 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
         tuple[str, ...]: Descriptions; a hint when nothing matches.
 
     """
-    query = query.strip().lower().replace("_", " ")
+    query = plain(query.strip().replace("_", " "))
+
+    def called(name: str) -> bool:
+        spec = content.items[name].spec
+        return query in plain(f"{spec.name} {tr(spec.name)}")
+
     found = [
         describe_recipe(recipe, content)
         for recipe in content.recipes
-        if not query
-        or query in content.items[recipe.result.item].spec.name.lower()
+        if not query or called(recipe.result.item)
     ]
     found += [
         describe_smelting(smelt, content)
         for smelt in content.smelting.values()
-        if query
-        and query in content.items[smelt.result.item].spec.name.lower()
+        if query and called(smelt.result.item)
     ]
     if not found:
         return (f"No recipe makes {query!r}.",)
