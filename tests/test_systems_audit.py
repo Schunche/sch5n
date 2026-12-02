@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.game.loot import treasure
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.game.smelting import FUEL, INPUT, OUTPUT, click_slot
@@ -170,3 +171,11 @@ def test_a_furnace_output_only_gives_and_its_fuel_slot_takes_fuel(
     assert furnace.cursor.amount == STACK
     assert furnace.slots[OUTPUT] is not None
     assert furnace.slots[OUTPUT].amount == STACK - 2
+
+
+def test_a_treasure_chest_is_never_empty(content: Content) -> None:
+    """Every chest has something in it, whichever tile it stands on."""
+    for tile in range(3000):
+        chest = treasure(27, content.items, 1, (tile, tile * 3))
+        assert any(chest)
+        assert all(s is None or s.amount <= s.max_amount for s in chest)

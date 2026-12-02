@@ -42,6 +42,10 @@ def fill_loot(
         if rng.random() < chance:
             amount = int(rng.integers(low, high + 1))
             chest.add(ItemStack(items[name], amount))
+    # About one chest in 500 would come up empty: it gets a few torches.
+    if not any(chest):
+        name, _, low, high = LOOT[0]
+        chest.add(ItemStack(items[name], int(rng.integers(low, high + 1))))
 
 
 def treasure(
