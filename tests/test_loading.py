@@ -19,11 +19,20 @@ from sch5n.client.loading import (
     Progress,
     describe_load_error,
 )
-from sch5n.client.scenes.loading import SHOW_AFTER, Job, LoadingScene
+from sch5n.client.scenes.loading import (
+    HEADING_SIZE,
+    HINT_SIZE,
+    SHOW_AFTER,
+    STAGE_GAP,
+    STAGE_SIZE,
+    Job,
+    LoadingScene,
+)
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.ui import PANEL_PADDING
 from sch5n.client.ui_sound import note_hover, take_hovered
 from sch5n.client.window import KeyEvent, WindowError
 from sch5n.client.world_start import (
@@ -407,6 +416,34 @@ def test_the_escape_hint_is_for_keyboards_only(
         assert "Esc" in scene.key_hint()
         monkeypatch.setattr(app.touch, "enabled", True)
         assert not scene.key_hint()
+    finally:
+        scene.job.task.cancel()
+        release.set()
+
+
+def test_the_panel_fits_its_lines_with_or_without_the_hint(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No spare room under the last line: the hint's line only when shown."""
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    try:
+        monkeypatch.setattr(app.touch, "enabled", False)
+        scene.layout()
+        with_hint = scene.panel.h
+        monkeypatch.setattr(app.touch, "enabled", True)
+        scene.layout()
+        without = scene.panel.h
+        style = app.ui
+        assert with_hint - without == pytest.approx(
+            style.px(STAGE_GAP) + style.font(HINT_SIZE)
+        )
+        pad = style.px(PANEL_PADDING)
+        lines = style.font(HEADING_SIZE) + style.font(STAGE_SIZE)
+        assert without > 2 * pad + lines
+        buttons_top = min(b.rect.y for b in scene.buttons)
+        assert buttons_top >= scene.panel.bottom
     finally:
         scene.job.task.cancel()
         release.set()

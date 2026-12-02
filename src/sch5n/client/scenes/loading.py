@@ -50,7 +50,6 @@ TITLE_Y = 60
 TITLE_SIZE = 32
 DIM = 0.55
 PANEL_TOP = 100
-PANEL_HEIGHT = 150
 HEADING_SIZE = 22
 STAGE_SIZE = 16
 HINT_SIZE = 14
@@ -122,7 +121,7 @@ class LoadingScene[T](Scene):
         height = style.button_height()
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = aligned_rect(
-            ((w - width) / 2, px(PANEL_TOP)), (width, px(PANEL_HEIGHT))
+            ((w - width) / 2, px(PANEL_TOP)), (width, self._panel_height())
         )
         footer_y = min(
             self.panel.bottom + px(PANEL_PADDING), h - height - px(GAP)
@@ -134,6 +133,26 @@ class LoadingScene[T](Scene):
             w,
             footer_y,
         )
+
+    def _panel_height(self) -> float:
+        """Make the panel as tall as its lines, with equal padding around.
+
+        The key hint is a line of its own, left out with the touch controls.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        px = style.px
+        gap = px(STAGE_GAP)
+        lines = [
+            style.font(HEADING_SIZE) + gap + px(BAR_HEIGHT),
+            gap + style.font(STAGE_SIZE),
+        ]
+        if self.key_hint():
+            lines.append(gap + style.font(HINT_SIZE))
+        return 2 * px(PANEL_PADDING) + sum(lines)
 
     def cancel(self) -> None:
         """Stop the job and go back to the screen it came from."""

@@ -15,7 +15,13 @@ from sch5n.client.button_focus import HELD, SIDEWAYS_KEYS, ButtonFocus
 from sch5n.client.hud import Hud, SlotLook, draw_vitals
 from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
-from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
+from sch5n.client.keybinds import (
+    MODIFIER_KEYS,
+    Action,
+    Binding,
+    Context,
+    grouped,
+)
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.image import load_rgba
@@ -154,6 +160,8 @@ SLIDER_MIN_WIDTH = 64
 """Narrowest a volume slider gets when long labels take its space."""
 """Room right of a slider for its value."""
 SLIDER_KNOB = SLIDER_HEIGHT * 2
+MIN_HEADED_ROWS = 4
+"""Rows the controls table must show for the group headings to stay."""
 CAPTURE_SCROLL_GRACE = 0.4
 """Seconds after a binding slot is picked in which the wheel does not bind:
 a trackpad keeps scrolling for a moment after the fingers lift."""
@@ -322,7 +330,15 @@ class PackRow:
     """Place in the list of packs in use, from 0 on top; `None` if off."""
 
 
-type Row = OptionRow | BindRow | PackRow
+@dataclass(frozen=True, slots=True)
+class HeaderRow:
+    """A heading over a group of rows: shown, never clicked or focused."""
+
+    title: str
+    """The heading, not yet translated."""
+
+
+type Row = OptionRow | BindRow | PackRow | HeaderRow
 
 
 def pack_rows(app: App) -> list[PackRow]:
@@ -363,19 +379,27 @@ def move_pack(app: App, pack_id: str, step: int) -> None:
         app.update_settings(resource_packs=ids)
 
 
-def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
+def page_rows(
+    app: App, page: Page, controls: Context, *, headings: bool = True
+) -> list[Row]:
     """Rows of a settings page, top to bottom.
 
-    `controls` is the program whose bindings the controls page shows.
+    `controls` is the program whose bindings the controls page shows, under
+    headings unless `headings` is off.
 
     Returns:
         list[Row]: The rows.
 
     """
     if page is Page.CONTROLS:
-        return [
-            BindRow(controls, action) for action, _ in app.keybinds[controls]
-        ]
+        rows: list[Row] = []
+        for title, actions in grouped(
+            controls, (action for action, _ in app.keybinds[controls])
+        ):
+            if headings:
+                rows.append(HeaderRow(title))
+            rows.extend(BindRow(controls, action) for action in actions)
+        return rows
     if page is Page.RESOURCES:
         return list(pack_rows(app))
     return [
@@ -713,6 +737,32 @@ def set_text_option(app: App, option: Option, text: str) -> None:
     app.update_settings(multiplayer_port=int(digits))
 
 
+def reset_asks(app: App, page: Page) -> bool:
+    """Whether Reset Page would lose something the player typed or set up.
+
+    Values that a click cycles through are one click from coming back. The
+    controls, the name and port and the packs in use are not.
+
+    Returns:
+        bool: True if Reset Page wants a second click on this page.
+
+    """
+    defaults = Settings()
+    settings = app.settings
+    match page:
+        case Page.CONTROLS:
+            return True
+        case Page.MULTIPLAYER:
+            return (
+                settings.player_name != defaults.player_name
+                or settings.multiplayer_port != defaults.multiplayer_port
+            )
+        case Page.RESOURCES:
+            return bool(settings.resource_packs)
+        case _:
+            return False
+
+
 def reset_page(app: App, page: Page, controls: Context) -> None:
     """Restore the defaults of one page and save.
 
@@ -772,6 +822,9 @@ class SettingsScene(Scene):
         line, in a window too short even for lower buttons."""
         self.page = page
         self.rows: list[Row] = []
+        self.headings = True
+        """Whether the controls have group headings: not where the table
+        shows so few rows that a heading would take a good part of them."""
         self.scroll = 0.0
         self.capturing: BindRow | None = None
         self.capture_slot = 0
@@ -784,8 +837,8 @@ class SettingsScene(Scene):
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
         self.resetting = False
-        """Whether Reset Page awaits a second click: on the controls page it
-        wipes the keys the player chose."""
+        """Whether Reset Page awaits a second click: it would wipe the keys,
+        name, port or packs the player chose (`reset_asks`)."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -810,7 +863,9 @@ class SettingsScene(Scene):
     def show_page(self, page: Page) -> None:
         """Switch to a page."""
         self.page = page
-        self.rows = page_rows(self.app, page, self.controls)
+        self.rows = page_rows(
+            self.app, page, self.controls, headings=self.headings
+        )
         self.scroll = 0.0
         if (self.focus.focused(self._stops()) or "").startswith("row:"):
             self.focus.index = None
@@ -872,9 +927,23 @@ class SettingsScene(Scene):
         the label column of the table gets narrower. Buttons that do not
         fit in one row go on further rows.
         """
+        self.headings = True
+        self._arrange()
+        table = self.table
+        if (
+            any(isinstance(row, HeaderRow) for row in self.rows)
+            and table.area.h < MIN_HEADED_ROWS * table.row_height
+        ):
+            self.headings = False
+            self._arrange()
+
+    def _arrange(self) -> None:
+        """Place everything, with the rows as `headings` says."""
         focused = self.focus.focused(self._stops())
-        if self.page is Page.VIDEO:
-            self.rows = page_rows(self.app, self.page, self.controls)
+        if self.page in {Page.VIDEO, Page.CONTROLS}:
+            self.rows = page_rows(
+                self.app, self.page, self.controls, headings=self.headings
+            )
         groups = [specs(self._footer_entries()), specs(self._game_entries())]
         width = self._panel_width()
         left = (self.app.screen[0] - width) / 2
@@ -1017,7 +1086,8 @@ class SettingsScene(Scene):
             Button(
                 f"row:{index}", "", self.table.span_rect(index, self.scroll)
             )
-            for index in range(len(self.rows))
+            for index, row in enumerate(self.rows)
+            if not isinstance(row, HeaderRow)
         ]
         return [*self.sidebar, *rows, *self.buttons]
 
@@ -1913,7 +1983,9 @@ class SettingsScene(Scene):
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
-            case "reset" if self.page is Page.CONTROLS and not self.resetting:
+            case "reset" if not self.resetting and reset_asks(
+                self.app, self.page
+            ):
                 self.resetting = True
                 self.layout()
             case "reset":
@@ -1995,6 +2067,27 @@ class SettingsScene(Scene):
             case _:
                 pass
 
+    def _save_and_quit(self) -> None:
+        """Leave the game, saving it, and say so on the main menu.
+
+        A failed save puts its own notice there instead.
+        """
+        game = self.back
+        saves = (
+            isinstance(game, PlayScene)
+            and game.server is not None
+            and game.save_path is not None
+        )
+        problems = len(self.app.notices)
+        game.leave()
+        saved = saves and len(self.app.notices) == problems
+        notice = (
+            tr("Saved {name}", name=game.server_name)
+            if saved and isinstance(game, PlayScene)
+            else ""
+        )
+        self.app.switch(MainMenu(self.app, notice=notice))
+
     def _on_click(self, event: MouseButtonEvent) -> None:
         self.focus.index = None
         if event.button not in {
@@ -2023,6 +2116,8 @@ class SettingsScene(Scene):
                     self._click_binding(bind_row, event)
                 case PackRow() as pack_row:
                     self._click_pack(pack_row, event)
+                case _:  # a heading: nothing to click
+                    pass
             return
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
@@ -2122,6 +2217,8 @@ class SettingsScene(Scene):
                     self._use_pack(pack_row, None)
                 else:
                     self._tell_broken(pack_row.pack)
+            case HeaderRow():
+                pass
 
     @property
     def text_field(self) -> Rect | None:
@@ -2243,6 +2340,9 @@ class SettingsScene(Scene):
             Anchor.MIDDLE_LEFT,
         )
         anchor = table.label_anchor(index, self.scroll)
+        if isinstance(row, HeaderRow):
+            self._draw_header(index, tr(row.title))
+            return
         match row:
             case OptionRow(option):
                 self._text(self._label(tr(option), table), anchor, label_style)
@@ -2293,6 +2393,25 @@ class SettingsScene(Scene):
                     Button(f"{action}:{slot}", label, rect).draw(
                         app.batch, app.text, app.ui, mouse, selected=capturing
                     )
+
+    def _draw_header(self, index: int, title: str) -> None:
+        """Draw a group's heading, with a line along the rest of the row."""
+        app = self.app
+        ui = app.ui
+        table = self.table
+        area = table.area
+        size = ui.font(ROW_LABEL_SIZE)
+        title = app.text.fit(title, size, area.w)
+        x, y = table.label_anchor(index, self.scroll)
+        color = rgba(ui.color("accent"))
+        self._text(title, (x, y), TextStyle(size, color, Anchor.MIDDLE_LEFT))
+        start = x + app.text.measure(title, size)[0] + ui.px(GAP)
+        if start < area.right:
+            line = max(1.0, ui.px(1))
+            app.batch.shape(
+                (start, y - line / 2, area.right - start, line),
+                rgba(ui.color("accent"), 0.5),
+            )
 
     def _draw_pack(
         self,

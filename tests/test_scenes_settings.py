@@ -20,6 +20,7 @@ from sch5n.client.scenes import settings as settings_module
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.settings import (
     BindRow,
+    HeaderRow,
     Option,
     OptionRow,
     PackRow,
@@ -34,7 +35,7 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
-from sch5n.game.config import ShakeLevel
+from sch5n.game.config import Settings, ShakeLevel
 from sch5n.i18n import tr
 
 if TYPE_CHECKING:
@@ -435,6 +436,59 @@ def test_reset_and_page_buttons(app: App) -> None:
     assert app.settings.resource_packs == []
 
 
+def test_controls_page_has_group_headings(app: App) -> None:
+    """Headings split the controls; they cannot be clicked or focused."""
+    scene = open_page(app, Page.CONTROLS)
+    headers = [r for r in scene.rows if isinstance(r, HeaderRow)]
+    assert [h.title for h in headers][:3] == [
+        "Movement",
+        "Actions",
+        "Items and hotbar",
+    ]
+    assert isinstance(scene.rows[0], HeaderRow)
+    binds = [r for r in scene.rows if isinstance(r, BindRow)]
+    assert len(binds) == len(list(app.keybinds[scene.controls]))
+    stops = {b.id for b in scene._stops()}
+    for index, row in enumerate(scene.rows):
+        assert (f"row:{index}" in stops) is (not isinstance(row, HeaderRow))
+    before = list(app.keybinds[scene.controls])
+    scene.on_event(click(scene.table.span_rect(0, scene.scroll).center))
+    scene._press_row(0)
+    assert scene.capturing is None
+    assert list(app.keybinds[scene.controls]) == before
+    scene.render()
+    app.batch.flush()
+
+
+def test_reset_page_asks_only_where_it_loses_typed_values(app: App) -> None:
+    """Name, port and packs in use are asked about; cycled values are not."""
+    defaults = Settings()
+    app.update_settings(
+        player_name=defaults.player_name,
+        multiplayer_port=defaults.multiplayer_port,
+        resource_packs=[],
+    )
+    for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.RESOURCES):
+        assert not settings_module.reset_asks(app, page)
+    assert settings_module.reset_asks(app, Page.CONTROLS)
+    assert not settings_module.reset_asks(app, Page.MULTIPLAYER)
+
+    scene = open_page(app, Page.MULTIPLAYER)
+    app.update_settings(player_name="Mira")
+    assert settings_module.reset_asks(app, Page.MULTIPLAYER)
+    reset = next(b for b in scene.buttons if b.id == "reset")
+    scene.on_event(click(reset.rect.center))
+    assert scene.resetting
+    assert app.settings.player_name == "Mira"
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert not scene.resetting
+    assert app.settings.player_name == "Mira"
+    scene.on_event(click(reset.rect.center))
+    scene.on_event(click(reset.rect.center))
+    assert not scene.resetting
+    assert app.settings.player_name == defaults.player_name
+
+
 def test_packs_toggle_move_and_broken(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -501,6 +555,8 @@ def fake_game(**extra: Any) -> SimpleNamespace:
         notice="Could not open",
         friends_open=False,
         server=None,
+        save_path=None,
+        server_name="Hills",
     )
     game.leave = lambda save=True: game.calls.append(("leave", save))
     game.problem = None
@@ -575,6 +631,38 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     time.sleep(0)
 
 
+def test_save_and_quit_says_what_was_saved(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The main menu names the saved world; nothing saved, nothing said."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    hosted = SimpleNamespace(game=None)
+    scene = open_page(app, Page.VIDEO)
+
+    def quit_with(game: SimpleNamespace, *, fail: bool = False) -> MainMenu:
+        if fail:
+            game.leave = lambda: app.notices.append("Could not save")
+        scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
+        scene._click_world_button("menu")
+        menu = app.pending_scene
+        assert isinstance(menu, MainMenu)
+        return menu
+
+    saved = quit_with(fake_game(server=hosted, save_path="a.json"))
+    assert saved.notice == "Saved Hills"
+    assert not quit_with(fake_game(server=hosted)).notice  # saves nowhere
+    assert not quit_with(fake_game()).notice  # a guest saves nothing
+    failed = quit_with(fake_game(server=hosted, save_path="a"), fail=True)
+    assert not failed.notice
+    assert "Could not save" in failed.problems
+    app.update_settings(language="hu")
+    try:
+        hungarian = quit_with(fake_game(server=hosted, save_path="a.json"))
+        assert hungarian.notice == "Hills mentve"
+    finally:
+        app.update_settings(language="en")
+
+
 @pytest.mark.parametrize("language", ["en", "hu"])
 @pytest.mark.parametrize("size", [(1280, 720), (800, 600)])
 def test_option_labels_and_slider_values_stay_whole(
@@ -599,6 +687,30 @@ def test_option_labels_and_slider_values_stay_whole(
                         assert track.right <= scene.panel.right
     finally:
         app.update_settings(language="en")
+
+
+def test_headings_stay_only_where_the_table_shows_a_few_rows(
+    app: App,
+) -> None:
+    """A window with room for one row shows the bindings, not a heading."""
+    before = app.screen
+    try:
+        for size, headed in (((1280, 720), True), ((640, 360), False)):
+            app.screen = size
+            app.batch.ui_pixel = app.gui_pixel()
+            app.ui.scale = factor(app.batch.ui_pixel)
+            scene = open_page(app, Page.CONTROLS)
+            scene.layout()
+            has = any(isinstance(r, HeaderRow) for r in scene.rows)
+            assert has is headed, size
+            assert any(isinstance(r, BindRow) for r in scene.rows)
+            first = scene.rows[0]
+            assert isinstance(first, HeaderRow) is headed
+            assert scene.table.is_visible(0, 0)
+    finally:
+        app.screen = before
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)
 
 
 SMALL_WINDOWS = [(640, 480), (360, 640), (480, 720)]

@@ -25,7 +25,13 @@ from sch5n.client.scenes.settings import (
     Page,
     SettingsScene,
 )
-from sch5n.client.scenes.worlds import EMPTY_SIZE, WorldsScene
+from sch5n.client.scenes.worlds import (
+    EMPTY_SIZE,
+    MAX_LISTED_WORLDS,
+    MESSAGE_LINES,
+    TEXT_SIZE,
+    WorldsScene,
+)
 from sch5n.client.style import BUTTON_LABEL_PADDING
 from sch5n.client.ui import (
     FIELD_LABEL_OFFSET,
@@ -418,6 +424,65 @@ def test_the_real_window_goes_borderless_and_back(app: App) -> None:
     window.poll()
     assert not window.is_fullscreen
     assert window.size == size
+
+
+def test_a_long_worlds_message_wraps_instead_of_being_cut(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long failure line is wrapped to two lines, not cut with dots."""
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.layout()
+    drawn: list[str] = []
+    monkeypatch.setattr(
+        worlds, "_text", lambda text, _pos, _style: drawn.append(text)
+    )
+    message = (
+        "Cannot open Short: Short.world.json is not a world, or from "
+        "another game version"
+    )
+    worlds.message = message
+    size = app.ui.font(TEXT_SIZE)
+    worlds._draw_message(size, app.ui.px(PANEL_PADDING))  # ruff: ignore[private-member-access]
+    assert 1 < len(drawn) <= MESSAGE_LINES
+    assert " ".join(drawn[::-1]) == message
+    worlds.message = ""
+    drawn.clear()
+    worlds._draw_message(size, 0)  # ruff: ignore[private-member-access]
+    assert not drawn
+
+
+@pytest.mark.parametrize("size", [(400, 300), (640, 360), (1280, 720)])
+def test_the_world_list_stays_in_a_short_window(
+    app: App, size: tuple[int, int], tmp_path: Path
+) -> None:
+    """Fewer worlds are listed where the rest would run under Back."""
+    real = app.screen
+    app.screen = size
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        worlds = WorldsScene(app, back=MainMenu(app))
+        now = time.time()
+        worlds.worlds = [
+            WorldInfo(f"W{n}", tmp_path / f"{n}.json", now) for n in range(9)
+        ]
+        worlds.layout()
+        back = by_id(worlds.buttons, "back")[0]
+        assert worlds.world_buttons
+        assert worlds.panel.bottom <= back.rect.y
+        assert back.rect.bottom <= size[1]
+        if size[1] >= 720:  # ruff: ignore[magic-value-comparison]
+            assert len(worlds.world_buttons) == MAX_LISTED_WORLDS
+        else:
+            assert len(worlds.world_buttons) < MAX_LISTED_WORLDS
+        shown = len(worlds.world_buttons)
+        worlds._scroll(100)  # ruff: ignore[private-member-access]
+        assert worlds.first == 9 - shown
+        assert worlds.world_buttons[-1].id == "world:8"
+    finally:
+        app.screen = real
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)
 
 
 @pytest.mark.parametrize("language", ["en", "hu"])

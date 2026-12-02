@@ -10,6 +10,7 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.keybinds import (
     DEFAULTS,
+    GROUPS,
     SLOTS,
     Action,
     Binding,
@@ -18,6 +19,7 @@ from sch5n.client.keybinds import (
     Device,
     Keybinds,
     Mod,
+    grouped,
 )
 from sch5n.client.ui import TableLayout
 from sch5n.client.video import FPS_LIMITS, WINDOW_SIZES, cycle, fps_label
@@ -180,6 +182,28 @@ def test_every_context_has_defaults() -> None:
     for binds in keybinds:
         assert [action for action, _ in binds] == list(DEFAULTS[binds.context])
         assert all(len(slots) == SLOTS for _, slots in binds)
+
+
+def test_every_action_is_in_exactly_one_group() -> None:
+    """The controls page headings cover each action of a program once."""
+    for context, groups in GROUPS.items():
+        listed = [action for _, members in groups for action in members]
+        assert sorted(listed) == sorted(DEFAULTS[context]), context
+        assert len({name for name, _ in groups}) == len(groups)
+
+
+def test_grouped_keeps_group_order_and_leaves_nothing_out() -> None:
+    """Actions come out under their headings, strays under "Other"."""
+    everything = list(DEFAULTS[Context.GAME])
+    result = grouped(Context.GAME, everything)
+    assert [name for name, _ in result][:2] == ["Movement", "Actions"]
+    assert sorted(a for _, members in result for a in members) == sorted(
+        everything
+    )
+    only = grouped(Context.GAME, [Action.JUMP, Action.CHAT])
+    assert only == [("Movement", [Action.JUMP]), ("Interface", [Action.CHAT])]
+    stray = grouped(Context.VIEWER, [Action.JUMP])
+    assert stray == [("Other", [Action.JUMP])]
 
 
 def test_game_defaults() -> None:

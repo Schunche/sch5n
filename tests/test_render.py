@@ -48,9 +48,11 @@ from sch5n.client.scenes.play import (
     PlayScene,
 )
 from sch5n.client.scenes.settings import (
+    CAPTURE_SCROLL_GRACE,
     CONTROLS_NOTE,
     MESSAGE_LINES,
     BindRow,
+    HeaderRow,
     Option,
     OptionRow,
     Page,
@@ -533,6 +535,8 @@ def test_capture_modifier_combinations(
 
     # Wheel directions can be bound too.
     capture(1)
+    # Past the tail of the scroll that brought the row into view.
+    settings._capture_began -= CAPTURE_SCROLL_GRACE  # ruff: ignore[private-member-access]
     settings.on_event(ScrollEvent(0, 1, keys.MOD_SHIFT))
     assert binds.slots(Action.RESET_CAMERA)[1] == Binding.wheel(1, Mod.SHIFT)
     app.keybinds.reset()
@@ -872,7 +876,9 @@ def test_sidebar_switches_pages(app: App) -> None:
         settings.on_event(click(button.rect.center))
         assert settings.page is page
         if page is Page.CONTROLS:
-            assert all(isinstance(row, BindRow) for row in settings.rows)
+            assert all(
+                isinstance(row, BindRow | HeaderRow) for row in settings.rows
+            )
         else:
             assert all(isinstance(row, OptionRow) for row in settings.rows)
         assert draw(app, settings).any()
@@ -1009,6 +1015,10 @@ def test_multiplayer_settings(app: App) -> None:
     assert saved["max_players"] == MIN_PLAYERS
 
     reset = next(b for b in settings.buttons if b.id == "reset")
+    # The name and port were typed: Reset Page asks before wiping them.
+    settings.on_event(click(reset.rect.center))
+    assert app.settings.player_name == "Ann Lee"
+    assert footer_button(settings, "reset").label == "Sure?"
     settings.on_event(click(reset.rect.center))
     defaults = Settings()
     assert app.settings.player_name == defaults.player_name
@@ -1385,8 +1395,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     settings.on_event(press(keys.KEY_ESCAPE))
     assert footer_button(settings, "discard").label == "Quit Without Saving"
     settings.on_event(click(footer_button(settings, "discard").rect.center))
-    settings.on_event(click(footer_button(settings, "discard").rect.center))
-    assert "again to confirm" in settings.message
+    assert footer_button(settings, "discard").label == "Sure?"
     assert not isinstance(app.pending_scene, MainMenu)
     settings.on_event(click(footer_button(settings, "discard").rect.center))
     world = load_world(worlds.worlds[0].path, app.content)
