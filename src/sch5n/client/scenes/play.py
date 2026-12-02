@@ -236,7 +236,7 @@ FURNACE_LABELS_BESIDE = 2
 FURNACE_LABEL_SIZE = 14
 FURNACE_LABEL_MARGIN = 6
 """Free space between a furnace label and the frame."""
-FURNACE_SLOTS = ("Ore", "Fuel", "Result")
+FURNACE_SLOTS = ("Input", "Fuel", "Result")
 """Names above the slots of an open furnace."""
 FURNACE_HINTS = ("ore", "fuel", "result")
 """Silhouettes of the furnace slots, see `assets.SLOT_HINTS`."""
