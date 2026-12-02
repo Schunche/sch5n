@@ -29,6 +29,7 @@ from zeroconf import (
 lazy import psutil
 
 from sch5n.about import __version__
+from sch5n.game.chat import sanitize
 from sch5n.log.logger import LOGGER
 from sch5n.net.protocol import PROTOCOL_VERSION
 
@@ -109,6 +110,14 @@ class LanGame:
         return 0 < self.max_players <= self.players
 
 
+MAX_DIGITS = 9
+"""Longer numbers in an announcement are nonsense."""
+MAX_ANNOUNCED = 10**6
+"""Largest number of an announcement that is taken as it is."""
+MAX_TITLE = 80
+"""Longest game name or version shown for a game found on the network."""
+
+
 def _number(text: str | None) -> int:
     """Read a number of an announcement, 0 if it is missing or invalid.
 
@@ -116,7 +125,9 @@ def _number(text: str | None) -> int:
         int: A number, never negative.
 
     """
-    return int(text) if text is not None and text.isdecimal() else 0
+    if text is None or not text.isdecimal() or len(text) > MAX_DIGITS:
+        return 0
+    return min(int(text), MAX_ANNOUNCED)
 
 
 def _in_background(task: Callable[[], None], name: str) -> None:
@@ -272,8 +283,9 @@ class _Listener(ServiceListener):
             if not addresses or info.port is None:
                 return
             properties = info.decoded_properties
-            title = properties.get("name") or name.removesuffix(
-                f".{SERVICE_TYPE}"
+            # Anybody on the network may announce anything: show it clean.
+            title = sanitize(properties.get("name") or "", MAX_TITLE) or (
+                sanitize(name.removesuffix(f".{SERVICE_TYPE}"), MAX_TITLE)
             )
             self.browser.found(
                 name,
@@ -284,7 +296,9 @@ class _Listener(ServiceListener):
                     players=_number(properties.get("players")),
                     max_players=_number(properties.get("max_players")),
                     protocol=_number(properties.get("protocol")),
-                    version=properties.get("version") or "",
+                    version=sanitize(
+                        properties.get("version") or "", MAX_TITLE
+                    ),
                 ),
             )
 

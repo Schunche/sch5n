@@ -100,7 +100,15 @@ def test_lan_game_properties() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "number"), [(None, 0), ("x", 0), ("-3", 0), ("7", 7)]
+    ("text", "number"),
+    [
+        (None, 0),
+        ("x", 0),
+        ("-3", 0),
+        ("7", 7),
+        ("9" * 5000, 0),
+        ("999999999", discovery.MAX_ANNOUNCED),
+    ],
 )
 def test_number(text: str | None, number: int) -> None:
     """Bad counts in announcements read as zero."""
@@ -289,6 +297,40 @@ class FakeInfo:
 
         """
         return self
+
+
+class HostileInfo(FakeInfo):
+    """A service announced by somebody who means harm."""
+
+    def __init__(self, *_: object, **_kw: object) -> None:  # ruff: ignore[undocumented-public-init]
+        super().__init__()
+        self.decoded_properties = {
+            "name": "bad\x00\n" + "x" * 300,
+            "players": "9" * 5000,
+            "max_players": "999999999",
+            "protocol": "1",
+            "version": "v" * 300,
+        }
+
+
+def test_a_hostile_announcement_is_shown_clean(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Names are cleaned and cut, absurd counts are made harmless."""
+    monkeypatch.setattr(discovery, "ServiceInfo", HostileInfo)
+    browser = Browser()
+    listener = discovery._Listener(browser)  # ruff: ignore[private-member-access]
+    listener.add_service(
+        FakeZeroconf(),  # pyright: ignore[reportArgumentType]
+        discovery.SERVICE_TYPE,
+        f"x.{discovery.SERVICE_TYPE}",
+    )
+    (game,) = browser.games
+    assert len(game.name) <= discovery.MAX_TITLE
+    assert game.name.startswith("bad x")
+    assert len(game.version) <= discovery.MAX_TITLE
+    assert game.players == 0
+    assert game.max_players == discovery.MAX_ANNOUNCED
 
 
 def test_listener_resolves_services(
