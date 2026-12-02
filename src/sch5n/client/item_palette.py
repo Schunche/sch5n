@@ -7,11 +7,10 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from sch5n.client.hud import SlotLook
-from sch5n.client.recipe_book import Entry, sort_key
+from sch5n.client.recipe_book import Entry, scaled, sort_key
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, TextField
-from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -45,16 +44,6 @@ def _words(item: ItemDef) -> str:
 
     """
     return f"{item.name.replace("_", " ")} {item.spec.name}".lower()
-
-
-def _scaled(base: InventoryLayout, size: float) -> float:
-    """Scale a size for the 100% GUI scale to the scale of the slots.
-
-    Returns:
-        float: Whole UI pixels.
-
-    """
-    return base.snap(size * base.unit / GUI_PIXELS_AT_ONE)
 
 
 class ItemPalette:
@@ -93,9 +82,9 @@ class ItemPalette:
         """
         self._base, self._area = base, area
         left, top, right, bottom = area
-        pad = _scaled(base, PANEL_PAD)
+        pad = scaled(base, PANEL_PAD)
         field_top = (
-            top + _scaled(base, PANEL_TITLE) + _scaled(base, SEARCH_GAP)
+            top + scaled(base, PANEL_TITLE) + scaled(base, SEARCH_GAP)
         )
         border = base.border
         step = base.slot_size + base.padding
@@ -103,7 +92,7 @@ class ItemPalette:
         columns = min(
             COLUMNS, int((right - left - inside + base.padding) // step)
         )
-        grid_top = field_top + _scaled(base, SEARCH_HEIGHT) + pad
+        grid_top = field_top + scaled(base, SEARCH_HEIGHT) + pad
         fit = int(
             (bottom - grid_top - pad - 2 * border + base.padding) // step
         )

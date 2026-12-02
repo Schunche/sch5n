@@ -274,7 +274,7 @@ def reachable(entry: Entry, seen: frozenset[str] | set[str]) -> bool:
     )
 
 
-def _scaled(base: InventoryLayout, size: float) -> float:
+def scaled(base: InventoryLayout, size: float) -> float:
     """Scale a size for the 100% GUI scale to the scale of the slots.
 
     Returns:
@@ -339,8 +339,8 @@ class RecipeBook:
         """
         self._base, self._area, self._level = base, area, level
         left, top, right, bottom = area
-        pad = _scaled(base, PANEL_PAD)
-        gap = _scaled(base, GAP)
+        pad = scaled(base, PANEL_PAD)
+        gap = scaled(base, GAP)
         step = base.slot_size + base.padding
         inside = 2 * (pad + base.border)
         columns = min(
@@ -348,9 +348,9 @@ class RecipeBook:
         )
         detail = Rect(
             left + pad,
-            top + _scaled(base, PANEL_TITLE) + gap,
+            top + scaled(base, PANEL_TITLE) + gap,
             0,
-            base.slot_size + gap + _scaled(base, LINE_HEIGHT),
+            base.slot_size + gap + scaled(base, LINE_HEIGHT),
         )
         grid_top = detail.bottom + 2 * gap + base.border
         rows = self._rows(base, grid_top, bottom)
@@ -389,7 +389,7 @@ class RecipeBook:
             `bottom`.
 
         """
-        pad = _scaled(base, PANEL_PAD)
+        pad = scaled(base, PANEL_PAD)
         step = base.slot_size + base.padding
 
         def fit(floor: float) -> int:
@@ -576,7 +576,7 @@ class RecipeBook:
             return
         style, text = hud.style, hud.text
         strip = self.detail
-        line = strip.bottom - _scaled(grid, LINE_HEIGHT) / 2
+        line = strip.bottom - scaled(grid, LINE_HEIGHT) / 2
         dim = rgba(style.color("text_dim"))
         small = style.font(SMALL_SIZE)
         if self.pointed is None:
@@ -649,7 +649,7 @@ class RecipeBook:
         height = slots.h * grid.rows_shown / grid.rows
         top = slots.y + (slots.h - height) * grid.scroll / grid.max_scroll
         bar = style.px(SCROLLBAR_WIDTH)
-        x = self.rect.right - (_scaled(grid, PANEL_PAD) + bar) / 2
+        x = self.rect.right - (scaled(grid, PANEL_PAD) + bar) / 2
         batch.shape(
             (x, top, bar, height),
             rgba(style.color("text_dim"), 0.6),

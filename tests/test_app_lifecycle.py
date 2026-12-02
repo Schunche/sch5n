@@ -63,7 +63,7 @@ def text_input_on() -> bool:
     return bool(library.SDL_IsTextInputActive())
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def sdl_window() -> Iterator[SdlWindow]:
     """Open a hidden SDL window.
 
