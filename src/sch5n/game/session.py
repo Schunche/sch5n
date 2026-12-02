@@ -195,7 +195,8 @@ DEFAULT_SETUP = GameSetup()
 
 
 def teleport(player: Player, to: Player) -> None:
-    """Put a player where another one stands, at rest."""
+    """Put a player where another one stands, at rest, out of any bed."""
+    player.sleeping = False
     body = player.body
     body.x, body.y = to.body.x, to.body.y
     body.vx = body.vy = 0.0

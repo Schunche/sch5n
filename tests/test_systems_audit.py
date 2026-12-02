@@ -9,7 +9,7 @@ from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.loot import treasure
 from sch5n.game.mobs import KINDS, Mob
-from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.session import Game, GameSetup, TickInput, teleport
 from sch5n.game.smelting import FUEL, INPUT, OUTPUT, click_slot
 from tests.test_session import flat_world
 
@@ -254,3 +254,14 @@ def test_sand_that_lands_on_grass_smothers_it(content: Content) -> None:
         game.tick(TickInput())
     assert game.tilemap.get(10, 9) == blocks.id_of("sand")
     assert game.tilemap.get(10, 10) == blocks.id_of("dirt")
+
+
+def test_a_teleported_player_is_no_longer_in_bed(content: Content) -> None:
+    """Being sent elsewhere gets a sleeper up, so the night is not skipped."""
+    game = make_game(content)
+    first = game.player
+    second_id = game.add_player("bob")
+    second = game.players[second_id]
+    first.sleeping = True
+    teleport(first, second)
+    assert not first.sleeping
