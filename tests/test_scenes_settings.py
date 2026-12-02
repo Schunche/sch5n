@@ -223,6 +223,25 @@ def test_taking_the_only_key_of_an_action_says_it_has_none(app: App) -> None:
         app.update_settings()
 
 
+def test_a_settings_file_that_cannot_be_saved_is_reported_here(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The warning shows on the settings screen, not only at the next menu."""
+    scene = open_page(app, Page.AUDIO)
+    app.notices.clear()
+    app._settings_unsaved = False
+    monkeypatch.setattr(
+        "sch5n.client.app.save_settings", lambda *_args, **_kw: False
+    )
+    app.update_settings(master_volume=60)
+    scene.tick()
+    assert "lost when the game closes" in scene.message
+    assert not app.notices
+    app.update_settings(master_volume=50)
+    app._settings_unsaved = False
+    app.notices.clear()
+
+
 def test_port_is_typed_and_validated(app: App) -> None:
     """Digits only, Enter saves; bad values keep the field open."""
     scene = open_page(app, Page.MULTIPLAYER)

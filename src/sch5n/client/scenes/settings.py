@@ -2120,6 +2120,11 @@ class SettingsScene(Scene):
     def tick(self) -> None:
         """Let the scene behind the settings keep moving, if it wants to."""
         self.ticks += 1
+        if self.app.notices:
+            # Settings that cannot be saved are lost on closing: say so here,
+            # where the player changes them, not on the next main menu.
+            self.message = self.app.take_notices()
+            self.layout()
         if self.page is Page.VIDEO and self.rows != page_rows(
             self.app, self.page, self.controls
         ):
