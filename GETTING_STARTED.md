@@ -244,6 +244,13 @@ Answering no to a question skips just that step.
 Your graphics drivers are probably out of date. Install the latest driver
 from your graphics card maker (NVIDIA, AMD or Intel) and try again. Remote
 desktop sessions and some virtual machines don't offer OpenGL 3.3 at all.
+On Windows the game then helps itself: it downloads a software renderer
+once (about 9 MB, kept in `%LOCALAPPDATA%\Schunche\sch5n`, taken from the
+`kivy-deps.angle` package on PyPI and checked against a fixed hash) and
+starts again with it. That works without a graphics card but is slower, so
+lower the window size or the GUI scale if it feels sluggish. If the
+download is blocked (no internet, a proxy or a company network), connect to
+another network once and start the game again.
 
 **The black window closes immediately.**
 Start it from a command window so the message stays visible: open `cmd` in

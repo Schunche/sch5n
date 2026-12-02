@@ -8,6 +8,7 @@ is shown in a dialog (SDL's own, which needs no OpenGL), as well as logged.
 from __future__ import annotations
 
 import contextlib
+import os
 import sys
 from typing import NoReturn
 
@@ -15,6 +16,7 @@ import glfw
 import moderngl
 import pygame
 
+from sch5n.client import software_gl
 from sch5n.client.window import WindowError
 from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
@@ -27,8 +29,13 @@ DETAIL_LIMIT = 600
 EXIT_CODE = 1
 
 
-def describe_startup_failure(error: BaseException) -> str:
+def describe_startup_failure(
+    error: BaseException, failure: BaseException | None = None
+) -> str:
     """Word why the game could not start, with what the player can try.
+
+    `failure` is why the software OpenGL, tried on Windows after this
+    error, could not be set up.
 
     Returns:
         str: A few lines.
@@ -41,6 +48,19 @@ def describe_startup_failure(error: BaseException) -> str:
             "On an old or virtual machine, starting the game with the "
             "options --window sdl --gl es may work."
         )
+        if software_gl.VARIABLE in os.environ:
+            explanation += "\n\n" + tr(
+                "The software renderer, started because the graphics driver "
+                "did not work, could not open a window either. See "
+                'GETTING_STARTED.md, section "Problems".'
+            )
+        elif failure is not None:
+            explanation += "\n\n" + tr(
+                "The game also tried a software renderer, which needs a "
+                "one-time download, and could not set it up: {reason}. "
+                "Check the internet connection and start the game again.",
+                reason=failure,
+            )
     else:
         explanation = tr("Something went wrong while starting the game.")
     return _with_details(explanation, error)
@@ -94,7 +114,12 @@ def _write_to_console(text: str) -> None:
         sys.stderr.write(f"sch5n: {text}\n")
 
 
-def startup_failed(error: BaseException, *, dialog: bool = True) -> NoReturn:
+def startup_failed(
+    error: BaseException,
+    *,
+    dialog: bool = True,
+    failure: BaseException | None = None,
+) -> NoReturn:
     """Report that the game could not start, and end it.
 
     `dialog` is off for a run that nobody watches (`--hidden`): a dialog
@@ -105,7 +130,7 @@ def startup_failed(error: BaseException, *, dialog: bool = True) -> NoReturn:
 
     """
     LOGGER.error("The game could not start", exc_info=error)
-    text = describe_startup_failure(error)
+    text = describe_startup_failure(error, failure)
     _write_to_console(text)
     if dialog:
         show_dialog(tr("sch5n could not start"), text)

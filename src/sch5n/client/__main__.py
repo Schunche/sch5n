@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from typing import TYPE_CHECKING
 
-from sch5n.client.crash import crashed, startup_failed
+from sch5n.client import software_gl
+from sch5n.client.crash import (
+    GRAPHICS_ERRORS,
+    crashed,
+    startup_failed,
+)
 from sch5n.client.window import (
     BACKEND_VARIABLE,
     BACKENDS,
@@ -15,6 +21,7 @@ from sch5n.client.window import (
     request_window,
 )
 from sch5n.game.config import GameMode
+from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
 from sch5n.utility.path import is_developing
 from sch5n.world.io import DEFAULT_MAP, is_protected, map_file
@@ -82,15 +89,39 @@ def _init() -> None:
     init_logging()
 
 
-def _play(options: Options, first: Callable[[App], Scene]) -> None:
+def _play(
+    options: Options,
+    first: Callable[[App], Scene],
+    arguments: Sequence[str] | None = None,
+) -> None:
     """Open the window and run until it closes.
 
     A failure to start, or an error that stops the game, is logged and
     shown in a dialog, not left as a traceback in a console nobody sees.
+    Where no window with OpenGL 3.3 can be opened and `arguments` (the
+    client's own) are given, Windows gets a software OpenGL and the game
+    is started again with it (see `software_gl`).
+
+    Raises:
+        SystemExit: The game started again with the software OpenGL ended.
+
     """
     try:
         app = App(options)
-    except Exception as error:  # ruff: ignore[blind-except]
+    except Exception as error:
+        if arguments is not None and isinstance(error, GRAPHICS_ERRORS):
+            LOGGER.warning("No window with OpenGL 3.3", exc_info=error)
+            try:
+                code = software_gl.retry(arguments)
+            except software_gl.SoftwareGLError as failure:
+                LOGGER.error(
+                    "The software OpenGL is not available", exc_info=failure
+                )
+                startup_failed(
+                    error, dialog=not options.hidden, failure=failure
+                )
+            if code is not None:
+                raise SystemExit(code) from error
         startup_failed(error, dialog=not options.hidden)
     try:
         app.run(first)
@@ -131,6 +162,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.map is not None and not args.map.exists():
         parser.error(f"the map {args.map} does not exist")
 
+    software_gl.enter()
     _init()
     _apply_window_choice(parser, args)
     _play(
@@ -145,6 +177,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             touch=args.touch,
         ),
         first_scene,
+        arguments=list(sys.argv[1:] if argv is None else argv),
     )
 
 

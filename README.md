@@ -54,6 +54,13 @@ game from it, or point `SCH5N_ASSETS` and `SCH5N_DATA` at them.
 
 Prefix with `uv run` when the virtual environment is not activated.
 
+On Windows, when no window with OpenGL 3.3 can be opened (a virtual machine
+without a graphics driver, say), the client fetches ANGLE once (three DLLs from
+a pinned `kivy-deps.angle` release on PyPI, checked by SHA-256, kept in the
+per-user data folder) and starts again with `--window sdl --gl es`, so
+Direct3D's software renderer (WARP) does the drawing. The restarted game has
+`SCH5N_ANGLE` set to the folder; the code is `client/software_gl.py`.
+
 ### Multiplayer
 
 One server runs the game; any number of clients play in it. The server owns
