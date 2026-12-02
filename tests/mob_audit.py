@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import argparse
 import math
+import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from sch5n.game.content import Content
 from sch5n.game.daylight import DAY_SECONDS, START
@@ -26,7 +28,12 @@ from sch5n.utility import path
 from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import TileMap
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 TILE = 32
+LABEL = [""]
+"""Which scenario is running, for the notes."""
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
 NOON = int(((0.5 - START) % 1) * DAY_SECONDS * 60)
 STUCK_WINDOW = 300
@@ -134,7 +141,7 @@ def observe(
             track.dry += 1
             if track.dry == FLIP_WINDOW:
                 tally.dry_swim += 1
-                tally.notes.append(f"dry swimmer at {tile} tick {tick}")
+                tally.notes.append(LABEL[0] + " " + f"dry swimmer at {tile} tick {tick}")
         else:
             track.dry = 0
         if (
@@ -145,12 +152,12 @@ def observe(
             track.lava += 1
             if track.lava == 1:
                 tally.in_lava += 1
-                tally.notes.append(f"in lava at {tile} tick {tick}")
+                tally.notes.append(LABEL[0] + " " + f"in lava at {tile} tick {tick}")
         if solid_overlap(game, mob):
             track.block += 1
             if track.block == FLIP_WINDOW:
                 tally.in_block += 1
-                tally.notes.append(f"inside blocks at {tile} tick {tick}")
+                tally.notes.append(LABEL[0] + " " + f"inside blocks at {tile} tick {tick}")
         else:
             track.block = 0
         if mob.facing_left != track.face:
@@ -160,24 +167,30 @@ def observe(
         if len(track.flips) >= FLIP_LIMIT and not track.jitter_flag:
             track.jitter_flag = True
             tally.jitter += 1
-            tally.notes.append(f"flipping facing at {tile} tick {tick}")
+            tally.notes.append(LABEL[0] + " " + 
+                f"flipping facing at {tile} tick {tick}: {describe(game, mob)}"
+            )
         track.trail.append((cx, cy))
         if len(track.trail) > STUCK_WINDOW:
             old = track.trail.pop(0)
             if (
                 mob.alert
                 and not mob.roosting
+                and not kind.ranged
+                and mob.can_notice(nearest_player(game, mob), TILE)
                 and not track.stuck_flag
                 and math.dist(old, (cx, cy)) < STUCK_DISTANCE
                 and nearest_gap(game, mob) > 3 * TILE
             ):
                 track.stuck_flag = True
                 tally.stuck += 1
-                tally.notes.append(f"stuck while alert at {tile} tick {tick}")
+                tally.notes.append(LABEL[0] + " " + 
+                    f"stuck while alert at {tile} tick {tick}: {describe(game, mob)}\n{sketch(game, mob)}"
+                )
         if tick - track.born > OLD_AGE and not track.old_flag:
             track.old_flag = True
             tally.old += 1
-            tally.notes.append(
+            tally.notes.append(LABEL[0] + " " + 
                 f"alive {tick - track.born} ticks at {tile}, "
                 f"{nearest_gap(game, mob) / TILE:.0f} tiles from the player"
             )
@@ -185,6 +198,73 @@ def observe(
         piles(game, tallies)
     for mob_id in [i for i in tracks if i not in game.mobs]:
         del tracks[mob_id]
+
+
+def describe(game: Game, mob: Mob) -> str:
+    """Say what a creature is up to, for a note.
+
+    Returns:
+        str: Its state and where the nearest player is, in tiles.
+
+    """
+    player = min(
+        game.players.values(),
+        key=lambda p: math.dist(p.body.center, mob.body.center),
+    )
+    dx = (player.body.center[0] - mob.body.center[0]) / TILE
+    dy = (player.body.center[1] - mob.body.center[1]) / TILE
+    return (
+        f"player at ({dx:.0f}, {dy:.0f}) tiles, alert={mob.alert} "
+        f"blocked={mob.blocked} sulk={mob.sulk} stroll={mob.stroll} "
+        f"hop_wait={mob.hop_wait} hurt={mob.hurt} down={mob.body.collisions.down}"
+    )
+
+
+def sketch(game: Game, mob: Mob) -> str:
+    """Draw the tiles round a creature: `#` solid, `~` liquid, `M`, `P`.
+
+    Returns:
+        str: Rows of text, the creature in the middle.
+
+    """
+    tilemap = game.tilemap
+    cx, cy = (math.floor(v / TILE) for v in mob.body.center)
+    spots = {
+        (
+            math.floor(p.body.center[0] / TILE),
+            math.floor(p.body.center[1] / TILE),
+        )
+        for p in game.players.values()
+    }
+    rows = []
+    for y in range(cy - 6, cy + 7):
+        row = ""
+        for x in range(cx - 22, cx + 23):
+            if (x, y) == (cx, cy):
+                row += "M"
+            elif (x, y) in spots:
+                row += "P"
+            elif tilemap.any_solid(x, y, x + 1, y + 1):
+                row += "#"
+            elif tilemap.any_liquid(x, y, x + 1, y + 1):
+                row += "~"
+            else:
+                row += "."
+        rows.append(row)
+    return "\n".join(rows)
+
+
+def nearest_player(game: Game, mob: Mob) -> tuple[float, float]:
+    """Find the centre of the player nearest to a creature.
+
+    Returns:
+        tuple[float, float]: Where it is.
+
+    """
+    return min(
+        (p.body.center for p in game.players.values()),
+        key=lambda c: math.dist(c, mob.body.center),
+    )
 
 
 def nearest_gap(game: Game, mob: Mob) -> float:
@@ -213,7 +293,7 @@ def piles(game: Game, tallies: dict[str, Tally]) -> None:
         if count >= CLUMP:
             tally = tallies[name]
             tally.pile += 1
-            tally.notes.append(f"{count} together at {(x, y)}")
+            tally.notes.append(LABEL[0] + " " + f"{count} together at {(x, y)}")
 
 
 def zoo(game: Game, content: Content) -> None:
@@ -237,6 +317,7 @@ def run(
     pace: bool,
     bosses: bool,
     tallies: dict[str, Tally],
+    after: Callable[[Game, int], None] | None = None,
 ) -> Game:
     """Run one scenario.
 
@@ -244,6 +325,8 @@ def run(
         Game: The game after it, to look at.
 
     """
+    # Hops and strolls draw on `random`: the same seed must replay the same.
+    random.seed(seed)
     game = make_game(content, seed, (start_x, 0.0))
     game.ticks = MIDNIGHT if night else NOON
     tracks: dict[int, Track] = {}
@@ -266,6 +349,8 @@ def run(
         player.vitals.health = 20
         player.vitals.hunger = 20
         observe(game, tick, tracks, tallies)
+        if after is not None:
+            after(game, tick)
     return game
 
 
@@ -286,19 +371,21 @@ def main() -> None:
     parser.add_argument("--seeds", default="1-4")
     parser.add_argument("--ticks", type=int, default=6000)
     parser.add_argument("--notes", type=int, default=3)
+    parser.add_argument("--pace", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
     content = Content.load(path.DATA_DIR)
     tallies: dict[str, Tally] = defaultdict(Tally)
     for seed in parse_range(args.seeds):
         for index, start_x in enumerate((640.0, 90000.0 + seed * 4000)):
             for night in (True, False):
+                LABEL[0] = f"[seed {seed} spot {index} night {int(night)}]"
                 run(
                     content,
                     seed,
                     ticks=args.ticks,
                     start_x=start_x,
                     night=night,
-                    pace=index == 0 or night,
+                    pace=args.pace and (index == 0 or night),
                     bosses=night,
                     tallies=tallies,
                 )

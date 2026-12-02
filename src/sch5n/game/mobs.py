@@ -911,6 +911,9 @@ KNOCK_STOP = 0.05
 """Push below which a creature stops sliding."""
 FLEE_HOP_WAIT = 2
 """Ticks a hopping creature on the run rests between jumps."""
+SHY_DEAD_ZONE = 8.0
+"""Pixels either side of a player's column in which a shy swimmer keeps its
+heading instead of choosing a side, so it does not shake over a player."""
 ROOST_SEARCH = 8
 """Tiles above a bat in which it looks for a ceiling to hang from."""
 ROOST_CLIMB = 0.5
@@ -1107,9 +1110,7 @@ class Mob:
             self.body.vy = -2.5
         return self.health <= 0
 
-    def can_notice(
-        self, target: tuple[float, float], tile_size: int
-    ) -> bool:
+    def can_notice(self, target: tuple[float, float], tile_size: int) -> bool:
         """Tell whether a point is close enough for it to react to.
 
         A hanging bat only stirs for what comes near (`ROOST_WAKE`); anything
@@ -1429,7 +1430,8 @@ class Mob:
         reach = self.kind.sight * tile_size
         if abs(target[0] - cx) >= reach or abs(target[1] - cy) >= reach:
             return False
-        self.facing_left = target[0] > cx
+        if abs(target[0] - cx) > SHY_DEAD_ZONE:
+            self.facing_left = target[0] > cx
         return True
 
     def _water_ahead(

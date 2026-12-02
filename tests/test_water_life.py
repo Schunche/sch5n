@@ -271,6 +271,27 @@ def test_small_swimmers_dart_away(content: Content, name: str) -> None:
     assert start - mob.body.center[0] >= 30 * KINDS[name].flee_speed * 0.9
 
 
+@pytest.mark.parametrize("name", ["minnow", "glowfish", "tadpole", "crayfish"])
+def test_a_shy_swimmer_under_a_player_does_not_shake(
+    content: Content, name: str
+) -> None:
+    """With a player right over it, it picks a way and keeps to it."""
+    tilemap, mob = in_lake(content, name, 4, BED - 1)
+    physics = content.game.physics
+    for _ in range(10):
+        mob.tick(tilemap, physics, TILE, None)
+    flips = 0
+    facing = mob.facing_left
+    column = mob.body.center[0]
+    for step in range(120):
+        # A player treading water over it moves a pixel or two each tick.
+        above = (column + (2.0 if step % 2 else -2.0), BED * TILE - 80)
+        mob.tick(tilemap, physics, TILE, above)
+        flips += mob.facing_left != facing
+        facing = mob.facing_left
+    assert flips <= 1
+
+
 def test_a_fish_leaps_out_and_falls_back_in(
     monkeypatch: pytest.MonkeyPatch, content: Content
 ) -> None:
