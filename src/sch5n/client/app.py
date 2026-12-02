@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -87,6 +88,8 @@ focus: nobody is playing, and the game need not race a game of its own."""
 SCREEN_SHARE = 0.95
 """Share of the screen a window that was too big for it is given, leaving
 room for its title bar and the taskbar."""
+PROBE_FRAME = 5
+"""The frame at which the software renderer logs what it has drawn."""
 WINDOW_ICON_SIZE = 64
 
 
@@ -466,6 +469,31 @@ class App:  # ruff: ignore[too-many-public-methods]
         if previous is None or previous.vsync != s.vsync:
             Window.set_vsync(vsync=s.vsync)
 
+    def _log_screen_pixels(self) -> None:
+        """Log a few drawn pixels, to tell drawing from showing.
+
+        Used with the software OpenGL: if the pixels are not black but the
+        window is blank, the drawing works and the window does not get it.
+        """
+        if self.frame != PROBE_FRAME or not os.environ.get("SCH5N_ANGLE"):
+            return
+        width, height = self.screen
+        try:
+            seen = {
+                f"{x}:{y}": tuple(
+                    self.ctx.screen.read(viewport=(x, y, 1, 1), components=4)
+                )
+                for x, y in (
+                    (width // 2, height // 2),
+                    (width // 4, height // 4),
+                    (width * 3 // 4, height * 3 // 4),
+                )
+            }
+        except Exception:  # ruff: ignore[blind-except]
+            LOGGER.exception("Could not read the screen")
+        else:
+            LOGGER.info("Pixels drawn at the fifth frame: %s", seen)
+
     def toggle_fullscreen(self) -> None:
         """Switch between the window and the last fullscreen mode chosen."""
         s = self.settings
@@ -715,6 +743,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                     scene.update_layout()
                     scene.render()
                     self.batch.flush()
+                    self._log_screen_pixels()
                     self.window.swap()
                     self.ui_sounds.frame(self.settings)
                 scene = self._apply_scene_switch(scene)
