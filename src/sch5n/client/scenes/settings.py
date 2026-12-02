@@ -2019,21 +2019,25 @@ class SettingsScene(Scene):
                 pass
 
     def _save_and_quit(self) -> None:
-        """Save the world and go to the main menu, unless it cannot be saved.
+        """Save the world and go to the main menu, saying so there.
 
         A world that cannot be saved is not left behind: the problem is
         shown here, and Quit Without Saving gives it up on purpose.
         """
         game = self.back
+        notice = ""
         if isinstance(game, PlayScene):
             problem = game.save_before_leaving()
             if problem is not None:
                 self.message = problem
                 return
+            saved = game.server is not None and game.save_path is not None
+            if saved:
+                notice = tr("Saved {name}", name=game.server_name)
             game.leave(save=False)
         else:
             game.leave()
-        self.app.switch(MainMenu(self.app))
+        self.app.switch(MainMenu(self.app, notice=notice))
 
     def _click_world_button(self, button_id: str) -> None:
         """Do what a button of the game behind asks."""
@@ -2066,27 +2070,6 @@ class SettingsScene(Scene):
                 )
             case _:
                 pass
-
-    def _save_and_quit(self) -> None:
-        """Leave the game, saving it, and say so on the main menu.
-
-        A failed save puts its own notice there instead.
-        """
-        game = self.back
-        saves = (
-            isinstance(game, PlayScene)
-            and game.server is not None
-            and game.save_path is not None
-        )
-        problems = len(self.app.notices)
-        game.leave()
-        saved = saves and len(self.app.notices) == problems
-        notice = (
-            tr("Saved {name}", name=game.server_name)
-            if saved and isinstance(game, PlayScene)
-            else ""
-        )
-        self.app.switch(MainMenu(self.app, notice=notice))
 
     def _on_click(self, event: MouseButtonEvent) -> None:
         self.focus.index = None
