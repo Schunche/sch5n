@@ -1087,6 +1087,22 @@ def _latch(pitch: float) -> np.ndarray:
     )
 
 
+def _ui_hover(_variant: int) -> np.ndarray:
+    # The mouse coming onto a button: a very small, soft tick.
+    return _layers(
+        (0.0, _tone(0.03, 1900, 1500, 12.0)),
+        (0.0, _noise(0.01, 10.0, low=0.5, seed=193) * 0.3),
+    )
+
+
+def _ui_click(_variant: int) -> np.ndarray:
+    # A button pressed: a soft, low, rounded click that falls a little.
+    return _layers(
+        (0.0, _tone(0.06, 900, 560, 10.0)),
+        (0.0, _noise(0.012, 12.0, low=0.6, seed=197) * 0.35),
+    )
+
+
 def _door_open(variant: int) -> np.ndarray:
     # A door swung open: the latch lets go, then the hinge creaks.
     return _layers(
@@ -1463,6 +1479,12 @@ def _recipes() -> dict[str, Sound]:
         "throw": Sound(_throw, variants=VARIANTS, level=0.45, soften=DULL),
         "arrow_hit": Sound(_arrow_hit, variants=VARIANTS, level=0.7),
         "splat": Sound(_splat, variants=VARIANTS, level=0.7),
+        "ui_hover": Sound(
+            _ui_hover, level=0.22, variants=VARIANTS, repitch=True
+        ),
+        "ui_click": Sound(
+            _ui_click, level=0.35, variants=VARIANTS, repitch=True
+        ),
         "door_open": Sound(
             _door_open, level=0.6, soften=DULL, variants=VARIANTS, repitch=True
         ),

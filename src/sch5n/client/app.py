@@ -30,6 +30,7 @@ from sch5n.client.textures import TextureSource
 from sch5n.client.touch import TouchScreen
 from sch5n.client.trophies import FILE_NAME as TROPHIES_FILE
 from sch5n.client.trophies import Trophies
+from sch5n.client.ui_sound import UiSounds
 from sch5n.client.video import apply_display
 from sch5n.client.window import (
     AppLowMemoryEvent,
@@ -191,6 +192,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         self._textures: dict[str, moderngl.Texture] = {}
         self._exit_callbacks: list[Callable[[], None]] = []
         self._pause_callbacks: list[Callable[[], None]] = []
+        self.ui_sounds = UiSounds(self.audio)
+        """Ticks and clicks of the menu buttons."""
         self.keyboard = SoftKeyboard(self.window)
         """Turns text input, and so Android's keyboard, on for fields."""
         self.paused = False
@@ -549,6 +552,7 @@ class App:  # ruff: ignore[too-many-public-methods]
         LOGGER.debug("Scene: %s", type(upcoming).__name__)
         upcoming.on_enter()
         upcoming.update_layout()
+        self.ui_sounds.arrive()
         return upcoming
 
     def _text_renderer(self) -> TextRenderer:
@@ -697,6 +701,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                     scene.render()
                     self.batch.flush()
                     self.window.swap()
+                    self.ui_sounds.frame(self.settings)
                 scene = self._apply_scene_switch(scene)
                 self.keyboard.follow(scene)
                 self.steam.set_status(scene.presence)
@@ -778,6 +783,12 @@ class App:  # ruff: ignore[too-many-public-methods]
             if handle_function_key(self, event, scene):
                 continue
             scene.update_layout()
+            if (
+                isinstance(event, MouseButtonEvent)
+                and event.pressed
+                and event.button == keys.MOUSE_BUTTON_LEFT
+            ):
+                self.ui_sounds.pressed(self.settings)
             scene.on_event(event)
             if isinstance(event, MouseButtonEvent) and event.pressed:
                 self.keyboard.tapped(scene, event.pos)

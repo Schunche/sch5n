@@ -277,6 +277,7 @@ class Rig:
         app.batch.draw_calls = 0
         scene.render()
         app.batch.flush()
+        app.ui_sounds.frame(app.settings)
         scene = app._apply_scene_switch(scene)  # ruff: ignore[private-member-access]
         app.keyboard.follow(scene)
         return scene

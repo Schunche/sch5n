@@ -13,6 +13,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.style import BUTTON_LABEL_PADDING, FIELD_HEIGHT
 from sch5n.client.textedit import TextEdit
+from sch5n.client.ui_sound import note_hover
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import tr
@@ -151,7 +152,10 @@ class Button:
         r = self.rect
         rect = (r.x, r.y, r.w, r.h)
         selected = selected or focused
-        lit = focused or self.contains(mouse)
+        under = self.contains(mouse)
+        if under:
+            note_hover(self.id)
+        lit = focused or under
         inner = "button_hover" if lit else "button_inner"
         radius = style.px(b.border_radius)
         batch.shape(rect, rgba(style.color(inner)), radius=radius)
