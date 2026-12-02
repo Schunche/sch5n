@@ -183,6 +183,15 @@ class ChunkDraw:
         default_factory=lambda: np.zeros(0, dtype=np.bool_)
     )
     """Which of the edge rows are caps of grass, which biomes tint."""
+    used: int = 0
+    """Count of the last draw that showed the chunk, to drop the longest
+    unseen ones."""
+
+
+CACHED_CHUNKS = 192
+"""Chunks whose rows are kept for drawing. A screen shows a few dozen even
+zoomed out; a walked world has thousands of chunks, and every one kept would
+be hundreds of kilobytes of rows."""
 
 
 class TileRenderer:
@@ -193,6 +202,8 @@ class TileRenderer:
         self.assets = assets
         self.tile_size = tile_size
         self._cache: dict[IntTuple2, ChunkDraw] = {}
+        self._clock = 0
+        """Counts the draws, to tell which chunks were shown last."""
         self._generation = assets.generation
         self.breaking = Breaking(tile_size)
         """Cracks and jolts of the tiles being mined."""
@@ -247,6 +258,7 @@ class TileRenderer:
             self._generation = self.assets.generation
         cached = self._cache.get(key)
         if cached is not None and cached.revision == chunk.revision:
+            cached.used = self._clock
             return cached
 
         mask = chunk.blocks != 0
@@ -270,6 +282,7 @@ class TileRenderer:
         front = instances[liquid > 0].copy()
         front[:, 11] *= liquid[liquid > 0]
         drawn = ChunkDraw(chunk.revision, instances, front, plants, walls)
+        drawn.used = self._clock
         self._cache[key] = drawn
         return drawn
 
@@ -449,6 +462,7 @@ class TileRenderer:
         blocks.
         """
         span = self.tile_size * CHUNK_SIZE
+        self._clock += 1
         cx0, cy0 = math.floor(view.left / span), math.floor(view.top / span)
         cx1, cy1 = (
             math.floor(view.right / span),
@@ -513,9 +527,21 @@ class TileRenderer:
                     (instances, edges),
                 )
 
-        # Drop cache entries of chunks that no longer exist.
+        self._trim(tilemap, len(parts))
+
+    def _trim(self, tilemap: TileMap, shown: int) -> None:
+        """Forget the rows of chunks that are gone or long out of sight.
+
+        Without it a long walk would keep every chunk it passed.
+        """
         if len(self._cache) > len(tilemap.chunks):
             for key in self._cache.keys() - tilemap.chunks.keys():
+                del self._cache[key]
+        # Never less than a few screens, however much the view takes in.
+        extra = len(self._cache) - max(CACHED_CHUNKS, 3 * shown)
+        if extra > 0:
+            oldest = sorted(self._cache, key=lambda k: self._cache[k].used)
+            for key in oldest[:extra]:
                 del self._cache[key]
 
     def draw_front(
