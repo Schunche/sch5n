@@ -21,7 +21,7 @@ import numpy as np
 
 from sch5n.game.content import AIR
 from sch5n.game.mining import MOUNT_FLOOR, MOUNT_LEFT, MOUNT_RIGHT
-from sch5n.game.plants import TREES, VARIANTS, grown, tree_tiles
+from sch5n.game.plants import ACACIA, TREES, VARIANTS, grown, tree_tiles
 from sch5n.world import cavelife, strata
 from sch5n.world.anchors import Anchors
 from sch5n.world.biomes import (
@@ -97,6 +97,9 @@ BARE_GRASS_VERSION = 7
 """First terrain version without heaps of cobblestone on woods and plains:
 cobblestone is what a pickaxe makes of stone, and lying on the grass it
 looked like a stray pillar."""
+ACACIA_VERSION = 3
+"""First terrain version with acacia wood: before, the flat crowns of the
+dry lands were made of oak."""
 SNOW_VERSION = 4
 """First terrain version with snow blocks and drifts."""
 SHAPED_TREES_VERSION = 7
@@ -1605,6 +1608,15 @@ class Terrain:
                 (dx, dy, self._ids[name])
                 for dx, dy, name in tree_tiles(base, shape, 0, 0)
             ]
+        if wood == "acacia" and self.version < ACACIA_VERSION:
+            # The flat crown of oak wood, before acacia had a wood of its own.
+            self._shapes.setdefault(
+                wood,
+                [
+                    (x, y, self._ids[name])
+                    for x, y, name in tree_tiles("oak", ACACIA, 0, 0)
+                ],
+            )
         if wood in VARIANTS and wood not in self._shapes:
             base, shape = VARIANTS[wood]
             self._shapes[wood] = [
@@ -3576,7 +3588,9 @@ class Terrain:
                 top = "sand"
                 out[(column >= 0) & (column < 2), index] = ids["sand"]  # ruff: ignore[magic-value-comparison]
             if self._snowy_peak(name, int(heights[index])):
-                top = "snow"
+                # Before there was a soft snow block, a peak had the tile
+                # that is now `snowy_grass`.
+                top = "snow" if self.version >= SNOW_VERSION else "snowy_grass"
             out[column == 0, index] = ids[top]
         if self.version >= SNOW_VERSION:
             self._lay_snow(out, depth, columns, heights, names)

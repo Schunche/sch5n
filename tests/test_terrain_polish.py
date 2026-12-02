@@ -36,8 +36,8 @@ if TYPE_CHECKING:
 SEEDS = (4242, 7)
 OLD_LAND = {
     1: ("ab0a85c5e558d46c", "84ee9f04974637a7"),
-    2: ("823f1dc69d6007da", "ded02284d5856605"),
-    3: ("85d9ec736e297c4b", "51ba2f2fdbd7e5d8"),
+    2: ("f07252990171df05", "5a6561e53357c19b"),
+    3: ("e5595edbb5c62607", "ecd27259640ffa0f"),
     4: ("fb2cc38f624055e9", "8b76110bc951508b"),
     5: ("01440f2052abd933", "208bba7772de91e9"),
     6: ("bb8b8c765f861a59", "3e86f8b304265adb"),
@@ -67,7 +67,11 @@ OLD_LAND = {
 }
 """Fingerprints of the land (names of the blocks and walls of some chunks) of
 seeds 4242 and 7 in each terrain version before the current one, each made
-before the next version existed."""
+before the next version existed. Versions 2 and 3 were taken again once
+their snowy peaks and acacia crowns were made to match the commits that
+were current when those versions were.
+Versions 1 and 2 still differ from those commits by the floating plants and
+mushrooms that a later commit cleared on purpose (`test_terrain_decor.py`)."""
 FIRST_CHUNK, LAST_CHUNK, CHUNK_STEP = -60, 60, 3
 """Columns of chunks fingerprinted."""
 TERRACE_SEEDS = range(1, 13)
