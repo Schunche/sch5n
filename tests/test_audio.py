@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 import pygame
 import pytest
@@ -27,6 +29,7 @@ from sch5n.client.synth import (
     SOUNDS,
     STEPS,
     TARGET_RMS,
+    VARIANTS,
     WATER_STEP,
     Bus,
     render,
@@ -47,8 +50,9 @@ SEAM_STEPS = 6
 HALF = 0.5
 MUSIC_LOUD = 8000
 LOOP_SEAM = 4000
-STEP_VARIANTS = 3
+STEP_VARIANTS = VARIANTS
 TICKS_ASKED = 10
+PLAYS = 40
 STARTS_OF_TEN = 4
 """Starts out of ten asks 16 ms apart, with 40 ms between starts."""
 
@@ -345,3 +349,55 @@ def test_the_same_sound_is_not_started_every_tick() -> None:
     assert voice.started == STARTS_OF_TEN + 1
     audio.play("place", settings)
     assert other.started == 1
+
+
+def _play_order(seed: int) -> list[int]:
+    # Which version of a sound each of 40 spaced out plays started.
+    audio = Audio(enabled=False, seed=seed)
+    voices = [_Voice() for _ in range(VARIANTS)]
+    audio.sounds["hurt"] = voices  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+    clock = [0.0]
+    audio._now = lambda: clock[0]  # ruff: ignore[private-member-access]
+    order: list[int] = []
+    for _ in range(PLAYS):
+        before = [voice.started for voice in voices]
+        audio.play("hurt", Settings())
+        order.append(
+            next(i for i, v in enumerate(voices) if v.started > before[i])
+        )
+        clock[0] += 0.1
+    return order
+
+
+def test_a_sound_asked_for_again_takes_another_version() -> None:
+    """Never the version played last, and a seed fixes the order."""
+    order = _play_order(3)
+    assert order == _play_order(3)
+    assert all(a != b for a, b in pairwise(order))
+    assert len(set(order)) == VARIANTS
+
+
+def test_repeating_sounds_have_versions_at_other_pitches() -> None:
+    """Repeated sounds come in several takes of different length or grain."""
+    for name in (
+        "break",
+        "place",
+        "hit",
+        "hurt",
+        "pickup",
+        "chat",
+        "thud",
+        "bird",
+        "step_grass",
+        "break_wood",
+    ):
+        assert SOUNDS[name].variants >= VARIANTS
+        waves = [synthesize(name, v) for v in range(SOUNDS[name].variants)]
+        assert len({len(wave) for wave in waves}) > 1 or name.startswith((
+            "step",
+            "break_",
+            "bird",
+        ))
+        for first in range(len(waves)):
+            for second in range(first + 1, len(waves)):
+                assert not np.array_equal(waves[first], waves[second])

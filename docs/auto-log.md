@@ -2341,3 +2341,10 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
   - Focus: buttons already get an accent border at full width plus the hover fill; a focused text field now gets the thick border too (it had the half width one in a colour only).
   - Colour only: item tiers also stand in the names (iron, gold ...), a low health or hunger bar also thickens and pulses its border and the number changes with it; the minimap told players (green) from creatures (red) by colour alone, so players are now 3 tiles across against 2 and the own dot has a dark ring.
   - Left: the world map's dots and the player colours of name tags (the name is written beside them); `ruff check` reports `too-many-statements` for `App.__init__` in `client/app.py` (52 > 50, from another worker's commit).
+
+## Polish variety and lint (2026-12-02, worker C13)
+
+- Lint: `App.__init__` was 52 statements; the run state that needs the window and the assets moved to `App._init_state`. `ruff check`/`ruff format --check` clean. `pyright` (whole repo) still reports 28 errors in `tests/test_motion.py` and 1 in `tests/test_bundled_maps.py`, not from this change.
+- Audio variety: steps, blows, hurt, pickup, chat, thud, crush, clang, clack, splashes, map and hook sounds and the like now have five takes (`synth.VARIANTS`). Sounds with no grain of their own (`Sound.repitch`) get theirs by playing one recipe at the five pitches of `_PITCHES` (`_resampled`); the others use per-variant seeds and pitches as before. The footstep seed stride is 41 (31 made the fourth stone step harsh). Birds have six songs (`BIRD_SONGS`) at the five pitches, crickets five pitches.
+- `Audio.play` never repeats the take it played last for the same sound (`_pick`), always applies the +-8 % loudness jitter (also to resource pack sounds) and takes a `seed` for tests. The 40 ms retrigger guard, peak <= 0.6, zero edges and pack overrides (`sounds/<name>.ogg`, `<name>2`...) are unchanged. Tests: `test_a_sound_asked_for_again_takes_another_version`, `test_repeating_sounds_have_versions_at_other_pitches`.
+- Left: the game has no menu click sound at all (adding one is a feature, not a variant).

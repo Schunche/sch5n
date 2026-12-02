@@ -42,8 +42,10 @@ ACTIVE_SHARE = 0.05
 """Part of the peak below which the tail of a sound is not counted when its
 loudness is measured."""
 _SEED = 7
-_PITCHES = (1.0, 0.92, 1.1)
+_PITCHES = (1.0, 0.92, 1.1, 0.96, 1.05)
 """Pitch of each variant, as a multiple."""
+VARIANTS = len(_PITCHES)
+"""Versions made of the sounds that repeat most: steps, blows and the rest."""
 _EPSILON = 1e-9
 
 
@@ -65,6 +67,9 @@ class Sound:
     make: Recipe
     variants: int = 1
     """How many versions there are; one is picked at random each time."""
+    repitch: bool = False
+    """Whether the versions are the one recipe played higher and lower, for
+    sounds that have no grain of their own to vary."""
     level: float = 1.0
     """Loudness against the rest, up to 1."""
     bus: Bus = Bus.EFFECTS
@@ -182,6 +187,15 @@ def _grains(count: int, density: float, seed: int) -> np.ndarray:
     return grains / (float(np.max(grains)) or 1.0)
 
 
+def _resampled(wave: np.ndarray, factor: float) -> np.ndarray:
+    # Play a wave `factor` times faster, so higher and shorter.
+    count = max(2, int(len(wave) / factor))
+    shifted: np.ndarray = np.interp(
+        np.arange(count) * factor, np.arange(len(wave)), wave
+    )
+    return shifted
+
+
 def _pitch(variant: int) -> float:
     return _PITCHES[variant % len(_PITCHES)]
 
@@ -215,7 +229,7 @@ class _Step:
 
 def _step(voice: _Step, variant: int) -> np.ndarray:
     pitch = _pitch(variant)
-    seed = _SEED + 31 * variant
+    seed = _SEED + 41 * variant
     parts: list[tuple[float, np.ndarray]] = []
     if voice.thump > 0:
         parts.append((
@@ -781,9 +795,14 @@ def _chirp_wave(
     return shaped
 
 
+BIRD_SONGS = 6
+"""How many different bird calls there are."""
+
+
 def _bird(variant: int) -> np.ndarray:
-    # Three songs: rising chirps, a falling and rising call, a trill.
-    match variant % 3:
+    # Six songs: rising chirps, a falling and rising call, a trill, a pair
+    # of slurs, a long whistle and a stuttering chatter.
+    match variant % BIRD_SONGS:
         case 0:
             parts = [
                 (i * 0.1, _chirp_wave(0.07, 2900 + 120 * i, 3700, 30))
@@ -794,10 +813,23 @@ def _bird(variant: int) -> np.ndarray:
                 (0.0, _chirp_wave(0.14, 3500, 2800, 18)),
                 (0.17, _chirp_wave(0.1, 2800, 3900, 24)),
             ]
-        case _:
+        case 2:
             parts = [
                 (i * 0.045, _chirp_wave(0.035, 3300 + 600 * (i % 2), 3600, 0))
                 for i in range(6)
+            ]
+        case 3:
+            parts = [
+                (0.0, _chirp_wave(0.09, 2600, 3300, 22)),
+                (0.12, _chirp_wave(0.09, 3300, 2400, 22)),
+                (0.26, _chirp_wave(0.12, 2400, 3000, 26)),
+            ]
+        case 4:
+            parts = [(0.0, _chirp_wave(0.3, 2300, 2900, 9))]
+        case _:
+            parts = [
+                (i * 0.07, _chirp_wave(0.04, 3800 - 150 * i, 3400, 20))
+                for i in range(4)
             ]
     return _layers(*parts) * 0.8
 
@@ -812,7 +844,7 @@ def _cricket(variant: int) -> np.ndarray:
     t = np.arange(count) / SAMPLE_RATE
     gate = np.sin(2 * np.pi * 30 * t) > CHIRP_CUT
     pulses = _lowpass(gate.astype(float), 0.8)
-    pitch = (1.0, 0.95, 1.04)[variant % 3]
+    pitch = (1.0, 0.95, 1.04, 0.98, 1.07)[variant % 5]
     shaped: np.ndarray = (
         np.sin(2 * np.pi * 3900 * pitch * t) * pulses * _envelope(count, 2.0)
     )
@@ -993,49 +1025,83 @@ def _boss_roar(_variant: int) -> np.ndarray:
 
 def _recipes() -> dict[str, Sound]:
     sounds = {
-        "break": Sound(lambda _v: _noise(0.14, 6.0, low=0.5)),
+        "break": Sound(
+            lambda _v: _noise(0.14, 6.0, low=0.5),
+            variants=VARIANTS,
+            repitch=True,
+        ),
         "place": Sound(
             lambda _v: _noise(0.08, 7.0, low=0.8) + _tone(0.08, 180, 120, 7.0),
             level=0.85,
+            variants=VARIANTS,
+            repitch=True,
         ),
         "hit": Sound(
             lambda _v: (
                 _noise(0.1, 7.0, low=0.2) * 0.6 + _tone(0.1, 300, 100, 6.0)
             ),
             level=0.85,
+            variants=VARIANTS,
+            repitch=True,
         ),
-        "hurt": Sound(lambda _v: _tone(0.22, 260, 90, 4.0)),
+        "hurt": Sound(
+            lambda _v: _tone(0.22, 260, 90, 4.0),
+            variants=VARIANTS,
+            repitch=True,
+        ),
         "splash": Sound(
-            lambda _v: _softened(_noise(0.26, 4.5, low=0.7), 0.025)
+            lambda _v: _softened(_noise(0.26, 4.5, low=0.7), 0.025),
+            variants=VARIANTS,
+            repitch=True,
         ),
         "splash_out": Sound(
             lambda _v: _softened(
                 _noise(0.16, 7.0, low=0.78) * 0.6
                 + _tone(0.16, 1100, 650, 12.0) * 0.3,
                 0.02,
-            )
+            ),
+            variants=VARIANTS,
+            repitch=True,
         ),
-        "drip": Sound(_drip, variants=3, level=0.7, bus=Bus.AMBIENCE),
+        "drip": Sound(_drip, variants=VARIANTS, level=0.7, bus=Bus.AMBIENCE),
         "bubble": Sound(
             lambda _v: (
                 _tone(0.14, 180, 420, 8.0) + _noise(0.14, 9.0, low=0.5) * 0.3
             ),
             level=0.8,
+            variants=VARIANTS,
+            repitch=True,
         ),
         "growl": Sound(
             lambda _v: (
                 _tone(0.45, 220, 120, 2.5) * 0.7 + _noise(0.45, 3.0, low=0.8)
-            )
+            ),
+            variants=VARIANTS,
+            repitch=True,
         ),
-        "cricket": Sound(_cricket, variants=3, level=0.45, bus=Bus.AMBIENCE),
-        "chat": Sound(lambda _v: _tone(0.1, 880, 1320, 5.0), level=0.8),
-        "pickup": Sound(lambda _v: _tone(0.06, 600, 900, 8.0), level=0.7),
+        "cricket": Sound(
+            _cricket, variants=VARIANTS, level=0.45, bus=Bus.AMBIENCE
+        ),
+        "chat": Sound(
+            lambda _v: _tone(0.1, 880, 1320, 5.0),
+            level=0.8,
+            variants=VARIANTS,
+            repitch=True,
+        ),
+        "pickup": Sound(
+            lambda _v: _tone(0.06, 600, 900, 8.0),
+            level=0.7,
+            variants=VARIANTS,
+            repitch=True,
+        ),
         "ping": Sound(
             lambda _v: np.concatenate((
                 _tone(0.1, 990, 990, 6.0),
                 _tone(0.2, 1480, 1480, 6.0),
             )),
             level=0.8,
+            variants=VARIANTS,
+            repitch=True,
         ),
         "whisper": Sound(
             lambda _v: np.concatenate((
@@ -1043,43 +1109,73 @@ def _recipes() -> dict[str, Sound]:
                 _softened(_tone(0.12, 2350, 2350, 6.0), 0.01),
             )),
             level=0.7,
+            variants=VARIANTS,
+            repitch=True,
         ),
         "craft": Sound(
-            lambda _v: _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0)
+            lambda _v: (
+                _tone(0.12, 520, 780, 4.0) + _tone(0.12, 780, 1040, 4.0)
+            ),
+            variants=VARIANTS,
+            repitch=True,
         ),
-        "jab": Sound(_jab, variants=2, level=0.5, soften=DULL),
-        "thump": Sound(_thump, variants=3),
-        "thud": Sound(_thud, level=0.9),
-        "crumple": Sound(_crumple, level=0.6, soften=DULL),
-        "sand_land": Sound(_sand_land, level=0.6, soften=DULL),
-        "crush": Sound(_crush),
-        "break_glass": Sound(_glass_break, variants=2, level=0.9),
-        "waypoint": Sound(_waypoint, level=0.7),
-        "map_open": Sound(_map_open, level=0.5, soften=DULL),
-        "map_close": Sound(_map_close, level=0.45, soften=DULL),
+        "jab": Sound(_jab, variants=VARIANTS, level=0.5, soften=DULL),
+        "thump": Sound(_thump, variants=VARIANTS),
+        "thud": Sound(_thud, level=0.9, variants=VARIANTS, repitch=True),
+        "crumple": Sound(
+            _crumple, level=0.6, soften=DULL, variants=VARIANTS, repitch=True
+        ),
+        "sand_land": Sound(
+            _sand_land, level=0.6, soften=DULL, variants=VARIANTS, repitch=True
+        ),
+        "crush": Sound(_crush, variants=VARIANTS, repitch=True),
+        "break_glass": Sound(_glass_break, variants=VARIANTS, level=0.9),
+        "waypoint": Sound(
+            _waypoint, level=0.7, variants=VARIANTS, repitch=True
+        ),
+        "map_open": Sound(
+            _map_open, level=0.5, soften=DULL, variants=VARIANTS, repitch=True
+        ),
+        "map_close": Sound(
+            _map_close,
+            level=0.45,
+            soften=DULL,
+            variants=VARIANTS,
+            repitch=True,
+        ),
         "ready": Sound(_ready, level=0.65),
         "achievement": Sound(_achievement, level=0.8),
         "hook_fire": Sound(_hook_fire, level=0.7, soften=DULL),
-        "hook_latch": Sound(_hook_latch, level=0.85),
-        "hook_release": Sound(_hook_release, level=0.5),
-        "claw": Sound(_claw, variants=2, level=0.4, soften=DULL),
-        "clang": Sound(_clang),
-        "clack": Sound(_clack, level=0.9),
+        "hook_latch": Sound(
+            _hook_latch, level=0.85, variants=VARIANTS, repitch=True
+        ),
+        "hook_release": Sound(
+            _hook_release, level=0.5, variants=VARIANTS, repitch=True
+        ),
+        "claw": Sound(_claw, variants=VARIANTS, level=0.4, soften=DULL),
+        "clang": Sound(_clang, variants=VARIANTS, repitch=True),
+        "clack": Sound(_clack, level=0.9, variants=VARIANTS, repitch=True),
         "brew": Sound(_brew, level=0.7),
         "simmer": Sound(_simmer, level=0.6),
-        "chisel": Sound(_chisel, level=0.85),
-        "eat": Sound(_eat, variants=3, level=0.55, soften=DULL),
-        "drink": Sound(_drink, variants=3, level=0.55),
-        "deny": Sound(_deny, level=0.5),
-        "tool_break": Sound(_tool_break, variants=3, level=0.85),
-        "shoot": Sound(_shoot, variants=3, level=0.6),
-        "throw": Sound(_throw, variants=3, level=0.45, soften=DULL),
-        "arrow_hit": Sound(_arrow_hit, variants=3, level=0.7),
-        "splat": Sound(_splat, variants=3, level=0.7),
+        "chisel": Sound(_chisel, level=0.85, variants=VARIANTS, repitch=True),
+        "eat": Sound(_eat, variants=VARIANTS, level=0.55, soften=DULL),
+        "drink": Sound(_drink, variants=VARIANTS, level=0.55),
+        "deny": Sound(_deny, level=0.5, variants=VARIANTS, repitch=True),
+        "tool_break": Sound(_tool_break, variants=VARIANTS, level=0.85),
+        "shoot": Sound(_shoot, variants=VARIANTS, level=0.6),
+        "throw": Sound(_throw, variants=VARIANTS, level=0.45, soften=DULL),
+        "arrow_hit": Sound(_arrow_hit, variants=VARIANTS, level=0.7),
+        "splat": Sound(_splat, variants=VARIANTS, level=0.7),
         "boss_windup": Sound(_boss_windup, level=0.8),
         "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
         "boss_roar": Sound(_boss_roar, level=0.95),
-        "bird": Sound(_bird, variants=3, level=0.35, bus=Bus.AMBIENCE),
+        "bird": Sound(
+            _bird,
+            variants=BIRD_SONGS,
+            repitch=True,
+            level=0.35,
+            bus=Bus.AMBIENCE,
+        ),
         "wind": Sound(_wind, level=0.55, bus=Bus.AMBIENCE, loop=True),
         "rain_open": Sound(_rain_open, level=0.5, bus=Bus.AMBIENCE, loop=True),
         "rain_roof": Sound(
@@ -1090,11 +1186,11 @@ def _recipes() -> dict[str, Sound]:
     for name, voice in STEPS.items():
         sounds[f"step_{name}"] = Sound(
             partial(_step, voice),
-            variants=3,
+            variants=VARIANTS,
             level=0.22,
             soften=DULL if name in NOISY_STEPS else SOFTEN,
         )
-    sounds[f"step_{WATER_STEP}"] = Sound(_wade, variants=3, level=0.3)
+    sounds[f"step_{WATER_STEP}"] = Sound(_wade, variants=VARIANTS, level=0.3)
     for action, blow in BLOWS.items():
         for name, voice in STEPS.items():
             if name == PLAIN_BLOCK_SURFACE or (
@@ -1103,7 +1199,7 @@ def _recipes() -> dict[str, Sound]:
                 continue  # stone is the bare name; glass shatters apart
             sounds[f"{action}_{name}"] = Sound(
                 partial(_blow, voice, blow),
-                variants=3,
+                variants=VARIANTS,
                 level=blow.level,
                 soften=DULL if name in NOISY_STEPS else SOFTEN,
             )
@@ -1135,6 +1231,8 @@ def render(name: str, variant: int = 0) -> np.ndarray:
     """
     sound = SOUNDS[name]
     wave = np.asarray(sound.make(variant), dtype=float)
+    if sound.repitch:
+        wave = _resampled(wave, _pitch(variant))
     wave -= float(np.mean(wave))
     if not sound.loop:
         wave = _lowpass(wave, sound.soften)

@@ -105,6 +105,8 @@ RETRIGGER_SECONDS = 0.04
 """Shortest time between two plays of the same sound. A magnet pulling in a
 stack of items or a fast build asks for the same blip every tick, which
 stacked on itself into a buzz and used up the channels."""
+MIN_CHOICE = 2
+"""Versions under which the last one played may not be left out."""
 BED_SILENCE = 0.002
 """Volume under which a bed is stopped instead of played inaudibly."""
 
@@ -200,11 +202,13 @@ class Audio:
         *,
         enabled: bool = True,
         resources: ResourceStack | None = None,
+        seed: int | None = None,
     ) -> None:
         """Open the mixer unless `enabled` is false.
 
         Sounds and music that the packs of `resources` have replace the
-        made ones.
+        made ones. `seed` fixes which version and loudness each play gets,
+        for tests.
         """
         self.resources = resources
         self.replaced: set[str] = set()
@@ -227,7 +231,8 @@ class Audio:
         self._ready = False
         self._now = time.monotonic
         self._last_played: dict[str, float] = {}
-        self._rng = np.random.default_rng()
+        self._rng = np.random.default_rng(seed)
+        self._last_variant: dict[str, int] = {}
         if not enabled:
             return
         try:
@@ -355,14 +360,30 @@ class Audio:
         if last is not None and 0 <= now - last < RETRIGGER_SECONDS:
             return
         self._last_played[name] = now
-        if len(variants) > 1:
-            volume *= 1.0 + float(
-                self._rng.uniform(-VOLUME_JITTER, VOLUME_JITTER)
-            )
-        chosen = variants[int(self._rng.integers(len(variants)))]
+        volume *= 1.0 + float(self._rng.uniform(-VOLUME_JITTER, VOLUME_JITTER))
+        chosen = variants[self._pick(name, len(variants))]
         channel = chosen.play()
         if channel is not None:  # every channel may be busy
             channel.set_volume(*stereo_volumes(volume, pan))
+
+    def _pick(self, name: str, count: int) -> int:
+        """Choose which version of a sound to play.
+
+        Never the one played last, so a run of steps or a crowd striking at
+        once does not repeat a take.
+
+        Returns:
+            int: Index from 0 to `count`.
+
+        """
+        last = self._last_variant.get(name)
+        if last is None or count < MIN_CHOICE:
+            chosen = int(self._rng.integers(count))
+        else:
+            chosen = int(self._rng.integers(count - 1))
+            chosen += chosen >= last
+        self._last_variant[name] = chosen
+        return chosen
 
     def cue(self, cue: Cue, settings: Settings) -> None:
         """Play a sound as the cue says."""
