@@ -301,6 +301,16 @@ TOUCH_CONTROLS = Controls(
 """The controls the tips name with the touch controls on."""
 
 
+def _count(number: int, noun: str) -> str:
+    """Write a count for the F3 lines: `1 player`, `2 players`.
+
+    Returns:
+        str: The number and the noun, in the plural unless it is one.
+
+    """
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     """Plays a game served by a server, local or remote."""
 
@@ -4382,16 +4392,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             (
                 f"{len(world.tilemap)} tiles, "
                 f"{len(world.ambience.particles)} particles, "
-                f"{len(world.floating_items)} items"
+                f"{_count(len(world.floating_items), "item")}"
             ),
             f"wind {world.ambience.wind.strength:+.2f}",
             self._clock_line(),
-            f"{len(world.mobs)} creatures",
+            _count(len(world.mobs), "creature"),
             (
                 f"{world.difficulty.label} difficulty, cheats "
                 f"{"on" if world.cheats else "off"}"
             ),
-            f"{world.server_name}: {len(world.players)} players",
+            f"{world.server_name}: {_count(len(world.players), "player")}",
             (
                 f"{len(world.pending)} inputs ahead of the server "
                 f"(~{len(world.pending) * 1000 // app.tick_rate} ms), "
