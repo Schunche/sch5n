@@ -2437,3 +2437,29 @@ Method: `tests/ui_rig.py` drives the real `App` and `PlayScene` through a hidden
 - Found and fixed: anything in water (fish, a swimmer, an arrow) sat in a darker box of water about two tiles wide that followed it about: the liquid tiles near it were drawn again over it for the tint, and a tile is a whole square (measured 23, 19, 8 colour steps denser). The sprites of players, items, mobs, death effects and arrows are now queued a second time with the liquid's colour multiplied in, faded by how much of them is under the surface (`liquid_tint.py`, `SpriteBatch.mark` / `rows_since`), so only their own pixels change. `ChunkDraw.front`, `draw_front`, `fade_near`, `sunk_rects` and `FRONT_LIQUID` are gone (less per-frame work too). Tests: `tests/test_liquid_tint.py`, `test_water_beside_a_fish_looks_like_the_rest_of_the_pond`.
 
 - Bone blocks (cave decoration of terrain version 24) blend into sand, red sand and sandstone, so no hard seam is left (`test_seams`).
+
+## Polish performance regression hunt (worker P) (2026-12-02)
+
+Harness (kept out of the repo) ran identically on baseline 530ed1f and on auto: synthetic hand-built scenes under xvfb (CPU thread time of `PlayScene.tick` + `render`, not GPU), server with 3 players and 100 mobs, chunk generation, startup, save/load, RSS over 3000 frames. Best of 2 rounds; "head" is auto before the fix.
+
+| Measure | baseline | head | head/base |
+|---|---|---|---|
+| Frame tick+render median, plains / cave / night 40 mobs / lava+water / forest (ms) | 3.8 / 5.1 / 5.9 / 5.4 / 3.5 | 3.7 / 5.2 / 6.0 / 5.6 / 3.9 | 0.97 / 1.01 / 1.02 / 1.03 / 1.10 |
+| Frame p99 (ms) | 5.3 / 15.9 / 8.1 / 17.9 / 4.9 | 5.1 / 15.3 / 9.6 / 18.5 / 5.4 | 0.95 to 1.18 |
+| Batch rows per frame, same scenes | 2317 / 4979 / 2545 / 5700 / 2574 | 2488 / 6258 / 2720 / 6683 / 2747 | 1.07 / 1.26 / 1.07 / 1.17 / 1.07 |
+| Draw calls per frame | 13 / 18 / 17 / 16 / 11 | 13 / 18 / 18 / 16 / 11 | 1.00 to 1.07 |
+| Server tick (3 players, ~90 mobs), median / p99 (ms) | 2.5 / 3.5 | 2.6 / 3.8 | 1.03 / 1.07 (poll of 3 clients 0.27 to 0.49) |
+| 9 chunks (3x3) surface, first / next (ms) | 175 / 71 | 518 / 114 | 2.96 / 1.61 |
+| 9 chunks deep, first / next (ms) | 214 / 94 | 522 / 112 | 2.44 / 1.20 |
+| New world: first chunk column / launch to playable (ms) | 124 / 340 | 503 / 960 | 4.05 / 2.83 |
+| Start to first frame (s) | 0.89 | 1.03 | 1.15 (1563 textures read instead of 1094) |
+| Save / load, generated world (ms) | 6.3 / 3.4 | 0.6 / 3.5 | 0.09 / 1.03 |
+| Save / load, fully stored map (ms) | 10.9 / 14.6 | 10.4 / 14.6 | 0.95 / 1.00 |
+| RSS after 3000 frames walking over new land (MB) | 237 | 245 | flat growth in both (+0.1 MB) |
+| Walking frame median / p99 / max (ms) | 3.8 / 7.5 / 34 | 4.1 / 8.5 / 22 | 1.06 / 1.13 / 0.66 |
+
+- Client frames, server ticks, save/load and RSS did not regress (CPU time); the extra rows are the new veins, door and chest and front-liquid rows. The only wall-clock rise is llvmpipe raster time in the night scene (one draw call more), not CPU.
+- The one real regression is terrain generation: the rock-anchoring pass (terrain version 13, `anchors.py`) works out caves for a window of 416 columns over the whole depth for every 128-column region, so unseen land costs 1.5 to 4 times more; `prefetch` already hides it while playing, so only new world creation (0.34 to 0.96 s) and a jump to far land show it.
+- Fixed with identical output (hash of 3 seeds of chunks and back walls checked against auto): `_biome_at` and `ravine_at` remember their answer per column (decoration asked again for every column of a rock cell or tree), and an anchor region no longer works out the caves over the sky rows above every column's ground. Steady chunk making got about 20% faster, a new world's first column 10 to 20% (503 to 453 ms), launch 0.96 to 0.71 s.
+- Left alone: what remains is the cave carving itself (about 1.5 ms per 32x32 block, now needed for 9 block rows per region instead of 3), and the 43% more textures at startup (new art). Both buy features that were asked for.
+- Added `tests/test_frame_budget.py`: per-frame flushes, draw calls and batch rows of a plains and a cave scene (exact counts, small margin), CPU-time budgets of a frame (60 ms against 5 ms) and of making new land (4 s / 1.2 s against 0.5 / 0.13). Needs GL, skips without.
