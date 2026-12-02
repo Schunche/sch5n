@@ -203,6 +203,10 @@ PLAYER_DOT = (80, 220, 110)
 SELF_DOT = (250, 240, 120)
 PET_DOT = (110, 190, 255)
 """Minimap colour of a tamed wolf."""
+PLAYER_DOT_SIZE = 3.0
+"""Tiles across of a player's minimap dot; a creature's is 2."""
+SELF_RING_SIZE = 4.0
+"""Tiles across of the dark ring under the own dot."""
 HURT_FLASH_TICKS = 12
 PICKUP_SIZE = 16
 PICKUP_ICON = 20
@@ -3559,6 +3563,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             color: tuple[int, int, int],
             *,
             secret: bool = True,
+            across: float = 2.0,
         ) -> None:
             tx = int(pos[0] // size) - cx + half_w
             ty = int(pos[1] // size) - cy + half_h
@@ -3567,20 +3572,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     return
                 app.batch.shape(
                     (
-                        x + (tx - 0.5) * scale,
-                        y + (ty - 0.5) * scale,
-                        2 * scale,
-                        2 * scale,
+                        x + (tx + 0.5 - across / 2) * scale,
+                        y + (ty + 0.5 - across / 2) * scale,
+                        across * scale,
+                        across * scale,
                     ),
                     rgba(color),
                 )
 
+        # Players are drawn bigger than creatures, and the own dot sits on a
+        # dark ring, so none of it depends on telling red from green.
         for mob in self.world.mobs.values():
             dot(mob.body.center, PET_DOT if mob.tamed else MOB_DOT)
         for other_id, other in self.world.players.items():
             if other_id != self.world.local_id:
-                dot(other.body.center, PLAYER_DOT)
-        dot(player.body.center, SELF_DOT, secret=False)
+                dot(other.body.center, PLAYER_DOT, across=PLAYER_DOT_SIZE)
+        dot(player.body.center, (0, 0, 0), secret=False, across=SELF_RING_SIZE)
+        dot(player.body.center, SELF_DOT, secret=False, across=PLAYER_DOT_SIZE)
 
     def _bosses(self) -> list[Mob]:
         """List the bosses that are around.
