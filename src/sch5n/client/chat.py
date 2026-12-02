@@ -408,6 +408,20 @@ class Entry:
     """When the line was said; the arrival if the server did not say."""
 
 
+def clip(text: str, fits: int) -> str:
+    """Cut text to `fits` characters, ending with `...` if it was cut.
+
+    Returns:
+        str: The text, or its start and `...`.
+
+    """
+    if len(text) <= fits:
+        return text
+    if fits <= len("..."):
+        return text[:fits]
+    return text[: fits - len("...")] + "..."
+
+
 def word_start(text: str) -> int:
     """Find where the last word of a chat line starts, after any slash.
 
@@ -969,6 +983,7 @@ class ChatBox:
                 width - 4 * PADDING,
                 caret=caret,
             )
+            self._draw_scrolled(batch, text, style, self.field_rect)
 
     def _draw_suggestions(
         self,
@@ -1237,6 +1252,36 @@ class ChatBox:
                 rgba(style.color("text")),
             )
 
+    def _draw_scrolled(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+    ) -> None:
+        """Say at the end of the box how far back the lines are scrolled.
+
+        Nothing is said when the typed text would run under it.
+        """
+        if not self.scroll:
+            return
+        label = tr("{count} newer lines (PgDn)", count=self.scroll)
+        room = field.w - 2 * PADDING
+        taken = text.measure(self.edit.text, TEXT_SIZE)[0]
+        width, height = text.measure(label, TEXT_SIZE)
+        if taken + width + 2 * PADDING > room:
+            return
+        text.draw(
+            batch,
+            label,
+            (field.right - PADDING, field.y + (field.h - height) / 2),
+            TextStyle(
+                size=TEXT_SIZE,
+                color=rgba(style.color("text_dim")),
+                anchor=Anchor.TOP_RIGHT,
+            ),
+        )
+
     def hint(self) -> str:
         """Possible words or the usage, for the line above the box.
 
@@ -1303,7 +1348,7 @@ class ChatBox:
             if note and lead < room:
                 text.draw(
                     batch,
-                    note[: max(0, room - lead - pad)],
+                    clip(note, max(0, room - lead - pad)),
                     (point + (len(line) + pad) * char_w, y),
                     TextStyle(
                         size=TEXT_SIZE, color=rgba(style.color("text_dim"))
@@ -1323,7 +1368,7 @@ class ChatBox:
         if not hint:
             return
         char_w = max(1, text.measure("M", TEXT_SIZE)[0])
-        hint = hint[: max(8, int((width - 2 * PADDING) // char_w))]
+        hint = clip(hint, max(8, int((width - 2 * PADDING) // char_w)))
         x, y = origin
         height = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         batch.shape(

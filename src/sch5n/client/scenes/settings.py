@@ -1678,6 +1678,15 @@ class SettingsScene(Scene):
             line += " " + tr("(takes effect on the next start)")
         return line
 
+    def _preview(self, option: Option) -> None:
+        """Make a click at the new volume, to hear what a slider set.
+
+        Music and ambience are heard as they are; only the effects, and the
+        master volume over them, are silent until something happens.
+        """
+        if option in {Option.MASTER_VOLUME, Option.EFFECTS_VOLUME}:
+            self.app.audio.play("ui_click", self.app.settings)
+
     def _drag_to(self, x: float) -> None:
         """Move the dragged slider to screen position `x`."""
         option = self.dragging
@@ -1990,6 +1999,7 @@ class SettingsScene(Scene):
             case OptionRow(option) if option not in TEXT_OPTIONS:
                 change_option(self.app, option, step)
                 self.message = self._option_message(option)
+                self._preview(option)
                 self.layout()
             case PackRow() as pack_row if pack_row.pack.usable:
                 self._use_pack(pack_row, step)
@@ -2046,6 +2056,8 @@ class SettingsScene(Scene):
             case MouseButtonEvent() if event.pressed:
                 self._on_click(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
+                if self.dragging is not None:
+                    self._preview(self.dragging)
                 self.dragging = None
             case MouseMoveEvent(pos=(x, _)):
                 self.focus.index = None

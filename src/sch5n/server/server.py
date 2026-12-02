@@ -969,7 +969,10 @@ class Server:
             suffix = f": {ban.reason}" if ban.reason else "."
             return f"You are banned from this server{suffix}"
         if self.whitelist and fold(name) not in self.whitelist:
-            return "You are not on this server's whitelist."
+            return (
+                "You are not on this server's whitelist. "
+                "Ask the host to add your name."
+            )
         if self.player_count >= self.max_players:
             return "The server is full."
         return ""
@@ -1248,6 +1251,8 @@ class Server:
             case "":
                 pass
             case _:
+                if command not in {"help", "?"}:
+                    lines.append(f"Unknown command '{command}'.")
                 lines.append(
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
                     "players, difficulty."

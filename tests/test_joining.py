@@ -497,7 +497,11 @@ def fill_up(server: Server) -> None:
     ("prepare", "expected"),
     [
         (ban_guest, "You are banned from this server: rude"),
-        (whitelist_others, "You are not on this server's whitelist."),
+        (
+            whitelist_others,
+            "You are not on this server's whitelist."
+            " Ask the host to add your name.",
+        ),
         (fill_up, "The server is full."),
     ],
 )

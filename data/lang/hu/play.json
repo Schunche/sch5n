@@ -1,6 +1,7 @@
 {
   "{button} click": "{button} kattintás",
   "Left click": "Bal kattintás",
+  "{count} newer lines (PgDn)": "{count} újabb sor (PgDn)",
   "Right click": "Jobb kattintás",
   "Stick left": "Bal bot",
   "right": "jobb",

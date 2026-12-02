@@ -1073,6 +1073,18 @@ class ClientSession:
         connection.flush()
 
     @property
+    def quiet_seconds(self) -> float:
+        """Seconds since the server last sent anything, while playing.
+
+        Returns:
+            float: Zero before the world is here and once the session ends.
+
+        """
+        if self.state is not SessionState.PLAYING:
+            return 0.0
+        return monotonic() - self._heard
+
+    @property
     def arriving(self) -> tuple[int, int] | None:
         """How much of the world has come, and how big it is, in bytes.
 

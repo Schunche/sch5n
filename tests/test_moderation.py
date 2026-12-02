@@ -252,8 +252,9 @@ def test_the_console_moderates(server: Server, content: Content) -> None:
     assert server.run_console("banlist") == ["Nobody is banned."]
     assert server.run_console("kick") == [f"Use {usage("kick")}."]
     assert server.run_console("kick ghost") == ["Nobody is called 'ghost'."]
-    assert server.run_console("dance")[0].startswith("Commands:")
+    assert server.run_console("dance")[0] == "Unknown command 'dance'."
     assert server.run_console("say") == ["Use say <text>."]
+    assert server.run_console("help")[0].startswith("Commands:")
     assert server.run_console("   ") == []
 
 
@@ -288,7 +289,10 @@ def test_a_whitelist_lets_only_its_names_in(
     assert try_join(server, content, "alice").state is SessionState.PLAYING
     assert try_join(server, content, "Bob Smith").state is SessionState.PLAYING
     refused = try_join(server, content, "mallory")
-    assert refused.error == "You are not on this server's whitelist."
+    assert (
+        refused.error == "You are not on this server's whitelist."
+        " Ask the host to add your name."
+    )
     server.set_whitelist([])
     assert try_join(server, content, "mallory").state is SessionState.PLAYING
 
