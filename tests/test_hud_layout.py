@@ -281,3 +281,16 @@ def test_the_column_stays_at_the_top_where_it_fits() -> None:
     plan = plan_hud(busy_spec((1280, 720), 2))
     assert plan.vitals is not None
     assert plan.vitals.y == PAD
+
+
+def test_an_open_chat_with_no_free_place_covers_the_panels() -> None:
+    """A chat with no free place is drawn over the panels, so typing shows."""
+    window = (640, 360)
+    panels = (Rect(0, 0, window[0], window[1]),)
+    shut = plan_hud(busy_spec(window, 2, panels=panels))
+    assert shut.chat is None
+    plan = plan_hud(busy_spec(window, 2, panels=panels, chat_open=True))
+    assert plan.chat is not None
+    assert plan.chat.bottom <= window[1] - PAD
+    assert plan.chat.y >= 0
+    assert plan.chat.right <= window[0]

@@ -320,6 +320,9 @@ class HudSpec:
     chat_top: bool = False
     """Whether the chat hangs under the hotbar and grows down, as with the
     touch controls, instead of standing at the bottom."""
+    chat_open: bool = False
+    """Whether the chat box is being typed in; it is shown over the panels
+    if no free place is left, so that what is typed can be seen."""
     debug: DebugSpec | None = None
     flow: Sequence[FlowItem] = ()
     death: tuple[float, float] | None = None
@@ -586,6 +589,13 @@ def _chat(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
             plan.chat = Rect(left, y, spec.chat_width, height)
             taken.append(plan.chat)
             return
+    if spec.chat_open:
+        # No gap between the panels: the chat covers them, it is drawn last.
+        height = spec.chat_height(spec.screen[1] - 2 * pad)
+        if height > 0:
+            y = upper if spec.chat_top else spec.screen[1] - pad - height
+            plan.chat = Rect(first, y, spec.chat_width, height)
+            taken.append(plan.chat)
 
 
 def _debug(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
