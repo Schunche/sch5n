@@ -82,6 +82,9 @@ MOON_COLORS: dict[str, Color] = {
     ".": (52, 60, 100),
 }
 """Lit moon, its craters, and the dark side."""
+DARK_SIDE_ALPHA = 0.5
+"""How much of the dark side shows: the sky is left to shine through, so a
+new moon is a faint ghost instead of a dark hole in a dusk or dawn sky."""
 MOON_PHASES = 8
 MOON_LIFT = 1.25
 """Most the moon is made brighter, to stand against the night tint."""
@@ -280,6 +283,6 @@ def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional
                     MOON_CELL,
                     MOON_CELL,
                 ),
-                rgba(color, night),
+                rgba(color, night * (DARK_SIDE_ALPHA if cell == "." else 1.0)),
                 pixel=0,
             )
