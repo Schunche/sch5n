@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.chat import ChatKind
+from sch5n.game.commands import NOTES, suggestion_note
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from sch5n.net.notices import describe_connect_error, describe_end
@@ -212,3 +213,12 @@ def test_boss_names_start_with_a_consonant() -> None:
     for kind in KINDS.values():
         if kind.boss:
             assert names[kind.display_name][0].lower() not in "aáeéiíoóöőuúüű"
+
+
+def test_every_command_note_is_translated() -> None:
+    """The note beside a command in the suggestions has a translation."""
+    translated = catalog()
+    assert not [
+        note for note in NOTES.values() if not translated.get(note, "").strip()
+    ]
+    assert suggestion_note("", "players") == "Kik vannak online"

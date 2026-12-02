@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
+from sch5n.i18n import tr
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -400,7 +401,7 @@ def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     if " " in before or word not in listed(cheats=cheats):
         return ""
     args = usage(word, cheats=cheats).removeprefix(f"/{word}").strip()
-    note = NOTES.get(word, "")
+    note = tr(NOTES.get(word, ""))
     short = args if len(args) <= MAX_ARGS_SHOWN else ""
     return f"{short}  {note}".strip()
 

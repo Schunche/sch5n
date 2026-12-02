@@ -2515,3 +2515,7 @@ Fuzzer (`tests/ui_fuzz.py`, new `tests/ui_fuzz_screens.py`, `tests/ui_rig.py`): 
 - Found by the extended fuzz: pasting with nothing (or no text) on the clipboard logged a glfw warning ("Failed to convert selection to string"); `FORMAT_UNAVAILABLE` is now only a debug line.
 - The unexplained `trash_can` in the creative ledger: creative hands out no trash can item. A placed trash can block was broken at once by a click on the world (creative breaks instantly, in a frame the "button held" test did not see) and its drop was new items. The fuzzer now mends broken stations and restarts the count (`test_a_trash_can_in_the_ledger_is_the_block_the_input_broke`).
 - Pyright is at 0 errors again: typed narrowing in `test_gl_leaks`, `test_window_backends`, `test_wyrm_soak` (which set a `vx` the player does not have; it now zeroes the body's velocity), `ui_fuzz`, `ui_rig` (real methods for the held keys and buttons).
+
+## Polish i18n and docs sweep (worker H)
+
+- Hungarian: the note beside a command in the chat suggestions ("Who is online", "Look at or change the time (host)", ...) was shown in English; `suggestion_note` translates it and the 26 bare notes are in `lang/hu/game.json`. Test: `test_every_command_note_is_translated`.
