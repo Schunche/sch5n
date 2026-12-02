@@ -3,13 +3,29 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+import glfw
+import moderngl
 import pytest
 
+from sch5n.client.app import App, Options
 from sch5n.client.render.daynight import (
     DARK_SIDE_ALPHA,
     MOON_CELL,
     draw_stars_and_moon,
 )
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.window import WindowError
+from sch5n.world.save import World
+from sch5n.world.tilemap import TileMap
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+TILE = 32
+MOSTLY_RAIN = 0.2
+MOSTLY_SNOW = 0.95
 
 
 class Recorder:
@@ -177,3 +193,68 @@ def test_the_sky_glow_sits_where_the_sun_disc_is_drawn() -> None:
         assert left + SUN_SIZE * SUN_CELL / 2 == pytest.approx(
             across * screen[0], abs=1
         )
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with its own settings file.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+def test_rain_turns_to_snow_over_a_moment_at_a_border(app: App) -> None:
+    """Crossing from grass to snow does not switch the weather in a frame."""
+    blocks = app.content.blocks
+    grass, snow = blocks.id_of("grass"), blocks.id_of("snow")
+    tilemap = TileMap(blocks)
+    for x in range(-60, 61):
+        for y in range(12):
+            tilemap.set(x, y, grass if x < 0 else snow)
+    play = PlayScene.singleplayer(app, World("w", tilemap, {}), None)
+    for _ in range(3):
+        play.tick()
+    assert play.server is not None
+    game = play.server.game
+    body = game.player.body
+    body.x, body.y, body.vy = -20 * TILE, -6 * TILE, 0.0
+    game.sky.set("rain", game.clock, app.tick_rate)
+    for _ in range(30):
+        play.tick()
+    renderer = play.renderer
+    app.tick_alpha = 1.0
+
+    def look(column: int) -> None:
+        play.camera.center_x = column * TILE + 10
+        play.camera.center_y = -2 * TILE
+        # Only the weather matters here, not the rest of the picture.
+        renderer.draw_rain(play.world, play.camera)
+        app.batch.flush()
+
+    for _ in range(60):
+        look(-20)
+    assert renderer.snow_mix == pytest.approx(0.0)
+    look(20)
+    first = renderer.snow_mix
+    # A frame after crossing, it is mostly still rain.
+    assert 0.0 < first < MOSTLY_RAIN
+    for _ in range(80):
+        look(20)
+    assert renderer.snow_mix > MOSTLY_SNOW
+    play.leave(save=False)

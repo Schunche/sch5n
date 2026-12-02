@@ -2016,6 +2016,8 @@ STORM_DENSITY = 1.6
 """How many more streaks a storm has than a shower."""
 RAIN_COVER_SPEED = 0.08
 """Share of the way rain fades in or out each frame, under or from a roof."""
+SNOW_MIX_SPEED = 0.06
+"""Share of the way rain turns to snow (or back) each frame, at a border."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -2049,6 +2051,8 @@ class WorldRenderer:
         self._torch_memo: Memo[np.ndarray] = Memo()
         self._night_memo: Memo[np.ndarray] = Memo()
         self._ground_memo: Memo[Ground] = Memo()
+        self.snow_mix = 0.0
+        """How much of the fall is snow: 0 rain, 1 snow."""
         self.rain_cover = 1.0
         """How much rain reaches the camera: 0 under a roof, 1 in the open."""
         self.biome_sky = BiomeSky()
@@ -2303,22 +2307,32 @@ class WorldRenderer:
         fall = weather.rain * self.rain_cover
         fall *= 1.0 - dryness(self.biome_sky.weights)
         floor = self._rain_floor(world, camera) if fall > MIN_FALL else None
-        if self.snowing_here(world, camera):
-            draw_snow(
-                app.batch, app.screen, fall, world.clock, wind, floor=floor
-            )
+        snowy = 1.0 if self.snowing_here(world, camera) else 0.0
+        if fall > MIN_FALL:
+            # Crossing into the snow, the rain turns to flakes over a
+            # moment instead of switching in one frame.
+            self.snow_mix += (snowy - self.snow_mix) * SNOW_MIX_SPEED
         else:
-            draw_rain(
-                app.batch,
-                app.screen,
-                fall,
-                world.clock,
-                (
-                    wind * (STORM_BEND if weather.storm else 1.0),
-                    STORM_DENSITY if weather.storm else 1.0,
-                ),
-                floor=floor,
-            )
+            self.snow_mix = snowy
+        draw_snow(
+            app.batch,
+            app.screen,
+            fall * self.snow_mix,
+            world.clock,
+            wind,
+            floor=floor,
+        )
+        draw_rain(
+            app.batch,
+            app.screen,
+            fall * (1.0 - self.snow_mix),
+            world.clock,
+            (
+                wind * (STORM_BEND if weather.storm else 1.0),
+                STORM_DENSITY if weather.storm else 1.0,
+            ),
+            floor=floor,
+        )
         draw_fog(app.batch, app.screen, weather.fog, world.clock)
         draw_flash(app.batch, app.screen, flash * self.rain_cover)
 
