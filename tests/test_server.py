@@ -732,7 +732,7 @@ def test_a_map_that_does_not_exist_is_told_not_dumped_as_a_traceback(
             "--worlds-dir",
             str(tmp_path),
         ])
-    assert "There is no map called no_such_map" in caplog.text
+    assert "no_such_map.json does not exist" in caplog.text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")

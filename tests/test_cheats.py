@@ -339,8 +339,7 @@ def test_give_names_an_item_it_does_not_know(content: Content) -> None:
     server, alice, bob = hosted(content, CHEATY)
     alice.say("/give oak plankz 3")
     step(server, [alice, bob], 2)
-    assert said(alice)[-2] == "There is no item called oak plankz."
-    assert said(alice)[-1].startswith("Use /give")
+    assert said(alice)[-1] == "No item called 'oak plankz'."
 
 
 def test_a_guest_may_go_home_with_cheats_on(content: Content) -> None:

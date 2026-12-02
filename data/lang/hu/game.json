@@ -253,7 +253,6 @@
  "You were banned by the server: {reason}": "A szerver kitiltott: {reason}",
  "Invalid inventory slot": "Érvénytelen eszköztárhely",
  "Unknown item": "Ismeretlen tárgy",
- "There is no item called {name}.": "Nincs {name} nevű tárgy.",
  "Invalid chest slot": "Érvénytelen ládahely",
  "Inputs out of order": "A bemenetek sorrendje hibás",
  "Unexpected {type} message": "Váratlan üzenet: {type}",
