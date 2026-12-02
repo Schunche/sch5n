@@ -93,13 +93,14 @@ def _play(
     options: Options,
     first: Callable[[App], Scene],
     arguments: Sequence[str] | None = None,
+    program: str = "client",
 ) -> None:
     """Open the window and run until it closes.
 
     A failure to start, or an error that stops the game, is logged and
     shown in a dialog, not left as a traceback in a console nobody sees.
     Where no window with OpenGL 3.3 can be opened and `arguments` (the
-    client's own) are given, Windows gets a software OpenGL and the game
+    program's own) are given, Windows gets a software OpenGL and the game
     is started again with it (see `software_gl`).
 
     Raises:
@@ -112,7 +113,7 @@ def _play(
         if arguments is not None and isinstance(error, GRAPHICS_ERRORS):
             LOGGER.warning("No window with OpenGL 3.3", exc_info=error)
             try:
-                code = software_gl.retry(arguments)
+                code = software_gl.retry(arguments, program=program)
             except software_gl.SoftwareGLError as failure:
                 LOGGER.error(
                     "The software OpenGL is not available: %s",
@@ -261,6 +262,7 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
     if args.edit_default and not is_protected(map_path):
         parser.error("--edit-default only edits the default map; use --edit")
 
+    software_gl.enter()
     _init()
     _apply_window_choice(parser, args)
     _play(
@@ -276,6 +278,8 @@ def viewer_main(argv: Sequence[str] | None = None) -> None:
             editing=args.edit or args.edit_default,
             edit_default=args.edit_default,
         ),
+        arguments=list(sys.argv[1:] if argv is None else argv),
+        program="view",
     )
 
 

@@ -183,6 +183,16 @@ def test_the_game_starts_again_with_sdl_es_and_the_dlls(
     assert code == EXIT
     ((command, env),) = started
     assert command[1:] == ["-m", "sch5n", "client", "--seed", "2"]
+    started.clear()
+    software_gl.retry(
+        ["--map", "m"],
+        program="view",
+        environ={"PATH": "x"},
+        target=tmp_path,
+        run=run,
+        download=lambda _url: wheel,
+    )
+    assert started[0][0][1:] == ["-m", "sch5n", "view", "--map", "m"]
     assert env["SCH5N_WINDOW"] == "sdl"
     assert env["SCH5N_GL"] == "es"
     assert env[software_gl.VARIABLE] == str(tmp_path)
@@ -267,15 +277,33 @@ def test_a_missing_opengl_starts_the_game_again_with_the_software_one(
     """The exit code is the restarted game's, with no dialog of ours."""
     given: list[list[str]] = []
 
-    def retry(arguments: list[str]) -> int:
-        given.append(arguments)
+    def retry(arguments: list[str], program: str = "client") -> int:
+        given.append([program, *arguments])
         return EXIT
 
     monkeypatch.setattr(software_gl, "retry", retry)
     with pytest.raises(SystemExit) as ended:
         client_entry.main(["--seed", "4"])
     assert ended.value.code == EXIT
-    assert given == [["--seed", "4"]]
+    assert given == [["client", "--seed", "4"]]
+    assert not entry
+
+
+def test_the_map_viewer_starts_again_with_the_software_one_too(
+    entry: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The viewer is started again as `view`, with its own options."""
+    given: list[list[str]] = []
+
+    def retry(arguments: list[str], program: str = "client") -> int:
+        given.append([program, *arguments])
+        return EXIT
+
+    monkeypatch.setattr(software_gl, "retry", retry)
+    with pytest.raises(SystemExit) as ended:
+        client_entry.viewer_main(["--edit", "--map", "nothing_here"])
+    assert ended.value.code == EXIT
+    assert given == [["view", "--edit", "--map", "nothing_here"]]
     assert not entry
 
 
@@ -286,8 +314,8 @@ def test_a_failed_download_is_told_in_the_dialog(
 ) -> None:
     """The player learns what to check."""
 
-    def retry(arguments: list[str]) -> int:
-        del arguments
+    def retry(arguments: list[str], program: str = "client") -> int:
+        del arguments, program
         msg = "Could not download the software OpenGL: offline"
         raise software_gl.SoftwareGLError(msg)
 

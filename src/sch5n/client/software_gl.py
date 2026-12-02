@@ -329,9 +329,10 @@ def without_window_options(arguments: Sequence[str]) -> list[str]:
     return kept
 
 
-def retry(
+def retry(  # ruff: ignore[too-many-arguments]
     arguments: Sequence[str],
     *,
+    program: str = "client",
     environ: Mapping[str, str] | None = None,
     target: Path | None = None,
     run: Callable[..., int] = subprocess.call,
@@ -339,7 +340,7 @@ def retry(
 ) -> int | None:
     """Start the game again with the software OpenGL.
 
-    `arguments` are the client's own, as typed.
+    `arguments` are those of `program` (`client` or `view`), as typed.
 
     Returns:
         int | None: The exit code of the game started again; `None` when it
@@ -364,7 +365,7 @@ def retry(
         sys.executable,
         "-m",
         "sch5n",
-        "client",
+        program,
         *without_window_options(arguments),
     ]
     LOGGER.warning("Starting again with the software OpenGL: %s", command)
