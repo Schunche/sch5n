@@ -31,6 +31,7 @@ from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.save import World, load_world, user_worlds_dir, world_path
+from sch5n.world.saver import log_failed_save
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -261,10 +262,10 @@ def run(
         ):
             try:
                 autosave()
-            except Exception:  # ruff: ignore[blind-except]
+            except Exception as error:  # ruff: ignore[blind-except]
                 # A save that fails for any reason must not stop the game
                 # that is being served; the next one may work.
-                LOGGER.exception("Autosave failed")
+                log_failed_save("Autosave failed", error)
         deadline += period
         now = time.perf_counter()
         if now - deadline > period * MAX_CATCH_UP_TICKS:
@@ -439,8 +440,10 @@ def _save_at_close(server: Server, save_path: Path) -> None:
     """Save the world once more as the server stops, telling if it fails."""
     try:
         server.save(save_path)
-    except Exception:  # ruff: ignore[blind-except]
-        LOGGER.exception("Could not save the world; the last minutes are lost")
+    except Exception as error:  # ruff: ignore[blind-except]
+        log_failed_save(
+            "Could not save the world; the last minutes are lost", error
+        )
 
 
 def _interrupt(_signum: int, _frame: object) -> None:
