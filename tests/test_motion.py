@@ -6,6 +6,7 @@ from __future__ import annotations
 import itertools
 import statistics
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -22,11 +23,12 @@ PAN = 100.0
 
 def world_with(
     body: Body, *, deaths: int = 0, hook: Hook | None = None
-) -> SimpleNamespace:
+) -> Any:  # ruff: ignore[any-type]
     """Make the little of a world that `Motion` reads.
 
     Returns:
-        SimpleNamespace: A world with one player.
+        Any: A stand-in world with one player, which stands for a `WorldView`
+        that the tests may change freely.
 
     """
     player = SimpleNamespace(body=body, hook=hook, deaths=deaths)

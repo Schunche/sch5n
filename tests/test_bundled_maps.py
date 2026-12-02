@@ -29,10 +29,12 @@ def tiles(content: Content, name: str) -> dict[tuple[int, int], str]:
 
     """
     tilemap = load_tilemap(path.MAPS_DIR / f"{name}.json", content.blocks)
-    return {
-        (x, y): content.blocks.get(block).name
-        for x, y, block, _ in tilemap.iter_tiles()
-    }
+    named: dict[tuple[int, int], str] = {}
+    for x, y, block, _ in tilemap.iter_tiles():
+        found = content.blocks.get(block)
+        if found is not None:
+            named[x, y] = found.name
+    return named
 
 
 def islands(found: dict[tuple[int, int], str]) -> list[set[tuple[int, int]]]:
