@@ -47,6 +47,19 @@ Work in progress; the APK is built from the `auto` and `android` branches.
    later. The touch buttons grow a little for long labels at small
    windows.
 
+## Trying OpenGL ES on a desktop
+
+`sch5n client --window sdl --gl es` (or `SCH5N_WINDOW=sdl SCH5N_GL=es`)
+opens an ES 3.x context through SDL and EGL, the way Android does. On
+Linux it needs Mesa's EGL and GLES libraries (Debian and Ubuntu:
+`libegl1`, `libgles2`, `libegl-mesa0`); under `xvfb-run` Mesa's llvmpipe
+gives ES 3.2. `tests/test_gles_render.py` draws a few scenes with both
+kinds and compares them, and runs the Khronos `glslangValidator` (package
+`glslang-tools`) over the shaders; both skip when their tool is missing.
+Texture sizes are the main thing a desktop does not show: ES 3.0 only
+promises 2048, so the atlas packer takes `GL_MAX_TEXTURE_SIZE` into
+account (`AtlasBuilder.max_size`).
+
 ## Known gaps
 
 - moderngl calls a few more desktop-only GL functions without checking
