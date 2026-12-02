@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
+import shutil
 from typing import TYPE_CHECKING
 
 from sch5n.log.logger import LOGGER
@@ -50,22 +52,59 @@ def write_atomic(
         raise
 
 
+_SYNC_UNSUPPORTED = frozenset({
+    errno.EINVAL,
+    errno.ENOTSUP,
+    errno.ENOSYS,
+    errno.EPERM,
+})
+"""Errors of a file system that cannot sync, as opposed to a failed disk."""
+
+
 def _write_to_disk(path: Path, data: bytes) -> None:
-    """Write a file and wait until the system has it on the disk."""
+    """Write a file and wait until the system has it on the disk.
+
+    Raises:
+        OSError: The file cannot be written, or the disk failed.
+
+    """
     with path.open("wb") as file:
         file.write(data)
         file.flush()
-        os.fsync(file.fileno())
+        try:
+            os.fsync(file.fileno())
+        except OSError as error:
+            # Some file systems (network shares, phone storage) cannot sync
+            # a file; the write itself still went through.
+            if error.errno not in _SYNC_UNSUPPORTED:
+                raise
 
 
 def _keep_previous(path: Path) -> None:
-    """Make `path`'s present content the backup, if the system allows."""
+    """Make `path`'s present content the backup, if the system allows.
+
+    The earlier backup stays until the new one is whole. Where a file
+    cannot get a second name (FAT, some network shares and phone storage)
+    the content is copied instead.
+    """
     backup = path.with_name(path.name + BACKUP_SUFFIX)
+    fresh = path.with_name(path.name + BACKUP_SUFFIX + ".new")
     try:
-        backup.unlink(missing_ok=True)
-        os.link(path, backup)
-    except OSError, NotImplementedError:
+        _link_or_copy(path, fresh)
+        fresh.replace(backup)
+    except OSError:
         LOGGER.debug("No backup of %s", path)
+        with contextlib.suppress(OSError):
+            fresh.unlink()
+
+
+def _link_or_copy(source: Path, target: Path) -> None:
+    """Make `target` another name for `source`, or a copy of it."""
+    target.unlink(missing_ok=True)
+    try:
+        os.link(source, target)
+    except OSError, NotImplementedError:
+        shutil.copyfile(source, target)
 
 
 def set_aside(path: Path) -> Path | None:
@@ -89,6 +128,10 @@ def set_aside(path: Path) -> Path | None:
     except OSError as error:
         LOGGER.warning("Could not set %s aside: %s", path, error)
         return None
+    # The newest copies are kept, so this one counts as the newest even when
+    # the file itself is older than the ones set aside before.
+    with contextlib.suppress(OSError):
+        os.utime(target)
     copies = sorted(
         path.parent.glob(f"{path.name}{DAMAGED_SUFFIX}*"),
         key=lambda copy: copy.stat().st_mtime,

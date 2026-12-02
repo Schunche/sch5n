@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -81,6 +82,84 @@ def test_a_backup_holds_what_the_last_save_replaced(tmp_path: Path) -> None:
     write_atomic(file, "third", backup=True)
     assert (tmp_path / f"w.json{BACKUP_SUFFIX}").read_text() == "second"
     assert file.read_text() == "third"
+
+
+def test_a_backup_is_copied_where_files_cannot_be_linked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without hard links (FAT, shares) the backup is a copy, never lost."""
+    file = tmp_path / "w.json"
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(1, "Operation not permitted")
+
+    monkeypatch.setattr("os.link", refuse)
+    for text in ("first", "second", "third"):
+        write_atomic(file, text, backup=True)
+    assert (tmp_path / f"w.json{BACKUP_SUFFIX}").read_text() == "second"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "w.json",
+        f"w.json{BACKUP_SUFFIX}",
+    ]
+
+
+def test_a_failed_backup_keeps_the_earlier_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If no backup can be made, the one from before stays."""
+    file = tmp_path / "w.json"
+    write_atomic(file, "first", backup=True)
+    write_atomic(file, "second", backup=True)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(1, "no")
+
+    monkeypatch.setattr("os.link", refuse)
+    monkeypatch.setattr("shutil.copyfile", refuse)
+    write_atomic(file, "third", backup=True)
+    assert file.read_text() == "third"
+    assert (tmp_path / f"w.json{BACKUP_SUFFIX}").read_text() == "first"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "w.json",
+        f"w.json{BACKUP_SUFFIX}",
+    ]
+
+
+def test_a_file_system_that_cannot_sync_still_saves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EINVAL from fsync (some shares) is not a failed save; EIO is."""
+    file = tmp_path / "a.json"
+
+    def cannot(_fd: int) -> None:
+        raise OSError(22, "Invalid argument")
+
+    monkeypatch.setattr("os.fsync", cannot)
+    write_atomic(file, "ok")
+    assert file.read_text() == "ok"
+
+    def failing(_fd: int) -> None:
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr("os.fsync", failing)
+    with pytest.raises(OSError, match="Input/output"):
+        write_atomic(file, "lost")
+    assert file.read_text() == "ok"
+
+
+def test_the_newest_set_aside_copy_is_never_the_one_dropped(
+    tmp_path: Path,
+) -> None:
+    """A file older than the copies set aside before still survives."""
+    file = tmp_path / "s.json"
+    for number in range(MAX_DAMAGED_COPIES):
+        file.write_text(str(number))
+        set_aside(file)
+    file.write_text("newest")
+    os.utime(file, (1, 1))
+    target = set_aside(file)
+    assert target is not None
+    assert target.read_text() == "newest"
 
 
 def test_unreadable_files_are_set_aside_a_few_at_a_time(
