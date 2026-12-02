@@ -80,6 +80,16 @@ class BackgroundSaver:
             self._failing = False
         self._finish()
 
+    def discard(self) -> None:
+        """Drop the save that waits, and wait for the one that runs.
+
+        For a game that is left without saving: nothing may still write
+        its file once the player is on, say, loading that world again.
+        """
+        with self._changed:
+            self._pending = None
+            self._changed.wait_for(lambda: not self._running)
+
     def wait(self) -> None:
         """Wait for the running save and the one waiting to be done."""
         with self._changed:
@@ -125,11 +135,17 @@ class BackgroundSaver:
                     return
             try:
                 job()
-            except Exception as error:  # ruff: ignore[blind-except]
-                # Nothing above this thread could do more than be told.
+            except BaseException as error:  # ruff: ignore[blind-except]
+                # Nothing above this thread could do more than be told. Not
+                # even an exit may end the loop with `_running` still set,
+                # which would hold every `wait` and the closing save for ever.
                 LOGGER.exception("Saving the world failed")
                 with self._changed:
-                    self._error = error
+                    self._error = (
+                        error
+                        if isinstance(error, Exception)
+                        else OSError(f"saving stopped by {error!r}")
+                    )
                     self._failing = True
             else:
                 with self._changed:

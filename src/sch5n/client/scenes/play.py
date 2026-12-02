@@ -641,6 +641,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.server.close("The host left the game")
             if save:
                 self._save_telling(leaving=True)
+            else:
+                # No save of this game may still write the file once the
+                # world is opened again, nor a queued one after this.
+                self.server.saver.discard()
         self.app.cancel_at_exit(self.leave)
         self.app.cancel_at_pause(self._on_pause)
 

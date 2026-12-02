@@ -93,3 +93,4 @@ Work stopped on request; these are open, in this order:
   1px lines.
 - **Texture variants:** batches 2 and 3 done (acacia planks, fence, ladder, flowers, dead bush, mushroom). Not varied on purpose: stations, chests, doors, gates, trapdoors, torches (single pieces of furniture). Left: tall grass and fern already have several.
 
+- **Background saver:** a SIGTERM or Ctrl+C landing between `submit` marking a save running and starting its thread would leave the closing save waiting for ever (window of a few bytecodes); the dedicated server never tells a failed background save beyond its log line; chat lines are appended when a background save is asked for, not when it succeeds.

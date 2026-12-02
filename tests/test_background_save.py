@@ -3,14 +3,19 @@
 
 from __future__ import annotations
 
+import errno
 import threading
+import time
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
 from sch5n.game.content import AIR
+from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.game.mobs import PetState
 from sch5n.game.session import GameSetup
+from sch5n.game.smelting import Furnace
 from sch5n.server.server import Server
 from sch5n.utility import files
 from sch5n.world.save import load_world, world_path
@@ -284,3 +289,190 @@ def test_running_here_raises_and_drops_the_save_that_waits() -> None:
     saver.submit(later)
     saver.wait()
     assert ran[-1] == "after"
+
+
+def furnished_server(content: Content) -> Server:
+    """Start a server with a chest, a sign, a furnace, a pet and a player.
+
+    Returns:
+        Server: The server; its blocks are placed on the first chunk.
+
+    """
+    tilemap = TileMap(content.blocks)
+    tilemap.terrain = Terrain(content.blocks, 3)
+    tilemap.ensure_area(-CHUNK_SIZE, -CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE)
+    tilemap.set(1, 1, content.blocks.id_of("chest"))
+    tilemap.set(2, 1, content.blocks.id_of("sign"))
+    tilemap.set(3, 1, content.blocks.id_of("furnace"))
+    tilemap.set_wall(4, 1, 1)
+    chest = Inventory(27)
+    chest.add(ItemStack(content.items["dirt_block"], 5))
+    player = Inventory(content.game.inventory.size)
+    player.add(ItemStack(content.items["dirt_block"], 7))
+    return Server(
+        content,
+        tilemap,
+        SETUP,
+        name="Furnished",
+        inventories={"Ann": player},
+        chests={(1, 1): chest},
+        clock=100,
+        boss_counts={"worm": 2},
+        pets=[PetState(5.0, 5.0, 8)],
+        signs={(2, 1): "hello"},
+        furnaces={(3, 1): Furnace(burning=50, progress=5, total=10)},
+    )
+
+
+def test_a_snapshot_shares_nothing_with_the_game_that_goes_on(
+    tmp_path: Path, content: Content
+) -> None:
+    """Whatever the game changes after the snapshot stays out of the file."""
+    server = furnished_server(content)
+    game = server.game
+    # Two looks at the world before any chunk was packed: both hold copies
+    # of the arrays, and the second one stands for the world as it is.
+    snapshot = server._snapshot_world(None)  # ruff: ignore[private-member-access]
+    before = world_path(tmp_path, "Before")
+    server._snapshot_world(None).write(before)  # ruff: ignore[private-member-access]
+    # Everything the file holds is changed, in place where the game does.
+    tilemap = game.tilemap
+    tilemap.set(1, 3, content.blocks.id_of("stone"), 3)
+    tilemap.set(-40, -40, content.blocks.id_of("stone"))
+    tilemap.set_wall(4, 2, 1)
+    tilemap.chunks[0, 0].variants[:] += 1
+    tilemap.chunks[0, 0].blocks[0, 0] = content.blocks.id_of("stone")
+    tilemap.chunks[0, 0].revision += 1
+    game.chests[1, 1].add(ItemStack(content.items["dirt_block"], 9))
+    game.signs[2, 1] = "changed"
+    game.time_offset += 500
+    game.boss_counts["worm"] += 3
+    game.furnaces[3, 1].burning = 1
+    game.rally = (9, 9)
+    for mob in game.mobs.values():
+        mob.health = 1
+    for inventory in game.inventories().values():
+        inventory.add(ItemStack(content.items["dirt_block"], 11))
+        inventory.selected = 2
+        inventory.vitals.health = 1
+    after = world_path(tmp_path, "After")
+    snapshot.write(after)
+    # Byte for byte the world as it was, with its name aside.
+    assert after.read_bytes() == before.read_bytes()
+    server.close()
+
+
+def test_the_last_state_is_always_the_one_that_ends_up_written(
+    tmp_path: Path, content: Content
+) -> None:
+    """However saves overlap, the file ends as the newest state asked for."""
+    server = terrain_server(content)
+    path = world_path(tmp_path, "Slow")
+    stone = content.blocks.id_of("stone")
+    tilemap = server.game.tilemap
+    for round_ in range(60):
+        tilemap.set(round_ % 20, 5, stone, round_ % 4)
+        tilemap.set(round_ % 20, 6, AIR)
+        server.save_in_background(path)
+        if round_ % 7 == 0:
+            time.sleep(0.003)
+    server.saver.wait()
+    assert not server.saver.busy
+    assert same_chunks(load_world(path, content).tilemap, tilemap)
+    server.close()
+
+
+def test_two_servers_in_one_process_save_their_own_worlds(
+    tmp_path: Path, content: Content, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each server has a saver of its own, so one slow disk holds up none."""
+    disk = SlowDisk(monkeypatch)
+    first = terrain_server(content)
+    second = terrain_server(content)
+    one, two = world_path(tmp_path, "One"), world_path(tmp_path, "Two")
+    stone = content.blocks.id_of("stone")
+    first.save_in_background(one)
+    assert disk.started.wait(WAIT)
+    second.game.tilemap.set(1, 1, stone)
+    second.save_in_background(two)
+    assert first.saver is not second.saver
+    disk.gate.set()
+    first.saver.wait()
+    second.saver.wait()
+    assert load_world(one, content).tilemap.get(1, 1) != stone
+    assert load_world(two, content).tilemap.get(1, 1) == stone
+    first.close()
+    second.close()
+
+
+def test_a_save_refused_for_permission_keeps_both_old_files(
+    tmp_path: Path, content: Content, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A refused replace is told, leaves the file and its backup whole."""
+    server = terrain_server(content)
+    path = world_path(tmp_path, "Slow")
+    stone = content.blocks.id_of("stone")
+    server.save(path)
+    server.game.tilemap.set(1, 1, stone)
+    server.save(path)
+    backup = path.with_name(path.name + ".bak")
+    old, older = path.read_bytes(), backup.read_bytes()
+    server.game.tilemap.set(1, 2, stone)
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(files, "_replace", refuse)
+    # A closing save raises to its caller, which tells the player.
+    with pytest.raises(PermissionError):
+        server.save(path)
+    assert path.read_bytes() == old
+    assert backup.read_bytes() in {old, older}
+    assert not path.with_name(path.name + ".tmp").exists()
+    monkeypatch.undo()
+    # Nothing marked the failed state as saved: the next save has it.
+    server.save(path)
+    assert load_world(path, content).tilemap.get(1, 2) == stone
+    server.close()
+
+
+def test_the_saver_is_not_stuck_by_a_job_that_raises_something_odd() -> None:
+    """A job that dies of anything at all still lets `wait` return."""
+    saver = BackgroundSaver()
+
+    def odd() -> None:
+        raise GeneratorExit
+
+    saver.submit(odd)
+    saver.wait()
+    assert not saver.busy
+    assert saver.failing
+    ran: list[str] = []
+    saver.submit(lambda: ran.append("next"))
+    saver.wait()
+    assert ran == ["next"]
+
+
+def test_discarding_drops_the_queued_save_and_waits_for_the_running_one() -> (
+    None
+):
+    """Leaving without saving leaves no writer behind on the file."""
+    saver = BackgroundSaver()
+    release = threading.Event()
+    ran: list[str] = []
+
+    def first() -> None:
+        release.wait(WAIT)
+        ran.append("first")
+
+    saver.submit(first)
+    saver.submit(lambda: ran.append("queued"))
+    done = threading.Thread(target=saver.discard)
+    done.start()
+    done.join(0.2)
+    assert done.is_alive()
+    release.set()
+    done.join(WAIT)
+    assert not done.is_alive()
+    assert ran == ["first"]
+    assert not saver.busy
