@@ -194,6 +194,20 @@ def test_capture_cancel_delete_and_modifiers(app: App) -> None:
     assert app.pending_scene is scene.back
 
 
+def test_clicking_a_page_button_while_capturing_cancels_the_capture(
+    app: App,
+) -> None:
+    """Mouse Left is not bound by a click meant to leave the slot."""
+    scene = open_page(app, Page.CONTROLS)
+    before = app.keybinds[Context.GAME].to_config()
+    start_capture(scene)
+    audio = next(b for b in scene.sidebar if b.id == "page:Audio")
+    scene.on_event(click(audio.rect.center))
+    assert scene.capturing is None
+    assert scene.page is Page.AUDIO
+    assert app.keybinds[Context.GAME].to_config() == before
+
+
 def test_capture_reports_a_moved_binding(app: App) -> None:
     """Taking a key from another action says where it came from."""
     scene = open_page(app, Page.CONTROLS)

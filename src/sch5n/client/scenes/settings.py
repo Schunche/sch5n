@@ -1676,6 +1676,16 @@ class SettingsScene(Scene):
                 self.capturing = None
                 self._pending_modifier = None
                 self.message = tr("Canceled")
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
+                event.pressed
+                and hit_button(self.sidebar + self.buttons, event.pos)
+            ):
+                # Clicking a page or Back means leaving the slot alone, not
+                # binding Mouse Left (and taking it from Use item).
+                self.capturing = None
+                self._pending_modifier = None
+                self.message = tr("Canceled")
+                self._click_button(event.pos)
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
