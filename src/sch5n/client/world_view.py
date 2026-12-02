@@ -2195,6 +2195,10 @@ class WorldRenderer:
         )
         """The colouring and timing of each creature."""
 
+    def release(self) -> None:
+        """Free what this renderer holds on the graphics card."""
+        self.lightmap.release()
+
     def _ground_in_view(self, world: WorldView, camera: Camera) -> list[str]:
         """Name the surface block of a few columns across the view.
 

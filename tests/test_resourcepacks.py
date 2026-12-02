@@ -383,10 +383,13 @@ def test_a_pack_can_replace_the_font(app: App) -> None:
     data = (path.FONTS_DIR / font.file).read_bytes()
     make_folder(app.packs_dir / "font", {f"fonts/{font.file}": data})
     before = app.text
+    size = before.measure("Hi", 16)
+    assert isinstance(before.font_path, str)
     toggle_pack(app, "font")
-    assert app.text is not before
+    # Whatever holds the renderer sees the new font: it is the same object.
+    assert app.text is before
     assert isinstance(app.text.font_path, bytes)
-    assert app.text.measure("Hi", 16) == before.measure("Hi", 16)
+    assert app.text.measure("Hi", 16) == size
     toggle_pack(app, "font")
     assert isinstance(app.text.font_path, str)
 

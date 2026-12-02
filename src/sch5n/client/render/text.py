@@ -381,3 +381,13 @@ class TextRenderer:
         for texture, _ in self._cache.values():
             texture.release()
         self._cache.clear()
+
+    def take_over(self, other: TextRenderer) -> None:
+        """Become `other` (another font, say), freeing what this one held.
+
+        Whatever keeps this renderer sees the new font; a renderer that is
+        replaced by another object is left behind in them, and keeps
+        making textures nobody frees.
+        """
+        self.release()
+        self.__dict__.update(other.__dict__)

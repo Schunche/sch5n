@@ -256,6 +256,12 @@ class App:  # ruff: ignore[too-many-public-methods]
         key = f"{image}@{size}"
         texture = self._textures.get(key)
         if texture is None:
+            # A picture asked for at other sizes (as the window is resized)
+            # is only wanted at the last one.
+            for other in [
+                k for k in self._textures if k.startswith(f"{image}@")
+            ]:
+                self._textures.pop(other).release()
             texture = self._textures[key] = create_texture(
                 self.ctx, self.assets.load_image(image, size)
             )
@@ -348,8 +354,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             )
         )
         self.audio.use_resources(self.resources)
-        self.text.release()
-        self.text = self._text_renderer()
+        self.text.take_over(self._text_renderer())
         return failed
 
     def _load_trophies(self) -> Trophies:
@@ -404,8 +409,7 @@ class App:  # ruff: ignore[too-many-public-methods]
         if previous.resource_packs != self.settings.resource_packs:
             self.reload_resources()
         if previous.font != self.settings.font:
-            self.text.release()
-            self.text = self._text_renderer()
+            self.text.take_over(self._text_renderer())
         self._save_settings()
 
     def _save_settings(self) -> None:

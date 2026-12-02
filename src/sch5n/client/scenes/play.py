@@ -621,6 +621,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.minimap.release()
             self.minimap = None
         self.world_map.release()
+        self.renderer.release()
         self.session.close()
         self.app.steam.leave_lobby()
         if self.server is not None:
