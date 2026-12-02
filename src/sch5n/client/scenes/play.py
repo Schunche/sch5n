@@ -3085,7 +3085,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         audio, settings = self.app.audio, self.app.settings
         feedback, world = self.feedback, self.world
         feedback.tick()
-        if feedback.placement(world, player, inp):
+        if (refusal := feedback.placement(world, player, inp)) is not None:
+            self.show_notice(refusal, UNUSED_NOTICE_TICKS)
             audio.play("deny", settings)
         if (idle := feedback.unused(world, player, inp)) is not None:
             self.show_notice(idle, UNUSED_NOTICE_TICKS)

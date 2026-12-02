@@ -205,3 +205,21 @@ def test_a_tool_that_wears_out_is_noticed_but_a_dropped_one_is_not(
     step(server, [alice], 2)
     assert feedback.tool_broke(world, moving=False)
     assert not feedback.tool_broke(world, moving=False)
+
+
+def test_a_refused_block_says_why(server: Server, content: Content) -> None:
+    """Thin air is told so, and a taken tile is told it is taken."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    feedback = Feedback()
+    air = (column, FLOOR - HIGH + 1)
+    assert feedback.placement(world, player, press(air)) == (
+        "It needs a block or a wall next to it"
+    )
+    feedback.placement(world, player, TickInput())
+    assert feedback.placement(world, player, press((column, FLOOR))) == (
+        "That spot is taken"
+    )

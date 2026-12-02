@@ -7,50 +7,85 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.content import AIR
 from sch5n.game.mining import can_place, can_place_wall
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
-    from sch5n.game.content import ItemDef
+    from sch5n.game.content import BlockDef, ItemDef
     from sch5n.game.player import Player
     from sch5n.net.client import ClientWorld
+    from sch5n.world.tilemap import TileMap
 
 
-def placement_refused(
+def _wall_refusal(tilemap: TileMap, target: tuple[int, int]) -> str | None:
+    """Tell why a background wall may not go behind a tile.
+
+    Returns:
+        str | None: A short sentence, or `None` when it may.
+
+    """
+    if can_place_wall(tilemap, *target):
+        return None
+    if tilemap.get_wall(*target) != 0 or tilemap.is_solid(*target):
+        return tr("There is already a wall or a block there")
+    return tr("A wall needs a block or another wall next to it")
+
+
+def _block_refusal(
+    world: ClientWorld, block: BlockDef, target: tuple[int, int]
+) -> str | None:
+    """Tell why a block may not be built on a tile.
+
+    Returns:
+        str | None: A short sentence, or `None` when it may.
+
+    """
+    tilemap = world.tilemap
+    size = world.config.tile_size
+    tile = Rect(target[0] * size, target[1] * size, size, size)
+    here = tilemap.get(*target)
+    taken = here != AIR and not tilemap.blocks.liquid[here]
+    if any(other.body.rect.collides(tile) for other in world.players.values()):
+        return tr("Something is in the way")
+    if not can_place(tilemap, *target, block):
+        if taken:
+            return tr("That spot is taken")
+        if block.spec.plant_on:
+            return tr("It needs the right ground to grow on")
+        return tr("It needs a block or a wall next to it")
+    if block.spec.solid and any(
+        mob.body.rect.collides(tile) for mob in world.mobs.values()
+    ):
+        return tr("Something is in the way")
+    return (
+        tr("That spot is taken") if block.spec.liquid and here != AIR else None
+    )
+
+
+def placement_refusal(
     world: ClientWorld, player: Player, item: ItemDef, target: tuple[int, int]
-) -> bool:
-    """Tell whether the server will turn down building the held item here.
+) -> str | None:
+    """Tell why the server will turn down building the held item here.
 
     The rules of `Game._place_held`, for a block or a background wall in
     reach. Beds, which need room for two halves, are left alone, and a
     target out of reach is not a refusal worth a sign.
 
     Returns:
-        bool: True if the tile is within reach but may not be built on:
-        something holds nothing up there, or a creature or player stands in
-        the way of a solid block.
+        str | None: A short sentence if the tile is within reach but may
+        not be built on: it is taken, something holds nothing up there, or
+        a creature or player stands in the way of a solid block. `None`
+        when the build works or is not judged here.
 
     """
     spec = item.spec
-    tilemap = world.tilemap
-    if not player.can_reach(target, tilemap):
-        return False
+    if not player.can_reach(target, world.tilemap):
+        return None
     if spec.places_wall is not None:
-        return not can_place_wall(tilemap, *target)
+        return _wall_refusal(world.tilemap, target)
     if spec.places is None:
-        return False
-    block = tilemap.blocks.by_name(spec.places)
+        return None
+    block = world.tilemap.blocks.by_name(spec.places)
     if block.spec.bed_partner is not None:
-        return False
-    size = world.config.tile_size
-    tile = Rect(target[0] * size, target[1] * size, size, size)
-    return (
-        any(other.body.rect.collides(tile) for other in world.players.values())
-        or not can_place(tilemap, *target, block)
-        or (
-            block.spec.solid
-            and any(
-                mob.body.rect.collides(tile) for mob in world.mobs.values()
-            )
-        )
-        or (block.spec.liquid and tilemap.get(*target) != AIR)
-    )
+        return None
+    return _block_refusal(world, block, target)
