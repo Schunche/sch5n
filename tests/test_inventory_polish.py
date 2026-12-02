@@ -213,3 +213,18 @@ def test_a_furnace_says_what_it_does_not_take(content: Content) -> None:
         quick_move_refusal(inventory, spot, furnace, span=span, furnace=True)
         == "The furnace slot is full"
     )
+
+
+def test_the_death_screen_names_the_cause(app: App) -> None:
+    """The chat line about the death is on the screen, then gone."""
+    play, player = started(app)
+    server = play.server
+    assert server is not None
+    server.game.hurt_player(player, 1000, "fell from a high place")
+    wait(play)
+    assert play.death_ticks > 0
+    texts = [text for text, _ in play._death_lines()]  # ruff: ignore[private-member-access]
+    assert texts[0] == "You died"
+    assert texts[1] == f"{play.player_name} fell from a high place"
+    assert len(set(texts)) == len(texts)
+    play.leave()

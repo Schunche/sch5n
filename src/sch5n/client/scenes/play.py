@@ -26,6 +26,7 @@ from sch5n.client.chat import (
     ChatLink,
     LinkKind,
     chat_width,
+    format_line,
     wrap,
 )
 from sch5n.client.feedback import Feedback
@@ -210,6 +211,8 @@ LEAVE_BED_SHARE = 0.68
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
+DEATH_CAUSE_TICKS = 20
+"""How far from the death screen the chat line about it may come, in ticks."""
 DEATH_FADE_IN = 0.3
 """Seconds the red and the words of the death screen take to come in."""
 ARMOR_LABEL = TextStyle(
@@ -389,6 +392,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         }
         self._deaths_seen = 0
         self.death_ticks = 0
+        self._death_cause: tuple[int, str] | None = None
+        """Tick and chat line of the player's latest death, which says what
+        killed them."""
+        self._death_began = -DEATH_TICKS
+        """Tick the death screen last came up."""
         self._thrown_click = False
         """Whether a click threw the cursor stack and its button is still
         down, which then does nothing in the world."""
@@ -3062,6 +3070,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         if player.deaths > self._deaths_seen:
             self.death_ticks = DEATH_TICKS
+            self._death_began = self.ticks
             self.mouse.cancel()
             # The killing blow comes with full health again, so the drop in
             # health that makes the sound below is never seen.
@@ -3106,9 +3115,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._notice_size,
             room,
         )
+        cause = self._death_cause
+        # The announcement comes in the tick of the death, or just around it.
+        told = (
+            wrap_to_width(app.text, cause[1], self._notice_size, room)
+            if cause is not None
+            and abs(cause[0] - self._death_began) <= DEATH_CAUSE_TICKS
+            else []
+        )
         return [
             (tr("You died"), app.ui.font(DEATH_SIZE)),
-            *((line, self._notice_size) for line in rest),
+            *((line, self._notice_size) for line in (*told, *rest)),
         ]
 
     def _draw_death(self, area: Rect) -> None:
@@ -3472,6 +3489,30 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.app.tick_rate,
             )
 
+    def _is_own_death(self, message: ChatMessage) -> bool:
+        """Whether a chat line announces this player's death.
+
+        Returns:
+            bool: True for a death line that starts with the player's name.
+
+        """
+        return message.kind is ChatKind.DEATH and message.text.startswith(
+            f"{self.player_name} "
+        )
+
+    def _chat_line(self, message: ChatMessage) -> str:
+        """Write a chat line as the chat shows it.
+
+        Returns:
+            str: The translated line.
+
+        """
+        return format_line(
+            self.chat.nicknames.message(message),
+            self.chat.labels,
+            self.chat.titles,
+        )
+
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""
         self._look_up_nicknames()
@@ -3493,6 +3534,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 old = joined[-1] if joined else len(lines)
                 self._catching_up = not joined
             for index, message in enumerate(lines):
+                if index >= old and self._is_own_death(message):
+                    self._death_cause = (self.ticks, self._chat_line(message))
                 # A line of the old log is already faded: it only shows
                 # when the chat opens, and makes no sound.
                 self.chat.add(
