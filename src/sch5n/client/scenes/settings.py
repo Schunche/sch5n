@@ -68,6 +68,7 @@ from sch5n.client.window import (
     MouseButtonEvent,
     MouseMoveEvent,
     ScrollEvent,
+    Window,
 )
 from sch5n.game.config import (
     GUI_PIXELS_AT_ONE,
@@ -153,6 +154,9 @@ SLIDER_MIN_WIDTH = 64
 """Narrowest a volume slider gets when long labels take its space."""
 """Room right of a slider for its value."""
 SLIDER_KNOB = SLIDER_HEIGHT * 2
+CAPTURE_SCROLL_GRACE = 0.4
+"""Seconds after a binding slot is picked in which the wheel does not bind:
+a trackpad keeps scrolling for a moment after the fingers lift."""
 
 
 class Page(StrEnum):
@@ -771,6 +775,9 @@ class SettingsScene(Scene):
         self.scroll = 0.0
         self.capturing: BindRow | None = None
         self.capture_slot = 0
+        self._capture_began = 0.0
+        """When the capture started (`Window.time`), to ignore the tail of a
+        trackpad scroll that was still coming in."""
         self._pending_modifier: int | None = None
         """Modifier key pressed while capturing, bound if released alone."""
         self.message = ""
@@ -1670,8 +1677,17 @@ class SettingsScene(Scene):
             )
         self.app.update_settings()
 
+    def _begin_capture(self, row: BindRow, slot: int) -> None:
+        self.capturing, self.capture_slot = row, slot
+        self._capture_began = Window.time()
+
     def _on_capture(self, event: Event) -> None:
         match event:
+            case ScrollEvent() if (
+                Window.time() - self._capture_began < CAPTURE_SCROLL_GRACE
+            ):
+                # Momentum of the scroll that brought the row into view.
+                pass
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
@@ -1835,7 +1851,7 @@ class SettingsScene(Scene):
         cell = self.table.cell_at(event.pos, self.scroll)
         if cell is None:
             return
-        self.capturing, self.capture_slot = row, cell[1]
+        self._begin_capture(row, cell[1])
         if event.button == keys.MOUSE_BUTTON_RIGHT:
             self._assign(None)
         else:
@@ -2063,8 +2079,7 @@ class SettingsScene(Scene):
                 self._use_pack(pack_row, step)
             case BindRow() as bind_row:
                 # Right takes the second binding, Left the first.
-                self.capturing = bind_row
-                self.capture_slot = 1 if step > 0 else 0
+                self._begin_capture(bind_row, 1 if step > 0 else 0)
                 self._tell_capturing()
             case _:
                 pass
@@ -2084,7 +2099,7 @@ class SettingsScene(Scene):
             case OptionRow():
                 self._step_row(index, 1)
             case BindRow() as bind_row:
-                self.capturing, self.capture_slot = bind_row, 0
+                self._begin_capture(bind_row, 0)
                 self._tell_capturing()
             case PackRow() as pack_row:
                 if pack_row.pack.usable:

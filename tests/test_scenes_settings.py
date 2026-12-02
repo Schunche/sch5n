@@ -208,6 +208,19 @@ def test_clicking_a_page_button_while_capturing_cancels_the_capture(
     assert app.keybinds[Context.GAME].to_config() == before
 
 
+def test_the_tail_of_a_scroll_does_not_bind_the_wheel(app: App) -> None:
+    """A trackpad still sends small scrolls just after the slot was clicked."""
+    scene = open_page(app, Page.CONTROLS)
+    start_capture(scene)
+    scene.on_event(ScrollEvent(0, 0.1))
+    assert scene.capturing is not None
+    scene._capture_began -= settings_module.CAPTURE_SCROLL_GRACE
+    scene.on_event(ScrollEvent(0, 0.1))
+    assert scene.capturing is None
+    app.keybinds[Context.GAME].reset()
+    app.update_settings()
+
+
 def test_capture_reports_a_moved_binding(app: App) -> None:
     """Taking a key from another action says where it came from."""
     scene = open_page(app, Page.CONTROLS)
