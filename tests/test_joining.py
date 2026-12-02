@@ -111,8 +111,12 @@ def test_endings_are_readable() -> None:
     assert describe_end("Banned by the server: x", joined=True) == (
         "You were banned by the server: x"
     )
-    for sentence in ("The server is full.", "The host left the game"):
-        assert describe_end(sentence, joined=False) == sentence
+    assert describe_end("The server is full.", joined=False) == (
+        "The server is full."
+    )
+    assert describe_end("The host left the game", joined=True) == (
+        "The host left the game."
+    )
 
 
 def test_timeouts_say_where_it_stopped() -> None:

@@ -1275,7 +1275,7 @@ def test_open_to_lan_and_join(app: App) -> None:
         assert time.monotonic() < deadline
         guest.tick()
         time.sleep(0.002)
-    assert menu.notice == "The host left the game"
+    assert menu.notice == "The host left the game."
     assert draw(app, menu).any()
     app.switch(menu)
 

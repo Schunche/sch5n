@@ -26,6 +26,8 @@ UNREADABLE = (
 usually something that is not a game server at all."""
 SILENT = "The server stopped answering"
 """The reason of a session whose server went quiet."""
+HOST_LEFT = "The host left the game"
+"""The reason a hosting player gives the guests when they leave."""
 SLOW = "Too slow to keep up"
 """The reason of a connection that fell too far behind."""
 
@@ -147,6 +149,8 @@ def _describe_end_english(reason: str, *, joined: bool) -> str:
         return lost
     if reason == "The server closed":
         return "The server was shut down."
+    if reason == HOST_LEFT:
+        return f"{reason}."
     if reason.startswith(("Kicked", "Banned")):
         text = f"You were {reason[0].lower()}{reason[1:]}"
         return text if ":" in text else text + "."
