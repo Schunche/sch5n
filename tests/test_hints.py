@@ -226,7 +226,7 @@ def test_a_player_whose_health_stops_coming_back_is_told_about_food() -> None:
 def test_a_player_who_never_sprints_is_told_how_once_the_start_is_over() -> (
     None
 ):
-    """Sprinting has no on-screen cue; the tip waits, and a sprinter skips it."""
+    """Sprinting has no cue on screen; the tip waits, a sprinter skips it."""
     walking = situation(seconds_played=SPRINT_FROM_SECONDS + 1.0)
     assert pick(situation(seconds_played=SPRINT_FROM_SECONDS - 1.0)) is None
     assert pick(walking, {AIM.key}) is SPRINT
