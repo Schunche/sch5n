@@ -94,7 +94,12 @@
         "magma_slime": {
             "idle": {"path": "mob/magma_slime/idle", "frame_ticks": 24, "loop": true},
             "jump": {"path": "mob/magma_slime/jump", "frame_ticks": 8, "loop": true},
-            "fall": {"path": "mob/magma_slime/fall", "frame_ticks": 8, "loop": true}
+            "fall": {"path": "mob/magma_slime/fall", "frame_ticks": 8, "loop": true},
+            "idle_1": {"path": "mob/magma_slime/squish", "frame_ticks": 20, "loop": true, "sequence": [0, 0, 0, 2, 0, 3, 0, 0, 1]},
+            "idle_2": {"path": "mob/magma_slime/squish", "frame_ticks": 30, "loop": true, "sequence": [0, 1, 0, 1, 3, 1, 0, 2, 0, 0]},
+            "idle_3": {"path": "mob/magma_slime/squish", "frame_ticks": 14, "loop": true, "sequence": [0, 0, 2, 2, 0, 0, 0, 0, 3, 0, 1, 0]},
+            "hurt": {"path": "mob/magma_slime/hurt", "frame_ticks": 8, "loop": true},
+            "reach": {"path": "mob/magma_slime/reach", "frame_ticks": 8, "loop": true}
         },
         "slime_baron": {
             "idle": {"path": "mob/slime_baron/idle", "frame_ticks": 30, "loop": true},

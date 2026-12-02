@@ -217,9 +217,15 @@ def test_the_look_memory_forgets_the_oldest_first() -> None:
 
 MANNER_CLIPS = ("idle", "idle_1", "idle_2", "idle_3")
 """The ways to stand about."""
-MANNERS = ("zombie", "skeleton", "spider", "slime")
+MANNERS = ("zombie", "skeleton", "spider", "slime", "magma_slime")
 """Creatures with several ways to stand about, and a flinch and a reach."""
-ART_PIXEL = {"zombie": 2, "skeleton": 2, "spider": 2, "slime": 1}
+ART_PIXEL = {
+    "zombie": 2,
+    "skeleton": 2,
+    "spider": 2,
+    "slime": 1,
+    "magma_slime": 1,
+}
 """Side of a whole art pixel in the frames of each creature."""
 
 
