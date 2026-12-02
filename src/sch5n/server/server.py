@@ -161,6 +161,8 @@ CHEATS_OFF = "Cheats are off in this world."
 """What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
+MAX_TIME_SKIP = DAY_TICKS * 1000
+"""Most ticks one `/time add` moves the clock, either way."""
 HELLO_TIMEOUT_TICKS = 600
 """Clients that do not say hello within this many ticks are dropped."""
 IDLE_TIMEOUT_TICKS = 1800
@@ -281,6 +283,23 @@ def _seconds(stamp: str) -> int:
         return int(datetime.fromisoformat(stamp).timestamp())
     except ValueError:
         return 0
+
+
+def _count(word: str) -> int | None:
+    """Read a whole number typed in chat.
+
+    Returns:
+        int | None: The number, `None` if the word is not made of digits
+        (a superscript two looks like one to `str.isdigit` but is no
+        number) or has too many to read.
+
+    """
+    if not word.isdecimal():
+        return None
+    try:
+        return int(word)
+    except ValueError:
+        return None
 
 
 def _tell(client: _Client, text: str) -> None:
@@ -1204,8 +1223,8 @@ class Server:
     def _time_set(self, client: _Client, text: str) -> None:
         if text in TIMES:
             self.game.set_time(TIMES[text])
-        elif text.isdigit():
-            self.game.set_time((int(text) % DAY_TICKS) / DAY_TICKS)
+        elif (ticks := _count(text)) is not None:
+            self.game.set_time((ticks % DAY_TICKS) / DAY_TICKS)
         else:
             _tell(client, f"Use /time set <{"|".join(TIMES)}|ticks>.")
             return
@@ -1215,6 +1234,9 @@ class Server:
         try:
             ticks = int(text)
         except ValueError:
+            ticks = MAX_TIME_SKIP + 1
+        # A number past the limit would make days of absurd length.
+        if abs(ticks) > MAX_TIME_SKIP:
             _tell(client, "Use /time add <ticks>. A day is 24000 ticks.")
             return
         self.game.add_time(ticks / DAY_TICKS)
@@ -1299,8 +1321,9 @@ class Server:
         target = target or client
         words = rest.split()
         amount = 1
-        if words and words[-1].isdigit():
-            amount = max(1, min(int(words.pop()), MAX_GIVE))
+        if words and (count := _count(words[-1])) is not None:
+            words.pop()
+            amount = max(1, min(count, MAX_GIVE))
         name = "_".join(words).lower()
         items = self.game.content.items
         if target.player_id is None or name not in items:
@@ -1325,8 +1348,9 @@ class Server:
         target = target or client
         words = rest.split()
         seconds = POTION_SECONDS
-        if len(words) > 1 and words[-1].isdigit():
-            seconds = max(1, min(int(words.pop()), MAX_EFFECT_SECONDS))
+        if len(words) > 1 and (count := _count(words[-1])) is not None:
+            words.pop()
+            seconds = max(1, min(count, MAX_EFFECT_SECONDS))
         name = "_".join(words).lower()
         kinds = {kind.value: kind for kind in EffectKind}
         if target.player_id is None or (name != "clear" and name not in kinds):
