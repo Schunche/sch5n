@@ -135,6 +135,7 @@
  "Type a name first": "Előbb írj be egy nevet",
  "Games on your network": "Játékok a hálózaton",
  "Looking for games...": "Játékok keresése...",
+ "No games found on your network.": "Nem található játék a hálózaton.",
  "Recent servers": "Legutóbbi szerverek",
  "Needs v{version}": "v{version} kell",
  "Other version": "Más verzió",
