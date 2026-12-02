@@ -640,3 +640,28 @@ def test_the_steam_switch_says_when_it_works(app: App) -> None:
     scene.on_event(
         click(scene.value_rect(option_index(scene, Option.STEAM)).center)
     )
+
+
+def test_letting_go_of_an_effects_slider_makes_a_click_to_hear_it(
+    app: App,
+) -> None:
+    """The master and effects volumes are heard when the slider is set."""
+    scene = open_page(app, Page.AUDIO)
+    app.update_settings(master_volume=50, effects_volume=50)
+    app.audio.played.clear()
+    index = option_index(scene, Option.EFFECTS_VOLUME)
+    track = scene.slider_rect(index)
+    scene.on_event(click((track.x + track.w * 0.75, track.center[1])))
+    assert "ui_click" not in app.audio.played
+    scene.on_event(
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
+    )
+    assert "ui_click" in app.audio.played
+    app.audio.played.clear()
+    index = option_index(scene, Option.MUSIC_VOLUME)
+    track = scene.slider_rect(index)
+    scene.on_event(click((track.x + track.w * 0.25, track.center[1])))
+    scene.on_event(
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
+    )
+    assert "ui_click" not in app.audio.played
