@@ -10,6 +10,10 @@
 const int MAX_BIOMES = 8;
 // World pixels under the ground over which the shade of a valley deepens.
 const float VALLEY_RAMP = 900.0;
+// Texels under the foot of a band over which its flat body clears into mist,
+// and the most it does.
+const float MIST_RAMP = 96.0;
+const float MIST_MAX = 0.55;
 
 uniform vec2 u_resolution;     // framebuffer size in pixels
 uniform float u_scale;         // framebuffer pixels per screen pixel
@@ -69,6 +73,14 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
     return vec4(sum.rgb / sum.a, sum.a * mix(1.0, keep, u_pit));
 }
 
+// How much of the flat body under a band's foot has cleared into mist, so
+// that where no ground covers it (down a ravine, over a cliff) it is not
+// one flat color.
+float mist(float base, vec2 screen) {
+    float under = (screen.y - base) / u_art;
+    return smoothstep(0.0, MIST_RAMP, under) * MIST_MAX;
+}
+
 // How much a point that far under the ground is shaded, in a pit: the
 // sky seen down a ravine or valley deepens into shadow instead of staying
 // as bright as the sky over the rim. It fades out as the sky itself darkens
@@ -85,9 +97,11 @@ vec3 valley_color() {
 }
 
 // Puts a band over what is drawn so far, in premultiplied color.
-vec4 stack(vec4 below, vec4 color, float haze, float visible, float shade) {
+vec4 stack(
+    vec4 below, vec4 color, float haze, float visible, float shade, float mist
+) {
     float alpha = color.a * visible;
-    vec3 lit = mix(color.rgb * u_tint, u_haze_color, haze);
+    vec3 lit = mix(color.rgb * u_tint, u_haze_color, max(haze, mist));
     lit = mix(lit, valley_color(), shade);
     return vec4(lit * alpha, alpha) + below * (1.0 - alpha);
 }
@@ -114,23 +128,23 @@ void main() {
     vec4 result = vec4(0.0);
     result = stack(
         result, band(u_distant, u_base[0], u_shift[0], screen), u_haze[0],
-        visible, shade
+        visible, shade, mist(u_base[0], screen)
     );
     result = stack(
         result, band(u_far, u_base[1], u_shift[1], screen), u_haze[1],
-        visible, shade
+        visible, shade, mist(u_base[1], screen)
     );
     result = stack(
         result, band(u_mid, u_base[2], u_shift[2], screen), u_haze[2],
-        visible, shade
+        visible, shade, mist(u_base[2], screen)
     );
     result = stack(
         result, band(u_hill, u_base[3], u_shift[3], screen), u_haze[3],
-        visible, shade
+        visible, shade, mist(u_base[3], screen)
     );
     result = stack(
         result, band(u_near, u_base[4], u_shift[4], screen), u_haze[4],
-        visible, shade
+        visible, shade, mist(u_base[4], screen)
     );
     // What the bands leave open is shaded too.
     float open_sky = 1.0 - result.a;
