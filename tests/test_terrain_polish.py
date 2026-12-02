@@ -18,6 +18,7 @@ from sch5n.world.terrain import (
     MAX_CY,
     MIN_CY,
     POLISH_VERSION,
+    SEALED_VERSION,
     Terrain,
 )
 from sch5n.world.tilemap import CHUNK_SIZE
@@ -60,6 +61,7 @@ OLD_LAND = {
     24: ("c32dd352edf95cb0", "d3fab697150c9b34"),
     25: ("f5aa70d939c21aba", "b17cb088b2abcb0e"),
     26: ("f5aa70d939c21aba", "15e017f696fc0324"),
+    27: ("f5aa70d939c21aba", "15e017f696fc0324"),
 }
 """Fingerprints of the land (names of the blocks and walls of some chunks) of
 seeds 4242 and 7 in each terrain version before the current one, each made
@@ -124,6 +126,69 @@ def test_old_terrain_versions_keep_their_land(
     """Worlds of older terrain versions come out exactly as they always did."""
     found = tuple(fingerprint(content, seed, version) for seed in SEEDS)
     assert found == OLD_LAND[version]
+
+
+SEALED_WORLD = 103
+SEALED_TILE = (-153, 10)
+"""A tile of cave air under a roof two rows thick, at the lip of a cave mouth
+on a swamp hill, with a wall behind all its neighbours."""
+
+
+def bare_pockets(
+    content: Content, version: int, seed: int
+) -> list[tuple[int, int]]:
+    """Find tiles of air with no wall whose four neighbours are all shut.
+
+    Returns:
+        list[tuple[int, int]]: Their columns and rows, in the chunks near the
+        surface of the middle of a world; a tile on a chunk's border is not
+        looked at.
+
+    """
+    terrain = Terrain(content.blocks, seed, version=version)
+    found: list[tuple[int, int]] = []
+    for cx in range(-12, 12):
+        for cy in range(3):
+            chunk = terrain.chunk(cx, cy)
+            if chunk is None:
+                continue
+            bare = (chunk.blocks == AIR) & (chunk.walls == 0)
+            shut = ~bare
+            lone = (
+                bare[1:-1, 1:-1]
+                & shut[:-2, 1:-1]
+                & shut[2:, 1:-1]
+                & shut[1:-1, :-2]
+                & shut[1:-1, 2:]
+            )
+            found.extend(
+                (cx * CHUNK_SIZE + int(x) + 1, cy * CHUNK_SIZE + int(y) + 1)
+                for y, x in zip(*np.nonzero(lone), strict=True)
+            )
+    return found
+
+
+def test_a_cave_under_a_thin_roof_has_its_wall_from_version_28(
+    content: Content,
+) -> None:
+    """The first row of a cave mouth no longer shows the backdrop in a hole.
+
+    Earlier versions keep the hole, so their worlds are unchanged.
+    """
+    column, row = SEALED_TILE
+    spots = {
+        version: Terrain(content.blocks, SEALED_WORLD, version=version).chunk(
+            column // CHUNK_SIZE, row // CHUNK_SIZE
+        )
+        for version in (27, 28)
+    }
+    for version, chunk in spots.items():
+        assert chunk is not None
+        x, y = column % CHUNK_SIZE, row % CHUNK_SIZE
+        assert chunk.blocks[y, x] == AIR
+        assert (chunk.walls[y, x] != 0) == (version >= SEALED_VERSION)
+    assert SEALED_TILE in bare_pockets(content, 27, SEALED_WORLD)
+    assert not bare_pockets(content, SEALED_VERSION, SEALED_WORLD)
 
 
 def test_terrain_is_the_same_for_a_seed_in_any_order(content: Content) -> None:

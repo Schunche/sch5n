@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 27
+TERRAIN_VERSION = 28
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -82,7 +82,9 @@ lies alone in a dip, and the spawn point is on level ground. Version 25 hangs
 a background wall behind the rooms of huts and shrines. Version 26 keeps
 the cattails of swamp caves within a few rows of their lake. Version 27
 lets the spawn point stand on uneven ground when no level ground has a tree
-in reach (the land itself is unchanged)."""
+in reach (the land itself is unchanged). Version 28 walls the tile of a cave
+under a thin roof that the top rows without a wall had left bare
+(`SEALED_VERSION`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -166,6 +168,12 @@ RAGGED_VERSION = 22
 of a roofed column meets a column that is open (a cliff face, a cave mouth, a
 step in the ground), the wall's top steps down over a few columns, each by
 a different amount, instead of ending in one straight vertical edge."""
+SEALED_VERSION = 28
+"""First terrain version that gives a wall back to a lone tile of cave air
+under the roof of a cave mouth's first rows: walls start `WALL_DEPTH` rows
+under the ground, so a cave cut into that band, with a roof of one or two
+rows, showed the backdrop in a single tile that every neighbour had a wall
+behind (a hole in the wall at the lip of a mouth)."""
 RAGGED_REACH = 7
 """Columns on each side of a column that the stagger of the walls reaches."""
 RAGGED_SLOPES = (2, 5)
@@ -2201,6 +2209,15 @@ class Terrain:
             walled = whole & (
                 rows[:, None] >= self._ragged(int(columns[0]) >> 5)
             )
+            if self.version >= SEALED_VERSION and self._caves is not None:
+                # Cave air under the roof of the unwalled top rows is bare
+                # too; if it is shut in, it takes the wall its neighbours
+                # have.
+                roofed = (blocks == AIR) & (
+                    rows[:, None]
+                    >= self._closed_from(int(columns[0]) >> 5)[None, :]
+                )
+                whole |= roofed & (rows[:, None] < BOTTOM)
             self._mend_pockets(walled, whole, blocks)
         walls = np.zeros(depth.shape, dtype=np.uint8)
         walls[walled] = self._walls["stone_backwall"]
