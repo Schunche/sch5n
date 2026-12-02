@@ -40,6 +40,8 @@ UNMADE_VEIL = 0.55
 """Opacity of the shade over recipes the inventory cannot make yet."""
 SCROLLBAR_WIDTH = 4
 HINT = "Point at a recipe"
+EMPTY = "No recipes yet. Pick up items to find out what they make."
+"""Shown in place of the hint while no recipe is listed."""
 Area = tuple[float, float, float, float]
 """Left, top, right and bottom of the free space on screen."""
 
@@ -630,9 +632,12 @@ class RecipeBook:
         line = strip.bottom - scaled(grid, LINE_HEIGHT) / 2
         dim = rgba(style.color("text_dim"))
         small = style.font(SMALL_SIZE)
-        if self.pointed is None:
+        listed = bool(self.shown)
+        if self.pointed is None or not listed:
             # A long hint (in another language) wraps instead of running out.
-            lines = wrap_to_width(text, tr(HINT), small, strip.w)
+            lines = wrap_to_width(
+                text, tr(HINT if listed else EMPTY), small, strip.w
+            )
             height = text.measure("Mg", small)[1]
             top = strip.center[1] - len(lines) * height / 2
             for index, part in enumerate(lines):
