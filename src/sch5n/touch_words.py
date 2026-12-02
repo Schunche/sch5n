@@ -46,6 +46,12 @@ VARIANTS: dict[str, str] = {
         "Tap a slot, press a key."
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
+    "Write on the sign (Enter to save, Esc to cancel)": (
+        "Write on the sign (Enter to save)"
+    ),
+    "Name the waypoint (Enter to save, Esc to cancel)": (
+        "Name the waypoint (Enter to save)"
+    ),
     "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
     "Right click: waypoint (on one: remove)   "
     "{recenter}: recenter   {close} or Esc: close": "Drag: move   Tap: ping",
