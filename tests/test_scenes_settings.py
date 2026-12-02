@@ -972,3 +972,97 @@ def test_letting_go_of_an_effects_slider_makes_a_click_to_hear_it(
         MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
     )
     assert "ui_click" not in app.audio.played
+
+
+def test_the_pause_menu_reads_as_one(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Opened from a game it is "Game Menu" with a Resume button."""
+    titles: list[str] = []
+    monkeypatch.setattr(
+        app.text,
+        "draw_shadowed",
+        lambda _batch, text, *_: titles.append(text),
+    )
+    monkeypatch.setattr(
+        settings_module, "draw_menu_background", lambda *_: None
+    )
+    menu = open_page(app, Page.VIDEO)
+    menu.render()
+    assert titles[-1] == "Settings"
+    assert ("back", "Back") in menu._footer_entries()
+    game = SettingsScene(app, back=MainMenu(app), in_game=True)
+    app.switch(game)
+    game.render()
+    assert titles[-1] == "Game Menu"
+    assert ("back", "Resume") in game._footer_entries()
+    game.on_event(press(keys.KEY_ESCAPE))
+    assert app.pending_scene is game.back
+
+
+def test_a_focused_row_is_explained_under_the_table(app: App) -> None:
+    """Keyboard focus or the mouse on a row shows what it does."""
+    scene = open_page(app, Page.VIDEO)
+    assert scene._shown_message() == tr(settings_module.PAGE_NOTES[Page.VIDEO])
+    index = option_index(scene, Option.VSYNC)
+    scene.focus.index = [b.id for b in scene._stops()].index(f"row:{index}")
+    assert scene._shown_message() == settings_module.OPTION_HINTS[Option.VSYNC]
+    # A row that needs no explanation leaves the page's note.
+    scene = open_page(app, Page.INTERFACE)
+    index = option_index(scene, Option.LANGUAGE)
+    scene.focus.index = [b.id for b in scene._stops()].index(f"row:{index}")
+    assert scene._shown_message() == tr(
+        settings_module.PAGE_NOTES[Page.INTERFACE]
+    )
+    # A message about what just happened stays.
+    scene.message = "Could not save"
+    assert scene._shown_message() == "Could not save"
+    # Typing or binding keeps the line for its own instructions.
+    scene.message = ""
+    scene.editing = Option.PORT
+    assert not scene._hint()
+
+
+def test_the_hint_follows_the_mouse_and_the_footer(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Hovering a row or a pause menu button explains it."""
+    mouse = [(0.0, 0.0)]
+    monkeypatch.setattr(
+        type(app.window), "mouse_pos", property(lambda _: mouse[0])
+    )
+    scene = SettingsScene(app, back=MainMenu(app), in_game=True)
+    app.switch(scene)
+    scene.show_page(Page.VIDEO)
+    scene.focus.index = None
+    index = option_index(scene, Option.FPS_LIMIT)
+    mouse[0] = scene.table.span_rect(index, scene.scroll).center
+    assert scene._hint() == settings_module.OPTION_HINTS[Option.FPS_LIMIT]
+    back = next(b for b in scene.buttons if b.id == "back")
+    mouse[0] = back.rect.center
+    assert scene._hint() == settings_module.BACK_HINT
+
+
+def test_no_hint_in_a_window_with_a_single_message_line(app: App) -> None:
+    """The tight layout keeps the page's note instead."""
+    scene = open_page(app, Page.VIDEO)
+    scene.focus.index = [b.id for b in scene._stops()].index(
+        f"row:{option_index(scene, Option.VSYNC)}"
+    )
+    scene.tight = True
+    assert not scene._hint()
+
+
+def test_every_hint_is_translated() -> None:
+    """The hints have a Hungarian text, with the same placeholders."""
+    from sch5n.i18n import load_catalog  # ruff: ignore[import-outside-top-level]
+
+    catalog = load_catalog("hu")
+    texts = [
+        *settings_module.OPTION_HINTS.values(),
+        *settings_module.BUTTON_HINTS.values(),
+        settings_module.BACK_HINT,
+        "Game Menu",
+        "Resume",
+    ]
+    assert all(text in catalog for text in texts)

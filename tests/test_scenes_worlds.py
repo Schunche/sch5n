@@ -382,3 +382,41 @@ def test_drawing_with_hearts_messages_and_no_worlds(
     assert screen.message == "Gone"
     screen.render()
     app.batch.flush()
+
+
+@pytest.mark.parametrize("size", [(800, 600), (640, 480), (1280, 720)])
+def test_the_message_has_its_own_room_under_the_last_world(
+    app: App, screen: WorldsScene, size: tuple[int, int]
+) -> None:
+    """A pixel font that cannot shrink with the panel still has room."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        screen.layout()
+        last = max(b.rect.bottom for b in screen.world_buttons)
+        top = screen.panel.bottom - screen._message_room()
+        assert last <= top + 1
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+
+
+@pytest.mark.parametrize("size", [(800, 600), (1280, 720)])
+def test_the_new_world_hint_has_room_under_the_choices(
+    app: App, screen: WorldsScene, size: tuple[int, int]
+) -> None:
+    """The hint's lines start under the last choice, not over it."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        form = NewWorldScene(app, screen, screen.back)
+        form.update_layout()
+        choices = [b for b in form.buttons if b.id not in {"create", "back"}]
+        lines = form._message_lines * app.ui.font(14)
+        top = form.panel.bottom - form.bottom_padding - lines
+        assert top >= max(b.rect.bottom for b in choices)
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
