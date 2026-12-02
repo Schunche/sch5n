@@ -262,6 +262,31 @@ def test_a_boss_left_alone_withdraws_and_its_kills_come_back(
     assert any("withdraws" in text for text in game.announcements)
 
 
+@pytest.mark.parametrize("name", ["slime_baron", *NAMES])
+def test_saving_with_a_boss_alive_keeps_the_kills_that_called_it(
+    content: Content, name: str
+) -> None:
+    """Creatures are not saved: a boss alive at a save counts as withdrawn."""
+    game = make_game(content)
+    kind = KINDS[name]
+    game.slime_kills = 0
+    game.boss_counts.clear()
+    # The clock starts in the first day.
+    today = game.boss_day = 0
+    assert game.boss_progress() == (0, {}, game.boss_day)
+    game.mobs[MOB_ID] = Mob(kind, (game.player.body.x, GROUND))
+    kills, counts, day = game.boss_progress()
+    if name == "slime_baron":
+        assert kills == SLIMES_FOR_BOSS
+    else:
+        assert counts[name] == kind.trigger_kills
+    assert day == -1
+    # Only what is saved changes, not the running game.
+    assert game.slime_kills == 0
+    assert not game.boss_counts
+    assert game.boss_day == today
+
+
 def test_a_boss_that_finds_a_player_again_stays(content: Content) -> None:
     """The leash resets when a player comes back in range."""
     game = make_game(content)

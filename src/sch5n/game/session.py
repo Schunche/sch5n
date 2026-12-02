@@ -4279,23 +4279,69 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """
         if self._boss_around():
             return
-        name = (
-            "slime_baron"
-            if boss.kind.name == "slime_baronet"
-            else boss.kind.name
+        name = self._boss_name(boss)
+        self.slime_kills, self.boss_counts, self.boss_day = self._refunded(
+            name, self.slime_kills, self.boss_counts, self.boss_day
         )
-        if name == BOSS:
-            self.slime_kills = max(self.slime_kills, SLIMES_FOR_BOSS)
-        else:
-            kind = KINDS[name]
-            self.boss_counts[name] = max(
-                self.boss_counts.get(name, 0), kind.trigger_kills
-            )
-        if self.boss_day == self._day_number():
-            self.boss_day = -1
         self.announcements.append(
             f"The {KINDS[name].display_name} withdraws into the dark"
         )
+
+    @staticmethod
+    def _boss_name(boss: Mob) -> str:
+        """Name the boss that called a creature of its fight (a baronet's).
+
+        Returns:
+            str: The name of the creature kind that is counted for it.
+
+        """
+        if boss.kind.name == "slime_baronet":
+            return BOSS
+        return boss.kind.name
+
+    def _refunded(
+        self,
+        name: str,
+        slime_kills: int,
+        boss_counts: dict[str, int],
+        boss_day: int,
+    ) -> tuple[int, dict[str, int], int]:
+        """Put back what calling the boss `name` cost.
+
+        Returns:
+            tuple[int, dict[str, int], int]: The slime kills, the kills of
+            each later boss's trigger and the day of the last boss, as they
+            are with the boss not having come.
+
+        """
+        counts = dict(boss_counts)
+        if name == BOSS:
+            slime_kills = max(slime_kills, SLIMES_FOR_BOSS)
+        else:
+            counts[name] = max(counts.get(name, 0), KINDS[name].trigger_kills)
+        if boss_day == self._day_number():
+            boss_day = -1
+        return slime_kills, counts, boss_day
+
+    def boss_progress(self) -> tuple[int, dict[str, int], int]:
+        """Collect what saving remembers of the bosses.
+
+        Creatures are not saved, so a boss alive at the save would be gone
+        after the load with the kills that called it spent: it counts as
+        having withdrawn, and may come again.
+
+        Returns:
+            tuple[int, dict[str, int], int]: The slime kills, the kills
+            towards each later boss and the day of the last boss.
+
+        """
+        kills, counts, day = self.slime_kills, self.boss_counts, self.boss_day
+        for mob in self.mobs.values():
+            if mob.kind.boss:
+                kills, counts, day = self._refunded(
+                    self._boss_name(mob), kills, counts, day
+                )
+        return kills, dict(counts), day
 
     def _toughen(self, mob: Mob) -> None:
         """Give a boss the health its difficulty asks for."""

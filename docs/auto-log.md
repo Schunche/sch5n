@@ -2417,3 +2417,4 @@ Method: headless scripts against the real `Inventory`, `Game` and `Server` (rand
 ## Review R3 (2026-12-02)
 
 - Dedicated server: SIGTERM is ignored from the start of the closing step, whichever way the run ended (before, only a Ctrl+C/SIGTERM stop ignored it, so a second SIGTERM during a normal stop cut the closing save); an unknown previous handler is restored as the default.
+- Saving while a boss is alive: creatures are not saved, so the boss was gone after the load with its kills spent (and the day marked). The save now counts a live boss as withdrawn (`Game.boss_progress`, same refund as the leash); the running game is unchanged. A used summoning item is still not given back. (Supersedes "left as designed" in the Wyrm soak note.)

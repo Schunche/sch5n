@@ -2437,6 +2437,7 @@ class Server:
 
         `owner` is the host of a single player world.
         """
+        slime_kills, boss_counts, boss_day = self.game.boss_progress()
         save_world(
             path,
             self.name,
@@ -2445,8 +2446,8 @@ class Server:
             owner,
             self.game.chest_contents(),
             self.game.clock,
-            self.game.slime_kills,
-            self.game.boss_day,
+            slime_kills,
+            boss_day,
             self.game.pets(),
             self.game.sign_texts(),
             self.game.rally_tile(),
@@ -2454,7 +2455,7 @@ class Server:
             mode=self.saved_mode,
             difficulty=self.game.difficulty,
             cheats=self.game.setup.cheats,
-            boss_counts=self.game.boss_counts,
+            boss_counts=boss_counts,
             furnaces=self.game.furnace_fires(),
         )
         if self.chat_path is not None:
