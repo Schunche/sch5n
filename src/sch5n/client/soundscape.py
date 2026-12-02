@@ -830,11 +830,25 @@ PHASE_SHARE = 0.5
 """Share of its health at which a boss is told to have changed."""
 
 
+def _arrives(mob_id: int, announced: set[int] | None, *, first: bool) -> bool:
+    """Tell whether a boss seen now is a new arrival, and note it was seen.
+
+    Returns:
+        bool: False at the first look, and for a boss that had its stinger.
+
+    """
+    heard = announced is not None and mob_id in announced
+    if announced is not None:
+        announced.add(mob_id)
+    return not first and not heard
+
+
 def boss_sounds(
     before: Mapping[int, BossSeen],
     mobs: Mapping[int, Mob],
     *,
     first: bool = False,
+    announced: set[int] | None = None,
 ) -> tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]:
     """Find the sounds of what bosses did since they were last seen.
 
@@ -844,6 +858,10 @@ def boss_sounds(
     sounds a stinger (not one that is only the pieces of a boss that split,
     and none for those already there when `first` looks are made), and so
     does one that is seen at half its health for the first time.
+
+    The stinger is for a boss's spawn, once: the ids in `announced` (which
+    is added to) have had theirs, or were there at the first look, so a boss
+    that leaves view and comes back does not sound it again.
 
     Returns:
         tuple[dict[int, BossSeen], list[tuple[str, Point, float]]]: What is
@@ -863,7 +881,9 @@ def boss_sounds(
             mob.act, where, weak=weak or (old is not None and old.weak)
         )
         if old is None:
-            if not first and mob.kind.name not in HEIRS:
+            if _arrives(mob_id, announced, first=first) and (
+                mob.kind.name not in HEIRS
+            ):
                 sounds.append(("boss_spawn", where, BOSS_SPAWN_GAIN))
             continue
         if weak and not old.weak:
@@ -1112,6 +1132,8 @@ class Soundscape:
         self.tremors: list[tuple[float, Point]] = []
         """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
+        self._announced: set[int] = set()
+        """The bosses whose arrival stinger is over, for good."""
         self._bosses_seen = False
         """Whether the bosses have been looked at once; those there at the
         first look did not just arrive."""
@@ -1288,7 +1310,10 @@ class Soundscape:
     def _boss_moves(self, world: ClientWorld, listener: Point) -> None:
         """Play what bosses do: windups, volleys, landings and deaths."""
         self._bosses, sounds = boss_sounds(
-            self._bosses, world.mobs, first=not self._bosses_seen
+            self._bosses,
+            world.mobs,
+            first=not self._bosses_seen,
+            announced=self._announced,
         )
         self._bosses_seen = True
         size = world.config.tile_size

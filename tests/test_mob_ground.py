@@ -1,4 +1,5 @@
 # Copyright (c) 2026 Schunche
+# ruff: file-ignore[private-member-access]
 """Creatures look ahead: they hop up blocks and keep out of trouble."""
 
 from __future__ import annotations
@@ -8,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.mob_ground import Ahead, gap_leap, scout
-from sch5n.game.mobs import KINDS, Mob
+from sch5n.game.mobs import ACT_CAST, CAST_TICKS, KINDS, Mob
 from sch5n.game.physics import Body
 from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import TileMap
@@ -188,6 +189,32 @@ def test_a_weapon_shoves_by_its_knockback_and_a_boss_hardly_moves() -> None:
     assert heavy.knock > light.knock > boss.knock > 0
     assert light.body.vy < 0
     assert boss.body.vy == 0
+
+
+def test_a_boss_hit_while_casting_does_not_slide(content: Content) -> None:
+    """With its arms up a boss is not shoved, however it walks or stands."""
+    tilemap = flat_world(content)
+    physics = content.game.physics
+    kind = KINDS["frost_warden"]
+    boss = Mob(kind, (4 * TILE, GROUND - kind.size[1]))
+    boss.hit(1, boss.body.center[0] - 50)
+    boss.hurt = 0
+    boss.knock = kind.speed * 4
+    walk = kind.speed
+    assert boss._shoved(walk) == walk + boss.knock
+    boss.act, boss.act_ticks = ACT_CAST, CAST_TICKS
+    assert boss._shoved(walk) == walk
+    assert boss.knock == 0
+    # A boss that stands through its moves is not carried off either.
+    baron = Mob(KINDS["slime_baron"], (4 * TILE, GROUND - 80))
+    for _ in range(SETTLE):
+        baron.tick(tilemap, physics, TILE, None)
+    baron.act, baron.act_ticks = ACT_CAST, CAST_TICKS
+    baron.knock = 3.0
+    left = baron.body.x
+    baron._stand(tilemap, physics, TILE)
+    assert baron.body.x == left
+    assert baron.knock == 0
 
 
 @pytest.mark.parametrize("name", ["cow", "sheep", "chicken"])

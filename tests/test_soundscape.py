@@ -579,6 +579,39 @@ def test_the_soundscape_hears_a_boss_arrive_only_after_the_first_look() -> (
     assert "boss_spawn" in ears._cues  # ruff: ignore[private-member-access]
 
 
+def test_a_boss_that_leaves_view_and_returns_has_its_stinger_once() -> None:
+    """The stinger is for the spawn: a boss seen again is not arriving."""
+    announced: set[int] = set()
+    mob = boss("frost_warden")
+    seen, heard = boss_sounds({}, {1: mob}, announced=announced)
+    assert [name for name, _, _ in heard] == ["boss_spawn"]
+    seen, _ = boss_sounds(seen, {}, announced=announced)
+    assert not seen
+    _, heard = boss_sounds(seen, {1: mob}, announced=announced)
+    assert "boss_spawn" not in [name for name, _, _ in heard]
+    _, heard = boss_sounds({}, {2: boss("frost_warden")}, announced=announced)
+    assert [name for name, _, _ in heard] == ["boss_spawn"]
+
+
+def test_the_soundscape_does_not_repeat_a_stinger_for_a_returning_boss() -> (
+    None
+):
+    """A boss dropped from the snapshot and back is not a new arrival."""
+    ears = Soundscape(Audio(enabled=False))
+    view = SimpleNamespace(mobs={}, config=SimpleNamespace(tile_size=TILE))
+    where = (X_OF_BOSS, 0.0)
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    view.mobs[1] = boss("frost_warden")
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    assert "boss_spawn" in ears._cues  # ruff: ignore[private-member-access]
+    view.mobs.clear()
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    ears._cues.clear()  # ruff: ignore[private-member-access]
+    view.mobs[1] = boss("frost_warden")
+    ears._boss_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    assert "boss_spawn" not in ears._cues  # ruff: ignore[private-member-access]
+
+
 def test_a_boss_that_splits_in_two_does_not_roar() -> None:
     """The baron breaking into baronets is not a death."""
     seen, _ = boss_sounds({}, {1: boss("slime_baron", ACT_SPLIT)})

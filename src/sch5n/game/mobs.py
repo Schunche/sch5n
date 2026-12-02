@@ -1642,12 +1642,16 @@ class Mob:
         and its walk would bring it back, over and over, a sideways shake.
         A boss just hit is not driven back past its own pace either, and
         not moved at all when standing still: the hit only slows or stops
-        it. (The heirs of a split boss are shoved apart as before.)
+        it. (The heirs of a split boss are shoved apart as before.) None is
+        driven back at all while it casts.
 
         Returns:
             float: The sideways move for this tick.
 
         """
+        if self.act == ACT_CAST:
+            # Arms up: a hit does not slide the boss, now or afterwards.
+            self.knock = 0.0
         total = walk + self.knock
         if walk == 0 and abs(self.knock) < self.kind.speed:
             return 0.0
@@ -1670,9 +1674,15 @@ class Mob:
     def _stand(
         self, tilemap: TileMap, physics: PhysicsConfig, tile_size: int
     ) -> None:
-        """Stay put on the ground, shuddering; only a hit moves a boss."""
+        """Stay put on the ground, shuddering; only a hit moves a boss.
+
+        Not even a hit moves one with its arms up: the shove of a hit during
+        a cast is dropped, so the cast animation does not slide.
+        """
         body = self.body
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
+        if self.act == ACT_CAST:
+            self.knock = 0.0
         hits = move_and_collide(body, self.knock, body.vy, tilemap, tile_size)
         if hits.down or hits.up:
             body.vy = 0.0
