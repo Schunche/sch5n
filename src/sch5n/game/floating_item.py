@@ -22,6 +22,8 @@ FREE_EVERY = 10
 """Ticks between two looks at whether an item lies inside a block."""
 FREE_REACH = 6
 """Tiles above it an item inside a block may be lifted to."""
+FREE_RADIUS = 24
+"""Tiles around it that are searched for room once lifting does not help."""
 WATER_DRAG = 0.85
 """Share of the sideways speed an item keeps each tick in water."""
 
@@ -157,27 +159,76 @@ class FloatingItem:
         A magnet flies an item through rock and may let go of it in there;
         collision only keeps a body out of a block, it cannot lift one that
         is already inside. The item is set on top of the nearest block
-        boundary above it with room, within `FREE_REACH` tiles.
+        boundary above it with room, within `FREE_REACH` tiles; deeper in
+        rock it snaps to the nearest free tile (see `_nearest_room`).
         """
         body = self.body
-
-        def fits(top: float) -> bool:
-            return not tilemap.any_solid(
-                math.floor(body.x / tile_size),
-                math.floor(top / tile_size),
-                math.ceil((body.x + body.w) / tile_size),
-                math.ceil((top + body.h) / tile_size),
-            )
-
-        if fits(body.y):
+        if self._clear(tilemap, tile_size, body.x, body.y):
             return
         row = math.floor((body.y + body.h) / tile_size)
         for lift in range(FREE_REACH + 1):
             top = (row - lift) * tile_size - body.h
-            if fits(top):
+            if self._clear(tilemap, tile_size, body.x, top):
                 body.y = top
                 body.vy = 0.0
                 return
+        spot = self._nearest_room(tilemap, tile_size)
+        if spot is not None:
+            body.x, body.y = spot
+            body.vx = body.vy = 0.0
+
+    def _clear(
+        self, tilemap: TileMap, tile_size: int, left: float, top: float
+    ) -> bool:
+        """Tell whether the item would touch no block with its corner here.
+
+        Returns:
+            bool: True if its box at (`left`, `top`) is free of solid blocks.
+
+        """
+        body = self.body
+        return not tilemap.any_solid(
+            math.floor(left / tile_size),
+            math.floor(top / tile_size),
+            math.ceil((left + body.w) / tile_size),
+            math.ceil((top + body.h) / tile_size),
+        )
+
+    def _nearest_room(
+        self, tilemap: TileMap, tile_size: int
+    ) -> tuple[float, float] | None:
+        """Find about the closest tile the item has room to rest in.
+
+        Rings of tiles are searched outwards from the item's own tile, up to
+        `FREE_RADIUS`; the item rests on the floor of the tile it fits in,
+        in the tile's middle.
+
+        Returns:
+            tuple[float, float] | None: The item's new corner, or None if
+            there is no room in reach.
+
+        """
+        body = self.body
+        mid_x, mid_y = body.center
+        col, row = math.floor(mid_x / tile_size), math.floor(mid_y / tile_size)
+        gap = (tile_size - body.w) / 2
+        for radius in range(1, FREE_RADIUS + 1):
+            best: tuple[float, float] | None = None
+            best_dist = math.inf
+            for dx in range(-radius, radius + 1):
+                # Only the rim of the square: whole columns at its two sides.
+                rim = abs(dx) == radius
+                for dy in range(-radius, radius + 1):
+                    dist = math.hypot(dx, dy)
+                    if (not rim and abs(dy) != radius) or dist >= best_dist:
+                        continue
+                    left = (col + dx) * tile_size + gap
+                    top = (row + dy + 1) * tile_size - body.h
+                    if self._clear(tilemap, tile_size, left, top):
+                        best, best_dist = (left, top), dist
+            if best is not None:
+                return best
+        return None
 
     def _home(
         self,
