@@ -145,33 +145,28 @@ def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
     scaled = x.astype(np.float64) / wavelength
     cell = np.floor(scaled)
     t = _smooth(scaled - cell)
-    index = cell.astype(np.int64)
-    first = int(index.min()) if index.size else 0
-    last = int(index.max()) if index.size else 0
-    if last - first + 2 < index.size:
+    first = int(cell.min()) if cell.size else 0
+    last = int(cell.max()) if cell.size else 0
+    if last - first + 2 < cell.size:
         # Long wavelengths: hash each cell once, then look the cells up,
         # which gives the very same numbers as hashing every position.
         if last - first < _FEW_CELLS:
             points = np.array([
-                2.0
-                * (
-                    _mix_int(_mix_int((cell * 0x9E3779B1 + salt) & 0xFFFFFFFF))
-                    / _SCALE
-                )
-                - 1.0
-                for cell in range(first, last + 2)
+                _line_point(salt, c) for c in range(first, last + 2)
             ])
         else:
             points = (
                 2.0 * unit(hash2(salt, np.arange(first, last + 2), 0)) - 1.0
             )
-        low = points[index - first]
-        high = points[index - first + 1]
-    else:
-        low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
-        high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
-    shaped: np.ndarray = low + (high - low) * t
-    return shaped
+        spot = (cell - first).astype(np.int64)
+        steps = points[1:] - points[:-1]
+        shaped: np.ndarray = points.take(spot) + steps.take(spot) * t
+        return shaped
+    index = cell.astype(np.int64)
+    low = 2.0 * unit(hash2(salt, index, 0)) - 1.0
+    high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
+    result: np.ndarray = low + (high - low) * t
+    return result
 
 
 def _line_point(salt: int, cell: int) -> float:

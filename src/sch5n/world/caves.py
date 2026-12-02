@@ -255,7 +255,9 @@ def _frac(bits: int, shift: int = 0) -> float:
     return ((bits >> shift) & 0xFFFF) / 65536
 
 
-def _trail(points: list[tuple[float, float]], radii: list[float]) -> Trail:
+def _trail(  # ruff: ignore[too-many-locals]
+    points: list[tuple[float, float]], radii: list[float]
+) -> Trail:
     """Make a trail that runs smoothly through some points.
 
     The line is a Catmull-Rom curve through the points, cut into short
@@ -272,27 +274,32 @@ def _trail(points: list[tuple[float, float]], radii: list[float]) -> Trail:
         given,
         2 * given[-1] - given[-2],
     ])
-    line = []
-    sizes = []
+    # Every step of every piece at once: the same sums as one at a time.
+    stops = []
     for k in range(len(given) - 1):
-        p0, p1, p2, p3 = ends[k : k + 4]
-        steps = max(1, math.ceil(float(np.hypot(*(p2 - p1))) / SPACING))
-        for step in range(steps):
-            t = step / steps
-            line.append(
-                0.5
-                * (
-                    2 * p1
-                    + (p2 - p0) * t
-                    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
-                    + (3 * p1 - p0 - 3 * p2 + p3) * t**3
-                )
-            )
-            sizes.append(widths[k] + (widths[k + 1] - widths[k]) * t)
-    line.append(given[-1])
-    sizes.append(widths[-1])
-    curve = np.array(line)
-    size = np.array(sizes)
+        steps = max(
+            1,
+            math.ceil(float(np.hypot(*(ends[k + 2] - ends[k + 1]))) / SPACING),
+        )
+        stops.extend((step / steps, k) for step in range(steps))
+    times = np.array([t for t, _ in stops])[:, None]
+    cubes = np.array([t**3 for t, _ in stops])[:, None]
+    piece = np.array([k for _, k in stops])
+    p0, p1, p2, p3 = (ends[piece + shift] for shift in range(4))
+    curve = np.vstack([
+        0.5
+        * (
+            2 * p1
+            + (p2 - p0) * times
+            + (2 * p0 - 5 * p1 + 4 * p2 - p3) * times * times
+            + (3 * p1 - p0 - 3 * p2 + p3) * cubes
+        ),
+        given[-1:],
+    ])
+    size = np.append(
+        widths[piece] + (widths[piece + 1] - widths[piece]) * times[:, 0],
+        widths[-1],
+    )
     reach = float(size.max()) + WALL_WIGGLE[0] + 2.0
     box = (
         float(curve[:, 0].min()) - reach,
