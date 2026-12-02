@@ -916,7 +916,9 @@ class SettingsScene(Scene):
         )
 
     def _least_room(self) -> float:
-        """Height the panel wants at least: the page grid and a table row.
+        """Height the panel wants at least.
+
+        It holds the page grid, a table row and the message under it.
 
         Returns:
             float: Pixels.
@@ -924,7 +926,11 @@ class SettingsScene(Scene):
         """
         style = self.app.ui
         pitch = self._high() + style.px(GAP)
-        return (PAGE_GRID_ROWS + 1) * pitch + 2 * style.px(PANEL_PADDING)
+        return (
+            (PAGE_GRID_ROWS + 1) * pitch
+            + self._message_height()
+            + 2 * style.px(PANEL_PADDING)
+        )
 
     def _flowed(
         self,
@@ -1191,10 +1197,11 @@ class SettingsScene(Scene):
         # In a window too narrow for both, the pages go in a grid above.
         narrow = inner - sidebar_width - self.gutter < px(NARROW_TABLE)
         # Beside the sidebar first, then the labels above their buttons, then
-        # the pages in a grid so the table gets the whole width.
+        # the pages in a grid so the table gets the whole width, with the
+        # labels beside their buttons if they fit there, above if not.
         tries = [(narrow, False), (narrow, True)]
         if not narrow:
-            tries.append((True, True))
+            tries += [(True, False), (True, True)]
         for grid, stacked in tries:
             wanted = 2 * self.gutter + self._content_height(
                 pitch, 2 if stacked else 1, grid=grid
