@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import glfw
 import moderngl
+import numpy as np
 import pytest
 
 from sch5n.client.app import App, Options
@@ -24,6 +25,8 @@ from sch5n.client.render.daynight import (
     TWINKLE_DEPTH,
     draw_stars_and_moon,
     moon_bitmap,
+    moon_spot,
+    moonlit,
     sky_span,
     sun_position,
 )
@@ -35,8 +38,6 @@ from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-    import numpy as np
 
 TILE = 32
 SUN_TOLERANCE = 6
@@ -410,3 +411,25 @@ def test_stars_and_moon_are_queued_as_they_were_one_shape_at_a_time() -> None:
                     ):
                         assert r1 == pytest.approx(r2, abs=0)
                         assert c1 == pytest.approx(c2, abs=1e-12)
+
+
+def test_the_night_tint_is_thinned_around_the_moon_only() -> None:
+    """A full moon clears most of the tint at its middle and none far off."""
+    strength = 140
+    tint = np.zeros((9, 9, 4), np.uint8)
+    tint[..., 3] = strength
+    full = moonlit(tint, (4.0, 4.0, 1.0), 0.5)
+    assert full[4, 4, 3] < strength // 4
+    assert full[0, 0, 3] == strength
+    assert tint[4, 4, 3] == strength
+    new = moonlit(tint, (4.0, 4.0, 1.0), 0.0)
+    assert full[4, 4, 3] < new[4, 4, 3] < strength
+
+
+def test_the_moon_has_a_place_at_night_and_none_by_day() -> None:
+    """It stands high at midnight and is missing at noon."""
+    horizon = 400.0
+    assert moon_spot((1280, 720), horizon, 0.5) is None
+    spot = moon_spot((1280, 720), horizon, 0.0)
+    assert spot is not None
+    assert 0 < spot[1] < horizon

@@ -37,9 +37,13 @@ from sch5n.client.render.connect import (
     wall_overlays,
 )
 from sch5n.client.render.daynight import (
+    MOON_CELL,
+    MOON_SIZE,
     darkness,
     draw_stars_and_moon,
     moon_phase_of,
+    moon_spot,
+    moonlit,
     sky_at,
 )
 from sch5n.client.render.lightmap import (
@@ -2052,6 +2056,8 @@ class WorldRenderer:
         self._sky_memo: Memo[np.ndarray] = Memo()
         self._torch_memo: Memo[np.ndarray] = Memo()
         self._night_memo: Memo[np.ndarray] = Memo()
+        self._moon_spot: tuple[float, float] | None = None
+        """Where the moon was drawn this frame, on the screen."""
         self._ground_memo: Memo[Ground] = Memo()
         self.snow_mix = 0.0
         """How much of the fall is snow: 0 rain, 1 snow."""
@@ -2372,6 +2378,19 @@ class WorldRenderer:
         x0, y0, x1, y1 = bounds
         size, zoom = game.tile_size, camera.zoom
         left, top = camera.offset(app.screen)
+        if self._moon_spot is not None:
+            # Tiles on the screen are `size * zoom` pixels; the moon is as
+            # wide as `MOON_SIZE * MOON_CELL` of them.
+            tile = size * zoom
+            pixels = moonlit(
+                pixels,
+                (
+                    (self._moon_spot[0] / zoom + left) / size - x0 - 0.5,
+                    (self._moon_spot[1] / zoom + top) / size - y0 - 0.5,
+                    MOON_SIZE * MOON_CELL / 2 / tile + 0.5,
+                ),
+                moon_phase_of(world.clock, game.tick_rate),
+            )
         rect = (
             (x0 * size - left) * zoom,
             (y0 * size - top) * zoom,
@@ -2673,6 +2692,7 @@ class WorldRenderer:
             moon_phase_of(world.clock, game.tick_rate),
             world.clock,
         )
+        self._moon_spot = moon_spot(app.screen, sky_horizon, day_phase)
         view = camera.view(app.screen)
         draw_clouds(batch, app.assets, world, view.center, app.screen)
         batch.flush()

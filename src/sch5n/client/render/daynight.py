@@ -435,10 +435,68 @@ def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional
     # brighter by what it takes away, and keep their colours.
     lift = 1.0 / (1.0 - MAX_DARKNESS * night)
     _draw_stars(batch, (width, horizon_y, span), night, lift, clock)
-    moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
-    if moon_up <= MOON_HIDDEN_BELOW:
+    spot = moon_spot(screen, horizon_y, day_phase)
+    if spot is None:
         return
-    y = horizon_y - moon_up * span
     size = MOON_SIZE * MOON_CELL
-    corner = round(moon_across * width - size / 2), round(y - size / 2)
+    corner = round(spot[0] - size / 2), round(spot[1] - size / 2)
     _draw_moon(batch, corner, moon_phase, (min(lift, MOON_LIFT), night))
+
+
+def moon_spot(
+    screen: tuple[int, int], horizon_y: float, day_phase: float
+) -> tuple[float, float] | None:
+    """Tell where the middle of the moon is on the screen.
+
+    Returns:
+        tuple[float, float] | None: Screen x and y, or `None` when the moon
+        is below the horizon, off the sky or it is day.
+
+    """
+    if daylight(day_phase) >= 1.0:
+        return None
+    span = sky_span(horizon_y, screen[1])
+    if span <= 0:
+        return None
+    across, up = sun_position((day_phase + 0.5) % 1.0)
+    if up <= MOON_HIDDEN_BELOW:
+        return None
+    return across * screen[0], horizon_y - up * span
+
+
+MOONLIGHT_CLEAR = 0.9
+"""Share of the night tint taken away under a full moon, so it shines."""
+
+
+def moonlit(
+    pixels: np.ndarray,
+    patch: tuple[float, float, float],
+    moon_phase: float,
+) -> np.ndarray:
+    """Thin the night tint around the moon, so it is not dimmed to grey.
+
+    The tint lies over the whole picture, the moon too, and would turn the
+    brightest pixel a dull blue-grey. The tint is a pixel a tile, blended
+    smoothly, so a patch of tiles around the moon is cleared of it.
+
+    Args:
+        pixels: `(h, w, 4)` night pixels, one a tile; left as they are.
+        patch: Column and row of the moon in tiles (fractions allowed,
+            counted from the middle of the first tile) and the radius in
+            tiles that is cleared whole; it fades over one tile more.
+        moon_phase: 0 for a new moon, 0.5 for a full one.
+
+    Returns:
+        np.ndarray: The pixels, as a copy with the patch cleared.
+
+    """
+    column, row, reach = patch
+    lit = 0.5 - 0.5 * math.cos(2 * math.pi * moon_phase)
+    height, width = pixels.shape[:2]
+    rows = np.arange(height, dtype=np.float32)[:, None] - row
+    columns = np.arange(width, dtype=np.float32)[None, :] - column
+    weight = np.clip(reach + 1.0 - np.hypot(rows, columns), 0.0, 1.0)
+    clear = MOONLIGHT_CLEAR * (0.3 + 0.7 * lit) * weight
+    out = pixels.copy()
+    out[..., 3] = (pixels[..., 3] * (1.0 - clear)).astype(np.uint8)
+    return out
