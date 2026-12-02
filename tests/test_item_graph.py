@@ -76,8 +76,7 @@ STACKS = (1, 4, 16, 64)
 MAX_FUEL = 100.0
 """Most seconds an item burns: a bucket of lava."""
 VARIANTS = {
-    "oak_planks": "from a log, and from the sticks of a log",
-    "torch": "one from a leaf, four from slime or charcoal",
+    "torch": "four from slime or charcoal",
     "stew": "a different vegetable in each",
     "climbing_claws": "iron or lead",
     "lantern": "iron or lead",

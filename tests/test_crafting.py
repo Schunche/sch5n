@@ -164,7 +164,7 @@ def fill(inventory: Inventory, content: Content, *rows: str) -> None:
 @pytest.mark.parametrize(
     ("rows", "made"),
     [
-        (("SS", "SS"), ("oak_planks", 2)),
+        (("SS", "SS"), None),  # Sticks do not make planks.
         (("CCC", " S ", " S "), ("stone_pickaxe", 1)),
         (("BBB", " S ", " S "), ("stone_pickaxe", 1)),
         (("CBC", " S ", " S "), ("stone_pickaxe", 1)),
@@ -503,9 +503,9 @@ def test_the_furnace_is_made_from_cobblestone(
 def test_torches_are_made_from_sticks(
     content: Content, inventory: Inventory
 ) -> None:
-    """A stick with a leaf or slime goo makes torches, which give light."""
+    """A stick with slime goo makes torches; with a leaf it makes none."""
     names = {"S": "stick", "L": "leaf", "G": "slime_ball"}
-    for second, amount in (("L", 1), ("G", 4)):
+    for second, amount in (("L", None), ("G", 4)):
         inventory.resize_crafting(2)
         for index, symbol in enumerate(("S", second, " ", " ")):
             inventory.crafting[index] = (
@@ -514,6 +514,9 @@ def test_torches_are_made_from_sticks(
                 else None
             )
         result = crafted(inventory, content)
+        if amount is None:
+            assert result is None
+            continue
         assert result is not None
         assert (result.item.name, result.amount) == ("torch", amount)
     assert content.blocks.by_name("torch").spec.light > 0

@@ -18,10 +18,10 @@ TICKS = 300
 LEAVES = 80
 
 
-def test_hands_break_leaves_and_the_sticks_make_planks(
+def test_hands_break_leaves_and_give_sticks(
     content: Content,
 ) -> None:
-    """Leaves by hand, then sticks, then planks: progress from nothing."""
+    """Leaves by hand give sticks, which make no planks."""
     game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
     game.tick(TickInput())
     leaf = content.blocks.id_of("oak_leaf")
@@ -53,14 +53,13 @@ def test_hands_break_leaves_and_the_sticks_make_planks(
         if sticks() >= STICKS:
             break
     assert sticks() >= STICKS
+    # Sticks do not turn back into planks.
     crafting = Inventory(40)
     crafting.resize_crafting(2)
     stick = content.items["stick"]
     for index in range(STICKS):
         crafting.crafting[index] = ItemStack(stick)
-    result = crafted(crafting, content)
-    assert result is not None
-    assert result.item.name == "oak_planks"
+    assert crafted(crafting, content) is None
 
 
 def test_hands_strip_the_leaves_off_a_leafy_log(content: Content) -> None:

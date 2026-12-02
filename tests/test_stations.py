@@ -212,7 +212,7 @@ def build_workshop(content: Content) -> Walk:
     """
     walk = Walk(content)
     walk.give("oak_log", 8)
-    walk.give("leaf", 2)
+    walk.give("slime_ball")
     walk.give("stick", 2)  # Punched out of leaves.
     walk.stand_at(None)
     assert walk.make("oak_planks", 6)
