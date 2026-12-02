@@ -12,7 +12,9 @@ Each finger gets a role when it comes down, and keeps it until it leaves:
   pulled past its rim the player sprints;
 - a button, bottom right: holds its action, which starts when pressed;
 - the GUI (the hotbar, the open inventory, or everything while a menu like
-  the chat is in front): a pretend mouse with the left button held;
+  the chat is in front): a pretend mouse with the left button held; on a
+  list that scrolls (`scrollable`) the press waits for the finger to let go,
+  and a finger that drags up or down scrolls the list instead;
 - the world: a finger that rests there, or moves, uses the held item there
   (mining, attacking) until it leaves; a quick tap is a `Tap`, which places
   or opens what is there;
@@ -87,8 +89,11 @@ class Tap:
     pos: Point
 
 
-type TouchOutput = Action | Tap | MouseButtonEvent | MouseMoveEvent
-"""What a touch does: start an action, tap the world, or act as the mouse."""
+type TouchOutput = (
+    Action | Tap | MouseButtonEvent | MouseMoveEvent | ScrollEvent
+)
+"""What a touch does: start an action, tap the world, or act as the mouse,
+wheel included."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,6 +329,14 @@ class Finger:
     """Ticks it has been on the world."""
     holding: bool = False
     """On the world: it rested or moved long enough to use the item."""
+    deferred: bool = False
+    """On a list that scrolls: its press waits until it lets go."""
+    dragging: bool = False
+    """A deferred finger moved far enough to scroll, so it is no tap."""
+    carry: float = 0.0
+    """Pixels dragged since the last row the list was scrolled by."""
+    last_y: float = 0.0
+    """Where a dragging finger was when it last scrolled."""
 
 
 @dataclass(slots=True)
@@ -364,6 +377,9 @@ class TouchControls:
         self._jumping = False
         """The stick is pushed up into the jump zone."""
         self._pinch: _Pinch | None = None
+        self.scrollable: Callable[[Point], bool] = lambda _pos: False
+        """Tells whether a point is on a list the wheel scrolls, where a
+        finger scrolls by dragging; the scene sets it."""
 
     def lay_out(
         self,
@@ -570,12 +586,14 @@ class TouchControls:
             if not any(f.role is Role.POINTER for f in self._fingers.values()):
                 finger.role = Role.POINTER
                 self.pointer = pos
-                out.extend((
-                    MouseMoveEvent(pos),
-                    MouseButtonEvent(
-                        keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos
-                    ),
-                ))
+                finger.deferred = self.scrollable(pos)
+                out.append(MouseMoveEvent(pos))
+                if not finger.deferred:
+                    out.append(
+                        MouseButtonEvent(
+                            keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos
+                        )
+                    )
         else:
             self._touch_world(finger_id, finger)
         return out
@@ -623,6 +641,9 @@ class TouchControls:
         match finger.role:
             case Role.STICK:
                 return self._push_stick(pos)
+            case Role.POINTER if finger.deferred:
+                self.pointer = pos
+                return self._scroll(finger)
             case Role.POINTER:
                 self.pointer = pos
                 return [MouseMoveEvent(pos)]
@@ -639,6 +660,33 @@ class TouchControls:
             case _:
                 pass
         return []
+
+    def _scroll(self, finger: Finger) -> list[TouchOutput]:
+        """Scroll a list a row for each stretch a finger drags along it.
+
+        Returns:
+            list[TouchOutput]: A `ScrollEvent` per row, positive (up) when
+            the finger goes down, as the wheel's would be.
+
+        """
+        slop = scaled(self.style.tap_slop, self.unit)
+        if not finger.dragging:
+            if math.dist(finger.pos, finger.start) <= slop:
+                return []
+            finger.dragging = True
+            finger.carry = 0.0
+            last = finger.start[1]
+        else:
+            last = finger.last_y
+        finger.last_y = finger.pos[1]
+        finger.carry += finger.pos[1] - last
+        row = scaled(self.style.scroll_drag, self.unit)
+        out: list[TouchOutput] = []
+        while abs(finger.carry) >= row:
+            step = 1 if finger.carry > 0 else -1
+            finger.carry -= step * row
+            out.append(ScrollEvent(0.0, float(step)))
+        return out
 
     def _on_button(self, finger: Finger) -> bool:
         """Whether a finger of a button is still on it, give or take a slop.
@@ -683,6 +731,21 @@ class TouchControls:
         match finger.role:
             case Role.STICK:
                 self._release_stick(finger_id)
+            case Role.POINTER if finger.deferred:
+                self.pointer = pos
+                if finger.dragging:
+                    return []
+                # A tap: press and release where it came down.
+                at = finger.start
+                return [
+                    MouseMoveEvent(at),
+                    MouseButtonEvent(
+                        keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, at
+                    ),
+                    MouseButtonEvent(
+                        keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, at
+                    ),
+                ]
             case Role.POINTER:
                 self.pointer = pos
                 return [
@@ -715,6 +778,7 @@ class TouchControls:
         for finger_id, finger in list(self._fingers.items()):
             if finger.role is Role.WORLD:
                 finger.role = Role.NONE  # no tap
+            finger.dragging |= finger.deferred  # no press either
             out.extend(self._up(finger_id, finger.pos))
         return out
 

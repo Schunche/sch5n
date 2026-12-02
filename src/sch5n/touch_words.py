@@ -46,6 +46,13 @@ VARIANTS: dict[str, str] = {
         "Tap a slot, press a key."
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
+    "{left} and {right} move, {jump} jumps. {use} mines, {place} places.": (
+        "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
+        " it, tap to place."
+    ),
+    "No saved worlds yet. Press New world.": (
+        "No saved worlds yet. Tap New world."
+    ),
     "T, Enter or / opens the chat, Esc closes it.": (
         "Tap Chat to open the chat."
     ),
@@ -58,7 +65,9 @@ VARIANTS: dict[str, str] = {
     "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
     "Left click or {ping}: ping   "
     "Right click: waypoint (on one: remove)   "
-    "{recenter}: recenter   {close} or Esc: close": "Drag: move   Tap: ping",
+    "{recenter}: recenter   {close} or Esc: close": (
+        "Drag: move   Tap: ping   Hold: waypoint (on one: remove)"
+    ),
 }
 """English texts with their own wording for touch screens."""
 
@@ -89,6 +98,8 @@ RULES: dict[str, list[Rule]] = {
     "en": _rules(
         # Moving a stack into a slot needs no shift on a touch screen.
         (r" \((?:or )?(?:shift|right) click\)", ""),
+        # A tap on the map is a ping; a waypoint goes with a long press.
+        (r"\bright click it on the map", "hold it on the map"),
         # A key to press, on a screen that has none.
         (r" \(F5\)", ""),
         (r"\b(?:[Rr]ight|[Ll]eft) click\b", "tap"),
@@ -97,6 +108,10 @@ RULES: dict[str, list[Rule]] = {
     "hu": _rules(
         (r" \(shift \+ kattintás\)", ""),
         (r" \(F5\)", ""),
+        (
+            r"kattints rá jobb gombbal a térképen",
+            "tartsd rajta az ujjad a térképen",
+        ),
         (r" jobb gombbal", ""),
         (r"\b(?:[Jj]obb|[Bb]al) kattint", "koppint"),
         (r"[Kk]attint", "koppint"),

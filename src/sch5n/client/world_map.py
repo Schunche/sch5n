@@ -9,6 +9,7 @@ the last death, and takes pings and waypoints.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,13 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.render.minimap import block_colors
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.signbox import SignBox
+from sch5n.client.touch_map import (
+    HOLD_SLOP,
+    LABELS,
+    LongPress,
+    MapButton,
+    MapButtons,
+)
 from sch5n.client.ui import wrap_to_width
 from sch5n.client.window import (
     KeyEvent,
@@ -63,6 +71,8 @@ DRAG_SLOP = 4.0
 """Pixels the mouse may move between press and release for a click."""
 HIT_RADIUS = 12.0
 """Pixels around a waypoint that count as pointing at it."""
+FINGER_RADIUS = 28.0
+"""The same for a finger, which is wider than a mouse pointer."""
 MARGIN_TILES = 24
 """Tiles drawn beyond the screen, at least, so small drags need no new
 picture."""
@@ -498,12 +508,23 @@ class WorldMap:
         self.layer: MapLayer | None = None
         self._generation = 0
         self._drag: _Drag | None = None
+        self.buttons = MapButtons()
+        """The buttons of a touch screen: zoom, recenter and close."""
+        self._laid: tuple[object, ...] = ()
+        self._hold = LongPress()
+        """A finger resting on the map, which names a waypoint."""
+        self.clock = time.monotonic
         self.box = SignBox(WAYPOINT_TITLE, MAX_WAYPOINT_NAME)
         """The text field that names a new waypoint."""
 
     @property
     def _tile_size(self) -> int:
         return self.app.content.game.tile_size
+
+    @property
+    def _touch(self) -> bool:
+        """Whether a finger works the map: the buttons and the long press."""
+        return self.app.touch.enabled
 
     def own_tile(self) -> Point:
         """Find where the own player is.
@@ -524,7 +545,7 @@ class WorldMap:
         if not self.open:
             self.app.audio.play("map_open", self.app.settings)
         self.open = True
-        self._drag = None
+        self._stop_fingers()
         self.box.tile = None
         self.view.center_on(self.own_tile())
 
@@ -533,8 +554,14 @@ class WorldMap:
         if self.open:
             self.app.audio.play("map_close", self.app.settings)
         self.open = False
-        self._drag = None
+        self._stop_fingers()
         self.box.tile = None
+
+    def _stop_fingers(self) -> None:
+        """Forget the finger or mouse button that is down."""
+        self._drag = None
+        self.buttons.down = None
+        self._hold.end()
 
     def release(self) -> None:
         """Free the texture."""
@@ -557,12 +584,13 @@ class WorldMap:
 
         """
         best: tuple[float, Waypoint] | None = None
+        reach = FINGER_RADIUS if self._touch else HIT_RADIUS
         for waypoint in self.world.inventory.waypoints:
             x, y = self.view.to_screen(
                 (waypoint.x + 0.5, waypoint.y + 0.5), self._screen()
             )
             distance = math.hypot(x - pos[0], y - pos[1])
-            if distance <= HIT_RADIUS and (best is None or distance < best[0]):
+            if distance <= reach and (best is None or distance < best[0]):
                 best = (distance, waypoint)
         return None if best is None else best[1]
 
@@ -608,22 +636,48 @@ class WorldMap:
     def _on_left(self, event: MouseButtonEvent) -> None:
         """Start a drag on press.
 
-        On release, a click that did not move places a ping.
+        On release, a click that did not move places a ping, unless it was
+        a finger held long enough to name a waypoint. A finger on a button
+        presses it instead, when it lets go on it.
         """
         if event.pressed:
+            if self._touch and self.buttons.press(event.pos):
+                return
             self._drag = _Drag(event.pos, event.pos)
+            if self._touch:
+                self._hold.begin(event.pos, self.clock())
             return
+        button = self.buttons.release(event.pos)
+        if button is not None:
+            self._use(button)
+            return
+        held = self._hold.end()
         drag, self._drag = self._drag, None
-        if drag is not None and not drag.moved:
+        if drag is not None and not drag.moved and not held:
             self._ping(event.pos)
 
+    def _use(self, button: MapButton) -> None:
+        """Do what a button of the touch screen does."""
+        screen = self._screen()
+        center = (screen[0] / 2, screen[1] / 2)
+        match button:
+            case MapButton.ZOOM_IN:
+                self.view.zoom(1, center, screen)
+            case MapButton.ZOOM_OUT:
+                self.view.zoom(-1, center, screen)
+            case MapButton.CENTER:
+                self.view.center_on(self.own_tile())
+            case MapButton.CLOSE:
+                self.hide()
+
     def _on_move(self, pos: Point) -> None:
+        slop = HOLD_SLOP if self._touch else DRAG_SLOP
+        self._hold.moved(pos, slop)
         drag = self._drag
         if drag is None:
             return
         if not drag.moved and (
-            math.hypot(pos[0] - drag.start[0], pos[1] - drag.start[1])
-            > DRAG_SLOP
+            math.hypot(pos[0] - drag.start[0], pos[1] - drag.start[1]) > slop
         ):
             drag.moved = True
         if drag.moved:
@@ -880,6 +934,24 @@ class WorldMap:
                 rgba(app.ui.color("text_dim")),
             )
 
+    def _draw_buttons(self) -> None:
+        """Queue the touch buttons; a finger long at rest names a waypoint."""
+        held = self._hold.due(self.clock())
+        if held is not None:
+            self._drag = None
+            self._on_right(held)
+        if self.box.open:
+            return
+        app = self.app
+        style = app.ui.config.touch
+        unit = round(app.batch.ui_pixel)
+        labels = {kind: tr(label) for kind, label in LABELS.items()}
+        laid = (app.screen, unit, *labels.values())
+        if laid != self._laid:
+            self._laid = laid
+            self.buttons.lay_out(app.text, app.screen, style, unit, labels)
+        self.buttons.draw(app.batch, app.text, app.ui, style, unit)
+
     def draw(self, ticks: int, keep_clear: Rect | None = None) -> None:
         """Queue the whole map, over everything else in the game.
 
@@ -901,6 +973,8 @@ class WorldMap:
         self._draw_players()
         self._draw_readout()
         self._draw_hint(keep_clear)
+        if self._touch:
+            self._draw_buttons()
         self.box.draw(
             batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
         )

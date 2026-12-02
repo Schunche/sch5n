@@ -96,7 +96,7 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
-from sch5n.client.touch import Tap, TouchControls
+from sch5n.client.touch import Tap, TouchControls, TouchOutput
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
@@ -499,6 +499,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._jump_requested = False
         self.touch = TouchControls(app.ui.config.touch, app.tick_rate)
         """The stick and buttons on the screen, shown on touch screens."""
+        self.touch.scrollable = self._scrolls_at
         self._tap: tuple[tuple[float, float], Action] | None = None
         """Where the world was tapped, and the action that uses for one
         tick: `PLACE_BLOCK`, or `USE_ITEM` with a weapon."""
@@ -2581,9 +2582,36 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case _:
                 return False
 
-    def _run_touch(
-        self, outputs: list[Action | Tap | MouseButtonEvent | MouseMoveEvent]
-    ) -> None:
+    def _scrolls_at(self, pos: tuple[float, float]) -> bool:
+        """Whether a finger at `pos` scrolls a list by dragging.
+
+        A hand with a stack on it is not scrolling: it drags the stack.
+
+        Returns:
+            bool: True over a recipe list, the palette, a long chest or a
+            bag that scrolls, while the inventory is open.
+
+        """
+        if not self.inventory_open or self.world.inventory.cursor is not None:
+            return False
+        if self._palette_at(pos):
+            grid = self.palette.grid
+            return grid is not None and grid.max_scroll > 0
+        for book in (self.book, self.furnace_book):
+            if book.contains(pos):
+                return book.max_scroll > 0
+        bag = self.inventory_layout
+        if bag.max_scroll > 0 and bag.bounds(hotbar_only=False).contains_point(
+            *pos
+        ):
+            return True
+        return (
+            self.world.chest is not None
+            and self.chest_layout.max_scroll > 0
+            and self._chest_area().contains_point(*pos)
+        )
+
+    def _run_touch(self, outputs: list[TouchOutput]) -> None:
         """Do what the touches asked: start actions, tap, act as the mouse."""
         for output in outputs:
             match output:
@@ -3815,7 +3843,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._draw_chest(mouse)
             self._draw_books(inventory, mouse)
             self.hud.draw_cursor_stack(batch, inventory, mouse)
-            self._draw_tooltip(mouse)
+            self._draw_tooltip(mouse, late=False)
         self._draw_sleep()
         self._draw_hud(plan)
         self._draw_hurt()
@@ -3824,6 +3852,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_top_layer(plan)
         if self._touch_on:
             self.touch.draw(batch, app.text, app.ui)
+            self._draw_tooltip(mouse, late=True)
         self._draw_signs()
         self.sign_box.draw(
             batch,
@@ -4590,7 +4619,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.armor_layout.slot_rect(slot),
         )
 
-    def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
+    def _draw_tooltip(self, mouse: tuple[float, float], *, late: bool) -> None:
+        """Describe what the pointer is over in the open inventory.
+
+        With the touch controls on that is `late`, above them: what a
+        finger last touched stays described, and the buttons would cover it.
+        """
+        if late is not self._touch_on or not self.inventory_open:
+            return
         stack = self.hovered_stack(mouse)
         if stack is None:
             arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(

@@ -41,6 +41,7 @@ WALK_TICKS = 30
 MINE_TICKS = 600
 """Most ticks the pickaxe may take to dig a block of the surface."""
 SETTLE_TICKS = 5
+TWO_ROWS = 2
 DIRT_SLOT = 4
 OTHER_SLOT = 2
 
@@ -330,3 +331,55 @@ def test_the_chat_hangs_under_the_hotbar(play: PlayScene) -> None:
     # The list of commands takes the room under the field.
     assert typing.bottom - field.bottom > field.h
     play.chat.close()
+
+
+def test_dragging_a_finger_scrolls_the_item_list(
+    play: PlayScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A finger does the wheel's job on a list, without taking an item."""
+    monkeypatch.setattr(PlayScene, "_palette_shown", property(lambda _: True))
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    play.tick()
+    play.render()
+    play.app.batch.flush()
+    palette = play.palette
+    assert palette.grid is not None
+    assert palette.grid.max_scroll > 0
+    middle = palette.frame.center
+    assert play._scrolls_at(middle)  # ruff: ignore[private-member-access]
+    row = play.app.ui.config.touch.scroll_drag
+    start = middle
+    touch(play, 1, TouchPhase.DOWN, start)
+    assert palette.scroll == 0
+    # The content follows the finger: up shows what is further down.
+    up = (start[0], start[1] - 2 * row)
+    touch(play, 1, TouchPhase.MOVE, up)
+    assert palette.scroll == TWO_ROWS
+    touch(play, 1, TouchPhase.MOVE, start)
+    assert palette.scroll == 0
+    touch(play, 1, TouchPhase.UP, start)
+    assert play.world.inventory.cursor is None
+    # Not on the list: no scroll.
+    assert not play._scrolls_at((5.0, 700.0))  # ruff: ignore[private-member-access]
+
+
+def test_a_tooltip_is_drawn_above_the_buttons(
+    play: PlayScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a finger last touched stays described, not covered by a button."""
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(
+        play.app.content.items["dirt_block"], 5
+    )
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    drawn: list[str] = []
+    monkeypatch.setattr(
+        play.touch, "draw", lambda *_args: drawn.append("buttons")
+    )
+    monkeypatch.setattr(
+        play.hud, "draw_tooltip", lambda *_args: drawn.append("tooltip")
+    )
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    play.touch.pointer = play.inventory_layout.slot_rect(DIRT_SLOT).center
+    play.render()
+    assert drawn == ["buttons", "tooltip"]
