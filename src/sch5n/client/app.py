@@ -40,6 +40,7 @@ from sch5n.client.window import (
     FocusEvent,
     KeyEvent,
     MouseButtonEvent,
+    MouseMoveEvent,
     ResizeEvent,
     Window,
 )
@@ -783,6 +784,8 @@ class App:  # ruff: ignore[too-many-public-methods]
             if handle_function_key(self, event, scene):
                 continue
             scene.update_layout()
+            if isinstance(event, MouseButtonEvent | MouseMoveEvent):
+                self.ui_sounds.pointer(finger=event.touch)
             if (
                 isinstance(event, MouseButtonEvent)
                 and event.pressed

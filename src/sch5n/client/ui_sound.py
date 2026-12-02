@@ -7,7 +7,8 @@ Buttons note when the mouse is over them as they are drawn
 knowing of them. `UiSounds` looks at what was noted once a frame. It follows
 the effects volume, throttles the tick so a sweep across a row of buttons does
 not chatter, and says nothing in the first frame of a screen, when a mouse
-that rests on a button has not moved onto it.
+that rests on a button has not moved onto it, nor while the pointer is a
+finger: a drag that scrolls a list is no sweep across its buttons.
 """
 
 from __future__ import annotations
@@ -60,12 +61,18 @@ class UiSounds:
         """Whether the next frame only looks: a screen was just built."""
         self._last = float("-inf")
         """When the last tick played."""
+        self._finger = False
+        """Whether the pointer was last moved or pressed by a finger."""
 
     def arrive(self) -> None:
         """Hold the sounds for a frame, as a new screen is built."""
         self._quiet = True
         self._over = frozenset()
         take_hovered()
+
+    def pointer(self, *, finger: bool) -> None:
+        """Note whether the last pointer event came from a finger."""
+        self._finger = finger
 
     def frame(self, settings: Settings) -> None:
         """Play the tick of the mouse coming onto a button, after a frame."""
@@ -76,11 +83,11 @@ class UiSounds:
             self._quiet = False
             return
         now = self._clock()
-        if came and now - self._last >= HOVER_GAP:
+        if came and not self._finger and now - self._last >= HOVER_GAP:
             self._last = now
             self.audio.play(HOVER_SOUND, settings)
 
     def pressed(self, settings: Settings) -> None:
         """Play the click of a press of the mouse button on a button."""
-        if self._over and not self._quiet:
+        if self._over and not self._quiet and not self._finger:
             self.audio.play(CLICK_SOUND, settings)

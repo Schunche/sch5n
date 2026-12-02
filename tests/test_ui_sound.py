@@ -215,3 +215,19 @@ def test_the_main_menu_ticks_and_clicks_but_not_when_it_opens(
     rig.click((1.0, 1.0))
     rig.frames(SETTLE)
     assert CLICK_SOUND not in app.audio.played
+
+
+def test_a_finger_makes_no_ticks_and_no_clicks(audio: Audio) -> None:
+    """A drag across a list of buttons is no sweep; the mouse sounds again."""
+    clock = Clock()
+    sounds = UiSounds(audio, clock)
+    hear(sounds, audio)
+    sounds.pointer(finger=True)
+    clock.now += CLOCK_STEP
+    assert hear(sounds, audio, "play") == []
+    audio.played.clear()
+    sounds.pressed(Settings())
+    assert not audio.played
+    sounds.pointer(finger=False)
+    clock.now += CLOCK_STEP
+    assert hear(sounds, audio, "quit") == [HOVER_SOUND]
