@@ -198,7 +198,7 @@
  "Seed: {seed}": "Mag: {seed}",
  "This world was not generated from a seed.": "Ez a világ nem magból lett generálva.",
  "Your spawn point is set to this bed.": "A kezdőpontod ez az ágy lett.",
- "You have too many waypoints.": "Túl sok útpontod van.",
+ "You have too many waypoints. Remove one first: right click it on the map.": "Túl sok útpontod van. Előbb távolíts el egyet: kattints rá jobb gombbal a térképen.",
  "{wanted} is taken, so you are called {name}.": "{wanted} foglalt, ezért a neved {name} lett.",
  "Day {day} begins": "Elkezdődik a(z) {day}. nap",
  "{name} touched the rally banner": "{name} megérintette a gyülekező zászlót",
