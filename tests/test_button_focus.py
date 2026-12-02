@@ -19,13 +19,14 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.settings import Option, Page, SettingsScene
-from sch5n.client.scenes.worlds import WorldsScene
+from sch5n.client.scenes.worlds import MAX_LISTED_WORLDS, WorldsScene
 from sch5n.client.ui import Button
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
+    ScrollEvent,
     WindowError,
 )
 from sch5n.game.config import GameMode
@@ -524,3 +525,48 @@ def test_a_held_enter_or_escape_acts_once_in_the_forms(app: App) -> None:
         assert app.pending_scene is multi
     finally:
         multi.on_exit()
+
+
+def test_a_long_list_of_worlds_scrolls_with_the_keys_and_the_wheel(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Down past the last listed world, Up and the wheel reach the rest."""
+    monkeypatch.setattr(app, "worlds_dir", tmp_path)
+    app.update_settings(player_name="Guest")
+    total = MAX_LISTED_WORLDS + 4
+    for number in range(total):
+        (tmp_path / f"W{number:02}{SUFFIX}").write_text(
+            f'{{"name": "W{number:02}"}}', encoding="utf-8"
+        )
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    assert len(scene.world_buttons) == MAX_LISTED_WORLDS
+    seen = set()
+    scene.on_event(press(keys.KEY_DOWN))
+    for _ in range(total):
+        active = scene.focus.focused(scene._stops())
+        assert active is not None
+        seen.add(active)
+        assert any(b.id == active for b in scene._stops())
+        scene.on_event(press(keys.KEY_DOWN))
+    assert {f"world:{n}" for n in range(total)} <= seen
+    assert scene.first == total - MAX_LISTED_WORLDS
+    # Up comes back to the top; a held key repeats.
+    scene.focus.follow(f"world:{total - 1}", scene._stops())
+    for _ in range(total - 1):
+        scene.on_event(repeat(keys.KEY_UP))
+    assert scene.first == 0
+    assert scene.focus.focused(scene._stops()) == "world:0"
+    scene.on_event(ScrollEvent(0.0, -1.0, 0))
+    assert scene.first == 1
+    assert scene.world_buttons[0].id == "world:1"
+    scene.on_event(ScrollEvent(0.0, 5.0, 0))
+    assert scene.first == 0
+    scene.render()
+    app.batch.flush()
+    # The last world can be played.
+    scene.on_event(ScrollEvent(0.0, -9.0, 0))
+    scene.on_event(press(keys.KEY_DOWN))
+    scene.on_event(press(keys.KEY_ENTER))
+    assert isinstance(app.pending_scene, LoadingScene)
+    assert app.pending_scene is not scene

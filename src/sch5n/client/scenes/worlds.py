@@ -7,7 +7,12 @@ import time
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
-from sch5n.client.button_focus import ONCE_KEYS, ButtonFocus, field_stop
+from sch5n.client.button_focus import (
+    HELD,
+    ONCE_KEYS,
+    ButtonFocus,
+    field_stop,
+)
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -35,6 +40,7 @@ from sch5n.client.window import (
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
+    ScrollEvent,
 )
 from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
@@ -139,6 +145,8 @@ class WorldsScene(Scene):
         """The field typing goes to."""
         self.panel = Rect(0, 0, 0, 0)
         self.list_top = 0.0
+        self.first = 0
+        """Index of the first world listed, when there are more than fit."""
         self.world_buttons: list[Button] = []
         self.side_buttons: list[Button] = []
         """Favorite and delete buttons of the listed worlds."""
@@ -281,8 +289,12 @@ class WorldsScene(Scene):
         gap, row = px(GAP), self.app.ui.field_height()
         self.world_buttons = []
         self.side_buttons = []
-        for index, world in enumerate(self.worlds[:MAX_LISTED_WORLDS]):
-            row_y = self.list_top + index * (row + gap)
+        self.first = max(
+            0, min(self.first, len(self.worlds) - MAX_LISTED_WORLDS)
+        )
+        shown = self.worlds[self.first : self.first + MAX_LISTED_WORLDS]
+        for index, world in enumerate(shown, start=self.first):
+            row_y = self.list_top + (index - self.first) * (row + gap)
             self.world_buttons.append(
                 Button(
                     f"world:{index}",
@@ -444,6 +456,7 @@ class WorldsScene(Scene):
             bool: Whether the key was the focus's.
 
         """
+        self._scroll_for(event)
         used, picked = self.focus.press(
             event,
             self._stops(),
@@ -453,6 +466,34 @@ class WorldsScene(Scene):
         if picked is not None:
             self._act(picked)
         return used
+
+    def _scroll(self, rows: int) -> None:
+        """Move the list of worlds, keeping the focus on its world."""
+        active = self.focus.focused(self._stops())
+        self.first = max(
+            0, min(self.first + rows, len(self.worlds) - MAX_LISTED_WORLDS)
+        )
+        self.layout()
+        self.focus.follow(active, self._stops())
+
+    def _scroll_for(self, event: KeyEvent) -> None:
+        """Scroll a row when the focus is about to leave the list's edge."""
+        active = self.focus.focused(self._stops()) or ""
+        kind, _, number = active.partition(":")
+        if kind not in {"world", "fav", "del"} or event.action not in HELD:
+            return
+        shift = bool(event.mods & keys.MOD_SHIFT)
+        index = int(number)
+        last = self.first + len(self.world_buttons) - 1
+        if event.key == keys.KEY_DOWN or (
+            event.key == keys.KEY_TAB and not shift and kind == "del"
+        ):
+            if index == last:
+                self._scroll(1)
+        elif (
+            event.key == keys.KEY_UP or (event.key == keys.KEY_TAB and shift)
+        ) and index == self.first:
+            self._scroll(-1)
 
     def _on_click(self, pos: tuple[float, float]) -> None:
         self.focus.index = None
@@ -507,6 +548,8 @@ class WorldsScene(Scene):
                 self._on_click(event.pos)
             case MouseMoveEvent():
                 self.focus.index = None
+            case ScrollEvent(dy=dy) if dy:
+                self._scroll(-1 if dy > 0 else 1)
             case _:
                 pass
 
@@ -589,6 +632,13 @@ class WorldsScene(Scene):
             (self.panel.x + pad, self.list_top - px(4)),
             TextStyle(size, dim_color, Anchor.BOTTOM_LEFT),
         )
+        if len(self.worlds) > MAX_LISTED_WORLDS:
+            self._text(
+                f"{self.first + 1}-{self.first + len(self.world_buttons)}"
+                f" / {len(self.worlds)}",
+                (self.panel.right - pad, self.list_top - px(4)),
+                TextStyle(size, dim_color, Anchor.BOTTOM_RIGHT),
+            )
         if not self.world_buttons:
             line = self._empty_line_height()
             for index, part in enumerate(self._empty_lines()):
@@ -602,7 +652,7 @@ class WorldsScene(Scene):
                 app.batch, app.text, style, mouse, focused=button.id == active
             )
         for button, world in zip(
-            self.world_buttons, self.worlds, strict=False
+            self.world_buttons, self.worlds[self.first :], strict=False
         ):
             if world.favorite:
                 self._heart(button)
