@@ -128,9 +128,22 @@ def test_panels_are_kept_clear() -> None:
     plan = plan_hud(
         busy_spec((1280, 720), 3, inventory_open=True, panels=[panel])
     )
-    assert not plan.flow
+    assert set(plan.flow) <= {"notice"}
     for rect in plan.rects().values():
         assert not rect.collides(panel)
+
+
+def test_a_notice_shows_beside_the_open_inventory() -> None:
+    """Pickups wait, but a refusal is said away from the panels."""
+    panel = Rect(12, 12, 480, 260)
+    plan = plan_hud(
+        busy_spec((1280, 720), 3, inventory_open=True, panels=[panel])
+    )
+    notice = plan.flow["notice"]
+    assert "pickups" not in plan.flow
+    assert not notice.collides(panel)
+    assert notice.bottom <= 720 - PAD
+    assert not collisions({**plan.rects(), "hotbar": Rect(PAD, PAD, 474, 42)})
 
 
 def test_a_column_under_the_hotbar_goes_below_an_open_panel() -> None:
@@ -243,7 +256,7 @@ def test_the_hanging_chat_goes_under_the_open_inventory() -> None:
     assert plan.chat is not None
     assert plan.chat.x == spec.hotbar.x
     assert plan.chat.y == pytest.approx(panel.bottom + scaled(8, 3))
-    assert not plan.flow
+    assert set(plan.flow) <= {"notice"}
     for rect in plan.rects().values():
         assert not any(rect.collides(other) for other in spec.panels)
 
