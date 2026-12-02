@@ -164,6 +164,9 @@ MAX_GIVE = 1024
 """Most items one `/give` hands over."""
 MAX_TIME_SKIP = DAY_TICKS * 1000
 """Most ticks one `/time add` moves the clock, either way."""
+MAX_CLOCK = DAY_TICKS * 10**9
+"""Latest clock a saved world may come back at: a number too big for the
+day and night to be worked out would stop every tick."""
 MAX_HANDSHAKES = 64
 """Connections that may be waiting to say hello at once; more are turned
 away, so sockets that never speak cannot fill the server."""
@@ -663,7 +666,9 @@ class Server:
             self.game.restore_inventories(inventories)
         if chests:
             self.game.chests.update(chests)
-        self.game.time_offset = clock
+        # A clock before day 1 comes from `/time add` of versions that let it
+        # run back; one past the limit from a damaged file.
+        self.game.time_offset = max(0, min(clock, MAX_CLOCK))
         self.game.slime_kills = slime_kills
         self.game.boss_day = boss_day
         self.game.boss_counts = dict(boss_counts or {})

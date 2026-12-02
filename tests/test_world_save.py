@@ -267,6 +267,22 @@ def test_the_time_of_day_is_saved(tmp_path: Path, content: Content) -> None:
     assert again.game.clock == clock
 
 
+def test_a_clock_out_of_range_comes_back_in_range(content: Content) -> None:
+    """Before day 1 (an old `/time add`) or too big to work out is mended."""
+    from sch5n.server.server import (  # ruff: ignore[import-outside-top-level]
+        MAX_CLOCK,
+        Server,
+    )
+
+    before = Server(content, flat_world(content), clock=-240000)
+    assert before.game.clock == 0
+    huge = Server(content, flat_world(content), clock=10**400)
+    assert huge.game.clock == MAX_CLOCK
+    # The day and night can still be worked out.
+    huge.game.sky.now(huge.game.clock, huge.game.config.tick_rate)
+    huge.step()
+
+
 def test_boss_counters_are_saved(tmp_path: Path, content: Content) -> None:
     """The slime count and the night of the last baron come back."""
     path = world_path(tmp_path, "King")
