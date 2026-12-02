@@ -111,3 +111,19 @@ def test_a_background_save_that_fails_is_told_once_it_is_known() -> None:
     server.saver.wait()
     scene._tell_background_failure()  # ruff: ignore[private-member-access]
     assert scene.notice == "Could not save Home: disk full"
+
+
+def test_the_ambient_beds_are_silent_while_a_single_player_game_waits() -> (
+    None
+):
+    """Behind the settings the wind and the rain stop."""
+    stopped: list[object] = []
+    scene = _scene(None)
+    scene.motion = SimpleNamespace(hold=lambda: None)  # type: ignore[assignment]
+    scene.soundscape = SimpleNamespace(  # type: ignore[assignment]
+        stop_ambience=stopped.append
+    )
+    scene.app = SimpleNamespace(settings="settings")  # type: ignore[assignment]
+    scene.server = SimpleNamespace(port=None)  # type: ignore[assignment]
+    scene.tick_backdrop()
+    assert stopped == ["settings"]

@@ -3391,6 +3391,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if self.server is not None and self.server.port is None:
             self.motion.hold()
+            # The world stands still, so do its beds (wind, rain, caves);
+            # they come back when the game goes on.
+            self.soundscape.stop_ambience(self.app.settings)
             return
         self._advance(TickInput())
 
