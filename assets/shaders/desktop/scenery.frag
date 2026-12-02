@@ -10,9 +10,12 @@
 const int MAX_BIOMES = 8;
 // World pixels under the ground over which the shade of a valley deepens.
 const float VALLEY_RAMP = 900.0;
-// Texels under the foot of a band over which its flat body clears into mist,
-// and the most it does.
+// Texels over which the flat body of a band clears into mist, and the most
+// it does. It starts a little above the foot (MIST_LEAD), where the
+// pictures stop having shapes, so a body that shows over a low valley is a
+// slope fading into the haze, not one flat color.
 const float MIST_RAMP = 96.0;
+const float MIST_LEAD = 64.0;
 const float MIST_MAX = 0.55;
 
 uniform vec2 u_resolution;     // framebuffer size in pixels
@@ -77,7 +80,7 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
 // that where no ground covers it (down a ravine, over a cliff) it is not
 // one flat color.
 float mist(float base, vec2 screen) {
-    float under = (screen.y - base) / u_art;
+    float under = (screen.y - base) / u_art + MIST_LEAD;
     return smoothstep(0.0, MIST_RAMP, under) * MIST_MAX;
 }
 
