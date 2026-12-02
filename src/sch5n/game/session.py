@@ -4123,9 +4123,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         `game.critters`.
         """
         rng = self._fish_rng
-        leaving = DAY_ONLY if not day else NIGHT_ONLY
         for mob_id, mob in list(self.mobs.items()):
-            if mob.kind.name in leaving and rng.random() < DAWN_LEAVE:
+            if (
+                mob.kind.name in (NIGHT_ONLY if day else DAY_ONLY)
+                and rng.random() < DAWN_LEAVE
+            ):
                 del self.mobs[mob_id]
         size = self.config.tile_size
         rain = self.sky.now(self.clock, self.config.tick_rate).rain > 0
