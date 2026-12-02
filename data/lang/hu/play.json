@@ -146,5 +146,6 @@
   "{name}'s world": "{name} világa",
   "Map": "Térkép",
   "Drop": "Eldob",
-  "Drag: move   Tap: ping": "Húzás: mozgatás   Koppintás: jelzés"
+  "Drag: move   Tap: ping   Hold: waypoint (on one: remove)": "Húzás: mozgatás   Koppintás: jelzés   Nyomva tartás: útpont (rajta: törlés)",
+  "Center": "Közép"
 }

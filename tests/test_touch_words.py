@@ -87,9 +87,9 @@ def test_lines_from_the_server_are_worded_for_touch_too(language: str) -> None:
         " the map."
     )
     if language == "en":
-        assert translate_line(line).endswith("tap it on the map.")
+        assert translate_line(line).endswith("hold it on the map.")
     else:
-        assert "koppints rá a térképen" in translate_line(line)
+        assert "tartsd rajta az ujjad a térképen" in translate_line(line)
 
 
 def test_the_mouse_wording_stays_with_a_mouse() -> None:
