@@ -2237,7 +2237,10 @@ class Server:
         )
         changed = with_waypoint(inventory.waypoints, added)
         if changed is None:
-            _tell(client, "You have too many waypoints.")
+            _tell(
+                client,
+                "You have too many waypoints. Remove one on the map first.",
+            )
         else:
             inventory.waypoints = changed
 
