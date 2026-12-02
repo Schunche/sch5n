@@ -17,6 +17,7 @@
   "Click the arrow beside the crafting grid to open the recipe book.": "Kattints a barkácsrács melletti nyílra a receptkönyv megnyitásához.",
   "Walls give no grip. Climbing claws let you slide down and jump off.": "A falba nem tudsz kapaszkodni. A mászókarmokkal lecsúszhatsz, és elugorhatsz róla.",
   "Hold {smart_cursor} for the smart cursor: it picks what your item works on.": "Okos kurzorhoz tartsd nyomva: {smart_cursor}. Kiválasztja, min működik a tárgyad.",
+  "Hold {sprint} while you walk to sprint.": "Futáshoz járás közben tartsd nyomva: {sprint}.",
   "You came back at spawn. Sleep in a bed to set a new home.": "A kezdőpontnál tértél vissza. Aludj ágyban, hogy új otthont állíts be.",
   "Write on the sign (Enter to save, Esc to cancel)": "Írj a táblára (Enter: mentés, Esc: mégse)",
   "Name the waypoint (Enter to save, Esc to cancel)": "Nevezd el az útpontot (Enter: mentés, Esc: mégse)",

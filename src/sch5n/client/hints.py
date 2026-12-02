@@ -21,6 +21,11 @@ BASICS_SECONDS = 20
 AIM_SECONDS = 160
 """The smart cursor tip stays useful this long after the controls tip; long
 enough to come after the quiet that follows the first tips."""
+SPRINT_FROM_SECONDS = 240
+"""The sprint tip waits until the first tips are well behind: running faster
+is a convenience, not something a new player is stuck without."""
+SPRINT_UNTIL_SECONDS = 900
+"""After this long a player who never sprinted has found it not wanted."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +40,8 @@ class Controls:
     inventory: str = "Tab"
     smart_cursor: str | None = "Ctrl"
     """`None` without one, like on touch screens: no tip about it."""
+    sprint: str | None = "Shift"
+    """`None` without a key for it: touch screens sprint with the stick."""
 
 
 def readable(label: str) -> str:
@@ -81,6 +88,8 @@ class Situation:
     """Whether the player has a bed to come back to after dying."""
     dark: bool = False
     """Whether the player is deep underground with nothing to light the way."""
+    sprinted: bool = False
+    """Whether the player has sprinted already in this game."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +137,10 @@ AIM = _Tip(
     "Hold {smart_cursor} for the smart cursor: it picks what your item works"
     " on.",
 )
+SPRINT = _Tip(
+    "sprint",
+    "Hold {sprint} while you walk to sprint.",
+)
 RESPAWN = _Tip(
     "respawn",
     "You came back at spawn. Sleep in a bed to set a new home.",
@@ -174,6 +187,14 @@ def pick(
         (situation.survival and situation.browsing, RECIPES),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
+        (
+            SPRINT_FROM_SECONDS
+            <= situation.seconds_played
+            < SPRINT_UNTIL_SECONDS
+            and situation.controls.sprint is not None
+            and not situation.sprinted,
+            SPRINT,
+        ),
     )
     return next(
         (

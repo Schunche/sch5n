@@ -310,6 +310,7 @@ TOUCH_CONTROLS = Controls(
     place="a tap",
     inventory="Items",
     smart_cursor=None,
+    sprint=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -447,6 +448,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the inventory was opened in this game."""
         self._book_seen = False
         """Whether the recipe book was opened in this game."""
+        self._sprinted = False
+        """Whether the player ever ran with the sprint key held."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -2547,15 +2550,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._held(Action.MOVE_LEFT)
         )
         tapped = None if tap is None else tap[1]
+        sprint = acting and (
+            window.is_key_down(keys.KEY_LEFT_SHIFT)
+            or (self._touch_on and self.touch.sprinting)
+        )
+        self._sprinted = self._sprinted or (sprint and move_x != 0)
         return TickInput(
             move_x=move_x,
             jump=self._jump_requested,
             jump_held=self._held(Action.JUMP),
-            sprint=acting
-            and (
-                window.is_key_down(keys.KEY_LEFT_SHIFT)
-                or (self._touch_on and self.touch.sprinting)
-            ),
+            sprint=sprint,
             use=acting
             and (self._held(Action.USE_ITEM) or tapped is Action.USE_ITEM),
             place=acting
@@ -2676,6 +2680,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 browsing=self._bag_seen and not self._book_seen,
                 homed=self.world.inventory.home is not None,
                 dark=self._in_the_dark(player),
+                sprinted=self._sprinted,
             )
         )
         if shown is not None:

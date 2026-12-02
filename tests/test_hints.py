@@ -17,6 +17,9 @@ from sch5n.client.hints import (
     RECIPES,
     RESPAWN,
     SHOW_SECONDS,
+    SPRINT,
+    SPRINT_FROM_SECONDS,
+    SPRINT_UNTIL_SECONDS,
     START,
     Controls,
     Hints,
@@ -145,10 +148,16 @@ def test_a_new_player_gets_few_tips_at_first() -> None:
         )
         if key is not None:
             starts.append((seconds, key))
-    assert [key for _, key in starts] == [BASICS.key, START.key, AIM.key]
+    assert [key for _, key in starts] == [
+        BASICS.key,
+        START.key,
+        AIM.key,
+        SPRINT.key,
+    ]
     gaps = [b - a for (a, _), (b, _) in pairwise(starts)]
     assert all(gap >= SHOW_SECONDS + QUIET_SECONDS for gap in gaps)
-    assert starts[-1][0] < BASICS_SECONDS + AIM_SECONDS
+    assert starts[-2][0] < BASICS_SECONDS + AIM_SECONDS
+    assert starts[-1][0] >= SPRINT_FROM_SECONDS
 
 
 def test_no_smart_cursor_tip_without_one() -> None:
@@ -212,3 +221,31 @@ def test_a_player_whose_health_stops_coming_back_is_told_about_food() -> None:
     # Being calm, it waits out the quiet after another tip.
     assert pick(situation(peckish=True), urgent_only=True) is None
     assert "stomach" in tip_text(PECKISH)
+
+
+def test_a_player_who_never_sprints_is_told_how_once_the_start_is_over() -> (
+    None
+):
+    """Sprinting has no on-screen cue; the tip waits, and a sprinter skips it."""
+    walking = situation(seconds_played=SPRINT_FROM_SECONDS + 1.0)
+    assert pick(situation(seconds_played=SPRINT_FROM_SECONDS - 1.0)) is None
+    assert pick(walking, {AIM.key}) is SPRINT
+    assert tip_text(SPRINT) == "Hold Shift while you walk to sprint."
+    assert pick(situation(seconds_played=SPRINT_UNTIL_SECONDS + 1.0)) is None
+    assert (
+        pick(
+            situation(seconds_played=SPRINT_FROM_SECONDS + 1.0, sprinted=True)
+        )
+        is None
+    )
+    touch = Controls(smart_cursor=None, sprint=None)
+    assert (
+        pick(
+            situation(seconds_played=SPRINT_FROM_SECONDS + 1.0, controls=touch)
+        )
+        is None
+    )
+    assert (
+        tip_text(SPRINT, Controls(sprint="Z"))
+        == "Hold Z while you walk to sprint."
+    )
