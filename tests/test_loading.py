@@ -379,3 +379,19 @@ def test_creating_a_world_starts_loading(app: App) -> None:
     assert isinstance(game, PlayScene)
     assert game.player is not None
     game.leave(save=False)
+
+
+def test_the_escape_hint_is_for_keyboards_only(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the touch controls on, the Cancel button is the way, not Esc."""
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    try:
+        assert "Esc" in scene.key_hint()
+        monkeypatch.setattr(app.touch, "enabled", True)
+        assert not scene.key_hint()
+    finally:
+        scene.job.task.cancel()
+        release.set()

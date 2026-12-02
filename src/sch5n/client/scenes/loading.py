@@ -243,13 +243,27 @@ class LoadingScene[T](Scene):
                 stage_size, rgba(style.color("text_dim")), Anchor.CENTER
             ),
         )
-        y += stage_size / 2 + gap + hint_size / 2
-        app.text.draw(
-            app.batch,
-            tr("Esc cancels"),
-            (middle, y),
-            TextStyle(hint_size, rgba(style.color("text_dim")), Anchor.CENTER),
-        )
+        hint = self.key_hint()
+        if hint:
+            y += stage_size / 2 + gap + hint_size / 2
+            app.text.draw(
+                app.batch,
+                hint,
+                (middle, y),
+                TextStyle(
+                    hint_size, rgba(style.color("text_dim")), Anchor.CENTER
+                ),
+            )
+
+    def key_hint(self) -> str:
+        """Name the key that cancels, for those who have a keyboard.
+
+        Returns:
+            str: The hint; empty with the touch controls on, where the
+            Cancel button is the way.
+
+        """
+        return "" if self.app.touch.enabled else tr("Esc cancels")
 
     def render(self) -> None:
         """Draw the previous screen at first, then the progress."""
