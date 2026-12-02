@@ -411,9 +411,15 @@ class _GlfwErrors:
 
 
 def _remember_glfw_error(code: int, description: str | bytes) -> None:
-    """Note an error glfw reports and log it."""
+    """Note an error glfw reports and log it.
+
+    Pasting with nothing, or no text, on the clipboard is no fault.
+    """
     if isinstance(description, bytes):
         description = description.decode("utf-8", "replace")
+    if code == glfw.FORMAT_UNAVAILABLE:
+        LOGGER.debug("glfw: %s (glfw error %#x)", description, code)
+        return
     _GlfwErrors.last = f"{description} (glfw error {code:#x})"
     LOGGER.warning("glfw: %s", _GlfwErrors.last)
 

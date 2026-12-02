@@ -126,6 +126,21 @@ def test_clipboard_reading(
     assert bare_window().clipboard == expected
 
 
+def test_an_empty_clipboard_is_not_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Pasting with no text on the clipboard is no warning."""
+    with caplog.at_level("WARNING"):
+        window_glfw._remember_glfw_error(  # ruff: ignore[private-member-access]
+            glfw.FORMAT_UNAVAILABLE, b"X11: Failed to convert selection"
+        )
+        assert caplog.records == []
+        window_glfw._remember_glfw_error(  # ruff: ignore[private-member-access]
+            glfw.PLATFORM_ERROR, b"something else"
+        )
+    assert len(caplog.records) == 1
+
+
 def test_the_icon_is_set_where_it_can_be(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
