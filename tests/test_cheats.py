@@ -334,6 +334,14 @@ def test_cheats_on_work_for_the_host_only(content: Content) -> None:
     assert not server.game.sky.override
 
 
+def test_give_names_an_item_it_does_not_know(content: Content) -> None:
+    """A misspelt item is called one, instead of repeating the usage."""
+    server, alice, bob = hosted(content, CHEATY)
+    alice.say("/give oak plankz 3")
+    step(server, [alice, bob], 2)
+    assert "There is no item called oak plankz." in said(alice)
+
+
 def test_a_guest_may_go_home_with_cheats_on(content: Content) -> None:
     """The cheats a guest had before, their own `/home`, stay theirs."""
     server, alice, bob = hosted(content, CHEATY)
