@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.game.achievements import TriggerKind
 from sch5n.game.mining import tool_power
 from sch5n.world.generator import ORE_PAIRS
 
@@ -122,3 +123,20 @@ def test_stew_is_worth_more_than_the_meat_in_it(content: Content) -> None:
     stew = content.items["stew"].spec.food
     assert stew > content.items["cooked_meat"].spec.food
     assert stew > content.items["carrot_cake"].spec.food
+
+
+@pytest.mark.parametrize("ores", WORLDS, ids="-".join)
+def test_every_achievement_for_a_metal_can_be_had_in_every_world(
+    content: Content, ores: tuple[str, ...]
+) -> None:
+    """Asking for one particular ore or ingot would lock half the worlds."""
+    absent = {
+        f"{metal}_{form}"
+        for metal in METALS - set(ores)
+        for form in ("ore", "ingot")
+    }
+    for achievement in content.achievements:
+        trigger = achievement.trigger
+        if trigger.kind is not TriggerKind.OBTAIN:
+            continue
+        assert set(trigger.target) - absent, (achievement.id, ores)
