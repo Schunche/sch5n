@@ -30,6 +30,8 @@ from sch5n.utility.files import (
     BACKUP_SUFFIX,
     MAX_DAMAGED_COPIES,
     set_aside,
+    temporary_files,
+    temporary_name,
     write_atomic,
 )
 from sch5n.utility.path import DATA_DIR
@@ -40,6 +42,9 @@ if TYPE_CHECKING:
 
 LONG = 10**6
 DEEP = 200_000
+WRITES = 50
+WIDE = 1600
+TINT = "half"
 """Brackets deep enough to defeat the JSON reader."""
 
 
@@ -63,6 +68,59 @@ def test_a_write_replaces_the_file_whole(tmp_path: Path) -> None:
     write_atomic(file, b"two")
     assert file.read_text() == "two"
     assert [p.name for p in file.parent.iterdir()] == ["a.json"]
+
+
+def test_writes_of_one_file_never_share_a_temporary_name(
+    tmp_path: Path,
+) -> None:
+    """Two instances saving one world do not write to the same file."""
+    file = tmp_path / "world.sch5n"
+    names = {temporary_name(file) for _ in range(WRITES)}
+    assert len(names) == WRITES
+    assert all(name.parent == tmp_path for name in names)
+    assert all(str(os.getpid()) in name.name for name in names)
+
+
+def test_a_save_while_another_is_writing_does_not_touch_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second write inside the first one saves, and the first finishes.
+
+    Each has its own temporary file.
+    """
+    file = tmp_path / "world.sch5n"
+    real = files._replace
+    inner: list[str] = []
+
+    def nested(source: Path, target: Path) -> None:
+        if not inner:
+            inner.append(source.name)
+            write_atomic(file, "second")
+        real(source, target)
+
+    monkeypatch.setattr(files, "_replace", nested)
+    write_atomic(file, "first")
+    assert inner
+    assert file.read_text() == "first"
+    assert [p.name for p in tmp_path.iterdir()] == ["world.sch5n"]
+
+
+def test_a_failed_write_cleans_up_its_own_temporary_file_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What another writer is in the middle of stays where it is."""
+    file = tmp_path / "a.json"
+    other = tmp_path / "a.json.99999.1.tmp"
+    other.write_text("half")
+
+    def full(_source: Path, _target: Path) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files, "_replace", full)
+    with pytest.raises(OSError, match="No space"):
+        write_atomic(file, "new")
+    assert [p.name for p in tmp_path.iterdir()] == [other.name]
+    assert other in temporary_files(file)
 
 
 def test_a_failed_write_keeps_the_old_file(
@@ -418,6 +476,104 @@ def test_settings_that_cannot_be_saved_say_so(
     assert save_settings(Settings(), file) is False
 
 
+def _locked_settings(monkeypatch: pytest.MonkeyPatch, file: Path) -> None:
+    """Make reading `file` fail like a file another program holds."""
+    real = Path.read_text
+
+    def locked(self: Path, encoding: str | None = None) -> str:
+        if self == file:
+            raise PermissionError(13, "The file is in use")
+        return real(self, encoding=encoding)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+
+
+@pytest.mark.usefixtures("english")
+def test_a_read_error_keeps_the_settings_file_where_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A locked file is no broken one: no `.bad`, defaults for this run.
+
+    The file is not written over with them.
+    """
+    file = tmp_path / "settings.json"
+    save_settings(Settings(window_width=WIDE), file)
+    before = file.read_bytes()
+    _locked_settings(monkeypatch, file)
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert settings.window_width == Settings().window_width
+    assert file.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
+    assert len(problems) == 1
+    assert "left as it is" in problems[0]
+    # Even once it can be read again, the defaults do not replace it.
+    monkeypatch.undo()
+    assert save_settings(Settings(vsync=False), file) is False
+    assert file.read_bytes() == before
+    assert load_settings(DATA_DIR, file).window_width == WIDE
+
+
+def test_a_settings_file_that_cannot_be_read_at_save_is_not_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The unknown keys cannot be kept then, so nothing is written."""
+    file = tmp_path / "settings.json"
+    file.write_text('{"vsync": false, "future": 1}')
+    _locked_settings(monkeypatch, file)
+    assert save_settings(Settings(), file) is False
+    monkeypatch.undo()
+    assert json.loads(file.read_text()) == {"vsync": False, "future": 1}
+
+
+def test_keys_of_a_newer_settings_file_survive_a_save(tmp_path: Path) -> None:
+    """Settings this version does not know are written back as they were.
+
+    The ones it has take the new values.
+    """
+    file = tmp_path / "settings.json"
+    future = {"sparkle": {"depth": [1, 2], "name": "\u00e9"}, "tint": TINT}
+    file.write_text(json.dumps({"vsync": False, **future}))
+    settings = load_settings(DATA_DIR, file)
+    assert settings.vsync is False
+    assert save_settings(settings.model_copy(update={"vsync": True}), file)
+    saved = json.loads(file.read_text())
+    assert saved["vsync"] is True
+    assert {key: saved[key] for key in future} == future
+    assert load_settings(DATA_DIR, file).vsync is True
+    # And again: they stay.
+    assert save_settings(Settings(), file)
+    assert json.loads(file.read_text())["tint"] == TINT
+
+
+def test_old_settings_that_were_turned_into_new_ones_are_not_kept(
+    tmp_path: Path,
+) -> None:
+    """`gui_size` and `fullscreen` became other settings.
+
+    They do not stay behind to override them.
+    """
+    file = tmp_path / "settings.json"
+    file.write_text('{"gui_size": 400, "fullscreen": true, "typo": 1}')
+    assert save_settings(load_settings(DATA_DIR, file), file)
+    saved = json.loads(file.read_text())
+    assert "gui_size" not in saved
+    assert "fullscreen" not in saved
+    assert saved["typo"] == 1
+
+
+def test_a_save_over_a_broken_or_missing_file_just_writes(
+    tmp_path: Path,
+) -> None:
+    """There is nothing to keep in a file that is no settings object."""
+    file = tmp_path / "settings.json"
+    assert save_settings(Settings(), file)
+    for text in ("{", "[1]", "null"):
+        file.write_text(text)
+        assert save_settings(Settings(vsync=False), file)
+        assert json.loads(file.read_text())["vsync"] is False
+
+
 def test_the_notices_have_hungarian_texts() -> None:
     """The lines the player is told are translated, filled in."""
     assert load_catalog("hu")
@@ -429,6 +585,11 @@ def test_the_notices_have_hungarian_texts() -> None:
                 "old file was kept as settings.json.bad."
             ),
             "Could not read settings.json, so the defaults are used.",
+            (
+                "Could not read settings.json just now, so the defaults are "
+                "used for this run. The file was left as it is, and changes "
+                "to the settings are not saved."
+            ),
             (
                 "These settings in settings.json were not valid and went back "
                 "to their defaults: vsync"

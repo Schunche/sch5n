@@ -572,6 +572,11 @@ def _move_minimap_off_world_map(game: dict[str, object]) -> dict[str, object]:
     return {**game, "minimap": () if taken else (NEW_MINIMAP,)}
 
 
+LEGACY_SETTINGS = frozenset({"gui_size", "fullscreen"})
+"""Settings of older versions that are turned into current ones when read,
+so they are not kept as unknown keys."""
+
+
 class Settings(_Model):
     """User adjustable settings, `settings.json`."""
 

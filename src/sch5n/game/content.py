@@ -19,6 +19,7 @@ from pydantic import (
 
 from sch5n.game.achievements import load_achievements
 from sch5n.game.config import (
+    LEGACY_SETTINGS,
     AnimationsConfig,
     Color,
     GameConfig,
@@ -1009,8 +1010,11 @@ def load_settings(
     """Load the user's settings.
 
     `user_file` wins if it exists, otherwise the bundled `settings.json`,
-    otherwise built-in defaults. A user file that cannot be read is set
+    otherwise built-in defaults. A user file that is not valid JSON is set
     aside (as `settings.json.bad`) so the next save does not write over it.
+    One that cannot be read at all (locked by another program for a
+    moment) is left where it is: the defaults serve for this run and the
+    file is not written to, so the settings in it are not lost.
     What went wrong is added to `problems`, as English lines for the
     player.
 
@@ -1022,8 +1026,17 @@ def load_settings(
     if user_file is not None and user_file.exists():
         try:
             return _lenient_settings(user_file, problems)
+        except OSError as error:
+            LOGGER.warning("Could not read settings %s: %s", user_file, error)
+            _UNREADABLE_SETTINGS.add(user_file)
+            problems.append(
+                f"Could not read {user_file.name} just now, so the defaults "
+                "are used for this run. The file was left as it is, and "
+                "changes to the settings are not saved."
+            )
+            return Settings()
         # A file nested too deep for the JSON reader is as broken as any.
-        except OSError, ValueError, RecursionError:
+        except ValueError, RecursionError:
             LOGGER.exception("Ignoring broken settings file %s", user_file)
             kept = set_aside(user_file)
             problems.append(
@@ -1035,6 +1048,11 @@ def load_settings(
             )
     path = data_dir / "settings.json"
     return load_model(Settings, path) if path.exists() else Settings()
+
+
+_UNREADABLE_SETTINGS: set[Path] = set()
+"""Settings files that could not be read at the start. They are not written
+to, as that would replace what they hold with defaults."""
 
 
 def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
@@ -1082,21 +1100,49 @@ def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
 def save_settings(settings: Settings, user_file: Path) -> bool:
     """Write the user's settings, creating parent directories.
 
-    A crash while writing leaves the old file whole.
+    A crash while writing leaves the old file whole. Keys in the file that
+    this version does not know (a newer version wrote them) are written
+    back as they were.
 
     Returns:
         bool: False if the file could not be written, like in a folder that
-        is read only or on a full disk; the reason is logged.
+        is read only or on a full disk, or was not written so that what it
+        holds is not lost; the reason is logged.
 
     """
+    if user_file in _UNREADABLE_SETTINGS:
+        LOGGER.warning(
+            "Not saving the settings to %s: it could not be read", user_file
+        )
+        return False
     try:
-        write_atomic(user_file, settings.model_dump_json(indent=4))
+        extra = _unknown_settings(user_file)
+        data = {**settings.model_dump(mode="json"), **extra}
+        write_atomic(user_file, json.dumps(data, indent=4))
     except OSError as error:
         LOGGER.warning(
             "Could not save the settings to %s: %s", user_file, error
         )
         return False
     return True
+
+
+def _unknown_settings(user_file: Path) -> dict[str, object]:
+    """Read the keys of a settings file that this version has no setting for.
+
+    Returns:
+        dict[str, object]: The keys and values, empty if there is no file
+        or it is no JSON object (nothing in it to keep).
+
+    """
+    try:
+        data = json.loads(user_file.read_text(encoding="utf-8"))
+    except FileNotFoundError, ValueError, RecursionError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    known = Settings.model_fields.keys() | LEGACY_SETTINGS
+    return {key: v for key, v in data.items() if key not in known}
 
 
 def load_ui(data_dir: Path) -> UiConfig:

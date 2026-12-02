@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import glob
+import itertools
 import os
 import shutil
 import sys
@@ -23,6 +24,39 @@ DAMAGED_SUFFIX = ".bad"
 """Added to the name of a file that could not be read, when it is set aside."""
 MAX_DAMAGED_COPIES = 5
 """Most set aside copies of one file; older ones make way."""
+TEMPORARY_SUFFIX = ".tmp"
+"""Ends the name of a file that is being written, before it takes its place."""
+_WRITE_NUMBERS = itertools.count(1)
+
+
+def temporary_name(path: Path) -> Path:
+    """Give a name for the file `path` is written to before it is replaced.
+
+    The name holds the process and a number, so that two instances (or two
+    threads) saving one file never write to the same temporary file.
+
+    Returns:
+        Path: A path beside `path` that no other write uses.
+
+    """
+    return path.with_name(
+        f"{path.name}.{os.getpid()}.{next(_WRITE_NUMBERS)}{TEMPORARY_SUFFIX}"
+    )
+
+
+def temporary_files(path: Path) -> list[Path]:
+    """List what writes of `path` left behind, like after a crash.
+
+    Returns:
+        list[Path]: The temporary files there are of `path`, those of the
+        old single name too.
+
+    """
+    escaped = glob.escape(path.name)
+    return [
+        *path.parent.glob(f"{escaped}.*{TEMPORARY_SUFFIX}"),
+        *path.parent.glob(f"{escaped}{TEMPORARY_SUFFIX}"),
+    ]
 
 
 def write_atomic(
@@ -43,7 +77,7 @@ def write_atomic(
     if isinstance(data, str):
         data = data.encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = temporary_name(path)
     try:
         _write_to_disk(temporary, data)
         if backup and path.exists():

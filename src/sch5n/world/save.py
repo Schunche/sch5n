@@ -41,6 +41,7 @@ from sch5n.utility.files import (
     BACKUP_SUFFIX,
     DAMAGED_SUFFIX,
     set_aside,
+    temporary_files,
     write_atomic,
 )
 from sch5n.utility.path import user_dirs
@@ -274,12 +275,10 @@ def delete_world(path: Path) -> None:
     path.unlink(missing_ok=True)
     # What a save or a failed read leaves beside it: the backup, the files
     # being written, and the unreadable copies set aside.
-    for name in (
-        BACKUP_SUFFIX,
-        BACKUP_SUFFIX + ".new",
-        ".tmp",
-    ):
+    for name in (BACKUP_SUFFIX, BACKUP_SUFFIX + ".new"):
         path.with_name(path.name + name).unlink(missing_ok=True)
+    for stray in temporary_files(path):
+        stray.unlink(missing_ok=True)
     for owner in (path, bans_path(path)):
         for stray in path.parent.glob(
             f"{glob.escape(owner.name)}{DAMAGED_SUFFIX}*"

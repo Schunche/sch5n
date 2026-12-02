@@ -280,6 +280,7 @@
  "Kp 8": "Num 8",
  "Kp 9": "Num 9",
  "Could not read {file}, so the defaults are used. The old file was kept as {kept}.": "Nem sikerült beolvasni a fájlt: {file}. Az alapértékek lépnek életbe, a régi fájlt {kept} néven megtartottuk.",
+ "Could not read {file} just now, so the defaults are used for this run. The file was left as it is, and changes to the settings are not saved.": "A fájlt ({file}) most nem sikerült beolvasni, ezért ebben a futásban az alapértékek érvényesek. A fájlhoz nem nyúltunk, és a beállítások módosításait nem mentjük.",
  "Could not read {file}, so the defaults are used.": "Nem sikerült beolvasni a fájlt: {file}. Az alapértékek lépnek életbe.",
  "These settings in {file} were not valid and went back to their defaults: {names}": "Érvénytelen beállítások a fájlban ({file}), visszaálltak az alapértékre: {names}",
  "Could not save the settings to {file}: they are lost when the game closes.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek.",

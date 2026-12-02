@@ -54,11 +54,7 @@ steps are in `android.md`.
      round trip late; needs a confirm/reject message and a protocol bump);
      `tick`, `clock` and `ack` cost about 720 B/s per client in a quiet
      scene; a rejoin within 30 s of a dead connection gets "name 2".
-   - Files: `write_atomic` uses one `.tmp` name per file (two instances
-     saving one world can make one save fail); a read `OSError` on
-     `settings.json` moves it aside as `.bad`; hostile idle sockets are
-     capped at 64 but not per address; a newer settings file loses its
-     unknown keys at the next save.
+   - Files: hostile idle sockets are capped at 64 but not per address.
    - World: vaults keep the generic wall inside; ravine scenery for a
      camera far above a wide ravine floor; trees touch shrine walls in
      about 40% of shrines; old worlds regenerate unmodified chunks with

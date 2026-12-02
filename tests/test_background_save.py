@@ -18,6 +18,7 @@ from sch5n.game.session import GameSetup
 from sch5n.game.smelting import Furnace
 from sch5n.server.server import Server
 from sch5n.utility import files
+from sch5n.utility.files import temporary_files
 from sch5n.world.save import load_world, world_path
 from sch5n.world.saver import BackgroundSaver
 from sch5n.world.terrain import Terrain
@@ -195,7 +196,7 @@ def test_a_crash_while_saving_leaves_the_old_file(
     server.save_in_background(path)
     server.saver.wait()
     assert path.read_bytes() == before
-    assert not path.with_name(path.name + ".tmp").exists()
+    assert not temporary_files(path)
     error = server.saver.take_error()
     assert error is not None
     assert "power cut" in str(error)
@@ -428,7 +429,7 @@ def test_a_save_refused_for_permission_keeps_both_old_files(
         server.save(path)
     assert path.read_bytes() == old
     assert backup.read_bytes() in {old, older}
-    assert not path.with_name(path.name + ".tmp").exists()
+    assert not temporary_files(path)
     monkeypatch.undo()
     # Nothing marked the failed state as saved: the next save has it.
     server.save(path)

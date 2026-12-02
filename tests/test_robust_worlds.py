@@ -77,7 +77,14 @@ def test_deleting_a_world_takes_the_files_left_beside_it(
     other = save_twice(tmp_path / "other", content)
     strays = [
         path.with_name(path.name + suffix)
-        for suffix in (".tmp", ".bak.new", ".bad", ".bad2", ".bad3")
+        for suffix in (
+            ".tmp",
+            ".4242.7.tmp",
+            ".bak.new",
+            ".bad",
+            ".bad2",
+            ".bad3",
+        )
     ]
     for stray in strays:
         stray.write_text("x")
