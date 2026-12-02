@@ -269,15 +269,21 @@ class Binding:
         Pressing a modifier key binds the key itself, without modifiers.
 
         Returns:
-            Binding | None: `None` unless a key, button or wheel was used.
+            Binding | None: `None` unless a key, button or wheel was used,
+            and not one without a name (a key the window has no code for):
+            it could not be saved.
 
         """
         match event:
-            case KeyEvent() if event.pressed:
+            case KeyEvent() if (
+                event.pressed and event.key in _NAMES[Device.KEY]
+            ):
                 if event.key in MODIFIER_KEYS:
                     return cls.key(event.key)
                 return cls.key(event.key, Mod(event.mods) & MOD_MASK)
-            case MouseButtonEvent() if event.pressed:
+            case MouseButtonEvent() if (
+                event.pressed and event.button in _NAMES[Device.MOUSE]
+            ):
                 return cls.mouse(event.button, Mod(event.mods) & MOD_MASK)
             case ScrollEvent(dy=dy) if dy:
                 direction = WHEEL_UP if dy > 0 else WHEEL_DOWN

@@ -158,6 +158,19 @@ def test_from_event() -> None:
     assert Binding.from_event(ScrollEvent(1, 0)) is None
 
 
+def test_inputs_without_a_name_bind_nothing() -> None:
+    """A key with no code would be saved as `key:-1`, which cannot be read."""
+    unknown = KeyEvent(keys.KEY_UNKNOWN, keys.PRESS, 0)
+    assert Binding.from_event(unknown) is None
+    side = MouseButtonEvent(99, keys.PRESS, 0, (0, 0))
+    assert Binding.from_event(side) is None
+    # Every named button and key of the table still binds and survives a save.
+    for code in (keys.KEY_A, keys.KEY_F12, keys.KEY_KP_ADD):
+        binding = Binding.from_event(KeyEvent(code, keys.PRESS, 0))
+        assert binding is not None
+        assert Binding.parse(str(binding)) == binding
+
+
 # Contexts
 
 

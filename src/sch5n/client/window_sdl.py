@@ -747,9 +747,31 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
             case pygame.WINDOWMINIMIZED:
                 self.minimized = True
                 # Restoring gives the focus back.
+                self._let_go()
                 self._note_focus(focused=False)
             case _:
+                self._let_go()
                 self._note_focus(focused=False)
+
+    def _let_go(self) -> None:
+        """Release every held key and mouse button: the focus is going.
+
+        Their releases go to another window, so without this a key held
+        while switching away would still count as held on returning (the
+        player walking on by itself), and a button would leave a drag
+        going. glfw does the same on its own.
+        """
+        if not self._focused:
+            return
+        mods = self.held_mods()
+        for key in list(self._held.values()):
+            self._events.append(KeyEvent(key, keys.RELEASE, mods))
+        self._held.clear()
+        for button in sorted(self._buttons):
+            self._events.append(
+                MouseButtonEvent(button, keys.RELEASE, mods, self._mouse)
+            )
+        self._buttons.clear()
 
     def _on_app_event(self, event_type: int) -> None:
         """Note what Android does with the app, once for each change."""

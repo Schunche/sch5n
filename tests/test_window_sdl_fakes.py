@@ -11,13 +11,15 @@ import numpy as np
 import pygame
 import pytest
 
-from sch5n.client import window_sdl
+from sch5n.client import keys, window_sdl
 from sch5n.client.window import (
     AppLowMemoryEvent,
     AppPauseEvent,
     AppResumeEvent,
     AppTerminateEvent,
     FocusEvent,
+    KeyEvent,
+    MouseButtonEvent,
     ResizeEvent,
     VideoMode,
     WindowError,
@@ -309,6 +311,26 @@ def test_focus_and_resize_events() -> None:
         FocusEvent(focused=True),
         FocusEvent(focused=False),
     ]
+
+
+def test_losing_the_focus_releases_held_keys_and_buttons() -> None:
+    """Their releases go to another window, so the window sends them."""
+    opened = window_without_sdl()
+    opened._mouse = (5.0, 6.0)  # ruff: ignore[private-member-access]
+    opened._held = {1: keys.KEY_D, 2: keys.KEY_LEFT_SHIFT}  # ruff: ignore[private-member-access]
+    opened._buttons = {keys.MOUSE_BUTTON_LEFT}  # ruff: ignore[private-member-access]
+    opened._handle(pygame.event.Event(pygame.WINDOWFOCUSLOST))  # ruff: ignore[private-member-access]
+    events = opened._events  # ruff: ignore[private-member-access]
+    assert [(e.key, e.action) for e in events if isinstance(e, KeyEvent)] == [
+        (keys.KEY_D, keys.RELEASE),
+        (keys.KEY_LEFT_SHIFT, keys.RELEASE),
+    ]
+    released = [e for e in events if isinstance(e, MouseButtonEvent)]
+    assert [(e.button, e.action, e.pos) for e in released] == [
+        (keys.MOUSE_BUTTON_LEFT, keys.RELEASE, (5.0, 6.0))
+    ]
+    assert not opened.is_key_down(keys.KEY_D)
+    assert not opened.is_mouse_down(keys.MOUSE_BUTTON_LEFT)
 
 
 def test_hints_and_contexts(monkeypatch: pytest.MonkeyPatch) -> None:

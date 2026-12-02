@@ -16,7 +16,7 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.scenes.play import PlayScene
-from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.scenes.settings import BindRow, Page, SettingsScene
 from sch5n.client.window import WindowError
 from sch5n.game.inventory import ItemStack
 from tests.ui_rig import Rig, open_app, snap_inventory, snap_stack
@@ -221,3 +221,27 @@ def test_a_big_chest_keeps_clear_of_the_settings_button(
         rig.resize(before[0])
         app.update_settings(gui_scale=before[1])
         rig.frames(2)
+
+
+def test_an_unnamed_key_is_not_bound_in_the_settings(
+    app: App, rig: Rig
+) -> None:
+    """Pressing a key with no code says so and binds nothing."""
+    rig.tap_key(keys.KEY_ESCAPE)
+    rig.frames(SETTLE)
+    settings = rig.scene
+    assert isinstance(settings, SettingsScene)
+    settings.show_page(Page.CONTROLS)
+    row = next(r for r in settings.rows if isinstance(r, BindRow))
+    before = app.keybinds.to_config()
+    settings.capturing, settings.capture_slot = row, 0
+    rig.tap_key(keys.KEY_UNKNOWN)
+    rig.frames(2)
+    assert settings.capturing is row
+    assert settings.message == "That key cannot be used"
+    assert app.keybinds.to_config() == before
+    rig.tap_key(keys.KEY_ESCAPE)
+    rig.frames(2)
+    assert settings.capturing is None
+    rig.tap_key(keys.KEY_ESCAPE)
+    rig.frames(SETTLE)
