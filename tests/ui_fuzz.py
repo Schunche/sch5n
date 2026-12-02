@@ -72,7 +72,7 @@ GIVEN = (
     "dirt_block",
     "oak_log",
     "stick",
-    "coal",
+    "charcoal",
     "stone_pickaxe",
     "iron_helmet",
     "oak_planks",

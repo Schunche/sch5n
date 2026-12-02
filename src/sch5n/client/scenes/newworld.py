@@ -60,6 +60,8 @@ if TYPE_CHECKING:
     from sch5n.client.window import Event
 
 TITLE_Y = 60
+TITLE_MIN = 24
+"""Least height of the title's middle, in a window too low for it."""
 DIM = 0.55
 TEXT_SIZE = 14
 MESSAGE_ROOM = GAP + TEXT_SIZE
@@ -122,6 +124,7 @@ class NewWorldScene(Scene):
         self.cheats = False
         """Whether the host may use cheat commands: opt in."""
         self.panel = Rect(0, 0, 0, 0)
+        self.title_y: float = 0.0
         self.buttons: list[Button] = []
         self.focus = ButtonFocus()
         """Where the keyboard is: a field, a choice or the footer."""
@@ -196,6 +199,38 @@ class NewWorldScene(Scene):
 
         return ButtonSpec(id_, text(value), tuple(map(text, values)))
 
+    def _panel_top(self, left: float, inner: float, label: float) -> float:
+        """Find where the panel starts, and so where the title goes.
+
+        In a low window both move up so the footer buttons stay clear of
+        the panel.
+
+        Returns:
+            float: Top of the panel.
+
+        """
+        text, style = self.app.text, self.app.ui
+        px = style.px
+        pad, field = px(PANEL_PADDING), style.field_height()
+        toggles = button_row(
+            self._toggles(), text, style, RowArea(left, 0, inner)
+        )
+        height = (
+            pad
+            + 2 * (label + field)
+            + px(GAP)
+            + block_height(toggles)
+            + px(MESSAGE_ROOM)
+            + pad
+        )
+        footers = style.button_height() + 2 * px(GAP)
+        top = max(
+            min(px(TITLE_Y) + px(40), self.app.screen[1] - footers - height),
+            px(TITLE_MIN) + px(40),
+        )
+        self.title_y = top - px(40)
+        return top
+
     def layout(self) -> None:
         """Place everything for the window size."""
         w, h = self.app.screen
@@ -205,8 +240,8 @@ class NewWorldScene(Scene):
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         left = (w - width) / 2 + pad
         inner = width - 2 * pad
-        top = px(TITLE_Y) + px(40)
         label = label_gap(text, style)
+        top = self._panel_top(left, inner, label)
         y: float = top + pad + label
         self.world_name.rect = Rect(left, y, inner, field)
         y += field + label
@@ -390,7 +425,7 @@ class NewWorldScene(Scene):
         app.text.draw_shadowed(
             app.batch,
             tr("New world"),
-            (app.screen[0] / 2, px(TITLE_Y)),
+            (app.screen[0] / 2, self.title_y),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
             ),
