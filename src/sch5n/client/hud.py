@@ -425,6 +425,69 @@ def tooltip_styles(style: Style) -> dict[LineKind, TextStyle]:
     }
 
 
+def _tooltip_rows(
+    text: TextRenderer, style: Style, lines: Sequence[TooltipLine], wrap: int
+) -> tuple[list[tuple[str, TextStyle, float]], float, float]:
+    """Wrap a tooltip's lines and stack them.
+
+    Returns:
+        tuple: The rows (text, look and top, from the first row's top), the
+        widest row's width and the height of them all.
+
+    """
+    looks = tooltip_styles(style)
+    gap = style.px(TOOLTIP_GAP)
+    rows: list[tuple[str, TextStyle, float]] = []
+    widest: float = 0
+    y: float = 0
+    previous: LineKind | None = None
+    for line in lines:
+        look = looks[line.kind]
+        if line.color is not None:
+            look = replace(look, color=rgba(line.color))
+        if previous is not None:
+            apart = SECTIONS[line.kind] != SECTIONS[previous]
+            between = previous is not LineKind.TITLE and apart
+            y += style.px(TOOLTIP_SECTION_GAP) if between else gap
+        for index, part in enumerate(
+            wrap_to_width(text, line.text, look.size, wrap)
+        ):
+            y += gap if index else 0
+            w, h = text.measure(part, look.size)
+            rows.append((part, look, y))
+            widest = max(widest, w)
+            y += h
+        previous = line.kind
+    return rows, widest, y
+
+
+def _cut_tooltip(
+    text: TextRenderer,
+    rows: list[tuple[str, TextStyle, float]],
+    room: float,
+    wrap: float,
+) -> tuple[list[tuple[str, TextStyle, float]], float, float]:
+    """Keep the rows of a tooltip that fit `room`, the last ending in dots.
+
+    The last is shortened to fit `wrap` with the dots.
+
+    Returns:
+        tuple: The rows, the widest row's width and the height of them.
+
+    """
+    kept = [r for r in rows if r[2] + text.measure(r[0], r[1].size)[1] <= room]
+    kept = kept or rows[:1]
+    if len(kept) < len(rows):
+        last, look, top = kept[-1]
+        while (
+            len(last) > 1 and text.measure(f"{last}...", look.size)[0] > wrap
+        ):
+            last = last[:-1]
+        kept[-1] = (f"{last.rstrip()}...", look, top)
+    bottom = kept[-1][2] + text.measure(kept[-1][0], kept[-1][1].size)[1]
+    return kept, max(text.measure(r[0], r[1].size)[0] for r in kept), bottom
+
+
 def lay_out_tooltip(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     text: TextRenderer,
     style: Style,
@@ -447,29 +510,19 @@ def lay_out_tooltip(  # ruff: ignore[too-many-arguments, too-many-positional-arg
     """
     pad = style.px(TOOLTIP_PADDING)
     margin = style.px(TOOLTIP_MARGIN)
-    gap = style.px(TOOLTIP_GAP)
-    wrap = max(1, min(style.px(TOOLTIP_WIDTH), screen[0] - 2 * (pad + margin)))
-    looks = tooltip_styles(style)
-    rows: list[tuple[str, TextStyle, float]] = []
-    widest, y = 0, 0
-    previous: LineKind | None = None
-    for line in lines:
-        look = looks[line.kind]
-        if line.color is not None:
-            look = replace(look, color=rgba(line.color))
-        if previous is not None:
-            apart = SECTIONS[line.kind] != SECTIONS[previous]
-            between = previous is not LineKind.TITLE and apart
-            y += style.px(TOOLTIP_SECTION_GAP) if between else gap
-        for index, part in enumerate(
-            wrap_to_width(text, line.text, look.size, wrap)
-        ):
-            y += gap if index else 0
-            w, h = text.measure(part, look.size)
-            rows.append((part, look, y))
-            widest = max(widest, w)
-            y += h
-        previous = line.kind
+    across = round(screen[0] - 2 * (pad + margin))
+    narrow = max(1, min(style.px(TOOLTIP_WIDTH), across))
+    room = screen[1] - 2 * (margin + pad)
+    # A tooltip taller than the screen is made wider, up to the screen's
+    # width, and then loses the rows that still do not fit.
+    wide = max(narrow, across)
+    wrap = narrow
+    rows, widest, y = _tooltip_rows(text, style, lines, wrap)
+    while y > room and wrap < wide:
+        wrap = min(wide, wrap + max(1, narrow // 2))
+        rows, widest, y = _tooltip_rows(text, style, lines, wrap)
+    if y > room and len(rows) > 1:
+        rows, widest, y = _cut_tooltip(text, rows, room, wrap)
     rect = tooltip_rect(
         (widest + 2 * pad, y + 2 * pad),
         mouse,

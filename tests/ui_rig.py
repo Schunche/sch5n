@@ -150,6 +150,20 @@ def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
         for b in getattr(scene, "sidebar", [])
         if panel is not None and b.rect.bottom > panel.bottom + SLACK
     ]
+    # A button is wholly inside the panel or wholly outside: the footer
+    # never rests on the panel's edge.
+    found += [
+        f"{b.id} half over its panel: {b.rect}"
+        for b in shown_buttons(scene)
+        if panel is not None
+        and b.rect.collides(panel)
+        and not (
+            b.rect.x >= panel.x - SLACK
+            and b.rect.y >= panel.y - SLACK
+            and b.rect.right <= panel.right + SLACK
+            and b.rect.bottom <= panel.bottom + SLACK
+        )
+    ]
     return found
 
 

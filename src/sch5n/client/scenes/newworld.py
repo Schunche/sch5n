@@ -167,6 +167,8 @@ class NewWorldScene(Scene):
         self.focus = ButtonFocus()
         """Where the keyboard is: a field, a choice or the footer."""
         self.message = ""
+        self.bottom_padding = 0.0
+        """Space under the message in the panel, less in a low window."""
         self.ticks = 0
         self.update_layout()
 
@@ -426,8 +428,7 @@ class NewWorldScene(Scene):
         w, h = self.app.screen
         text, style = self.app.text, self.app.ui
         pad, field = style.px(PANEL_PADDING), style.field_height()
-        label = label_gap(text, style)
-        two = self._in_two_columns(label)
+        two = self._in_two_columns(label := label_gap(text, style))
         width, left, inner = self._panel_geometry(two_columns=two)
         top = self._panel_top(label)
         y: float = top + pad + label
@@ -436,12 +437,16 @@ class NewWorldScene(Scene):
         self.seed_field.rect = Rect(left, y, inner, field)
         y += field + style.px(GAP)
         toggles = self._toggle_buttons(left, y, inner, two_columns=two)
-        y += block_height(toggles) + style.px(MESSAGE_ROOM) + pad
-        self.panel = Rect((w - width) / 2, top, width, y - top)
-        footer_y = min(
-            self.panel.bottom + pad,
-            h - style.button_height() - style.px(GAP),
+        y += block_height(toggles) + style.px(MESSAGE_ROOM)
+        # In a window too low even then, the padding under the message and
+        # the space before the footer share what is left, so the buttons
+        # never rest on the panel.
+        last = h - style.button_height() - style.px(GAP)
+        self.bottom_padding = min(pad, max(0.0, (last - y) / 2))
+        self.panel = Rect(
+            (w - width) / 2, top, width, y + self.bottom_padding - top
         )
+        footer_y = min(self.panel.bottom + self.bottom_padding, last)
         self.buttons = [
             *toggles,
             *footer_buttons(
@@ -651,7 +656,7 @@ class NewWorldScene(Scene):
                 (
                     self.panel.x + px(PANEL_PADDING),
                     self.panel.bottom
-                    - px(PANEL_PADDING)
+                    - self.bottom_padding
                     - style.font(TEXT_SIZE) / 2,
                 ),
                 TextStyle(

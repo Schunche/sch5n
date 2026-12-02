@@ -424,9 +424,12 @@ class TouchControls:
 
         Returns:
             bool: False while the controls are hidden or it is under
-            something in `blocked`.
+            something in `blocked`. The inventory button is the way out of
+            the inventory, so a panel never hides it.
 
         """
+        if button.action is Action.INVENTORY:
+            return self.shown
         return self.shown and not any(
             button.rect.collides(r) for r in self.blocked
         )

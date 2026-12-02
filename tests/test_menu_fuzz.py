@@ -16,6 +16,8 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
+from sch5n.client.scenes.achievements import AchievementsScene
+from sch5n.client.scenes.language import LanguageScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
@@ -89,6 +91,8 @@ def test_menu_buttons_stay_apart_in_every_window(
         "worlds": lambda: WorldsScene(app, menu),
         "multiplayer": lambda: MultiplayerScene(app, menu),
         "main menu": lambda: MainMenu(app),
+        "achievements": lambda: AchievementsScene(app, menu),
+        "language": lambda: LanguageScene(app, menu),
         **{
             f"settings {page.name.lower()}": lambda page=page: SettingsScene(
                 app, back=menu, page=page

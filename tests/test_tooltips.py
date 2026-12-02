@@ -30,8 +30,9 @@ MAX_FLAVOUR = 50
 """Most characters of a flavour line: it is a short line, not a story."""
 SECRETS = ("craft", "recipe", "smelt", "found", "drop", "spawn", "boss")
 """Words that would tell players how to make or where to find things."""
-SCREENS = ((1280, 720), (800, 600), (360, 640))
+SCREENS = ((1280, 720), (800, 600), (360, 640), (400, 300))
 SCALES = (1.0, 2.0, 3.0)
+MINIMUM_WINDOW = (400, 300)
 GLIDE = 1.01
 """Most a tooltip may move sideways for a pixel of mouse."""
 
@@ -200,8 +201,7 @@ def test_tooltips_fit_on_screen(content: Content, style: Style) -> None:
                     assert rect.x >= 0, item.name
                     assert rect.y >= 0, item.name
                     assert rect.right <= screen[0], item.name
-                    if rect.h <= screen[1]:
-                        assert rect.bottom <= screen[1], item.name
+                    assert rect.bottom <= screen[1], (item.name, screen)
                     for row in layout.rows:
                         width, _ = TEXT.measure(row.text, row.style.size)
                         assert row.pos[0] + width <= rect.right, item.name
@@ -276,3 +276,24 @@ def test_a_tooltip_glides_along_the_slot_instead_of_jumping(
         for step in range(80)
     ]
     assert all(b - a <= GLIDE for a, b in itertools.pairwise(xs))
+
+
+def test_a_tooltip_taller_than_the_screen_widens_then_loses_rows(
+    content: Content, style: Style
+) -> None:
+    """In a low window the tooltip is wider, and cut if that is not enough."""
+    lines = tooltip(content, "climbing_claws")
+    mouse = (10.0, 10.0)
+    roomy = lay_out_tooltip(TEXT, style, lines, mouse, (3000, 2000))
+    low = (800, int(roomy.rect.h * 0.8))
+    wide = lay_out_tooltip(TEXT, style, lines, mouse, low)
+    assert wide.rect.w > roomy.rect.w
+    assert len(wide.rows) < len(roomy.rows)
+    assert wide.rect.bottom <= low[1]
+    style.scale = 3.0
+    try:
+        tiny = lay_out_tooltip(TEXT, style, lines, mouse, MINIMUM_WINDOW)
+    finally:
+        style.scale = 1.0
+    assert tiny.rect.bottom <= MINIMUM_WINDOW[1]
+    assert tiny.rows[-1].text.endswith("...")
