@@ -421,6 +421,18 @@ class TileRenderer:
         ]
         return placed
 
+    def _queue_moving(
+        self, batch: SpriteBatch, tilemap: TileMap, color: RGBA
+    ) -> None:
+        """Queue the doors in the middle of a swing and the open chest."""
+        block_uvs = self.assets.block_uvs
+        rows = np.concatenate([
+            self.doors.rows_for(block_uvs, color),
+            self.lid.rows_for(tilemap, block_uvs, color),
+        ])
+        if len(rows):
+            batch.extend(self.assets.atlas, rows)
+
     def draw(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
@@ -490,14 +502,7 @@ class TileRenderer:
             if len(veins):
                 batch.extend(self.assets.atlas, veins)
             batch.extend(self.assets.atlas, edges)
-            batch.extend(
-                self.assets.atlas,
-                self.doors.rows_for(self.assets.block_uvs, color),
-            )
-            batch.extend(
-                self.assets.atlas,
-                self.lid.rows_for(tilemap, self.assets.block_uvs, color),
-            )
+            self._queue_moving(batch, tilemap, color)
             if breakage:
                 # Looked up now: new textures replace the arrays.
                 self.breaking.dark = self.assets.block_dark
@@ -982,14 +987,16 @@ class PlayerRenderer:
         """Top left of a frame.
 
         Frames stand on the bottom of the hitbox; a swimmer lying in the
-        water is drawn around the middle of it.
+        water is drawn around the middle of it. Sideways the middle of the
+        frame is on the whole pixel nearest the middle of the hitbox, which
+        the camera counts on (`Camera.track`).
 
         Returns:
             tuple[int, int]: World position.
 
         """
         body = player.body
-        x = round(body.x + (body.w - frame.width) / 2)
+        x = round(body.center[0]) - frame.width // 2
         if player.action is Action.SWIM:
             return x, round(body.center[1] - frame.height / 2 + SWIM_DROP)
         return x, round(body.y + body.h - frame.height)

@@ -30,6 +30,7 @@ class Camera:
     """
 
     __slots__ = (
+        "_anchor_x",
         "_shake",
         "_zoom",
         "center_x",
@@ -47,6 +48,10 @@ class Camera:
         """How far ahead of the followed body the camera looks."""
         self._shake = (0.0, 0)
         """Strength and ticks left of a shake."""
+        self._anchor_x = 0.0
+        """Fraction of a world pixel the picture is moved sideways so the
+        followed body, whose sprite is drawn on a whole world pixel, stays
+        on whole screen pixels as the camera follows."""
 
     @classmethod
     def showing_top_left(
@@ -77,12 +82,15 @@ class Camera:
     def top_left(self, screen: tuple[float, float]) -> tuple[float, float]:
         """World position at the top left corner of the screen.
 
+        Moved sideways by the fraction `track` keeps the followed body on
+        whole pixels with.
+
         Returns:
             tuple[float, float]: World position.
 
         """
         return (
-            self.center_x - screen[0] / self._zoom / 2,
+            self.center_x + self._anchor_x - screen[0] / self._zoom / 2,
             self.center_y - screen[1] / self._zoom / 2,
         )
 
@@ -126,6 +134,7 @@ class Camera:
     def center_on(self, point: tuple[float, float]) -> None:
         """Put a world point in the middle of the screen immediately."""
         self.center_x, self.center_y = point
+        self._anchor_x = round(point[0]) - point[0]
 
     def follow(self, point: tuple[float, float], factor: float) -> None:
         """Move a `factor` fraction of the way towards centering `point`."""
@@ -139,6 +148,12 @@ class Camera:
 
         The look-ahead eases in and out as the body speeds up and stops.
         Vertically the camera ignores small movements (`DEAD_ZONE_Y`).
+
+        Sideways the picture is also moved by the fraction the body's middle
+        is off a whole pixel (the sprite is drawn on one, see
+        `PlayerRenderer.frame_corner`): body and camera both snap to the
+        pixel grid, and apart they snapped on different ticks, so a runner
+        shook a pixel to and fro against the background.
         """
         wanted = clamp(speed_x * LOOK_AHEAD_TICKS, -MAX_LEAD, MAX_LEAD)
         self.lead_x += (wanted - self.lead_x) * LEAD_EASE
@@ -146,6 +161,7 @@ class Camera:
         off = point[1] - self.center_y
         over = off - clamp(off, -DEAD_ZONE_Y, DEAD_ZONE_Y)
         self.center_y += over * factor
+        self._anchor_x = round(point[0]) - point[0]
 
     @property
     def shake(self) -> tuple[float, float]:

@@ -535,3 +535,28 @@ def test_camera_shake_fades_and_stops() -> None:
         cam.settle()
     assert cam.shake == (0.0, 0.0)
     assert cam.offset(screen) == rest
+
+
+@pytest.mark.parametrize("zoom", [1.0, 2.0])
+@pytest.mark.parametrize("speed", [1.6, 2.4, 3.7])
+def test_a_runner_holds_still_on_the_screen_while_the_camera_follows(
+    zoom: float, speed: float
+) -> None:
+    """Sprite and camera both snap to pixels, so they must snap together.
+
+    The sprite is drawn on the whole pixel nearest the body's middle; at a
+    steady speed it must then keep one screen place instead of shaking by
+    a pixel to and fro against the background.
+    """
+    screen = (1280.0, 720.0)
+    cam = Camera((0.0, 0.0), zoom)
+    x = 0.0
+    places = []
+    for tick in range(900):
+        x += speed
+        cam.track((x, 0.0), speed, 2.0 / 60)
+        left = round(x) - 7
+        places.append((left - cam.offset(screen)[0]) * zoom)
+        del tick
+    settled = places[-300:]
+    assert max(settled) - min(settled) == 0
