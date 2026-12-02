@@ -396,6 +396,88 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
     },
 }
 
+GROUPS: dict[Context, tuple[tuple[str, tuple[Action, ...]], ...]] = {
+    Context.GAME: (
+        ("Movement", (Action.MOVE_LEFT, Action.MOVE_RIGHT, Action.JUMP)),
+        (
+            "Actions",
+            (Action.USE_ITEM, Action.PLACE_BLOCK, Action.DROP_ITEM),
+        ),
+        (
+            "Items and hotbar",
+            (
+                Action.INVENTORY,
+                Action.SORT,
+                Action.HOTBAR_NEXT,
+                Action.HOTBAR_PREVIOUS,
+                *(Action(f"hotbar_{i + 1}") for i in range(len(_DIGITS))),
+            ),
+        ),
+        (
+            "Map and view",
+            (
+                Action.MINIMAP,
+                Action.WORLD_MAP,
+                Action.MAP_PING,
+                Action.MAP_RECENTER,
+                Action.ZOOM_IN,
+                Action.ZOOM_OUT,
+            ),
+        ),
+        ("Interface", (Action.CHAT, Action.PLAYER_LIST, Action.DEBUG)),
+    ),
+    Context.VIEWER: (
+        (
+            "Camera",
+            (
+                *_PAN,
+                Action.ZOOM_IN,
+                Action.ZOOM_OUT,
+                Action.RESET_CAMERA,
+            ),
+        ),
+        (
+            "Editing",
+            (
+                Action.PLACE_TILE,
+                Action.ERASE_TILE,
+                Action.NEXT_TILE,
+                Action.PREVIOUS_TILE,
+                Action.SAVE,
+            ),
+        ),
+        ("Interface", (Action.SETTINGS,)),
+    ),
+}
+"""The controls page lists each context's actions under these headings, in
+this order. Every action of a context is in exactly one group."""
+
+
+def grouped(
+    context: Context, actions: Iterable[Action]
+) -> list[tuple[str, list[Action]]]:
+    """Sort a context's actions under their headings, in `GROUPS` order.
+
+    Actions no group names (there are none while `GROUPS` is complete) end
+    up in an "Other" group rather than vanish from the page.
+
+    Returns:
+        list[tuple[str, list[Action]]]: Heading and actions of each group
+        that has any, the headings not yet translated.
+
+    """
+    present = list(actions)
+    sorted_groups = [
+        (name, [a for a in members if a in present])
+        for name, members in GROUPS[context]
+    ]
+    named = {a for _, members in sorted_groups for a in members}
+    rest = [a for a in present if a not in named]
+    if rest:
+        sorted_groups.append(("Other", rest))
+    return [(name, members) for name, members in sorted_groups if members]
+
+
 RESERVED = frozenset({Binding.key(keys.KEY_ESCAPE)})
 """Bindings that always mean "back" and cannot be assigned."""
 

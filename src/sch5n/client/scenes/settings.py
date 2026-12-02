@@ -15,7 +15,13 @@ from sch5n.client.button_focus import HELD, SIDEWAYS_KEYS, ButtonFocus
 from sch5n.client.hud import Hud, SlotLook, draw_vitals
 from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
-from sch5n.client.keybinds import MODIFIER_KEYS, Action, Binding, Context
+from sch5n.client.keybinds import (
+    MODIFIER_KEYS,
+    Action,
+    Binding,
+    Context,
+    grouped,
+)
 from sch5n.client.render.atlas import create_texture
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.image import load_rgba
@@ -322,7 +328,15 @@ class PackRow:
     """Place in the list of packs in use, from 0 on top; `None` if off."""
 
 
-type Row = OptionRow | BindRow | PackRow
+@dataclass(frozen=True, slots=True)
+class HeaderRow:
+    """A heading over a group of rows: shown, never clicked or focused."""
+
+    title: str
+    """The heading, not yet translated."""
+
+
+type Row = OptionRow | BindRow | PackRow | HeaderRow
 
 
 def pack_rows(app: App) -> list[PackRow]:
@@ -373,9 +387,13 @@ def page_rows(app: App, page: Page, controls: Context) -> list[Row]:
 
     """
     if page is Page.CONTROLS:
-        return [
-            BindRow(controls, action) for action, _ in app.keybinds[controls]
-        ]
+        rows: list[Row] = []
+        for title, actions in grouped(
+            controls, (action for action, _ in app.keybinds[controls])
+        ):
+            rows.append(HeaderRow(title))
+            rows.extend(BindRow(controls, action) for action in actions)
+        return rows
     if page is Page.RESOURCES:
         return list(pack_rows(app))
     return [
@@ -1017,7 +1035,8 @@ class SettingsScene(Scene):
             Button(
                 f"row:{index}", "", self.table.span_rect(index, self.scroll)
             )
-            for index in range(len(self.rows))
+            for index, row in enumerate(self.rows)
+            if not isinstance(row, HeaderRow)
         ]
         return [*self.sidebar, *rows, *self.buttons]
 
@@ -2007,6 +2026,8 @@ class SettingsScene(Scene):
                     self._click_binding(bind_row, event)
                 case PackRow() as pack_row:
                     self._click_pack(pack_row, event)
+                case _:  # a heading: nothing to click
+                    pass
             return
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self._click_button(event.pos)
@@ -2106,6 +2127,8 @@ class SettingsScene(Scene):
                     self._use_pack(pack_row, None)
                 else:
                     self._tell_broken(pack_row.pack)
+            case HeaderRow():
+                pass
 
     @property
     def text_field(self) -> Rect | None:
@@ -2227,6 +2250,9 @@ class SettingsScene(Scene):
             Anchor.MIDDLE_LEFT,
         )
         anchor = table.label_anchor(index, self.scroll)
+        if isinstance(row, HeaderRow):
+            self._draw_header(index, tr(row.title))
+            return
         match row:
             case OptionRow(option):
                 self._text(self._label(tr(option), table), anchor, label_style)
@@ -2277,6 +2303,25 @@ class SettingsScene(Scene):
                     Button(f"{action}:{slot}", label, rect).draw(
                         app.batch, app.text, app.ui, mouse, selected=capturing
                     )
+
+    def _draw_header(self, index: int, title: str) -> None:
+        """Draw a group's heading, with a line along the rest of the row."""
+        app = self.app
+        ui = app.ui
+        table = self.table
+        area = table.area
+        size = ui.font(ROW_LABEL_SIZE)
+        title = app.text.fit(title, size, area.w)
+        x, y = table.label_anchor(index, self.scroll)
+        color = rgba(ui.color("accent"))
+        self._text(title, (x, y), TextStyle(size, color, Anchor.MIDDLE_LEFT))
+        start = x + app.text.measure(title, size)[0] + ui.px(GAP)
+        if start < area.right:
+            line = max(1.0, ui.px(1))
+            app.batch.shape(
+                (start, y - line / 2, area.right - start, line),
+                rgba(ui.color("accent"), 0.5),
+            )
 
     def _draw_pack(
         self,

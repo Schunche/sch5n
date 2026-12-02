@@ -20,6 +20,7 @@ from sch5n.client.scenes import settings as settings_module
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.settings import (
     BindRow,
+    HeaderRow,
     Option,
     OptionRow,
     PackRow,
@@ -433,6 +434,30 @@ def test_reset_and_page_buttons(app: App) -> None:
     scene.show_page(Page.RESOURCES)
     settings_module.reset_page(app, Page.RESOURCES, scene.controls)
     assert app.settings.resource_packs == []
+
+
+def test_controls_page_has_group_headings(app: App) -> None:
+    """Headings split the controls; they cannot be clicked or focused."""
+    scene = open_page(app, Page.CONTROLS)
+    headers = [r for r in scene.rows if isinstance(r, HeaderRow)]
+    assert [h.title for h in headers][:3] == [
+        "Movement",
+        "Actions",
+        "Items and hotbar",
+    ]
+    assert isinstance(scene.rows[0], HeaderRow)
+    binds = [r for r in scene.rows if isinstance(r, BindRow)]
+    assert len(binds) == len(list(app.keybinds[scene.controls]))
+    stops = {b.id for b in scene._stops()}
+    for index, row in enumerate(scene.rows):
+        assert (f"row:{index}" in stops) is (not isinstance(row, HeaderRow))
+    before = list(app.keybinds[scene.controls])
+    scene.on_event(click(scene.table.span_rect(0, scene.scroll).center))
+    scene._press_row(0)
+    assert scene.capturing is None
+    assert list(app.keybinds[scene.controls]) == before
+    scene.render()
+    app.batch.flush()
 
 
 def test_packs_toggle_move_and_broken(
