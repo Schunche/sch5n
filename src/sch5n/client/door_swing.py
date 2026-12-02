@@ -105,6 +105,9 @@ class DoorSwings:
     """Tiles that changed since the last tick."""
     _chunks: set[IntTuple2] = field(default_factory=set)
     """Chunks that came in since the last tick."""
+    _again: set[IntTuple2] = field(default_factory=set)
+    """Tiles that changed more than once since the last tick: a door broken
+    and another put there is a new door, not one that swung."""
 
     def _find(
         self, key: IntTuple2, tilemap: TileMap
@@ -133,10 +136,13 @@ class DoorSwings:
         self._tilemap = tilemap
         self._tiles.clear()
         self._chunks.clear()
+        self._again.clear()
         self._doors = {key: self._find(key, tilemap) for key in tilemap.chunks}
         changed, arrived = tilemap.on_change, tilemap.on_chunk
 
         def tile_changed(x: int, y: int) -> None:
+            if (x, y) in self._tiles:
+                self._again.add((x, y))
             self._tiles.add((x, y))
             if changed is not None:
                 changed(x, y)
@@ -201,8 +207,10 @@ class DoorSwings:
             now = (block, tilemap.get_variant(*tile))
             before = doors.get(tile)
             doors[tile] = now
-            self._swing(tile, before, now)
+            if tile not in self._again:
+                self._swing(tile, before, now)
         self._tiles.clear()
+        self._again.clear()
 
     def hide(self, rows: np.ndarray) -> np.ndarray:
         """Make the rows of the doors that are closing see-through.

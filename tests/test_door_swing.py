@@ -99,6 +99,24 @@ def test_new_doors_and_other_blocks_do_not_swing(
     assert not swings.swings
 
 
+def test_a_door_replaced_by_the_other_state_within_a_tick_does_not_swing(
+    content: Content, swings: DoorSwings
+) -> None:
+    """Broken and put back as the opposite state: a new door, not a swing."""
+    blocks = content.blocks
+    tilemap = TileMap(blocks)
+    tilemap.set(5, 5, blocks.id_of("wooden_door"))
+    swings.tick(tilemap)
+    tilemap.set(5, 5, 0)
+    tilemap.set(5, 5, blocks.id_of("wooden_door_open"))
+    swings.tick(tilemap)
+    assert not swings.swings
+    # The next change is looked at as usual.
+    tilemap.set(5, 5, blocks.id_of("wooden_door"))
+    swings.tick(tilemap)
+    assert swings.swings[5, 5].opening is False
+
+
 def test_a_closing_door_hides_its_tile_and_draws_both_pictures(
     content: Content, swings: DoorSwings
 ) -> None:
