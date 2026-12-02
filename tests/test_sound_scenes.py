@@ -11,10 +11,11 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options
+from sch5n.client.keybinds import Action
 from sch5n.client.scenes.loading import SHOW_AFTER, LoadingScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.newworld import NewWorldScene
-from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.play import HOTBAR_GAP, PlayScene
 from sch5n.client.scenes.settings import (
     Option,
     OptionRow,
@@ -53,6 +54,7 @@ HEARD = 0.1
 HALF = 0.5
 WALK_TICKS = 120
 MOST_THUDS = 3
+TWO_TICKS = 2
 QUARTER = 25
 STATIONS = {
     "smithy": "clang",
@@ -422,5 +424,96 @@ def test_a_hurt_and_a_death_both_cry_out(app: App) -> None:
     assert list(app.audio.played) == ["hurt"]
     app.audio.played.clear()
     play._watch_deaths()  # ruff: ignore[private-member-access]
+    assert not app.audio.played
+    play.leave(save=False)
+
+
+def settled(play: PlayScene, ticks: int = 2) -> None:
+    """Let the game answer what was asked of it, and forget the sounds."""
+    for _ in range(ticks):
+        play.tick()
+    play.app.audio.played.clear()
+
+
+def test_the_inventory_clicks_open_and_shut(app: App) -> None:
+    """Opening and closing the inventory gives the menus' soft click."""
+    play = warmed(app)
+    settled(play)
+    play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+    assert list(app.audio.played) == ["ui_click"]
+    play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+    assert list(app.audio.played) == ["ui_click", "ui_click"]
+    play.leave(save=False)
+
+
+def test_the_inventory_is_silent_at_zero_effects_volume(app: App) -> None:
+    """The effects slider silences the inventory click."""
+    play = warmed(app)
+    settled(play)
+    before = app.settings
+    app.settings = before.model_copy(update={"effects_volume": 0})
+    try:
+        play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+        play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+        play._on_action(Action.HOTBAR_NEXT)  # ruff: ignore[private-member-access]
+        settled(play)
+    finally:
+        app.settings = before
+    assert not app.audio.played
+    play.leave(save=False)
+
+
+def test_the_world_map_takes_over_from_the_inventory_quietly(
+    app: App,
+) -> None:
+    """Only the map's own sound plays when it shuts the inventory."""
+    play = warmed(app)
+    settled(play)
+    play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+    app.audio.played.clear()
+    play._on_action(Action.WORLD_MAP)  # ruff: ignore[private-member-access]
+    assert list(app.audio.played) == ["map_open"]
+    play.world_map.hide()
+    play.leave(save=False)
+
+
+def test_the_hotbar_ticks_when_the_player_changes_the_slot(app: App) -> None:
+    """A number key or the wheel ticks; choosing the same slot does not."""
+    play = warmed(app)
+    selected = play.world.inventory.selected
+    settled(play)
+    play._on_action(Action.HOTBAR_1)  # ruff: ignore[private-member-access]
+    play._on_action(Action.HOTBAR_2)  # ruff: ignore[private-member-access]
+    settled(play, HOTBAR_GAP)
+    play._on_action(Action.HOTBAR_3)  # ruff: ignore[private-member-access]
+    for _ in range(HOTBAR_GAP + 2):
+        play.tick()
+    assert list(app.audio.played) == ["ui_hover"]
+    app.audio.played.clear()
+    play._on_action(Action.HOTBAR_3)  # ruff: ignore[private-member-access]
+    for _ in range(HOTBAR_GAP + 2):
+        play.tick()
+    assert not app.audio.played
+    assert play.world.inventory.selected != selected
+    play.leave(save=False)
+
+
+def test_a_wheel_spun_fast_does_not_chatter(app: App) -> None:
+    """Many wheel steps within a few ticks make one tick sound."""
+    play = warmed(app)
+    settled(play)
+    for _ in range(4):
+        play._on_action(Action.HOTBAR_NEXT)  # ruff: ignore[private-member-access]
+        play.tick()
+    assert list(app.audio.played).count("ui_hover") == TWO_TICKS
+    play.leave(save=False)
+
+
+def test_a_slot_changed_by_the_world_is_silent(app: App) -> None:
+    """Only the player's own choice ticks, not a selection set elsewhere."""
+    play = warmed(app)
+    settled(play, HOTBAR_GAP * 10)
+    play.world.inventory.select(play.world.inventory.selected + 1)
+    play._tick_hotbar()  # ruff: ignore[private-member-access]
     assert not app.audio.played
     play.leave(save=False)
