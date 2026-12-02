@@ -32,6 +32,7 @@ SECRETS = ("craft", "recipe", "smelt", "found", "drop", "spawn", "boss")
 """Words that would tell players how to make or where to find things."""
 SCREENS = ((1280, 720), (800, 600), (360, 640), (400, 300))
 SCALES = (1.0, 2.0, 3.0)
+MINIMUM_WINDOW = (400, 300)
 GLIDE = 1.01
 """Most a tooltip may move sideways for a pixel of mouse."""
 
@@ -291,8 +292,8 @@ def test_a_tooltip_taller_than_the_screen_widens_then_loses_rows(
     assert wide.rect.bottom <= low[1]
     style.scale = 3.0
     try:
-        tiny = lay_out_tooltip(TEXT, style, lines, mouse, (400, 300))
+        tiny = lay_out_tooltip(TEXT, style, lines, mouse, MINIMUM_WINDOW)
     finally:
         style.scale = 1.0
-    assert tiny.rect.bottom <= 300
+    assert tiny.rect.bottom <= MINIMUM_WINDOW[1]
     assert tiny.rows[-1].text.endswith("...")
