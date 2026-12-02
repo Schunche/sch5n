@@ -1782,7 +1782,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _click_button_or_book(
         self, pos: tuple[float, float], *, shift: bool = False
     ) -> bool:
-        """Press the settings or recipes button, or pick a recipe.
+        """Press the settings button, or use the recipe book.
 
         A recipe is laid out in the crafting grid, with as many sets as
         possible if `shift` is held.
