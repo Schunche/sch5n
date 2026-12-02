@@ -380,6 +380,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         }
         self._deaths_seen = 0
         self.death_ticks = 0
+        self._thrown_click = False
+        """Whether a click threw the cursor stack and its button is still
+        down, which then does nothing in the world."""
         self.minimap_open = False
         self.world_map = WorldMap(app, session, self.world)
         """The full screen map, opened with the world map key."""
@@ -1783,12 +1786,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Throw one item, or the whole stack with `whole`.
 
         With the inventory shut it comes from the selected hotbar slot.
-        With it open, from the slot under the mouse, of the inventory or
-        of the open chest or furnace; over an empty slot, or none, nothing
-        is thrown.
+        With it open and a stack on the cursor, from the cursor. Otherwise
+        from the slot under the mouse, of the inventory or of the open
+        chest or furnace; over an empty slot, or none, nothing is thrown.
         """
         if not self.inventory_open:
             self.session.inventory(InventoryAction.DROP, 0 if whole else 1)
+            return
+        if self.world.inventory.cursor is not None:
+            self.session.inventory(
+                InventoryAction.DROP_CURSOR_ALL
+                if whole
+                else InventoryAction.DROP_CURSOR
+            )
             return
         pos = self._pointer()
         slot = self.inventory_layout.slot_at(pos, hotbar_only=False)
@@ -1815,6 +1825,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 else InventoryAction.DROP_CHEST,
                 slot,
             )
+
+    def _click_outside(self, event: MouseButtonEvent) -> bool:
+        """Throw the stack on the cursor with a click beside the panels.
+
+        The left button throws the stack, the right one a single item.
+
+        Returns:
+            bool: Whether the click threw something.
+
+        """
+        if (
+            not self.inventory_open
+            or self.world.inventory.cursor is None
+            or event.button not in BUTTONS
+            or self._over_gui(event.pos)
+        ):
+            return False
+        self.mouse.cancel()
+        # The button is still down: it must not also use the held item.
+        self._thrown_click = True
+        self.session.inventory(
+            InventoryAction.DROP_CURSOR_ALL
+            if event.button == keys.MOUSE_BUTTON_LEFT
+            else InventoryAction.DROP_CURSOR
+        )
+        return True
 
     def _chest_slot_at(self, pos: tuple[float, float]) -> int | None:
         if self.world.chest is None:
@@ -2192,8 +2228,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 event
             ):
                 return
-            case MouseButtonEvent() if event.pressed and self._try_open_chest(
-                event
+            case MouseButtonEvent() if event.pressed and (
+                self._try_open_chest(event) or self._click_outside(event)
             ):
                 return
             case MouseButtonEvent() if not event.pressed:
@@ -2499,7 +2535,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             target = self.smart_tile
         # Clicks on the open inventory move stacks; clicks on the world
         # outside it still place and break blocks.
-        acting = acts_on_world(
+        if self._thrown_click and not any(
+            window.is_mouse_down(button) for button in BUTTONS
+        ):
+            self._thrown_click = False
+        acting = not self._thrown_click and acts_on_world(
             inventory_open=self.inventory_open,
             target=target,
             dragging=self.mouse.dragging,

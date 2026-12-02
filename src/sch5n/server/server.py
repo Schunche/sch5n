@@ -1838,6 +1838,8 @@ class Server:
                 | InventoryAction.DROP_SLOT_ALL
                 | InventoryAction.DROP_CHEST
                 | InventoryAction.DROP_CHEST_ALL
+                | InventoryAction.DROP_CURSOR
+                | InventoryAction.DROP_CURSOR_ALL
             ):
                 self._throw(client, message)
             case (
@@ -2051,7 +2053,7 @@ class Server:
             self.game.void_chest(client.chest)
 
     def _throw(self, client: _Client, message: InventoryMessage) -> None:
-        """Throw items of the selected slot, an inventory or a chest slot.
+        """Throw items of a slot, a chest slot or the cursor.
 
         A slot that does not exist or is empty throws nothing, and so does
         a chest that is shut or out of reach.
@@ -2069,6 +2071,10 @@ class Server:
                     player.inventory,
                     index,
                     whole=action is InventoryAction.DROP_SLOT_ALL,
+                )
+            case InventoryAction.DROP_CURSOR | InventoryAction.DROP_CURSOR_ALL:
+                self.game.throw_cursor(
+                    player, whole=action is InventoryAction.DROP_CURSOR_ALL
                 )
             case _:
                 chest = self._reachable_chest(client)

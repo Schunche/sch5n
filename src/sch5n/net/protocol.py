@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content
     from sch5n.world.tilemap import TileMap
 
-PROTOCOL_VERSION = 48
+PROTOCOL_VERSION = 49
 """Raised whenever messages change incompatibly."""
 MAX_PING = 60_000
 """Largest round trip a client may report, in milliseconds."""
@@ -162,6 +162,10 @@ class InventoryAction(StrEnum):
     """Throw one item of slot `index` of the open chest, if in reach."""
     DROP_CHEST_ALL = "drop_chest_all"
     """Like `DROP_CHEST`, with the whole stack."""
+    DROP_CURSOR = "drop_cursor"
+    """Throw one item of the stack on the cursor."""
+    DROP_CURSOR_ALL = "drop_cursor_all"
+    """Like `DROP_CURSOR`, with the whole stack."""
     GATHER = "gather"
     """Collect matching items into slot `index`, numbered like `slots`."""
     TAKE_ITEM = "take_item"

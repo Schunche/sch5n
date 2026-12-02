@@ -1621,6 +1621,25 @@ class Game:  # ruff: ignore[too-many-public-methods]
         slot.amount -= amount
         if slot.amount <= 0:
             storage.slots[index] = None
+        self._launch(player, stack)
+
+    def throw_cursor(self, player: Player, *, whole: bool = False) -> None:
+        """Throw one item, or the whole stack, held on the cursor.
+
+        Like `throw_from`; an empty cursor throws nothing.
+        """
+        held = player.inventory.cursor
+        if held is None:
+            return
+        amount = held.amount if whole else 1
+        stack = ItemStack(held.item, amount, held.wear)
+        held.amount -= amount
+        if held.amount <= 0:
+            player.inventory.cursor = None
+        self._launch(player, stack)
+
+    def _launch(self, player: Player, stack: ItemStack) -> None:
+        """Toss a stack in front of a player, who cannot grab it at once."""
         body = player.body
         direction = -1.0 if player.facing_left else 1.0
         size = stack.item.spec.drop_size
