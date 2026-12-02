@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from itertools import pairwise
 
 import numpy as np
@@ -50,6 +51,8 @@ LOUD_ENOUGH = 0.4
 SEAM_STEPS = 6
 """Times the usual step between samples that a loop's seam may jump."""
 HALF = 0.5
+BED_WAIT = 2.0
+"""Seconds a faded bed may take to stop."""
 TRACK_SPREAD = 1.15
 """Most the loudest track may stand over the quietest."""
 MUSIC_LOUD = 8000
@@ -365,10 +368,15 @@ def test_changed_volume_settings_reach_what_already_plays(
         assert music.get_volume() == pytest.approx(
             music_volume(half), abs=0.01
         )
-        # Muted, the bed stops; the next slider position starts it again.
+        # Muted, the bed dies away instead of being cut off, and stops;
+        # the next slider position starts it again.
         audio.follow(Settings(master_volume=0))
-        assert not bed.get_busy()
+        assert bed.get_busy()
         assert music.get_volume() == 0
+        deadline = time.monotonic() + BED_WAIT
+        while bed.get_busy() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert not bed.get_busy()
         audio.follow(loud)
         assert bed.get_busy()
         assert bed.get_volume() == pytest.approx(

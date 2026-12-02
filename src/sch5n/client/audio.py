@@ -111,6 +111,9 @@ MIN_CHOICE = 2
 """Versions under which the last one played may not be left out."""
 BED_SILENCE = 0.002
 """Volume under which a bed is stopped instead of played inaudibly."""
+BED_FADE_MS = 200
+"""Milliseconds a bed takes to stop, so one that is cut off while it is
+loud (leaving the world, muting) does not end with a click."""
 
 
 def music_volume(settings: Settings) -> float:
@@ -564,7 +567,7 @@ class Audio:
                 continue
             if level < BED_SILENCE:
                 if channel.get_busy():
-                    channel.stop()
+                    channel.fadeout(BED_FADE_MS)
                 continue
             if not channel.get_busy():
                 channel.play(self.sounds[name][0], loops=-1)
