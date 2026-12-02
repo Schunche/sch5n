@@ -123,15 +123,17 @@ from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from sch5n.client.camera import Camera
     from sch5n.client.hints import Situation
     from sch5n.client.render.batch import SpriteBatch
+    from sch5n.client.render.scenery import SceneryView
     from sch5n.client.render.text import TextStyle
     from sch5n.client.scenes.base import Scene
     from sch5n.client.scenes.settings import Row
-    from sch5n.game.config import SkyConfig
+    from sch5n.game.config import SceneryConfig, SkyConfig
     from sch5n.net.protocol import ClientMessage
 
 RED = (255, 0, 0)
@@ -3832,6 +3834,21 @@ def scenery_scene(
     return play, terrain
 
 
+def hills_only(app: App) -> AbstractContextManager[object]:
+    """Draw the scenery without the shade a pit gives the sky.
+
+    Returns:
+        AbstractContextManager[object]: Holds while it is entered.
+
+    """
+    real = app.scenery.draw
+
+    def draw_hills(config: SceneryConfig, view: SceneryView) -> None:
+        real(config.model_copy(update={"valley": 0.0}), view)
+
+    return patch.object(app.scenery, "draw", draw_hills)
+
+
 def place_on_land(play: PlayScene, terrain: Terrain, rows_down: int) -> None:
     """Put the player on the ground by home, or `rows_down` rows into it."""
     assert play.server is not None
@@ -3859,9 +3876,11 @@ def test_scenery_shows_on_the_surface_and_not_underground(app: App) -> None:
         bare = draw(app, play)
     changed = (with_hills.astype(int) != bare.astype(int)).any(axis=2)
     assert changed.mean() > MIN_SCENERY_SHARE
-    # Deep in the ground nothing of them is drawn.
+    # Deep in the ground nothing of them is drawn (the shade of a pit, which
+    # is, is left out here).
     place_on_land(play, terrain, DEEP_ROWS)
-    draw(app, play)
+    with hills_only(app):
+        draw(app, play)
     assert app.scenery.draw_calls == 0
     play.leave()
 
@@ -3894,7 +3913,9 @@ def test_a_dug_out_valley_keeps_the_sky_open(app: App) -> None:
 
         """
         play.camera.center_on((0.0, (top + rows_down) * size))
-        with_hills = draw(app, play)
+        # The shade the sky gets in a pit is not the hills'.
+        with hills_only(app):
+            with_hills = draw(app, play)
         with patch.object(app.scenery, "draw"):
             bare = draw(app, play)
         change = np.abs(with_hills.astype(int) - bare.astype(int)).max(axis=2)

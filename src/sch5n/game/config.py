@@ -441,6 +441,9 @@ class SceneryConfig(_Model):
     foot_fade: float = 48.0
     """Texels above the foot of a band over which its body melts away once
     the camera is in a pit."""
+    valley: float = 0.62
+    """How far the sky seen down a pit (a ravine, a dug out valley) deepens
+    into shadow at most, from 0 (not at all) to 1."""
     night: Color = (60, 72, 130)
     """What the layers are multiplied by at night, out of 255."""
 

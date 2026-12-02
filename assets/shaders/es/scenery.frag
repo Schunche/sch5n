@@ -12,11 +12,14 @@ precision highp sampler2DArray;
 // over the sky and under the tiles.
 
 const int MAX_BIOMES = 8;
+// World pixels under the ground over which the shade of a valley deepens.
+const float VALLEY_RAMP = 900.0;
 
 uniform vec2 u_resolution;     // framebuffer size in pixels
 uniform float u_scale;         // framebuffer pixels per screen pixel
 uniform float u_art;           // screen pixels per texel
 uniform float u_pit;           // 0 on the surface, 1 deep in a dug out valley
+uniform float u_valley;        // how dark the sky is made below the ground
 uniform float u_foot;          // texels over which a body melts away
 uniform sampler2DArray u_distant;
 uniform sampler2DArray u_far;
@@ -70,10 +73,26 @@ vec4 band(sampler2DArray tex, float base, float shift, vec2 screen) {
     return vec4(sum.rgb / sum.a, sum.a * mix(1.0, keep, u_pit));
 }
 
+// How much a point that far under the ground is shaded, in a pit: the
+// sky seen down a ravine or valley deepens into shadow instead of staying
+// as bright as the sky over the rim. It fades out as the sky itself darkens
+// underground.
+float valley_shade(float depth) {
+    float shade = smoothstep(0.0, VALLEY_RAMP, depth)
+        * (1.0 - smoothstep(u_underground.x, u_underground.y, depth));
+    return shade * u_valley * u_pit;
+}
+
+// The color the sky deepens into: the horizon's, darker and cooler.
+vec3 valley_color() {
+    return u_haze_color * vec3(0.30, 0.33, 0.42);
+}
+
 // Puts a band over what is drawn so far, in premultiplied color.
-vec4 stack(vec4 below, vec4 color, float haze, float visible) {
+vec4 stack(vec4 below, vec4 color, float haze, float visible, float shade) {
     float alpha = color.a * visible;
     vec3 lit = mix(color.rgb * u_tint, u_haze_color, haze);
+    lit = mix(lit, valley_color(), shade);
     return vec4(lit * alpha, alpha) + below * (1.0 - alpha);
 }
 
@@ -89,28 +108,37 @@ void main() {
         1.0 - smoothstep(u_underground.x, u_underground.y, below)
     );
 
-    // Fully hidden (deep underground): skip the three band lookups.
-    if (visible <= 0.0) {
+    float shade = valley_shade(below);
+
+    // Fully hidden (deep underground): skip the band lookups.
+    if (visible <= 0.0 && shade <= 0.0) {
         discard;
     }
 
     vec4 result = vec4(0.0);
     result = stack(
         result, band(u_distant, u_base[0], u_shift[0], screen), u_haze[0],
-        visible
+        visible, shade
     );
     result = stack(
-        result, band(u_far, u_base[1], u_shift[1], screen), u_haze[1], visible
+        result, band(u_far, u_base[1], u_shift[1], screen), u_haze[1],
+        visible, shade
     );
     result = stack(
-        result, band(u_mid, u_base[2], u_shift[2], screen), u_haze[2], visible
+        result, band(u_mid, u_base[2], u_shift[2], screen), u_haze[2],
+        visible, shade
     );
     result = stack(
-        result, band(u_hill, u_base[3], u_shift[3], screen), u_haze[3], visible
+        result, band(u_hill, u_base[3], u_shift[3], screen), u_haze[3],
+        visible, shade
     );
     result = stack(
-        result, band(u_near, u_base[4], u_shift[4], screen), u_haze[4], visible
+        result, band(u_near, u_base[4], u_shift[4], screen), u_haze[4],
+        visible, shade
     );
+    // What the bands leave open is shaded too.
+    float open_sky = 1.0 - result.a;
+    result += vec4(valley_color() * shade, shade) * open_sky;
     if (result.a <= 0.0) {
         discard;
     }

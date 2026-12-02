@@ -187,7 +187,20 @@ class SceneryRenderer:
             if name in BIOMES and weight > 0.0
         }
         total = sum(shares.values())
-        if not total or view.visible < MIN_VISIBLE or not self._textures:
+        # In a pit the sky is shaded even where no band shows, until the
+        # whole screen is so deep that the sky itself is dark.
+        top_depth = (
+            view.camera.center_y
+            - view.ground
+            - view.screen[1] / 2 / view.camera.zoom
+        )
+        shaded = (
+            view.pit > 0.0
+            and config.valley > 0.0
+            and top_depth < view.underground[1]
+        )
+        shown = total > 0.0 and view.visible >= MIN_VISIBLE
+        if not (shown or shaded) or not self._textures:
             return
         program = self.program
         layers = [getattr(config, name) for name in LAYERS]
@@ -197,6 +210,7 @@ class SceneryRenderer:
         uniform(program, "u_scale").value = height / max(view.screen[1], 1)
         uniform(program, "u_art").value = float(config.scale)
         uniform(program, "u_pit").value = view.pit
+        uniform(program, "u_valley").value = config.valley
         uniform(program, "u_foot").value = config.foot_fade
         uniform(program, "u_base").value = [float(f[0]) for f in feet]
         # Each band repeats every picture width, so only the part of the
@@ -222,7 +236,7 @@ class SceneryRenderer:
         uniform(program, "u_weight").value = [
             shares[BIOMES[i]] / total for i in slots
         ] + [0.0] * pad
-        uniform(program, "u_visible").value = view.visible
+        uniform(program, "u_visible").value = view.visible if shown else 0.0
         uniform(program, "u_view_top").value = view.camera.top_left(
             view.screen
         )[1]
