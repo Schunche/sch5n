@@ -71,12 +71,10 @@ def test_small_art_is_made_of_whole_art_pixels(folder: str) -> None:
         assert blocks_are_whole(pixels, ART_PIXEL), name
 
 
-@pytest.mark.parametrize("name", ["icon/cursor.png", "icon/main.png"])
-def test_icons_are_made_of_whole_art_pixels(name: str) -> None:
-    """The cursor is 2x2 blocks and the window icon 8x8 blocks."""
-    pixels = load_rgba(path.TEXTURES_DIR / name)
-    size = ICON_BLOCK if name.endswith("main.png") else ART_PIXEL
-    assert blocks_are_whole(pixels, size), name
+def test_the_window_icon_is_made_of_whole_art_pixels() -> None:
+    """The window icon is 8x8 blocks (the cursor is Schun's own, as it was)."""
+    pixels = load_rgba(path.TEXTURES_DIR / "icon/main.png")
+    assert blocks_are_whole(pixels, ICON_BLOCK)
 
 
 def test_scenery_is_drawn_at_the_art_pixel_size() -> None:

@@ -11,6 +11,7 @@ Standing rules for working in this repo.
 - Never commit, merge or push to `main`/`master`. Work happens on the `auto` branch; commits there may be pushed without asking.
 - If a subagent or thread can't do something because of a permission or environment limit, the main agent does that work itself instead of handing it back to the user.
 - The README must not explain how to play or beat the game (recipes, creatures, progression): players discover that themselves. Keep it to running, settings, controls and technical notes.
+- Art Schun drew himself (a texture first added in a commit by `Schun`, `Schunche` or `Demeter …`) is never redrawn, recoloured or "fixed" to a style; check `git log --follow --diff-filter=A --format=%an -- <file>` before changing any asset. Restore it from its first commit if it was changed.
 
 ## Project facts
 
