@@ -396,6 +396,17 @@ def test_controls_under_an_open_panel_hide() -> None:
     assert touch.handle(down(2, items.center), nowhere) == [Action.INVENTORY]
 
 
+def test_the_inventory_button_stays_under_an_open_panel() -> None:
+    """A panel over it must not leave a finger no way to close the panel."""
+    touch = controls()
+    items = button(touch, Action.INVENTORY)
+    touch.show(controls=True, blocked=[items])
+    assert items in touch.shown_rects()
+    assert touch.handle(down(1, items.center), nowhere) == [Action.INVENTORY]
+    touch.show(controls=False, blocked=[items])
+    assert items not in touch.shown_rects()
+
+
 def test_letting_go_of_everything_releases_the_mouse() -> None:
     """Leaving the game lets go of fingers without tapping the world."""
     touch = controls()
