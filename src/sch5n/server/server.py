@@ -68,7 +68,7 @@ from sch5n.game.worldmap import (
 )
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
-from sch5n.net.discovery import Announcer
+lazy from sch5n.net.discovery import Announcer
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
     PROTOCOL_VERSION,

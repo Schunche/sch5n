@@ -35,7 +35,7 @@ from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, Dialer, SessionState, parse_address
-from sch5n.net.discovery import Browser
+lazy from sch5n.net.discovery import Browser
 from sch5n.net.notices import describe_end, describe_timeout
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene

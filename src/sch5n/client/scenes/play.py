@@ -142,7 +142,7 @@ from sch5n.game.worldmap import view_area
 from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.net.client import ClientSession, SessionState
-from sch5n.net.discovery import lan_addresses
+lazy from sch5n.net.discovery import lan_addresses
 from sch5n.net.notices import describe_end
 from sch5n.net.protocol import ChatMessage, InventoryAction
 from sch5n.net.steam import SteamListener
