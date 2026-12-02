@@ -225,16 +225,25 @@ class Camera:
             top,
         )
 
-    def offset(self, screen: tuple[float, float]) -> tuple[float, float]:
+    def offset(
+        self, screen: tuple[float, float], *, shaken: bool = True
+    ) -> tuple[float, float]:
         """Top left world position snapped to whole screen pixels.
+
+        Args:
+            screen: Window size in pixels.
+            shaken: Whether the shake going on moves the picture; without,
+                this is where the picture rests, which is what the HUD
+                keeps clear of the figure by.
 
         Returns:
             tuple[float, float]: Offset for rendering.
 
         """
         x, y = self.top_left(screen)
-        shake_x, shake_y = self.shake
-        x, y = x + shake_x, y + shake_y
+        if shaken:
+            shake_x, shake_y = self.shake
+            x, y = x + shake_x, y + shake_y
         shown = round(y * self._zoom)
         if self.bottom is not None:
             # Neither a shake nor the rounding shows a sliver of the dark.

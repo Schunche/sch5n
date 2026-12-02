@@ -113,3 +113,17 @@ def test_the_armor_stays_on_the_window_beside_a_bench(
     crafting = play.crafting_layout.bounds()
     assert armor.right <= size[0]
     assert not armor.collides(crafting)
+
+
+def test_a_shaking_screen_does_not_re_wrap_the_hud(
+    app: App, play: PlayScene
+) -> None:
+    """The top left stack stops short of the figure where it rests."""
+    resized(app, play, (360, 640))
+    play.chat.add(ChatMessage(kind=ChatKind.TIP, text=LONG_TIP), play.ticks)
+    before = play.hud_plan().rects()
+    figure = play._figure()  # ruff: ignore[private-member-access]
+    play.camera.kick(40.0)
+    assert play.camera.shake != (0.0, 0.0)
+    assert play._figure() == figure  # ruff: ignore[private-member-access]
+    assert play.hud_plan().rects() == before

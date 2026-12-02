@@ -2640,7 +2640,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         return plan_hud(spec)
 
     def _figure(self) -> Rect | None:
-        """Find where the player's figure is on the screen.
+        """Find where the player's figure is on the screen at rest.
 
         Returns:
             Rect | None: Its box in window pixels; `None` without a player.
@@ -2651,7 +2651,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return None
         body = player.body
         zoom = self.camera.zoom
-        left, top = self.camera.offset(self.app.screen)
+        # Not the shaken picture: the HUD must not re-wrap its text with
+        # every tremor of the screen.
+        left, top = self.camera.offset(self.app.screen, shaken=False)
         return Rect(
             (body.x - left) * zoom,
             (body.y - top) * zoom,
