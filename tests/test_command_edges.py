@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sch5n.game.commands import ALIASES, COMMANDS, recipes_for
+from sch5n.game.commands import (
+    ALIASES,
+    COMMANDS,
+    completions,
+    craftable,
+    recipes_for,
+)
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from tests.test_cheats import alone, held, hosted, said, type_lines
@@ -157,3 +163,21 @@ def test_the_clock_never_runs_back_past_the_first_day(
     assert translate_line(said(alice)[-2]) == (
         "Az idő 24000000 tickkel hátrébb lépett"
     )
+
+
+def test_every_suggestion_of_recipes_has_a_recipe(content: Content) -> None:
+    """Completion offers items that have recipes, and each one finds them."""
+    names = [item.name for item in content.items]
+    offered = completions("/recipes ", [], names, made=craftable(content))
+    assert 0 < len(offered) < len(names)
+    for name in offered:
+        assert not recipes_for(name, content)[0].startswith("No recipe"), name
+    # Things made by hand or smelted are there, and so are the odd names.
+    assert {"mason_table", "glass_block", "stick"} <= set(offered)
+    assert "oak_log" not in offered
+    assert completions("/give ", [], names, made=["stick"]) == sorted(names)
+
+
+def test_recipes_find_items_by_id(content: Content) -> None:
+    """The id completion offers finds the Mason's Table, named with a 's."""
+    assert recipes_for("mason_table", content)[0].startswith("Mason's Table")

@@ -125,7 +125,7 @@ from sch5n.client.world_start import (
 )
 from sch5n.client.world_view import WorldRenderer
 from sch5n.game.chat import ChatKind, TypingGate
-from sch5n.game.commands import completions
+from sch5n.game.commands import completions, craftable
 from sch5n.game.config import ShakeLevel
 from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
@@ -1870,6 +1870,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             players,
             [item.name for item in self.app.content.items],
             cheats=self.world.cheats,
+            made=craftable(self.app.content),
         )
 
     def _on_sign_event(self, event: Event) -> None:

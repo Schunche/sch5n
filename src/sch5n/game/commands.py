@@ -210,7 +210,10 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
 
     def called(name: str) -> bool:
         spec = content.items[name].spec
-        return query in plain(f"{spec.name} {tr(spec.name)}")
+        # The id too, which is what completion offers: "mason table" for
+        # the Mason's Table, "glass block" for Glass.
+        words = f"{name.replace("_", " ")} {spec.name} {tr(spec.name)}"
+        return query in plain(words)
 
     found = [
         describe_recipe(recipe, content)
@@ -228,6 +231,19 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
     if len(found) > len(shown):
         shown.append(f"...and {len(found) - len(shown)} more. Be specific.")
     return tuple(shown)
+
+
+def craftable(content: Content) -> list[str]:
+    """Name the items `/recipes` has something to say about.
+
+    Returns:
+        list[str]: Items a recipe makes or a furnace smelts.
+
+    """
+    return sorted({
+        *(recipe.result.item for recipe in content.recipes),
+        *(smelt.result.item for smelt in content.smelting.values()),
+    })
 
 
 def needs_cheats(text: str) -> bool:
@@ -285,6 +301,7 @@ def completions(
     items: Iterable[str],
     *,
     cheats: bool = True,
+    made: Iterable[str] | None = None,
 ) -> list[str]:
     """Words that could finish the last word of a chat line.
 
@@ -292,7 +309,8 @@ def completions(
     command's arguments: only values valid at that position, none once the
     command is complete, and never a word already typed. Names with spaces
     are skipped for players; items use underscores. Without `cheats` the
-    cheat commands and their cheat arguments are left out.
+    cheat commands and their cheat arguments are left out. `/recipes` offers
+    the items in `made` (those with a recipe) instead of all of `items`.
 
     Returns:
         list[str]: Sorted candidates for the word being typed.
@@ -307,6 +325,8 @@ def completions(
     else:
         command = ALIASES.get(words[0].lower(), words[0].lower())
         typed = [word.lower() for word in words[1:-1]]
+        if command in {"recipes", "recipe"} and made is not None:
+            items = made
         pool = [
             word
             for word in _arguments(
