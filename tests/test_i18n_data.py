@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import string
 from typing import Any
 
 from sch5n import i18n
@@ -72,5 +73,45 @@ def test_a_sentence_starts_with_a_capital() -> None:
         hungarian
         for hungarian in catalog.values()
         if SENTENCE_BREAK.search(hungarian)
+    ]
+    assert not bad, bad
+
+
+ABBREVIATED = {"Fav"}
+"""Short button words whose translation is an abbreviation ("Kedv.")."""
+
+
+def test_a_translation_ends_like_its_text() -> None:
+    """A translation ends in a stop, question mark or colon like its text."""
+    catalog = i18n.load_catalog("hu")
+    bad = [
+        english
+        for english, hungarian in catalog.items()
+        if english not in ABBREVIATED
+        and english.rstrip()[-1:] != hungarian.rstrip()[-1:]
+        and (
+            english.rstrip()[-1:] in ".!?:"
+            or hungarian.rstrip()[-1:] in ".!?:"
+        )
+    ]
+    assert not bad, bad
+
+
+def test_a_translation_formats_like_its_text() -> None:
+    """A translation keeps format specs and conversions, like `{value:.2f}`."""
+    formatter = string.Formatter()
+    catalog = i18n.load_catalog("hu")
+
+    def fields(text: str) -> list[tuple[str, str | None, str | None]]:
+        return sorted(
+            (name, spec, conversion)
+            for _, name, spec, conversion in formatter.parse(text)
+            if name is not None
+        )
+
+    bad = [
+        english
+        for english, hungarian in catalog.items()
+        if fields(english) != fields(hungarian)
     ]
     assert not bad, bad
