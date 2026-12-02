@@ -13,9 +13,10 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
-from sch5n.client.hints import RECIPES, tip_text
+from sch5n.client.hints import DARK, RECIPES, tip_text
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
+from sch5n.game.inventory import ItemStack
 from tests.ui_rig import Rig, open_app
 
 if TYPE_CHECKING:
@@ -78,3 +79,60 @@ def test_the_recipe_book_is_pointed_out_once_the_bag_was_opened(
             break
     assert tip_text(RECIPES) in shown
     assert RECIPES.key in play.hints.shown
+
+
+def _told(app: App, play: PlayScene, text: str) -> bool:
+    """Run the game for a while; tell whether a tip with `text` showed.
+
+    Returns:
+        bool: Whether it did.
+
+    """
+    for _ in range(SECONDS * app.tick_rate):
+        play.tick()
+        if text in [e.message.text for e in play.chat.entries]:
+            return True
+    return False
+
+
+def _go_down(app: App, play: PlayScene, rows: int) -> None:
+    """Put the player on a stone ledge `rows` tiles below where it stands."""
+    assert play.server is not None
+    game = play.server.game
+    player = game.players[play.world.local_id]
+    size = play.tile_size
+    player.body.y += rows * size
+    player.reset_fall()
+    column = int(player.body.center[0] // size)
+    floor = int((player.body.y + player.body.h) // size)
+    stone = app.content.blocks.id_of("stone")
+    for x in range(column - 2, column + 3):
+        game.tilemap.set(x, floor, stone)
+
+
+def test_a_player_deep_down_without_light_is_told_about_torches(
+    app: App, rig: Rig
+) -> None:
+    """The dark below ground is explained, until a torch is carried."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    # Down in the rock, where the light of the day does not reach.
+    _go_down(app, play, 30)
+    rig.frames(2)
+    assert not _told(app, play, "no such tip")
+    assert tip_text(DARK) in [e.message.text for e in play.chat.entries]
+    assert DARK.key in play.hints.shown
+
+
+def test_a_torch_in_the_bag_keeps_the_tip_about_the_dark_away(
+    app: App, rig: Rig
+) -> None:
+    """Whoever carries a torch knows how to light the way already."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    assert play.server is not None
+    player = play.server.game.players[play.world.local_id]
+    player.inventory.add(ItemStack(app.content.items["torch"]))
+    _go_down(app, play, 30)
+    rig.frames(2)
+    assert not _told(app, play, tip_text(DARK))

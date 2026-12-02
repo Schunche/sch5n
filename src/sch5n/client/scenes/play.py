@@ -257,6 +257,10 @@ AUTOSAVE_SECONDS = 180
 """Seconds between the saves of a hosted world while it is played."""
 MUSIC_CHECK = 30
 """Ticks between looks at which music should play."""
+DARK_DEPTH = 8
+"""Tiles under the surface from which the tip about torches may show."""
+LIGHT_ITEMS = frozenset({"torch", "lantern", "campfire", "glow_crystal"})
+"""What lights the way, so no tip about the dark is needed."""
 MUSIC_DEPTH = 24
 """Tiles under the surface from which the cave music plays."""
 """Daylight under which the night tip is given."""
@@ -2417,6 +2421,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 controls=self._controls(),
                 survival=not self._vitals_hidden,
                 browsing=self._bag_seen and not self._book_seen,
+                dark=self._in_the_dark(player),
             )
         )
         if shown is not None:
@@ -2427,6 +2432,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.app.update_settings(
                 seen_hints=[*self.app.settings.seen_hints, shown]
             )
+
+    def _in_the_dark(self, player: Player) -> bool:
+        """Whether the player is underground with no torch to light the way.
+
+        Returns:
+            bool: True below `DARK_DEPTH` tiles under the surface while the
+            inventory holds nothing that shines.
+
+        """
+        depth = (player.body.y - self.world.surface) / self.tile_size
+        return depth > DARK_DEPTH and not any(
+            stack is not None and stack.item.name in LIGHT_ITEMS
+            for stack in self.world.inventory.slots
+        )
 
     def _controls(self) -> Controls:
         """Name the keys the player has set, for the tips.

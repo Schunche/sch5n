@@ -75,6 +75,8 @@ class Situation:
     creatures and hunger do not apply when nothing can."""
     browsing: bool = False
     """Whether the inventory has been opened and the recipe book has not."""
+    dark: bool = False
+    """Whether the player is deep underground with nothing to light the way."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +101,10 @@ START = _Tip(
     "start",
     "Punch leaves for sticks, or chop a log. {inventory} opens your bag, where"
     " planks make a bench, which makes workstations.",
+)
+DARK = _Tip(
+    "dark",
+    "It is dark down here. A stick and a leaf make a torch.",
 )
 RECIPES = _Tip(
     "recipes",
@@ -147,6 +153,7 @@ def pick(
             NIGHT,
         ),
         (situation.survival and situation.hungry, HUNGRY),
+        (situation.survival and situation.dark, DARK),
         (situation.walled, CLAWS),
         (
             situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,

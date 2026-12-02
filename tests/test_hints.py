@@ -10,6 +10,7 @@ from sch5n.client.hints import (
     AIM_SECONDS,
     BASICS,
     BASICS_SECONDS,
+    DARK,
     NIGHT,
     QUIET_SECONDS,
     RECIPES,
@@ -171,3 +172,12 @@ def test_the_start_tip_names_the_key_that_opens_the_bag() -> None:
     assert "Tab opens your bag" in tip_text(START)
     keys = Controls(inventory="I")
     assert "I opens your bag" in tip_text(START, keys)
+
+
+def test_a_player_in_the_dark_is_told_how_to_make_a_torch() -> None:
+    """Below ground with nothing to shine, the tip says what makes a torch."""
+    assert pick(situation(dark=True)) is DARK
+    assert pick(situation(dark=False)) is None
+    assert pick(situation(dark=True, survival=False)) is None
+    assert pick(situation(dark=True, night=True)) is NIGHT
+    assert "torch" in tip_text(DARK)
