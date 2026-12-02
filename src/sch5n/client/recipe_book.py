@@ -40,6 +40,8 @@ UNMADE_VEIL = 0.55
 """Opacity of the shade over recipes the inventory cannot make yet."""
 SCROLLBAR_WIDTH = 4
 HINT = "Point at a recipe"
+HINT_FILTER = "Point at a recipe, or click the title to filter by station"
+"""The hint of the book whose title narrows the list to a station."""
 EMPTY = "No recipes yet. Pick up items to find out what they make."
 """Shown in place of the hint while no recipe is listed."""
 Area = tuple[float, float, float, float]
@@ -342,6 +344,7 @@ class RecipeBook:
     def __init__(self, content: Content, *, smelting: bool = False) -> None:
         """Prepare the recipes, or only what a furnace makes."""
         self.title = "Smelting" if smelting else "Recipes"
+        self.smelting = smelting
         self.entries = (
             smelting_entries(content) if smelting else entries(content)
         )
@@ -635,8 +638,9 @@ class RecipeBook:
         listed = bool(self.shown)
         if self.pointed is None or not listed:
             # A long hint (in another language) wraps instead of running out.
+            hint = HINT_FILTER if self.stations and not self.smelting else HINT
             lines = wrap_to_width(
-                text, tr(HINT if listed else EMPTY), small, strip.w
+                text, tr(hint if listed else EMPTY), small, strip.w
             )
             height = text.measure("Mg", small)[1]
             top = strip.center[1] - len(lines) * height / 2
