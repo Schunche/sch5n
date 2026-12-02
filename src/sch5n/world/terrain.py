@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 22
+TERRAIN_VERSION = 23
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -163,6 +163,13 @@ towards a column that is open."""
 RAGGED_HEIGHT = 18
 """Most rows lower than the unbroken ground line's usual start a wall's
 top may be raised to by an open column beside it."""
+WOOD_VERSION = 23
+"""First terrain version whose spawn point has a tree within `SPAWN_WOOD`
+columns: with a lake at the home column the spawn was found a long way off
+(in a desert or at the end of a clearing, with no tree in reach for the
+first minutes)."""
+SPAWN_WOOD = 30
+"""Columns on each side of a spawn point that must hold a tree's trunk."""
 LUSH_WAVES = (48.0, 14.0)
 """Wavelengths of the coarse and the fine noise a stretch's lushness is made
 of."""
@@ -3051,22 +3058,43 @@ class Terrain:
         return known
 
     def _find_dry(self, near: int, reach: int) -> int:
+        # What each pass asks for besides dry land: 1 level ground, 2 also
+        # a tree close by.
         passes = [
-            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, False),
-            (2, 1, reach, False),
+            (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 0),
+            (2, 1, reach, 0),
         ]
         if self.version >= STRUCTURES_VERSION:
             # Dry land first on level ground: a lake at the home column
             # sent the spawn point up a cliff or a peak.
-            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, True))
-        for room, shore, limit, level in passes:
+            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 1))
+        if self.version >= WOOD_VERSION:
+            passes.insert(0, (SPAWN_ROOM, SPAWN_SHORE, SPAWN_REACH, 2))
+        for room, shore, limit, wanted in passes:
             for step in range(limit):
                 for column in (near + step, near - step):
-                    if self.is_land(column, room, shore) and (
-                        not level or self._is_level(column)
+                    if (
+                        self.is_land(column, room, shore)
+                        and (wanted < 1 or self._is_level(column))
+                        and (wanted < 2 or self._has_wood(column))  # ruff: ignore[magic-value-comparison]
                     ):
                         return column
         return near
+
+    def _has_wood(self, column: int) -> bool:
+        """Tell whether a tree's trunk stands within `SPAWN_WOOD` columns.
+
+        Returns:
+            bool: True if the first minutes of a game can find wood.
+
+        """
+        # A building takes the trunk of a tree on its columns.
+        return any(
+            not self.is_built(trunk)
+            for trunk, _, _ in self._trees_near(
+                column - SPAWN_WOOD, column + SPAWN_WOOD + 1
+            )
+        )
 
     def _is_level(self, column: int) -> bool:
         """Tell whether the ground around a column rises and falls little.

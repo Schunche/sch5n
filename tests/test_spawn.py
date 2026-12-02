@@ -11,7 +11,9 @@ from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.world.terrain import (
     SPAWN_ROOM,
     SPAWN_SHORE,
+    SPAWN_WOOD,
     WATER_LEVEL,
+    WOOD_VERSION,
     Terrain,
 )
 from sch5n.world.tilemap import TileMap
@@ -100,3 +102,38 @@ def test_animals_never_come_out_inside_the_ground(content: Content) -> None:
                 int((body.y + body.h - 1) // SIZE) + 1,
             ), mob.kind.name
     assert came
+
+
+HOMES_BEFORE = [45, 0, 0, -65, 0, 0, 0, -100, 0, 111, -53, 17, -2, 0, 158, 0]
+"""The spawn columns of seeds 1 to 16 in terrain version 22."""
+CLEAR_SLACK = 10
+"""Columns a spawn point may be moved off to keep clear of a tree or a hut."""
+
+
+def test_old_worlds_keep_their_spawn_column(content: Content) -> None:
+    """Worlds of version 22 and before start where they always did."""
+    found = [
+        Terrain(content.blocks, seed, version=WOOD_VERSION - 1).dry_column(0)
+        for seed in range(1, len(HOMES_BEFORE) + 1)
+    ]
+    assert found == HOMES_BEFORE
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_new_player_starts_with_a_tree_in_reach(
+    content: Content, seed: int
+) -> None:
+    """A tree stands within a short walk, for wood in the first minutes."""
+    game = start(content, seed)
+    terrain = game.tilemap.terrain
+    assert terrain is not None
+    column = int(game.player.body.center[0] // SIZE)
+    reach = SPAWN_WOOD + CLEAR_SLACK
+    trunks = [
+        (x, y)
+        for x in range(column - reach, column + reach + 1)
+        for y in range(terrain.surface(x) - 12, terrain.surface(x))
+        if (block := content.blocks.get(game.tilemap.get(x, y)))
+        and block.spec.tree is not None
+    ]
+    assert trunks
