@@ -97,14 +97,20 @@ class FolderSource:
             bytes | None: The contents, or `None`.
 
         """
-        file = self._file(relative)
-        if file is None:
+        name = clean(relative)
+        if not name:
             return None
+        file = self.root / name
         try:
-            if file.stat().st_size > MAX_FILE_BYTES:
-                LOGGER.warning("%s is too large; ignored", file.name)
-                return None
-            return file.read_bytes()
+            # One open for the size and the contents; the game reads
+            # thousands of small textures at launch.
+            with file.open("rb") as handle:
+                if os.fstat(handle.fileno()).st_size > MAX_FILE_BYTES:
+                    LOGGER.warning("%s is too large; ignored", file.name)
+                    return None
+                return handle.read()
+        except FileNotFoundError, NotADirectoryError, IsADirectoryError:
+            return None
         except OSError as error:
             LOGGER.warning("Cannot read %s: %s", file.name, error)
             return None
@@ -129,11 +135,8 @@ class FolderSource:
         if name is None:
             return []
         try:
-            return sorted(
-                entry.name
-                for entry in (self.root / name).iterdir()
-                if entry.is_file()
-            )
+            with os.scandir(self.root / name) as entries:
+                return sorted(e.name for e in entries if e.is_file())
         except OSError:
             return []
 

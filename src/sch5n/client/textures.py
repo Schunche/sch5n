@@ -136,7 +136,12 @@ class TextureSource:
         folder = self._path(directory, "")
         wanted = _numbered(self.stack.base.listdir(folder))
         for pack_id, layer in self.stack.layers:
-            have = _numbered(layer.listdir(folder))
+            # The game's own layer is the one just listed.
+            have = (
+                wanted
+                if layer is self.stack.base
+                else _numbered(layer.listdir(folder))
+            )
             if not have:
                 continue
             if wanted and have != wanted:

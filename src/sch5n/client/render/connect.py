@@ -398,6 +398,21 @@ def _bark(cut: np.ndarray, mask: int) -> np.ndarray:
     return cut
 
 
+@functools.cache
+def _eaten(mask: int, variant: int, trunk: bool, bark: bool) -> np.ndarray:  # ruff: ignore[boolean-type-hint-positional-argument]
+    """Find the art pixels that open sides and rounded corners eat away.
+
+    The same for every texture, so it is worked out once.
+
+    Returns:
+        np.ndarray: Boolean art grid; do not change it.
+
+    """
+    return _ragged(mask, variant, trunk=trunk, bark=bark) | _rounded(
+        mask, variant
+    )
+
+
 def ragged_tile(
     tile: np.ndarray,
     mask: int,
@@ -425,10 +440,7 @@ def ragged_tile(
     art = tile[index][:, index].astype(np.float32)
     was = art[..., 3] >= OPAQUE
     bark_cut = under is not None
-    cut = (
-        _ragged(mask, variant, trunk=trunk, bark=bark_cut)
-        | _rounded(mask, variant)
-    ) & was
+    cut = _eaten(mask, variant, trunk, bark_cut) & was
     art[cut, 3] = 0
     art[..., :3] *= _outline(was & ~cut, cut, mask)[..., None]
     if under is not None:
