@@ -81,8 +81,10 @@ DIM = 0.55
 TEXT_SIZE = 14
 EMPTY_SIZE = 16
 """Size of the text shown instead of an empty list."""
-MESSAGE_ROOM = GAP + TEXT_SIZE
-"""Room for the message line at the bottom of the panel."""
+MESSAGE_LINES = 2
+"""Lines the message at the bottom of the panel may take."""
+MESSAGE_ROOM = 2 * GAP + MESSAGE_LINES * TEXT_SIZE
+"""Room for the message at the bottom of the panel."""
 CARET_BLINK_TICKS = 30
 HEART_ROWS = (
     ".##.##.",
@@ -233,6 +235,32 @@ class WorldsScene(Scene):
         )
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
+
+    def _draw_message(self, size: float, pad: float) -> None:
+        """Draw the message at the bottom of the panel, wrapped to its width.
+
+        What does not fit in `MESSAGE_LINES` lines is cut with dots.
+        """
+        if not self.message:
+            return
+        app, style = self.app, self.app.ui
+        width = self.panel.w - 2 * pad
+        lines = wrap_to_width(app.text, self.message, size, width)
+        if len(lines) > MESSAGE_LINES:
+            rest = " ".join(lines[MESSAGE_LINES - 1 :])
+            lines = [
+                *lines[: MESSAGE_LINES - 1],
+                app.text.fit(rest, size, width),
+            ]
+        bottom = self.panel.bottom - pad - size / 2
+        for number, line in enumerate(reversed(lines)):
+            self._text(
+                line,
+                (self.panel.x + pad, bottom - number * size),
+                TextStyle(
+                    size, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
+                ),
+            )
 
     def _room_for_worlds(self) -> int:
         """Count the worlds that fit between the title and the Back button.
@@ -718,17 +746,7 @@ class WorldsScene(Scene):
         ):
             if world.favorite:
                 self._heart(button)
-        if self.message:
-            self._text(
-                app.text.fit(self.message, size, self.panel.w - 2 * pad),
-                (
-                    self.panel.x + pad,
-                    self.panel.bottom - pad - size / 2,
-                ),
-                TextStyle(
-                    size, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
-                ),
-            )
+        self._draw_message(size, pad)
         for button in self.buttons:
             button.draw(
                 app.batch, app.text, style, mouse, focused=button.id == active

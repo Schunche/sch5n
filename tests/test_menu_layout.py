@@ -28,6 +28,8 @@ from sch5n.client.scenes.settings import (
 from sch5n.client.scenes.worlds import (
     EMPTY_SIZE,
     MAX_LISTED_WORLDS,
+    MESSAGE_LINES,
+    TEXT_SIZE,
     WorldsScene,
 )
 from sch5n.client.style import BUTTON_LABEL_PADDING
@@ -422,6 +424,31 @@ def test_the_real_window_goes_borderless_and_back(app: App) -> None:
     window.poll()
     assert not window.is_fullscreen
     assert window.size == size
+
+
+def test_a_long_worlds_message_wraps_instead_of_being_cut(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long failure line is wrapped to two lines, not cut with dots."""
+    worlds = WorldsScene(app, back=MainMenu(app))
+    worlds.layout()
+    drawn: list[str] = []
+    monkeypatch.setattr(
+        worlds, "_text", lambda text, _pos, _style: drawn.append(text)
+    )
+    message = (
+        "Cannot open Short: Short.world.json is not a world, or from "
+        "another game version"
+    )
+    worlds.message = message
+    size = app.ui.font(TEXT_SIZE)
+    worlds._draw_message(size, app.ui.px(PANEL_PADDING))  # ruff: ignore[private-member-access]
+    assert 1 < len(drawn) <= MESSAGE_LINES
+    assert " ".join(drawn[::-1]) == message
+    worlds.message = ""
+    drawn.clear()
+    worlds._draw_message(size, 0)  # ruff: ignore[private-member-access]
+    assert not drawn
 
 
 @pytest.mark.parametrize("size", [(400, 300), (640, 360), (1280, 720)])
