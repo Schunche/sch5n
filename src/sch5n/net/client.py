@@ -539,8 +539,14 @@ class ClientWorld:
             )
         return player
 
-    def apply_snapshot(self, snapshot: Snapshot) -> None:
+    def apply_snapshot(
+        self, snapshot: Snapshot, *, more: bool = False
+    ) -> None:
         """Take over what moved.
+
+        `tile_changes` and `tile_hits` tell what the snapshots of the last
+        tick changed; `more` says this one comes in the same tick as one
+        applied just before, so theirs are kept.
 
         Raises:
             ProtocolError: The snapshot names unknown blocks or items.
@@ -572,7 +578,9 @@ class ClientWorld:
                 self.signs[x, y] = text[:MAX_SIGN]
             else:
                 self.signs.pop((x, y), None)
-        self.tile_changes = []
+        if not more:
+            self.tile_changes = []
+            self.tile_hits = []
         for x, y, block, variant in snapshot.tiles:
             if not 0 <= block < known or not 0 <= variant <= MAX_VARIANT:
                 msg = "Unknown block"
@@ -686,12 +694,13 @@ class ClientWorld:
     def _note_hits(self, cracks: list[tuple[int, int, float]]) -> None:
         """Find the tiles that took a blow but held, and crumble them."""
         damage = self.tilemap.damage
-        self.tile_hits = [
+        hits = [
             (x, y)
             for x, y, left in cracks
             if 0 < left < damage.get((x, y), left + 1)
         ]
-        for tile in self.tile_hits:
+        self.tile_hits.extend(hits)
+        for tile in hits:
             self._crumble(tile, self.tilemap.get(*tile), CRUMBS_HIT, hit=True)
 
     def _float_damage(
@@ -1158,14 +1167,25 @@ class ClientSession:
                 self._handle(message)
                 if self._closed():
                     return
-            if self.world is not None:
-                for snapshot in self.snapshots.take():
-                    self.world.apply_snapshot(snapshot)
+            self._apply_snapshots()
         except ProtocolError as error:
             self._end(f"The server sent something invalid: {error}")
             return
         if self.connection.closed:
             self._end(self.connection.reason or "Disconnected")
+
+    def _apply_snapshots(self) -> None:
+        """Apply the snapshots due this tick, in order."""
+        world = self.world
+        if world is None:
+            return
+        taken = self.snapshots.take()
+        if not taken:
+            # Nothing new: what the last tick changed has been heard.
+            world.tile_changes = []
+            world.tile_hits = []
+        for index, snapshot in enumerate(taken):
+            world.apply_snapshot(snapshot, more=index > 0)
 
     def _gone(self, *, heard: bool) -> bool:
         """Note whether the server said anything, and give up on a silent one.

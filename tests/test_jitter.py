@@ -197,3 +197,34 @@ def test_pings_reach_every_player(content: Content) -> None:
         pid for pid, player in world.players.items() if player.name == "alice"
     )
     assert world.pings[alice_id] == REPORTED_PING
+
+
+def test_the_blocks_changed_are_told_once_and_from_every_snapshot_of_a_tick(
+    content: Content,
+) -> None:
+    """Block sounds come from `tile_changes`: all of a tick's, and only once.
+
+    Two snapshots applied in one tick (catching up) must both be heard, and
+    a tick that brings no snapshot must not play the last one's again.
+    """
+    server = Server(content, flat_world(content), SETUP, name="test")
+    session = ClientSession(server.connect_local(), content, "alice")
+    step(server, [session], 2)
+    world = session.world
+    assert world is not None
+    stone = content.blocks.id_of("stone")
+    for tick, column in enumerate((5, 6), start=1000):
+        session.snapshots.push(
+            Snapshot(
+                tick=tick,
+                wind=0.0,
+                players=[],
+                items=[],
+                tiles=[(column, 3, stone, 0)],
+            )
+        )
+    session.poll()
+    assert [(x, y) for x, y, _, _ in world.tile_changes] == [(5, 3), (6, 3)]
+    session.poll()
+    assert world.tile_changes == []
+    assert world.tile_hits == []

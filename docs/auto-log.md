@@ -2836,3 +2836,4 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 
 ## Review R10 (2026-12-02)
 - Silent-server check: a connection that had closed (the server dropped a client that was suspended or not polled for over 20 s) was reported as "the server stopped answering" in place of its own reason; a closed connection now keeps its reason (test in `tests/test_server.py`).
+- Block sounds on a jittery link: `tile_changes`/`tile_hits` (what the sounds of blocks are made from) were reset by each snapshot, so with two snapshots applied in one tick (the new catch-up) the first one's blocks were never heard, and a tick that brought no snapshot left the last one's to be played again. They now gather over the snapshots of a tick and are empty on a tick without one (test in `tests/test_jitter.py`).
