@@ -1418,3 +1418,35 @@ def test_no_description_is_cut_in_a_small_window(
         app.window.set_size(before)
         app._update_viewport()
         play.leave()
+
+
+def test_a_short_description_does_not_pay_for_a_long_one(app: App) -> None:
+    """In a small window a row is as tall as its own words, so more fit."""
+    before = app.window.size
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    play = PlayScene.singleplayer(app)
+    try:
+        screen = open_screen(app, play)
+        pitches = [screen.row_pitch(i) for i in range(len(screen.listed))]
+        assert min(pitches) < max(pitches) == screen.row_height
+        shown = [i for i in range(len(pitches)) if screen.is_visible(i)]
+        assert len(shown) > 1
+        assert pitches[0] < screen.row_height
+        # Keys land on a row's top, so no row is left half shown.
+        for key in (keys.KEY_DOWN, keys.KEY_PAGE_DOWN):
+            screen.scroll = 0.0
+            screen.on_event(KeyEvent(key, keys.PRESS, 0))
+            assert screen.scroll > 0
+            assert any(
+                screen.scroll == pytest.approx(top) for top in screen._tops
+            )
+        screen.on_event(ScrollEvent(0, -100))
+        assert screen.scroll == screen.max_scroll
+        assert screen.is_visible(len(pitches) - 1)
+        screen.on_event(KeyEvent(keys.KEY_HOME, keys.PRESS, 0))
+        assert screen.scroll == 0
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+        play.leave()

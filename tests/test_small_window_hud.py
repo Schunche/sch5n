@@ -21,6 +21,7 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import Page, SettingsScene
 from sch5n.client.window import ScrollEvent, WindowError
+from sch5n.game.config import GameMode
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import set_language
 from tests.ui_rig import EXTREME_SIZES, Rig, flaws, hud_flaws, open_app
@@ -204,6 +205,26 @@ def test_a_container_beside_a_bench_fits_at_every_size(
             if reachable != set(range(play.inventory_layout.slot_count)):
                 wrong.append(f"{size} {scale} {block}: slots out of reach")
     assert not wrong, "\n".join(wrong)
+
+
+@pytest.mark.parametrize("size", [(400, 300), (480, 340), (640, 360)])
+def test_the_creative_trash_slot_clears_the_settings_button(
+    app: App, rig: Rig, size: tuple[int, int]
+) -> None:
+    """The bag gives up a row rather than put the slot under the button."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    play.world.mode = GameMode.CREATIVE
+    rig.resize(size)
+    app.update_settings(gui_scale=1.0)
+    rig.frames(SETTLE)
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(SETTLE)
+    assert play.inventory_open
+    assert play.trash.main is not None
+    trash = play.trash.main.bounds(hotbar_only=False)
+    assert not any(trash.collides(b.rect) for b in play.buttons)
+    assert trash.bottom <= app.screen[1]
 
 
 def test_the_wheel_scrolls_a_bag_that_does_not_fit(

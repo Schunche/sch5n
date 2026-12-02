@@ -889,7 +889,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         Returns:
             bool: Whether the crafting grid, the armor and its trash slot,
             and the open chest or furnace end above the bottom edge, and
-            the chest clears the buttons.
+            the chest and the trash slot clear the buttons.
 
         """
         layout = self.inventory_layout
@@ -901,7 +901,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.armor_layout.bounds(hotbar_only=False),
             ]
             if self.trash.main is not None:
-                panels.append(self.trash.main.bounds(hotbar_only=False))
+                trash = self.trash.main.bounds(hotbar_only=False)
+                if any(trash.collides(b.rect) for b in self.buttons):
+                    return False
+                panels.append(trash)
         if self.world.chest is not None:
             area = self._chest_area()
             if area.right > self.app.screen[0] or any(
