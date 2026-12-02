@@ -1634,16 +1634,20 @@ class Mob:
     def _shoved(self, walk: float) -> float:
         """Add a hit's shove to the way a creature is going this tick.
 
-        A boss is not driven back past its own pace: a shove against its
-        heading only stops it, or it would be pushed back one tick and
-        walk on the next, shaking sideways.
+        A boss's shove only ever slows or stops it: it is not driven back
+        past its own pace, and standing still it is not moved at all (on
+        top of its target, a shove would push it out of the spot it stops
+        in and it would walk back in, over and over). Either showed as a
+        sideways shake.
 
         Returns:
             float: The sideways move for this tick.
 
         """
         total = walk + self.knock
-        if self.kind.boss and walk * self.knock < 0 and walk * total < 0:
+        if self.kind.boss and (
+            walk == 0 or (walk * self.knock < 0 and walk * total < 0)
+        ):
             return 0.0
         return total
 

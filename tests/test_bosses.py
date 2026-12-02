@@ -418,3 +418,21 @@ def test_a_hurt_boss_staggers_but_is_not_driven_back_and_forth(
     # Never a step back towards where it came from, only halting and going on.
     assert all(b <= a for a, b in pairwise(xs))
     assert xs[-1] < xs[0]
+
+
+@pytest.mark.parametrize("name", ["frost_warden", "dune_pharaoh", "bog_hag"])
+def test_a_hurt_boss_on_top_of_its_target_stays_put(
+    content: Content, name: str
+) -> None:
+    """Right on top of a player, a hit does not shove the boss out and back."""
+    game = make_game(content)
+    kind = KINDS[name]
+    physics = content.game.physics
+    target = game.player.body.center
+    boss = Mob(kind, (target[0] - kind.size[0] / 2 + 2, GROUND - kind.size[1]))
+    boss.tick(game.tilemap, physics, TILE, target)
+    boss.hit(10, target[0] - 50)
+    before = boss.body.x
+    for _ in range(40):
+        boss.tick(game.tilemap, physics, TILE, target)
+        assert boss.body.x == before
