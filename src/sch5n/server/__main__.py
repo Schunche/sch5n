@@ -400,17 +400,19 @@ def main(argv: Sequence[str] | None = None) -> None:
             error,
         )
         sys.exit(1)
-    LOGGER.info(
-        "Players join with this computer's address and port %s. Press"
-        " Ctrl+C to stop and save.",
-        port,
-    )
     # A service manager or `docker stop` ends the server with SIGTERM: stop
-    # and save as for Ctrl+C, not die with the last minutes unsaved.
+    # and save as for Ctrl+C, not die with the last minutes unsaved. The
+    # handler is in place before the line below tells anyone (a script, a
+    # test) that the server is ready to be stopped.
     previous = signal.signal(signal.SIGTERM, _interrupt)
     if previous is None:
         previous = signal.SIG_DFL
     try:
+        LOGGER.info(
+            "Players join with this computer's address and port %s. Press"
+            " Ctrl+C to stop and save.",
+            port,
+        )
         run(
             server,
             content.game.tick_rate,
