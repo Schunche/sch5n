@@ -4312,7 +4312,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 TooltipLine(
                     tr(ARMOR_SLOT_NAMES[ARMOR_PARTS[slot]]), LineKind.TITLE
                 ),
-                TooltipLine(tr("Empty. Shift click armor to wear it.")),
+                TooltipLine(tr("Empty. Armor goes here (shift click).")),
             ],
             self.armor_layout.slot_rect(slot),
         )
