@@ -2,6 +2,7 @@
 """Every `tr("...")` text in the source has a Hungarian translation."""
 
 import ast
+import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -143,3 +144,14 @@ def test_placeholders_match() -> None:
         if set(PLACEHOLDER.findall(key)) != set(PLACEHOLDER.findall(value))
     ]
     assert not bad
+
+
+def test_no_text_is_in_two_catalog_files() -> None:
+    """A text lives in one file, so a later file cannot override it."""
+    owners: dict[str, list[str]] = {}
+    for file in sorted(
+        (SRC.parent.parent / "data" / "lang" / "hu").glob("*.json")
+    ):
+        for text in json.loads(file.read_text(encoding="utf-8")):
+            owners.setdefault(text, []).append(file.name)
+    assert not {text: n for text, n in owners.items() if len(n) > 1}
