@@ -937,6 +937,7 @@ class Terrain:
         self._biome_cache: dict[int, Biome] = {}
         self._ravines_known: dict[int, bool] = {}
         self._ravine_columns: dict[bytes, tuple[np.ndarray, bool]] = {}
+        self._biome_columns: dict[int, str] = {}
         """Answers of `lush`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -1099,6 +1100,27 @@ class Terrain:
 
     def biome_names(self, columns: np.ndarray) -> list[str]:
         """Find the biome of each column.
+
+        Returns:
+            list[str]: Biome names, one per column.
+
+        """
+        # The same columns come up again and again, from the surface to the
+        # ore and the trees.
+        known = self._biome_columns
+        listed = columns.tolist()
+        try:
+            return [known[c] for c in listed]
+        except KeyError:
+            pass
+        names = self._biome_names(columns)
+        if len(known) > _LUSH_CACHE:
+            known.clear()
+        known.update(zip(listed, names, strict=True))
+        return names
+
+    def _biome_names(self, columns: np.ndarray) -> list[str]:
+        """Work out the biome of each column.
 
         Returns:
             list[str]: Biome names, one per column.

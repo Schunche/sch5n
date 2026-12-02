@@ -300,17 +300,21 @@ def _grid(
     tall = int(iy.max()) - y_first + 2
     if wide * tall >= 4 * ix.size * iy.size:
         return None
-    lattice = (
-        2.0
-        * unit(
-            hash2(
-                salt,
-                np.arange(x_first, x_first + wide)[None, :],
-                np.arange(y_first, y_first + tall)[:, None],
-            )
+    # `hash2` of every lattice point, kept as 32 bit numbers.
+    mixed = _mix32(
+        np.arange(x_first, x_first + wide, dtype=np.int64)[None, :].astype(
+            np.uint32
         )
-        - 1.0
+        * _HASH_A
+        + np.uint32(salt & 0xFFFFFFFF)
     )
+    other = (
+        np.arange(y_first, y_first + tall, dtype=np.int64)[:, None].astype(
+            np.uint32
+        )
+        * _HASH_B
+    )
+    lattice = 2.0 * (_mix32(mixed ^ other).astype(np.float64) / _SCALE) - 1.0
     px = ix - x_first
     low = lattice.take(px, axis=1)
     rows = low + (lattice.take(px + 1, axis=1) - low) * tx
