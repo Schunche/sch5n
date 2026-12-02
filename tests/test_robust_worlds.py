@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import glfw
@@ -16,8 +17,10 @@ from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.window import WindowError
 from sch5n.error.exceptions import ParseError
+from sch5n.game.config import GameMode
 from sch5n.i18n import set_language
 from sch5n.utility.files import BACKUP_SUFFIX
+from sch5n.world import save as save_module
 from sch5n.world.save import (
     SUFFIX,
     DamagedWorldError,
@@ -32,7 +35,6 @@ from tests.test_session import flat_world
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from sch5n.game.content import Content
 
@@ -266,3 +268,63 @@ def test_a_recovered_world_says_so_and_a_damaged_one_is_marked(
     assert info.damaged
     label = worlds.world_label(info, 0.0, 600.0)
     assert "Damaged" in label
+
+
+def test_the_list_reads_a_world_file_only_when_it_changed(
+    tmp_path: Path,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Opening the menu again does not parse every big world again."""
+    path = save_twice(tmp_path, content)
+    reads: list[Path] = []
+    real = save_module._read_header
+    monkeypatch.setattr(
+        save_module,
+        "_read_header",
+        lambda file: reads.append(file) or real(file),
+    )
+    assert [w.name for w in list_worlds(tmp_path)] == ["Second"]
+    assert reads == [path]
+    for _ in range(3):
+        assert [w.name for w in list_worlds(tmp_path)] == ["Second"]
+    assert reads == [path]
+    # A favorite is not in the world file, so marking one reads nothing.
+    save_module.set_favorite(path, favorite=True)
+    assert list_worlds(tmp_path)[0].favorite
+    assert reads == [path]
+    # A save, a break and a repair each show at once.
+    save_world(path, "Third", flat_world(content), {}, mode=GameMode.CREATIVE)
+    (listed,) = list_worlds(tmp_path)
+    assert (listed.name, listed.mode) == ("Third", GameMode.CREATIVE)
+    path.write_text("{cut", encoding="utf-8")
+    assert [w.damaged for w in list_worlds(tmp_path)] == [True]
+    save_world(path, "Fourth", flat_world(content), {})
+    assert [(w.name, w.damaged) for w in list_worlds(tmp_path)] == [
+        ("Fourth", False)
+    ]
+    assert len(reads) == 4  # ruff: ignore[magic-value-comparison]
+    path.unlink()
+    assert not list_worlds(tmp_path)
+
+
+def test_a_file_that_cannot_be_opened_now_is_read_again_later(
+    tmp_path: Path,
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A passing failure is not remembered as damage."""
+    path = save_twice(tmp_path, content)
+    real = Path.read_text
+
+    def busy(self: Path, encoding: str) -> str:
+        if self == path:
+            raise PermissionError
+        return real(self, encoding=encoding)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", busy)
+        assert [w.damaged for w in list_worlds(tmp_path)] == [True]
+    assert [(w.name, w.damaged) for w in list_worlds(tmp_path)] == [
+        ("Second", False)
+    ]

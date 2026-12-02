@@ -311,8 +311,54 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Header:
+    """What the list shows of a world file."""
+
+    name: str | None
+    """`None` for a file that holds JSON but no world with a name."""
+    mode: GameMode = GameMode.SURVIVAL
+    difficulty: Difficulty = Difficulty.NORMAL
+    cheats: bool = False
+    damaged: bool = False
+
+
+_HEADERS: dict[Path, tuple[tuple[int, int, int], _Header]] = {}
+"""What listing read of each world file, with how the file looked (modified
+time in ns, size, inode), kept while the file stays as it was, so opening
+the menu does not parse every big world again."""
+MAX_CACHED_HEADERS = 512
+
+
+def _read_header(file: Path) -> _Header | None:
+    """Read the world file for the list.
+
+    Returns:
+        _Header | None: What it holds; `None` if it cannot be opened now
+        (which may pass).
+
+    """
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        name = data["name"]
+    except OSError:
+        return None
+    except ValueError, KeyError, TypeError, RecursionError:
+        return _Header(None, damaged=True)
+    if not isinstance(name, str):
+        return _Header(None)
+    return _Header(
+        name,
+        _mode_from_json(data.get("mode")),
+        _difficulty_from_json(data.get("difficulty")),
+        data.get("cheats") is True,
+    )
+
+
 def _world_info(file: Path, favorite: bool) -> WorldInfo | None:  # ruff: ignore[boolean-type-hint-positional-argument]
     """Describe a world file for the list.
+
+    A file is read again only when its time, size or inode changed.
 
     Returns:
         WorldInfo | None: The world; damaged if it could not be read,
@@ -320,31 +366,42 @@ def _world_info(file: Path, favorite: bool) -> WorldInfo | None:  # ruff: ignore
 
     """
     try:
-        modified = file.stat().st_mtime
+        status = file.stat()
     except OSError:
         return None
-    try:
-        data = json.loads(file.read_text(encoding="utf-8"))
-        name = data["name"]
-    except OSError, ValueError, KeyError, TypeError, RecursionError:
+    stamp = (status.st_mtime_ns, status.st_size, status.st_ino)
+    cached = _HEADERS.get(file)
+    if cached is not None and cached[0] == stamp:
+        header = cached[1]
+    else:
+        read = _read_header(file)
+        if read is None:
+            # Not kept: a file that cannot be opened now may open later.
+            header = _Header(None, damaged=True)
+        else:
+            header = read
+            if len(_HEADERS) >= MAX_CACHED_HEADERS:
+                _HEADERS.clear()
+            _HEADERS[file] = (stamp, header)
+    if header.damaged:
         LOGGER.warning("Listing the unreadable world %s as damaged", file)
         return WorldInfo(
             file.name.removesuffix(SUFFIX),
             file,
-            modified,
+            status.st_mtime,
             favorite,
             damaged=True,
         )
-    if not isinstance(name, str):
+    if header.name is None:
         return None
     return WorldInfo(
-        name,
+        header.name,
         file,
-        modified,
+        status.st_mtime,
         favorite,
-        _mode_from_json(data.get("mode")),
-        _difficulty_from_json(data.get("difficulty")),
-        data.get("cheats") is True,
+        header.mode,
+        header.difficulty,
+        header.cheats,
     )
 
 
