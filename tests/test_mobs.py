@@ -51,9 +51,9 @@ GRAZING_GAMES = 6
 GRAZING_TICKS = 4000
 VIEW_WIDTH = 640
 GROUND = 10 * TILE
+"""World y of the top of `flat_world`."""
 MOVED = 0.05
 """Pixels of sideways travel in a tick that count as a move."""
-"""World y of the top of `flat_world`."""
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
 NOON = int(((0.5 - START) % 1) * DAY_SECONDS * 60)
 
