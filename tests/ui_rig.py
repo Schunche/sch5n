@@ -10,8 +10,9 @@ pending scene switch happens. So what a test sees is what a player would.
 
 from __future__ import annotations
 
+import logging
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.client.scenes.base import Scene
+    from sch5n.client.ui import Button
     from sch5n.game.inventory import Inventory, ItemStack
     from sch5n.server.server import Server
 
@@ -48,6 +50,82 @@ MODIFIER_KEYS = (
     (keys.MOD_SHIFT, keys.KEY_LEFT_SHIFT),
     (keys.MOD_CONTROL, keys.KEY_LEFT_CONTROL),
 )
+
+
+SLACK = 0.5
+"""Pixels of slack for sizes that are not whole."""
+
+
+class LogWatch(logging.Handler):
+    """Collects every warning or error the program logs while it is on.
+
+    The game catches and logs what a handler of a message got wrong, so a
+    run can look fine while exceptions go by in the log.
+    """
+
+    def __init__(self) -> None:
+        """Start empty, not yet attached."""
+        super().__init__(logging.WARNING)
+        self.records: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Remember a record with its exception, if any."""
+        text = f"{record.levelname} {record.name}: {record.getMessage()}"
+        if record.exc_info is not None:
+            error = record.exc_info[1]
+            text += f" ({type(error).__name__}: {error})"
+        self.records.append(text)
+
+    def __enter__(self) -> Self:
+        """Start listening.
+
+        Returns:
+            LogWatch: This handler.
+
+        """
+        logging.getLogger().addHandler(self)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Stop listening."""
+        logging.getLogger().removeHandler(self)
+
+
+def shown_buttons(scene: Scene) -> list[Button]:
+    """List the buttons a scene has laid out.
+
+    Returns:
+        list[Button]: Those with a size.
+
+    """
+    buttons: list[Button] = getattr(scene, "buttons", [])
+    return [b for b in buttons if b.rect.w > 0]
+
+
+def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
+    """Find buttons off the window or over each other.
+
+    Returns:
+        list[str]: What is wrong, if anything.
+
+    """
+    width, height = screen
+    buttons = shown_buttons(scene)
+    found = [
+        f"{b.id} off the window: {b.rect}"
+        for b in buttons
+        if b.rect.x < -SLACK
+        or b.rect.y < -SLACK
+        or b.rect.right > width + SLACK
+        or b.rect.bottom > height + SLACK
+    ]
+    found += [
+        f"{a.id} over {b.id}"
+        for i, a in enumerate(buttons)
+        for b in buttons[i + 1 :]
+        if a.rect.collides(b.rect)
+    ]
+    return found
 
 
 def open_app(

@@ -8,6 +8,8 @@ display.
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import glfw
@@ -16,6 +18,7 @@ import pytest
 
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
+from sch5n.game.config import GameMode
 from sch5n.game.session import GameSetup
 from sch5n.server.server import Server
 from tests.test_server import connect_tcp
@@ -29,8 +32,12 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
 
 WARMUP = 20
-STEPS = 150
-SEEDS = (1, 2, 3)
+STEPS = int(os.environ.get("SCH5N_FUZZ_STEPS", "150"))
+"""Steps of each run; set the variable for a longer one by hand."""
+FIRST_SEED = int(os.environ.get("SCH5N_FUZZ_SEED", "1"))
+SEEDS = tuple(range(FIRST_SEED, FIRST_SEED + 3))
+SCREENS = 4
+"""How much the later runs favour the map, books, menus and chat."""
 
 
 @pytest.fixture(scope="module")
@@ -49,21 +56,46 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     application.release()
 
 
-@pytest.mark.parametrize("seed", SEEDS)
-def test_random_input_on_a_local_game_breaks_nothing(
-    app: App, seed: int
-) -> None:
-    """Inventory, chests, crafting and windows survive a random player."""
-    play = PlayScene.singleplayer(app)
+def local_game(app: App, mode: GameMode) -> PlayScene:
+    """Start a single player game of a mode.
+
+    Returns:
+        PlayScene: The scene, active, with its server inside.
+
+    """
+    app.options = replace(app.options, game_mode=mode)
+    try:
+        play = PlayScene.singleplayer(app)
+    finally:
+        app.options = replace(app.options, game_mode=GameMode.SURVIVAL)
     app.scene = play
     play.on_enter()
+    return play
+
+
+@pytest.mark.parametrize(
+    ("seed", "mode", "weight"),
+    [
+        (SEEDS[0], GameMode.SURVIVAL, 1),
+        (SEEDS[1], GameMode.SURVIVAL, SCREENS),
+        (SEEDS[2], GameMode.CREATIVE, SCREENS),
+    ],
+)
+def test_random_input_on_a_local_game_breaks_nothing(
+    app: App, seed: int, mode: GameMode, weight: int
+) -> None:
+    """Inventory, chests, crafting, maps and menus survive a random player."""
+    play = local_game(app, mode)
     rig = Rig(app)
     play.mouse.clock = lambda: rig.now
     rig.frames(WARMUP)
     server = play.server
     assert server is not None
     try:
-        assert run(rig, play, server, seed=seed, steps=STEPS) == []
+        problems = run(
+            rig, play, server, seed=seed, steps=STEPS, screens_weight=weight
+        )
+        assert not problems, "\n".join(problems)
     finally:
         rig.hold_modifiers(0)
         app.scene = play
@@ -87,7 +119,15 @@ def test_random_input_over_a_connection_breaks_nothing(app: App) -> None:
     play.mouse.clock = lambda: rig.now
     rig.frames(WARMUP)
     try:
-        assert run(rig, play, server, seed=SEEDS[0], steps=STEPS) == []
+        problems = run(
+            rig,
+            play,
+            server,
+            seed=SEEDS[0],
+            steps=STEPS,
+            screens_weight=SCREENS,
+        )
+        assert not problems, "\n".join(problems)
     finally:
         rig.hold_modifiers(0)
         app.scene = play

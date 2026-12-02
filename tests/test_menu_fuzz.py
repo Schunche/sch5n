@@ -21,20 +21,17 @@ from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.window import WindowError
-from tests.ui_rig import SIZES, Rig, open_app
+from tests.ui_rig import SIZES, Rig, flaws, open_app, shown_buttons
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from sch5n.client.app import App
     from sch5n.client.scenes.base import Scene
-    from sch5n.client.ui import Button
 
 SCALES = (0.5, 1.0, 2.0, 3.0, 0)
 LANGUAGES = ("en", "hu")
 STEPS = 120
-SLACK = 0.5
-"""Pixels of slack for sizes that are not whole."""
 MENU_KEYS = (
     keys.KEY_TAB,
     keys.KEY_ENTER,
@@ -66,43 +63,6 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
         pytest.skip(f"No OpenGL 3.3 window available: {e}")
     yield application
     application.release()
-
-
-def shown_buttons(scene: Scene) -> list[Button]:
-    """List the buttons a scene has laid out.
-
-    Returns:
-        list[Button]: Those with a size.
-
-    """
-    buttons: list[Button] = getattr(scene, "buttons", [])
-    return [b for b in buttons if b.rect.w > 0]
-
-
-def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
-    """Find buttons off the window or over each other.
-
-    Returns:
-        list[str]: What is wrong, if anything.
-
-    """
-    width, height = screen
-    buttons = shown_buttons(scene)
-    found = [
-        f"{b.id} off the window: {b.rect}"
-        for b in buttons
-        if b.rect.x < -SLACK
-        or b.rect.y < -SLACK
-        or b.rect.right > width + SLACK
-        or b.rect.bottom > height + SLACK
-    ]
-    found += [
-        f"{a.id} over {b.id}"
-        for i, a in enumerate(buttons)
-        for b in buttons[i + 1 :]
-        if a.rect.collides(b.rect)
-    ]
-    return found
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

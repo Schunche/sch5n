@@ -14,7 +14,15 @@ did:
 - with the inventory shut, no stack is on the cursor or in the grid, no
   chest is open, and no gesture is going on;
 - a tooltip is on the screen and does not cover its own slot;
-- the panels of the open inventory do not overlap.
+- the panels of the open inventory do not overlap;
+- the world map's view and waypoints, an open text box and the keybinds
+  are sound, and the debug overlay can be written;
+- nothing was logged as a warning or an error.
+
+Beyond the inventory the fuzzer also opens the recipe books and the
+creative palette, the world map, the F3 overlay, signs, chat commands
+typed in the chat box and the settings behind the pause menu (see
+`tests/ui_fuzz_screens.py`).
 
 The session must also stay joined: a message the server finds invalid
 kicks the client.
@@ -28,16 +36,28 @@ import collections
 import math
 import random
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from sch5n.client import keys
 from sch5n.client.hud import item_tooltip, lay_out_tooltip
+from sch5n.client.keybinds import Device, Keybinds
+from sch5n.client.scenes import settings as settings_scene
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import SettingsScene
 from sch5n.game.inventory import ItemStack
 from sch5n.net.client import SessionState
-from tests.ui_rig import SHIFT_CTRL, SIZES, Rig, snap_inventory, snap_stack
+from tests import ui_fuzz_screens as screens
+from tests.ui_rig import (
+    SHIFT_CTRL,
+    SIZES,
+    LogWatch,
+    Rig,
+    snap_inventory,
+    snap_stack,
+)
 
 if TYPE_CHECKING:
     from sch5n.client.app import App
-    from sch5n.client.scenes.play import PlayScene
     from sch5n.game.player import Player
     from sch5n.math.rect import Rect
     from sch5n.server.server import Server
@@ -66,6 +86,7 @@ STATIONS = (
     (4, "crafting_bench"),
     (-4, "trash_can"),
     (-3, "large_chest"),
+    (1, "sign"),
 )
 """Blocks put around the player, as columns away from the player."""
 GIVEN = (
@@ -77,7 +98,14 @@ GIVEN = (
     "iron_helmet",
     "oak_planks",
     "torch",
+    "cobblestone",
+    "iron_ore",
+    "iron_ingot",
+    "sign",
+    "stone_block",
 )
+SCREEN_ACTIONS = 12
+"""Actions before this one are the inventory's own."""
 SETTLE = 4
 """Frames for the server's answer to reach the client."""
 ITEMS_USED = frozenset({
@@ -96,7 +124,6 @@ ITEMS_USED = frozenset({
 """Actions that make or destroy items on purpose."""
 SCALES = (0.5, 1.0, 1.5, 2.0, 3.0, 0)
 EDGE = 20
-CRAMPED_HEIGHT = 360
 
 
 def totals(server: Server) -> tuple[collections.Counter[str], ...]:
@@ -138,7 +165,12 @@ class Fuzzer:
     """Random input and the checks after it."""
 
     def __init__(
-        self, rig: Rig, play: PlayScene, server: Server, seed: int
+        self,
+        rig: Rig,
+        play: PlayScene,
+        server: Server,
+        seed: int,
+        screens_weight: int = 1,
     ) -> None:
         """Watch the game, and put stations around the player.
 
@@ -147,6 +179,9 @@ class Fuzzer:
             play: The game scene.
             server: The server of the game, joined locally or over TCP.
             seed: Seed of the random choices.
+            screens_weight: How much more often the map, books, palette,
+                chat commands, signs and the pause menu are used than the
+                inventory's own clicks.
 
         """
         self.rig = rig
@@ -154,12 +189,17 @@ class Fuzzer:
         self.app: App = rig.app
         self.server = server
         self.rng = random.Random(seed)
+        self.screens_weight = screens_weight
         self.log: list[str] = []
+        self.seen: collections.Counter[str] = collections.Counter()
+        """How often each kind of step ran, to see what the run reached."""
         self.problems: list[str] = []
         self.sent: list[str] = []
         self.baseline: tuple[collections.Counter[str], ...] | None = None
         self.rebase = True
         self.stations: list[tuple[int, int]] = []
+        self.sign_tile: tuple[int, int] | None = None
+        self.logs = LogWatch()
         session = play.session
         inventory, click_chest = session.inventory, session.click_chest
 
@@ -192,6 +232,25 @@ class Fuzzer:
                 column + offset, row, self.app.content.blocks.id_of(name)
             )
             self.stations.append((column + offset, row))
+            if name == "sign":
+                self.sign_tile = (column + offset, row)
+                self.stations.pop()
+
+    def screen_of(self, tile: tuple[int, int]) -> Position:
+        """Find where a tile is drawn, in window coordinates.
+
+        Returns:
+            Position: The middle of the tile.
+
+        """
+        play = self.play
+        size = play.tile_size
+        left, top = play.camera.top_left(self.app.screen)
+        zoom = play.camera.zoom
+        return (
+            ((tile[0] + 0.5) * size - left) * zoom,
+            ((tile[1] + 0.5) * size - top) * zoom,
+        )
 
     def _watch_world(self) -> None:
         """Note when input may use up items: a button held on the world."""
@@ -207,6 +266,7 @@ class Fuzzer:
     def note(self, text: str) -> None:
         """Keep a line of what was done, for a failure to show."""
         self.log.append(text)
+        self.seen[" ".join(text.split(" ")[:2])] += 1
         del self.log[:-15]
 
     def position(self) -> Position:
@@ -275,7 +335,18 @@ class Fuzzer:
         """Do one random thing."""
         rng = self.rng
         play = self.play
-        if not play.inventory_open and rng.random() < 0.3:
+        if play.world_map.open and rng.random() < 0.7:
+            # The map takes every input; spend most steps on it, then leave.
+            if rng.random() < 0.8:
+                screens.map_step(self)
+            else:
+                self.note("close the map")
+                self.rig.tap_key(keys.KEY_ESCAPE)
+            return
+        if (
+            not play.inventory_open
+            and rng.random() < 0.3 / self.screens_weight
+        ):
             if rng.random() < 0.5:
                 self.note("TAB")
                 self.rig.tap_key(keys.KEY_TAB)
@@ -295,9 +366,25 @@ class Fuzzer:
             (2, self._focus),
             (2, self._chat),
             (3, self._type),
+            (6, lambda: screens.book(self)),
+            (4, lambda: screens.palette(self)),
+            (5, lambda: screens.map_step(self)),
+            (2, lambda: screens.overlay(self)),
+            (4, lambda: screens.command(self)),
+            (4, lambda: screens.sign(self)),
+            (2, self._pause),
         )
-        weights = [weight for weight, _ in actions]
+        more = self.screens_weight
+        weights = [
+            weight * (more if index >= SCREEN_ACTIONS else 1)
+            for index, (weight, _) in enumerate(actions)
+        ]
         rng.choices([act for _, act in actions], weights)[0]()
+
+    def _pause(self) -> None:
+        """Open the pause menu with Esc, when no panel is in the way."""
+        self.note("pause")
+        self.rig.tap_key(keys.KEY_ESCAPE)
 
     def _give(self) -> None:
         item = self.app.content.items[self.rng.choice(GIVEN)]
@@ -308,7 +395,7 @@ class Fuzzer:
         self.note(f"give {item.name} x{amount}")
 
     def _key(self) -> None:
-        key = self.rng.choice(GAME_KEYS)
+        key = self.rng.choice((*GAME_KEYS, *screens.game_keys(self.app)))
         self.note(f"key {key}")
         self.rig.tap_key(key, repeats=self.rng.choice([0, 0, 0, 3]))
         if key == keys.KEY_Q:
@@ -418,15 +505,8 @@ class Fuzzer:
 
     def _use_station(self) -> None:
         """Right click a chest, furnace, bench or can in the world."""
-        play = self.play
         tile = self.rng.choice(self.stations)
-        size = play.tile_size
-        left, top = play.camera.top_left(self.app.screen)
-        zoom = play.camera.zoom
-        pos = (
-            ((tile[0] + 0.5) * size - left) * zoom,
-            ((tile[1] + 0.5) * size - top) * zoom,
-        )
+        pos = self.screen_of(tile)
         self.note(f"use station {tile}")
         self.rebase = True
         self.rig.click(pos, keys.MOUSE_BUTTON_RIGHT)
@@ -439,7 +519,12 @@ class Fuzzer:
 
     def problem(self, text: str) -> None:
         """Record a broken invariant with the last things done."""
-        self.problems.append(f"{text}\n  after: {" | ".join(self.log[-8:])}")
+        width, height = self.app.screen
+        scale = self.app.settings.gui_scale
+        self.problems.append(
+            f"{text} ({width}x{height}, GUI scale {scale})\n"
+            f"  after: {" | ".join(self.log[-8:])}"
+        )
 
     def check(self) -> None:
         """Check the invariants, with the game scene active."""
@@ -452,6 +537,11 @@ class Fuzzer:
         self._check_sync()
         self._check_items()
         self._check_panels()
+        self._check_map()
+        self._check_text()
+        self._check_signs()
+        self.check_keybinds()
+        self._check_logs()
         if play.inventory_open:
             self._check_tooltip()
         else:
@@ -473,6 +563,93 @@ class Fuzzer:
         if steady and now != self.baseline:
             self.problem(f"items changed without a cause: {now}")
         self.baseline, self.rebase = now, False
+
+    def _check_logs(self) -> None:
+        if self.logs.records:
+            self.problem(f"logged: {self.logs.records[:3]}")
+            self.logs.records.clear()
+
+    def _check_map(self) -> None:
+        play = self.play
+        world_map = play.world_map
+        view = world_map.view
+        if not all(map(math.isfinite, (view.center_x, view.center_y))):
+            self.problem(f"the map looks at {view.center_x}, {view.center_y}")
+        if not world_map.open and (
+            world_map.box.open or world_map._drag is not None
+        ):
+            self.problem("a closed map still has a name box or a drag")
+        waypoints = play.world.inventory.waypoints
+        if waypoints != self.player.inventory.waypoints:
+            self.settle(SETTLE + 2)
+            if waypoints != self.player.inventory.waypoints:
+                self.problem("the client's waypoints differ from the server's")
+        if play.debug:
+            lines = play.debug_lines()
+            bad = [x for x in lines if "{" in x or "nan" in x.lower()]
+            if not lines or bad:
+                self.problem(f"debug overlay lines: {bad or lines}")
+
+    def _check_text(self) -> None:
+        """Check that an open text box lies inside the window."""
+        play = self.play
+        open_boxes = [
+            play.sign_box.open,
+            play.chat.open,
+            play.world_map.box.open,
+            play.palette.focused,
+        ]
+        if play.sign_box.open and play.chat.open:
+            self.problem("the sign box and the chat are both open")
+        field = play.text_field
+        if any(open_boxes) and field is not None:
+            width, height = self.app.screen
+            if (
+                field.x < -1
+                or field.y < -1
+                or field.right > width + 1
+                or field.bottom > height + 1
+            ):
+                owner = [
+                    name
+                    for name, on in zip(
+                        ("sign", "chat", "map name", "palette search"),
+                        open_boxes,
+                        strict=True,
+                    )
+                    if on
+                ]
+                self.problem(f"text field off the window: {field} of {owner}")
+
+    def _check_signs(self) -> None:
+        tile = self.sign_tile
+        if tile is None:
+            return
+        game = self.server.game
+        if game.sign_text(tile) is None:
+            return
+        for _ in range(2):
+            if self.play.world.signs.get(tile, "") == game.signs.get(tile, ""):
+                return
+            self.settle(SETTLE + 2)
+        self.problem("the client's sign text differs from the server's")
+
+    def check_keybinds(self) -> None:
+        """Check that no input is bound to two actions of a context."""
+        for binds in self.app.keybinds:
+            owner: dict[object, str] = {}
+            for action, slots in binds:
+                for binding in slots:
+                    if binding is None:
+                        continue
+                    other = owner.setdefault(binding, action.value)
+                    if other != action.value:
+                        self.problem(
+                            f"{binding} is bound to {other} and {action.value}"
+                            f" in {binds.context.value}"
+                        )
+                    if binding.device is Device.KEY and binding.code < 0:
+                        self.problem(f"unreadable binding {binding}")
 
     def _check_closed(self) -> None:
         play = self.play
@@ -526,22 +703,6 @@ class Fuzzer:
             or max(slot.y, height - slot.bottom) >= rect.h + 2 * EDGE / 5
         )
 
-    def _cramped(self, first: str, second: str) -> bool:
-        """Whether an overlap is one a landscape phone cannot avoid.
-
-        A chest beside a crafting bench needs more of the height than 360
-        pixels give, and even one row of it meets the corner button. Left
-        as it is (listed in the log).
-
-        Returns:
-            bool: True for the chest and the button in a window that low.
-
-        """
-        return self.app.screen[1] <= CRAMPED_HEIGHT and {
-            first,
-            second,
-        } == {"chest", "button 0"}
-
     def _check_panels(self) -> None:
         play = self.play
         if not play.inventory_open:
@@ -564,9 +725,7 @@ class Fuzzer:
         names = list(named)
         for index, first in enumerate(names):
             for second in names[index + 1 :]:
-                if named[first].collides(named[second]) and not self._cramped(
-                    first, second
-                ):
+                if named[first].collides(named[second]):
                     width, height = self.app.screen
                     self.problem(
                         f"{first} {named[first]} overlaps {second} "
@@ -574,34 +733,71 @@ class Fuzzer:
                     )
 
 
-def run(
+def run(  # ruff: ignore[too-many-arguments]
     rig: Rig,
     play: PlayScene,
     server: Server,
     *,
     seed: int,
     steps: int,
+    screens_weight: int = 1,
 ) -> list[str]:
     """Fuzz a game for `steps` steps.
 
-    Menus the input opened (the pause menu, with Esc) are left again with
-    Esc, which is what a player does.
+    The pause menu (Esc) is fuzzed as the settings screen for a few steps,
+    then left again with Esc, which is what a player does. Buttons that
+    would leave the game, open a port or a folder do nothing there, and
+    the settings are put back at the end.
 
     Returns:
         list[str]: One entry for each broken invariant, with what led to it.
 
     """
-    fuzzer = Fuzzer(rig, play, server, seed)
-    rig.frames(SETTLE)
-    for _ in range(steps):
-        if rig.scene is not play:
-            rig.tap_key(keys.KEY_ESCAPE)
-            rig.frames(2)
-            if rig.scene is not play:
-                rig.app.switch(play)
+    app = rig.app
+    saved = app.settings.model_dump()
+    saved_binds = saved.pop("keybinds")
+    fuzzer = Fuzzer(rig, play, server, seed, screens_weight)
+    # Leaving the game from the menu would end the run.
+    play.leave = lambda **_: fuzzer.note("(leave the game)")  # ty: ignore[invalid-assignment]
+    try:
+        with (
+            fuzzer.logs,
+            mock.patch.object(
+                settings_scene, "open_folder", return_value=False
+            ),
+            mock.patch.object(
+                PlayScene,
+                "can_open_to_lan",
+                new_callable=mock.PropertyMock,
+                return_value=False,
+            ),
+        ):
+            rig.frames(SETTLE)
+            for _ in range(steps):
+                if rig.scene is not play:
+                    _leave_menu(fuzzer, play)
+                    continue
+                fuzzer.step()
                 rig.frame()
-            continue
-        fuzzer.step()
-        rig.frame()
-        fuzzer.check()
+                fuzzer.check()
+    finally:
+        del play.leave
+        rig.hold_modifiers(0)
+        app.keybinds = Keybinds(saved_binds)
+        app.update_settings(**saved)
     return fuzzer.problems
+
+
+def _leave_menu(fuzzer: Fuzzer, play: PlayScene) -> None:
+    """Fuzz the settings if that is what the input opened, then close them."""
+    rig = fuzzer.rig
+    if isinstance(rig.scene, SettingsScene):
+        screens.settings_step(fuzzer, fuzzer.rng.randrange(0, 25))
+    for _ in range(4):
+        if rig.scene is play:
+            return
+        rig.tap_key(keys.KEY_ESCAPE)
+        rig.frames(2)
+    if rig.scene is not play:
+        rig.app.switch(play)
+        rig.frame()
