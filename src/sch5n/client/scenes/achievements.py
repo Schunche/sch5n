@@ -305,6 +305,13 @@ class AchievementsScene(Scene):
     def on_event(self, event: Event) -> None:
         """Scroll, or go back."""
         match event:
+            case KeyEvent(key=keys.KEY_ESCAPE) if (
+                event.pressed and self.confirming
+            ):
+                # Like the world list: the first Esc only withdraws the
+                # question.
+                self.confirming = False
+                self.layout()
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self._leave()
             case KeyEvent(key=key) if key in SCROLL_KEYS:

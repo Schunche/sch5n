@@ -1039,6 +1039,22 @@ def test_clearing_takes_two_clicks_and_clears_steam_too(app: App) -> None:
     assert set(cleared) == {a.id for a in app.content.achievements}
 
 
+def test_escape_withdraws_the_clear_question_before_leaving(app: App) -> None:
+    """With the question asked, Escape takes it back; the next one leaves."""
+    app.trophies.add(["first_log"])
+    menu = MainMenu(app)
+    screen = AchievementsScene(app, menu)
+    clear = next(b for b in screen.buttons if b.id == "clear")
+    screen.on_event(click(clear.rect.center))
+    assert screen.confirming
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
+    assert not screen.confirming
+    assert "first_log" in app.trophies.earned
+    assert app.pending_scene is not menu
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
+    assert app.pending_scene is menu
+
+
 def test_the_buttons_stay_on_a_narrow_tall_window(app: App) -> None:
     """Buttons stacked in a narrow window take the room of both rows.
 
