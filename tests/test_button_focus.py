@@ -603,3 +603,20 @@ def test_a_long_list_of_worlds_scrolls_with_the_keys_and_the_wheel(
     scene.on_event(press(keys.KEY_ENTER))
     assert isinstance(app.pending_scene, LoadingScene)
     assert app.pending_scene is not scene
+
+
+@pytest.mark.usefixtures("worlds")
+def test_the_focus_stays_on_a_world_that_moves_up_as_a_favorite(
+    app: App,
+) -> None:
+    """Fav on the second world takes it to the top, and the focus with it."""
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    for key in (keys.KEY_DOWN, keys.KEY_DOWN, keys.KEY_RIGHT):
+        scene.on_event(press(key))
+    assert scene.focus.focused(scene._stops()) == "fav:1"
+    name = scene.worlds[1].name
+    scene.on_event(press(keys.KEY_ENTER))
+    assert scene.worlds[0].name == name
+    assert scene.worlds[0].favorite
+    assert scene.focus.focused(scene._stops()) == "fav:0"

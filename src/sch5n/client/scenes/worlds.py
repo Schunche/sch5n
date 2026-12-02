@@ -394,8 +394,22 @@ class WorldsScene(Scene):
 
     def toggle_favorite(self, world: WorldInfo) -> None:
         """Pin a world to the top of the list, or unpin it."""
+        keyboard = self.focus.index is not None
         set_favorite(world.path, favorite=not world.favorite)
         self._refresh()
+        # The world moved in the list: bring it into view, and keep the
+        # keyboard on its Fav button.
+        index = next(
+            (i for i, w in enumerate(self.worlds) if w.path == world.path),
+            None,
+        )
+        if index is None:
+            return
+        if not self.first <= index < self.first + MAX_LISTED_WORLDS:
+            self.first = index
+            self.layout()
+        if keyboard:
+            self.focus.follow(f"fav:{index}", self._stops())
 
     def delete(self, index: int) -> None:
         """Delete a world, after a second click on its button.
