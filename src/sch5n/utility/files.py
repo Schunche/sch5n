@@ -7,6 +7,8 @@ import contextlib
 import errno
 import os
 import shutil
+import sys
+import time
 from typing import TYPE_CHECKING
 
 from sch5n.log.logger import LOGGER
@@ -45,11 +47,40 @@ def write_atomic(
         _write_to_disk(temporary, data)
         if backup and path.exists():
             _keep_previous(path)
-        temporary.replace(path)
+        _replace(temporary, path)
     except OSError:
         with contextlib.suppress(OSError):
             temporary.unlink()
         raise
+
+
+REPLACE_TRIES = 6 if sys.platform == "win32" else 1
+"""Times a file is put in the place of another before giving up. Windows
+refuses while a virus scanner or the indexer holds the old file for a
+moment, which passes."""
+REPLACE_WAIT = 0.05
+"""Seconds before the second try, doubling for each one after."""
+
+
+def _replace(source: Path, target: Path) -> None:
+    """Move `source` over `target`, trying again where a busy file may free.
+
+    Raises:
+        PermissionError: The last try was refused too (other failures
+            of the move are the caller's).
+
+    """
+    wait = REPLACE_WAIT
+    for attempt in range(1, REPLACE_TRIES + 1):
+        try:
+            source.replace(target)
+        except PermissionError:
+            if attempt == REPLACE_TRIES:
+                raise
+            time.sleep(wait)
+            wait *= 2
+        else:
+            return
 
 
 _SYNC_UNSUPPORTED = frozenset({

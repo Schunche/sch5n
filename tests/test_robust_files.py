@@ -19,6 +19,7 @@ from sch5n.game.config import (
 )
 from sch5n.game.content import load_settings, save_settings
 from sch5n.i18n import load_catalog, set_language, translate_line
+from sch5n.utility import files
 from sch5n.utility.files import (
     BACKUP_SUFFIX,
     MAX_DAMAGED_COPIES,
@@ -306,3 +307,47 @@ def test_the_notices_have_hungarian_texts() -> None:
             assert "{" not in translate_line(line)
     finally:
         set_language("en")
+
+
+def test_a_file_that_is_busy_a_moment_is_replaced_after_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows refuses to replace a file a scanner holds; it frees again."""
+    file = tmp_path / "a.json"
+    write_atomic(file, "old")
+    real = Path.replace
+    refusals = [2]
+
+    def busy(self: Path, target: Path) -> Path:
+        if refusals[0]:
+            refusals[0] -= 1
+            raise PermissionError(13, "In use")
+        return real(self, target)
+
+    monkeypatch.setattr(files, "REPLACE_TRIES", 3)
+    monkeypatch.setattr(files, "REPLACE_WAIT", 0)
+    monkeypatch.setattr(Path, "replace", busy)
+    write_atomic(file, "new")
+    monkeypatch.undo()
+    assert file.read_text() == "new"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
+
+
+def test_a_file_that_stays_busy_keeps_the_old_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After the last try the error is raised and nothing is left over."""
+    file = tmp_path / "a.json"
+    write_atomic(file, "old")
+
+    def busy(_self: Path, _target: Path) -> Path:
+        raise PermissionError(13, "In use")
+
+    monkeypatch.setattr(files, "REPLACE_TRIES", 2)
+    monkeypatch.setattr(files, "REPLACE_WAIT", 0)
+    monkeypatch.setattr(Path, "replace", busy)
+    with pytest.raises(PermissionError):
+        write_atomic(file, "new")
+    monkeypatch.undo()
+    assert file.read_text() == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
