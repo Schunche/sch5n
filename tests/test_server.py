@@ -27,7 +27,12 @@ from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS
 from sch5n.game.content import AIR
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ItemStack
-from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.session import (
+    SPAWN_SHIELD_TICKS,
+    Game,
+    GameSetup,
+    TickInput,
+)
 from sch5n.net import client as client_module
 from sch5n.net.client import (
     SILENCE_TIMEOUT,
@@ -55,7 +60,11 @@ from sch5n.net.protocol import (
     encode_chunks,
 )
 from sch5n.server.__main__ import main as server_main
-from sch5n.server.server import HELLO_TIMEOUT_TICKS, Server
+from sch5n.server.server import (
+    HELLO_TIMEOUT_TICKS,
+    WORLD_GRACE_TICKS,
+    Server,
+)
 from sch5n.world.save import load_world, world_path
 from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world
@@ -1695,3 +1704,32 @@ def test_a_server_that_goes_quiet_is_given_up_on(
     assert session.error == SILENT
     assert "stopped answering" in describe_end(SILENT, joined=True)
     assert "stopped answering" in describe_end(SILENT, joined=False)
+
+
+def test_a_player_whose_client_is_still_getting_the_world_cannot_be_hurt(
+    server: Server, content: Content
+) -> None:
+    """The body at the spawn is safe until its client has sent an input.
+
+    Over a slow link a big world takes many seconds to come in, and
+    creatures would otherwise have a go at a body nobody can steer yet.
+    """
+    session = ClientSession(server.connect_local(), content, "slowpoke")
+    server.step()
+    world = session.world
+    assert world is None  # the welcome is only read on the client's poll
+    player = next(iter(server.game.players.values()))
+    # A joined player that does something is not safe for long...
+    for _ in range(WORLD_GRACE_TICKS):
+        server.step()
+    # ...but one whose client is still not playing is.
+    for _ in range(SPAWN_SHIELD_TICKS * 3):
+        server.step()
+        assert not server.game.hurt_player(player, 100, "was slain")
+    assert player.vitals.health > 0
+    # Once its client plays, the shield runs out like after a respawn.
+    session.poll()
+    session.send_input(TickInput())
+    step(server, [session], SPAWN_SHIELD_TICKS + 2)
+    assert player.spawn_shield == 0
+    assert server.game.hurt_player(player, 100, "was slain")

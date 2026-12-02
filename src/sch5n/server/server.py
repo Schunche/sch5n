@@ -51,6 +51,7 @@ from sch5n.game.inventory import MAX_CRAFTING_SIDE, ItemStack
 from sch5n.game.mobs import KINDS as MOB_KINDS
 from sch5n.game.session import (
     DEFAULT_VIEW,
+    SPAWN_SHIELD_TICKS,
     Game,
     GameSetup,
     TickInput,
@@ -188,6 +189,9 @@ IDLE_TIMEOUT_TICKS = 1800
 """Players whose client sends nothing for this many ticks are dropped. A
 client sends input every tick, so silence means the connection died
 without a goodbye, as when a laptop loses its network."""
+WORLD_GRACE_TICKS = 180
+"""Ticks a joined player may go without a single input before the body is
+kept safe, for a client that is still getting a big world."""
 MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 PLACE_EVERY = 30
@@ -2338,6 +2342,14 @@ class Server:
 
     def _step_client(self, client: _Client, player_id: int) -> None:
         """Step one player on the inputs its client sent."""
+        if (
+            client.ack is None
+            and self.game.ticks - client.connected_at > WORLD_GRACE_TICKS
+        ):
+            # Its client is still getting the world, which takes a while
+            # over a slow link, and creatures would otherwise have a go at
+            # the body standing at the spawn.
+            self.game.players[player_id].spawn_shield = SPAWN_SHIELD_TICKS
         if client.typing_left > 0:
             client.typing_left -= 1
             if client.typing_left == 0:
