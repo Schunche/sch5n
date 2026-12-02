@@ -768,6 +768,8 @@ class SettingsScene(Scene):
         self._pending_modifier: int | None = None
         """Modifier key pressed while capturing, bound if released alone."""
         self.message = ""
+        self.discarding = False
+        """Whether Quit Without Saving awaits a second click."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -1456,7 +1458,10 @@ class SettingsScene(Scene):
         return [
             *entries,
             ("menu", tr("Save & Quit")),
-            ("discard", tr("Quit Without Saving")),
+            (
+                "discard",
+                tr("Sure?") if self.discarding else tr("Quit Without Saving"),
+            ),
         ]
 
     @property
@@ -1743,6 +1748,9 @@ class SettingsScene(Scene):
 
     def _act(self, button_id: str | None) -> None:
         """Do what a clicked or picked page or footer button asks."""
+        if self.discarding and button_id != "discard":
+            self.discarding = False
+            self.layout()
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
@@ -1791,6 +1799,11 @@ class SettingsScene(Scene):
             case "menu":
                 self.back.leave()
                 self.app.switch(MainMenu(self.app))
+            case "discard" if not self.discarding:
+                # Unsaved play is lost: ask once more, as the world list
+                # does before deleting.
+                self.discarding = True
+                self.layout()
             case "discard":
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
@@ -1835,7 +1848,10 @@ class SettingsScene(Scene):
             self._click_button(event.pos)
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.pressed and event.key == keys.KEY_ESCAPE:
+        if event.pressed and event.key == keys.KEY_ESCAPE and self.discarding:
+            self.discarding = False
+            self.layout()
+        elif event.pressed and event.key == keys.KEY_ESCAPE:
             self._leave()
         elif event.pressed and event.key == keys.KEY_F5:
             self.reload_packs()

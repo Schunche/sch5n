@@ -1370,6 +1370,13 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     # This time, quit without saving: the change is gone next time.
     again.server.game.tilemap.set(1, -40, stone)
     settings = SettingsScene(app, back=again, in_game=True)
+    # The first click only asks; Escape takes the question back.
+    settings.on_event(click(footer_button(settings, "discard").rect.center))
+    assert footer_button(settings, "discard").label == "Sure?"
+    settings.on_event(press(keys.KEY_ESCAPE))
+    assert footer_button(settings, "discard").label == "Quit Without Saving"
+    assert not again._left
+    settings.on_event(click(footer_button(settings, "discard").rect.center))
     settings.on_event(click(footer_button(settings, "discard").rect.center))
     world = load_world(worlds.worlds[0].path, app.content)
     assert world.tilemap.get(0, -40) == stone
