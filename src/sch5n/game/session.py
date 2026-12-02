@@ -4739,22 +4739,42 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 self.tilemap.set(x, y, AIR)
                 self._broken(block, (x, y))  # the whole tree comes down
                 continue
-            if not block.spec.falls:
-                continue
-            below = self.tilemap.get(x, y + 1)
-            if below != AIR and not blocks.liquid[below]:
-                if hits is not None:
-                    self._settle_on_bodies(x, y)
-                continue
-            hits = self._crush(block, (x, y + 1), hits or set())
-            variant = self.tilemap.get_variant(x, y)
-            self.tilemap.set(x, y, AIR)
-            self.tilemap.set(x, y + 1, block.id, variant)
-            if below != AIR:
-                self.tilemap.set(x, y, below)  # the liquid takes its place
-            self._crushed[x, y + 1] = hits
-            self._loose.add((x, y + 1))
-            self._unmount((x, y))
+            if block.spec.falls:
+                self._fall(block, x, y, hits)
+
+    def _fall(
+        self,
+        block: BlockDef,
+        x: int,
+        y: int,
+        hits: set[tuple[str, int]] | None,
+    ) -> None:
+        """Let a falling block drop a tile if nothing holds it.
+
+        Falling sand breaks what water washes away too (a flower, a torch,
+        a sapling), so it never hovers over one.
+        """
+        blocks = self.content.blocks
+        below = self.tilemap.get(x, y + 1)
+        soft = blocks.get(below) if below != AIR else None
+        if soft is not None and not soft.spec.washes_away:
+            soft = None
+        if below != AIR and not blocks.liquid[below] and soft is None:
+            if hits is not None:
+                self._settle_on_bodies(x, y)
+            return
+        if soft is not None:
+            self.tilemap.set(x, y + 1, AIR)
+            self._broken(soft, (x, y + 1))
+        hits = self._crush(block, (x, y + 1), hits or set())
+        variant = self.tilemap.get_variant(x, y)
+        self.tilemap.set(x, y, AIR)
+        self.tilemap.set(x, y + 1, block.id, variant)
+        if soft is None and below != AIR:
+            self.tilemap.set(x, y, below)  # the liquid takes its place
+        self._crushed[x, y + 1] = hits
+        self._loose.add((x, y + 1))
+        self._unmount((x, y))
 
     def _bodies(self) -> dict[tuple[str, int], Body]:
         """Collect every player and creature body.

@@ -150,8 +150,9 @@ def test_a_furnace_output_only_gives_and_its_fuel_slot_takes_fuel(
     assert furnace.cursor is not None
     assert furnace.cursor.item.name == "dirt_block"
     assert furnace.slots[FUEL] is None
-    assert furnace.slots[OUTPUT] is not None
-    assert furnace.slots[OUTPUT].amount == MADE
+    output = furnace.slots[OUTPUT]
+    assert output is not None
+    assert output.amount == MADE
     # Fuel goes in, and so does ore.
     furnace.cursor = stack(content, "stick", 3)
     click_slot(furnace, FUEL, right=False)
@@ -168,9 +169,11 @@ def test_a_furnace_output_only_gives_and_its_fuel_slot_takes_fuel(
     furnace.slots[OUTPUT] = stack(content, "tin_ingot", STACK)
     furnace.cursor = stack(content, "tin_ingot", STACK - 2)
     click_slot(furnace, OUTPUT, right=False)
+    assert furnace.cursor is not None
     assert furnace.cursor.amount == STACK
-    assert furnace.slots[OUTPUT] is not None
-    assert furnace.slots[OUTPUT].amount == STACK - 2
+    output = furnace.slots[OUTPUT]
+    assert output is not None
+    assert output.amount == STACK - 2
 
 
 def test_a_treasure_chest_is_never_empty(content: Content) -> None:
@@ -219,3 +222,20 @@ def test_bone_meal_is_kept_when_the_sapling_has_no_room(
     assert game.garden.fertilize(8, 9)
     game.tick(TickInput())
     assert game.tilemap.get(8, 9) == blocks.id_of("oak_log")
+
+
+def test_falling_sand_breaks_a_flower_instead_of_hovering(
+    content: Content,
+) -> None:
+    """Sand on top of a plant or torch falls through it, which drops."""
+    blocks = content.blocks
+    for name in ("poppy", "torch"):
+        game = make_game(content)
+        game.tilemap.set(10, 9, blocks.id_of(name))
+        game.tilemap.set(11, 8, blocks.id_of("stone"))
+        game.tilemap.set(10, 8, blocks.id_of("sand"))
+        for _ in range(60):
+            game.tick(TickInput())
+        assert game.tilemap.get(10, 9) == blocks.id_of("sand")
+        assert game.tilemap.get(10, 8) == 0
+        assert any(f.stack.item.name == name for f in game.floating_items)
