@@ -1321,7 +1321,9 @@ class Server:
         if text in TIMES:
             self.game.set_time(TIMES[text])
         elif (ticks := _count(text)) is not None:
-            self.game.set_time((ticks % DAY_TICKS) / DAY_TICKS)
+            # A number past the day goes round, and the reply says where.
+            text = str(ticks % DAY_TICKS)
+            self.game.set_time(int(text) / DAY_TICKS)
         else:
             _tell(client, f"Use /time set <{"|".join(TIMES)}|ticks>.")
             return
@@ -1430,6 +1432,7 @@ class Server:
             return
         if name not in items:
             _tell(client, f"There is no item called {" ".join(words)}.")
+            _tell(client, f"Use {usage("give")}.")
             return
         item = items[name]
         left = self.game.players[target.player_id].inventory.add(

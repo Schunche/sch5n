@@ -177,6 +177,14 @@ def test_one_tick_is_not_ticks(content: Content) -> None:
     assert translate_line(said(alice)[-1]) == "Az idő 1 tickkel hátrébb lépett"
 
 
+def test_time_set_says_the_moment_it_set(content: Content) -> None:
+    """A number past the day wraps, and the reply names the wrapped tick."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/time set 30000", "/time set 007"])
+    assert "The time was set to 6000" in said(alice)
+    assert "The time was set to 7" in said(alice)
+
+
 def test_every_suggestion_of_recipes_has_a_recipe(content: Content) -> None:
     """Completion offers items that have recipes, and each one finds them."""
     names = [item.name for item in content.items]
