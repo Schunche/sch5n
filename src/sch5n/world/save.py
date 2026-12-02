@@ -14,7 +14,7 @@ import json
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 from sch5n.error.exceptions import ParseError
 from sch5n.game.chat import sanitize
@@ -31,6 +31,7 @@ from sch5n.game.mobs import PetState
 from sch5n.game.smelting import Furnace
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.game.worldmap import (
+    MAX_COORDINATE,
     Explored,
     waypoints_from_json,
     waypoints_to_json,
@@ -337,22 +338,29 @@ def _slot_to_json(slot: Slot) -> Json:
 
 
 def _slot_from_json(data: Json, items: ItemRegistry) -> Slot:
+    """Decode a saved slot.
+
+    Returns:
+        Slot: The stack, `None` if the slot is empty, holds an item the
+        game no longer has, or cannot be read (that slot alone is lost, not
+        the world). A stack larger than the item allows today is kept, as
+        stacks once held more.
+
+    """
     match data:
         case None:
             return None
         case [str(name), int(amount), int(wear)] if amount > 0 and wear >= 0:
-            if name not in items:
-                LOGGER.warning("Dropping unknown item %r", name)
-                return None
-            return ItemStack(items[name], amount, wear)
+            pass
         case [str(name), int(amount)] if amount > 0:
-            if name not in items:
-                LOGGER.warning("Dropping unknown item %r", name)
-                return None
-            return ItemStack(items[name], amount)
+            wear = 0
         case _:
-            msg = f"Invalid inventory slot {data!r}"
-            raise ParseError(msg)
+            LOGGER.warning("Dropping unreadable slot %r", data)
+            return None
+    if name not in items:
+        LOGGER.warning("Dropping unknown item %r", name)
+        return None
+    return ItemStack(items[name], amount, wear)
 
 
 def _restore_map(inventory: Inventory, data: dict[str, Json]) -> None:
@@ -798,6 +806,21 @@ def _tile_from_json(data: Json) -> tuple[int, int] | None:
     return None
 
 
+def _is_place(value: Json) -> TypeGuard[float]:
+    """Whether a saved position is a number a creature can stand at.
+
+    Returns:
+        bool: A real number within reach of the world; not NaN, infinity
+        or a size no player has walked to.
+
+    """
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and abs(value) <= MAX_COORDINATE
+    )
+
+
 def _pets_from_json(data: Json) -> list[PetState]:
     """Decode saved tamed wolves. Entries that cannot be read are skipped.
 
@@ -813,7 +836,7 @@ def _pets_from_json(data: Json) -> list[PetState]:
             LOGGER.warning("Skipping unreadable pet %r", entry)
             continue
         x, y = entry.get("x"), entry.get("y")
-        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+        if not _is_place(x) or not _is_place(y):
             LOGGER.warning("Skipping unreadable pet %r", entry)
             continue
         pets.append(

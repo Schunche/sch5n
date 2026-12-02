@@ -99,15 +99,35 @@ def test_full_inventory_roundtrip(content: Content) -> None:
         [],
         {"slots": "x"},
         {"slots": [], "crafting": "x"},
-        {"slots": [["dirt_block", 0]]},
-        {"slots": [["dirt_block", -1, 0]]},
-        {"slots": [5]},
     ],
 )
 def test_bad_inventories_are_refused(content: Content, data: object) -> None:
-    """Broken inventories raise `ParseError`."""
+    """An inventory that is not slots at all raises `ParseError`."""
     with pytest.raises(ParseError):
         inventory_from_json(data, content.items, SIZE)  # type: ignore[arg-type]
+
+
+def test_a_bad_slot_is_dropped_not_the_inventory(content: Content) -> None:
+    """Odd slots become empty; the good ones and the world stay."""
+    data = {
+        "slots": [
+            ["dirt_block", 0],
+            ["dirt_block", -1, 0],
+            5,
+            ["dirt_block", 2, -3],
+            "x",
+            ["dirt_block", 4],
+            ["dirt_block", 6, 1],
+        ],
+        "cursor": [1, 2, 3, 4],
+    }
+    inventory = inventory_from_json(data, content.items, SIZE)
+    kept = [i for i, slot in enumerate(inventory.slots) if slot is not None]
+    assert kept == [5, 6]
+    assert inventory.cursor is None
+    stack = inventory.slots[6]
+    assert stack is not None
+    assert (stack.amount, stack.wear) == (6, 1)
 
 
 def test_odd_extras_are_dropped(content: Content) -> None:
@@ -242,6 +262,25 @@ def test_odd_chests_signs_and_pets_are_skipped(
     assert world.signs == {(1, 2): "hi", (-1, -2): "neg"}
     assert not world.pets
     assert world.rally is None
+
+
+def test_pets_at_impossible_places_are_skipped(
+    tmp_path: Path, content: Content
+) -> None:
+    """A wolf at NaN, infinity or a huge distance would crash the game."""
+    path = tmp_path / "w.world.json"
+    save_world(path, "w", flat_world(content), {})
+    data = json.loads(path.read_text())
+    data["pets"] = [
+        {"x": float("nan"), "y": 1, "health": 5},
+        {"x": 1, "y": float("inf"), "health": 5},
+        {"x": 1e300, "y": 1, "health": 5},
+        {"x": True, "y": 1, "health": 5},
+        {"x": 10, "y": -20.5, "health": 5},
+    ]
+    path.write_text(json.dumps(data))
+    pets = load_world(path, content).pets
+    assert [(pet.x, pet.y) for pet in pets] == [(10, -20.5)]
 
 
 def test_streamed_world_roundtrip(tmp_path: Path, content: Content) -> None:
