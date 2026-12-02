@@ -641,10 +641,14 @@ def test_save_and_quit_says_what_was_saved(
 
     def quit_with(game: SimpleNamespace, *, fail: bool = False) -> MainMenu:
         if fail:
-            game.leave = lambda: app.notices.append("Could not save")
+            game.problem = "Could not save"
         scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
         scene._click_world_button("menu")
         menu = app.pending_scene
+        if fail:
+            # A world that cannot be saved is not left: the problem shows here
+            assert scene.message == "Could not save"
+            return menu
         assert isinstance(menu, MainMenu)
         return menu
 
@@ -652,9 +656,7 @@ def test_save_and_quit_says_what_was_saved(
     assert saved.notice == "Saved Hills"
     assert not quit_with(fake_game(server=hosted)).notice  # saves nowhere
     assert not quit_with(fake_game()).notice  # a guest saves nothing
-    failed = quit_with(fake_game(server=hosted, save_path="a"), fail=True)
-    assert not failed.notice
-    assert "Could not save" in failed.problems
+    quit_with(fake_game(server=hosted, save_path="a"), fail=True)
     app.update_settings(language="hu")
     try:
         hungarian = quit_with(fake_game(server=hosted, save_path="a.json"))

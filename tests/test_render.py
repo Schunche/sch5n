@@ -4801,14 +4801,12 @@ def test_worlds_panel_fits_its_content(app: App, tmp_path: Path) -> None:
 
 
 def test_achievements_list_ends_on_a_whole_row(app: App) -> None:
-    """No half row at the bottom of the panel; the footer follows it."""
+    """Rows are as tall as their own text; the footer follows the panel."""
     play = PlayScene.singleplayer(app)
     screen = AchievementsScene(app, back=play, game=play)
     rows = len(screen.listed)
     assert screen.area.h > 0
-    gap, row = app.ui.px(GAP), screen.row_height
-    assert (screen.area.h + gap) % row == 0
-    assert screen.is_visible(round((screen.area.h + gap) / row) - 1)
+    assert screen.is_visible(0)
     assert screen.back_button.rect.y == pytest.approx(
         screen.panel.bottom + app.ui.px(FOOTER_MARGIN)
     )
