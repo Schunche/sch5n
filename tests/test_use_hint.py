@@ -175,3 +175,33 @@ def test_a_potion_that_would_add_nothing_says_so(
     assert unused_hint(world, player, use=True, place=False, target=air) == (
         "Erősebb vagy hosszabb hatás már tart"
     )
+
+
+def test_a_notice_stays_long_enough_to_be_read() -> None:
+    """The longest reason is up, at full strength, for its reading time."""
+    import ast  # ruff: ignore[import-outside-top-level]
+    from pathlib import Path  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client import (  # ruff: ignore[import-outside-top-level]
+        placement,
+        use_hint,
+    )
+    from sch5n.client.scenes.play import (  # ruff: ignore[import-outside-top-level]
+        UNUSED_NOTICE_TICKS,
+    )
+
+    words = 0
+    for module in (placement, use_hint):
+        for node in ast.walk(
+            ast.parse(Path(module.__file__).read_text("utf-8"))
+        ):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", "") == "tr"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+            ):
+                words = max(words, len(str(node.args[0].value).split()))
+    assert words > 8, words  # ruff: ignore[magic-value-comparison]
+    steady = (UNUSED_NOTICE_TICKS - RATE) / RATE  # the last second fades
+    assert steady >= 0.3 * words + 0.5

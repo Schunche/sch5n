@@ -19,7 +19,7 @@ from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
 from sch5n.client.boss_bar import boss_bar
-from sch5n.client.camera import SHAKE_SCALE, Camera, quake
+from sch5n.client.camera import FLASH_SCALE, SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
     ChatBox,
     ChatFrame,
@@ -99,7 +99,7 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
-from sch5n.client.touch import Tap, TouchControls
+from sch5n.client.touch import Tap, TouchControls, TouchOutput
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
@@ -190,7 +190,7 @@ OUT_OF_REACH_ALPHA = 0.3
 """Outline of a tile under the mouse that is beyond the player's reach."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
-UNUSED_NOTICE_TICKS = 150
+UNUSED_NOTICE_TICKS = 300
 """How long the reason an item did nothing stays up."""
 CATCH_UP_TICKS = 180
 """How long after joining the chat lines are taken as the old log, unless
@@ -281,6 +281,14 @@ SPLASH_GAIN = 0.7
 """Loudness of diving in, as a share of an effect."""
 SPLASH_OUT_GAIN = 0.35
 """Loudness of climbing out: only a soft drip and wash."""
+HOTBAR_SOUND = "ui_hover"
+"""The soft tick of the menus, which the hotbar borrows."""
+HOTBAR_GAP = 3
+"""Ticks between two ticks of the hotbar selection moving, so a wheel spun
+fast does not chatter."""
+HOTBAR_ECHO = 10
+"""Ticks in which a move of the selection still counts as the answer to a key
+or wheel the player used (the server confirms it, and may be far away)."""
 LAVA_HEARING = 8
 """Tiles from the player within which lava bubbles can be heard."""
 LAVA_BUBBLE_CHANCE = 0.5
@@ -325,6 +333,7 @@ TOUCH_CONTROLS = Controls(
     inventory="Items",
     smart_cursor=None,
     sort=None,
+    sprint=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -423,6 +432,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._splashed = -SPLASH_GAP
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
+        self._hotbar_seen = 0
+        """The hotbar slot that was selected a tick ago."""
+        self._hotbar_asked = -HOTBAR_ECHO - 1
+        """Tick at which the player last asked to move the selection."""
+        self._hotbar_ticked = -HOTBAR_GAP
+        """Tick of the last tick sound of the selection moving."""
         self.soundscape = Soundscape(app.audio)
         """Hears the world: steps, blows, blocks, the ambience."""
         self.smart = SmartAim()
@@ -470,6 +485,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the inventory was opened in this game."""
         self._book_seen = False
         """Whether the recipe book was opened in this game."""
+        self._sprinted = False
+        """Whether the player ever ran with the sprint key held."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -485,6 +502,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._jump_requested = False
         self.touch = TouchControls(app.ui.config.touch, app.tick_rate)
         """The stick and buttons on the screen, shown on touch screens."""
+        self.touch.scrollable = self._scrolls_at
         self._tap: tuple[tuple[float, float], Action] | None = None
         """Where the world was tapped, and the action that uses for one
         tick: `PLACE_BLOCK`, or `USE_ITEM` with a weapon."""
@@ -1499,7 +1517,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or hit_button(self.buttons, pos) is not None
         )
 
-    def _toggle_inventory(self) -> None:
+    def _toggle_inventory(self, *, sound: bool = True) -> None:
+        # An open chest has its own lid sound, and the world map its own.
+        if sound and self.world.chest is None:
+            self.app.audio.play("ui_click", self.app.settings)
         self.inventory_open = not self.inventory_open
         if not self.inventory_open:
             self.palette.focused = False
@@ -1528,8 +1549,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.DROP_ITEM:
                 self._drop_item(whole=self._ctrl_held())
             case Action.HOTBAR_NEXT if not self.inventory_open:
+                self._hotbar_asked = self.ticks
                 inventory(InventoryAction.SCROLL, 1)
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:
+                self._hotbar_asked = self.ticks
                 inventory(InventoryAction.SCROLL, -1)
             case _ if action.hotbar_slot is not None:
                 self._pick_hotbar(action.hotbar_slot)
@@ -1551,6 +1574,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is None or not self.mouse.swap_hotbar(
             slot, target, self.world.inventory
         ):
+            self._hotbar_asked = self.ticks
             self.session.inventory(InventoryAction.SELECT, target)
 
     def _toggle_map(self, action: Action) -> None:
@@ -1562,7 +1586,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.minimap_open = not self.minimap_open
             return
         if self.inventory_open:
-            self._toggle_inventory()
+            self._toggle_inventory(sound=False)
         self.world_map.show()
 
     def _on_map_event(self, event: Event) -> None:
@@ -1641,6 +1665,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             self.book.open = not self.book.open
             self.furnace_book.open = False
+            self.app.audio.play("ui_click", self.app.settings)
         return True
 
     def _furnace_arrow_rect(self) -> Rect | None:
@@ -1672,6 +1697,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if event.button == keys.MOUSE_BUTTON_LEFT:
             self.furnace_book.open = not self.furnace_book.open
             self.book.open = False
+            self.app.audio.play("ui_click", self.app.settings)
         return True
 
     def _on_gui_click(self, event: MouseButtonEvent) -> bool:
@@ -1692,6 +1718,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if slot is None:
                 return False
             if event.button == keys.MOUSE_BUTTON_LEFT:
+                self._hotbar_asked = self.ticks
                 self.session.inventory(InventoryAction.SELECT, slot)
             return True
         self.palette.focused = False
@@ -1822,7 +1849,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _click_button_or_book(
         self, pos: tuple[float, float], *, shift: bool = False
     ) -> bool:
-        """Press the settings or recipes button, or pick a recipe.
+        """Press the settings button, or use the recipe book.
 
         A recipe is laid out in the crafting grid, with as many sets as
         possible if `shift` is held.
@@ -2558,9 +2585,36 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case _:
                 return False
 
-    def _run_touch(
-        self, outputs: list[Action | Tap | MouseButtonEvent | MouseMoveEvent]
-    ) -> None:
+    def _scrolls_at(self, pos: tuple[float, float]) -> bool:
+        """Whether a finger at `pos` scrolls a list by dragging.
+
+        A hand with a stack on it is not scrolling: it drags the stack.
+
+        Returns:
+            bool: True over a recipe list, the palette, a long chest or a
+            bag that scrolls, while the inventory is open.
+
+        """
+        if not self.inventory_open or self.world.inventory.cursor is not None:
+            return False
+        if self._palette_at(pos):
+            grid = self.palette.grid
+            return grid is not None and grid.max_scroll > 0
+        for book in (self.book, self.furnace_book):
+            if book.contains(pos):
+                return book.max_scroll > 0
+        bag = self.inventory_layout
+        if bag.max_scroll > 0 and bag.bounds(hotbar_only=False).contains_point(
+            *pos
+        ):
+            return True
+        return (
+            self.world.chest is not None
+            and self.chest_layout.max_scroll > 0
+            and self._chest_area().contains_point(*pos)
+        )
+
+    def _run_touch(self, outputs: list[TouchOutput]) -> None:
         """Do what the touches asked: start actions, tap, act as the mouse."""
         for output in outputs:
             match output:
@@ -2664,15 +2718,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._held(Action.MOVE_LEFT)
         )
         tapped = None if tap is None else tap[1]
+        sprint = acting and (
+            self._held(Action.SPRINT)
+            or (self._touch_on and self.touch.sprinting)
+        )
+        self._sprinted = self._sprinted or (sprint and move_x != 0)
         return TickInput(
             move_x=move_x,
             jump=self._jump_requested,
             jump_held=self._held(Action.JUMP),
-            sprint=acting
-            and (
-                window.is_key_down(keys.KEY_LEFT_SHIFT)
-                or (self._touch_on and self.touch.sprinting)
-            ),
+            sprint=sprint,
             use=acting
             and (self._held(Action.USE_ITEM) or tapped is Action.USE_ITEM),
             place=acting
@@ -2796,6 +2851,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 crowded=self.inventory_open
                 and sum(s is not None for s in self.world.inventory.slots)
                 >= CROWDED_STACKS,
+                sprinted=self._sprinted,
             )
         )
         if shown is not None:
@@ -2864,6 +2920,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             place=name(Action.PLACE_BLOCK, usual.place),
             inventory=name(Action.INVENTORY, usual.inventory),
             sort=name(Action.SORT, "") or None,
+            sprint=name(Action.SPRINT, "") or None,
         )
 
     def panels(self) -> list[Rect]:
@@ -3138,6 +3195,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         w, h = self.app.screen
         share = self.hurt_ticks / HURT_FLASH_TICKS
+        share *= FLASH_SCALE[self.app.settings.screen_shake]
         self.app.batch.shape(
             (0, 0, w, h), rgba((200, 0, 0), HURT_FLASH_ALPHA * share)
         )
@@ -3268,6 +3326,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if held > self._items_seen > 0 and not self.inventory_open:
             audio.play("pickup", settings, gain=0.5)
         self._items_seen = held
+        self._tick_hotbar()
         if self.session.chat_count > self._chat_sounded:
             audio.play(
                 "whisper" if self._whispered_to_me() else "chat",
@@ -3275,6 +3334,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 gain=0.6,
             )
         self._chat_sounded = self.session.chat_count
+
+    def _tick_hotbar(self) -> None:
+        """Tick softly as the player moves the selected hotbar slot.
+
+        Their own key, wheel or click does; the world doing it (a respawn)
+        does not.
+        """
+        selected = self.world.inventory.selected
+        if (
+            selected != self._hotbar_seen
+            and self.ticks - self._hotbar_asked <= HOTBAR_ECHO
+            and self.ticks - self._hotbar_ticked >= HOTBAR_GAP
+        ):
+            self._hotbar_ticked = self.ticks
+            self.app.audio.play(HOTBAR_SOUND, self.app.settings)
+        self._hotbar_seen = selected
 
     def _whispered_to_me(self) -> bool:
         """Tell whether someone whispered to this player just now.
@@ -3606,11 +3681,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if name in self._achievements
         ]
         session.new_achievements.clear()
-        for name in fresh:
-            self.toasts.push(name)
+        # The fanfare goes with the toast it belongs to, not all at once
+        # when several unlock together.
+        chimes = sum(self.toasts.push(name) for name in fresh)
+        chimes += self.toasts.tick()
+        if chimes:
             self.app.audio.play("achievement", self.app.settings)
         self._keep_trophies(fresh)
-        self.toasts.tick()
 
     def _keep_trophies(self, fresh: list[str]) -> None:
         """Add achievements earned here to the player's list, and Steam's.
@@ -3769,7 +3846,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._draw_chest(mouse)
             self._draw_books(inventory, mouse)
             self.hud.draw_cursor_stack(batch, inventory, mouse)
-            self._draw_tooltip(mouse)
+            self._draw_tooltip(mouse, late=False)
         self._draw_sleep()
         self._draw_hud(plan)
         self._draw_hurt()
@@ -3778,6 +3855,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_top_layer(plan)
         if self._touch_on:
             self.touch.draw(batch, app.text, app.ui)
+            self._draw_tooltip(mouse, late=True)
         self._draw_signs()
         self.sign_box.draw(
             batch,
@@ -4592,7 +4670,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.armor_layout.slot_rect(slot),
         )
 
-    def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
+    def _draw_tooltip(self, mouse: tuple[float, float], *, late: bool) -> None:
+        """Describe what the pointer is over in the open inventory.
+
+        With the touch controls on that is `late`, above them: what a
+        finger last touched stays described, and the buttons would cover it.
+        """
+        if late is not self._touch_on or not self.inventory_open:
+            return
         stack = self.hovered_stack(mouse)
         if stack is None:
             arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(

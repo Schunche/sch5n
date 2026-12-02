@@ -502,3 +502,31 @@ def test_cmd_acts_as_ctrl_on_macos_only() -> None:
     assert fold_mods(cmd, macos=True) == keys.MOD_CONTROL | keys.MOD_SHIFT
     assert fold_mods(cmd, macos=False) == cmd
     assert fold_mods(keys.MOD_ALT, macos=True) == keys.MOD_ALT
+
+
+def test_sprint_is_a_rebindable_action_on_left_shift() -> None:
+    """Sprint was hard-wired to Left Shift and missing from the page."""
+    binds = game()
+    shift = FakeWindow(keys.KEY_LEFT_SHIFT)
+    assert binds.slots(Action.SPRINT)[0] == Binding.key(keys.KEY_LEFT_SHIFT)
+    assert binds.is_held(Action.SPRINT, shift)
+    assert not binds.is_held(Action.SPRINT, FakeWindow())
+    # Shift does not stop walking or jumping.
+    assert binds.is_held(
+        Action.MOVE_LEFT, FakeWindow(keys.KEY_A, keys.KEY_LEFT_SHIFT)
+    )
+    binds.bind(Action.SPRINT, 0, Binding.key(keys.KEY_LEFT_CONTROL))
+    assert not binds.is_held(Action.SPRINT, shift)
+    assert binds.is_held(Action.SPRINT, FakeWindow(keys.KEY_LEFT_CONTROL))
+    assert Action.SPRINT in dict(grouped(Context.GAME, [Action.SPRINT])).get(
+        "Movement", []
+    )
+    assert Action.SPRINT not in DEFAULTS[Context.VIEWER]
+
+
+def test_a_settings_file_from_before_sprint_got_the_default() -> None:
+    """The new action takes Left Shift unless another action has it."""
+    old = ContextBinds(Context.GAME, {"jump": ["key:SPACE"]})
+    assert old.slots(Action.SPRINT)[0] == Binding.key(keys.KEY_LEFT_SHIFT)
+    taken = ContextBinds(Context.GAME, {"inventory": ["key:LEFT_SHIFT"]})
+    assert taken.slots(Action.SPRINT) == (None, None)

@@ -46,18 +46,31 @@ class ToastQueue:
         self._age = 0
         """Ticks the toast on show has been there."""
 
-    def push(self, achievement_id: str) -> None:
-        """Queue a toast for an achievement."""
-        self._waiting.append(achievement_id)
+    def push(self, achievement_id: str) -> bool:
+        """Queue a toast for an achievement.
 
-    def tick(self) -> None:
-        """Let time pass; the next toast comes when the last one is done."""
+        Returns:
+            bool: Whether it shows right away, rather than after others.
+
+        """
+        self._waiting.append(achievement_id)
+        return len(self._waiting) == 1
+
+    def tick(self) -> bool:
+        """Let time pass; the next toast comes when the last one is done.
+
+        Returns:
+            bool: Whether a waiting toast comes on now.
+
+        """
         if not self._waiting:
-            return
+            return False
         self._age += 1
         if self._age >= TOAST_SECONDS * self._rate:
             self._waiting.popleft()
             self._age = 0
+            return bool(self._waiting)
+        return False
 
     @property
     def current(self) -> tuple[str, float] | None:

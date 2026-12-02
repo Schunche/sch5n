@@ -919,6 +919,19 @@ def test_the_toast_queue_shows_one_at_a_time() -> None:
     assert toasts.current is None
 
 
+def test_the_queue_tells_when_a_toast_comes_on() -> None:
+    """The fanfare belongs to a toast coming on, not to the unlock."""
+    rate = 10
+    toasts = ToastQueue(rate)
+    assert toasts.push("a") is True
+    assert toasts.push("b") is False
+    assert toasts.push("c") is False
+    started = [toasts.tick() for _ in range(int(TOAST_SECONDS * rate) * 3)]
+    assert started.count(True) == len("bc")
+    assert toasts.current is None
+    assert toasts.push("d") is True
+
+
 @pytest.fixture(scope="module")
 def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     """Open a hidden window with its own settings file.

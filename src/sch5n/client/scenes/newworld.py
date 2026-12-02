@@ -28,6 +28,7 @@ from sch5n.client.ui import (
     hit_button,
     label_gap,
     specs,
+    wrap_to_width,
 )
 from sch5n.client.window import (
     CharEvent,
@@ -67,8 +68,10 @@ TITLE_MIN = 24
 """Least height of the title's middle, in a window too low for it."""
 DIM = 0.55
 TEXT_SIZE = 14
-MESSAGE_ROOM = GAP + TEXT_SIZE
-"""Room for the message line at the bottom of the panel."""
+MESSAGE_LINES = 2
+"""Lines the message or hint at the bottom of the panel may take."""
+LOW_WINDOW = 480
+"""Height under which the message has a single line, to keep room."""
 CARET_BLINK_TICKS = 30
 MAX_SEED_LENGTH = 24
 SEED_RANGE = 2**32
@@ -371,9 +374,62 @@ class NewWorldScene(Scene):
             + 2 * (label + field)
             + px(GAP)
             + block_height(toggles)
-            + px(MESSAGE_ROOM)
+            + self._message_room()
             + pad
         )
+
+    @property
+    def _message_lines(self) -> int:
+        """Lines the message may take: one in a low window."""
+        return 1 if self.app.screen[1] < LOW_WINDOW else MESSAGE_LINES
+
+    def _message_room(self) -> float:
+        """Height kept under the choices for the message or hint.
+
+        The lines count at the size the text is drawn in, which a pixel font
+        keeps from shrinking as far as the rest does. A low window has no
+        height to give: there the text is as high as the buttons allow.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        if self.app.screen[1] < LOW_WINDOW:
+            return style.px(GAP + TEXT_SIZE)
+        return style.px(GAP) + self._message_lines * style.font(TEXT_SIZE)
+
+    def _draw_message(self, text: str, *, alert: bool) -> None:
+        """Write the message or hint under the choices, wrapped.
+
+        What does not fit in the lines allowed is cut with dots.
+        """
+        app, style = self.app, self.app.ui
+        size = style.font(TEXT_SIZE)
+        room = self.panel.w - 2 * style.px(PANEL_PADDING)
+        lines = wrap_to_width(app.text, text, size, room)
+        if len(lines) > self._message_lines:
+            rest = " ".join(lines[self._message_lines - 1 :])
+            lines = [
+                *lines[: self._message_lines - 1],
+                app.text.fit(rest, size, room),
+            ]
+        top = (
+            self.panel.bottom
+            - self.bottom_padding
+            - self._message_lines * size
+        )
+        color = rgba(style.color("accent" if alert else "text_dim"))
+        for number, line in enumerate(lines):
+            app.text.draw(
+                app.batch,
+                line,
+                (
+                    self.panel.x + style.px(PANEL_PADDING),
+                    top + (number + 0.5) * size,
+                ),
+                TextStyle(size, color, Anchor.MIDDLE_LEFT),
+            )
 
     def _footer_room(self) -> float:
         """Height the Create and Back buttons need under the panel.
@@ -437,7 +493,7 @@ class NewWorldScene(Scene):
         self.seed_field.rect = Rect(left, y, inner, field)
         y += field + style.px(GAP)
         toggles = self._toggle_buttons(left, y, inner, two_columns=two)
-        y += block_height(toggles) + style.px(MESSAGE_ROOM)
+        y += block_height(toggles) + self._message_room()
         # In a window too low even then, the padding under the message and
         # the space before the footer share what is left, so the buttons
         # never rest on the panel.
@@ -613,7 +669,6 @@ class NewWorldScene(Scene):
         """Draw the screen."""
         app = self.app
         style = app.ui
-        px = style.px
         mouse = app.window.mouse_pos
         draw_menu_background(app, self.backdrop, DIM)
         app.text.draw_shadowed(
@@ -646,27 +701,7 @@ class NewWorldScene(Scene):
             else hit_button(self.buttons, mouse)
         )
         if self.message or hint:
-            app.text.draw(
-                app.batch,
-                app.text.fit(
-                    self.message or hint,
-                    style.font(TEXT_SIZE),
-                    self.panel.w - 2 * px(PANEL_PADDING),
-                ),
-                (
-                    self.panel.x + px(PANEL_PADDING),
-                    self.panel.bottom
-                    - self.bottom_padding
-                    - style.font(TEXT_SIZE) / 2,
-                ),
-                TextStyle(
-                    style.font(TEXT_SIZE),
-                    rgba(
-                        style.color("accent" if self.message else "text_dim")
-                    ),
-                    Anchor.MIDDLE_LEFT,
-                ),
-            )
+            self._draw_message(self.message or hint, alert=bool(self.message))
         for button in self.buttons:
             button.draw(
                 app.batch, app.text, style, mouse, focused=button.id == active

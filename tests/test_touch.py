@@ -348,6 +348,54 @@ def test_a_finger_on_the_gui_acts_as_the_mouse() -> None:
     assert not touch.held(Action.USE_ITEM)
 
 
+def test_a_finger_on_a_list_taps_on_letting_go_and_scrolls_by_dragging() -> (
+    None
+):
+    """The press waits on a list that scrolls, to be a tap or a drag."""
+    touch = controls()
+    touch.scrollable = everywhere
+    slot = (400.0, 300.0)
+    assert touch.handle(down(1, slot), everywhere) == [MouseMoveEvent(slot)]
+    assert touch.handle(up(1, slot), everywhere) == [
+        MouseMoveEvent(slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, slot),
+    ]
+
+    row = style().scroll_drag
+    touch.handle(down(2, slot), everywhere)
+    # A shaking finger is still a tap.
+    assert touch.handle(move(2, (slot[0], slot[1] + 3)), everywhere) == []
+    pulled = touch.handle(move(2, (slot[0], slot[1] + 2.5 * row)), everywhere)
+    assert pulled == [ScrollEvent(0.0, 1.0)] * 2
+    pushed = touch.handle(move(2, (slot[0], slot[1] - 0.5 * row)), everywhere)
+    assert pushed == [ScrollEvent(0.0, -1.0)] * 2
+    # Dragged, so letting go is no click.
+    assert touch.handle(up(2, slot), everywhere) == []
+
+
+def test_a_finger_off_a_list_is_a_plain_mouse_drag() -> None:
+    """Without a list under it the press is at once, and nothing scrolls."""
+    touch = controls()
+    touch.scrollable = nowhere
+    slot = (400.0, 300.0)
+    assert touch.handle(down(1, slot), everywhere) == [
+        MouseMoveEvent(slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, slot),
+    ]
+    far = (slot[0], slot[1] + 300.0)
+    assert touch.handle(move(1, far), everywhere) == [MouseMoveEvent(far)]
+
+
+def test_leaving_the_game_does_not_tap_a_list_a_finger_rests_on() -> None:
+    """A deferred press is dropped, not made, when the fingers let go."""
+    touch = controls()
+    touch.scrollable = everywhere
+    touch.handle(down(1, (400.0, 300.0)), everywhere)
+    assert touch.release_all() == []
+    assert touch.fingers == 0
+
+
 def test_two_fingers_on_the_world_pinch_to_zoom() -> None:
     """Spreading zooms in a step at a time; closing zooms out; no mining."""
     touch = controls()

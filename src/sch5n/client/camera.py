@@ -37,6 +37,14 @@ SHAKE_SCALE = {
     ShakeLevel.HIGH: 1.5,
 }
 """How much of a shake the player's setting lets through."""
+FLASH_SCALE = {
+    ShakeLevel.OFF: 0.25,
+    ShakeLevel.LOW: 0.6,
+    ShakeLevel.NORMAL: 1.0,
+    ShakeLevel.HIGH: 1.0,
+}
+"""How much of a flash over the whole screen (lightning, a hit) the same
+setting lets through: never none, as the flash also says "you are hurt"."""
 ZOOM_EASE = 0.3
 """Share of the way, in the ratio of the zooms, a zoom covers each tick
 towards the step it was sent to."""

@@ -67,6 +67,7 @@ class Action(StrEnum):
     MOVE_LEFT = "move_left"
     MOVE_RIGHT = "move_right"
     JUMP = "jump"
+    SPRINT = "sprint"
     USE_ITEM = "use_item"
     PLACE_BLOCK = "place_block"
     INVENTORY = "inventory"
@@ -359,6 +360,7 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.MOVE_LEFT: ("key:A", "key:LEFT"),
         Action.MOVE_RIGHT: ("key:D", "key:RIGHT"),
         Action.JUMP: ("key:SPACE",),
+        Action.SPRINT: ("key:LEFT_SHIFT",),
         Action.USE_ITEM: ("mouse:LEFT",),
         Action.PLACE_BLOCK: ("mouse:RIGHT",),
         Action.INVENTORY: ("key:TAB",),
@@ -400,7 +402,10 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
 
 GROUPS: dict[Context, tuple[tuple[str, tuple[Action, ...]], ...]] = {
     Context.GAME: (
-        ("Movement", (Action.MOVE_LEFT, Action.MOVE_RIGHT, Action.JUMP)),
+        (
+            "Movement",
+            (Action.MOVE_LEFT, Action.MOVE_RIGHT, Action.JUMP, Action.SPRINT),
+        ),
         (
             "Actions",
             (Action.USE_ITEM, Action.PLACE_BLOCK, Action.DROP_ITEM),

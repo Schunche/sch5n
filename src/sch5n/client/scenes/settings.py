@@ -201,7 +201,7 @@ class Option(StrEnum):
     CURSOR = "Cursor"
     HINTS = "Tips"
     BLOCK_PREVIEW = "Block preview"
-    SCREEN_SHAKE = "Screen shake"
+    SCREEN_SHAKE = "Shake and flashes"
     PAUSE_UNFOCUSED = "Pause when unfocused"
     PLAYER_NAME = "Your name"
     PORT = "Port"
@@ -302,6 +302,52 @@ PAGE_NOTES: dict[Page, str] = {
         "(or right click) to reorder."
     ),
 }
+OPTION_HINTS: dict[Option, str] = {
+    Option.DISPLAY_MODE: (
+        "Windowed, borderless fullscreen or exclusive fullscreen. "
+        "F11 switches."
+    ),
+    Option.WINDOW_SIZE: "Size of the window when it is not fullscreen.",
+    Option.RESOLUTION: (
+        "Screen resolution and refresh rate in exclusive fullscreen."
+    ),
+    Option.VSYNC: "Syncs frames to the screen: no tearing, and the rate follows it.",
+    Option.FPS_LIMIT: "Most frames a second when VSync is off. Lower saves power.",
+    Option.SMOOTH_MOTION: "Evens out motion on screens that do not refresh at 60 Hz.",
+    Option.AMBIENCE_VOLUME: "Wind, water and the sounds of caves.",
+    Option.MENU_BACKGROUND: (
+        "What shows behind the menus: the game world or a plain color."
+    ),
+    Option.GUI_SCALE: "Size of menus and the HUD. Auto takes the largest that fits.",
+    Option.CURSOR: (
+        "Game draws its own mouse cursor; System keeps your system's."
+    ),
+    Option.BLOCK_PREVIEW: "Outlines the block the mouse or cursor aims at.",
+    Option.SCREEN_SHAKE: "How hard the picture shakes when hurt. Off if it makes you ill.",
+    Option.PAUSE_UNFOCUSED: "Opens this menu when the window loses focus. Single player stops.",
+    Option.HINTS: "Short tips for new players, shown once each.",
+    Option.PLAYER_NAME: "What other players see you called.",
+    Option.PORT: "The port other players join on when you host a game.",
+    Option.LAN_ANNOUNCE: (
+        "Lets others on your network see your hosted game in their list."
+    ),
+    Option.MAX_PLAYERS: "Most players in a hosted game, you included.",
+    Option.STEAM: "Shares your Steam name and status with friends. Applies after a restart.",
+}
+"""What each option does, for the line under the table, where its name does
+not say. Volumes and the like are left out."""
+BUTTON_HINTS: dict[str, str] = {
+    "reset": "Puts the settings of this page back to their defaults.",
+    "lan": "Lets players on your network join. Stays open until you quit.",
+    "difficulty": "Changes how hard creatures and hunger are, at once.",
+    "invite": "Opens the Steam window to invite friends into this game.",
+    "friends": "Lets Steam friends join from their friends list, or not.",
+    "copy": "Saves the world you see here as a new world on this computer.",
+    "menu": "Saves the world and goes to the main menu.",
+    "discard": "Goes to the main menu and gives up what was not saved.",
+}
+"""What the footer buttons do, for the same line."""
+BACK_HINT = "Back to the game. Esc does the same."
 NO_PACKS_NOTE = "No packs yet. Click Open Folder and put packs there."
 CONTROLS_NOTE = "Click a slot, press a key. Right click clears."
 
@@ -834,6 +880,9 @@ class SettingsScene(Scene):
         self._pending_modifier: int | None = None
         """Modifier key pressed while capturing, bound if released alone."""
         self.message = ""
+        self._passive = {""}
+        """Messages a hint may replace: the page's note and the last value
+        shown. Others (errors, what a click did) stay until changed."""
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
         self.resetting = False
@@ -879,6 +928,7 @@ class SettingsScene(Scene):
         )
         if page is Page.RESOURCES and not self.rows:
             self.message = tr(NO_PACKS_NOTE)
+        self._passive = {"", self.message}
         self._load_icons()
         self.layout()
 
@@ -1290,19 +1340,75 @@ class SettingsScene(Scene):
         top = self._message_top()
         return all(b.rect.bottom <= top + FIT_SLACK for b in self.sidebar)
 
+    def _hint(self) -> str:
+        """Explain what the keyboard focus or the mouse is on.
+
+        Returns:
+            str: The row's or button's explanation; empty where there is
+            none, while typing or binding, and in a window so short that
+            the message has a single line.
+
+        """
+        if self.tight or self.editing is not None or self.capturing:
+            return ""
+        active = self.focus.focused(self._stops())
+        if active is None:
+            mouse = self.app.window.mouse_pos
+            row = self.table.row_at(mouse, self.scroll)
+            active = (
+                hit_button(self.buttons, mouse)
+                if row is None
+                else f"row:{row}"
+            )
+        if active is None:
+            return ""
+        if active.startswith("row:"):
+            return self._row_hint(int(active.removeprefix("row:")))
+        if active == "back":
+            return tr(BACK_HINT) if self.in_game else ""
+        return tr(BUTTON_HINTS[active]) if active in BUTTON_HINTS else ""
+
+    def _row_hint(self, index: int) -> str:
+        """Explain a row.
+
+        Returns:
+            str: What the option does, or what the pack says of itself.
+
+        """
+        match self.rows[index] if index < len(self.rows) else None:
+            case OptionRow(option) if option in OPTION_HINTS:
+                return tr(OPTION_HINTS[option])
+            case PackRow() as pack_row:
+                return pack_row.pack.description
+            case _:
+                return ""
+
+    def _shown_message(self) -> str:
+        """Pick the line under the table: a hint, unless a message stands.
+
+        Returns:
+            str: The hint when the message is only the page's note or the
+            value just set, else the message.
+
+        """
+        if self.message not in self._passive:
+            return self.message
+        return self._hint() or self.message
+
     def _draw_message(self) -> None:
         """Write the message under the table, wrapped to the panel.
 
         It lies under the sidebar too, where long messages have room. What
         does not fit in `MESSAGE_LINES` is cut with an ellipsis.
         """
-        if not self.message or not self._message_clear():
+        message = self._shown_message()
+        if not message or not self._message_clear():
             return
         app = self.app
         style = app.ui
         size = style.font(MESSAGE_SIZE)
         room = self.panel.w - 2 * self.gutter
-        lines = wrap_to_width(app.text, self.message, size, room)
+        lines = wrap_to_width(app.text, message, size, room)
         count = self._message_lines
         if len(lines) > count:
             rest = " ".join(lines[count - 1 :])
@@ -1598,7 +1704,8 @@ class SettingsScene(Scene):
 
         """
         reset = tr("Sure?") if self.resetting else tr("Reset Page")
-        entries = [("reset", reset), ("back", tr("Back"))]
+        back = tr("Resume") if self.in_game else tr("Back")
+        entries = [("reset", reset), ("back", back)]
         if self.page is Page.RESOURCES:
             entries[1:1] = [
                 ("folder", tr("Open Folder")),
@@ -1805,6 +1912,7 @@ class SettingsScene(Scene):
         )
         if option is Option.STEAM:
             line += " " + tr("(takes effect on the next start)")
+        self._passive.add(line)
         return line
 
     def _preview(self, option: Option) -> None:
@@ -2490,7 +2598,7 @@ class SettingsScene(Scene):
         draw_menu_background(app, self.back, BACKDROP_DIM)
         app.text.draw_shadowed(
             app.batch,
-            tr("Settings"),
+            tr("Game Menu") if self.in_game else tr("Settings"),
             (w / 2, px(TITLE_Y)),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER
