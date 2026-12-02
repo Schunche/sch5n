@@ -184,6 +184,7 @@
  "Not saved, {reason}": "Nincs mentve, {reason}",
  "backup failed: {reason}": "a biztonsági mentés sikertelen: {reason}",
  "{x}, {y}  zoom {zoom}  {tiles} tiles": "{x}, {y}  nagyítás {zoom}  {tiles} mező",
+ "{key}: save": "{key}: mentés",
  "{key}: controls": "{key}: irányítás",
  "Esc: quit": "Esc: kilépés",
  "Blocks": "Blokkok",
