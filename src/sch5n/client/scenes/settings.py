@@ -2007,8 +2007,7 @@ class SettingsScene(Scene):
             case "invite" | "friends" if isinstance(self.back, PlayScene):
                 self._click_friends_button(button_id, self.back)
             case "menu":
-                self.back.leave()
-                self.app.switch(MainMenu(self.app))
+                self._save_and_quit()
             case "discard" if not self.discarding:
                 # Unsaved play is lost: ask once more, as the world list
                 # does before deleting.
@@ -2025,6 +2024,27 @@ class SettingsScene(Scene):
                 )
             case _:
                 pass
+
+    def _save_and_quit(self) -> None:
+        """Leave the game, saving it, and say so on the main menu.
+
+        A failed save puts its own notice there instead.
+        """
+        game = self.back
+        saves = (
+            isinstance(game, PlayScene)
+            and game.server is not None
+            and game.save_path is not None
+        )
+        problems = len(self.app.notices)
+        game.leave()
+        saved = saves and len(self.app.notices) == problems
+        notice = (
+            tr("Saved {name}", name=game.server_name)
+            if saved and isinstance(game, PlayScene)
+            else ""
+        )
+        self.app.switch(MainMenu(self.app, notice=notice))
 
     def _on_click(self, event: MouseButtonEvent) -> None:
         self.focus.index = None

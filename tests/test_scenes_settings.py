@@ -555,6 +555,8 @@ def fake_game(**extra: Any) -> SimpleNamespace:
         notice="Could not open",
         friends_open=False,
         server=None,
+        save_path=None,
+        server_name="Hills",
     )
     game.leave = lambda save=True: game.calls.append(("leave", save))
     game.open_to_lan = lambda: None
@@ -615,6 +617,38 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     assert scene.hosted_game is None
     scene._open_to_lan()
     time.sleep(0)
+
+
+def test_save_and_quit_says_what_was_saved(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The main menu names the saved world; nothing saved, nothing said."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    hosted = SimpleNamespace(game=None)
+    scene = open_page(app, Page.VIDEO)
+
+    def quit_with(game: SimpleNamespace, *, fail: bool = False) -> MainMenu:
+        if fail:
+            game.leave = lambda: app.notices.append("Could not save")
+        scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
+        scene._click_world_button("menu")
+        menu = app.pending_scene
+        assert isinstance(menu, MainMenu)
+        return menu
+
+    saved = quit_with(fake_game(server=hosted, save_path="a.json"))
+    assert saved.notice == "Saved Hills"
+    assert not quit_with(fake_game(server=hosted)).notice  # saves nowhere
+    assert not quit_with(fake_game()).notice  # a guest saves nothing
+    failed = quit_with(fake_game(server=hosted, save_path="a"), fail=True)
+    assert not failed.notice
+    assert "Could not save" in failed.problems
+    app.update_settings(language="hu")
+    try:
+        hungarian = quit_with(fake_game(server=hosted, save_path="a.json"))
+        assert hungarian.notice == "Hills mentve"
+    finally:
+        app.update_settings(language="en")
 
 
 @pytest.mark.parametrize("language", ["en", "hu"])
