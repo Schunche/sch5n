@@ -1496,6 +1496,9 @@ class Server:
         if target.player_id is None or not words:
             _tell(client, f"Name an item first. Use {usage("give")}.")
             return
+        if name not in items and "_".join(words[:-1]).lower() in items:
+            _tell(client, _not_a_number(words[-1], usage("give")))
+            return
         if name not in items:
             asked = " ".join(words)
             close = difflib.get_close_matches(name, [i.name for i in items], 1)

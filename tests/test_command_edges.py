@@ -48,10 +48,12 @@ def test_odd_digits_do_not_break_a_command(
 
 
 def test_a_superscript_is_not_an_amount(content: Content) -> None:
-    """`/give stick ²` finds no item called `stick_²`, names it, offers one."""
+    """`/give stick ²` says the ² is no number, and gives nothing."""
     server, alice = alone(content, CHEATY)
     type_lines(server, [alice], alice, ["/give stick ²"])
-    assert said(alice)[-1] == ("No item called 'stick ²'. Did you mean stick?")
+    assert said(alice)[-1] == (
+        "'²' is not a number. Use /give [player] <item> [amount]."
+    )
     assert "stick" not in held(server, "alice")
 
 
@@ -243,6 +245,8 @@ MISUSE = {
     "/msg zed hi": "Nobody is called 'zed'. Use /msg <player> <text>.",
     "/give": "Name an item first. Use /give [player] <item> [amount].",
     "/give bob": "Name an item first. Use /give [player] <item> [amount].",
+    "/give stick lots": "'lots' is not a number. Use "
+    "/give [player] <item> [amount].",
     "/effect": "Name an effect first. Use /effect [player] <name|clear> "
     "[seconds].",
     "/effect swiftness soon": "'soon' is not a number of seconds. Use "
