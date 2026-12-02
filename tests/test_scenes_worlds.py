@@ -176,6 +176,23 @@ def test_a_narrow_row_keeps_the_name_before_the_details(
     assert "(" not in narrow
 
 
+def test_a_long_name_is_cut_before_the_mode_and_cheats(
+    screen: WorldsScene,
+) -> None:
+    """The name goes to an ellipsis first; the mode and cheats stay."""
+    info = WorldInfo(
+        "W" * 40,
+        screen.worlds[0].path,
+        time.time(),
+        mode=GameMode.CREATIVE,
+        cheats=True,
+    )
+    label = screen.world_label(info, time.time(), 330)
+    assert label.startswith("WW")
+    assert "..." in label or "\u2026" in label
+    assert label.endswith("(Creative, Cheats)")
+
+
 def test_favorite_toggles_and_blocks_deleting(screen: WorldsScene) -> None:
     """A favorite goes on top, and cannot be deleted until unpinned."""
     last = screen.worlds[-1].name
@@ -252,6 +269,17 @@ def test_a_name_in_use_is_refused_until_it_is_edited(
     form.on_event(CharEvent("x"))
     assert not form.message
     assert form.world_name.text == "Alphax"
+
+
+def test_a_name_with_the_same_file_says_which_world_it_clashes_with(
+    app: App, screen: WorldsScene
+) -> None:
+    """Names that differ only in dropped characters share a file."""
+    form = NewWorldScene(app, screen, MainMenu(app))
+    form.world_name.text = "Alpha!"
+    form.create()
+    assert "similar" in form.message
+    assert "'Alpha'" in form.message
 
 
 def test_the_seed_label_says_random_only_while_it_is_empty(

@@ -483,9 +483,17 @@ def test_rebind_in_settings_and_play(app: App) -> None:
     settings.on_event(click(cell, right=True))
     assert binds.slots(Action.JUMP)[0] is None
 
-    # Reset restores the defaults.
-    reset = next(b for b in settings.buttons if b.id == "reset")
+    # Reset asks first (it would wipe the player's keys), then restores
+    # the defaults; Escape takes the question back.
+    reset = footer_button(settings, "reset")
     settings.on_event(click(reset.rect.center))
+    assert footer_button(settings, "reset").label == "Sure?"
+    assert binds.slots(Action.JUMP)[0] is None
+    settings.on_event(press(keys.KEY_ESCAPE))
+    assert footer_button(settings, "reset").label == "Reset Page"
+    assert binds.slots(Action.JUMP)[0] is None
+    settings.on_event(click(footer_button(settings, "reset").rect.center))
+    settings.on_event(click(footer_button(settings, "reset").rect.center))
     assert binds.action_for(Binding.key(keys.KEY_SPACE)) is Action.JUMP
 
 
@@ -1180,8 +1188,9 @@ def test_reset_controls_keeps_other_programs(
         Action.RESET_CAMERA, 0, Binding.key(keys.KEY_K)
     )
     settings = SettingsScene(app, back=viewer, page=Page.CONTROLS)
-    reset = next(b for b in settings.buttons if b.id == "reset")
-    settings.on_event(click(reset.rect.center))
+    for _ in range(2):  # the first click only asks
+        reset = next(b for b in settings.buttons if b.id == "reset")
+        settings.on_event(click(reset.rect.center))
     assert (
         app.keybinds[Context.VIEWER].action_for(Binding.key(keys.KEY_R))
         is Action.RESET_CAMERA

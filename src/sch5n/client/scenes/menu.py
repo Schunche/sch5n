@@ -64,6 +64,10 @@ TROPHY_PIXELS = 16
 """Art pixels across the trophy picture."""
 TROPHY_SHARE = 0.7
 """How much of the button the trophy fills, at most."""
+TROPHY_LABEL_SIZE = 16
+TROPHY_LABEL_GAP = 8
+"""Space between the trophy button and its name, at the 100% GUI scale."""
+TROPHY_LABEL_PADDING = 8
 
 DRIFT_PERIOD = (2400, 3700)
 """Ticks for one camera sway, horizontally and vertically."""
@@ -330,6 +334,32 @@ class MainMenu(Scene):
         app.batch.sprite(
             app.texture(TROPHY_IMAGE),
             (round(x - side / 2), round(y - side / 2), side, side),
+        )
+        if focused or button.contains(mouse):
+            self._draw_trophy_label()
+
+    def _draw_trophy_label(self) -> None:
+        """Name the button, which has only a picture, left of it."""
+        app = self.app
+        style = app.ui
+        px = style.px
+        label = tr("Achievements")
+        size = style.font(TROPHY_LABEL_SIZE)
+        width, height = app.text.measure(label, size)
+        pad = px(TROPHY_LABEL_PADDING)
+        rect = self.trophy.rect
+        box = Rect(
+            rect.x - px(TROPHY_LABEL_GAP) - width - 2 * pad,
+            rect.center[1] - height / 2 - pad,
+            width + 2 * pad,
+            height + 2 * pad,
+        )
+        draw_panel(app.batch, box, style)
+        app.text.draw(
+            app.batch,
+            label,
+            (box.x + pad, rect.center[1]),
+            TextStyle(size, rgba(style.color("text")), Anchor.MIDDLE_LEFT),
         )
 
     def _draw_version(self) -> None:

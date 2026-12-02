@@ -776,6 +776,9 @@ class SettingsScene(Scene):
         self.message = ""
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
+        self.resetting = False
+        """Whether Reset Page awaits a second click: on the controls page it
+        wipes the keys the player chose."""
         self.dragging: Option | None = None
         """Volume whose slider is being dragged."""
         self.editing: Option | None = None
@@ -1492,7 +1495,8 @@ class SettingsScene(Scene):
             list[tuple[str, str]]: Button ids and labels.
 
         """
-        entries = [("reset", tr("Reset Page")), ("back", tr("Back"))]
+        reset = tr("Sure?") if self.resetting else tr("Reset Page")
+        entries = [("reset", reset), ("back", tr("Back"))]
         if self.page is Page.RESOURCES:
             entries[1:1] = [
                 ("folder", tr("Open Folder")),
@@ -1837,15 +1841,28 @@ class SettingsScene(Scene):
     def _click_button(self, pos: tuple[float, float]) -> None:
         self._act(hit_button(self.sidebar + self.buttons, pos))
 
+    def _withdraw(self, keep: str | None = None) -> None:
+        """Take back the question of a button that asks twice.
+
+        `keep` is the button just clicked: its own question stands.
+        """
+        if (self.discarding and keep != "discard") or (
+            self.resetting and keep != "reset"
+        ):
+            self.discarding = self.resetting = False
+            self.layout()
+
     def _act(self, button_id: str | None) -> None:
         """Do what a clicked or picked page or footer button asks."""
-        if self.discarding and button_id != "discard":
-            self.discarding = False
-            self.layout()
+        self._withdraw(keep=button_id)
         match button_id:
             case str() if button_id.startswith("page:"):
                 self.show_page(Page(button_id.removeprefix("page:")))
+            case "reset" if self.page is Page.CONTROLS and not self.resetting:
+                self.resetting = True
+                self.layout()
             case "reset":
+                self.resetting = False
                 reset_page(self.app, self.page, self.controls)
                 self.message = tr(
                     "{page} reset to defaults", page=tr(self.page)
@@ -1927,6 +1944,7 @@ class SettingsScene(Scene):
                 self.editing = None
         index = self.table.row_at(event.pos, self.scroll)
         if index is not None:
+            self._withdraw()  # working on the page takes a question back
             match self.rows[index]:
                 case OptionRow(option):
                     self._click_option(index, option, event)
@@ -1939,8 +1957,9 @@ class SettingsScene(Scene):
             self._click_button(event.pos)
 
     def _on_key(self, event: KeyEvent) -> None:
-        if event.pressed and event.key == keys.KEY_ESCAPE and self.discarding:
-            self.discarding = False
+        asking = self.discarding or self.resetting
+        if event.pressed and event.key == keys.KEY_ESCAPE and asking:
+            self.discarding = self.resetting = False
             self.layout()
         elif event.pressed and event.key == keys.KEY_ESCAPE:
             self._leave()
