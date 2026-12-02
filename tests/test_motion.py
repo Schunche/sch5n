@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from sch5n.client.camera import Camera
-from sch5n.client.motion import Motion
+from sch5n.client.motion import EASE, MAX_EASED, Motion
 from sch5n.game.grapple import Hook
 from sch5n.game.physics import Body
 
@@ -19,6 +19,11 @@ TICK = 1.0 / 60
 SCREEN = (1280.0, 720.0)
 SPRITE_HALF = 7
 PAN = 100.0
+DRAWN = 100.0
+"""Where a player was drawn when the server corrected it."""
+PLACE = 70.0
+"""Where the server put it."""
+EASING_TICKS = 40
 
 
 def world_with(
@@ -257,3 +262,67 @@ def test_a_zoom_is_drawn_between_ticks_too() -> None:
     with motion.shown(world, camera, 0.5):
         assert 1.0 < camera.zoom < rest
     assert camera.zoom == pytest.approx(rest)
+
+
+def test_a_correction_of_the_own_player_eases_out_instead_of_jumping() -> None:
+    """Moved by the server, the player is drawn sliding to its new place."""
+    body = Body(DRAWN, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((107.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    # The server says the player is 30 pixels further back than it drew it.
+    body.x = PLACE
+    motion.nudge(1, DRAWN - PLACE, 0.0)
+    motion.record(world, camera)
+    drawn = []
+    for _ in range(EASING_TICKS):
+        with motion.shown(world, camera, 1.0):
+            drawn.append(body.x)
+        assert body.x == pytest.approx(PLACE)  # the world is put back
+        motion.record(world, camera)
+    assert drawn[0] == pytest.approx(DRAWN)
+    # It slides in steps that are never longer than the first.
+    steps = [a - b for a, b in itertools.pairwise(drawn)]
+    assert all(step >= 0 for step in steps)
+    assert max(steps) <= (DRAWN - PLACE) * (1 - EASE) + 1e-9
+    assert drawn[-1] == pytest.approx(PLACE, abs=0.2)
+    # Once it is there nothing is moved any more.
+    assert not motion._eased  # ruff: ignore[private-member-access]
+    with motion.shown(world, camera, 1.0):
+        assert body.x == pytest.approx(PLACE)
+
+
+def test_a_big_move_of_the_own_player_is_a_teleport() -> None:
+    """A move too long to be a slip, or a respawn, is not eased."""
+    body = Body(DRAWN, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((107.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = DRAWN - 2 * MAX_EASED
+    motion.nudge(1, 2 * MAX_EASED, 0.0)
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(DRAWN - 2 * MAX_EASED)
+    body.x = PLACE
+    motion.nudge(1, DRAWN - PLACE, 0.0)
+    world.players[1].deaths = 1
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert body.x == pytest.approx(PLACE)
+
+
+def test_a_correction_is_eased_between_two_ticks_too() -> None:
+    """Drawing between ticks goes on while a correction eases out."""
+    body = Body(DRAWN, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((107.0, 14.0))
+    motion = Motion()
+    motion.record(world, camera)
+    body.x = PLACE
+    motion.nudge(1, DRAWN - PLACE, 0.0)
+    motion.record(world, camera)
+    motion.record(world, camera)
+    with motion.shown(world, camera, 0.5):
+        assert PLACE < body.x < DRAWN

@@ -28,6 +28,14 @@ SNAP_DISTANCE = 40.0
 """Pixels in one tick above which a body is taken to have jumped (a respawn,
 a teleport, a creature that appeared elsewhere) and is not smeared across
 the screen. The fastest thing that really moves is an arrow at 20."""
+EASED_AWAY = 0.1
+"""Pixels under which an easing correction has faded."""
+EASE = 0.8
+"""Share of a correction still showing a tick after it, so the own player
+the server moved slides to its place in a few ticks."""
+MAX_EASED = 160.0
+"""Pixels beyond which a correction is a teleport, not a slip, and is shown
+at once."""
 MAX_MATCHED = 160
 """Most dropped items or arrows paired with where they were a tick ago;
 past it the rest are simply drawn where they are."""
@@ -92,6 +100,11 @@ class Motion:
         """Whether to draw between ticks at all."""
         self._before: dict[tuple[str, int], Place] = {}
         self._now: dict[tuple[str, int], Place] = {}
+        self._real: dict[tuple[str, int], Place] = {}
+        """Where each body really was at the end of the last tick; `_now` is
+        where it is drawn, which differs while a correction eases out."""
+        self._eased: dict[int, Place] = {}
+        """How far each player is drawn from where it is, by id."""
         self._deaths: dict[int, int] = {}
         self._loose: list[Listed] = []
         """Items and arrows at the end of the last tick."""
@@ -99,6 +112,24 @@ class Motion:
         """Where each of them was a tick before."""
         self._poses: tuple[Pose, Pose] | None = None
         self._active = False
+
+    def nudge(self, player_id: int, dx: float, dy: float) -> None:
+        """Keep a player drawn where it was after the server moved it.
+
+        The player's place was changed by `-dx`, `-dy` (it was `dx`, `dy`
+        short of where it was drawn). From now on it is drawn that far off,
+        and the difference fades over the next ticks instead of showing as
+        a jump. A move too long to be a slip is a teleport and is shown at
+        once. Call before `record`.
+        """
+        if not (dx or dy):
+            return
+        old = self._eased.get(player_id, (0.0, 0.0))
+        shifted = (old[0] + dx, old[1] + dy)
+        if math.hypot(*shifted) > MAX_EASED:
+            self._eased.pop(player_id, None)
+        else:
+            self._eased[player_id] = shifted
 
     def hold(self) -> None:
         """Stand still: nothing moved, as in a paused single player game."""
@@ -110,18 +141,40 @@ class Motion:
     def record(self, world: WorldView, camera: Camera) -> None:
         """Take the places of the end of a tick; call once per tick."""
         self._before, self._now = self._now, {}
+        self._real = {}
+        eased = self._eased
+        for gone in eased.keys() - world.players.keys():
+            del eased[gone]
         for player_id, player in world.players.items():
             key = ("player", player_id)
             body = player.body
-            self._now[key] = (body.x, body.y)
-            if player.hook is not None:
-                self._now["hook", player_id] = (player.hook.x, player.hook.y)
+            self._real[key] = (body.x, body.y)
             # A respawn is a jump however short.
-            if self._deaths.get(player_id, player.deaths) != player.deaths:
+            respawned = (
+                self._deaths.get(player_id, player.deaths) != player.deaths
+            )
+            if respawned:
+                eased.pop(player_id, None)
+            ox, oy = eased.get(player_id, (0.0, 0.0))
+            self._now[key] = (body.x + ox, body.y + oy)
+            if (ox, oy) != (0.0, 0.0):
+                faded = (ox * EASE, oy * EASE)
+                if math.hypot(*faded) < EASED_AWAY:
+                    del eased[player_id]
+                else:
+                    eased[player_id] = faded
+            if player.hook is not None:
+                hook = (player.hook.x, player.hook.y)
+                self._real["hook", player_id] = hook
+                self._now["hook", player_id] = (hook[0] + ox, hook[1] + oy)
+            if respawned:
                 self._before.pop(key, None)
             self._deaths[player_id] = player.deaths
         for mob_id, mob in world.mobs.items():
-            self._now["mob", mob_id] = (mob.body.x, mob.body.y)
+            self._real["mob", mob_id] = self._now["mob", mob_id] = (
+                mob.body.x,
+                mob.body.y,
+            )
         loose: list[Listed] = [
             (item.body, item.stack.item.name, (item.body.x, item.body.y))
             for item in world.floating_items
@@ -146,15 +199,17 @@ class Motion:
 
         """
         before = self._before.get(key)
+        drawn = self._now.get(key)
         if (
             before is None
-            or self._now.get(key) != now
-            or not _near(before, now)
+            or drawn is None
+            or self._real.get(key) != now
+            or not _near(before, drawn)
         ):
             return now
         return (
-            _lerp(before[0], now[0], alpha),
-            _lerp(before[1], now[1], alpha),
+            _lerp(before[0], drawn[0], alpha),
+            _lerp(before[1], drawn[1], alpha),
         )
 
     @contextmanager
@@ -168,9 +223,13 @@ class Motion:
         Does nothing when `alpha` is 1, when switched off, or inside
         another `shown`.
         """
-        if not self.enabled or self._active or alpha >= 1.0:
+        if not self.enabled or self._active:
             yield
             return
+        if alpha >= 1.0 and not self._eased:
+            yield
+            return
+        alpha = min(alpha, 1.0)
         self._active = True
         saved: list[tuple[Any, float, float]] = []
         pose = camera.pose

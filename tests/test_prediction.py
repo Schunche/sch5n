@@ -122,3 +122,37 @@ def test_hook_flies_with_the_players_inputs(
         on_server.hook.y,
     )
     assert world.corrections == before
+
+
+def test_a_correction_tells_how_far_the_player_was_moved(
+    server: Server, content: Content
+) -> None:
+    """A wall that went up on the server is walked into on the client.
+
+    The player is put back when the wall arrives, and the world tells how
+    far, once, for the screen to slide the player there.
+    """
+    session = lagged(server, content)
+    world = session.world
+    assert world is not None
+    player = own_player(session)
+    assert world.take_correction() == (0.0, 0.0)
+    on_server = server.game.players[world.local_id]
+    stone = content.blocks.id_of("stone")
+    # A wall just ahead of the walker, which the client hears of a round
+    # trip late.
+    wall = int(on_server.body.x // 32) + 1
+    for row in range(SURFACE - 3, SURFACE):
+        server.game.tilemap.set(wall, row, stone)
+    shown = []
+    for _ in range(WALK_TICKS):
+        play(server, session, 1, TickInput(move_x=1))
+        shown.append(world.take_correction())
+    moved = [slip for slip in shown if slip != (0.0, 0.0)]
+    assert moved
+    assert world.corrections >= 1
+    # Walking right into a wall, it was drawn ahead of where it is.
+    assert all(dx > 0 for dx, _ in moved)
+    assert world.take_correction() == (0.0, 0.0)
+    step(server, [session], 3 * LAG_TICKS)
+    assert player.body.x == on_server.body.x

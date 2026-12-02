@@ -452,6 +452,9 @@ class ClientWorld:
         round trip, biome and who hosts."""
         self.corrections = 0
         """Times the prediction differed from the server, for debugging."""
+        self._slipped = (0.0, 0.0)
+        """How far the server moved the own player from where it was, since
+        `take_correction`."""
 
     def apply_map(self, state: MapState) -> None:
         """Take over what the server says of this player's world map.
@@ -874,6 +877,24 @@ class ClientWorld:
             player.body.y,
         ):
             self.corrections += 1
+            self._slipped = (
+                self._slipped[0] + predicted[0] - player.body.x,
+                self._slipped[1] + predicted[1] - player.body.y,
+            )
+
+    def take_correction(self) -> tuple[float, float]:
+        """Take how far the server moved the own player since last asked.
+
+        For drawing: the player is shown easing to where it is instead of
+        jumping there.
+
+        Returns:
+            tuple[float, float]: Pixels it was drawn right and down of where
+            it is now, `(0.0, 0.0)` when nothing was corrected.
+
+        """
+        slipped, self._slipped = self._slipped, (0.0, 0.0)
+        return slipped
 
     def _step_local(self, player: Player, inp: TickInput) -> None:
         """Move the own player like the server's `Game.step_player`."""

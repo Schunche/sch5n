@@ -2394,6 +2394,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.screen,
             )
         self.camera.settle()
+        self.motion.nudge(self.world.local_id, *self.world.take_correction())
         self.motion.record(self.world, self.camera)
 
     def _explore(self) -> None:
