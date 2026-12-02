@@ -314,7 +314,10 @@ def test_a_refused_cheat_says_so_in_these_words(content: Content) -> None:
     server, alice, bob = hosted(content, PLAIN)
     alice.say("/give stick")
     step(server, [alice, bob], 2)
-    assert "Cheats are off in this world." in said(alice)
+    assert (
+        "Cheats are off in this world. They are chosen when a world is "
+        "created."
+    ) in said(alice)
 
 
 def test_cheats_on_work_for_the_host_only(content: Content) -> None:

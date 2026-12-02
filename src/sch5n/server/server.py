@@ -172,7 +172,9 @@ class _Placed(Protocol):
 
 MAX_RAIN_LOOKAHEAD = 10
 """Days `/weather` looks ahead."""
-CHEATS_OFF = "Cheats are off in this world."
+CHEATS_OFF = (
+    "Cheats are off in this world. They are chosen when a world is created."
+)
 """What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
