@@ -27,10 +27,13 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import WorldRenderer, load_start_map
+from sch5n.error.exceptions import ParseError
 from sch5n.game.config import MenuBackground
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.i18n import tr, translate_line
+from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
+from sch5n.world.tilemap import TileMap
 lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.multiplayer import MultiplayerScene
 lazy from sch5n.client.scenes.settings import SettingsScene
@@ -101,11 +104,14 @@ class MenuWorld:
     def __init__(self, app: App) -> None:
         """Load the map Play would load and start it."""
         self.app = app
-        self.game = Game(
-            app.content,
-            load_start_map(app),
-            GameSetup(host_player=False),
-        )
+        try:
+            tilemap = load_start_map(app)
+        except OSError, ValueError, ParseError, RecursionError:
+            # A map that cannot be read leaves the menu an empty backdrop,
+            # not a game that does not start.
+            LOGGER.exception("Cannot read the start map for the backdrop")
+            tilemap = TileMap(app.content.blocks)
+        self.game = Game(app.content, tilemap, GameSetup(host_player=False))
         bounds = self.game.tilemap.bounds() or (0, 0, 1, 1)
         size = app.content.game.tile_size
         self.center = (

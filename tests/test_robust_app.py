@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import glfw
@@ -72,6 +73,26 @@ def test_a_cut_off_settings_file_shows_on_the_main_menu(
     broken.batch.flush()
     # Told once: the next menu has nothing to add.
     assert not MainMenu(broken).problems
+
+
+@pytest.mark.parametrize("text", ["", "{", "[" * 200_000, "[]", '{"a;b": 1}'])
+def test_a_start_map_that_cannot_be_read_still_gives_a_menu(
+    tmp_path: Path, text: str
+) -> None:
+    """`--map` names a bad file: the backdrop is empty, the menu opens."""
+    bad = tmp_path / "bad.json"
+    bad.write_text(text)
+    application = make_app(tmp_path)
+    try:
+        application.options = replace(application.options, map_path=bad)
+        menu = MainMenu(application)
+        application.switch(menu)
+        menu.update_layout()
+        menu.render()
+        application.batch.flush()
+        assert not menu.world.game.tilemap.bounds()
+    finally:
+        application.release()
 
 
 def test_settings_that_cannot_be_saved_are_told_once(
