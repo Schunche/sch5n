@@ -2533,7 +2533,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
             reason = describe_end(
-                self.session.error or tr("Disconnected"), joined=True
+                self.session.error or "Disconnected", joined=True
             )
             self.leave()
             self.app.switch(MainMenu(self.app, notice=reason))
