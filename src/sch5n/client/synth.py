@@ -41,6 +41,10 @@ starts or ends with a click."""
 ACTIVE_SHARE = 0.05
 """Part of the peak below which the tail of a sound is not counted when its
 loudness is measured."""
+MAX_CREST = 8.0
+"""Most a sound's peak may stand over its loudness before it is rounded off.
+A spiky take (the first of the sand and snow sounds) would otherwise be held
+by `PEAK` and play quieter than its other versions."""
 _SEED = 7
 _PITCHES = (1.0, 0.92, 1.1, 0.96, 1.05)
 """Pitch of each variant, as a multiple."""
@@ -1222,6 +1226,16 @@ def _measure(wave: np.ndarray) -> float:
     return float(np.sqrt(np.mean(wave[:last] ** 2)))
 
 
+def _rounded(wave: np.ndarray) -> np.ndarray:
+    # Round off peaks that stand more than `MAX_CREST` times over the
+    # loudness, softly, leaving the rest of the wave as it was.
+    knee = MAX_CREST * _measure(wave)
+    if knee <= 0 or float(np.max(np.abs(wave))) <= knee:
+        return wave
+    rounded: np.ndarray = np.tanh(wave / knee) * knee
+    return rounded
+
+
 def render(name: str, variant: int = 0) -> np.ndarray:
     """Make a sound as float samples, shaped and at its loudness.
 
@@ -1237,6 +1251,7 @@ def render(name: str, variant: int = 0) -> np.ndarray:
     if not sound.loop:
         wave = _lowpass(wave, sound.soften)
         wave = _faded(wave, FADE_IN, FADE_OUT)
+        wave = _rounded(wave)
     loudness = _measure(wave) or _EPSILON
     peak = float(np.max(np.abs(wave))) or _EPSILON
     scale = min(TARGET_RMS * sound.level / loudness, PEAK / peak)

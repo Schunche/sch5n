@@ -401,3 +401,17 @@ def test_repeating_sounds_have_versions_at_other_pitches() -> None:
         for first in range(len(waves)):
             for second in range(first + 1, len(waves)):
                 assert not np.array_equal(waves[first], waves[second])
+
+
+TAKE_SPREAD = 1.25
+"""Most the loudest take of a sound may stand over the quietest."""
+
+
+def test_takes_of_a_sound_are_about_as_loud() -> None:
+    """A spiky take is rounded off, not played quietly under the peak limit."""
+    for name in ("hit_sand", "place_snow", "break_sand", "crumple", "chisel"):
+        loudness = [
+            float(np.sqrt(np.mean(render(name, v) ** 2)))
+            for v in range(SOUNDS[name].variants)
+        ]
+        assert max(loudness) / min(loudness) < TAKE_SPREAD, name
