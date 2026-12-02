@@ -95,7 +95,9 @@ def player_id(server: Server, name: str) -> int:
         int: The id.
 
     """
-    return next(c.player_id for c in server.clients if c.name == name)
+    found = next(c.player_id for c in server.clients if c.name == name)
+    assert found is not None
+    return found
 
 
 def room(game: Game, content: Content) -> int:
@@ -120,7 +122,7 @@ def stand_in(server: Server, row: int) -> None:
         player = server.game.players[player_id(server, name)]
         player.body.x = (3 * i - 2) * TILE
         player.body.y = (row - 3) * TILE
-        player.vx = player.vy = 0.0
+        player.body.vx = player.body.vy = 0.0
         player.vitals.health = FULL_HEALTH
 
 
@@ -132,7 +134,7 @@ def back_to_room(server: Server, row: int) -> None:
         if player.body.y < (row - ROOM_HEIGHT) * TILE:
             player.body.x = (3 * i - 2) * TILE
             player.body.y = (row - 3) * TILE
-            player.vx = player.vy = 0.0
+            player.body.vx = player.body.vy = 0.0
 
 
 def wyrms(game: Game) -> list[Mob]:
@@ -173,8 +175,9 @@ def test_two_players_fight_the_wyrm_and_the_world_is_saved_midway(
         if wyrms(game):
             break
     assert wyrms(game)
-    assert alice.inventory.slots[BEACON_SLOT] is not None
-    assert alice.inventory.slots[BEACON_SLOT].amount == BEACONS - 1
+    beacons = alice.inventory.slots[BEACON_SLOT]
+    assert beacons is not None
+    assert beacons.amount == BEACONS - 1
     alice.inventory.select(SWORD_SLOT)
     sessions[0].inventory(InventoryAction.SELECT, SWORD_SLOT)
 

@@ -176,9 +176,15 @@ class Rig:
         """Called after the app took the events, before the ticks."""
         window = app.window
         window.poll = self._poll  # ty: ignore[invalid-assignment]
-        window.is_key_down = self.down_keys.__contains__  # ty: ignore[invalid-assignment]
-        window.is_mouse_down = self.down_buttons.__contains__  # ty: ignore[invalid-assignment]
+        window.is_key_down = self._key_down
+        window.is_mouse_down = self._button_down
         window.held_mods = lambda: self.mods  # ty: ignore[invalid-assignment]
+
+    def _key_down(self, key: int) -> bool:
+        return key in self.down_keys
+
+    def _button_down(self, button: int) -> bool:
+        return button in self.down_buttons
 
     def _poll(self) -> list[Event]:
         events, self.queue = self.queue, []

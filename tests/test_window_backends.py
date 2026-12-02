@@ -390,6 +390,7 @@ def test_sdl_focus_changes_become_focus_events(sdl_window: Window) -> None:
     A hidden window, as in the tests, never had it to lose.
     """
     # Buttons that earlier tests left held would be released on losing it.
+    assert isinstance(sdl_window, SdlWindow)
     sdl_window._buttons.clear()  # ruff: ignore[private-member-access]
     gained = pygame.event.Event(pygame.WINDOWFOCUSGAINED)
     lost = pygame.event.Event(pygame.WINDOWFOCUSLOST)

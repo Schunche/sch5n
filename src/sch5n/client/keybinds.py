@@ -436,8 +436,8 @@ def _context_slots(
     }
     taken: set[Binding] = set()
     repaired: set[Action] = set()
-    for action, slots in given.items():
-        own = [b for b in slots if b is not None]
+    for action, chosen in given.items():
+        own = [b for b in chosen if b is not None]
         if taken.intersection(own) or len(set(own)) < len(own):
             LOGGER.warning(
                 "Binding of %s %s repeats one used before it; using its "
@@ -453,7 +453,7 @@ def _context_slots(
         if action in given and action not in repaired:
             slots[action] = given[action]
             continue
-        free = [b for b in _slots(texts) if b not in taken]
+        free = [b for b in _slots(texts) if b is not None and b not in taken]
         taken.update(free)
         slots[action] = tuple(free + [None] * (SLOTS - len(free)))
     return slots

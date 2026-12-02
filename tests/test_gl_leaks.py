@@ -75,7 +75,8 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     # being forgotten.
     application.ctx.gc_mode = "context_gc"
     yield application
-    application.ctx.gc_mode = None
+    # The stubs only know the named modes, but `None` turns it off.
+    application.ctx.gc_mode = None  # pyright: ignore[reportAttributeAccessIssue]
     application.release()
 
 
@@ -142,6 +143,7 @@ def test_many_frames_over_new_land_keep_the_objects_steady(app: App) -> None:
     tilemap = TileMap(app.content.blocks)
     tilemap.terrain = Terrain(app.content.blocks, 3)
     play = PlayScene.singleplayer(app, World("leaks", tilemap, {}))
+    assert play.server is not None
     game = play.server.game
     player_id = next(iter(game.players))
     for _ in range(GAME_TICKS):

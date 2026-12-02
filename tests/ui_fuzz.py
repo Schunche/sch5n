@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.game.player import Player
     from sch5n.math.rect import Rect
+    from sch5n.net.protocol import InventoryAction
     from sch5n.server.server import Server
 
 Position = tuple[float, float]
@@ -203,13 +204,15 @@ class Fuzzer:
         session = play.session
         inventory, click_chest = session.inventory, session.click_chest
 
-        def spy_inventory(action: object, *args: object, **kw: object) -> None:
+        def spy_inventory(
+            action: InventoryAction, *args: object, **kw: object
+        ) -> None:
             self.sent.append(getattr(action, "name", str(action)))
-            inventory(action, *args, **kw)  # ty: ignore[invalid-argument-type]
+            inventory(action, *args, **kw)  # pyright: ignore[reportArgumentType]
 
         def spy_click(*args: object, **kw: object) -> None:
             self.sent.append("CHEST_CLICK")
-            click_chest(*args, **kw)  # ty: ignore[invalid-argument-type]
+            click_chest(*args, **kw)  # pyright: ignore[reportArgumentType]
 
         session.inventory = spy_inventory  # ty: ignore[invalid-assignment]
         session.click_chest = spy_click  # ty: ignore[invalid-assignment]
