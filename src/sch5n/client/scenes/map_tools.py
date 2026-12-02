@@ -481,7 +481,33 @@ class MapScene(Scene):
         if settings:
             parts.append(tr("{key}: controls", key=settings.label))
         parts.append(tr("Esc: quit"))
-        return ["  ".join(parts)]
+        return self._wrapped(parts)
+
+    def _wrapped(self, parts: list[str]) -> list[str]:
+        """Put the parts of the status text on as few lines as fit.
+
+        The text stays clear of the palette; a part wider than the room
+        left is cut with an ellipsis.
+
+        Returns:
+            list[str]: Lines of text.
+
+        """
+        app = self.app
+        size = app.ui.font(STATUS_SIZE)
+        margin = app.ui.px(STATUS_MARGIN)
+        room = app.screen[0] - margin
+        if self.editing:
+            room = self.palette_panel().x - margin
+        room = max(room - margin, 1)
+        lines: list[str] = []
+        for part in parts:
+            joined = f"{lines[-1]}  {part}" if lines else part
+            if lines and app.text.measure(joined, size)[0] <= room:
+                lines[-1] = joined
+            else:
+                lines.append(app.text.fit(part, size, room))
+        return lines
 
     def _selected_region(self) -> Region:
         block, variant = self.palette[self.selected]
