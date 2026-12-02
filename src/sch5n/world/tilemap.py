@@ -110,7 +110,8 @@ class TileMap:  # ruff: ignore[too-many-public-methods]
         """Called with the tile after `set` turned it into another block, by
         whatever did it. The game uses it to wake water and loose blocks."""
         self.on_chunk: Callable[[int, int], None] | None = None
-        """Called with the chunk coordinate after `ensure` made a chunk."""
+        """Called with the chunk coordinate after `ensure` made a chunk, or
+        `decode_chunks` put one that was sent in its place."""
         self.floor: int | None = None
         """First row of the hard floor, `None` for a map without one. Every
         tile from this row down reads as the unbreakable floor block and

@@ -828,3 +828,5 @@ def decode_chunks(chunks: list[ChunkData], tilemap: TileMap) -> None:
             if (before := tilemap.chunks.get((data.x, data.y))) is not None:
                 chunk.revision = before.revision + 1
             tilemap.chunks[data.x, data.y] = chunk
+            if tilemap.on_chunk is not None:
+                tilemap.on_chunk(data.x, data.y)

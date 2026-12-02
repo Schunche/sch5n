@@ -84,19 +84,29 @@ class Swing:
 
 @dataclass(slots=True)
 class DoorSwings:
-    """Notices doors changing state and draws them in between."""
+    """Notices doors changing state and draws them in between.
+
+    The tile map tells it which tiles changed and which chunks came in, so a
+    tick costs what changed, not how much of the world has been seen.
+    """
 
     partner: np.ndarray
     opened: np.ndarray
     tile_size: int
     swings: dict[IntTuple2, Swing] = field(default_factory=dict)
-    _seen: dict[IntTuple2, tuple[int, dict[IntTuple2, tuple[int, int]]]] = (
-        field(default_factory=dict)
+    _doors: dict[IntTuple2, dict[IntTuple2, tuple[int, int]]] = field(
+        default_factory=dict
     )
-    """Per chunk: its revision and the doors in it as `tile: (block, variant)`
-    when they were last looked at."""
+    """Per chunk, the doors in it as `tile: (block, variant)` when they were
+    last looked at."""
+    _tilemap: TileMap | None = None
+    """The map whose changes are watched."""
+    _tiles: set[IntTuple2] = field(default_factory=set)
+    """Tiles that changed since the last tick."""
+    _chunks: set[IntTuple2] = field(default_factory=set)
+    """Chunks that came in since the last tick."""
 
-    def _doors(
+    def _find(
         self, key: IntTuple2, tilemap: TileMap
     ) -> dict[IntTuple2, tuple[int, int]]:
         """Find the doors of a chunk.
@@ -118,31 +128,81 @@ class DoorSwings:
             for r, c in zip(rows, cols, strict=True)
         }
 
+    def _watch(self, tilemap: TileMap) -> None:
+        """Start listening to a map, and take stock of the doors it has."""
+        self._tilemap = tilemap
+        self._tiles.clear()
+        self._chunks.clear()
+        self._doors = {key: self._find(key, tilemap) for key in tilemap.chunks}
+        changed, arrived = tilemap.on_change, tilemap.on_chunk
+
+        def tile_changed(x: int, y: int) -> None:
+            self._tiles.add((x, y))
+            if changed is not None:
+                changed(x, y)
+
+        def chunk_arrived(cx: int, cy: int) -> None:
+            self._chunks.add((cx, cy))
+            if arrived is not None:
+                arrived(cx, cy)
+
+        tilemap.on_change = tile_changed
+        tilemap.on_chunk = chunk_arrived
+
+    def _swing(
+        self,
+        tile: IntTuple2,
+        before: tuple[int, int] | None,
+        now: tuple[int, int],
+    ) -> None:
+        """Start a swing when a door became the other state of its pair."""
+        if before is None or before[0] == now[0]:
+            return
+        if self.partner[now[0]] != before[0]:
+            return
+        opening = bool(self.opened[now[0]])
+        closed = before[0] if opening else now[0]
+        self.swings[tile] = Swing(tile, closed, opening, now[1])
+
     def tick(self, tilemap: TileMap) -> None:
         """Start a swing for every door that changed state, and move on."""
         for tile in [t for t, s in self.swings.items() if s.done]:
             del self.swings[tile]
         for swing in self.swings.values():
             swing.age += 1
-        for key in self._seen.keys() - tilemap.chunks.keys():
-            del self._seen[key]
-        for key, chunk in tilemap.chunks.items():
-            known = self._seen.get(key)
-            if known is not None and known[0] == chunk.revision:
+        if tilemap is not self._tilemap:
+            self._watch(tilemap)
+            return
+        self._rescan(tilemap)
+        self._recheck(tilemap)
+
+    def _rescan(self, tilemap: TileMap) -> None:
+        """Read the chunks that came in again."""
+        for key in self._chunks:
+            known = self._doors.get(key)
+            doors = self._doors[key] = self._find(key, tilemap)
+            if known is not None:
+                for tile, now in doors.items():
+                    self._swing(tile, known.get(tile), now)
+        self._chunks.clear()
+
+    def _recheck(self, tilemap: TileMap) -> None:
+        """Look at the tiles that changed."""
+        for tile in self._tiles:
+            key = (tile[0] >> CHUNK_SHIFT, tile[1] >> CHUNK_SHIFT)
+            doors = self._doors.get(key)
+            block = tilemap.get(*tile)
+            if not self.partner[block]:
+                if doors is not None:
+                    doors.pop(tile, None)
                 continue
-            doors = self._doors(key, tilemap)
-            self._seen[key] = (chunk.revision, doors)
-            if known is None:
-                continue
-            for tile, (block, variant) in doors.items():
-                before = known[1].get(tile)
-                if before is None or before[0] == block:
-                    continue
-                if self.partner[block] != before[0]:
-                    continue
-                opening = bool(self.opened[block])
-                closed = before[0] if opening else block
-                self.swings[tile] = Swing(tile, closed, opening, variant)
+            if doors is None:
+                doors = self._doors[key] = {}
+            now = (block, tilemap.get_variant(*tile))
+            before = doors.get(tile)
+            doors[tile] = now
+            self._swing(tile, before, now)
+        self._tiles.clear()
 
     def hide(self, rows: np.ndarray) -> np.ndarray:
         """Make the rows of the doors that are closing see-through.

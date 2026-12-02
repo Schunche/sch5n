@@ -4,13 +4,15 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from sch5n.client.door_swing import FRAME_TICKS, FRAMES, DoorSwings, door_pairs
 from sch5n.client.render.batch import INSTANCE_FLOATS
-from sch5n.world.tilemap import TileMap
+from sch5n.net.protocol import decode_chunks, encode_chunks
+from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
@@ -121,3 +123,47 @@ def test_a_closing_door_hides_its_tile_and_draws_both_pictures(
     assert drawn[0, 2] == SIZE
     assert 0 < drawn[1, 2] < SIZE
     assert (drawn[:, 0] == 0).all()
+
+
+def test_a_tick_looks_at_what_changed_not_at_every_chunk(
+    content: Content, swings: DoorSwings
+) -> None:
+    """Chunks nobody touched are not read again, however many there are."""
+    blocks = content.blocks
+    tilemap = TileMap(blocks)
+    stone = blocks.id_of("stone")
+    for column in range(40):
+        tilemap.set(column * CHUNK_SIZE, 0, stone)
+    tilemap.set(3, 3, blocks.id_of("wooden_door"))
+    swings.tick(tilemap)
+    with patch.object(
+        DoorSwings,
+        "_find",
+        autospec=True,
+        side_effect=DoorSwings._find,  # ruff: ignore[private-member-access]
+    ) as find:
+        for _ in range(5):
+            swings.tick(tilemap)
+        assert not find.call_args_list
+        tilemap.set(3, 3, blocks.id_of("wooden_door_open"))
+        swings.tick(tilemap)
+        assert (3, 3) in swings.swings
+        # A chunk that arrives with a door in the other state swings it too.
+        other = TileMap(blocks)
+        other.set(3, 3, blocks.id_of("wooden_door"))
+        decode_chunks(encode_chunks(other), tilemap)
+        swings.tick(tilemap)
+        assert [call.args[1] for call in find.call_args_list] == [(0, 0)]
+    assert not swings.swings[3, 3].opening
+
+
+def test_a_door_swing_keeps_other_listeners_of_the_map(
+    content: Content, swings: DoorSwings
+) -> None:
+    """The map's own hooks still run once the swings listen too."""
+    tilemap = TileMap(content.blocks)
+    heard: list[tuple[int, int]] = []
+    tilemap.on_change = lambda x, y: heard.append((x, y))
+    swings.tick(tilemap)
+    tilemap.set(1, 1, content.blocks.id_of("stone"))
+    assert heard == [(1, 1)]
