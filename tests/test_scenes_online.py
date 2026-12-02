@@ -313,7 +313,7 @@ def test_join_checks_name_and_address(screen: MultiplayerScene) -> None:
     """Missing names and bad addresses stay on the screen."""
     screen.name.text = "  "
     screen.join("127.0.0.1:1")
-    assert screen.message == "Type a name first"
+    assert screen.message == "Type your name first"
     assert screen.focused is screen.name
     screen.name.text = "Guest"
     screen.join("host:notaport")

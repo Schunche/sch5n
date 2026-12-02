@@ -477,7 +477,7 @@ class MultiplayerScene(Scene):
             self.address.text = address
         player = " ".join(self.name.text.split())
         if not player:
-            self.message = tr("Type a name first")
+            self.message = tr("Type your name first")
             self.focused = self.name
             return
         try:
