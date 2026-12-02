@@ -2620,3 +2620,7 @@ Design findings left for the owner (nothing changed):
 
 - Reviewed lightmap `torch_field`, both `scenery.frag` copies (in sync), `_free_trapped`, `_lost_interest`, terrain 27 and 28, the pause-menu Achievements button, the recipe-book arrow tooltip, `FloatingItem._nearest_room`, the shovel numbers and the new tips; checked by small experiments (walk of 6000 ticks on three generated worlds never sits inside blocks; v27 against v28 chunks differ only by added walls on air, blocks identical).
 - Hungarian grappling hook description began its second sentence in lowercase ("hatótávon belül"); fixed, with a test that no Hungarian text has a lowercase word after the end of a sentence (`tests/test_i18n_data.py`).
+
+## Polish mob leftovers (worker X2) (2026-12-02)
+
+- `Game._call_pet` put a far pet with its left edge at the owner's centre (half inside the owner, and in a wall in a shaft). It now looks up to `PET_CALL_REACH` (4) tiles either side, nearest first, for a spot where the whole body fits (`_body_fits`) with ground under it, falling back to a fitting spot without ground and then to the owner's own column. Tests: `tests/test_mobs.py`.

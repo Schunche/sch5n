@@ -1108,6 +1108,47 @@ def test_a_far_tamed_wolf_joins_its_player(content: Content) -> None:
     assert abs(wolf.body.center[0] - game.player.body.center[0]) < 3 * size
 
 
+def test_a_called_wolf_stands_beside_its_player(content: Content) -> None:
+    """A far pet is put on free ground next to the owner, not on them."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    wolf = Mob(KINDS["wolf"], (40 * size, 9 * size))
+    wolf.tamed = True
+    game.mobs[1] = wolf
+    game.tick(TickInput())
+    owner = game.player.body
+    # Neither overlapping the owner nor off the ground they stand on.
+    assert not wolf.body.rect.collides(owner.rect)
+    assert wolf.body.y + wolf.body.h == owner.y + owner.h
+    assert abs(wolf.body.center[0] - owner.center[0]) <= 2 * size
+
+
+def test_a_called_wolf_skips_the_wall_beside_its_player(
+    content: Content,
+) -> None:
+    """In a one-tile shaft the pet is put on the free side, clear of rock."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    size = content.game.tile_size
+    stone = content.blocks.id_of("stone")
+    owner = game.player.body
+    column = int(owner.center[0] // size)
+    row = int((owner.y + owner.h) // size)
+    wolf = Mob(KINDS["wolf"], (40 * size, 9 * size))
+    wolf.tamed = True
+    # Rock fills the left side of the owner's row and the one above.
+    for beside in range(column - 4, column):
+        for up in range(3):
+            game.tilemap.set(beside, row - 1 - up, stone)
+    game._call_pet(wolf, game.player)  # ruff: ignore[private-member-access]
+    solid = content.blocks.solid
+    x0 = int(wolf.body.x // size)
+    x1 = int((wolf.body.x + wolf.body.w - 1) // size)
+    for x in range(x0, x1 + 1):
+        for y in range(int(wolf.body.y // size), row):
+            assert not solid[game.tilemap.get(x, y)]
+    assert wolf.body.center[0] > owner.center[0]
+
+
 def test_meat_heals_a_hurt_tamed_wolf(content: Content) -> None:
     """Feeding a hurt pet restores health, and a healthy one is left be."""
     from sch5n.game.inventory import ItemStack  # ruff: ignore[import-outside-top-level]

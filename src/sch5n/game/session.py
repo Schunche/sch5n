@@ -450,6 +450,8 @@ BLOOMS = (
 BLOOM_REACH = 2
 """Columns either side of the clicked grass that may bloom too."""
 BLOOM_CHANCE = 0.5
+PET_CALL_REACH = 4
+"""Tiles either side of its player where a called pet looks for room."""
 PET_SIGHT = 8
 """Tiles within which a tamed wolf goes for hostile creatures."""
 MILKERS = ("cow", "goat")
@@ -4478,8 +4480,33 @@ class Game:  # ruff: ignore[too-many-public-methods]
         size = self.config.tile_size
         if math.dist(owner.body.center, pet.body.center) <= PET_LEASH * size:
             return
-        pet.body.x = owner.body.center[0]
-        pet.body.y = owner.body.y
+        # Feet level of the owner, rounded down to the row they stand in.
+        bottom = math.ceil((owner.body.y + owner.body.h) / size - 1e-6)
+        column = int(owner.body.center[0] // size)
+        spot = (column, bottom)
+        blocks = self.tilemap.blocks
+        # Free spots beside the owner, nearest first, either side, with
+        # ground to stand on (the first without is the second choice).
+        spare = None
+        for reach in range(1, PET_CALL_REACH + 1):
+            for beside in (column - reach, column + reach):
+                if not self._body_fits(pet.kind, beside, bottom):
+                    continue
+                floor = self.tilemap.region(
+                    beside, bottom, beside + 1, bottom + 1
+                )
+                if blocks.solid[floor].all():
+                    spot = (beside, bottom)
+                    break
+                spare = spare or (beside, bottom)
+            else:
+                continue
+            break
+        else:
+            spot = spare or spot
+        width, height = pet.kind.size
+        pet.body.x = spot[0] * size + (size - width) / 2
+        pet.body.y = spot[1] * size - height
         pet.body.vx = pet.body.vy = 0.0
 
     def _lay_egg(self, mob: Mob) -> None:
