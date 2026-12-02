@@ -781,16 +781,19 @@ class Caves:
         x0, _, x1, _ = trail.box
         first = math.floor(x0)
         ground = self._ground(np.arange(first, math.ceil(x1) + 1))
-        for (x, y), radius in zip(trail.points, trail.radii, strict=True):
-            near = ground[
-                max(0, math.floor(x - reach) - first) : math.ceil(x + reach)
-                - first
-                + 1
-            ]
-            wet = near[near > self._dry]
-            if len(wet) and y - radius - WALL_WIGGLE[0] < wet.max() + WET_ROOF:
-                return False
-        return True
+        # The highest wet ground within reach of each point, all at once.
+        x, y = trail.points[:, 0], trail.points[:, 1]
+        low = np.maximum(0, np.floor(x - reach).astype(np.int64) - first)
+        high = np.ceil(x + reach).astype(np.int64) - first + 1
+        spots = low[:, None] + np.arange(max(1, int((high - low).max())))
+        wet = np.where(ground > self._dry, ground, -(1 << 40))
+        inside = (spots < high[:, None]) & (spots < len(ground))
+        highest = np.where(
+            inside, wet[np.minimum(spots, len(ground) - 1)], -(1 << 40)
+        ).max(axis=1)
+        return not bool(
+            (y - trail.radii - WALL_WIGGLE[0] < highest + WET_ROOF).any()
+        )
 
     def _slope(self, x: int, top: int, side: int, bits: int) -> Trail | None:
         """Lay out a tunnel that slopes from a hillside down to a cavern.
@@ -1027,7 +1030,7 @@ class Caves:
                 ] = False
         out[by0 - top : by1 - top, bx0 - left : bx1 - left] |= cut
 
-    def _touches(
+    def _touches(  # ruff: ignore[too-many-locals]
         self, trail: Trail, gx: np.ndarray, gy: np.ndarray
     ) -> np.ndarray:
         """Tell which of some tiles a trail cuts through.
@@ -1039,14 +1042,30 @@ class Caves:
         amount, length = WALL_WIGGLE
         wiggle = amount * noise2(self._salts["cave_wall"], gx, gy, length)
         hit = np.zeros(gx.shape, dtype=bool)
+        if not gx.size:
+            return hit
         points, radii = trail.points, trail.radii
-        for n in range(len(points) - 1):
-            (px, py), (qx, qy) = points[n], points[n + 1]
-            vx, vy = qx - px, qy - py
-            length2 = max(vx * vx + vy * vy, 1e-9)
+        # The pieces of the line within reach of any of the tiles, all at
+        # once, a few at a time to keep the arrays small.
+        reach = float(radii.max()) + amount + 1
+        starts, ends = points[:-1], points[1:]
+        near = np.nonzero(
+            (np.minimum(starts[:, 0], ends[:, 0]) - reach <= gx.max())
+            & (np.maximum(starts[:, 0], ends[:, 0]) + reach >= gx.min())
+            & (np.minimum(starts[:, 1], ends[:, 1]) - reach <= gy.max())
+            & (np.maximum(starts[:, 1], ends[:, 1]) + reach >= gy.min())
+        )[0]
+        lift = (slice(None), *(None,) * hit.ndim)
+        batch = max(1, 100_000 // hit.size)
+        for first in range(0, len(near), batch):
+            n = near[first : first + batch]
+            px, py = starts[n, 0][lift], starts[n, 1][lift]
+            vx, vy = ends[n, 0][lift] - px, ends[n, 1][lift] - py
+            length2 = np.maximum(vx * vx + vy * vy, 1e-9)
             t = np.clip(((gx - px) * vx + (gy - py) * vy) / length2, 0.0, 1.0)
             away = np.hypot(gx - px - t * vx, gy - py - t * vy)
-            hit |= away < radii[n] + (radii[n + 1] - radii[n]) * t + wiggle
+            r0, r1 = radii[n][lift], radii[n + 1][lift]
+            hit |= (away < r0 + (r1 - r0) * t + wiggle).any(axis=0)
         for row, first, last in trail.shelves:
             hit &= ~((gy == row) & (gx >= first) & (gx <= last))
         return hit
