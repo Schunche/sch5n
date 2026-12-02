@@ -400,3 +400,23 @@ def test_the_message_has_its_own_room_under_the_last_world(
     finally:
         app.window.set_size(before)
         app._update_viewport()
+
+
+@pytest.mark.parametrize("size", [(800, 600), (1280, 720)])
+def test_the_new_world_hint_has_room_under_the_choices(
+    app: App, screen: WorldsScene, size: tuple[int, int]
+) -> None:
+    """The hint's lines start under the last choice, not over it."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        form = NewWorldScene(app, screen, screen.back)
+        form.update_layout()
+        choices = [b for b in form.buttons if b.id not in {"create", "back"}]
+        lines = form._message_lines * app.ui.font(14)
+        top = form.panel.bottom - form.bottom_padding - lines
+        assert top >= max(b.rect.bottom for b in choices)
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()

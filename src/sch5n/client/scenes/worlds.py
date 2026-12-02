@@ -83,6 +83,8 @@ EMPTY_SIZE = 16
 """Size of the text shown instead of an empty list."""
 MESSAGE_LINES = 2
 """Lines the message at the bottom of the panel may take."""
+LOW_WINDOW = 480
+"""Height under which the message has a single line, to keep rows."""
 MESSAGE_GAPS = 2 * GAP
 """Room for the message at the bottom of the panel: its lines and this."""
 CARET_BLINK_TICKS = 30
@@ -211,19 +213,28 @@ class WorldsScene(Scene):
             self.app.update_settings(player_name=name)
         return True
 
+    @property
+    def _message_lines(self) -> int:
+        """Lines the message may take: one in a low window."""
+        return 1 if self.app.screen[1] < LOW_WINDOW else MESSAGE_LINES
+
     def _message_room(self) -> int:
         """Height kept for the message at the bottom of the panel.
 
         The lines count at the size the text is drawn in, which a pixel font
-        keeps from shrinking as far as the rest does.
+        keeps from shrinking as far as the rest does. A low window has no
+        height to give: there the text is as high as the buttons allow.
 
         Returns:
             int: Pixels.
 
         """
         style = self.app.ui
+        if self.app.screen[1] < LOW_WINDOW:
+            return style.px(MESSAGE_GAPS + TEXT_SIZE)
         return round(
-            style.px(MESSAGE_GAPS) + MESSAGE_LINES * style.font(TEXT_SIZE)
+            style.px(MESSAGE_GAPS)
+            + self._message_lines * style.font(TEXT_SIZE)
         )
 
     def _place_panel(self) -> None:
@@ -254,17 +265,17 @@ class WorldsScene(Scene):
     def _draw_message(self, size: float, pad: float) -> None:
         """Draw the message at the bottom of the panel, wrapped to its width.
 
-        What does not fit in `MESSAGE_LINES` lines is cut with dots.
+        What does not fit in the lines allowed is cut with dots.
         """
         if not self.message:
             return
         app, style = self.app, self.app.ui
         width = self.panel.w - 2 * pad
         lines = wrap_to_width(app.text, self.message, size, width)
-        if len(lines) > MESSAGE_LINES:
-            rest = " ".join(lines[MESSAGE_LINES - 1 :])
+        if len(lines) > self._message_lines:
+            rest = " ".join(lines[self._message_lines - 1 :])
             lines = [
-                *lines[: MESSAGE_LINES - 1],
+                *lines[: self._message_lines - 1],
                 app.text.fit(rest, size, width),
             ]
         bottom = self.panel.bottom - pad - size / 2
