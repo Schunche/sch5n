@@ -72,6 +72,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     acts_on_world,
+    quick_move_refusal,
 )
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import DEFAULTS, Action, Context
@@ -144,6 +145,7 @@ from sch5n.game.session import (
     MIN_SPRINT_HUNGER,
     TickInput,
 )
+from sch5n.game.smelting import FUEL, INPUT
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER, WELL_FED
 from sch5n.game.worldmap import view_area
 from sch5n.i18n import tr, translate_line
@@ -1982,12 +1984,49 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             shift = bool(self.app.window.held_mods() & keys.MOD_SHIFT)
             self.mouse.sweep_over(pos, self._spot_at, shift=shift)
 
+    def _explain_refusal(self, spot: Spot) -> None:
+        """Say why a shift click moves nothing, if that is so."""
+        inventory, chest = self.world.inventory, self.world.chest
+        furnace = chest is not None and self._is_furnace()
+        stack = (
+            inventory[spot.key]
+            if spot.kind is SpotKind.BAG
+            and isinstance(spot.key, int)
+            and 0 <= spot.key < len(inventory)
+            else None
+        )
+        reason = quick_move_refusal(
+            inventory,
+            spot,
+            chest,
+            span=self._furnace_span(stack),
+            furnace=furnace,
+        )
+        if reason is not None:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+
+    def _furnace_span(self, stack: ItemStack | None) -> tuple[int, int] | None:
+        """Choose the furnace slots a stack may be shift clicked into.
+
+        Returns:
+            tuple[int, int] | None: Half-open slot range, `None` if the
+            furnace takes no such thing, or none is open.
+
+        """
+        if stack is None or self.world.chest is None or not self._is_furnace():
+            return None
+        if stack.item.name in self.app.content.smelting:
+            return (INPUT, INPUT + 1)
+        return (FUEL, FUEL + 1) if stack.item.spec.fuel > 0 else None
+
     def _quick_move(self, spot: Spot) -> None:
         """Shift click a slot: ask the server to move what is in it.
 
         One action per slot; the server checks it like any other click.
         """
         key = spot.key
+        self._explain_refusal(spot)
         match spot.kind:
             case SpotKind.BAG if isinstance(key, int):
                 size = len(self.world.inventory)

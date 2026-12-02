@@ -11,14 +11,16 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options
+from sch5n.client.inventory_mouse import Spot, SpotKind, quick_move_refusal
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import KeyEvent, WindowError
-from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
+from sch5n.game.inventory import HOTBAR_SIZE, Inventory, ItemStack
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from sch5n.client.window import Window
+    from sch5n.game.content import Content
     from sch5n.game.player import Player
     from sch5n.math.rect import Rect
 
@@ -124,3 +126,90 @@ def test_a_number_key_over_a_slot_swaps_it_into_the_hotbar(
     press(play, monkeypatch, keys.KEY_3, slot)
     assert inventory.selected == THIRD
     play.leave()
+
+
+SIZE = HOTBAR_SIZE + 6
+
+
+def packed(content: Content, start: int, size: int = SIZE) -> Inventory:
+    """Make an inventory whose slots from `start` hold full stacks of stone.
+
+    Returns:
+        Inventory: The inventory.
+
+    """
+    inventory = Inventory(size)
+    stone = content.items["cobblestone"]
+    for index in range(start, size):
+        inventory.slots[index] = ItemStack(stone, stone.spec.max_stack)
+    return inventory
+
+
+def test_a_shift_click_that_cannot_move_says_why(content: Content) -> None:
+    """The notice names what is full; a move that works says nothing."""
+    log = ItemStack(content.items["oak_log"], LOGS)
+    inventory = packed(content, HOTBAR_SIZE)
+    inventory.slots[0] = log
+    here = Spot(SpotKind.BAG, 0)
+    assert quick_move_refusal(inventory, here) == "The backpack is full"
+    inventory.slots[HOTBAR_SIZE] = None
+    assert quick_move_refusal(inventory, here) is None
+    # From the backpack to a full hotbar.
+    inventory = packed(content, 0)
+    inventory.slots[HOTBAR_SIZE] = log
+    there = Spot(SpotKind.BAG, HOTBAR_SIZE)
+    assert quick_move_refusal(inventory, there) == "The hotbar is full"
+    # An empty slot has nothing to explain.
+    inventory.slots[SIZE - 1] = None
+    assert quick_move_refusal(inventory, Spot(SpotKind.BAG, SIZE - 1)) is None
+
+
+def test_a_full_chest_or_inventory_is_named(content: Content) -> None:
+    """Into a full chest, out of one into a full inventory, off the body."""
+    log = ItemStack(content.items["oak_log"], LOGS)
+    inventory = Inventory(SIZE)
+    inventory.slots[0] = log
+    chest = packed(content, 0, 4)
+    assert (
+        quick_move_refusal(inventory, Spot(SpotKind.BAG, 0), chest)
+        == "The chest is full"
+    )
+    chest.slots[1] = log
+    full = packed(content, 0)
+    assert (
+        quick_move_refusal(full, Spot(SpotKind.CHEST, 1), chest)
+        == "Your inventory is full"
+    )
+    assert (
+        quick_move_refusal(inventory, Spot(SpotKind.CHEST, 1), chest) is None
+    )
+    full.armor[0] = ItemStack(content.items["leather_cap"], 1)
+    assert (
+        quick_move_refusal(full, Spot(SpotKind.ARMOR, 0))
+        == "Your inventory is full"
+    )
+    assert quick_move_refusal(inventory, Spot(SpotKind.ARMOR, 0)) is None
+
+
+def test_a_furnace_says_what_it_does_not_take(content: Content) -> None:
+    """With no slot for the stack, or a full one, the furnace says so."""
+    inventory = Inventory(SIZE)
+    inventory.slots[0] = ItemStack(content.items["leather_cap"], 1)
+    furnace = Inventory(3)
+    spot = Spot(SpotKind.BAG, 0)
+    assert (
+        quick_move_refusal(inventory, spot, furnace, furnace=True)
+        == "The furnace takes only ore and fuel"
+    )
+    log = ItemStack(content.items["oak_log"], LOGS)
+    inventory.slots[0] = log
+    span = (1, 2)
+    assert (
+        quick_move_refusal(inventory, spot, furnace, span=span, furnace=True)
+        is None
+    )
+    furnace.slots[1] = ItemStack(content.items["oak_log"], 64)
+    assert (
+        quick_move_refusal(inventory, spot, furnace, span=span, furnace=True)
+        == "The furnace slot is full"
+    )

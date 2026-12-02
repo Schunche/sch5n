@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client import keys
 from sch5n.game.inventory import HOTBAR_SIZE
+from sch5n.i18n import tr
 from sch5n.net.protocol import InventoryAction
 
 if TYPE_CHECKING:
@@ -53,6 +54,87 @@ class Spot:
     kind: SpotKind
     key: int | str
     """Slot number, or the item's name on the palette."""
+
+
+def _contents(*stores: Inventory | None) -> list[tuple[str, int] | None]:
+    """List what slots hold, to tell whether a move changed anything.
+
+    Returns:
+        list[tuple[str, int] | None]: Item name and amount of each slot,
+        the crafting grid and the armor of every inventory given.
+
+    """
+    return [
+        None if stack is None else (stack.item.name, stack.amount)
+        for store in stores
+        if store is not None
+        for stack in (*store.slots, *store.crafting, *store.armor)
+    ]
+
+
+def _bag_full(key: int, chest: Inventory | None, *, furnace: bool) -> str:
+    """Name what is full when a shift click on a slot of the bag fails.
+
+    Returns:
+        str: The notice.
+
+    """
+    if furnace:
+        return tr("The furnace slot is full")
+    if chest is not None:
+        return tr("The chest is full")
+    return (
+        tr("The backpack is full")
+        if key < HOTBAR_SIZE
+        else tr("The hotbar is full")
+    )
+
+
+def quick_move_refusal(
+    inventory: Inventory,
+    spot: Spot,
+    chest: Inventory | None = None,
+    *,
+    span: tuple[int, int] | None = None,
+    furnace: bool = False,
+) -> str | None:
+    """Say why a shift click on a slot moves nothing.
+
+    The move is tried on copies, as the server will do it. `span` is where a
+    furnace takes the slot's stack, `None` if it takes it nowhere.
+
+    Returns:
+        str | None: The reason; `None` when something moves, or the slot is
+        empty and has nothing to say.
+
+    """
+    key = spot.key
+    if not isinstance(key, int):
+        return None
+    size = len(inventory)
+    mine = inventory.copy(share_land=True)
+    theirs = None if chest is None else chest.copy(share_land=True)
+    full = tr("Your inventory is full")
+    match spot.kind:
+        case SpotKind.BAG if 0 <= key < size:
+            held = inventory[key] is not None
+            if held and furnace and span is None:
+                return tr("The furnace takes only ore and fuel")
+            mine.quick_move(key, theirs, span)
+            full = _bag_full(key, chest, furnace=furnace)
+        case SpotKind.BAG if 0 <= key - size < len(inventory.crafting):
+            held = inventory.crafting[key - size] is not None
+            mine.stow_crafting(key - size)
+        case SpotKind.CHEST if theirs is not None and 0 <= key < len(theirs):
+            held = theirs[key] is not None
+            mine.take_from(theirs, key)
+        case SpotKind.ARMOR if 0 <= key < len(inventory.armor):
+            held = inventory.armor[key] is not None
+            mine.armor_quick(key)
+        case _:
+            return None
+    unmoved = _contents(mine, theirs) == _contents(inventory, chest)
+    return full if held and unmoved else None
 
 
 @dataclass(slots=True)
