@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
     from sch5n.client.world_view import WorldView
+    from sch5n.game.physics import Body
 
 SNAP_DISTANCE = 40.0
 """Pixels in one tick above which a body is taken to have jumped (a respawn,
@@ -94,8 +95,13 @@ def _pair(now: Sequence[Listed], before: Sequence[Listed]) -> dict[int, Place]:
 class Motion:
     """Where bodies were a tick ago and now, for drawing in between."""
 
-    def __init__(self) -> None:
-        """Create a recorder that has seen nothing yet."""
+    def __init__(self, tile_size: int = 0) -> None:
+        """Create a recorder that has seen nothing yet.
+
+        With a `tile_size`, a player is never drawn off its place into a
+        block: a slide that would go through one is cut short.
+        """
+        self.tile_size = tile_size
         self.enabled = True
         """Whether to draw between ticks at all."""
         self._before: dict[tuple[str, int], Place] = {}
@@ -156,6 +162,12 @@ class Motion:
             if respawned:
                 eased.pop(player_id, None)
             ox, oy = eased.get(player_id, (0.0, 0.0))
+            if (ox, oy) != (0.0, 0.0) and self._embedded(world, body, ox, oy):
+                # Sliding through a wall that stands where the player was
+                # drawn: shown where it is instead.
+                del eased[player_id]
+                ox = oy = 0.0
+                self._before.pop(key, None)
             self._now[key] = (body.x + ox, body.y + oy)
             if (ox, oy) != (0.0, 0.0):
                 faded = (ox * EASE, oy * EASE)
@@ -187,6 +199,27 @@ class Motion:
         self._loose = loose
         after = camera.pose
         self._poses = (after if self._poses is None else self._poses[1], after)
+
+    def _embedded(
+        self, world: WorldView, body: Body, ox: float, oy: float
+    ) -> bool:
+        """Tell whether a body drawn `ox`, `oy` off would be inside a block.
+
+        A pixel of the box is left out, so touching is not inside.
+
+        Returns:
+            bool: True if it would be.
+
+        """
+        size = self.tile_size
+        if not size:
+            return False
+        return world.tilemap.any_solid(
+            math.floor((body.x + ox + 1) / size),
+            math.floor((body.y + oy + 1) / size),
+            math.ceil((body.x + ox + body.w - 1) / size),
+            math.ceil((body.y + oy + body.h - 1) / size),
+        )
 
     def _between(
         self, key: tuple[str, int], now: Place, alpha: float

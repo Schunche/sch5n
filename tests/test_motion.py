@@ -326,3 +326,36 @@ def test_a_correction_is_eased_between_two_ticks_too() -> None:
     motion.record(world, camera)
     with motion.shown(world, camera, 0.5):
         assert PLACE < body.x < DRAWN
+
+
+def test_a_slide_is_not_drawn_through_a_wall() -> None:
+    """A player that walked into a wall is shown beside it, not inside it.
+
+    The wall arrives with the correction, standing where the player was
+    drawn: sliding back from there would show it inside the block.
+    """
+    size = 32
+    wall = int(DRAWN // size)
+    tilemap = SimpleNamespace(
+        any_solid=lambda x0, _y0, x1, _y1: x0 <= wall < x1
+    )
+    body = Body(DRAWN, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    world.tilemap = tilemap
+    camera = Camera((107.0, 14.0))
+    motion = Motion(size)
+    motion.record(world, camera)
+    body.x = PLACE
+    motion.nudge(1, DRAWN - PLACE, 0.0)
+    motion.record(world, camera)
+    with motion.shown(world, camera, 1.0):
+        assert body.x == pytest.approx(PLACE)
+    # A slide that stays clear of every block still eases.
+    wall = 1000
+    body.x = DRAWN
+    motion.record(world, camera)
+    body.x = PLACE
+    motion.nudge(1, DRAWN - PLACE, 0.0)
+    motion.record(world, camera)
+    with motion.shown(world, camera, 1.0):
+        assert body.x == pytest.approx(DRAWN)

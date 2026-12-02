@@ -333,7 +333,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.world: ClientWorld = session.world
         self.tile_size = app.content.game.tile_size
         self.camera = Camera()
-        self.motion = Motion()
+        self.motion = Motion(self.tile_size)
         """Draws bodies between ticks on screens that draw faster."""
         self.renderer = WorldRenderer(app)
         self.inventory_open = False
