@@ -308,6 +308,20 @@ def test_escape_is_reserved() -> None:
     assert loaded.slots(Action.JUMP) == (None, None)
 
 
+def test_an_added_action_never_takes_a_key_the_file_gave_away() -> None:
+    """A new version's default does not share a key with a custom binding."""
+    # The file knows `jump` and gives it the minimap key; `minimap` is "new".
+    loaded = ContextBinds(Context.GAME, {"jump": ["key:N"]})
+    assert loaded.slots(Action.JUMP)[0] == Binding.key(keys.KEY_N)
+    assert loaded.slots(Action.MINIMAP) == (None, None)
+    assert loaded.action_for(Binding.key(keys.KEY_N)) is Action.JUMP
+    # Actions the file does name keep exactly what it says.
+    named = ContextBinds(
+        Context.GAME, {"jump": ["key:N"], "minimap": ["key:N"]}
+    )
+    assert named.slots(Action.MINIMAP)[0] == Binding.key(keys.KEY_N)
+
+
 def test_config_roundtrip_keeps_cleared_and_ignores_unknown() -> None:
     """Saved bindings load back; junk is skipped and gaps use defaults."""
     keybinds = Keybinds()

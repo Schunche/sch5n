@@ -416,14 +416,29 @@ def _context_slots(
 ) -> dict[Action, Slots]:
     """Parse the bindings of a context, using defaults for missing actions.
 
+    An action the file does not mention (one a newer version added) takes
+    its default bindings except those the file already gives to another
+    action, so an update never makes two actions share a key.
+
     Returns:
         dict[Action, Slots]: Slots of every action of the context.
 
     """
-    return {
-        action: _slots(config.get(action.value, texts))
-        for action, texts in DEFAULTS[context].items()
+    defaults = DEFAULTS[context]
+    given = {
+        action: _slots(config[action.value])
+        for action in defaults
+        if action.value in config
     }
+    taken = {b for slots in given.values() for b in slots if b is not None}
+    slots: dict[Action, Slots] = {}
+    for action, texts in defaults.items():
+        if action in given:
+            slots[action] = given[action]
+            continue
+        free = [b for b in _slots(texts) if b not in taken]
+        slots[action] = tuple(free + [None] * (SLOTS - len(free)))
+    return slots
 
 
 class ContextBinds:
