@@ -708,3 +708,62 @@ def test_generate_protects_default_map(
     assert raised.value.code == 2
     err = capsys.readouterr().err
     assert ("--overwrite-default" in err) == developing
+
+
+def test_generate_says_what_it_did(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A run that finishes in silence leaves the player guessing."""
+    monkeypatch.setattr(world_entry.path, "MAPS_DIR", tmp_path)
+    arguments = ["said", "--seed", "4", "--width", "8", "--height", "8"]
+    world_entry.main(arguments)
+    out = capsys.readouterr().out
+    assert "seed 4" in out
+    assert "Saved" in out
+    assert "sch5n view --map said" in out
+    world_entry.main(arguments)
+    assert "Replaced" in capsys.readouterr().out
+
+
+def test_generate_takes_a_name_not_a_path(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A name with folders in it is refused, not crashed on."""
+    with pytest.raises(SystemExit) as raised:
+        world_entry.main(["../elsewhere"])
+    assert raised.value.code == 2
+    assert "is a name, not a path" in capsys.readouterr().err
+
+
+def test_generate_reports_a_folder_that_cannot_be_written(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A read-only game folder ends in a line, not a traceback."""
+    monkeypatch.setattr(world_entry.path, "MAPS_DIR", tmp_path)
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(13, "Permission denied", "x.json")
+
+    monkeypatch.setattr(world_entry, "save_tilemap", refuse)
+    with pytest.raises(SystemExit) as raised:
+        world_entry.main(["ro", "--width", "8", "--height", "8"])
+    assert raised.value.code == 1
+    assert "could not save" in capsys.readouterr().err
+
+
+def test_a_map_name_that_is_not_there_lists_the_maps_there_are(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A typo in a map name is answered with the names that work."""
+    with pytest.raises(SystemExit):
+        client_entry.main(["--map", "nope", "--hidden"])
+    err = capsys.readouterr().err
+    assert "there is no map named 'nope' (the maps are: " in err
+    assert DEFAULT_MAP in err
+    with pytest.raises(SystemExit):
+        client_entry.viewer_main(["--map", "nope", "--hidden"])
+    assert "--edit starts a new one" in capsys.readouterr().err

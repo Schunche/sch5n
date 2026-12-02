@@ -6,6 +6,7 @@ from __future__ import annotations
 from enum import StrEnum
 lazy import argparse
 lazy import logging
+lazy import os
 lazy import platform
 lazy import sys
 
@@ -34,10 +35,13 @@ def main(argv: list[str] | None = None) -> None:
         )
         sys.exit(1)
 
+    # pygame prints its own banner when it is first imported, before the
+    # game's logging could ask it not to, even above `--help`.
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(
         prog=NAME,
-        description="Experimental software.",
+        description="Play the game, host a server, or look at and make maps.",
         usage=f"%(prog)s [{{{",".join(Program)}}}] [options]",
         suggest_on_error=True,
     )
