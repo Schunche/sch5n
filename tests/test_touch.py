@@ -248,14 +248,31 @@ def test_buttons_start_and_hold_their_action() -> None:
     jump = button(touch, Action.JUMP).center
     assert touch.handle(down(2, jump), nowhere) == [Action.JUMP]
     assert touch.held(Action.JUMP)
-    # Sliding off keeps it held; only leaving lets go.
-    touch.handle(move(2, FAR), nowhere)
+    # A slide within the slop keeps it held.
+    touch.handle(move(2, (jump[0] + 1, jump[1] + 1)), nowhere)
     assert touch.held(Action.JUMP)
-    touch.handle(up(2, FAR), nowhere)
+    touch.handle(up(2, jump), nowhere)
     assert not touch.held(Action.JUMP)
     assert touch.handle(
         down(3, button(touch, Action.INVENTORY).center), nowhere
     ) == [Action.INVENTORY]
+
+
+def test_sliding_off_a_button_lets_go_of_it() -> None:
+    """As with a mouse button dragged off a button, it is let go of."""
+    touch = controls()
+    jump = button(touch, Action.JUMP)
+    touch.handle(down(2, jump.center), nowhere)
+    assert touch.held(Action.JUMP)
+    touch.handle(move(2, FAR), nowhere)
+    assert not touch.held(Action.JUMP)
+    # Coming back does not press it again; the finger is spent.
+    touch.handle(move(2, jump.center), nowhere)
+    assert not touch.held(Action.JUMP)
+    assert touch.fingers == 1
+    touch.handle(up(2, jump.center), nowhere)
+    assert touch.fingers == 0
+    assert not any(touch.held(action) for action in Action)
 
 
 def test_stick_and_button_work_at_once() -> None:

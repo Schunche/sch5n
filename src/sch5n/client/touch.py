@@ -592,9 +592,25 @@ class TouchControls:
                     finger.holding = True
             case Role.PINCH:
                 return self._zoom()
+            case Role.BUTTON if not self._on_button(finger):
+                # Slid off, as a mouse dragged off a button: let go of it.
+                finger.role, finger.button = Role.NONE, None
             case _:
                 pass
         return []
+
+    def _on_button(self, finger: Finger) -> bool:
+        """Whether a finger of a button is still on it, give or take a slop.
+
+        Returns:
+            bool: False once it left the button's rectangle.
+
+        """
+        button = finger.button
+        if button is None:
+            return False
+        slop = scaled(self.style.tap_slop, self.unit)
+        return button.rect.inflated(slop).contains_point(*finger.pos)
 
     def _zoom(self) -> list[TouchOutput]:
         """Zoom a step each time the pinching fingers spread or close enough.
