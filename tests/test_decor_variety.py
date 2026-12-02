@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.game.content import AIR
-from sch5n.world.terrain import VARIETY_VERSION, Terrain
+from sch5n.world.terrain import VARIETY_VERSION, WHOLE_VERSION, Terrain
 from sch5n.world.tilemap import CHUNK_SIZE
 
 if TYPE_CHECKING:
@@ -160,3 +160,38 @@ def test_bushes_stand_in_little_groups(content: Content) -> None:
     old_bushes, old_together = pairs(VARIETY_VERSION - 1)
     assert bushes > 0
     assert together / bushes > MORE_GROUPED * old_together / max(1, old_bushes)
+
+
+def lone_heaps(content: Content, seed: int, version: int) -> int:
+    """Count the heaps of rock that are one column wide.
+
+    Wells are left out: their rim is sandstone, which no heap but the
+    desert's is made of.
+
+    Returns:
+        int: Single columns of stone with stone on neither side.
+
+    """
+    names = [name for name in (*ROCKS, "red_sandstone") if name != "sandstone"]
+    ids = np.array([content.blocks.id_of(name) for name in names])
+    grid, ground, _ = surface(content, seed, version)
+    # A peak at the top of the strip has no row above it to look at.
+    stacked = [
+        ground[x] > 1 and grid[ground[x] - 1, x] in ids
+        for x in range(grid.shape[1])
+    ]
+    return sum(
+        stacked[x] and not stacked[x - 1] and not stacked[x + 1]
+        for x in range(1, grid.shape[1] - 1)
+    )
+
+
+def test_a_heap_never_loses_a_column_to_a_crown_or_a_border(
+    content: Content,
+) -> None:
+    """No rock stands alone: a heap whole, or none at all (version 21)."""
+    seeds = (2, 8, 12, 16, 21)
+    before = sum(lone_heaps(content, s, WHOLE_VERSION - 1) for s in seeds)
+    after = sum(lone_heaps(content, s, WHOLE_VERSION) for s in seeds)
+    assert before > 0
+    assert after == 0

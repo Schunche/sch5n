@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 20
+TERRAIN_VERSION = 21
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -144,6 +144,12 @@ peaks, fallen logs of the biome's own wood, in different lengths and
 sometimes piled, and dead bushes and ferns in patches of one to three,
 where only the mountains had boulders of one shape, only plains and forest
 logs of two woods and every bush stood alone."""
+WHOLE_VERSION = 21
+"""First terrain version whose rock heaps and fallen logs are whole: a heap
+belongs to one biome (the one at its cell's centre, so the two sides of a
+border no longer each roll a heap of their own) and it is left out where a
+tree's crown, and not only its trunk, would take a column of it. Before, a
+column that lost out left a single stone standing alone."""
 LUSH_WAVES = (48.0, 14.0)
 """Wavelengths of the coarse and the fine noise a stretch's lushness is made
 of."""
@@ -3825,11 +3831,15 @@ class Terrain:
             list[str]: Block names from the ground upwards.
 
         """
+        cell = x // ROCK_CELL
+        whole = self.version >= WHOLE_VERSION
+        if whole:
+            # The cell's own biome decides, whatever lies at this column.
+            biome = self._biome_at(cell * ROCK_CELL + ROCK_CELL // 2).name
         spec = ROCKS.get(biome)
-        if spec is None or ground >= WATER_LEVEL - 1:
+        if spec is None or (not whole and ground >= WATER_LEVEL - 1):
             return
         chance, (base, cap), widest, tallest = spec
-        cell = x // ROCK_CELL
         bits = int(hash2(self._salts["rock"], cell, 0))
         chance *= self.lush("rock", cell * ROCK_CELL + ROCK_CELL // 2)
         if (bits & 0xFFFF) / 65536 >= chance:
@@ -3844,7 +3854,7 @@ class Terrain:
             or max(grounds) >= WATER_LEVEL - 1
         ):
             return
-        if self._crowded(start, width):
+        if self._crowded(start, width, tallest, biome if whole else None):
             return
         peak = (bits >> 24) % width
         high = min(tallest, 1 + width // 2)
@@ -3879,7 +3889,7 @@ class Terrain:
             WATER_LEVEL - BEACH_ROWS
         ):
             return
-        if self._crowded(start, length):
+        if self._crowded(start, length, 2, biome):
             return
         wood = woods[(bits >> 28) % len(woods)]
         piled = (
@@ -3890,22 +3900,47 @@ class Terrain:
         )
         yield [wood, wood] if piled else [wood]
 
-    def _crowded(self, start: int, width: int) -> bool:
+    def _crowded(
+        self,
+        start: int,
+        width: int,
+        tall: int = 0,
+        biome: str | None = None,
+    ) -> bool:
         """Tell whether something would take a column of a heap or a log.
 
         A trunk beside it, a building or the mouth of a cave would leave a
-        pillar of what is left (version 20).
+        pillar of what is left (version 20). From version 21 a crown over
+        the run counts too, as does a stretch of another biome than the
+        heap's, when `biome` is given (`tall` is the most tiles a column of
+        the run may stack).
 
         Returns:
             bool: True if the run of columns should stay bare.
 
         """
-        return bool(
-            self._trees_near(start - 1, start + width + 1)
-            or any(
-                self.opening_at(c) or self.is_built(c)
-                for c in range(start - 1, start + width + 1)
-            )
+        columns = range(start - 1, start + width + 1)
+        if self._trees_near(start - 1, start + width + 1) or any(
+            self.opening_at(c) or self.is_built(c) for c in columns
+        ):
+            return True
+        if self.version < WHOLE_VERSION:
+            return False
+        if biome is not None and any(
+            name != biome for name in self.biome_names(np.array(columns[1:-1]))
+        ):
+            return True
+        left, right = start - 1 - TREE_REACH, start + width + 1 + TREE_REACH
+        taken = {
+            (trunk + dx, ground - 1 + dy)
+            for trunk, ground, wood in self._trees_near(left, right)
+            for dx, dy, _ in self._shape(wood, trunk)
+        }
+        return any(
+            (c + side, self.surface(c) - 1 - up) in taken
+            for c in columns[1:-1]
+            for up in range(tall + 1)
+            for side in (-1, 0, 1)
         )
 
     def _in_patch(self, x: int, chance: float, salt: str) -> bool:
