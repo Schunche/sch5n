@@ -39,6 +39,13 @@ if TYPE_CHECKING:
     from sch5n.net.protocol import ChatMessage
 
 TEXT_SIZE = 16
+PANEL_ALPHA = 0.9
+"""Opacity of the open chat's panel, high enough to read it over snow."""
+ROW_ALPHA = 0.8
+"""Opacity of the dark band behind each recent line of the closed chat."""
+ROW_SHADE = 0.5
+"""How much of the theme's button colour the recent lines' band keeps: the
+rest is black, so the colours of the lines read over a bright noon sky."""
 LINE_GAP = 2
 PADDING = 8
 SHOWN_LINES = 8
@@ -869,15 +876,16 @@ class ChatBox:
         if self.open:
             batch.shape(
                 (margin, panel, width, panel_h),
-                rgba(style.color("button_inner"), 0.75),
+                rgba(style.color("button_inner"), PANEL_ALPHA),
                 radius=6,
             )
         for i, shown in enumerate(shape.lines):
             row = (margin, top + i * line_h, width, line_h)
             if not self.open:
-                batch.shape(
-                    row, rgba(style.color("button_inner"), 0.45 * shown.alpha)
+                band = tuple(
+                    int(c * ROW_SHADE) for c in style.color("button_inner")
                 )
+                batch.shape(row, rgba(band, ROW_ALPHA * shown.alpha))
             self._draw_stripe(batch, style, shown, row)
             self._draw_line(
                 batch,
