@@ -12,6 +12,7 @@ from sch5n.client.hints import (
     BASICS_SECONDS,
     DARK,
     NIGHT,
+    PECKISH,
     QUIET_SECONDS,
     RECIPES,
     RESPAWN,
@@ -193,3 +194,19 @@ def test_a_player_with_a_bed_is_not_told_the_spawn_point_is_the_start() -> (
     assert pick(situation(deaths=1, homed=False)) is RESPAWN
     assert pick(situation(deaths=1, homed=True)) is None
     assert pick(situation(deaths=1, homed=True, night=True)) is NIGHT
+
+
+def test_a_player_whose_health_stops_coming_back_is_told_about_food() -> None:
+    """The first bite of hunger gets a calm tip, before the urgent one."""
+    from sch5n.client.hints import HUNGRY  # ruff: ignore[import-outside-top-level]
+
+    assert pick(situation(peckish=True)) is PECKISH
+    assert pick(situation(peckish=False)) is None
+    assert pick(situation(peckish=True, survival=False)) is None
+    assert pick(situation(peckish=True, night=True)) is NIGHT
+    # Starving is the urgent tip, and the calm one then keeps quiet.
+    assert pick(situation(peckish=True, hungry=True)) is HUNGRY
+    assert pick(situation(peckish=True), {PECKISH.key}) is None
+    # Being calm, it waits out the quiet after another tip.
+    assert pick(situation(peckish=True), urgent_only=True) is None
+    assert "stomach" in tip_text(PECKISH)

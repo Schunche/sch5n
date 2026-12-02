@@ -65,6 +65,8 @@ class Situation:
     """Whether the inventory is empty, like at the start of a new world."""
     hungry: bool = False
     """Whether hunger is so low that sprinting no longer works."""
+    peckish: bool = False
+    """Whether hunger has dropped so far that health stops coming back."""
     walled: bool = False
     """Whether the player is pressed against a wall in the air with no way
     to grip it."""
@@ -103,6 +105,11 @@ START = _Tip(
     "start",
     "Punch leaves for sticks, or chop a log. {inventory} opens your bag, where"
     " planks make a bench, which makes workstations.",
+)
+PECKISH = _Tip(
+    "peckish",
+    "Your stomach rumbles, and health no longer comes back by itself. Fruit,"
+    " mushrooms, bread or meat fill it.",
 )
 DARK = _Tip(
     "dark",
@@ -155,6 +162,7 @@ def pick(
             NIGHT,
         ),
         (situation.survival and situation.hungry, HUNGRY),
+        (situation.survival and situation.peckish, PECKISH),
         (situation.survival and situation.dark, DARK),
         (situation.walled, CLAWS),
         (

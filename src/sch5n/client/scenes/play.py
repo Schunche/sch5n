@@ -137,7 +137,7 @@ from sch5n.game.session import (
     MIN_SPRINT_HUNGER,
     TickInput,
 )
-from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER, WELL_FED
 from sch5n.game.worldmap import view_area
 from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
@@ -2417,6 +2417,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 armed=armed,
                 empty=not any(self.world.inventory.slots),
                 hungry=player.vitals.hunger <= MIN_SPRINT_HUNGER,
+                peckish=player.vitals.hunger < WELL_FED,
                 walled=player.wall_high and not player.can_wall_climb,
                 controls=self._controls(),
                 survival=not self._vitals_hidden,

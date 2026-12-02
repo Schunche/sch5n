@@ -13,11 +13,12 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
-from sch5n.client.hints import DARK, RECIPES, RESPAWN, tip_text
+from sch5n.client.hints import DARK, PECKISH, RECIPES, RESPAWN, tip_text
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
 from sch5n.game.config import GameMode
 from sch5n.game.inventory import ItemStack
+from sch5n.game.vitals import WELL_FED
 from tests.ui_rig import Rig, open_app
 
 if TYPE_CHECKING:
@@ -158,6 +159,20 @@ def test_a_torch_in_the_bag_keeps_the_tip_about_the_dark_away(
     _go_down(app, play, 30)
     rig.frames(2)
     assert not _told(app, play, tip_text(DARK))
+
+
+def test_hunger_that_stops_healing_brings_a_tip_about_food(
+    app: App, rig: Rig
+) -> None:
+    """Without the tip a player would meet hunger with nothing to go on."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    assert play.server is not None
+    assert not _told(app, play, tip_text(PECKISH))
+    player = play.server.game.players[play.world.local_id]
+    player.vitals.hunger = WELL_FED - 1
+    assert _told(app, play, tip_text(PECKISH))
+    assert PECKISH.key in play.hints.shown
 
 
 def test_dying_with_a_bed_says_so_and_gives_no_tip_about_beds(
