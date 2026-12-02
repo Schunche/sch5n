@@ -563,6 +563,81 @@ def test_no_label_is_cut_in_a_small_window(
         app._update_viewport()
 
 
+@pytest.mark.parametrize("size", [(400, 300), (480, 320)], ids=str)
+def test_the_table_has_room_for_a_row_in_the_smallest_windows(
+    app: App, size: tuple[int, int]
+) -> None:
+    """The page buttons and the message leave the table a whole row."""
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        for page in (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.CONTROLS):
+            scene = open_page(app, page)
+            scene.update_layout()
+            assert scene.table.is_visible(0, 0), page
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+
+
+@pytest.mark.parametrize("size", [(400, 300), (640, 360)], ids=str)
+def test_the_table_keeps_a_row_under_the_pause_menu_buttons(
+    app: App, size: tuple[int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The game's buttons in the footer do not leave the table empty."""
+    monkeypatch.setattr(
+        SettingsScene,
+        "_game_entries",
+        lambda _: [
+            ("achievements", "Achievements"),
+            ("lan", "Open to LAN"),
+            ("difficulty", "Difficulty: Normal"),
+            ("menu", "Save & Quit"),
+            ("discard", "Quit Without Saving"),
+        ],
+    )
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        for page in (Page.VIDEO, Page.INTERFACE, Page.CONTROLS):
+            scene = open_page(app, page)
+            scene.update_layout()
+            assert scene.table.is_visible(0, 0), page
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_new_world_toggles_are_whole_in_the_smallest_window(
+    app: App, language: str
+) -> None:
+    """Two toggles to a row keep their labels, whatever the values are."""
+    from sch5n.client.scenes.newworld import NewWorldScene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.worlds import WorldsScene  # ruff: ignore[import-outside-top-level]
+    from sch5n.i18n import set_language  # ruff: ignore[import-outside-top-level]
+
+    before = app.window.size
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    set_language(language)
+    try:
+        menu = MainMenu(app)
+        scene = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+        scene.layout()
+        for button in scene.buttons:
+            if button.id not in {"terrain", "mode", "difficulty", "cheats"}:
+                continue
+            assert button.shown_label(app.text, app.ui) == button.label
+            assert button.rect.right <= scene.panel.right
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()
+
+
 @pytest.mark.parametrize("language", ["en", "hu"])
 @pytest.mark.parametrize("size", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_touch_button_labels_are_whole_in_a_small_window(

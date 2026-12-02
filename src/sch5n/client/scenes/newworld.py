@@ -24,6 +24,7 @@ from sch5n.client.ui import (
     button_row,
     draw_panel,
     footer_buttons,
+    group_width,
     hit_button,
     label_gap,
     specs,
@@ -218,20 +219,46 @@ class NewWorldScene(Scene):
                 self._toggles(), text, style, RowArea(left, top, inner)
             )
         gap, high = style.px(GAP), style.button_height()
-        wide = (inner - gap) / 2
+        toggles = self._toggles()
+        widths = self._column_widths(toggles, inner - gap)
         return [
             Button(
                 spec.id,
                 spec.label,
                 Rect(
-                    left + (index % 2) * (wide + gap),
+                    left + (index % 2) * (widths[0] + gap),
                     top + (index // 2) * (high + gap),
-                    wide,
+                    widths[index % 2],
                     high,
                 ),
             )
-            for index, spec in enumerate(self._toggles())
+            for index, spec in enumerate(toggles)
         ]
+
+    def _column_widths(
+        self, toggles: list[ButtonSpec], room: float
+    ) -> tuple[float, float]:
+        """Split `room` between two columns of toggles by what they need.
+
+        A column that needs less lends its space to the other, so a label
+        is only cut when both together do not fit.
+
+        Returns:
+            tuple[float, float]: Widths of the left and the right column.
+
+        """
+        text, style = self.app.text, self.app.ui
+        need = [
+            group_width(text, toggles[start::2], style, 0.0)
+            for start in (0, 1)
+        ]
+        total = sum(need)
+        if 2 * max(need) <= room:
+            return room / 2, room / 2
+        if total >= room:
+            return room * need[0] / total, room * need[1] / total
+        spare = (room - total) / 2
+        return need[0] + spare, need[1] + spare
 
     def _panel_geometry(
         self, *, two_columns: bool
@@ -253,6 +280,10 @@ class NewWorldScene(Scene):
             # Two toggles side by side, each as wide as one alone.
             each = self._toggle_buttons(0, 0, room, two_columns=False)[0]
             width = min(2 * each.rect.w + px(GAP) + 2 * pad, room)
+            if width == room:
+                # A window as narrow as the toggles: less padding at the
+                # sides leaves them more room.
+                pad = min(pad, px(GAP))
         return width, (w - width) / 2 + pad, width - 2 * pad
 
     def _panel_height(self, *, two_columns: bool, label: float) -> float:
