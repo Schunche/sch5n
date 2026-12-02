@@ -127,6 +127,7 @@ if TYPE_CHECKING:
     from sch5n.game.inventory import Inventory, Slot
     from sch5n.game.mobs import PetState
     from sch5n.game.player import Player
+    from sch5n.game.smelting import Furnace
     from sch5n.net.connection import Connection, LocalConnection
     from sch5n.net.protocol import ClientMessage, ServerMessage
     from sch5n.world.tilemap import TileMap
@@ -613,6 +614,7 @@ class Server:
         pets: list[PetState] | None = None,
         signs: dict[tuple[int, int], str] | None = None,
         rally: tuple[int, int] | None = None,
+        furnaces: dict[tuple[int, int], Furnace] | None = None,
     ) -> None:
         """Start the game. Nobody can join over the network until `listen`.
 
@@ -641,10 +643,10 @@ class Server:
         self.game.boss_day = boss_day
         self.game.boss_counts = dict(boss_counts or {})
         self.game.rally = rally
-        if pets:
-            self.game.restore_pets(pets)
+        self.game.restore_pets(pets or [])
         if signs:
             self.game.signs.update(signs)
+        self.game.restore_furnaces(furnaces or {})
         self.fingerprint = content_fingerprint(content)
         self.clients: list[_Client] = []
         self.host = ""
@@ -2451,6 +2453,7 @@ class Server:
             difficulty=self.game.difficulty,
             cheats=self.game.setup.cheats,
             boss_counts=self.game.boss_counts,
+            furnaces=self.game.furnace_fires(),
         )
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:

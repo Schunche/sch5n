@@ -21,7 +21,7 @@ them, so every client sees (and is lit by) the flame."""
 
 @dataclass(slots=True)
 class Furnace:
-    """What a furnace is doing. Lost when a world is saved."""
+    """What a furnace is doing. It is saved with the world."""
 
     burning: int = 0
     """Ticks of fuel left."""

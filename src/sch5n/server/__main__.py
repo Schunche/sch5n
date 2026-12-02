@@ -305,6 +305,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         pets=world.pets,
         signs=world.signs,
         rally=world.rally,
+        furnaces=world.furnaces,
     )
     server.friends_open = world.friends_open
     server.saved_mode = world.mode

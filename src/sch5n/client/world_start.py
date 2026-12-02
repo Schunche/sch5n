@@ -273,6 +273,7 @@ def launch(plan: WorldPlan, progress: Progress | None = None) -> Launch:
         pets=world.pets,
         signs=world.signs,
         rally=world.rally,
+        furnaces=world.furnaces,
     )
     started = False
     try:

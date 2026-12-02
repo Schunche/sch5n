@@ -27,6 +27,7 @@ from sch5n.game.inventory import (
     ItemStack,
 )
 from sch5n.game.mobs import PetState
+from sch5n.game.smelting import Furnace
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.game.worldmap import (
     Explored,
@@ -466,6 +467,8 @@ class World:
     """The day whose night the Slime Baron last came in."""
     boss_counts: dict[str, int] = field(default_factory=dict)
     """Kills towards the coming of each later boss, by boss name."""
+    furnaces: dict[tuple[int, int], Furnace] = field(default_factory=dict)
+    """Fuel left and progress of each furnace that was working."""
     pets: list[PetState] = field(default_factory=list)
     """Tamed wolves: position and health of each."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
@@ -531,6 +534,7 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     difficulty: Difficulty = Difficulty.NORMAL,
     cheats: bool = False,
     boss_counts: dict[str, int] | None = None,
+    furnaces: dict[tuple[int, int], Furnace] | None = None,
 ) -> None:
     """Write a world file. A crash while saving leaves the old file whole.
 
@@ -551,6 +555,10 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
         "slime_kills": slime_kills,
         "boss_day": boss_day,
         "boss_counts": dict(boss_counts or {}),
+        "furnaces": {
+            f"{x};{y}": asdict(fire)
+            for (x, y), fire in (furnaces or {}).items()
+        },
         "pets": [asdict(pet) for pet in pets or []],
         "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
         "rally": None if rally is None else list(rally),
@@ -694,6 +702,7 @@ def _world_from_json(
         slime_kills=_whole(data.get("slime_kills"), 0),
         boss_day=_whole(data.get("boss_day"), -1),
         boss_counts=_counts_from_json(data.get("boss_counts")),
+        furnaces=_furnaces_from_json(data.get("furnaces")),
         pets=_pets_from_json(data.get("pets")),
         signs=_signs_from_json(data.get("signs")),
         rally=_tile_from_json(data.get("rally")),
@@ -720,6 +729,35 @@ def _counts_from_json(data: Json) -> dict[str, int]:
         and not isinstance(count, bool)
         and count >= 0
     }
+
+
+def _furnaces_from_json(data: Json) -> dict[tuple[int, int], Furnace]:
+    """Decode saved furnace fires. Entries that cannot be read are skipped.
+
+    Returns:
+        dict[tuple[int, int], Furnace]: The fire of each furnace, by tile.
+
+    """
+    fires: dict[tuple[int, int], Furnace] = {}
+    if not isinstance(data, dict):
+        return fires
+    for key, value in data.items():
+        x, _, y = str(key).partition(";")
+        if not (
+            isinstance(value, dict)
+            and x.lstrip("-").isdigit()
+            and y.lstrip("-").isdigit()
+        ):
+            continue
+        fire = Furnace(
+            burning=max(0, _whole(value.get("burning"), 0)),
+            progress=max(0, _whole(value.get("progress"), 0)),
+            burn_total=max(0, _whole(value.get("burn_total"), 0)),
+            total=max(0, _whole(value.get("total"), 0)),
+        )
+        fire.burn_total = max(fire.burn_total, fire.burning)
+        fires[int(x), int(y)] = fire
+    return fires
 
 
 def _tile_from_json(data: Json) -> tuple[int, int] | None:

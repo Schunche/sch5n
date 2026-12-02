@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -948,6 +948,31 @@ class Game:  # ruff: ignore[too-many-public-methods]
         wanted = LIT_FURNACE if lit else FURNACE
         if block.name in {FURNACE, LIT_FURNACE} and block.name != wanted:
             self.tilemap.set(*tile, self.content.blocks.id_of(wanted))
+
+    def furnace_fires(self) -> dict[tuple[int, int], Furnace]:
+        """Collect the fires of the working furnaces in the world, for saving.
+
+        Returns:
+            dict[tuple[int, int], Furnace]: Copies by tile, of the furnaces
+            with fuel burning or an item part done.
+
+        """
+        return {
+            tile: replace(fire)
+            for tile, fire in self.furnaces.items()
+            if (fire.burning > 0 or fire.progress > 0)
+            and (block := self.content.blocks.get(self.tilemap.get(*tile)))
+            is not None
+            and block.spec.smelter
+            and tile in self.chests
+        }
+
+    def restore_furnaces(self, fires: dict[tuple[int, int], Furnace]) -> None:
+        """Take up saved fires again, where a furnace still stands."""
+        for tile, fire in fires.items():
+            block = self.content.blocks.get(self.tilemap.get(*tile))
+            if block is not None and block.spec.smelter:
+                self.furnaces[tile] = replace(fire)
 
     def pets(self) -> list[PetState]:
         """Tamed wolves, for saving.
