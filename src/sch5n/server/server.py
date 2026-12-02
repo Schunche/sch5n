@@ -1227,6 +1227,8 @@ class Server:
                 lines.append(
                     f"The difficulty is {self.game.difficulty.label}."
                 )
+            case "say" if not argument.strip():
+                lines.append("Use say <text>.")
             case "say":
                 self.say(argument)
             case "players":
