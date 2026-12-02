@@ -37,6 +37,9 @@ the server moved slides to its place in a few ticks."""
 MAX_EASED = 160.0
 """Pixels beyond which a correction is a teleport, not a slip, and is shown
 at once."""
+MAX_COASTED = 3
+"""Ticks in a row that another player is carried on at its last speed when
+no snapshot came (a late one on a real network); after that it waits."""
 MAX_MATCHED = 160
 """Most dropped items or arrows paired with where they were a tick ago;
 past it the rest are simply drawn where they are."""
@@ -111,6 +114,11 @@ class Motion:
         where it is drawn, which differs while a correction eases out."""
         self._eased: dict[int, Place] = {}
         """How far each player is drawn from where it is, by id."""
+        self._coast: dict[int, tuple[int, float, float]] = {}
+        """Ticks and pixels each other player is drawn ahead of its last
+        snapshot, by id."""
+        self._snapshot_tick: int | None = None
+        self._own: int | None = None
         self._deaths: dict[int, int] = {}
         self._loose: list[Listed] = []
         """Items and arrows at the end of the last tick."""
@@ -144,13 +152,29 @@ class Motion:
         if self._poses is not None:
             self._poses = (self._poses[1], self._poses[1])
 
-    def record(self, world: WorldView, camera: Camera) -> None:
-        """Take the places of the end of a tick; call once per tick."""
+    def record(
+        self,
+        world: WorldView,
+        camera: Camera,
+        snapshot_tick: int | None = None,
+        own_id: int | None = None,
+    ) -> None:
+        """Take the places of the end of a tick; call once per tick.
+
+        With the `snapshot_tick` the world last heard of, a tick that heard
+        nothing new carries the other players on at their last speed for a
+        few ticks, so a late snapshot does not stop them and then make
+        them jump. The next snapshot is then slid to like any other. The
+        player with `own_id` is never carried on: it is predicted already.
+        """
+        stale = self._heard_nothing(snapshot_tick)
+        self._own = own_id
         self._before, self._now = self._now, {}
         self._real = {}
         eased = self._eased
-        for gone in eased.keys() - world.players.keys():
-            del eased[gone]
+        for table in (eased, self._coast):
+            for gone in table.keys() - world.players.keys():
+                del table[gone]
         for player_id, player in world.players.items():
             key = ("player", player_id)
             body = player.body
@@ -161,6 +185,7 @@ class Motion:
             )
             if respawned:
                 eased.pop(player_id, None)
+                self._before.pop(key, None)
             ox, oy = eased.get(player_id, (0.0, 0.0))
             if (ox, oy) != (0.0, 0.0) and self._embedded(world, body, ox, oy):
                 # Sliding through a wall that stands where the player was
@@ -168,7 +193,10 @@ class Motion:
                 del eased[player_id]
                 ox = oy = 0.0
                 self._before.pop(key, None)
-            self._now[key] = (body.x + ox, body.y + oy)
+            _, cx, cy = self._coasting(
+                world, player_id, stale=stale and not respawned
+            )
+            self._now[key] = (body.x + ox + cx, body.y + oy + cy)
             if (ox, oy) != (0.0, 0.0):
                 faded = (ox * EASE, oy * EASE)
                 if math.hypot(*faded) < EASED_AWAY:
@@ -179,8 +207,6 @@ class Motion:
                 hook = (player.hook.x, player.hook.y)
                 self._real["hook", player_id] = hook
                 self._now["hook", player_id] = (hook[0] + ox, hook[1] + oy)
-            if respawned:
-                self._before.pop(key, None)
             self._deaths[player_id] = player.deaths
         for mob_id, mob in world.mobs.items():
             self._real["mob", mob_id] = self._now["mob", mob_id] = (
@@ -199,6 +225,41 @@ class Motion:
         self._loose = loose
         after = camera.pose
         self._poses = (after if self._poses is None else self._poses[1], after)
+
+    def _heard_nothing(self, snapshot_tick: int | None) -> bool:
+        """Note the snapshot the world is at.
+
+        Returns:
+            bool: Whether it is the same as at the last tick.
+
+        """
+        last, self._snapshot_tick = self._snapshot_tick, snapshot_tick
+        return snapshot_tick is not None and snapshot_tick == last
+
+    def _coasting(
+        self, world: WorldView, player_id: int, *, stale: bool
+    ) -> tuple[int, float, float]:
+        """Carry another player one more tick on at its speed, if it is due.
+
+        Returns:
+            tuple[int, float, float]: Ticks coasted and the pixels ahead of
+            its last snapshot. Nothing when a snapshot came, or for the own
+            player, which is predicted already. Unchanged past
+            `MAX_COASTED` or when a step would go into a block.
+
+        """
+        if not stale or player_id == self._own:
+            self._coast.pop(player_id, None)
+            return (0, 0.0, 0.0)
+        body = world.players[player_id].body
+        ticks, cx, cy = self._coast.get(player_id, (0, 0.0, 0.0))
+        if ticks < MAX_COASTED:
+            if self._embedded(world, body, cx + body.vx, cy + body.vy):
+                ticks = MAX_COASTED
+            else:
+                ticks, cx, cy = ticks + 1, cx + body.vx, cy + body.vy
+        self._coast[player_id] = (ticks, cx, cy)
+        return (ticks, cx, cy)
 
     def _embedded(
         self, world: WorldView, body: Body, ox: float, oy: float
@@ -259,7 +320,7 @@ class Motion:
         if not self.enabled or self._active:
             yield
             return
-        if alpha >= 1.0 and not self._eased:
+        if alpha >= 1.0 and not self._eased and not self._coast:
             yield
             return
         alpha = min(alpha, 1.0)

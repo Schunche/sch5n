@@ -41,8 +41,7 @@ steps are in `android.md`.
    - Interface: in the pause menu's settings at 400x300 the option table
      has no room (only the page buttons and the footer show); ten hotbar
      slots at the smallest GUI size are wider than a 360 px window; at
-     zoom 0.5 a runner alternates by half a screen pixel;
-     other players step once per snapshot (no interpolation between them).
+     zoom 0.5 a runner alternates by half a screen pixel.
    - The map editor places and erases single blocks only: no undo, fill,
      brush size or wall painting.
    - Iron hammer and iron hoe have no counterpart for lead worlds (every

@@ -359,3 +359,96 @@ def test_a_slide_is_not_drawn_through_a_wall() -> None:
     motion.record(world, camera)
     with motion.shown(world, camera, 1.0):
         assert body.x == pytest.approx(DRAWN)
+
+
+def other_player_world(body: Body) -> Any:  # ruff: ignore[any-type]
+    """Make a world where player 1 is the own one and 2 walks by.
+
+    Returns:
+        Any: A stand-in world, as `world_with`, with the other player's
+        body being `body`.
+
+    """
+    world = world_with(Body(0.0, 0.0, 14.0, 28.0))
+    world.local_id = 1
+    world.players[2] = SimpleNamespace(body=body, hook=None, deaths=0)
+    world.tilemap = SimpleNamespace(any_solid=lambda *_: False)
+    return world
+
+
+def drawn_x(motion: Motion, world: Any, camera: Camera, alpha: float) -> float:  # ruff: ignore[any-type]
+    """Tell where the other player of `other_player_world` is drawn.
+
+    Returns:
+        float: Its x while a frame `alpha` into the tick is drawn.
+
+    """
+    with motion.shown(world, camera, alpha):
+        return world.players[2].body.x
+
+
+def test_a_player_goes_on_at_its_speed_when_a_snapshot_is_late() -> None:
+    """No snapshot for a tick: the walker keeps walking, then slides on."""
+    body = Body(100.0, 0.0, 14.0, 28.0, vx=3.0)
+    world = other_player_world(body)
+    camera = Camera()
+    motion = Motion(32)
+    motion.record(world, camera, 1, 1)
+    body.x = 103.0
+    motion.record(world, camera, 2, 1)
+    # Tick 3 is late: still at 103 as far as the snapshots tell.
+    motion.record(world, camera, 2, 1)
+    assert drawn_x(motion, world, camera, 0.5) == pytest.approx(104.5)
+    assert drawn_x(motion, world, camera, 1.0) == pytest.approx(106.0)
+    assert body.x == pytest.approx(103.0)
+    # Tick 4 brings two snapshots at once: it is slid to, not jumped to.
+    body.x = 109.0
+    motion.record(world, camera, 4, 1)
+    assert drawn_x(motion, world, camera, 0.5) == pytest.approx(107.5)
+    assert drawn_x(motion, world, camera, 1.0) == pytest.approx(109.0)
+
+
+def test_coasting_is_limited_and_never_for_the_own_player() -> None:
+    """A long silence stops the walker; the own player is predicted already."""
+    body = Body(100.0, 0.0, 14.0, 28.0, vx=3.0)
+    world = other_player_world(body)
+    own = world.players[1].body
+    own.vx = 3.0
+    camera = Camera()
+    motion = Motion(32)
+    motion.record(world, camera, 1, 1)
+    for _ in range(10):
+        motion.record(world, camera, 1, 1)
+    assert drawn_x(motion, world, camera, 1.0) == pytest.approx(109.0)
+    with motion.shown(world, camera, 1.0):
+        assert own.x == pytest.approx(0.0)
+
+
+def test_coasting_does_not_run_into_a_wall() -> None:
+    """The walker stops short of a block that stands in the way."""
+    body = Body(108.0, 0.0, 14.0, 28.0, vx=3.0)
+    world = other_player_world(body)
+    blocked_from = 5
+    world.tilemap = SimpleNamespace(
+        any_solid=lambda _x0, _y0, x1, _y1: x1 >= blocked_from
+    )
+    camera = Camera()
+    motion = Motion(32)
+    motion.record(world, camera, 1, 1)
+    for _ in range(3):
+        motion.record(world, camera, 1, 1)
+    # Two steps fit before the wall; the third would be inside it.
+    assert drawn_x(motion, world, camera, 1.0) == pytest.approx(114.0)
+
+
+def test_a_snapshot_every_tick_means_no_coasting() -> None:
+    """With nothing late the walker is only blended, as before."""
+    body = Body(100.0, 0.0, 14.0, 28.0, vx=3.0)
+    world = other_player_world(body)
+    camera = Camera()
+    motion = Motion(32)
+    motion.record(world, camera, 1, 1)
+    body.x = 103.0
+    motion.record(world, camera, 2, 1)
+    assert drawn_x(motion, world, camera, 0.5) == pytest.approx(101.5)
+    assert drawn_x(motion, world, camera, 1.0) == pytest.approx(103.0)

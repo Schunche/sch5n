@@ -2562,7 +2562,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
         self.camera.settle()
         self.motion.nudge(self.world.local_id, *self.world.take_correction())
-        self.motion.record(self.world, self.camera)
+        self.motion.record(
+            self.world, self.camera, self.world.ticks, self.world.local_id
+        )
 
     def _explore(self) -> None:
         """Mark what is on screen as explored, for the world map."""
