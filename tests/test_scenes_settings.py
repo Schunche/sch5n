@@ -579,6 +579,34 @@ def test_the_table_has_room_for_a_row_in_the_smallest_windows(
 
 
 @pytest.mark.parametrize("language", ["en", "hu"])
+def test_new_world_toggles_are_whole_in_the_smallest_window(
+    app: App, language: str
+) -> None:
+    """Two toggles to a row keep their labels, whatever the values are."""
+    from sch5n.client.scenes.newworld import NewWorldScene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.worlds import WorldsScene  # ruff: ignore[import-outside-top-level]
+    from sch5n.i18n import set_language  # ruff: ignore[import-outside-top-level]
+
+    before = app.window.size
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    set_language(language)
+    try:
+        menu = MainMenu(app)
+        scene = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+        scene.layout()
+        for button in scene.buttons:
+            if button.id not in {"terrain", "mode", "difficulty", "cheats"}:
+                continue
+            assert button.shown_label(app.text, app.ui) == button.label
+            assert button.rect.right <= scene.panel.right
+    finally:
+        set_language("en")
+        app.window.set_size(before)
+        app._update_viewport()
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
 @pytest.mark.parametrize("size", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_touch_button_labels_are_whole_in_a_small_window(
     app: App, size: tuple[int, int], language: str
