@@ -1337,10 +1337,9 @@ class Server:
             _tell(client, "Use /time add <ticks>. A day is 24000 ticks.")
             return
         self.game.add_time(ticks / DAY_TICKS)
-        if ticks < 0:
-            self.say(f"The time moved back by {-ticks} ticks")
-        else:
-            self.say(f"The time moved by {ticks} ticks")
+        back = "back " if ticks < 0 else ""
+        unit = "tick" if abs(ticks) == 1 else "ticks"
+        self.say(f"The time moved {back}by {abs(ticks)} {unit}")
 
     def _time_speed(self, client: _Client, text: str) -> None:
         try:

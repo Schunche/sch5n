@@ -96,6 +96,8 @@
  "The time was set to {ticks}": "Az idő beállítva: {ticks}",
  "The time moved by {ticks} ticks": "Az idő {ticks} tickkel előrébb lépett",
  "The time moved back by {ticks} ticks": "Az idő {ticks} tickkel hátrébb lépett",
+ "The time moved by 1 tick": "Az idő 1 tickkel előrébb lépett",
+ "The time moved back by 1 tick": "Az idő 1 tickkel hátrébb lépett",
  "Time now passes at speed {speed}": "Az idő mostantól {speed} sebességgel telik",
  "It is {ticks} ticks into day {day}; speed {speed}.": "{day}. nap, {ticks}. tick; sebesség: {speed}.",
  "Gave {amount} {item}.": "Átadva: {amount} {item}.",
