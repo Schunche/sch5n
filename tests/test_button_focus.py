@@ -16,7 +16,11 @@ from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.menu import MainMenu
-from sch5n.client.scenes.multiplayer import MultiplayerScene
+from sch5n.client.scenes.multiplayer import (
+    MAX_LISTED_GAMES,
+    MAX_LISTED_RECENT,
+    MultiplayerScene,
+)
 from sch5n.client.scenes.newworld import NewWorldScene
 from sch5n.client.scenes.settings import (
     BindRow,
@@ -34,8 +38,9 @@ from sch5n.client.window import (
     ScrollEvent,
     WindowError,
 )
-from sch5n.game.config import GameMode
+from sch5n.game.config import GameMode, RecentServer
 from sch5n.math.rect import Rect
+from sch5n.net.discovery import LanGame
 from sch5n.world.save import SUFFIX
 
 if TYPE_CHECKING:
@@ -43,6 +48,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 THREE = 3
+TALL_ENOUGH = 480
+"""Window height from which the multiplayer panel fits above Back."""
 START = 50
 
 
@@ -620,3 +627,76 @@ def test_the_focus_stays_on_a_world_that_moves_up_as_a_favorite(
     assert scene.worlds[0].name == name
     assert scene.worlds[0].favorite
     assert scene.focus.focused(scene._stops()) == "fav:0"
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (800, 480), (640, 360)])
+def test_the_lists_of_the_multiplayer_screen_scroll_and_fit_the_window(
+    app: App, monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]
+) -> None:
+    """Every game and remembered server can be reached, at any window size."""
+    monkeypatch.setattr(app, "screen", size)
+    recent = [
+        RecentServer(address=f"10.0.0.{n}:1", name=f"R{n}") for n in range(5)
+    ]
+    app.update_settings(recent_servers=recent, player_name="Guest")
+    scene = MultiplayerScene(app, back=MainMenu(app))
+    scene.games = [LanGame(f"G{n}", "10.0.1.1", 1000 + n) for n in range(7)]
+    scene.layout()
+    assert 1 <= len(scene.game_rows) <= MAX_LISTED_GAMES
+    assert 1 <= len(scene.recent_rows) <= MAX_LISTED_RECENT
+    # Everything shown is inside the window, with the Back button below.
+    shown = [r.button for r in scene.game_rows + scene.recent_rows]
+    assert max(b.rect.bottom for b in shown) <= scene.panel.bottom
+    back = next(b for b in scene.buttons if b.id == "back")
+    # (Under 480 pixels, at the full GUI scale, the fields alone fill the
+    # panel: the lists keep one row each and the Back button overlaps.)
+    assert size[1] < TALL_ENOUGH or back.rect.y >= scene.panel.bottom
+    assert back.rect.bottom <= app.screen[1]
+    # Down walks the keyboard through every game and recent server.
+    seen: set[str] = set()
+    scene.on_event(press(keys.KEY_DOWN))
+    for _ in range(30):
+        active = scene.focus.focused(scene._stops())
+        assert active is not None
+        seen.add(active)
+        scene.on_event(press(keys.KEY_DOWN))
+    assert {f"game:{n}" for n in range(7)} | {
+        f"recent:{n}" for n in range(5)
+    } <= seen
+    # Up scrolls back, and a game or server scrolled to can be joined.
+    scene.render()
+    app.batch.flush()
+    scene.on_event(press(keys.KEY_UP))
+    assert scene.focus.focused(scene._stops()) is not None
+    mouse = scene.games_top + 1
+    monkeypatch.setattr(
+        type(app.window), "mouse_pos", property(lambda _: (size[0] / 2, mouse))
+    )
+    for _ in range(7):
+        scene.on_event(ScrollEvent(0.0, 1.0, 0))
+    assert scene.games_first == 0
+    for _ in range(7):
+        scene.on_event(ScrollEvent(0.0, -1.0, 0))
+    assert scene.games_first == 7 - scene.games_listed
+    assert scene.game_rows[-1].button.id == "game:6"
+    scene.on_event(
+        MouseButtonEvent(
+            keys.MOUSE_BUTTON_LEFT,
+            keys.PRESS,
+            0,
+            scene.game_rows[-1].button.rect.center,
+        )
+    )
+    assert scene.target == "G6 (10.0.1.1:1006)"
+    scene.cancel()
+    # The wheel over the remembered servers moves those.
+    monkeypatch.setattr(
+        type(app.window),
+        "mouse_pos",
+        property(lambda _: (size[0] / 2, scene.recent_top + 1)),
+    )
+    for _ in range(5):
+        scene.on_event(ScrollEvent(0.0, -1.0, 0))
+    assert scene.recent_rows[-1].button.id == "recent:4"
+    assert scene.games_first == 7 - scene.games_listed
+    scene.on_exit()

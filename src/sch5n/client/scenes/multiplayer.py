@@ -8,7 +8,12 @@ from typing import TYPE_CHECKING
 
 from sch5n.about import __version__
 from sch5n.client import keys
-from sch5n.client.button_focus import ONCE_KEYS, ButtonFocus, field_stop
+from sch5n.client.button_focus import (
+    HELD,
+    ONCE_KEYS,
+    ButtonFocus,
+    field_stop,
+)
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
@@ -29,6 +34,7 @@ from sch5n.client.window import (
     KeyEvent,
     MouseButtonEvent,
     MouseMoveEvent,
+    ScrollEvent,
 )
 from sch5n.game.config import MAX_NAME_LENGTH, remember_server
 from sch5n.i18n import tr, translate_line
@@ -57,6 +63,10 @@ ROW_PADDING = 12
 """Space between a row's edge and its text."""
 MAX_LISTED_GAMES = 4
 MAX_LISTED_RECENT = 3
+"""Rows each list shows at most, when the window is tall enough; the rest
+are scrolled to."""
+FOOTER_ROOM = 8
+"""Space kept under the Back button, before the window's edge."""
 DIM = 0.55
 HEADER_SIZE = 16
 ROW_SIZE = 16
@@ -188,6 +198,15 @@ class MultiplayerScene(Scene):
         self.panel = Rect(0, 0, 0, 0)
         self.games_top = 0.0
         self.recent_top = 0.0
+        self.games_first = 0
+        self.recent_first = 0
+        """Index of the first game and of the first recent server listed,
+        when there are more than fit."""
+        self.games_listed = 1
+        self.recent_listed = 0
+        """Rows each list has room for."""
+        self.message_lines = MESSAGE_LINES
+        """Lines the panel keeps for messages, fewer in a short window."""
         self.message = ""
         self.dialer: Dialer | None = None
         self.session: ClientSession | None = None
@@ -256,7 +275,8 @@ class MultiplayerScene(Scene):
         px = style.px
         pad, field = px(PADDING), style.field_height()
         gap = label_gap(self.app.text, style, FIELD_GAP)
-        games = max(1, min(len(self.games), MAX_LISTED_GAMES))
+        self._fit_lists()
+        games = self.games_listed
         row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         self._place_panel()
         left = self.panel.x + pad
@@ -286,6 +306,53 @@ class MultiplayerScene(Scene):
             (w - width) / 2, px(PANEL_TOP), width, self._panel_height()
         )
 
+    def _fit_lists(self) -> None:
+        """Choose how many rows each list shows, for the window's height.
+
+        Up to `MAX_LISTED_GAMES` and `MAX_LISTED_RECENT`, fewer when the
+        window is too short for the panel and the Back button under it, but
+        always one row of each list that has any; the lists scroll.
+        """
+        style = self.app.ui
+        px = style.px
+        gap = label_gap(self.app.text, style, FIELD_GAP)
+        row = style.fit_height(ROW_HEIGHT) + px(ROW_GAP)
+        recent = len(self.app.settings.recent_servers)
+        games = max(1, min(len(self.games), MAX_LISTED_GAMES))
+        recent = min(recent, MAX_LISTED_RECENT)
+        line = px(MESSAGE_LINE_HEIGHT)
+        fixed = (
+            2 * px(PADDING)
+            + 2 * (gap + style.field_height())
+            + gap
+            + (gap if recent else 0)
+        )
+        below = px(PADDING) + style.button_height() + px(FOOTER_ROOM)
+        space = self.app.screen[1] - px(PANEL_TOP) - fixed - below
+        # A window too short for a row of each list loses message lines.
+        lines, least = MESSAGE_LINES, 1 + (1 if recent else 0)
+        while lines > 1 and (space - lines * line) // row < least:
+            lines -= 1
+        self.message_lines = lines
+        room = (space - lines * line) // row
+        # Take a row from the longer list until both fit, the games first.
+        while games + recent > room and (games > 1 or recent > 1):
+            if games >= recent and games > 1:
+                games -= 1
+            else:
+                recent -= 1
+        self.games_listed, self.recent_listed = games, recent
+        self.games_first = max(
+            0, min(self.games_first, len(self.games) - games)
+        )
+        self.recent_first = max(
+            0,
+            min(
+                self.recent_first,
+                len(self.app.settings.recent_servers) - recent,
+            ),
+        )
+
     def _panel_height(self) -> int:
         """Height of the panel for the rows listed, or while joining.
 
@@ -297,16 +364,15 @@ class MultiplayerScene(Scene):
         if self.joining:
             return px(CONNECTING_HEIGHT)
         gap = label_gap(self.app.text, self.app.ui, FIELD_GAP)
-        games = max(1, min(len(self.games), MAX_LISTED_GAMES))
-        recent = min(len(self.app.settings.recent_servers), MAX_LISTED_RECENT)
+        recent = self.recent_listed
         row = self.app.ui.fit_height(ROW_HEIGHT) + px(ROW_GAP)
         return round(
             2 * px(PADDING)
             + 2 * (gap + self.app.ui.field_height())
             + gap
-            + games * row
+            + self.games_listed * row
             + (gap + recent * row if recent else 0)
-            + MESSAGE_LINES * px(MESSAGE_LINE_HEIGHT)
+            + self.message_lines * px(MESSAGE_LINE_HEIGHT)
         )
 
     def _footer(self) -> list[Button]:
@@ -325,7 +391,7 @@ class MultiplayerScene(Scene):
         )
         top = min(
             self.panel.bottom + style.px(PADDING),
-            h - style.button_height() - style.px(8),
+            h - style.button_height() - style.px(FOOTER_ROOM),
         )
         return footer_buttons([spec], self.app.text, style, w, top)
 
@@ -340,29 +406,35 @@ class MultiplayerScene(Scene):
         )
 
     def _place_rows(self) -> None:
+        first, shown = self.games_first, self.games_listed
         self.game_rows = [
             Row(
                 Button(
-                    f"game:{index}", "", self._row_rect(self.games_top, index)
+                    f"game:{index}",
+                    "",
+                    self._row_rect(self.games_top, index - first),
                 ),
                 game.name,
                 game_note(game),
                 usable=not refusal(game),
             )
-            for index, game in enumerate(self.games[:MAX_LISTED_GAMES])
+            for index, game in enumerate(
+                self.games[first : first + shown], start=first
+            )
         ]
-        recent = self.app.settings.recent_servers[:MAX_LISTED_RECENT]
+        first, shown = self.recent_first, self.recent_listed
+        recent = self.app.settings.recent_servers[first : first + shown]
         self.recent_rows = [
             Row(
                 Button(
                     f"recent:{index}",
                     "",
-                    self._row_rect(self.recent_top, index),
+                    self._row_rect(self.recent_top, index - first),
                 ),
                 entry.name or entry.address,
                 entry.address if entry.name else "",
             )
-            for index, entry in enumerate(recent)
+            for index, entry in enumerate(recent, start=first)
         ]
 
     def _refresh_games(self) -> None:
@@ -372,9 +444,10 @@ class MultiplayerScene(Scene):
             self.browser.games, key=lambda g: (not g.compatible, g.name)
         )
         if games != self.games:
-            before = min(len(self.games), MAX_LISTED_GAMES)
+            before = self.games_listed
             self.games = games
-            if min(len(games), MAX_LISTED_GAMES) != before:
+            self._fit_lists()
+            if self.games_listed != before:
                 self.layout()
             else:
                 self._place_rows()
@@ -548,6 +621,7 @@ class MultiplayerScene(Scene):
             bool: Whether the key was the focus's.
 
         """
+        self._scroll_for(event)
         stops = self._stops()
         used, picked = self.focus.press(
             event,
@@ -561,6 +635,55 @@ class MultiplayerScene(Scene):
                 self.focused = field
         self._act(picked)
         return used
+
+    def _scroll(self, kind: str, rows: int) -> None:
+        """Move the list of games or of recent servers, keeping the focus."""
+        active = self.focus.focused(self._stops())
+        if kind == "game":
+            total, shown = len(self.games), self.games_listed
+            self.games_first = max(
+                0, min(self.games_first + rows, total - shown)
+            )
+        else:
+            total = len(self.app.settings.recent_servers)
+            shown = self.recent_listed
+            self.recent_first = max(
+                0, min(self.recent_first + rows, total - shown)
+            )
+        self._place_rows()
+        self.focus.follow(active, self._stops())
+
+    def _scroll_for(self, event: KeyEvent) -> None:
+        """Scroll a row when the focus is about to leave a list's edge."""
+        if self.joining or event.action not in HELD:
+            return
+        active = self.focus.focused(self._stops()) or ""
+        kind, _, number = active.partition(":")
+        rows = {"game": self.game_rows, "recent": self.recent_rows}.get(kind)
+        if not rows:
+            return
+        index = int(number)
+        first = int(rows[0].button.id.partition(":")[2])
+        last = first + len(rows) - 1
+        backwards = bool(event.mods & keys.MOD_SHIFT)
+        if event.key == keys.KEY_DOWN or (
+            event.key == keys.KEY_TAB and not backwards
+        ):
+            if index == last:
+                self._scroll(kind, 1)
+        elif (
+            event.key == keys.KEY_UP
+            or (event.key == keys.KEY_TAB and backwards)
+        ) and index == first:
+            self._scroll(kind, -1)
+
+    def _wheel(self, dy: float) -> None:
+        """Scroll the list under the mouse, or the games' by default."""
+        _, y = self.app.window.mouse_pos
+        kind = (
+            "recent" if self.recent_rows and y >= self.recent_top else "game"
+        )
+        self._scroll(kind, -1 if dy > 0 else 1)
 
     def _click_game(self, index: int) -> None:
         if index >= len(self.games):
@@ -626,6 +749,8 @@ class MultiplayerScene(Scene):
                 self._on_click(event.pos)
             case MouseMoveEvent():
                 self.focus.index = None
+            case ScrollEvent(dy=dy) if dy and not self.joining:
+                self._wheel(dy)
             case _:
                 pass
 
@@ -701,13 +826,32 @@ class MultiplayerScene(Scene):
         lines = wrap_to_width(
             self.app.text, translate_line(self.message), size, width
         )
-        top = self.panel.bottom - px(PADDING) - MESSAGE_LINES * line_height
-        for index, line in enumerate(lines[:MESSAGE_LINES]):
+        top = (
+            self.panel.bottom - px(PADDING) - self.message_lines * line_height
+        )
+        for index, line in enumerate(lines[: self.message_lines]):
             self._text(
                 line,
                 (left, top + index * line_height),
                 TextStyle(size, ERROR_COLOR, Anchor.TOP_LEFT),
             )
+
+    def _draw_count(
+        self, first: int, rows: list[Row], total: int, top: float
+    ) -> None:
+        """Say which rows of a list that scrolls are shown, like `1-4 / 9`."""
+        if len(rows) >= total:
+            return
+        style = self.app.ui
+        self._text(
+            f"{first + 1}-{first + len(rows)} / {total}",
+            (self.panel.right - style.px(PADDING), top - style.px(4)),
+            TextStyle(
+                style.font(MESSAGE_SIZE),
+                rgba(style.color("text_dim")),
+                Anchor.BOTTOM_RIGHT,
+            ),
+        )
 
     def _draw_browsing(self, mouse: tuple[float, float]) -> None:
         app = self.app
@@ -731,6 +875,9 @@ class MultiplayerScene(Scene):
             (left, self.games_top - px(4)),
             TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
         )
+        self._draw_count(
+            self.games_first, self.game_rows, len(self.games), self.games_top
+        )
         if not self.game_rows:
             self._text(
                 tr("Looking for games..."),
@@ -749,6 +896,12 @@ class MultiplayerScene(Scene):
                 tr("Recent servers"),
                 (left, self.recent_top - px(4)),
                 TextStyle(small, dim_color, Anchor.BOTTOM_LEFT),
+            )
+            self._draw_count(
+                self.recent_first,
+                self.recent_rows,
+                len(self.app.settings.recent_servers),
+                self.recent_top,
             )
         for row in self.recent_rows:
             self._draw_row(row, mouse, active)
