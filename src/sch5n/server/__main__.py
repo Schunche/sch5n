@@ -267,13 +267,20 @@ def open_world(
             sys.exit(1)
         LOGGER.info("Continuing the world saved in %s", path)
         return world
+    try:
+        tilemap = load_tilemap(args.map, content.blocks)
+    except FileNotFoundError:
+        LOGGER.error(
+            "There is no map called %s. Use --map with the name of a bundled"
+            " map or the path of a map file.",
+            args.map.stem,
+        )
+        sys.exit(1)
+    except (OSError, ValueError, ParseError) as error:
+        LOGGER.error("Cannot read the map %s: %s", args.map.name, error)
+        sys.exit(1)
     LOGGER.info("New world from %s", args.map.stem)
-    return World(
-        args.name,
-        load_tilemap(args.map, content.blocks),
-        {},
-        mode=args.game_mode,
-    )
+    return World(args.name, tilemap, {}, mode=args.game_mode)
 
 
 def apply_options(
@@ -357,7 +364,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:
-        LOGGER.error("Cannot listen on port %s: %s", args.port, error)
+        LOGGER.error(
+            "Cannot listen on port %s: %s. Another server may already use"
+            " it; choose another port with --port.",
+            args.port,
+            error,
+        )
         sys.exit(1)
     LOGGER.info(
         "Players join with this computer's address and port %s. Press"
