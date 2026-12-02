@@ -12,7 +12,7 @@ import pytest
 from sch5n.client import app as app_module
 from sch5n.client.app import MAX_TICKS_PER_FRAME, UNFOCUSED_FPS, App, Options
 from sch5n.client.scenes.base import Scene
-from sch5n.client.window import FocusEvent, WindowError
+from sch5n.client.window import FocusEvent, ResizeEvent, WindowError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -215,3 +215,38 @@ def test_the_focus_coming_back_lifts_the_limit(
     assert not app.unfocused
     # Only the frame between losing it and getting it back was paced.
     assert len(sleeper.naps) <= 1
+
+
+def test_a_window_with_no_area_keeps_the_last_layout(
+    app: App, monkeypatch: pytest.MonkeyPatch, sleeper: Sleeper
+) -> None:
+    """Minimizing on Windows reports a size of 0 by 0; nothing is laid out."""
+    del sleeper
+    before = app.screen
+    monkeypatch.setattr(type(app.window), "size", property(lambda _: (0, 0)))
+    events = [[ResizeEvent(0, 0)]]
+    monkeypatch.setattr(
+        app.window, "poll", lambda: events.pop() if events else []
+    )
+    run(app, Count(app, frames=2))
+    assert app.screen == before
+
+
+def test_the_window_closes_when_the_scene_cannot_leave(
+    app: App, sleeper: Sleeper
+) -> None:
+    """A scene that fails on its way out must not keep the app from closing."""
+    del sleeper
+    closed: list[bool] = []
+
+    class Stuck(Count):
+        @override
+        def on_exit(self) -> None:
+            msg = "cannot save"
+            raise OSError(msg)
+
+    scene = Stuck(app, frames=2)
+    app.release = lambda: closed.append(True)  # type: ignore[method-assign]
+    with pytest.raises(OSError, match="cannot save"):
+        app.run(lambda _: scene)
+    assert closed

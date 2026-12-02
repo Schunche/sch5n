@@ -476,6 +476,15 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.window.close(requested=False)
         return False
 
+    def _window_is_flat(self) -> bool:
+        """Whether the window has no area, as a minimized one can.
+
+        Returns:
+            bool: True if its width or height, or the frame buffer's, is 0.
+
+        """
+        return min(*self.window.size, *self.window.framebuffer_size) <= 0
+
     def _update_viewport(self) -> None:
         self.screen = self.window.size
         fb_w, fb_h = self.window.framebuffer_size
@@ -709,7 +718,13 @@ class App:  # ruff: ignore[too-many-public-methods]
                         break
                 self._wait_for_next_frame(now, shown=shown)
         finally:
+            self._leave(scene)
+
+    def _leave(self, scene: Scene) -> None:
+        """Let the scene go and free everything, even if it cannot leave."""
+        try:
             scene.on_exit()
+        finally:
             self.release()
 
     def _wait_for_next_frame(self, started: float, *, shown: bool) -> None:
@@ -749,8 +764,11 @@ class App:  # ruff: ignore[too-many-public-methods]
             if isinstance(event, FocusEvent):
                 self.unfocused = not event.focused
             if isinstance(event, ResizeEvent):
-                if self.paused:
-                    continue  # Laid out again on resuming.
+                if self.paused or self._window_is_flat():
+                    # Laid out again on resuming. A minimized window can
+                    # report no size at all (Windows does); keep the last
+                    # one, the restore brings the real one.
+                    continue
                 self._update_viewport()
             if handle_function_key(self, event, scene):
                 continue

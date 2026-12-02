@@ -2367,3 +2367,4 @@ Everything below is on `claude/auto`. Work was done by helpers, then reviewed, m
 ## Review R2 (2026-12-02)
 
 - Files: a backup no longer drops the earlier one before the new one exists, and where the file system has no hard links (FAT, exFAT, shares, phone storage) the backup is a copy instead of none; an fsync the file system does not support (`EINVAL`, `ENOTSUP`) no longer fails the save (a real `EIO` still does); the newest set-aside copy counts as the newest even when the damaged file is older than the ones before it. Tests in `tests/test_robust_files.py`.
+- App: a minimized window that reports a size of 0 by 0 (glfw on Windows) no longer lays the UI out at no size; a scene that fails in `on_exit` no longer keeps the window and resources from closing (`App._leave`); a launch without a console (no `sys.stderr`) still gets the crash dialog. Tests in `tests/test_low_end.py`, `tests/test_crash.py`.

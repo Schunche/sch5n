@@ -79,6 +79,17 @@ def test_failing_to_start_is_shown_logged_and_ends_the_game(
     assert any("could not start" in r.message for r in caplog.records)
 
 
+@pytest.mark.usefixtures("english")
+def test_a_launch_without_a_console_still_ends_cleanly(
+    dialogs: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A windowed Windows launch has no stderr: the dialog still shows."""
+    monkeypatch.setattr("sys.stderr", None)
+    with pytest.raises(SystemExit):
+        crash.crashed(RuntimeError("boom"))
+    assert dialogs
+
+
 class FailingApp:
     """An application that fails in the way set in `fail`."""
 

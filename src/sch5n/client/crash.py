@@ -7,6 +7,7 @@ is shown in a dialog (SDL's own, which needs no OpenGL), as well as logged.
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from typing import NoReturn
 
@@ -85,6 +86,14 @@ def show_dialog(title: str, text: str) -> None:
         LOGGER.debug("No dialog to show the failure in")
 
 
+def _write_to_console(text: str) -> None:
+    """Print a failure on stderr, if there is one."""
+    if sys.stderr is None:
+        return
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(f"sch5n: {text}\n")
+
+
 def startup_failed(error: BaseException) -> NoReturn:
     """Report that the game could not start, and end it.
 
@@ -94,7 +103,7 @@ def startup_failed(error: BaseException) -> NoReturn:
     """
     LOGGER.error("The game could not start", exc_info=error)
     text = describe_startup_failure(error)
-    sys.stderr.write(f"sch5n: {text}\n")
+    _write_to_console(text)
     show_dialog(tr("sch5n could not start"), text)
     raise SystemExit(EXIT_CODE)
 
@@ -108,6 +117,6 @@ def crashed(error: BaseException) -> NoReturn:
     """
     LOGGER.error("The game stopped on an error", exc_info=error)
     text = describe_crash(error)
-    sys.stderr.write(f"sch5n: {text}\n")
+    _write_to_console(text)
     show_dialog(tr("sch5n stopped"), text)
     raise SystemExit(EXIT_CODE)
