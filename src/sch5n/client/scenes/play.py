@@ -91,7 +91,9 @@ from sch5n.client.touch import Tap, TouchControls
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
+    PANEL_RADIUS,
     PANEL_TITLE,
+    PLATE_ALPHA,
     Align,
     Button,
     CraftingLayout,
@@ -100,6 +102,7 @@ from sch5n.client.ui import (
     button_at,
     fitted_width,
     hit_button,
+    plate_rect,
     wrap_to_width,
 )
 from sch5n.client.window import (
@@ -205,6 +208,8 @@ PICKUP_SIZE = 16
 PICKUP_ICON = 20
 PICKUP_GAP = 4
 """Text size, icon size and spacing of the pickup popups."""
+PICKUP_PLATE = 4
+"""Space the dark plate of a pickup popup keeps round it."""
 HURT_SHAKE = 3.0
 """World pixels the picture shakes at first when the player is hurt."""
 DEBUG_SIZE = 14
@@ -2781,25 +2786,36 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             region = app.assets.slot_icon(
                 app.content.items[popup.item], icon_size
             )
+            line = f"+{popup.amount} {label}"
+            style = TextStyle(
+                size=size,
+                color=rgba(colour, opacity),
+                anchor=Anchor.MIDDLE_LEFT,
+            )
+            text_at = (
+                area.x + icon_size + scaled(PICKUP_GAP, unit),
+                top + icon_size / 2,
+            )
+            # A dark plate under icon and words, for a bright sky behind.
+            pad = app.ui.px(PICKUP_PLATE)
+            width = text_at[0] - area.x + app.text.measure(line, size)[0]
+            app.batch.shape(
+                (
+                    area.x - pad,
+                    top - pad / 2,
+                    width + 2 * pad,
+                    icon_size + pad,
+                ),
+                (0.0, 0.0, 0.0, PLATE_ALPHA * opacity),
+                radius=app.ui.px(PANEL_RADIUS) / 2,
+            )
             app.batch.sprite(
                 app.assets.atlas,
                 (area.x, top, icon_size, icon_size),
                 region,
                 (1.0, 1.0, 1.0, opacity),
             )
-            app.text.draw(
-                app.batch,
-                f"+{popup.amount} {label}",
-                (
-                    area.x + icon_size + scaled(PICKUP_GAP, unit),
-                    top + icon_size / 2,
-                ),
-                TextStyle(
-                    size=size,
-                    color=rgba(colour, opacity),
-                    anchor=Anchor.MIDDLE_LEFT,
-                ),
-            )
+            app.text.draw_shadowed(app.batch, line, text_at, style)
 
     def _wolf_near(self, player: Player) -> tuple[float, float] | None:
         """Find the nearest wild wolf within earshot of the player.
@@ -3611,6 +3627,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.app.text,
             (area, self._unit),
             (tr(KINDS[kind].display_name), share),
+            self.app.ui,
         )
 
     def _draw_chest(self, mouse: tuple[float, float]) -> None:
@@ -3827,15 +3844,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_notice(self, area: Rect) -> None:
         app = self.app
         fade = min(1.0, self.notice_ticks / app.tick_rate)
-        app.text.draw_shadowed(
-            app.batch,
-            app.text.fit(self.notice, self._notice_size, area.w),
-            (area.x, area.y),
-            TextStyle(
-                size=self._notice_size,
-                color=rgba(app.ui.color("accent"), fade),
-            ),
+        shown = app.text.fit(self.notice, self._notice_size, area.w)
+        style = TextStyle(
+            size=self._notice_size, color=rgba(app.ui.color("accent"), fade)
         )
+        # A dark plate keeps the accent colour readable over a bright sky.
+        plate = plate_rect(app.text, shown, (area.x, area.y), style, app.ui)
+        app.batch.shape(
+            (plate.x, plate.y, plate.w, plate.h),
+            (0.0, 0.0, 0.0, PLATE_ALPHA * fade),
+            radius=app.ui.px(PANEL_RADIUS) / 2,
+        )
+        app.text.draw_shadowed(app.batch, shown, (area.x, area.y), style)
 
     def _clock_line(self) -> str:
         rate = self.app.tick_rate

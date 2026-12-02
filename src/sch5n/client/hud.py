@@ -555,24 +555,26 @@ def draw_boss(
     text: TextRenderer,
     placed: tuple[Rect, float],
     boss: tuple[str, float],
+    style: Style,
 ) -> None:
     """Draw the boss's name with its health bar under it.
 
     `placed` is the area and the UI pixel, `boss` the name and the share of
-    its health left.
+    its health left. The name sits on a dark plate: it is drawn straight
+    over the sky, which is white in a desert or a snowfield at noon.
     """
     area, unit = placed
     name, share = boss
     bar = scaled(BOSS_BAR, unit)
     top = area.bottom - bar - 2 * BOSS_FRAME
-    text.draw(
-        batch,
-        name,
-        (area.center[0], top - scaled(BOSS_NAME_GAP, unit)),
-        TextStyle(
-            size=scaled(BOSS_NAME_SIZE, unit), anchor=Anchor.BOTTOM_CENTER
-        ),
+    name_style = TextStyle(
+        size=scaled(BOSS_NAME_SIZE, unit),
+        color=rgba(style.color("text")),
+        anchor=Anchor.BOTTOM_CENTER,
     )
+    spot = (area.center[0], top - scaled(BOSS_NAME_GAP, unit))
+    draw_plate(batch, plate_rect(text, name, spot, name_style, style), style)
+    text.draw(batch, name, spot, name_style)
     batch.shape(
         (area.x, top, area.w, bar + 2 * BOSS_FRAME), rgba((0, 0, 0), 0.7)
     )

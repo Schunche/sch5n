@@ -3555,6 +3555,26 @@ def test_the_screen_turns_blue_under_water(app: App) -> None:
     play.leave()
 
 
+def test_the_boss_name_has_a_dark_plate_over_a_bright_sky(app: App) -> None:
+    """White text over a white sky cannot be read, so the name has a plate."""
+    from sch5n.client.hud import (  # ruff: ignore[import-outside-top-level]
+        BOSS_BAR,
+        BOSS_FRAME,
+        draw_boss,
+    )
+
+    app.clear((255, 255, 255))
+    app.batch.begin(app.screen)
+    area = Rect(100, 100, 300, 60)
+    draw_boss(app.batch, app.text, (area, 1.0), ("Dune Pharaoh", 1.0), app.ui)
+    app.batch.flush()
+    pixels = read_pixels(app)
+    # The rows just above the bar, where the name is.
+    top = int(area.bottom - BOSS_BAR - 2 * BOSS_FRAME)
+    name_rows = pixels[top - 14 : top - 6, 220:280].mean(axis=2)
+    assert (name_rows < 200).mean() > 0.5  # ruff: ignore[magic-value-comparison]
+
+
 def test_liquids_are_drawn_again_over_what_is_sunk_in_them(app: App) -> None:
     """Water and lava keep a faded copy for the creatures to be tinted by."""
     from sch5n.world.tilemap import TileMap  # ruff: ignore[import-outside-top-level]
