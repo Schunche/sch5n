@@ -127,6 +127,19 @@ def test_a_server_error_is_not_left_as_two_bare_words() -> None:
     assert "Join again" in text
 
 
+def test_a_session_that_ends_is_logged_with_why(
+    app: App, host: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Whatever sent a player back to the menu is in the log."""
+    game = guest_in(app, host)
+    host.step()
+    game.tick()
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        host.close()
+        menu_notice(app, game, host)
+    assert "The session ended: The server closed" in caplog.text
+
+
 def test_closing_the_server_is_logged_with_its_reason(
     host: Server, caplog: pytest.LogCaptureFixture
 ) -> None:

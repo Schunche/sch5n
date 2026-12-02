@@ -2591,9 +2591,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._lay_out_chest()
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
-            LOGGER.warning(
-                "The session ended: %s", self.session.error or "Disconnected"
-            )
             reason = describe_end(
                 self.session.error or "Disconnected", joined=True
             )
