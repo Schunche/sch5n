@@ -36,6 +36,22 @@ def vein_name(texture: str) -> str:
     return f"{PREFIX}{texture}"
 
 
+def _words(pixels: np.ndarray) -> np.ndarray:
+    """Pack every RGBA pixel into one number.
+
+    Returns:
+        np.ndarray: One `uint32` per pixel, flat.
+
+    """
+    return (
+        np
+        .ascontiguousarray(pixels, dtype=np.uint8)
+        .reshape(-1, 4)
+        .view(np.uint32)
+        .ravel()
+    )
+
+
 def vein_image(ore: np.ndarray, hosts: Sequence[np.ndarray]) -> np.ndarray:
     """Cut the vein out of an ore picture.
 
@@ -48,11 +64,10 @@ def vein_image(ore: np.ndarray, hosts: Sequence[np.ndarray]) -> np.ndarray:
         transparent everywhere else.
 
     """
-    colors = np.unique(
-        np.concatenate([h.reshape(-1, 4) for h in hosts]), axis=0
-    )
-    flat = ore.reshape(-1, 4)
-    same = (flat[:, None, :] == colors[None, :, :]).all(axis=2).any(axis=1)
+    # One 32 bit word per pixel, so a colour is one number to look up
+    # instead of four bytes to compare.
+    colors = np.concatenate([_words(h) for h in hosts])
+    same = np.isin(_words(ore), colors)
     out = ore.copy()
     out[same.reshape(ore.shape[:2])] = 0
     return out
