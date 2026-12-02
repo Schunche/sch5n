@@ -864,10 +864,10 @@ def _load_world(path: Path, content: Content) -> World:
         msg = f"{path.name} is damaged: {error}"
         raise DamagedWorldError(msg) from error
     except OSError as error:
-        msg = f"Cannot read {path}: {error}"
+        msg = f"Cannot read {path.name}: {error.strerror or error}"
         raise ParseError(msg) from error
     if not isinstance(data, dict) or data.get("format") != WORLD_FORMAT:
-        msg = f"{path} is not a world, or from another game version"
+        msg = f"{path.name} is not a world, or from another game version"
         raise ParseError(msg)
     try:
         return _world_from_json(path, data, content)

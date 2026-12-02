@@ -11,6 +11,7 @@
   "Steam stopped working": "A Steam leállt",
   "Could not use: {names}": "Nem használható: {names}",
   "Cannot {what}: {error}": "Nem sikerült: {what}: {error}",
+  "Cannot {what}: its file is damaged": "Nem sikerült: {what}: a fájlja sérült",
   "Cannot {what}: {kind}: {error}": "Nem sikerült: {what}: {kind}: {error}",
   "open {name}": "{name} megnyitása",
   "open the world": "a világ megnyitása",
