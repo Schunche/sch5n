@@ -30,7 +30,6 @@ from sch5n.client.ui import (
 )
 from sch5n.game.content import SWORD
 from sch5n.game.effects import format_duration
-from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
@@ -779,8 +778,7 @@ class Hud:
         style = self.style
         hovered = layout.slot_at(mouse, hotbar_only=not full)
         alpha = 1.0 if full else style.slot.alpha / 255
-        count = len(inventory) if full else HOTBAR_SIZE
-        for index in range(count):
+        for index in layout.shown(hotbar_only=not full):
             self.draw_slot(
                 batch,
                 layout.slot_rect(index),

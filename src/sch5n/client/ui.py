@@ -738,9 +738,12 @@ class InventoryLayout:
     instead of a plain grid."""
     rows_shown: int = 0
     """Rows of a plain grid that are visible, scrolled by whole rows; 0
-    shows them all."""
+    shows them all. The pinned rows count among them."""
     scroll: int = 0
-    """Rows of a plain grid scrolled past."""
+    """Rows of a plain grid scrolled past, not counting the pinned ones."""
+    pinned: int = 0
+    """Rows at the top of a scrolled grid that stay where they are: the
+    hotbar of a bag that shows only some of its rows."""
     unit: float = 1.0
     """Size of a UI pixel: every slot sits on a whole one."""
 
@@ -811,12 +814,12 @@ class InventoryLayout:
             return 0
         return max(0, self.rows - self.rows_shown)
 
-    def shown(self, *, hotbar_only: bool) -> range:
+    def shown(self, *, hotbar_only: bool) -> Sequence[int]:
         """List the visible slots.
 
         Returns:
-            range: The slots drawn, which are all of them unless the grid
-            scrolls.
+            Sequence[int]: The slots drawn, which are all of them unless the
+            grid scrolls.
 
         """
         count = (
@@ -826,8 +829,16 @@ class InventoryLayout:
         )
         if self.rows_shown <= 0 or self.cells:
             return range(count)
-        first = self.scroll * self.columns
-        return range(first, min(first + self.rows_shown * self.columns, count))
+        fixed = min(self.pinned * self.columns, count)
+        first = (self.pinned + self.scroll) * self.columns
+        last = min(
+            first + (self.rows_shown - self.pinned) * self.columns, count
+        )
+        if not fixed:
+            return range(first, last)
+        if self.scroll == 0:
+            return range(last)
+        return [*range(fixed), *range(first, last)]
 
     def slot_rect(self, index: int) -> Rect:
         """Inner rectangle of a slot.
@@ -837,11 +848,12 @@ class InventoryLayout:
 
         """
         step = self.slot_size + self.padding
-        column, row = (
-            self.cells[index]
-            if self.cells
-            else (index % self.columns, index // self.columns - self.scroll)
-        )
+        if self.cells:
+            column, row = self.cells[index]
+        else:
+            column, row = index % self.columns, index // self.columns
+            if row >= self.pinned:
+                row -= self.scroll
         return Rect(
             self.snap(self.origin[0]) + self.snap(column * step),
             self.snap(self.origin[1]) + self.snap(row * step),

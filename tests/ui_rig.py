@@ -144,14 +144,12 @@ def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
     return found
 
 
-def hud_flaws(
-    play: PlayScene, screen: tuple[int, int], *, panels_fit: bool = True
-) -> list[str]:
+def hud_flaws(play: PlayScene, screen: tuple[int, int]) -> list[str]:
     """Find parts of the HUD off the window or over what they must stay off.
 
     What the planner places must lie on the window and touch no panel, no
     touch control, the hotbar or the player's figure. The touch controls
-    must lie on the window too, and with `panels_fit` the panels.
+    and the panels must lie on the window too.
 
     Returns:
         list[str]: What is wrong, if anything.
@@ -173,7 +171,6 @@ def hud_flaws(
         f"{name} off the window: {rect}"
         for name, rect in {**placed, **given}.items()
         if name != "figure"
-        and (panels_fit or not name.startswith("panel"))
         and (
             rect.x < -SLACK
             or rect.y < -SLACK

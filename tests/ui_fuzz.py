@@ -132,8 +132,6 @@ TOUCH_SHARE = 0.25
 """Share of the steps that put real fingers on the screen, in touch mode."""
 FINGERS = (1, 2, 3)
 """Ids of the fingers; the mouse stands in for another one."""
-SHORT_WINDOW = 400
-"""Windows lower than this cannot show a container beside a bench."""
 SCALES = (0.5, 1.0, 1.5, 2.0, 3.0, 0)
 EDGE = 20
 
@@ -656,12 +654,7 @@ class Fuzzer:
     def _check_touch_hud(self) -> None:
         """Check the HUD on a phone: placed apart, on the window."""
         play = self.play
-        # A chest or furnace beside a bench has no room in a window 360
-        # pixels high: the frame is cut by the bottom of the window.
-        short = self.app.screen[1] < SHORT_WINDOW and (
-            play.world.chest is not None
-        )
-        for flaw in hud_flaws(play, self.app.screen, panels_fit=not short):
+        for flaw in hud_flaws(play, self.app.screen):
             self.problem(f"touch HUD: {flaw}")
 
     def _check_sync(self) -> None:

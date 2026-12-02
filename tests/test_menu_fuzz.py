@@ -19,9 +19,17 @@ from sch5n.client import keys
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import MultiplayerScene
 from sch5n.client.scenes.newworld import NewWorldScene
+from sch5n.client.scenes.settings import Page, SettingsScene
 from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.window import WindowError
-from tests.ui_rig import SIZES, Rig, flaws, open_app, shown_buttons
+from tests.ui_rig import (
+    EXTREME_SIZES,
+    SIZES,
+    Rig,
+    flaws,
+    open_app,
+    shown_buttons,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -71,7 +79,7 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
 def test_menu_buttons_stay_apart_in_every_window(
     app: App, language: str
 ) -> None:
-    """New world, worlds and multiplayer, from a phone to a desktop."""
+    """Every menu and settings page, from the minimum to a huge window."""
     app.update_settings(language=language)
     menu = MainMenu(app)
     app.scene = menu
@@ -80,11 +88,18 @@ def test_menu_buttons_stay_apart_in_every_window(
         "new world": lambda: NewWorldScene(app, menu, menu),
         "worlds": lambda: WorldsScene(app, menu),
         "multiplayer": lambda: MultiplayerScene(app, menu),
+        "main menu": lambda: MainMenu(app),
+        **{
+            f"settings {page.name.lower()}": lambda page=page: SettingsScene(
+                app, back=menu, page=page
+            )
+            for page in Page
+        },
     }
     rig = Rig(app)
     wrong: list[str] = []
     try:
-        for size in (*SIZES, SMALL):
+        for size in dict.fromkeys((*SIZES, *EXTREME_SIZES, SMALL)):
             for scale in SCALES:
                 rig.resize(size)
                 app.update_settings(gui_scale=scale)

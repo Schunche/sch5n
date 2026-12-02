@@ -765,6 +765,28 @@ class ChatBox:
             for entry in self.entries
         )
 
+    @staticmethod
+    def _recent(lines: list[ShownLine], rows: int) -> list[ShownLine]:
+        """Pick the lines a closed box shows in `rows` rows.
+
+        A tip is never cut short, whatever the width: it is the only line
+        the player needs all of. It is shown whole, or not at all where the
+        room is short.
+
+        Returns:
+            list[ShownLine]: The newest lines, none if a tip would be cut.
+
+        """
+        tip = 0
+        for line in reversed(lines):
+            if line.kind is not ChatKind.TIP:
+                break
+            tip += 1
+        if tip > rows:
+            return []
+        shown = lines[max(0, len(lines) - max(RECENT_LINES, tip)) :]
+        return shown[len(shown) - min(len(shown), rows) :]
+
     def shape(
         self,
         text: TextRenderer,
@@ -794,15 +816,7 @@ class ChatBox:
         end = len(lines) - self.scroll
         line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         if not self.open:
-            # A tip is never cut short, whatever the width: it is the only
-            # line the player needs all of.
-            tip = 0
-            for line in reversed(lines[: max(0, end)]):
-                if line.kind is not ChatKind.TIP:
-                    break
-                tip += 1
-            shown = lines[max(0, end - max(RECENT_LINES, tip)) : max(0, end)]
-            shown = shown[len(shown) - min(len(shown), int(room // line_h)) :]
+            shown = self._recent(lines[: max(0, end)], int(room // line_h))
             if not shown:
                 return None
             return ChatShape(

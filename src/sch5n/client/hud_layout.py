@@ -463,8 +463,9 @@ def _hang(
     """Place the column under the hotbar, where there is no room beside it.
 
     It hangs under the held item's name and under whatever panel is open
-    there. The player's figure, in the middle of such a window, is stepped
-    round: the column gets narrower beside it, or goes under it.
+    there, or beside a panel when under it there is no room. The player's
+    figure, in the middle of such a window, is stepped round: the column
+    gets narrower beside it, or goes under it.
 
     Returns:
         tuple[float, float, float]: Left, top and width of the column.
@@ -474,10 +475,19 @@ def _hang(
     gap = scaled(GAP, unit)
     top = _under_hotbar(spec)
     bar = scaled(BAR_HEIGHT, unit)
-    for panel in sorted(spec.panels, key=_top):
-        if Rect(left, top, width, bar).collides(panel):
-            top = panel.bottom + gap
     right = left + width
+    for panel in sorted(spec.panels, key=_top):
+        if not Rect(left, top, width, bar).collides(panel):
+            continue
+        beside = panel.right + gap
+        no_room = panel.bottom + gap + bar > spec.screen[1]
+        # Under a panel that leaves no room for the bars on the window,
+        # the column narrows to what is beside it instead.
+        if no_room and right - beside >= scaled(MIN_COLUMN, unit):
+            left = beside
+            width = right - left
+        else:
+            top = panel.bottom + gap
     block = column_block_height(unit)
     for figure in sorted(spec.keep_clear, key=_top):
         if not Rect(left, top, width, block).collides(figure):

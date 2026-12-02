@@ -129,7 +129,7 @@ from sch5n.game.commands import completions, craftable
 from sch5n.game.config import ShakeLevel
 from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
-from sch5n.game.inventory import ARMOR_PARTS, ItemStack
+from sch5n.game.inventory import ARMOR_PARTS, HOTBAR_SIZE, ItemStack
 from sch5n.game.mobs import KINDS
 from sch5n.game.player import HEAD_OFFSET, Swing
 from sch5n.game.session import (
@@ -276,6 +276,8 @@ CHEST_COLUMNS = 9
 MIN_CHEST_COLUMNS = 4
 """Fewest columns a chest is squeezed to where a button is in the way."""
 SCROLLBAR_WIDTH = 4
+AWAY = 100_000
+"""Pixels off the window that a panel put away is laid out at."""
 CARET_TICKS = 30
 """Ticks the chat caret is on or off."""
 SIGN_READ_TILES = 9
@@ -303,6 +305,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     _book_taken: tuple[tuple[float, ...], ...] = ()
     chest_scroll: int = 0
     """Rows of a long chest scrolled past."""
+    _crafting_hidden: bool = False
+    """Whether a chest or furnace has taken the crafting grid's place."""
+    bag_scroll: int = 0
+    """Rows of the bag scrolled past, when a short window shows only some."""
     """What the recipe book was last placed around."""
 
     presence: ClassVar[str] = "Playing"
@@ -749,13 +755,117 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             round(app.batch.ui_pixel),
             room=app.screen[0],
         )
+        self._bag_full = self.inventory_layout
         self.hud = Hud(
             app.assets, app.text, app.ui, self.inventory_layout.slot_size
         )
-        self._lay_out_crafting()
-        self._lay_out_armor()
+        self._lay_out_bag()
         self._lay_out_chest()
         self._place_book()
+
+    def _lay_out_bag(self) -> None:
+        """Place the bag, the crafting grid and the armor.
+
+        In a window too short for the open inventory's panels (a bench's
+        3x3 grid under a full bag, or a chest or furnace under the grid)
+        the bag shows fewer rows under the hotbar, as many as leave the
+        rest on the window; the wheel over it scrolls the others. With a
+        chest or furnace open the bag keeps at least two rows besides the
+        hotbar; if that does not leave room, the crafting grid and the
+        armor give way to the container (their slots stay as they were).
+        """
+        full = self._bag_full
+        pinned = -(-HOTBAR_SIZE // full.columns)
+        if not self.inventory_open:
+            self._place_bag(full, shown=full.rows, hidden=False)
+            self.bag_scroll = 0
+            return
+        keep = pinned + (2 if self.world.chest is not None else 1)
+        plans = [(rows, False) for rows in range(full.rows, keep - 1, -1)]
+        if self.world.chest is not None:
+            plans += [(rows, True) for rows in range(full.rows, pinned, -1)]
+        if not plans:
+            self._place_bag(full, shown=full.rows, hidden=False)
+        for rows, hidden in plans:
+            self._place_bag(full, shown=rows, hidden=hidden)
+            if self._panels_fit():
+                break
+        # What the fitting plan scrolls to, if it scrolls at all.
+        self.bag_scroll = self.inventory_layout.scroll
+
+    def _place_bag(
+        self, full: InventoryLayout, *, shown: int, hidden: bool
+    ) -> None:
+        """Lay the bag out with `shown` rows, and what hangs under it.
+
+        Args:
+            full: The bag with every row.
+            shown: Rows to show, the hotbar's among them.
+            hidden: Whether the crafting grid and the armor are put away.
+
+        """
+        self._crafting_hidden = hidden
+        self.inventory_layout = (
+            replace(
+                full,
+                rows_shown=shown,
+                pinned=-(-HOTBAR_SIZE // full.columns),
+                scroll=min(self.bag_scroll, full.rows - shown),
+            )
+            if shown < full.rows
+            else full
+        )
+        self._lay_out_crafting()
+        self._lay_out_armor()
+        if self.world.chest is not None:
+            self.chest_layout = self._chest_layout_now()
+
+    def _panels_fit(self) -> bool:
+        """Tell whether the panels under the bag are on the window.
+
+        Returns:
+            bool: Whether the crafting grid, the armor and its trash slot,
+            and the open chest or furnace end above the bottom edge, and
+            the chest clears the buttons.
+
+        """
+        layout = self.inventory_layout
+        limit = self.app.screen[1] - layout.border
+        panels = [layout.bounds(hotbar_only=False)]
+        if not self._crafting_hidden:
+            panels += [
+                self.crafting_layout.bounds(),
+                self.armor_layout.bounds(hotbar_only=False),
+            ]
+            if self.trash.main is not None:
+                panels.append(self.trash.main.bounds(hotbar_only=False))
+        if self.world.chest is not None:
+            area = self._chest_area()
+            if area.right > self.app.screen[0] or any(
+                area.collides(b.rect) for b in self.buttons
+            ):
+                return False
+            panels.append(area)
+        return all(rect.bottom <= limit for rect in panels)
+
+    def _scroll_bag(self, dy: float) -> bool:
+        """Scroll the bag's rows, if the mouse is over a bag that scrolls.
+
+        Returns:
+            bool: Whether the bag took the wheel.
+
+        """
+        layout = self.inventory_layout
+        if layout.max_scroll <= 0:
+            return False
+        if not layout.bounds(hotbar_only=False).contains_point(
+            *self._pointer()
+        ):
+            return False
+        step = -1 if dy > 0 else 1
+        self.bag_scroll = min(max(layout.scroll + step, 0), layout.max_scroll)
+        self._lay_out_bag()
+        return True
 
     def _lay_out_armor(self) -> None:
         """Place the armor slots at the right end of the crafting row.
@@ -849,6 +959,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         width = chest.bounds(hotbar_only=False).w + 2 * self._panel_pad
         return self._rows_fit(chest, (left, top), width)
 
+    def _armor_extent(self) -> Rect:
+        """Find the box round the armor slots and the trash slot.
+
+        The armor row can reach past the bag's right edge.
+
+        Returns:
+            Rect: The box; empty at the bag's top left when the crafting
+            grid and the armor are put away.
+
+        """
+        box = self.armor_layout.bounds(hotbar_only=False)
+        if self._crafting_hidden:
+            return Rect(box.x, box.y, 0, 0)
+        trash = self.trash.main
+        if trash is None:
+            return box
+        other = trash.bounds(hotbar_only=False)
+        left, top = min(box.x, other.x), min(box.y, other.y)
+        return Rect(
+            left,
+            top,
+            max(box.right, other.right) - left,
+            max(box.bottom, other.bottom) - top,
+        )
+
     def _chest_at(self, shape: InventoryLayout) -> InventoryLayout:
         """Place a chest or furnace grid of a given shape.
 
@@ -870,19 +1005,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             + 2 * self._panel_pad
         )
         crafting = self.crafting_layout.bounds()
-        armor = self.armor_layout.bounds(hotbar_only=False)
-        trash = self.trash.main
-        armor_bottom = max(
-            armor.bottom,
-            trash.bounds(hotbar_only=False).bottom
-            if trash is not None
-            else armor.bottom,
-        )
+        extent = self._armor_extent()
+        beside = max(bounds.right, extent.right)
         spots = [
-            (bounds.right + 2 * gap, bounds.y),
-            (crafting.right + gap, armor_bottom + gap),
-            (bounds.x, max(crafting.bottom, armor_bottom) + gap),
+            (beside + 2 * gap, bounds.y),
+            (crafting.right + gap, extent.bottom + gap),
+            (bounds.x, max(crafting.bottom, extent.bottom) + gap),
         ]
+        if self._crafting_hidden:
+            spots = [spots[0], (bounds.x, bounds.bottom + gap)]
         reserved = self._column_reserve()
         wide = [
             spot
@@ -1099,8 +1230,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _lay_out_crafting(self) -> None:
         """Place the grid, whatever size the server says it has."""
+        layout = self.inventory_layout
+        if self._crafting_hidden:
+            # Put away: far off the window, where nothing can reach it.
+            layout = replace(layout, origin=(-AWAY, -AWAY))
         self.crafting_layout = CraftingLayout(
-            self.inventory_layout, self.world.inventory.crafting_side
+            layout, self.world.inventory.crafting_side
         )
 
     def _occupied(self) -> list[Rect]:
@@ -1110,13 +1245,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             list[Rect]: The inventory, crafting, armor and chest areas.
 
         """
-        taken = [
-            self.inventory_layout.bounds(hotbar_only=False),
-            self.crafting_layout.bounds(),
-            self.armor_layout.bounds(hotbar_only=False),
-        ]
-        if self.trash.main is not None:
-            taken.append(self.trash.main.bounds(hotbar_only=False))
+        taken = [self.inventory_layout.bounds(hotbar_only=False)]
+        if not self._crafting_hidden:
+            taken += [
+                self.crafting_layout.bounds(),
+                self.armor_layout.bounds(hotbar_only=False),
+            ]
+            if self.trash.main is not None:
+                taken.append(self.trash.main.bounds(hotbar_only=False))
         if self.world.chest is not None:
             taken.append(self._chest_area())
         return taken
@@ -2039,7 +2175,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case MouseButtonEvent() if not event.pressed:
                 self.mouse.release(event.button, self.world.inventory)
             case ScrollEvent(dy=dy) if self.inventory_open and (
-                self._scroll_books(dy) or self._scroll_chest(dy)
+                self._scroll_books(dy)
+                or self._scroll_chest(dy)
+                or self._scroll_bag(dy)
             ):
                 pass
             case MouseMoveEvent() if self.inventory_open:
@@ -2382,8 +2520,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._watch_fishing(inp)
         self._play_sounds(inp)
         self._tick_pickups()
-        self._lay_out_crafting()
-        self._lay_out_armor()
+        self._lay_out_bag()
         if self.world.chest is None:
             self.chest_scroll = 0
         elif self._chest_layout_now() != self.chest_layout:
@@ -2543,7 +2680,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         if self._palette_shown and self.palette.usable:
             panels.append(self.palette.frame)
-        panels.append(self._defense_rect())
+        if not self._crafting_hidden:
+            panels.append(self._defense_rect())
         return panels
 
     def _defense_rect(self) -> Rect:
@@ -3320,6 +3458,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             mouse,
             full=self.inventory_open,
         )
+        if self.inventory_open and self.inventory_layout.max_scroll > 0:
+            bag = self.inventory_layout.bounds(hotbar_only=False)
+            self._draw_scrollbar(
+                self.inventory_layout, bag.right + app.ui.px(SCROLLBAR_WIDTH)
+            )
         if plan.name is not None:
             self.hud.draw_held_name(
                 batch,
@@ -3870,11 +4013,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_chest_scrollbar(self, layout: InventoryLayout) -> None:
         """Show which rows of a long chest are in view, in the frame."""
         area = self._chest_area()
+        self._draw_scrollbar(
+            layout,
+            area.right
+            - (self._panel_pad + self.app.ui.px(SCROLLBAR_WIDTH)) / 2,
+        )
+
+    def _draw_scrollbar(self, layout: InventoryLayout, x: float) -> None:
+        """Draw a thumb for the rows of a grid that are in view, at `x`."""
         slots = layout.bounds(hotbar_only=False)
-        height = slots.h * layout.rows_shown / layout.rows
-        top = slots.y + (slots.h - height) * layout.scroll / layout.max_scroll
+        fixed = layout.pinned * (layout.slot_size + layout.padding)
+        shown = layout.rows_shown - layout.pinned
+        scrolling = layout.rows - layout.pinned
+        room = slots.h - fixed
+        height = room * shown / scrolling
+        top = (
+            slots.y
+            + fixed
+            + (room - height) * layout.scroll / layout.max_scroll
+        )
         width = self.app.ui.px(SCROLLBAR_WIDTH)
-        x = area.right - (self._panel_pad + width) / 2
         self.app.batch.shape(
             (x, top, width, height),
             rgba(self.app.ui.color("text_dim"), 0.6),

@@ -328,3 +328,24 @@ def test_the_column_goes_under_a_figure_with_no_room_beside_it() -> None:
     )
     assert plan.vitals is not None
     assert not plan.vitals.collides(figure)
+
+
+def test_the_column_goes_beside_a_panel_that_leaves_no_room_under_it() -> None:
+    """In the smallest window the bars narrow beside the crafting grid."""
+    window = (400, 300)
+    spec = busy_spec(
+        window,
+        2,
+        debug=None,
+        inventory_open=True,
+        panels=[
+            Rect(12, 12, 376, 150),
+            Rect(12, 164, 188, 130),
+            Rect(212, 164, 176, 40),
+        ],
+    )
+    plan = plan_hud(spec)
+    assert plan.vitals is not None
+    assert plan.vitals.bottom <= window[1]
+    assert plan.vitals.right <= window[0]
+    assert not any(plan.vitals.collides(panel) for panel in spec.panels)

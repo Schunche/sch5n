@@ -105,6 +105,29 @@ def test_a_long_tip_is_not_cut_short_in_a_narrow_box() -> None:
     assert tip_lines[-1].text.strip().endswith("tip")
 
 
+def test_a_tip_that_does_not_fit_the_room_is_not_shown_cut() -> None:
+    """With little room the closed box shows no tip rather than its tail."""
+    box = ChatBox()
+    box.add(ChatMessage(kind=ChatKind.TIP, text="a tip " * 12), 0)
+    text = NarrowSpaces()
+    whole = box.shape(
+        text,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        112,
+        (1, TICK_RATE),
+        1000.0,
+    )
+    assert whole is not None
+    tip = whole.lines
+    for lines in range(len(tip) + 1):
+        shape = box.shape(
+            text,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+            112,
+            (1, TICK_RATE),
+            lines * whole.line_height,
+        )
+        assert shape is None or shape.lines == tip
+
+
 def test_typing_and_sending() -> None:
     """Enter sends the cleaned text and closes the box."""
     box = ChatBox()
