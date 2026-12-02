@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sch5n.client.placement import placement_refused
+from sch5n.client.placement import placement_refusal
 from sch5n.client.use_hint import unused_hint
 
 if TYPE_CHECKING:
@@ -72,24 +72,24 @@ class Feedback:
 
     def placement(
         self, world: ClientWorld, player: Player, inp: TickInput
-    ) -> bool:
+    ) -> str | None:
         """Notice a click to build where building is turned down.
 
         Only the press counts, not holding the button down.
 
         Returns:
-            bool: True the tick a refused build is asked for.
+            str | None: The reason the tick a refused build is asked for.
 
         """
         pressed = inp.place and not self._placing
         self._placing = inp.place
         item = world.inventory.held
         if not pressed or inp.target is None or item is None:
-            return False
-        if not placement_refused(world, player, item.item, inp.target):
-            return False
-        self.refused = (inp.target, REFUSED_TICKS)
-        return True
+            return None
+        reason = placement_refusal(world, player, item.item, inp.target)
+        if reason is not None:
+            self.refused = (inp.target, REFUSED_TICKS)
+        return reason
 
     def unused(
         self, world: ClientWorld, player: Player, inp: TickInput
