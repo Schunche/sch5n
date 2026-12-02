@@ -700,3 +700,17 @@ def test_the_lists_of_the_multiplayer_screen_scroll_and_fit_the_window(
     assert scene.recent_rows[-1].button.id == "recent:4"
     assert scene.games_first == 7 - scene.games_listed
     scene.on_exit()
+
+
+def test_a_held_escape_does_not_quit_from_the_main_menu(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Escape held down while coming back to the menu leaves the game be."""
+    quits: list[bool] = []
+    monkeypatch.setattr(app, "quit", lambda: quits.append(True))
+    menu = MainMenu(app)
+    menu.on_event(repeat(keys.KEY_ESCAPE))
+    menu.on_event(KeyEvent(keys.KEY_ESCAPE, keys.RELEASE, 0))
+    assert not quits
+    menu.on_event(press(keys.KEY_ESCAPE))
+    assert quits == [True]

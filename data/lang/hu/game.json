@@ -366,5 +366,14 @@
  "Give items, to you by default (host)": "Tárgyak adása, alapból magadnak (házigazda)",
  "Give a status effect or clear them (host)": "Állapothatás adása vagy törlése (házigazda)",
  "Look at or change the time (host)": "Az idő megtekintése vagy módosítása (házigazda)",
- "Look at or change how hard the world is (host)": "A világ nehézségének megtekintése vagy módosítása (házigazda)"
+ "Look at or change how hard the world is (host)": "A világ nehézségének megtekintése vagy módosítása (házigazda)",
+ "The server sent something this version of the game cannot read, so the connection was closed.": "A szerver olyat küldött, amit a játék ezen verziója nem tud olvasni, ezért a kapcsolat megszakadt.",
+ "The server sent something this version of the game cannot read. Check the address and the port: it may not be a game server.": "A szerver olyat küldött, amit a játék ezen verziója nem tud olvasni. Ellenőrizd a címet és a portot: lehet, hogy nem játékszerver.",
+ "The connection was too slow to keep up with the game.": "A kapcsolat túl lassú volt a játék követéséhez.",
+ "Connection reset by peer": "a szerver lezárta a kapcsolatot",
+ "Broken pipe": "a szerver már nem fogad adatot",
+ "Connection refused": "a kapcsolatot elutasították",
+ "Network is unreachable": "a hálózat nem érhető el",
+ "No route to host": "nincs útvonal a géphez",
+ "timed out": "időtúllépés"
 }

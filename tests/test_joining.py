@@ -36,15 +36,18 @@ from sch5n.game.config import (
     RecentServer,
     remember_server,
 )
+from sch5n.i18n import set_language
+from sch5n.net import client as net_client
 from sch5n.net import discovery
 from sch5n.net.client import ClientSession, Dialer
+from sch5n.net.connection import frame
 from sch5n.net.discovery import Announcer, Browser, LanGame, lan_addresses
 from sch5n.net.notices import (
     describe_connect_error,
     describe_end,
     describe_timeout,
 )
-from sch5n.net.protocol import PROTOCOL_VERSION
+from sch5n.net.protocol import PROTOCOL_VERSION, Goodbye, encode
 from sch5n.server.server import Server
 from tests.test_server import join
 from tests.test_session import flat_world
@@ -506,6 +509,155 @@ def test_refusals_are_shown(
     run_until(screen, host)
     assert screen.message == expected
     assert screen.app.pending_scene is screen
+
+
+LOST_RESET = (
+    "Lost connection to the server while joining (Connection reset by peer)."
+)
+
+
+def assert_back_to_browsing(screen: MultiplayerScene) -> None:
+    """Check the screen is usable again after a failed attempt."""
+    assert not screen.joining
+    assert screen.dialer is None
+    assert screen.session is None
+    assert screen.app.pending_scene is screen
+    assert [b.id for b in screen.buttons] == ["join", "back"]
+    assert screen.address.text
+    assert screen.message
+    # The message and the lists draw, and Back still leaves.
+    screen.render()
+    screen.app.batch.flush()
+    screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
+    assert screen.app.pending_scene is screen.back
+    screen.app.switch(screen)
+
+
+def test_another_version_is_refused_in_words(
+    screen: MultiplayerScene,
+    host: Server,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A server of another network version says so; the screen stays usable."""
+    monkeypatch.setattr(net_client, "PROTOCOL_VERSION", PROTOCOL_VERSION + 1)
+    type_address(screen, f"127.0.0.1:{host.port}")
+    run_until(screen, host)
+    assert screen.message == (
+        f"This server runs another version of the game (network version"
+        f" {PROTOCOL_VERSION}, yours is {PROTOCOL_VERSION + 1}). Everyone"
+        " needs the same version."
+    )
+    assert_back_to_browsing(screen)
+    # Nothing was remembered, and the next attempt can work.
+    assert not screen.app.settings.recent_servers
+    monkeypatch.undo()
+    type_address(screen, f"127.0.0.1:{host.port}")
+    run_until(screen, host)
+    assert isinstance(screen.app.pending_scene, PlayScene)
+    screen.app.pending_scene.leave()
+
+
+def test_other_blocks_are_refused_in_words(
+    screen: MultiplayerScene,
+    host: Server,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A server with other blocks or items than the player has says so."""
+    monkeypatch.setattr(net_client, "content_fingerprint", lambda _: "other")
+    type_address(screen, f"127.0.0.1:{host.port}")
+    run_until(screen, host)
+    assert (
+        screen.message == "The server has different blocks or items than you."
+    )
+    assert_back_to_browsing(screen)
+
+
+def test_a_peer_that_is_no_game_server_is_explained(
+    screen: MultiplayerScene,
+) -> None:
+    """Something else listening, like a web server, is not a bare reason."""
+    with socket.socket() as web:
+        web.bind(("127.0.0.1", 0))
+        web.listen()
+        port = web.getsockname()[1]
+        type_address(screen, f"127.0.0.1:{port}")
+        peer, _ = web.accept()
+        with peer:
+            peer.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+            run_until(screen, None)
+    assert "may not be a game server" in screen.message
+    assert "Message too large" not in screen.message
+    assert_back_to_browsing(screen)
+
+
+def test_a_peer_that_hangs_up_is_explained(screen: MultiplayerScene) -> None:
+    """A server that takes the connection and closes it is told in words."""
+    with socket.socket() as hangs_up:
+        hangs_up.bind(("127.0.0.1", 0))
+        hangs_up.listen()
+        type_address(screen, f"127.0.0.1:{hangs_up.getsockname()[1]}")
+        peer, _ = hangs_up.accept()
+        peer.close()
+        run_until(screen, None)
+    assert screen.message in {
+        "The server hung up before you could join.",
+        LOST_RESET,
+    }
+    assert_back_to_browsing(screen)
+
+
+@pytest.mark.parametrize(
+    "reason", ["Kicked by the host", "Banned by the server: rude"]
+)
+def test_a_ban_or_kick_while_joining_is_told(
+    screen: MultiplayerScene, reason: str
+) -> None:
+    """A goodbye at the door, with or without a reason, reads as a sentence."""
+    with socket.socket() as door:
+        door.bind(("127.0.0.1", 0))
+        door.listen()
+        type_address(screen, f"127.0.0.1:{door.getsockname()[1]}")
+        peer, _ = door.accept()
+        with peer:
+            peer.sendall(frame(encode(Goodbye(reason=reason))))
+            run_until(screen, None)
+    assert screen.message.startswith("You were ")
+    assert reason.split(" by ", maxsplit=1)[0].lower() in screen.message
+    assert_back_to_browsing(screen)
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("Kicked by the host: griefing", "A házigazda kirúgott: griefing"),
+        ("Kicked by the server", "A szerver kirúgott."),
+        ("Banned by the host", "A házigazda kitiltott."),
+        ("Banned by the server: rude", "A szerver kitiltott: rude"),
+        ("The server closed", "A szervert leállították."),
+    ],
+)
+def test_kicks_and_bans_read_in_hungarian(reason: str, expected: str) -> None:
+    """Who sent the player away, and why, is told in the language in use."""
+    set_language("hu")
+    assert describe_end(reason, joined=True) == expected
+
+
+def test_connection_reasons_are_told_in_hungarian() -> None:
+    """The technical reasons of a lost connection and the failed ones."""
+    set_language("hu")
+    for reason in (
+        "Message too large",
+        "Too slow to keep up",
+        "Invalid compressed message: x",
+        "Connection lost: Connection reset by peer",
+        "Connection lost: Broken pipe",
+    ):
+        for joined in (False, True):
+            said = describe_end(reason, joined=joined)
+            assert said != reason
+            assert "peer" not in said
+            assert "Broken" not in said
+            assert "Message too large" not in said
 
 
 def test_joining_remembers_the_server_for_one_click_rejoin(

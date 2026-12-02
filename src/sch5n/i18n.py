@@ -35,9 +35,10 @@ _touch = False
 _catalog: dict[str, str] = {}
 _templates: list[tuple[re.Pattern[str], str]] = []
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
-NAMED_VALUES = frozenset({"mob", "boss"})
+NAMED_VALUES = frozenset({"mob", "boss", "detail"})
 """Placeholders that hold a creature's name, which a line's translation
-translates too ("a zombie", "Slime Baron") instead of keeping it."""
+translates too ("a zombie", "Slime Baron") instead of keeping it, or the
+reason the system gave for a broken connection ("Broken pipe")."""
 ITEM_VALUES = frozenset({"made", "source", "needs"})
 """Placeholders that hold item names of a recipe line: a name with an
 amount ("2 Oak Planks"), or names joined by "/", ", " and " = "."""

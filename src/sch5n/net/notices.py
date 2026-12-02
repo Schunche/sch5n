@@ -16,6 +16,16 @@ NO_ROUTE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 """Error numbers for an address that cannot be reached from here."""
 LOST_PREFIX = "Connection lost"
 """How `SocketConnection` starts the reason of a broken connection."""
+UNREADABLE = (
+    "Message too large",
+    "Invalid compressed message",
+    "The server sent something invalid",
+    "Unexpected ",
+)
+"""How the reasons start of a peer that sends what the game cannot read:
+usually something that is not a game server at all."""
+SLOW = "Too slow to keep up"
+"""The reason of a connection that fell too far behind."""
 
 
 def _describe_connect_error_english(
@@ -63,6 +73,43 @@ def _describe_timeout_english(
     return f"{target} did not answer within {seconds} seconds."
 
 
+def _describe_lost(reason: str, *, joined: bool) -> str:
+    """Explain a connection that broke, or one the peer could not be read on.
+
+    Returns:
+        str: A sentence for the player; empty if `reason` is none of these.
+
+    """
+    if reason == "Disconnected":
+        return (
+            "Lost connection to the server."
+            if joined
+            else "The server hung up before you could join."
+        )
+    if reason.startswith(LOST_PREFIX):
+        detail = reason.removeprefix(LOST_PREFIX).removeprefix(": ")
+        where = "" if joined else " while joining"
+        return (
+            f"Lost connection to the server{where} ({detail})."
+            if detail
+            else f"Lost connection to the server{where}."
+        )
+    if reason.startswith(UNREADABLE):
+        if joined:
+            return (
+                "The server sent something this version of the game cannot"
+                " read, so the connection was closed."
+            )
+        return (
+            "The server sent something this version of the game cannot"
+            " read. Check the address and the port: it may not be a game"
+            " server."
+        )
+    if reason == SLOW:
+        return "The connection was too slow to keep up with the game."
+    return ""
+
+
 def _describe_end_english(reason: str, *, joined: bool) -> str:
     """Explain why a connection to a server ended.
 
@@ -77,25 +124,8 @@ def _describe_end_english(reason: str, *, joined: bool) -> str:
         str: A sentence for the player.
 
     """
-    if reason == "Disconnected":
-        return (
-            "Lost connection to the server."
-            if joined
-            else "The server hung up before you could join."
-        )
-    if reason.startswith(LOST_PREFIX):
-        detail = reason.removeprefix(LOST_PREFIX).removeprefix(": ")
-        if joined:
-            return (
-                f"Lost connection to the server ({detail})."
-                if detail
-                else "Lost connection to the server."
-            )
-        return (
-            f"Lost connection to the server while joining ({detail})."
-            if detail
-            else "Lost connection to the server while joining."
-        )
+    if lost := _describe_lost(reason, joined=joined):
+        return lost
     if reason == "The server closed":
         return "The server was shut down."
     if reason.startswith(("Kicked", "Banned")):
