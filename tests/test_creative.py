@@ -15,6 +15,7 @@ from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS
 from sch5n.game.session import SMASH_TICKS, Game, GameSetup, TickInput
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
+from sch5n.i18n import set_language
 from sch5n.net.client import SessionState
 from sch5n.net.protocol import (
     InventoryAction,
@@ -293,3 +294,31 @@ def test_the_palette_lists_every_item_and_searches(content: Content) -> None:
     palette.refresh()
     assert not palette.shown
     assert palette.item_at(first) is None
+
+
+def test_the_palette_searches_in_both_languages(content: Content) -> None:
+    """A Hungarian name finds its item, with or without the accents."""
+    palette = ItemPalette(content)
+    set_language("hu")
+    for query in ("tölgy deszka", "tolgy deszka"):
+        palette.search.text = query
+        palette.refresh()
+        assert [item.name for item in palette.shown] == ["oak_planks"]
+    palette.search.text = "oak planks"
+    palette.refresh()
+    assert [item.name for item in palette.shown] == ["oak_planks"]
+    set_language("en")
+    palette.search.text = "OAK  planks"
+    palette.refresh()
+    assert [item.name for item in palette.shown] == ["oak_planks"]
+
+
+def test_the_palette_groups_by_kind_not_by_a_name_prefix(
+    content: Content,
+) -> None:
+    """Hoes sit with the tools; blocks do not start with wood and stone."""
+    names = [item.name for item in ItemPalette(content).items]
+    assert names.index("iron_hoe") < names.index("wooden_sword")
+    assert names.index("iron_hoe") < names.index("copper_ingot")
+    assert names.index("acacia_log") < names.index("stone_block")
+    assert names.index("cloth_block") < names.index("wooden_door")

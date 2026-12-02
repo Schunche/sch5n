@@ -208,11 +208,12 @@ def sort_key(entry: Entry) -> tuple[int, int, int, str]:
     elif spec.tool_power:
         first = next(iter(spec.tool_power))
         kind = TOOL_KINDS.index(first) if first in TOOL_KINDS else LAST
+    # Blocks go by name: a "stone" or "wooden" prefix is no material rank.
     tier = next(
         (
             i
             for i, name in enumerate(TIERS)
-            if item.name.startswith(f"{name}_")
+            if item.name.startswith(f"{name}_") and category != "blocks"
         ),
         LAST,
     )
