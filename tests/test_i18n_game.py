@@ -141,7 +141,7 @@ def test_chosen_server_lines() -> None:
     cases = {
         "You are muted.": "Némítva vagy.",
         "The server is full.": "A szerver megtelt.",
-        "Day 3 begins": "Új nap kezdődik: 3.",
+        "Day 3 begins": "Új nap kezdődik: 3",
         "Bob is in bed (1/2 sleeping)": "Bob ágyban van (1/2 alszik)",
         "Bob was slain by a slime": "Bob elesett: egy nyálka megölte",
         "Bob unlocked {achievement:first_log}": (
