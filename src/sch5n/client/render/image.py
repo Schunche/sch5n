@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import struct
+import sys
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
 
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+RGBA = 4
+"""Bytes of a pixel."""
 HEADER_BYTES = 24
 """Bytes of a PNG that hold its signature and its size."""
 MAX_SIDE = 4096
@@ -77,6 +80,17 @@ def apply_colorkey(
         np.ndarray: `pixels`.
 
     """
+    if (
+        sys.byteorder == "little"
+        and pixels.dtype == np.uint8
+        and pixels.shape[-1] == RGBA
+        and pixels.flags.c_contiguous
+    ):
+        # One compare per pixel, on its red, green and blue bytes together.
+        packed = np.uint32(key[0] | key[1] << 8 | key[2] << 16)
+        whole = pixels.view(np.uint32)[..., 0]
+        whole[(whole & np.uint32(0xFFFFFF)) == packed] = 0
+        return pixels
     mask = np.all(pixels[..., :3] == np.asarray(key, dtype=np.uint8), axis=-1)
     pixels[mask] = 0
     return pixels
