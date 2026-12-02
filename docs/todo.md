@@ -69,9 +69,8 @@ steps are in `android.md`.
    - Interface: the world map has no keyboard pan or touch waypoint; the
      inventory needs a mouse for inventory moves (no gamepad support at
      all); `GETTING_STARTED.md` still has two small how-to-play hints.
-   - Art: plank and stone-brick back walls could use a redesign of their
-     seams; sand/red sand and sandstone/red sandstone are recolours of
-     each other; the full moon is dull grey under the night tint.
+   - Art: sand/red sand and sandstone/red sandstone are recolours of
+     each other.
    - Tests: the slowest tests are bound by cave generation
      (`anchors.apply`, `caves._carved_block`, about 70 ms per chunk).
 
