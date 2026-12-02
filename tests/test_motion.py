@@ -239,3 +239,19 @@ def test_creatures_are_blended_by_id() -> None:
     with motion.shown(world, camera, 0.5):
         assert world.mobs[7].body.x == pytest.approx(1.0)
         assert world.mobs[8].body.x == pytest.approx(90.0)
+
+
+def test_a_zoom_is_drawn_between_ticks_too() -> None:
+    """The glide is blended like a move, and put back after."""
+    body = Body(0.0, 0.0, 14.0, 28.0)
+    world = world_with(body)
+    camera = Camera((7.0, 14.0), 1.0)
+    motion = Motion()
+    motion.record(world, camera)
+    camera.zoom_to(2.0)
+    camera.ease_zoom()
+    motion.record(world, camera)
+    rest = camera.zoom
+    with motion.shown(world, camera, 0.5):
+        assert 1.0 < camera.zoom < rest
+    assert camera.zoom == pytest.approx(rest)

@@ -3145,14 +3145,21 @@ def test_zoom_keys_step_through_whole_levels(app: App) -> None:
         play.tick()
     assert play.camera.zoom == pytest.approx(1.0)
     play.on_event(KeyEvent(keys.KEY_EQUAL, keys.PRESS, 0))
+    # A step glides there over a few ticks and lands on it exactly.
+    assert play.camera.zoom_goal == pytest.approx(2.0)
+    assert play.camera.zoom == pytest.approx(1.0)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
     assert play.camera.zoom == pytest.approx(2.0)
     for _ in range(5):
         play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
-    top = play.camera.zoom
+    top = play.camera.zoom_goal
     play.on_event(KeyEvent(keys.KEY_KP_ADD, keys.PRESS, 0))
-    assert play.camera.zoom == pytest.approx(top)
+    assert play.camera.zoom_goal == pytest.approx(top)
     for _ in range(8):
         play.on_event(KeyEvent(keys.KEY_MINUS, keys.PRESS, 0))
+    for _ in range(WARMUP_TICKS):
+        play.tick()
     assert 0 < play.camera.zoom < 1
     draw(app, play)
     play.leave()

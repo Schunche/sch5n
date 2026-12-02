@@ -37,6 +37,11 @@ SHAKE_SCALE = {
     ShakeLevel.HIGH: 1.5,
 }
 """How much of a shake the player's setting lets through."""
+ZOOM_EASE = 0.3
+"""Share of the way, in the ratio of the zooms, a zoom covers each tick
+towards the step it was sent to."""
+ZOOM_SETTLED = 0.01
+"""How close, as a ratio, a zoom is when it lands on its step."""
 QUAKE_REACH = 14.0
 """Tiles from a boss move within which the ground is felt."""
 QUAKE_STRENGTH = 2.5
@@ -51,6 +56,39 @@ class Pose(NamedTuple):
     point_x: float
     """Sideways position of the body the camera followed."""
     anchor_x: float
+    zoom: float
+
+
+def _lerp(a: float, b: float, alpha: float) -> float:
+    return a + (b - a) * alpha
+
+
+def blend(before: Pose, after: Pose, alpha: float, snap: float) -> Pose:
+    """Find the pose `alpha` of the way from one tick's to the next.
+
+    The body's own sideways fraction is worked out again for the point
+    between, so the sprite, drawn on a whole pixel, and the picture are
+    still moved together (`track`). A jump of more than `snap` pixels,
+    a respawn or a teleport, is not smeared out.
+
+    Returns:
+        Pose: The pose to draw from.
+
+    """
+    if (
+        abs(after.center_x - before.center_x) > snap
+        or abs(after.center_y - before.center_y) > snap
+        or abs(after.point_x - before.point_x) > snap
+    ):
+        return after
+    point = before.point_x + (after.point_x - before.point_x) * alpha
+    return Pose(
+        before.center_x + (after.center_x - before.center_x) * alpha,
+        before.center_y + (after.center_y - before.center_y) * alpha,
+        point,
+        round(point) - point,
+        _lerp(before.zoom, after.zoom, alpha),
+    )
 
 
 def quake(weight: float, distance: float, tile_size: int) -> float:
@@ -87,6 +125,7 @@ class Camera:
 
     __slots__ = (
         "_anchor_x",
+        "_goal",
         "_point_x",
         "_shake",
         "_zoom",
@@ -102,6 +141,8 @@ class Camera:
         """Create a camera looking at `center`."""
         self.center_x, self.center_y = center
         self._zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM)
+        self._goal = self._zoom
+        """The zoom being eased towards."""
         self.lead_x = 0.0
         """How far ahead of the followed body the camera looks."""
         self._shake = (0.0, 0)
@@ -140,7 +181,31 @@ class Camera:
 
     @zoom.setter
     def zoom(self, value: float) -> None:
-        self._zoom = clamp(value, MIN_ZOOM, MAX_ZOOM)
+        self._zoom = self._goal = clamp(value, MIN_ZOOM, MAX_ZOOM)
+
+    @property
+    def zoom_goal(self) -> float:
+        """The zoom the camera is on its way to, which is `zoom` at rest."""
+        return self._goal
+
+    def zoom_to(self, value: float) -> None:
+        """Glide to a zoom over the next ticks (`ease_zoom`)."""
+        self._goal = clamp(value, MIN_ZOOM, MAX_ZOOM)
+
+    def ease_zoom(self) -> None:
+        """Move one tick of the way to the zoom set by `zoom_to`.
+
+        Evenly in the ratio, so zooming in and out feel the same, and the
+        last step lands exactly on the goal: at rest every pixel of the art
+        is a whole number of screen pixels again.
+        """
+        if self._zoom == self._goal:
+            return
+        ratio = self._goal / self._zoom
+        if abs(ratio - 1.0) < ZOOM_SETTLED:
+            self._zoom = self._goal
+        else:
+            self._zoom *= ratio**ZOOM_EASE
 
     def top_left(self, screen: tuple[float, float]) -> tuple[float, float]:
         """World position at the top left corner of the screen.
@@ -210,40 +275,18 @@ class Camera:
     def pose(self) -> Pose:
         """The place and sideways fraction the camera draws from."""
         return Pose(
-            self.center_x, self.center_y, self._point_x, self._anchor_x
+            self.center_x,
+            self.center_y,
+            self._point_x,
+            self._anchor_x,
+            self._zoom,
         )
 
     @pose.setter
     def pose(self, pose: Pose) -> None:
         self.center_x, self.center_y = pose.center_x, pose.center_y
         self._point_x, self._anchor_x = pose.point_x, pose.anchor_x
-
-    @staticmethod
-    def between(before: Pose, after: Pose, alpha: float, snap: float) -> Pose:
-        """Find the pose `alpha` of the way from one tick's to the next.
-
-        The body's own sideways fraction is worked out again for the point
-        between, so the sprite, drawn on a whole pixel, and the picture are
-        still moved together (`track`). A jump of more than `snap` pixels,
-        a respawn or a teleport, is not smeared out.
-
-        Returns:
-            Pose: The pose to draw from.
-
-        """
-        if (
-            abs(after.center_x - before.center_x) > snap
-            or abs(after.center_y - before.center_y) > snap
-            or abs(after.point_x - before.point_x) > snap
-        ):
-            return after
-        point = before.point_x + (after.point_x - before.point_x) * alpha
-        return Pose(
-            before.center_x + (after.center_x - before.center_x) * alpha,
-            before.center_y + (after.center_y - before.center_y) * alpha,
-            point,
-            round(point) - point,
-        )
+        self._zoom = pose.zoom
 
     def follow(self, point: tuple[float, float], factor: float) -> None:
         """Move a `factor` fraction of the way towards centering `point`."""

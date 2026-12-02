@@ -17,7 +17,7 @@ import math
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from sch5n.client.camera import Camera, Pose
+from sch5n.client.camera import Camera, Pose, blend
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -193,13 +193,14 @@ class Motion:
         if self._poses is None:
             return
         before, after = self._poses
-        mix = Camera.between(before, after, alpha, SNAP_DISTANCE)
+        mix = blend(before, after, alpha, SNAP_DISTANCE)
         live = camera.pose
         camera.pose = Pose(
             live.center_x + mix.center_x - after.center_x,
             live.center_y + mix.center_y - after.center_y,
             mix.point_x,
             mix.anchor_x,
+            live.zoom + mix.zoom - after.zoom,
         )
 
     def _shift(

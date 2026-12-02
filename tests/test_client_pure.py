@@ -627,3 +627,30 @@ def test_the_picture_never_shows_below_the_end_of_the_world(
     assert cam.top_left(screen)[1] == pytest.approx(
         cam.center_y - screen[1] / zoom / 2
     )
+
+
+MIN_GLIDE_STEPS = 5
+
+
+def test_a_zoom_glides_to_its_step_and_lands_on_it_exactly() -> None:
+    """Between steps the zoom is in between; at rest it is the step itself."""
+    cam = Camera((0.0, 0.0), 1.0)
+    cam.zoom_to(3.0)
+    seen = []
+    for _ in range(60):
+        cam.ease_zoom()
+        seen.append(cam.zoom)
+    assert seen[0] > 1.0
+    assert seen == sorted(seen)
+    assert len({round(z, 6) for z in seen}) > MIN_GLIDE_STEPS
+    assert cam.zoom == pytest.approx(3.0)
+    assert cam.zoom_goal == pytest.approx(3.0)
+    cam.zoom_to(0.5)
+    for _ in range(60):
+        cam.ease_zoom()
+    assert cam.zoom == pytest.approx(0.5)
+    # Setting the zoom outright cancels a glide.
+    cam.zoom_to(2.0)
+    cam.zoom = 1.0
+    cam.ease_zoom()
+    assert cam.zoom == pytest.approx(1.0)

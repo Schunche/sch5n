@@ -237,7 +237,8 @@ per topic:
 - **Interface**: language (English or Magyar; the game asks on the first
   start), theme, menu background, GUI size, font, cursor, block preview,
   screen shake (Off, Low, Normal or High: how hard the picture shakes when
-  you are hurt or a boss lands or lets go of an attack near you),
+  you are hurt or a boss lands or lets go of an attack near you; Off also
+  makes the zoom steps jump instead of glide),
   pausing when unfocused and the short tips for new players. The menu background is either the
   game world (a live world behind the main menu, the paused game behind the
   in-game settings) or the theme's background. Fonts are listed under

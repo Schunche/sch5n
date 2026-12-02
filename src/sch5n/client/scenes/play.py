@@ -123,6 +123,7 @@ from sch5n.client.world_start import (
 from sch5n.client.world_view import WorldRenderer
 from sch5n.game.chat import ChatKind, TypingGate
 from sch5n.game.commands import completions
+from sch5n.game.config import ShakeLevel
 from sch5n.game.crafting import crafted, find_recipe
 from sch5n.game.daylight import DAY_SECONDS, daylight, phase
 from sch5n.game.inventory import ARMOR_PARTS, ItemStack
@@ -1751,11 +1752,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         camera = self.camera
         nearest = min(
             range(len(ZOOM_LEVELS)),
-            key=lambda i: abs(ZOOM_LEVELS[i] - camera.zoom),
+            key=lambda i: abs(ZOOM_LEVELS[i] - camera.zoom_goal),
         )
-        camera.zoom = ZOOM_LEVELS[
-            max(0, min(len(ZOOM_LEVELS) - 1, nearest + steps))
-        ]
+        level = ZOOM_LEVELS[max(0, min(len(ZOOM_LEVELS) - 1, nearest + steps))]
+        if self.app.settings.screen_shake is ShakeLevel.OFF:
+            # Those who turned the motion down get the step at once.
+            camera.zoom = level
+        else:
+            camera.zoom_to(level)
 
     def _complete_chat(self, text: str) -> list[str]:
         """Words that could finish a chat command.
@@ -2272,6 +2276,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.death_ticks:
             self.death_ticks -= 1
         floor = self.world.tilemap.floor
+        self.camera.ease_zoom()
         # The hard floor is the end of the world: nothing is drawn under it.
         self.camera.bottom = None if floor is None else floor * self.tile_size
         player = self.player
