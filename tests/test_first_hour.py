@@ -104,6 +104,23 @@ def test_the_crafting_arrow_has_a_tooltip(rig: Rig) -> None:
     assert play.arrow_tooltip(area.center) is None
 
 
+def test_an_empty_armor_slot_is_named_under_the_mouse(rig: Rig) -> None:
+    """An empty armor slot says what it is for under the mouse."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    centre = play.armor_layout.slot_rect(0).center
+    assert play.empty_armor_tooltip(centre) is None
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(2)
+    tip = play.empty_armor_tooltip(centre)
+    assert tip is not None
+    assert tip[0][0].text == "Head slot"
+    assert tip[1] == play.armor_layout.slot_rect(0)
+    assert play.empty_armor_tooltip((0.0, 0.0)) is None
+    rig.move(centre)
+    rig.frames(2)
+
+
 def _told(app: App, play: PlayScene, text: str) -> bool:
     """Run the game for a while; tell whether a tip with `text` showed.
 

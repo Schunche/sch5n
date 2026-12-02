@@ -33,6 +33,7 @@ from sch5n.client.fishing_view import draw_fishing
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
 from sch5n.client.hints import Controls, Hints, Situation, readable
 from sch5n.client.hud import (
+    ARMOR_SLOT_NAMES,
     BOSS_BAR,
     BOSS_NAME_GAP,
     BOSS_NAME_SIZE,
@@ -4289,10 +4290,39 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             area,
         )
 
+    def empty_armor_tooltip(
+        self, mouse: tuple[float, float]
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Name the empty armor slot under the mouse, whose picture is faint.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: The slot's name, what
+            it takes and where it is; `None` when the mouse is not on an
+            empty armor slot, or the cursor holds a stack.
+
+        """
+        inventory = self.world.inventory
+        if not self.inventory_open or inventory.cursor is not None:
+            return None
+        slot = self.armor_layout.slot_at(mouse, hotbar_only=False)
+        if slot is None or inventory.armor[slot] is not None:
+            return None
+        return (
+            [
+                TooltipLine(
+                    tr(ARMOR_SLOT_NAMES[ARMOR_PARTS[slot]]), LineKind.TITLE
+                ),
+                TooltipLine(tr("Empty. Shift click armor to wear it.")),
+            ],
+            self.armor_layout.slot_rect(slot),
+        )
+
     def _draw_tooltip(self, mouse: tuple[float, float]) -> None:
         stack = self.hovered_stack(mouse)
         if stack is None:
-            arrow = self.arrow_tooltip(mouse)
+            arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(
+                mouse
+            )
             if arrow is not None:
                 lines, area = arrow
                 self.hud.draw_tooltip(

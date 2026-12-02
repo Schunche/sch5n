@@ -118,6 +118,14 @@ WORN_ON = {
     "accessory": "Worn as an accessory",
 }
 """Stat line of each armor slot."""
+ARMOR_SLOT_NAMES = {
+    "head": "Head slot",
+    "chest": "Body slot",
+    "legs": "Legs slot",
+    "feet": "Feet slot",
+    "accessory": "Accessory slot",
+}
+"""Title of the tooltip of each armor slot while it is empty."""
 
 
 def item_tooltip(
