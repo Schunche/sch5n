@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import os
 import random
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -64,6 +65,28 @@ def _no_logging_setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     for handler in leaked:
         root.removeHandler(handler)
     assert not leaked, f"a test left logging handlers behind: {leaked}"
+
+
+@pytest.fixture(autouse=True, scope="module")  # ruff: ignore[pytest-fixture-autouse]
+def _no_stray_threads() -> Iterator[None]:
+    """Fail a module that leaves a thread behind that keeps Python alive.
+
+    Such a thread would keep the test run from exiting (and, say, log to a
+    closed stream) after the last test. Threads get a moment to wind down.
+    """
+    before = set(threading.enumerate())
+    yield
+    strays = [
+        t
+        for t in threading.enumerate()
+        if t not in before
+        and not t.daemon
+        and t is not threading.main_thread()
+    ]
+    for thread in strays:
+        thread.join(timeout=5)
+    alive = [t.name for t in strays if t.is_alive()]
+    assert not alive, f"threads still running after the module: {alive}"
 
 
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
