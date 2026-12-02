@@ -375,6 +375,8 @@ class AchievementsScene(Scene):
         match button_id:
             case "back":
                 self._leave()
+            case "clear" if not self.unlocked:
+                self.confirming = False
             case "clear" if self.confirming:
                 self.app.trophies.clear()
                 self.app.steam.clear_achievements([
@@ -609,5 +611,6 @@ class AchievementsScene(Scene):
                 mouse,
                 selected=button.id == "clear" and self.confirming,
                 focused=button.id == focused,
+                enabled=button.id != "clear" or bool(self.unlocked),
             )
         app.draw_cursor()
