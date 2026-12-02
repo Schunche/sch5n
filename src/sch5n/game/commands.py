@@ -452,6 +452,16 @@ def usage_line(text: str, *, cheats: bool = True) -> str:
     return usage(name, cheats=cheats) if name in listed(cheats=cheats) else ""
 
 
+def _help_line(command: str, *, cheats: bool) -> str:
+    """Write how a command is used and what it does, as `/help` lists it.
+
+    Returns:
+        str: The usage and the note, two spaces apart.
+
+    """
+    return f"{usage(command, cheats=cheats)}  {NOTES[command]}"
+
+
 def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
     """Explain all commands, or the usage of one.
 
@@ -464,16 +474,12 @@ def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
     name = ALIASES.get(name, name)
     shown = listed(cheats=cheats)
     if name in shown:
-        return (usage(name, cheats=cheats),)
+        return (_help_line(name, cheats=cheats),)
     if name:
         return (unknown_command(name, cheats=cheats),)
     return (
         *HELP,
-        *(
-            f"{usage(name, cheats=cheats)}  {NOTES[name]}"
-            for name in shown
-            if name in NOTES
-        ),
+        *(_help_line(name, cheats=cheats) for name in shown),
     )
 
 
