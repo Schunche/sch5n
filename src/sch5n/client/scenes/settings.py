@@ -712,7 +712,9 @@ def set_text_option(app: App, option: Option, text: str) -> None:
 def reset_page(app: App, page: Page, controls: Context) -> None:
     """Restore the defaults of one page and save.
 
-    The controls page resets only the bindings of `controls`.
+    The controls page resets only the bindings of `controls`. The language
+    stays: pressing Reset Page in Hungarian must not throw the player into
+    English, which they may not read.
     """
     if page is Page.CONTROLS:
         app.keybinds[controls].reset()
@@ -726,10 +728,8 @@ def reset_page(app: App, page: Page, controls: Context) -> None:
         field: getattr(defaults, field)
         for option in PAGE_OPTIONS[page]
         for field in OPTION_FIELDS[option]
+        if field != "language"
     }
-    if "language" in changes:
-        # No language chosen would ask again on the next start.
-        changes["language"] = DEFAULT_LANGUAGE
     app.update_settings(**changes)
 
 

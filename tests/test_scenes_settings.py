@@ -741,12 +741,13 @@ def test_a_phone_leaves_out_what_it_has_no_use_for(
     ]
 
 
-def test_resetting_the_interface_keeps_a_language(app: App) -> None:
-    """Defaults mean English, not "ask again on the next start"."""
-    app.update_settings(language="hu")
+def test_resetting_the_interface_keeps_the_language(app: App) -> None:
+    """A reader of Hungarian is not thrown into English by Reset Page."""
+    app.update_settings(language="hu", theme="forest")
     try:
         settings_module.reset_page(app, Page.INTERFACE, Context.GAME)
-        assert app.settings.language == "en"
+        assert app.settings.language == "hu"
+        assert app.settings.theme != "forest"
     finally:
         app.update_settings(language="en")
 
