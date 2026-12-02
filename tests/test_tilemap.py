@@ -43,6 +43,26 @@ def test_revision_changes_on_write(tilemap: TileMap) -> None:
     assert chunk.revision > before
 
 
+def test_revisions_tell_whether_chunks_in_a_rectangle_changed(
+    tilemap: TileMap,
+) -> None:
+    """The answer changes when a chunk the rectangle touches changes."""
+    tilemap.set(0, 0, 1)
+    tilemap.set(CHUNK_SIZE, 0, 1)
+    near = (0, 0, CHUNK_SIZE + 1, 1)
+    before = tilemap.revisions(*near)
+    assert len(before) == 2  # ruff: ignore[magic-value-comparison]
+    assert tilemap.revisions(*near) == before
+    tilemap.set(2, 3, 1)
+    assert tilemap.revisions(*near) != before
+    changed = tilemap.revisions(*near)
+    # A chunk the rectangle does not touch changes nothing.
+    tilemap.set(-1, 0, 1)
+    assert tilemap.revisions(*near) == changed
+    # A chunk that is not there is told apart from one that is.
+    assert tilemap.revisions(0, 500, 1, 501) == (None,)
+
+
 def test_set_clears_damage(tilemap: TileMap) -> None:
     """Replacing a block forgets its damage."""
     tilemap.set(0, 0, 1)

@@ -72,6 +72,9 @@ class FloatingItem:
         """Ticks since it dropped. It cannot be picked up at first."""
         self.pulled = False
         """Whether a player's magnet held it last tick."""
+        self._no_room: tuple[object, ...] | None = None
+        """Where a search for room found none, and the state of the tiles
+        around then; it is not repeated until either changes."""
         self.body = Body(
             pos[0] + size / 4, pos[1] + size / 4, size / 2, size / 2
         )
@@ -211,6 +214,20 @@ class FloatingItem:
         body = self.body
         mid_x, mid_y = body.center
         col, row = math.floor(mid_x / tile_size), math.floor(mid_y / tile_size)
+        # A search that found nothing costs milliseconds; it comes out the
+        # same until the item or a tile around it changes.
+        state = (
+            col,
+            row,
+            tilemap.revisions(
+                col - FREE_RADIUS,
+                row - FREE_RADIUS,
+                col + FREE_RADIUS + 1,
+                row + FREE_RADIUS + 1,
+            ),
+        )
+        if state == self._no_room:
+            return None
         gap = (tile_size - body.w) / 2
         for radius in range(1, FREE_RADIUS + 1):
             best: tuple[float, float] | None = None
@@ -228,6 +245,7 @@ class FloatingItem:
                         best, best_dist = (left, top), dist
             if best is not None:
                 return best
+        self._no_room = state
         return None
 
     def _home(

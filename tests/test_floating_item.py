@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.config import FloatingItemConfig
-from sch5n.game.floating_item import FREE_EVERY, FREE_REACH, FloatingItem
+from sch5n.game.floating_item import (
+    FREE_EVERY,
+    FREE_RADIUS,
+    FREE_REACH,
+    FloatingItem,
+)
 from sch5n.game.inventory import ItemStack
 from sch5n.world.tilemap import TileMap
 
@@ -100,3 +105,32 @@ def test_an_item_out_of_reach_of_any_room_is_left_be(
     settle(item, tilemap)
     assert not is_free(item, tilemap)
     assert math.dist((item.body.x, item.body.y), before) < TILE
+
+
+def test_a_failed_search_for_room_is_not_repeated_until_tiles_change(
+    content: Content,
+) -> None:
+    """Stuck in thick rock the item searches once, and again after a change."""
+    item, tilemap = buried(content, 60, thick=200)
+    looks = 0
+    plain = item._clear  # ruff: ignore[private-member-access]
+
+    def counted(*args: float) -> bool:
+        nonlocal looks
+        looks += 1
+        return plain(*args)  # type: ignore[arg-type]
+
+    item._clear = counted  # type: ignore[method-assign] # ruff: ignore[private-member-access]
+    settle(item, tilemap)
+    first = looks
+    # The whole search looked at a great many tiles.
+    assert first > FREE_RADIUS**2
+    settle(item, tilemap)
+    # Only the cheap look at its own place, now and then.
+    assert looks - first < FREE_RADIUS * 12
+    # A pocket opens up two tiles away: now the item finds it.
+    col = math.floor(item.body.center[0] / TILE)
+    row = math.floor(item.body.center[1] / TILE)
+    tilemap.set(col + 2, row, 0)
+    settle(item, tilemap)
+    assert is_free(item, tilemap)

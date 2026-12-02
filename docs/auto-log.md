@@ -2629,3 +2629,4 @@ Design findings left for the owner (nothing changed):
 ## Polish light and item cost (worker L) (2026-12-02)
 
 - `torch_field` caches what each light sees keyed on its radius and the blocks around it (equal lights in a row, and the same lights on the next frame or flicker beat, cost one flood fill) and skips lights that cannot reach the view (`keep` border); results equal the old field to float rounding. Lava lake of ~400 lights: 13.6 ms -> 1.5 ms (cold first frame ~2 ms, only the lake edge is new when scrolling); 400 radius 10 lights in a cave 17.6 -> 0.9 ms. Test with a lava lake in `tests/test_lightmap.py`.
+- `FloatingItem._nearest_room` remembers a failed search (item tile plus `TileMap.revisions` of the chunks in reach) and retries only when the item or a chunk around it changes; before, an item stuck deeper than 24 tiles in rock searched ~4 ms every 10 ticks forever. Tests in `tests/test_floating_item.py` and `tests/test_tilemap.py`.

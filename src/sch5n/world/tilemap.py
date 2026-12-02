@@ -412,6 +412,28 @@ class TileMap:  # ruff: ignore[too-many-public-methods]
             return bool(table[blocks[top:bottom, left:right]].any())
         return bool(table[self.region(x0, y0, x1, y1)].any())
 
+    def revisions(
+        self, x0: int, y0: int, x1: int, y1: int
+    ) -> tuple[int | None, ...]:
+        """Tell the state of the chunks that touch a tile rectangle.
+
+        Two calls for the same rectangle give the same answer exactly when
+        no tile of it changed in between (other tiles of those chunks may
+        have), a cheap way to tell whether something looked up there is
+        still true.
+
+        Returns:
+            tuple[int | None, ...]: The `revision` of every chunk touching
+            `[x0, x1) x [y0, y1)`, `None` for one that is not there.
+
+        """
+        found = []
+        for cy in range(y0 >> CHUNK_SHIFT, ((y1 - 1) >> CHUNK_SHIFT) + 1):
+            for cx in range(x0 >> CHUNK_SHIFT, ((x1 - 1) >> CHUNK_SHIFT) + 1):
+                chunk = self.chunks.get((cx, cy))
+                found.append(None if chunk is None else chunk.revision)
+        return tuple(found)
+
     def any_solid(self, x0: int, y0: int, x1: int, y1: int) -> bool:
         """Whether any tile in `[x0, x1) x [y0, y1)` is solid.
 
