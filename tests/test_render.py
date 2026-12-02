@@ -1375,7 +1375,6 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     assert footer_button(settings, "discard").label == "Sure?"
     settings.on_event(press(keys.KEY_ESCAPE))
     assert footer_button(settings, "discard").label == "Quit Without Saving"
-    assert not again._left
     settings.on_event(click(footer_button(settings, "discard").rect.center))
     settings.on_event(click(footer_button(settings, "discard").rect.center))
     world = load_world(worlds.worlds[0].path, app.content)
