@@ -5,7 +5,8 @@ Up and Down (or Tab and Shift+Tab) move a focus over the buttons, which are
 drawn with an accent border, and the arrow keys go to the nearest one in
 their direction; Enter or Space picks the focused one, and with none
 focused Enter picks the first. Moving the mouse hands the focus back. In a
-form the text fields are stops of the focus too.
+form the text fields are stops of the focus too. Each move of the focus
+ticks as the mouse coming onto a button does (`ui_sound`).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client import keys
 from sch5n.client.ui import Button
+from sch5n.client.ui_sound import note_focus
 from sch5n.client.window import KeyEvent, MouseMoveEvent
 
 if TYPE_CHECKING:
@@ -153,7 +155,10 @@ class ButtonFocus:
                 self._pick(buttons, typing, current) if event.pressed else None
             )
         if key in NEXT_KEYS | PREVIOUS_KEYS | SIDEWAYS_KEYS:
+            before = self.index
             self._move(event, buttons, typing, current)
+            if self.index is not None and self.index != before:
+                note_focus(buttons[self.index].id)
         return None
 
     def _pick(

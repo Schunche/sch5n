@@ -61,10 +61,7 @@ steps are in `android.md`.
      newer texture picks (variant is taken modulo the texture count, which
      grew from 6 to 8 for many blocks).
    - Creatures: bats and spiders still pile up where walled in together;
-     a boss hit while casting still slides back a little; no voice for
-     creatures killed by something other than a nearby swing; keyboard
-     focus in menus is silent; a boss that leaves view and returns plays
-     its spawn stinger again.
+     no voice for creatures killed by something other than a nearby swing.
    - Balance (left as is): tin axes and shovels are faster than iron ones;
      lead tools are slower than copper; charcoal burns longer than the log
      it comes from; treasure chests and fishing bypass the ore ladder;

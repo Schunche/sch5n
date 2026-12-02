@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Schunche
 """Soft sounds of the menus.
 
-A tick as the mouse comes onto a button and a click as it is pressed.
+A tick as the mouse comes onto a button, or the keyboard focus moves onto
+one (`ButtonFocus` notes that), and a click as it is pressed.
 Buttons note when the mouse is over them as they are drawn
 (`ui.Button.draw`), so every screen that draws buttons has the sounds without
 knowing of them. `UiSounds` looks at what was noted once a frame. It follows
@@ -27,6 +28,7 @@ HOVER_GAP = 0.08
 HOVER_SOUND, CLICK_SOUND = "ui_hover", "ui_click"
 
 _HOVERED: set[str] = set()
+_FOCUSED: set[str] = set()
 
 
 def note_hover(button_id: str) -> None:
@@ -43,6 +45,23 @@ def take_hovered() -> frozenset[str]:
     """
     taken = frozenset(_HOVERED)
     _HOVERED.clear()
+    return taken
+
+
+def note_focus(button_id: str) -> None:
+    """Note that the keyboard moved the focus onto a button."""
+    _FOCUSED.add(button_id)
+
+
+def take_focused() -> frozenset[str]:
+    """Hand over the buttons the keyboard focus moved onto since the last call.
+
+    Returns:
+        frozenset[str]: The ids of the buttons.
+
+    """
+    taken = frozenset(_FOCUSED)
+    _FOCUSED.clear()
     return taken
 
 
@@ -69,21 +88,28 @@ class UiSounds:
         self._quiet = True
         self._over = frozenset()
         take_hovered()
+        take_focused()
 
     def pointer(self, *, finger: bool) -> None:
         """Note whether the last pointer event came from a finger."""
         self._finger = finger
 
     def frame(self, settings: Settings) -> None:
-        """Play the tick of the mouse coming onto a button, after a frame."""
+        """Play the tick of the mouse or the focus coming onto a button.
+
+        Moving the keyboard focus ticks like the mouse does, finger or not.
+        """
         over = take_hovered()
+        moved = take_focused()
         came = over - self._over
         self._over = over
         if self._quiet:
             self._quiet = False
             return
         now = self._clock()
-        if came and not self._finger and now - self._last >= HOVER_GAP:
+        if (
+            moved or (came and not self._finger)
+        ) and now - self._last >= HOVER_GAP:
             self._last = now
             self.audio.play(HOVER_SOUND, settings)
 

@@ -10,7 +10,9 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.audio import Audio
+from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.style import Style
 from sch5n.client.synth import NAMES, SOUNDS, Bus
@@ -20,10 +22,12 @@ from sch5n.client.ui_sound import (
     HOVER_GAP,
     HOVER_SOUND,
     UiSounds,
+    note_focus,
     note_hover,
+    take_focused,
     take_hovered,
 )
-from sch5n.client.window import WindowError
+from sch5n.client.window import KeyEvent, MouseMoveEvent, WindowError
 from sch5n.game.config import Settings
 from sch5n.game.content import load_ui
 from sch5n.math.rect import Rect
@@ -231,3 +235,58 @@ def test_a_finger_makes_no_ticks_and_no_clicks(audio: Audio) -> None:
     sounds.pointer(finger=False)
     clock.now += CLOCK_STEP
     assert hear(sounds, audio, "quit") == [HOVER_SOUND]
+
+
+def test_moving_the_keyboard_focus_ticks_like_the_mouse(audio: Audio) -> None:
+    """A focus move ticks (throttled), even after a finger; not on arrival."""
+    clock = Clock()
+    sounds = UiSounds(audio, clock)
+    take_focused()
+    note_focus("play")
+    sounds.frame(Settings())
+    assert not audio.played
+    clock.now += CLOCK_STEP
+    note_focus("quit")
+    sounds.frame(Settings())
+    assert list(audio.played) == [HOVER_SOUND]
+    audio.played.clear()
+    note_focus("play")
+    note_focus("quit")
+    sounds.frame(Settings())
+    assert not audio.played
+    clock.now += CLOCK_STEP
+    sounds.pointer(finger=True)
+    note_focus("play")
+    sounds.frame(Settings())
+    assert list(audio.played) == [HOVER_SOUND]
+    audio.played.clear()
+    clock.now += CLOCK_STEP
+    sounds.frame(Settings())
+    assert not audio.played
+    note_focus("play")
+    sounds.arrive()
+    assert take_focused() == frozenset()
+
+
+def test_button_focus_notes_each_move_but_not_a_pick() -> None:
+    """Tab and arrows note the new button; Enter and the mouse do not."""
+    take_focused()
+    buttons = [
+        Button("a", "A", Rect(0, 0, 100, 30)),
+        Button("b", "B", Rect(0, 40, 100, 30)),
+    ]
+    focus = ButtonFocus()
+    focus.handle(KeyEvent(keys.KEY_DOWN, keys.PRESS, 0), buttons)
+    assert take_focused() == frozenset({"a"})
+    focus.handle(KeyEvent(keys.KEY_TAB, keys.PRESS, 0), buttons)
+    assert take_focused() == frozenset({"b"})
+    focus.handle(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0), buttons)
+    assert not take_focused()
+    focus.handle(KeyEvent(keys.KEY_UP, keys.PRESS, 0), buttons)
+    assert take_focused() == frozenset({"a"})
+    focus.handle(MouseMoveEvent((5.0, 5.0)), buttons)
+    assert not take_focused()
+    focus.handle(KeyEvent(keys.KEY_UP, keys.PRESS, 0), [buttons[0]])
+    assert take_focused() == frozenset({"a"})
+    focus.handle(KeyEvent(keys.KEY_UP, keys.PRESS, 0), [buttons[0]])
+    assert not take_focused()
