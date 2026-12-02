@@ -214,8 +214,7 @@ class LoadingScene[T](Scene):
             px(STAGE_GAP),
             px(PANEL_PADDING),
         )
-        task = self.job.task
-        self.bar += (task.fraction - self.bar) * BAR_EASING
+        self.bar += (self.job.task.fraction - self.bar) * BAR_EASING
         middle = self.panel.x + self.panel.w / 2
         dots = int((Window.time() - self.started) / DOT_PERIOD) % DOT_CYCLE
         heading_text = tr(self.job.heading)
@@ -237,7 +236,7 @@ class LoadingScene[T](Scene):
         y += px(BAR_HEIGHT) + gap + stage_size / 2
         app.text.draw(
             app.batch,
-            translate_line(task.stage),
+            translate_line(self.job.task.stage),
             (middle, y),
             TextStyle(
                 stage_size, rgba(style.color("text_dim")), Anchor.CENTER
