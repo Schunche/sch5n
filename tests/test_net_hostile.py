@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from sch5n.game.config import MAX_NAME_LENGTH, MAX_SERVER_NAME
+from sch5n.game.floating_item import FloatingItem
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import KINDS as MOB_KINDS
 from sch5n.game.mobs import Mob
@@ -29,6 +30,7 @@ from sch5n.net.protocol import (
     MAX_SERVER_FRAME,
     MAX_SNAPSHOT_CHUNKS,
     MAX_SNAPSHOT_SMALL,
+    MAX_SNAPSHOT_THINGS,
     MAX_SNAPSHOT_TILES,
     MAX_WELCOME_CHUNKS,
     PROTOCOL_VERSION,
@@ -472,3 +474,35 @@ def test_what_an_honest_server_sends_stays_far_under_the_caps(
     heard = decode_server_message(encode(snapshot))
     assert isinstance(heard, Snapshot)
     assert len(heard.mobs) == CROWD
+
+
+def test_more_than_the_caps_of_honest_things_is_sent_over_ticks_not_refused(
+    server: Server, content: Content
+) -> None:
+    """A mass change or a pile of drops must not stop the server.
+
+    Each list of a snapshot is bounded; what does not fit is clipped (a
+    creature, a drop) or waits for the next tick (a tile, a chunk), and
+    nobody is kicked for it.
+    """
+    session = ClientSession(server.connect_local(), content, "alice")
+    server.step()
+    session.poll()
+    game = server.game
+    stick = content.items["stick"]
+    for _ in range(MAX_SNAPSHOT_THINGS + 5):
+        game.floating_items.append(FloatingItem(ItemStack(stick, 1), (0, 0)))
+    dirt = content.blocks.id_of("dirt")
+    columns = MAX_SNAPSHOT_TILES // 20 + 10
+    for x in range(columns):
+        for y in range(-20, 0):
+            game.tilemap.set(x + 100, y, dirt)
+    total = columns * 20
+    assert total > MAX_SNAPSHOT_TILES
+    first = server._snapshot()  # ruff: ignore[private-member-access]
+    assert len(first.items) == MAX_SNAPSHOT_THINGS
+    assert len(first.tiles) == MAX_SNAPSHOT_TILES
+    assert decode_server_message(encode(first))
+    second = server._snapshot()  # ruff: ignore[private-member-access]
+    assert len(first.tiles) + len(second.tiles) == total
+    assert decode_server_message(encode(second))

@@ -13,6 +13,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from itertools import islice
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -71,6 +72,10 @@ from sch5n.log.logger import LOGGER
 from sch5n.net.connection import Listener, SocketConnection, local_pair
 from sch5n.net.protocol import (
     MAX_CLIENT_FRAME,
+    MAX_SNAPSHOT_CHUNKS,
+    MAX_SNAPSHOT_SMALL,
+    MAX_SNAPSHOT_THINGS,
+    MAX_SNAPSHOT_TILES,
     PROTOCOL_VERSION,
     AchievementState,
     ChatMessage,
@@ -2361,14 +2366,20 @@ class Server:
     def _snapshot(self) -> Snapshot:
         game = self.game
         tilemap = game.tilemap
+        # What does not fit under the protocol's caps waits for the next
+        # tick, so a snapshot is never refused and nothing is lost.
         changes = tilemap.changes or []
-        tilemap.changes = []
+        tilemap.changes = changes[MAX_SNAPSHOT_TILES:]
+        changes = changes[:MAX_SNAPSHOT_TILES]
         wall_changes = tilemap.wall_changes or []
-        tilemap.wall_changes = []
+        tilemap.wall_changes = wall_changes[MAX_SNAPSHOT_TILES:]
+        wall_changes = wall_changes[:MAX_SNAPSHOT_TILES]
         fresh = tilemap.fresh or []
-        tilemap.fresh = []
+        tilemap.fresh = fresh[MAX_SNAPSHOT_CHUNKS:]
+        fresh = fresh[:MAX_SNAPSHOT_CHUNKS]
         signs = game.sign_changes
-        game.sign_changes = []
+        game.sign_changes = signs[MAX_SNAPSHOT_SMALL:]
+        signs = signs[:MAX_SNAPSHOT_SMALL]
         deaths, game.deaths = game.deaths, []
         pings = {
             client.player_id: client.ping
@@ -2412,7 +2423,7 @@ class Server:
                     x=floating.sprite_rect.x,
                     y=floating.sprite_rect.y,
                 )
-                for floating in game.floating_items
+                for floating in game.floating_items[:MAX_SNAPSHOT_THINGS]
             ],
             mobs=[
                 MobState(
@@ -2430,7 +2441,9 @@ class Server:
                     love=mob.love > 0,
                     act=mob.act,
                 )
-                for mob_id, mob in game.mobs.items()
+                for mob_id, mob in islice(
+                    game.mobs.items(), MAX_SNAPSHOT_THINGS
+                )
             ],
             projectiles=[
                 ProjectileState(
@@ -2441,13 +2454,17 @@ class Server:
                     vy=arrow.vy,
                     hostile=arrow.hostile,
                 )
-                for arrow in game.projectiles.values()
+                for arrow in islice(
+                    game.projectiles.values(), MAX_SNAPSHOT_THINGS
+                )
             ],
             puddles=[
                 PuddleState(x=puddle.x, y=puddle.y, left=puddle.ticks)
-                for puddle in game.puddles
+                for puddle in game.puddles[:MAX_SNAPSHOT_THINGS]
             ],
-            deaths=[death_state(death) for death in deaths],
+            deaths=[
+                death_state(death) for death in deaths[:MAX_SNAPSHOT_SMALL]
+            ],
             tiles=changes,
             walls=wall_changes,
             signs=signs,

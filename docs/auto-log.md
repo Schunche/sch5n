@@ -2806,3 +2806,7 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 ## Polish dropped items and cave lakes (worker J) (2026-12-02)
 
 - Dropped items were drawn a quarter of their size below the ground they lie on: the picture was bottom aligned in the sprite square, whose bottom is `size / 4` below the collision box that rests on the block (planks and nests half sunk in the grass, a pickaxe's handle in the dirt). `draw_floating_items` now sets the picture's bottom on the box's bottom. Test: `tests/test_floating_item.py`.
+
+## Review R9 (2026-12-02)
+
+- Server snapshot: lists over the protocol caps (20,000 drops, 250,000 tile changes ...) made `Snapshot(...)` raise inside the server tick, stopping the whole server; creature lists are now clipped, tile, wall, chunk and sign changes wait for the next tick.
