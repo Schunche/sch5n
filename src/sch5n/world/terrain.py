@@ -3691,11 +3691,15 @@ class Terrain:
 
         """
         columns = grid_x[0]
+        inside = self._ravine_noise(columns)
+        if not (inside > RAVINE_LEVEL).any():
+            # The crack only narrows with depth, so no column has one.
+            return np.zeros(depth.shape, dtype=bool)
         ravine_depth = self._ravine_depth(columns)
         narrow = RAVINE_LEVEL + (1.0 - RAVINE_LEVEL) * RAVINE_TAPER * (
             depth / ravine_depth[None, :]
         )
-        crack = self._ravine_noise(columns)[None, :] > narrow
+        crack = inside[None, :] > narrow
         surface = grid_y - depth
         crack &= (depth >= 0) & (depth < ravine_depth[None, :])
         crack &= surface <= WATER_LEVEL - 3

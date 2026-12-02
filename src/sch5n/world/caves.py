@@ -515,19 +515,54 @@ class Caves:
             math.ceil(cave.y + sink) + 1,
         )
 
+    def _fields(self, gx: np.ndarray, gy: np.ndarray) -> list[np.ndarray]:
+        """Work out the noise every cavern's shape is bent and roughened by.
+
+        Returns:
+            list[np.ndarray]: The two warps, then each roughness, over the
+            grid.
+
+        """
+        salts = self._salts
+        wave = WARP[2]
+        fields = [
+            noise2(salts["cave_warp_x"], gx, gy, wave),
+            noise2(salts["cave_warp_y"], gx, gy, wave),
+        ]
+        fields.extend(
+            noise2(salts[name], gx, gy * stretch, length)
+            for name, (_, length, stretch) in zip(
+                ("cave_bulge", "cave_rough", "cave_rough_fine"),
+                ROUGH,
+                strict=True,
+            )
+        )
+        return fields
+
     def _shape(
-        self, cave: Cavern, gx: np.ndarray, gy: np.ndarray
+        self,
+        cave: Cavern,
+        gx: np.ndarray,
+        gy: np.ndarray,
+        fields: list[np.ndarray] | None = None,
     ) -> np.ndarray:
         """Work out which tiles of a grid a cavern hollows out.
+
+        Args:
+            cave: The cavern.
+            gx: Columns of the grid.
+            gy: Rows of the grid.
+            fields: The grid's `_fields`, if they are known already.
 
         Returns:
             np.ndarray: True inside the cavern, pillars left standing.
 
         """
-        salts = self._salts
-        push_x, push_y, wave = WARP
-        wx = gx + push_x * noise2(salts["cave_warp_x"], gx, gy, wave)
-        wy = gy + push_y * noise2(salts["cave_warp_y"], gx, gy, wave)
+        if fields is None:
+            fields = self._fields(gx, gy)
+        push_x, push_y, _ = WARP
+        wx = gx + push_x * fields[0]
+        wy = gy + push_y * fields[1]
         across = (wx - cave.x) / cave.wide
         tilt = TILT * (2 * _frac(cave.bits, 10) - 1)
         dy = wy - cave.y - tilt * (wx - cave.x)
@@ -540,10 +575,8 @@ class Caves:
             CEILING_POWER[1] - CEILING_POWER[0]
         ) * _frac(cave.bits, 14)
         level = across * across + np.where(up, down**dome, down**flat)
-        for name, (amount, length, stretch) in zip(
-            ("cave_bulge", "cave_rough", "cave_rough_fine"), ROUGH, strict=True
-        ):
-            level += amount * noise2(salts[name], gx, gy * stretch, length)
+        for (amount, _, _), field in zip(ROUGH, fields[2:], strict=True):
+            level += amount * field
         inside = level < 1.0
         if cave.wide >= PILLAR_FROM:
             inside &= ~self._pillars(cave, gx, gy)
@@ -1142,14 +1175,32 @@ class Caves:
         deep = np.zeros(depth.shape, dtype=bool)
         bottom = top + height
         if bottom > int(ground.min()) + self._cave_from:
+            hits = []
             for cave, (x0, y0, x1, y1) in caverns:
                 if not (y0 < bottom and top < y1):
                     continue
                 cols = slice(max(0, x0 - left), max(0, min(width, x1 - left)))
                 part = slice(max(0, y0 - top), max(0, min(height, y1 - top)))
-                gx = columns[cols].astype(np.float64)[None, :]
-                gy = rows[part].astype(np.float64)[:, None]
-                deep[part, cols] |= self._shape(cave, gx, gy)
+                if cols.stop > cols.start and part.stop > part.start:
+                    hits.append((cave, cols, part))
+            if hits:
+                # The noise is worked out once for all of the caverns here.
+                c0 = min(cols.start for _, cols, _ in hits)
+                c1 = max(cols.stop for _, cols, _ in hits)
+                r0 = min(part.start for _, _, part in hits)
+                r1 = max(part.stop for _, _, part in hits)
+                gx = columns[c0:c1].astype(np.float64)[None, :]
+                gy = rows[r0:r1].astype(np.float64)[:, None]
+                fields = self._fields(gx, gy)
+                for cave, cols, part in hits:
+                    across = slice(cols.start - c0, cols.stop - c0)
+                    down = slice(part.start - r0, part.stop - r0)
+                    deep[part, cols] |= self._shape(
+                        cave,
+                        gx[:, across],
+                        gy[down],
+                        [f[down, across] for f in fields],
+                    )
         passages = [t for t in trails if t.box[1] < bottom and top < t.box[3]]
         mouths = [t for t in passes if t.box[1] < bottom and top < t.box[3]]
         for trail in passages:
@@ -1194,7 +1245,9 @@ class Caves:
                     return True
         return False
 
-    def _ledges(self, open_: np.ndarray, left: int, top: int) -> np.ndarray:
+    def _ledges(  # ruff: ignore[too-many-locals]
+        self, open_: np.ndarray, left: int, top: int
+    ) -> np.ndarray:
         """Find the ledges that stick out of the walls of the open tiles.
 
         A ledge sticks out of a wall, one row thick, where there is room
@@ -1208,31 +1261,53 @@ class Caves:
         height, width = open_.shape
         room = open_.copy()
         for lift in range(1, LEDGE_ROOM + 1):
-            room &= _shift(open_, lift, 0) & _shift(open_, -lift, 0)
-        rows = np.arange(top, top + height)[:, None]
-        columns = np.arange(left, left + width)[None, :]
-        luck = hash2(self._salts["cave_ledge"], columns, rows)
-        chance = (luck & np.uint64(0xFFFF)).astype(np.float64) / 65536
-        length = LEDGE_LENGTH[0] + (luck >> np.uint64(16)).astype(np.int64) % (
-            LEDGE_LENGTH[1] - LEDGE_LENGTH[0] + 1
+            room[:lift] = False
+            room[lift:] &= open_[:-lift]
+            room[-lift:] = False
+            room[:-lift] &= open_[lift:]
+        rows = np.arange(top, top + height)
+        columns = np.arange(left, left + width)
+        spots = np.arange(width)[None, :]
+        # Free tiles in a row from beside each tile, towards each side.
+        ahead = np.minimum.accumulate(
+            np.where(room, width, spots)[:, ::-1], axis=1
+        )[:, ::-1]
+        free_right = (
+            np.concatenate([ahead[:, 1:], np.full((height, 1), width)], axis=1)
+            - spots
+            - 1
+        )
+        behind = np.maximum.accumulate(np.where(room, -1, spots), axis=1)
+        free_left = (
+            spots
+            - 1
+            - np.concatenate(
+                [np.full((height, 1), -1), behind[:, :-1]], axis=1
+            )
         )
         ledges = np.zeros_like(open_)
         band = (rows // LEDGE_BAND) % 2
-        for side in (1, -1):
-            # Free tiles in a row from beside each tile, towards `side`.
-            free = np.zeros(open_.shape, dtype=np.int64)
-            run = np.ones_like(open_)
-            for step in range(1, LEDGE_LENGTH[1] + 3):
-                run &= _shift(room, 0, -side * step)
-                free += run
+        for side, free in ((1, free_right), (-1, free_left)):
+            # Only tiles with room for the shortest ledge are rolled for.
             wall = (
                 ~open_
-                & (free >= length + 2)
-                & (chance < LEDGE_CHANCE)
-                & (band == (side > 0))
+                & (free >= LEDGE_LENGTH[0] + 2)
+                & (band == (side > 0))[:, None]
             )
+            ys, xs = np.nonzero(wall)
+            if not len(ys):
+                continue
+            luck = hash2(self._salts["cave_ledge"], columns[xs], rows[ys])
+            chance = (luck & np.uint64(0xFFFF)).astype(np.float64) / 65536
+            length = LEDGE_LENGTH[0] + (luck >> np.uint64(16)).astype(
+                np.int64
+            ) % (LEDGE_LENGTH[1] - LEDGE_LENGTH[0] + 1)
+            lucky = (free[ys, xs] >= length + 2) & (chance < LEDGE_CHANCE)
+            ys, xs, length = ys[lucky], xs[lucky], length[lucky]
             for step in range(1, LEDGE_LENGTH[1] + 1):
-                ledges |= _shift(wall & (length >= step), 0, side * step)
+                tips = xs + side * step
+                keep = (length >= step) & (tips >= 0) & (tips < width)
+                ledges[ys[keep], tips[keep]] = True
         return ledges
 
     # Lakes
