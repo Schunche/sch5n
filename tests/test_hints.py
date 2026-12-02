@@ -12,6 +12,7 @@ from sch5n.client.hints import (
     BASICS_SECONDS,
     NIGHT,
     QUIET_SECONDS,
+    RECIPES,
     RESPAWN,
     SHOW_SECONDS,
     START,
@@ -154,3 +155,12 @@ def test_no_smart_cursor_tip_without_one() -> None:
         pick(situation(seconds_played=30.0, controls=touch), {BASICS.key})
         is None
     )
+
+
+def test_a_player_who_opened_the_bag_is_told_about_the_recipe_book() -> None:
+    """The crafting arrow has no label, so a tip says what it opens."""
+    assert pick(situation(browsing=True)) is RECIPES
+    assert pick(situation(browsing=False)) is None
+    assert pick(situation(browsing=True, survival=False)) is None
+    assert pick(situation(browsing=True, night=True)) is NIGHT
+    assert "recipe book" in tip_text(RECIPES)

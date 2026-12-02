@@ -72,6 +72,8 @@ class Situation:
     survival: bool = True
     """Whether the player can be hurt and goes hungry. Tips about night
     creatures and hunger do not apply when nothing can."""
+    browsing: bool = False
+    """Whether the inventory has been opened and the recipe book has not."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +98,10 @@ START = _Tip(
     "start",
     "Punch leaves for sticks, or chop a log. Planks make a bench, which makes"
     " workstations.",
+)
+RECIPES = _Tip(
+    "recipes",
+    "Click the arrow beside the crafting grid to open the recipe book.",
 )
 CLAWS = _Tip(
     "claws",
@@ -145,6 +151,7 @@ def pick(
             situation.empty and situation.seconds_played >= BASICS_SECONDS / 2,
             START,
         ),
+        (situation.survival and situation.browsing, RECIPES),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
     )

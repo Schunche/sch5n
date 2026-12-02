@@ -399,6 +399,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._items_seen = 0
         """Items held a tick ago, to hear pickups."""
         self.hints = Hints(app.tick_rate, app.settings.seen_hints)
+        self._bag_seen = False
+        """Whether the inventory was opened in this game."""
+        self._book_seen = False
+        """Whether the recipe book was opened in this game."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -2394,6 +2398,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if player is None or not self.app.settings.show_hints:
             return
         rate = self.app.tick_rate
+        self._bag_seen = self._bag_seen or self.inventory_open
+        self._book_seen = self._book_seen or self.book.open
         armed = any(
             stack is not None and stack.item.name.endswith("_sword")
             for stack in self.world.inventory.slots
@@ -2409,6 +2415,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 walled=player.wall_high and not player.can_wall_climb,
                 controls=self._controls(),
                 survival=not self._vitals_hidden,
+                browsing=self._bag_seen and not self._book_seen,
             )
         )
         if shown is not None:

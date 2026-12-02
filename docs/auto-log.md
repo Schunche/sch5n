@@ -2530,3 +2530,7 @@ Fuzzer (`tests/ui_fuzz.py`, new `tests/ui_fuzz_screens.py`, `tests/ui_rig.py`): 
 
 - Terrain output (blocks, walls, variants) of the current code is identical to the build of each old commit for versions 10 to 24, and to the pre speed-up build with terrain 25/26 applied, for 4 seeds, 7 windows (columns -100000 to 100000), all depth rows, scrambled chunk order, fresh terrains, other hash seeds and numpy errors raised. Only variants move when a block gains textures (the variant is taken modulo the texture count), which is expected.
 - `audio.Sounds`: a sound whose background synthesis failed stayed unmade for good (it left the queue before being made, and only a few exception kinds were caught); it now stays queued, is skipped by the thread, and is made (or fails loudly) when asked for.
+## Polish first hour QA (worker Q) (2026-12-02)
+
+- Played new survival worlds through the real client (scripted bot over `tests/ui_rig.py`, real New World scene, English, default settings), timing each phase in game minutes. Notes per finding below; fixes are listed with their tests.
+- The crafting arrow beside the grid opens the recipe book but has no label or tooltip, and no tip mentioned the book, so a new player had no way to learn recipes exist. New calm tip `recipes` ("Click the arrow beside the crafting grid to open the recipe book."), shown once after the inventory was opened and the book never was (survival only; `Situation.browsing`, `PlayScene._bag_seen/_book_seen`). Hungarian text added. Tests: `tests/test_hints.py`, `tests/test_first_hour.py`.
