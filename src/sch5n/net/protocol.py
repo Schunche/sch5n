@@ -374,7 +374,7 @@ class PlayerState(_Message):
     """Where a player is and what it is doing."""
 
     id: int
-    name: str
+    name: str = Field(max_length=MAX_NAME_LENGTH)
     x: float
     y: float
     vx: float
@@ -625,7 +625,7 @@ class MapPingEvent(_Message):
     type: Literal["map_ping_event"] = "map_ping_event"
     x: int
     y: int
-    sender: str = ""
+    sender: str = Field(default="", max_length=MAX_NAME_LENGTH)
     """Name of the player who pinged."""
 
 

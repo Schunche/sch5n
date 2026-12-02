@@ -22,7 +22,6 @@ import threading
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from itertools import starmap
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -48,6 +47,7 @@ from sch5n.game.player import Action, Player, Swing
 from sch5n.game.player_particles import PlayerParticles
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import (
+    MAX_SIGN,
     can_sprint,
     face_target,
     fly_hook,
@@ -57,7 +57,7 @@ from sch5n.game.session import (
     throw_hook,
 )
 from sch5n.game.water_particles import WaterParticles
-from sch5n.game.worldmap import Explored, Waypoint
+from sch5n.game.worldmap import Explored, Waypoint, clean_waypoint_name
 from sch5n.i18n import tr
 from sch5n.net.connection import SocketConnection
 from sch5n.net.jitter import PingMeter, SnapshotBuffer
@@ -126,6 +126,35 @@ MAX_SHOWN_PINGS = 32
 """Most pings remembered at once."""
 MAX_VARIANT = 255
 """Variants are stored as uint8."""
+
+
+MAX_LINE = 1000
+"""Longest chat text taken from a server, in characters. The server limits
+what players say far below this."""
+MAX_SPEAKER = 100
+"""Longest sender or target of a chat line taken from a server."""
+
+
+def _trimmed(message: ChatMessage) -> ChatMessage:
+    """Cut what a server says in chat to what can be shown.
+
+    Returns:
+        ChatMessage: The message, itself if it is short enough.
+
+    """
+    if (
+        len(message.text) <= MAX_LINE
+        and len(message.sender) <= MAX_SPEAKER
+        and len(message.target) <= MAX_SPEAKER
+    ):
+        return message
+    return message.model_copy(
+        update={
+            "text": message.text[:MAX_LINE],
+            "sender": message.sender[:MAX_SPEAKER],
+            "target": message.target[:MAX_SPEAKER],
+        }
+    )
 
 
 def parse_address(
@@ -415,7 +444,7 @@ class ClientWorld:
         self.furnace = (0, 0)
         """Percent of fuel left and of the item smelted, if it is a furnace."""
         self.signs: dict[tuple[int, int], str] = {
-            (x, y): text for x, y, text in welcome.signs if text
+            (x, y): text[:MAX_SIGN] for x, y, text in welcome.signs if text
         }
         """The writing on signs, by tile."""
         self.roster = Roster()
@@ -440,7 +469,10 @@ class ClientWorld:
             except ValueError as error:
                 msg = "The explored map is invalid"
                 raise ProtocolError(msg) from error
-        inventory.waypoints = list(starmap(Waypoint, state.waypoints))
+        inventory.waypoints = [
+            Waypoint(x, y, clean_waypoint_name(name))
+            for x, y, name in state.waypoints
+        ]
         inventory.death = state.death
         inventory.home = state.home
         self.rally = state.rally
@@ -528,7 +560,7 @@ class ClientWorld:
         decode_chunks(snapshot.chunks, self.tilemap)
         for x, y, text in snapshot.signs:
             if text:
-                self.signs[x, y] = text
+                self.signs[x, y] = text[:MAX_SIGN]
             else:
                 self.signs.pop((x, y), None)
         self.tile_changes = []
@@ -1036,7 +1068,7 @@ class ClientSession:
             case MapState() | MapPingEvent() if self.world is not None:
                 self._take_map(message, self.world)
             case ChatMessage() if self.world is not None:
-                self.chat.append(message)
+                self.chat.append(_trimmed(message))
                 self.chat_count += 1
             case Reject() | Goodbye():
                 self._end(message.reason or "Disconnected")

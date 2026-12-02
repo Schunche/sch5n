@@ -10,15 +10,23 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from sch5n.game.config import MAX_SERVER_NAME
-from sch5n.game.session import GameSetup, TickInput
-from sch5n.net.client import ClientSession, SessionState
+from sch5n.game.config import MAX_NAME_LENGTH, MAX_SERVER_NAME
+from sch5n.game.session import MAX_SIGN, GameSetup, TickInput
+from sch5n.game.worldmap import MAX_WAYPOINT_NAME
+from sch5n.net.client import (
+    MAX_LINE,
+    MAX_SPEAKER,
+    ClientSession,
+    SessionState,
+)
 from sch5n.net.connection import frame, local_pair
 from sch5n.net.protocol import (
     PROTOCOL_VERSION,
+    ChatMessage,
     ChunkData,
     Hello,
     InputMessage,
+    MapState,
     ProtocolError,
     Welcome,
     content_fingerprint,
@@ -163,6 +171,73 @@ def test_random_bytes_from_sockets_never_cost_a_good_client(
     step(server, [good], 5)
     assert good.state is SessionState.PLAYING
     assert server.player_count == 1
+
+
+def test_a_chat_line_from_a_server_is_cut_to_what_can_be_shown(
+    content: Content,
+) -> None:
+    """A megabyte of chat would stall every frame that draws it."""
+    client_end, server_end = local_pair()
+    session = ClientSession(client_end, content, "x")
+    server_end.send(Welcome(player_id=1, server_name="x", chunks=[]))
+    server_end.send(
+        ChatMessage(sender="s" * 10**6, text="t" * 10**6, target="u" * 10**6)
+    )
+    server_end.send(ChatMessage(sender="Ann", text="hello"))
+    session.poll()
+    long, short = session.chat
+    assert len(long.text) == MAX_LINE
+    assert len(long.sender) == len(long.target) == MAX_SPEAKER
+    assert (short.sender, short.text) == ("Ann", "hello")
+
+
+def test_names_a_server_sends_are_bounded() -> None:
+    """Names longer than the server allows make the message invalid."""
+    long = "n" * (MAX_NAME_LENGTH + 1)
+    player = {
+        "id": 1,
+        "name": long,
+        "x": 0,
+        "y": 0,
+        "vx": 0,
+        "vy": 0,
+        "facing_left": False,
+        "action": "idle",
+    }
+    with pytest.raises(ProtocolError):
+        decode_server_message(snapshot_json(players=[player]))
+    with pytest.raises(ProtocolError):
+        decode_server_message(
+            json.dumps({
+                "type": "map_ping_event",
+                "x": 1,
+                "y": 2,
+                "sender": long,
+            }).encode()
+        )
+    player["name"] = long[:-1]
+    assert decode_server_message(snapshot_json(players=[player]))
+
+
+def test_texts_on_a_servers_map_and_signs_are_cut(content: Content) -> None:
+    """Sign text and waypoint names are the length the game allows."""
+    client_end, server_end = local_pair()
+    session = ClientSession(client_end, content, "x")
+    server_end.send(
+        Welcome(
+            player_id=1,
+            server_name="x",
+            chunks=[],
+            signs=[(1, 2, "s" * 10**6)],
+        )
+    )
+    server_end.send(MapState(waypoints=[(3, 4, "w" * 10**6), (5, 6, "\x00")]))
+    session.poll()
+    assert session.world is not None
+    assert len(session.world.signs[1, 2]) == MAX_SIGN
+    names = [w.name for w in session.world.inventory.waypoints]
+    assert len(names[0]) == MAX_WAYPOINT_NAME
+    assert names[1] == "Waypoint"
 
 
 def test_sockets_that_never_speak_cannot_fill_the_server(
