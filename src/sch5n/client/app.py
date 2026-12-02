@@ -208,9 +208,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.paused = False
         """In the background (Android): nothing is drawn, the sound holds
         and a single player game waits, as behind the settings."""
-        self._windowed_size: tuple[int, int] | None = None
-        """Size the window was last given as a window (not fullscreen), when
-        it differs from the setting: dragged out by the player."""
+        self._size_unsaved = False
+        """The window was dragged to a size that is not saved yet."""
         self.unfocused = False
         """Another window has the focus, after this one had it. A window that
         never reported having it is not counted: it may simply not say."""
@@ -815,8 +814,22 @@ class App:  # ruff: ignore[too-many-public-methods]
         if self.paused or self._window_is_flat():
             return
         self._update_viewport()
-        if not self.window.display.is_fullscreen:
-            self._windowed_size = (event.width, event.height)
+        size = (event.width, event.height)
+        s = self.settings
+        if self.window.display.is_fullscreen or size == (
+            s.window_width,
+            s.window_height,
+        ):
+            return
+        # The size setting follows a window the player dragged, so the
+        # settings page shows it and the next start opens at it; it is
+        # saved on closing, with the window's place.
+        self.settings = Settings.model_validate({
+            **s.model_dump(),
+            "window_width": size[0],
+            "window_height": size[1],
+        })
+        self._size_unsaved = True
 
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""
@@ -882,22 +895,17 @@ class App:  # ruff: ignore[too-many-public-methods]
             self.window.display.place((s.window_x, s.window_y))
 
     def _remember_window(self) -> None:
-        """Save where the window is and how big, to open it so next time."""
+        """Save where the window is, to open it there next time."""
         pos = self.window.display.windowed_position()
         s = self.settings
-        update: dict[str, int] = {}
         if pos is not None and pos != (s.window_x, s.window_y):
-            update = {"window_x": pos[0], "window_y": pos[1]}
-        size = self._windowed_size
-        if size is not None and size != (s.window_width, s.window_height):
-            # Dragged out by the player; the settings page shows it too.
-            update |= {"window_width": size[0], "window_height": size[1]}
-        if update:
-            self.settings = Settings.model_validate({
-                **s.model_dump(),
-                **update,
-            })
-            self._save_settings()
+            self.settings = s.model_copy(
+                update={"window_x": pos[0], "window_y": pos[1]}
+            )
+        elif not self._size_unsaved:
+            return
+        self._size_unsaved = False
+        self._save_settings()
 
     def release(self) -> None:
         """Run exit callbacks, free resources and close the window."""

@@ -99,6 +99,11 @@ def test_a_dragged_size_comes_back_too(tmp_path: Path) -> None:
     app = open_app(tmp_path)
     drag_to(app, (900, 500))
     assert app.window.size == (900, 500)
+    # The settings page shows the size the window has.
+    assert (app.settings.window_width, app.settings.window_height) == (
+        900,
+        500,
+    )
     app.release()
     s = load_settings(path.DATA_DIR, tmp_path / "settings.json")
     assert (s.window_width, s.window_height) == (900, 500)
