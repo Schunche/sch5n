@@ -68,6 +68,21 @@ def _recipe(slots: Inventory, content: Content) -> SmeltSpec | None:
     return smelt
 
 
+def will_light(slots: Inventory, content: Content) -> bool:
+    """Tell whether a furnace that is out lights again on the next tick.
+
+    Returns:
+        bool: True with something to smelt, room for it and fuel to burn.
+
+    """
+    fuel = slots.slots[FUEL]
+    return (
+        _recipe(slots, content) is not None
+        and fuel is not None
+        and fuel.item.spec.fuel > 0
+    )
+
+
 def tick_furnace(
     furnace: Furnace, slots: Inventory, content: Content, tick_rate: int
 ) -> None:
@@ -77,12 +92,7 @@ def tick_furnace(
     """
     smelt = _recipe(slots, content)
     fuel = slots.slots[FUEL]
-    if (
-        not furnace.lit
-        and smelt is not None
-        and fuel is not None
-        and fuel.item.spec.fuel > 0
-    ):
+    if not furnace.lit and fuel is not None and will_light(slots, content):
         furnace.burning = furnace.burn_total = round(
             fuel.item.spec.fuel * tick_rate
         )

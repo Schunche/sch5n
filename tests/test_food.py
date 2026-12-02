@@ -144,6 +144,25 @@ def test_a_burning_furnace_shows_its_flame_and_goes_cold_after(
     assert game.tilemap.get(*tile) == blocks.id_of("furnace")
 
 
+def test_a_furnace_with_more_fuel_waiting_never_flashes_cold(
+    content: Content,
+) -> None:
+    """The block stays lit as one stick runs out and the next lights."""
+    game = Game(content, flat_world(content), GameSetup(seed=1, spawn=(0, 0)))
+    blocks = content.blocks
+    tile = (4, 9)
+    game.tilemap.set(*tile, blocks.id_of("furnace"))
+    slots = game.chest_at(*tile)
+    assert slots is not None
+    slots.slots[INPUT] = ItemStack(content.items["gold_ore"], 5)
+    slots.slots[FUEL] = ItemStack(content.items["stick"], 2)
+    burn = round(content.items["stick"].spec.fuel * game.config.tick_rate)
+    game.tick(TickInput())
+    for _ in range(burn + 10):
+        game.tick(TickInput())
+        assert game.tilemap.get(*tile) == blocks.id_of("furnace_lit")
+
+
 def test_sand_smelts_into_glass(content: Content) -> None:
     """Glass is a solid block made by smelting sand."""
     assert content.smelting["sand_block"].result.item == "glass_block"

@@ -87,7 +87,13 @@ from sch5n.game.plants import Garden, can_stand
 from sch5n.game.player import STRIKE_AT, Player
 from sch5n.game.projectiles import ArrowWorld, Projectile, advance, aim
 from sch5n.game.sight import eye_of, line_of_sight, rect_in_sight
-from sch5n.game.smelting import FURNACE, LIT_FURNACE, Furnace, tick_furnace
+from sch5n.game.smelting import (
+    FURNACE,
+    LIT_FURNACE,
+    Furnace,
+    tick_furnace,
+    will_light,
+)
 from sch5n.game.swordplay import blade_touches, damage_for
 from sch5n.game.vitals import MAX_HEALTH
 from sch5n.game.water_life import (
@@ -915,7 +921,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 continue
             fire = self.furnaces.setdefault(tile, Furnace())
             tick_furnace(fire, slots, self.content, rate)
-            self._show_fire(tile, block, lit=fire.lit)
+            # A fire that burns out with more fuel waiting is lit again on
+            # the next tick: it does not flash cold in between.
+            self._show_fire(
+                tile, block, lit=fire.lit or will_light(slots, self.content)
+            )
 
     def _show_fire(
         self, tile: tuple[int, int], block: BlockDef, *, lit: bool
