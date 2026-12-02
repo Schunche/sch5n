@@ -278,3 +278,12 @@ def test_looking_cells_up_gives_the_same_noise() -> None:
             noise.noise1(9, line, wavelength)
             == _plain_noise1(9, line, wavelength)
         ).all()
+
+
+def test_hash_int_matches_hash2() -> None:
+    """The plain Python hash of one place gives the array hash's bits."""
+    rng = np.random.default_rng(8)
+    for _ in range(300):
+        salt = int(rng.integers(0, 2**32))
+        a, b = (int(v) for v in rng.integers(-(2**31), 2**31, 2))
+        assert noise.hash_int(salt, a, b) == int(noise.hash2(salt, a, b))

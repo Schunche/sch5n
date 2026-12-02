@@ -107,6 +107,18 @@ def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
         )
 
 
+def hash_int(salt: int, a: int, b: int) -> int:
+    """Do `hash2` on three whole numbers in plain Python.
+
+    Returns:
+        int: The same 32 bits as `int(hash2(salt, a, b))`, faster for one
+        place.
+
+    """
+    mixed = _mix_int((int(a) * 0x9E3779B1 + salt) & 0xFFFFFFFF)
+    return _mix_int(mixed ^ ((int(b) * 0x85EBCA6B) & 0xFFFFFFFF))
+
+
 def unit(bits: np.ndarray) -> np.ndarray:
     """Turn hash bits into numbers in `[0, 1)`.
 

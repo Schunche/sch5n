@@ -34,7 +34,7 @@ from sch5n.world.biomes import (
     TREE_GAP,
 )
 from sch5n.world.caves import CAVE_COAT, DRY_BIOMES, MARGIN, Caves
-from sch5n.world.noise import hash2, noise1, noise2, unit
+from sch5n.world.noise import hash2, hash_int, noise1, noise2, unit
 from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk
 from sch5n.world.vaults import Dice, VaultDesign, design_vault, walls_around
 
@@ -999,7 +999,7 @@ class Terrain:
         elif region == 1:
             edge = HOME_HALF
         else:
-            jitter = int(hash2(self._salts["region"], region, 0)) % (
+            jitter = hash_int(self._salts["region"], region, 0) % (
                 2 * REGION_JITTER + 1
             )
             edge = region * REGION - HOME_HALF + jitter - REGION_JITTER
@@ -1040,7 +1040,7 @@ class Terrain:
                 if abs(CLIMATE[name] - CLIMATE[previous]) <= CLIMATE_STEP
             ]
             options = near or options
-        pick = int(hash2(self._salts["biome"], region, 0)) % len(options)
+        pick = hash_int(self._salts["biome"], region, 0) % len(options)
         return options[pick]
 
     def biome_names(self, columns: np.ndarray) -> list[str]:
@@ -1350,7 +1350,7 @@ class Terrain:
     def _pick_ores(self) -> list[str]:
         salt = self._salts["ore"]
         return [
-            pair[int(hash2(salt, 7919, index)) % len(pair)]
+            pair[hash_int(salt, 7919, index) % len(pair)]
             for index, pair in enumerate(ORE_PAIRS)
         ]
 
@@ -1432,10 +1432,10 @@ class Terrain:
                 steps = VEIN_STEPS[0] + (bits >> 16) % (
                     VEIN_STEPS[1] - VEIN_STEPS[0] + 1
                 )
-                walk = int(hash2(salt + 2, cell_x, cell_y))
+                walk = hash_int(salt + 2, cell_x, cell_y)
                 for _ in range(steps):
                     found.append((x, y, name))
-                    walk = int(hash2(salt + 3, walk, 1))
+                    walk = hash_int(salt + 3, walk, 1)
                     dx, dy = walk % 3 - 1, (walk >> 8) % 3 - 1
                     if cave is not None and cave.hollow(x + dx, y + dy):
                         dx, dy = -dx, -dy
@@ -1462,7 +1462,7 @@ class Terrain:
         salt, cell_x, cell_y = cell
         places = [start]
         for k in range(ORE_TRIES):
-            bits = int(hash2(salt + 4, cell_x * 8 + k, cell_y))
+            bits = hash_int(salt + 4, cell_x * 8 + k, cell_y)
             places.append((
                 cell_x * ORE_CELL + bits % ORE_CELL,
                 cell_y * ORE_CELL + (bits >> 8) % ORE_CELL,
@@ -1484,7 +1484,7 @@ class Terrain:
     def _shape(self, wood: str, x: int) -> list[tuple[int, int, int]]:
         """Offsets and block ids of a tree, from the base of its trunk."""  # ruff: ignore[docstring-missing-returns]
         if self.version >= SHAPED_TREES_VERSION:
-            seed = int(hash2(self._salts["tree"], x, 1))
+            seed = hash_int(self._salts["tree"], x, 1)
             base, shape = grown(
                 wood, seed, old_birch=self.version < TIDY_TREES_VERSION
             )
@@ -1515,7 +1515,7 @@ class Terrain:
         trees: list[tuple[int, int, str]] = []
         salt = self._salts["tree"]
         for cell in range(left // TREE_GAP, (right - 1) // TREE_GAP + 1):
-            bits = int(hash2(salt, cell, 0))
+            bits = hash_int(salt, cell, 0)
             x = cell * TREE_GAP + 1 + bits % (TREE_GAP - 2)
             if not left <= x < right:
                 continue
@@ -1940,7 +1940,7 @@ class Terrain:
             for side in (-1, 1):
                 drop = int(tops[x + side - base]) - here
                 if drop >= CLIFF_MIN:
-                    bits = int(hash2(self._salts["cliff"], x, side + 1))
+                    bits = hash_int(self._salts["cliff"], x, side + 1)
                     found.append((x, side, drop, bits))
         return found
 
@@ -2355,7 +2355,7 @@ class Terrain:
             ground there is wet, steep, wooded or not in the plains.
 
         """
-        bits = int(hash2(self._salts["hut"], cell, 0))
+        bits = hash_int(self._salts["hut"], cell, 0)
         if bits % 100 >= HUT_PERCENT:
             return None
         left = (
@@ -2384,7 +2384,7 @@ class Terrain:
             ground there is wet, steep or not all desert.
 
         """
-        bits = int(hash2(self._salts["well"], cell, 0))
+        bits = hash_int(self._salts["well"], cell, 0)
         if bits % 100 >= WELL_PERCENT:
             return None
         left = (
@@ -2442,7 +2442,7 @@ class Terrain:
         if cell in self._shrines_made:
             return self._shrines_made[cell]
         found = None
-        bits = int(hash2(self._salts["shrine"], cell, 0))
+        bits = hash_int(self._salts["shrine"], cell, 0)
         if bits % 100 < SHRINE_PERCENT:
             left = (
                 cell * SHRINE_CELL
@@ -2678,7 +2678,7 @@ class Terrain:
         else:
             wide, high = (size + 2 for size in VAULT_SIZE)
             cell, percent = VAULT_CELL, VAULT_PERCENT
-        bits = int(hash2(self._salts["vault"], cell_x, cell_y))
+        bits = hash_int(self._salts["vault"], cell_x, cell_y)
         if bits % 100 >= percent:
             return None
         left = cell_x * cell[0] + (bits >> 8) % (cell[0] - wide)
@@ -2700,9 +2700,9 @@ class Terrain:
             return known
         salt = self._salts["vault_shape"]
         dice = Dice(
-            lambda draw: int(hash2(salt, cell_x * VAULT_DRAWS + draw, cell_y))
+            lambda draw: hash_int(salt, cell_x * VAULT_DRAWS + draw, cell_y)
         )
-        luck = int(hash2(self._salts["vault"], cell_x, cell_y)) >> 24
+        luck = hash_int(self._salts["vault"], cell_x, cell_y) >> 24
         lit = luck % 100 < VAULT_LIGHT_PERCENT
         design = design_vault(dice, lit=lit)
         if len(self._designs) > VAULT_KEEP:
@@ -2838,7 +2838,7 @@ class Terrain:
             tuple[int, int, int] | None: Left column, floor row and length.
 
         """
-        bits = int(hash2(self._salts["mine"], cell_x, cell_y))
+        bits = hash_int(self._salts["mine"], cell_x, cell_y)
         if bits % 100 >= MINE_PERCENT:
             return None
         base, extra = MINE_LENGTH
@@ -4049,7 +4049,7 @@ class Terrain:
             float: A number in `[0, 1)`.
 
         """
-        return (int(hash2(self._salts["decor"], x, 0)) & 0xFFFF) / 65536
+        return (hash_int(self._salts["decor"], x, 0) & 0xFFFF) / 65536
 
     def lush(self, kind: str, x: int) -> float:
         """Tell how thickly a kind of decoration grows around a column.
@@ -4132,7 +4132,7 @@ class Terrain:
         ):
             return
         chance, (base, cap), widest, tallest = spec
-        bits = int(hash2(self._salts["rock"], cell, 0))
+        bits = hash_int(self._salts["rock"], cell, 0)
         chance *= self.lush("rock", cell * ROCK_CELL + ROCK_CELL // 2)
         if (bits & 0xFFFF) / 65536 >= chance:
             return
@@ -4173,7 +4173,7 @@ class Terrain:
             return
         chance, woods, (shortest, longest) = spec
         cell = x // LOG_CELL
-        bits = int(hash2(self._salts["decor"], cell, 7))
+        bits = hash_int(self._salts["decor"], cell, 7)
         chance *= self.lush("log", cell * LOG_CELL + LOG_CELL // 2)
         if (bits & 0xFFFF) / 65536 >= chance:
             return
@@ -4251,7 +4251,7 @@ class Terrain:
 
         """
         cell = x // BUSH_CELL
-        bits = int(hash2(self._salts[salt], cell, 0))
+        bits = hash_int(self._salts[salt], cell, 0)
         if (bits & 0xFFFF) / 65536 >= chance:
             return False
         width = 1 + (bits >> 16) % BUSH_WIDTH
@@ -4268,7 +4268,7 @@ class Terrain:
         top = BIOMES[biome].top
         if top not in FLAT_TOPS or ground > WATER_LEVEL - 1:
             return
-        bits = int(hash2(self._salts["cactus"], x, 0))
+        bits = hash_int(self._salts["cactus"], x, 0)
         lush = self.lush("bush", x)
         if top == "sand" and (bits & 0xFFFF) < CACTUS_CHANCE * lush * 65536:
             yield ["cactus"] * (1 + (bits >> 16) % 3)
@@ -4293,7 +4293,7 @@ class Terrain:
         if BIOMES[biome].top not in SOIL_TOPS:
             return
         cell, offset = divmod(x, FLOWER_CELL)
-        bits = int(hash2(self._salts["flower"], cell, 0))
+        bits = hash_int(self._salts["flower"], cell, 0)
         chance = self._flower_chance(biome)
         if (
             self.version >= EXTRAS_VERSION
@@ -4321,7 +4321,7 @@ class Terrain:
                 ) % len(FLOWERS)
             yield [FLOWERS[species]]
         elif (
-            int(hash2(self._salts["plant"], x, 0)) & 0xFFFF
+            hash_int(self._salts["plant"], x, 0) & 0xFFFF
         ) < self._grass_chance(biome) * self.lush("grass", x) * 65536:
             yield ["tall_grass"]
 
@@ -4395,7 +4395,7 @@ class Terrain:
 
         """
         cell = x // BOULDER_CELL
-        bits = int(hash2(self._salts["boulder"], cell, 0))
+        bits = hash_int(self._salts["boulder"], cell, 0)
         if (bits & 0xFFFF) / 65536 >= chance:
             return 0
         centre = cell * BOULDER_CELL + 1 + (bits >> 16) % (BOULDER_CELL - 2)
@@ -4408,7 +4408,7 @@ class Terrain:
             str: The name of the log block.
 
         """
-        bits = int(hash2(self._salts["decor"], x // LOG_CELL, 7))
+        bits = hash_int(self._salts["decor"], x // LOG_CELL, 7)
         return "birch_log" if bits >> 28 & 1 else "oak_log"
 
     def _log_at(self, x: int, ground: int, biome: str) -> bool:
@@ -4419,7 +4419,7 @@ class Terrain:
 
         """
         cell = x // LOG_CELL
-        bits = int(hash2(self._salts["decor"], cell, 7))
+        bits = hash_int(self._salts["decor"], cell, 7)
         chance = LOG_CHANCE[biome] * self.lush(
             "log", cell * LOG_CELL + LOG_CELL // 2
         )

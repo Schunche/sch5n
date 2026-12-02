@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 
-from sch5n.world.noise import hash2, noise1, noise2
+from sch5n.world.noise import hash2, hash_int, noise1, noise2
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -324,9 +324,7 @@ def _meander(
         across = (-dy / max(span, 1e-9), dx / max(span, 1e-9))
         for piece in range(1, pieces):
             t = piece / pieces
-            push = amount * (
-                2 * _frac(int(hash2(bits, k * 64 + piece, 5))) - 1
-            )
+            push = amount * (2 * _frac(hash_int(bits, k * 64 + piece, 5)) - 1)
             out.append((
                 x0 + dx * t + across[0] * push,
                 y0 + dy * t + across[1] * push,
@@ -433,9 +431,9 @@ class Caves:
         found = None
         chance = CAVERN_LAYERS.get(j)
         salt = self._salts["cave_cell"]
-        bits = int(hash2(salt, i, j))
+        bits = hash_int(salt, i, j)
         if chance is not None and _frac(bits) < chance:
-            more = int(hash2(salt + 1, i, j))
+            more = hash_int(salt + 1, i, j)
             width, height = CAVERN_CELL
             jitter_x, jitter_y = CAVERN_JITTER
             x = (i + 0.5 + jitter_x * (2 * _frac(bits, 16) - 1)) * width
@@ -450,7 +448,7 @@ class Caves:
             tall = float(np.clip(wide * squash, *CAVERN_HIGH))
             if j == min(CAVERN_LAYERS):
                 tall = max(CAVERN_HIGH[0], min(tall, (y - CAVERN_TOP) / 1.35))
-            last = int(hash2(salt + 2, i, j))
+            last = hash_int(salt + 2, i, j)
             liquid = None
             if _frac(last) < LAKE_CHANCE:
                 liquid = "water"
@@ -599,7 +597,7 @@ class Caves:
         t = np.clip((gy - cave.y) / cave.high, -1.0, 1.0)
         i, j = cave.cell
         for k in range(count):
-            bits = int(hash2(salt, i * 8 + k, j))
+            bits = hash_int(salt, i * 8 + k, j)
             share = (k + 0.2 + 0.6 * _frac(bits)) / count
             middle = cave.x + cave.wide * (0.9 * share - 0.45)
             low, high = PILLAR_HALF
@@ -677,7 +675,7 @@ class Caves:
                 if there is not None:
                     ends.append(there)
                     break
-            bits = int(hash2(salt, i, j))
+            bits = hash_int(salt, i, j)
             if _frac(bits) < LINK_CHANCE:
                 for step in (1, -1, 0):
                     below = self.cavern(i + step, j + 1)
@@ -685,14 +683,14 @@ class Caves:
                         ends.append(below)
                         break
             for index, there in enumerate(ends):
-                more = int(hash2(salt + 1 + index, i, j))
+                more = hash_int(salt + 1 + index, i, j)
                 points = _meander(
                     self._wind((here.x, here.y), (there.x, there.y), more),
                     more,
                 )
                 low, high = PASSAGE_RADIUS
                 radii = [
-                    low + (high - low) * _frac(int(hash2(salt + 9, more, n)))
+                    low + (high - low) * _frac(hash_int(salt + 9, more, n))
                     for n in range(len(points))
                 ]
                 found.append(_trail(points, radii))
@@ -725,7 +723,7 @@ class Caves:
 
         """
         salt = self._salts["cave_mouth"]
-        bits = int(hash2(salt, cell, 0))
+        bits = hash_int(salt, cell, 0)
         if _frac(bits) >= MOUTH_CHANCE:
             return None
         x = (
@@ -739,7 +737,7 @@ class Caves:
         if int(tops.max()) > self._dry:
             return None
         top = int(tops[MOUTH_DRY])
-        more = int(hash2(salt + 1, cell, 0))
+        more = hash_int(salt + 1, cell, 0)
         kind = SLOPED
         if more % 100 >= MOUTH_KINDS[0]:
             kind = SINKHOLE if more % 100 < MOUTH_KINDS[1] else CRACK
@@ -853,7 +851,7 @@ class Caves:
         step = 0
         while aim[1] - here_y > LEG_DROP * 1.5:
             step += 1
-            drift = DRIFT * (2 * _frac(int(hash2(bits, step, 3))) - 1)
+            drift = DRIFT * (2 * _frac(hash_int(bits, step, 3)) - 1)
             pull = min(max(aim[0] - here_x, -DRIFT), DRIFT) * 0.5
             here_x += drift + pull
             here_y += LEG_DROP
