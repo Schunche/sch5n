@@ -1439,7 +1439,7 @@ class Mob:
             )
             if tilemap.any_solid(column, row, column + 1, row + 1):
                 return False
-            if vy > 0 and tilemap.any_liquid(column, row, column + 1, row + 1):
+            if vy > 0 and tilemap.any_water(column, row, column + 1, row + 1):
                 return True
         return False
 
@@ -1508,7 +1508,7 @@ class Mob:
             (body.center[0] + direction * (body.w / 2 + 2)) / tile_size
         )
         row = math.floor(body.center[1] / tile_size)
-        return tilemap.any_liquid(column, row, column + 1, row + 1)
+        return tilemap.any_water(column, row, column + 1, row + 1)
 
     def _at_surface(self, tilemap: TileMap, tile_size: int) -> bool:
         """Tell whether open air lies just over a swimmer.
@@ -1537,7 +1537,7 @@ class Mob:
         column = math.floor(body.center[0] / tile_size)
         if self.age % DRIFT_PULSE < DRIFT_PUSH:
             row = math.floor((body.y - 2) / tile_size)
-            if tilemap.any_liquid(column, row, column + 1, row + 1):
+            if tilemap.any_water(column, row, column + 1, row + 1):
                 return -DRIFT_RISE
             return 0.0
         row = math.floor((body.y + body.h + 2) / tile_size)
@@ -1597,6 +1597,23 @@ class Mob:
         self._fade_hit()
 
     def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
+        """Whether the creature's middle is in water; lava is not water.
+
+        Returns:
+            bool: Whether its middle tile holds water.
+
+        """
+        cx, cy = self.body.center
+        x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
+        return tilemap.any_water(x, y, x + 1, y + 1)
+
+    def _in_liquid(self, tilemap: TileMap, tile_size: int) -> bool:
+        """Whether the creature's middle is in any liquid, lava too.
+
+        Returns:
+            bool: Whether its middle tile holds a liquid.
+
+        """
         cx, cy = self.body.center
         x, y = math.floor(cx / tile_size), math.floor(cy / tile_size)
         return tilemap.any_liquid(x, y, x + 1, y + 1)
@@ -2015,7 +2032,7 @@ class Mob:
             walk = self._stroll()
             strolling = bool(walk)
         body.vy = min(body.vy + physics.gravity, physics.max_fall_speed)
-        if self._in_water(tilemap, tile_size):
+        if self._in_liquid(tilemap, tile_size):
             # Creatures bob up to the surface instead of sinking.
             body.vy = -WATER_RISE
             walk *= WATER_WALK

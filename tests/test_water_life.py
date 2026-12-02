@@ -316,6 +316,31 @@ def test_a_cornered_shy_swimmer_holds_still(
     assert abs(mob.body.x - corner) < TILE / 2
 
 
+@pytest.mark.parametrize("name", ["minnow", "carp", "jellyfish", "crayfish"])
+@pytest.mark.parametrize("seed", SEEDS)
+def test_swimmers_keep_out_of_lava(
+    content: Content, name: str, seed: int
+) -> None:
+    """Lava beside the water is no water: a swimmer turns back from it."""
+    random.seed(seed)
+    tilemap, mob = in_lake(content, name, 4, BED - 2)
+    lava = content.blocks.id_of("lava")
+    # The east half of the lake is lava.
+    for x in range(HALF):
+        for y in range(BED - 4, BED):
+            tilemap.set(x, y, lava)
+    mob.body.x = -3 * TILE
+    physics = content.game.physics
+    for _ in range(3000):
+        mob.tick(tilemap, physics, TILE, None)
+        left, top = (int(v // TILE) for v in (mob.body.x, mob.body.y))
+        right = int((mob.body.x + mob.body.w - 1) // TILE)
+        bottom = int((mob.body.y + mob.body.h - 1) // TILE)
+        for x in range(left, right + 1):
+            for y in range(top, bottom + 1):
+                assert tilemap.get(x, y) != lava
+
+
 @pytest.mark.parametrize("name", ["minnow", "glowfish", "tadpole", "crayfish"])
 def test_a_shy_swimmer_keeps_darting_a_moment_after_losing_sight(
     content: Content, name: str

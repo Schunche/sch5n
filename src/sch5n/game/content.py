@@ -640,6 +640,9 @@ class BlockRegistry:
         """`climbable[block_id]` lookup table."""
         self.liquid = np.zeros(count, dtype=np.bool_)
         """`liquid[block_id]` lookup table."""
+        self.water = np.zeros(count, dtype=np.bool_)
+        """`water[block_id]` lookup table, liquids that do not hurt: water,
+        not lava, which swimmers keep out of."""
         self.hurts = np.zeros(count, dtype=np.uint8)
         """`hurts[block_id]` lookup table, health lost by touching it."""
         self.sticky = np.zeros(count, dtype=np.bool_)
@@ -660,6 +663,7 @@ class BlockRegistry:
             self.slippery[block.id] = block.spec.slippery
             self.sticky[block.id] = block.spec.sticky
             self.hurts[block.id] = block.spec.hurts
+            self.water[block.id] = block.spec.liquid and not block.spec.hurts
             self.flickers[block.id] = block.spec.flickers
             self.particle[block.id] = block.spec.particle is not None
 

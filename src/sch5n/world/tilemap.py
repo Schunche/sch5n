@@ -448,6 +448,17 @@ class TileMap:  # ruff: ignore[too-many-public-methods]
         """
         return self._any(self.blocks.liquid, x0, y0, x1, y1)
 
+    def any_water(self, x0: int, y0: int, x1: int, y1: int) -> bool:
+        """Whether any tile in `[x0, x1) x [y0, y1)` is a liquid that is safe.
+
+        Water and the like, but not lava.
+
+        Returns:
+            bool: True if water is present.
+
+        """
+        return self._any(self.blocks.water, x0, y0, x1, y1)
+
     def iter_tiles(
         self, only: Collection[int] | None = None
     ) -> Iterator[tuple[int, int, int, int]]:

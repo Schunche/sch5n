@@ -4001,7 +4001,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             mob.age = age
             mob.facing_left = facing
             cx, cy = (math.floor(v / size) for v in mob.body.center)
-            if not self.tilemap.any_liquid(cx, cy, cx + 1, cy + 1):
+            if not self.tilemap.any_water(cx, cy, cx + 1, cy + 1):
                 continue
             self.mobs[self._next_mob] = mob
             self._next_mob += 1

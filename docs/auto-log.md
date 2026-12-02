@@ -2624,6 +2624,7 @@ Design findings left for the owner (nothing changed):
 ## Polish mob leftovers (worker X2) (2026-12-02)
 
 - `Game._call_pet` put a far pet with its left edge at the owner's centre (half inside the owner, and in a wall in a shaft). It now looks up to `PET_CALL_REACH` (4) tiles either side, nearest first, for a spot where the whole body fits (`_body_fits`) with ground under it, falling back to a fitting spot without ground and then to the owner's own column. Tests: `tests/test_mobs.py`.
+- Swimmers treated lava as water (it is a liquid): fish swam into it, leapt towards it and followed it as "water ahead", and were burned. New `blocks.water` table (a liquid that does not hurt) and `TileMap.any_water`; a swimmer's water tests (`_in_water`, `_water_ahead`, leap landing, drift, spawn check) use it, so it turns back from lava like from a bank. Walkers still bob up out of any liquid (`Mob._in_liquid`). Test: `tests/test_water_life.py`.
 
 ## Polish light and item cost (worker L) (2026-12-02)
 
