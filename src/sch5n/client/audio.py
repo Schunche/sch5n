@@ -94,6 +94,11 @@ def find_variants(
 
 FADE_MS = 3000
 """Milliseconds over which one track gives way to the next."""
+MIN_TRACK_SECONDS = 2 * FADE_MS / 1000
+"""Shortest time a track plays before another may take over. Only two
+channels crossfade, so a third track started while one still fades out would
+cut it off, as happens when a player digs to and fro across the depth where
+the cave music begins."""
 MUSIC_GAIN = 0.5
 """Music is kept quieter than effects at equal settings."""
 AMBIENCE_GAIN = 0.8
@@ -360,6 +365,8 @@ class Audio:
         """The music that is meant to be playing."""
         self._music_level = 0.0
         """The volume the music was last set to."""
+        self._music_since = -MIN_TRACK_SECONDS
+        """When the track that plays now began, on the clock `_now` reads."""
         self.paused = False
         """Whether everything holds, while the app is in the background."""
         self._pieces: dict[str, mixer.Sound] = {}
@@ -586,13 +593,22 @@ class Audio:
         """Play a track on a loop, fading from the one before; `None` stops.
 
         Does nothing when the track already plays, apart from following
-        the volume settings.
+        the volume settings, and holds a change of track back until the one
+        playing has had its time (the scene asks again).
         """
         volume = music_volume(settings)
         if name == self.track:
             self._set_music_volume(volume)
             return
+        now = self._now()
+        if (
+            name is not None
+            and self.track is not None
+            and 0 <= now - self._music_since < MIN_TRACK_SECONDS
+        ):
+            return
         self.track = name
+        self._music_since = now
         if not self._ready:
             return
         old = self._channels[self._turn]

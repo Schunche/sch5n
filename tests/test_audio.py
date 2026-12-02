@@ -11,6 +11,7 @@ import pygame
 import pytest
 
 from sch5n.client.audio import (
+    MIN_TRACK_SECONDS,
     Audio,
     Sounds,
     ambience_volume,
@@ -301,6 +302,26 @@ def test_music_is_composed_and_follows_the_settings() -> None:
     assert audio.track == "day"
     audio.music(None, Settings())
     assert audio.track is None
+
+
+def test_a_track_is_not_cut_off_by_a_quick_change_of_mind() -> None:
+    """Music hovering between two tracks stays on the one that plays."""
+    audio = Audio(enabled=False)
+    clock = [100.0]
+    audio._now = lambda: clock[0]  # ruff: ignore[private-member-access]
+    settings = Settings()
+    audio.music("day", settings)
+    clock[0] += 1.0
+    audio.music("cave", settings)
+    assert audio.track == "day"
+    clock[0] += MIN_TRACK_SECONDS
+    audio.music("cave", settings)
+    assert audio.track == "cave"
+    # Silence is never held back.
+    audio.music(None, settings)
+    assert audio.track is None
+    audio.music("day", settings)
+    assert audio.track == "day"
 
 
 def test_the_tracks_are_about_as_loud() -> None:
