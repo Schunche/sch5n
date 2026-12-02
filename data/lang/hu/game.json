@@ -280,6 +280,8 @@
  "Inputs out of order": "A bemenetek sorrendje hibás",
  "Unexpected {type} message": "Váratlan üzenet: {type}",
  "Too many messages": "Túl sok üzenet",
+ "The server dropped you for sending too many messages. Join again; if it keeps happening, tell the host.": "A szerver kidobott, mert túl sok üzenetet küldtél. Csatlakozz újra; ha ez ismétlődik, szólj a házigazdának.",
+ "The server had not heard from you for a while and closed the connection. Check your network and join again.": "A szerver egy ideje nem hallott felőled, ezért lezárta a kapcsolatot. Ellenőrizd a hálózatot, és csatlakozz újra.",
  "Did not say hello": "Nem köszönt a szervernek",
  "Connection timed out": "A kapcsolat időtúllépés miatt megszakadt",
  "Lost connection to the server.": "Megszakadt a kapcsolat a szerverrel.",
