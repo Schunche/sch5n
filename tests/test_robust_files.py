@@ -316,6 +316,27 @@ def test_a_gui_scale_that_is_no_number_costs_only_itself(
     assert problems
 
 
+@pytest.mark.parametrize(
+    ("text", "scale"),
+    [
+        ('{"gui_scale": 1e308}', 4.0),
+        ('{"gui_scale": -1e308}', 0.67),
+        ('{"gui_size": 100000000000000000000000000000}', 4.0),
+        ('{"gui_size": -100000000000000000000000000000}', 0.67),
+        ('{"gui_size": 1' + "0" * 400 + "}", 4.0),
+    ],
+)
+def test_a_gui_scale_or_size_too_big_to_round_is_the_nearest_one(
+    tmp_path: Path, text: str, scale: float
+) -> None:
+    """Three times 1e308 is infinity, and a long integer is no float."""
+    file = tmp_path / "settings.json"
+    file.write_text(text)
+    settings = load_settings(DATA_DIR, file, [])
+    assert settings.gui_scale == scale
+    assert file.exists()
+
+
 def test_ban_and_achievement_files_nested_too_deep_are_ignored(
     tmp_path: Path,
 ) -> None:

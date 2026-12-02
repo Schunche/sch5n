@@ -46,6 +46,8 @@ OLD_GUI_SIZE_DEFAULT = 24
 """The GUI size (a slot's width over 1.5, in pixels) older settings had."""
 OLD_GUI_SIZE_PER_PIXEL = 8
 """Old GUI size per UI pixel: a slot was 12 UI pixels wide, 1.5 per size."""
+OLD_GUI_SIZE_LIMIT = 10**6
+"""Larger or smaller old sizes are the same to the nearest scale."""
 
 
 def gui_pixel(scale: float) -> int:
@@ -55,9 +57,10 @@ def gui_pixel(scale: float) -> int:
         int: Whole screen pixels, so every UI box stays on the pixel grid.
 
     """
-    return min(
-        MAX_GUI_PIXEL, max(MIN_GUI_PIXEL, round(scale * GUI_PIXELS_AT_ONE))
-    )
+    # Bounded before it is rounded: a scale of 1e308 times three is infinity,
+    # which cannot be rounded.
+    wanted = min(MAX_GUI_PIXEL, max(MIN_GUI_PIXEL, scale * GUI_PIXELS_AT_ONE))
+    return round(wanted)
 
 
 def gui_scale_of(pixel: int) -> float:
@@ -748,6 +751,8 @@ class Settings(_Model):
             and isinstance(size, int)
             and size != OLD_GUI_SIZE_DEFAULT
         ):
+            # A number too big to divide as a float is cut first.
+            size = max(-OLD_GUI_SIZE_LIMIT, min(size, OLD_GUI_SIZE_LIMIT))
             nearest = int(size / OLD_GUI_SIZE_PER_PIXEL + 0.5)
             old["gui_scale"] = gui_scale_of(
                 min(MAX_GUI_PIXEL, max(MIN_GUI_PIXEL, nearest))
