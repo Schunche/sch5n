@@ -160,7 +160,11 @@ def patch_context(
     monkeypatch: pytest.MonkeyPatch, version: str, code: int
 ) -> None:
     """Make moderngl report a context."""
-    ctx = SimpleNamespace(info={"GL_VERSION": version}, version_code=code)
+    ctx = SimpleNamespace(
+        info={"GL_VERSION": version},
+        version_code=code,
+        error="GL_NO_ERROR",
+    )
     monkeypatch.setattr(gles, "GlesLoader", MagicMock)
     monkeypatch.setattr(gles.moderngl, "init_context", MagicMock())
     monkeypatch.setattr(gles.moderngl, "get_context", lambda: ctx)

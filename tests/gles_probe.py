@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 NO_WINDOW = 3
 FIRST = "day"
-"""The first scene, whose frame still has the start's errors."""
+"""The first scene."""
 CLOCK_STEP = 0.05
 """Seconds the made up clock moves on at every look at it."""
 TERRAIN_SEED = 21
@@ -96,10 +96,8 @@ class Probe:
         play.update_layout()
         play.render()
         app.batch.flush()
-        # The window's start leaves an error on ES (moderngl asks for
-        # desktop only values); the first frame clears it.
         error = app.ctx.error
-        if error != "GL_NO_ERROR" and name != FIRST:
+        if error != "GL_NO_ERROR":
             self.errors.append(f"{name}: {error}")
         _, _, w, h = app.ctx.viewport
         data = app.ctx.screen.read(viewport=(0, 0, w, h), components=4)

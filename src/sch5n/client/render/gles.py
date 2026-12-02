@@ -159,4 +159,7 @@ def create_gles_context() -> moderngl.Context:
     if not is_gles(ctx) or ctx.version_code < MIN_ES_VERSION:
         msg = f"need OpenGL ES 3.0 or later, got {version}"
         raise RuntimeError(msg)
+    # moderngl asks the new context for desktop only values, which leaves
+    # an error behind; read here so the first check of a frame is its own.
+    _ = ctx.error
     return ctx
