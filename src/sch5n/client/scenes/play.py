@@ -2671,13 +2671,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _stop_short(self, width: float, figure: Rect | None) -> int:
         """Narrow the top left stack so it stops short of the player.
 
-        The touch controls leave no other room on a phone held upright.
+        In a narrow window (a phone held upright, or the smallest window
+        with the figure just left of the middle) the stack is wider than the
+        space between the window's edge and the figure.
 
         Returns:
             int: Pixels, `width` unless the figure is in the way.
 
         """
-        if figure is None or not self._touch_on:
+        if figure is None:
             return int(width)
         pad = self.app.ui.outer_padding
         room = figure.x - scaled(GAP, self._unit) - pad

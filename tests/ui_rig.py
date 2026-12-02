@@ -39,6 +39,14 @@ if TYPE_CHECKING:
     from sch5n.game.inventory import Inventory, ItemStack
     from sch5n.server.server import Server
 
+EXTREME_SIZES = (
+    (400, 300),
+    (1000, 300),
+    (400, 1200),
+    (4000, 500),
+    (4000, 2000),
+)
+"""The window minimum, and very wide or very tall windows."""
 SIZES = (
     (1280, 720),
     (800, 600),
@@ -46,8 +54,13 @@ SIZES = (
     (360, 640),
     (640, 360),
     (1920, 1080),
+    (400, 300),
+    (1000, 300),
+    (400, 1200),
+    (4000, 500),
 )
-"""Window sizes the fuzzing switches between: desktop, small and phone."""
+"""Window sizes the fuzzing switches between: desktop, small, phone, and the
+awkward extremes down to the window minimum."""
 SHIFT_CTRL = keys.MOD_SHIFT | keys.MOD_CONTROL
 MODIFIER_KEYS = (
     (keys.MOD_SHIFT, keys.KEY_LEFT_SHIFT),
