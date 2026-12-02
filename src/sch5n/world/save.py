@@ -295,6 +295,8 @@ def inventory_to_json(inventory: Inventory) -> dict[str, Json]:
             for effect in inventory.vitals.effects
         ],
     }
+    if inventory.cursor is not None:
+        data["cursor"] = _slot_to_json(inventory.cursor)
     if inventory.achievements:
         data["achievements"] = [*sorted(inventory.achievements)]
     data["seen"] = [*sorted(inventory.seen)]
@@ -432,6 +434,7 @@ def inventory_from_json(
         inventory.resize_crafting(MAX_CRAFTING_SIDE)
     for index, slot in enumerate(crafting[: len(inventory.crafting)]):
         inventory.crafting[index] = _slot_from_json(slot, items)
+    inventory.cursor = _slot_from_json(data.get("cursor"), items)
     _restore_worn(inventory, data, items)
     selected = data.get("selected", 0)
     inventory.select(selected if isinstance(selected, int) else 0)

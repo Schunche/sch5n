@@ -322,3 +322,30 @@ def test_a_settings_file_that_is_not_an_object_gives_the_defaults(
     file = tmp_path / "settings.json"
     file.write_text("[1, 2]", encoding="utf-8")
     assert load_settings(DATA_DIR, file).player_name == "Player"
+
+
+def test_a_stack_on_the_cursor_is_not_lost_by_saving(content: Content) -> None:
+    """An autosave while an item is being dragged keeps the item."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.cursor = ItemStack(content.items["iron_pickaxe"], 1, 7)
+    data = inventory_to_json(inventory)
+    again = inventory_from_json(data, content.items, len(inventory))
+    assert again.cursor is not None
+    assert (
+        again.cursor.item.name,
+        again.cursor.amount,
+        again.cursor.wear,
+    ) == (
+        "iron_pickaxe",
+        1,
+        7,
+    )
+    # A save from before the cursor was kept has none, and so does an
+    # empty hand.
+    assert "cursor" not in inventory_to_json(
+        Inventory(content.game.inventory.size)
+    )
+    del data["cursor"]
+    assert (
+        inventory_from_json(data, content.items, len(inventory)).cursor is None
+    )
