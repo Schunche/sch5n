@@ -646,7 +646,12 @@ def _chat(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
             return
     if spec.chat_open:
         # No gap between the panels: the chat covers them, it is drawn last.
-        height = spec.chat_height(spec.screen[1] - 2 * pad)
+        # It hangs from under the hotbar, as far down as the window goes; if
+        # the box does not fit there, it covers the hotbar from the top.
+        height = spec.chat_height(spec.screen[1] - pad - upper)
+        if height <= 0:
+            upper = float(pad)
+            height = spec.chat_height(spec.screen[1] - 2 * pad)
         if height > 0:
             y = upper if spec.chat_top else spec.screen[1] - pad - height
             plan.chat = Rect(first, y, spec.chat_width, height)

@@ -121,12 +121,15 @@ def shown_buttons(scene: Scene) -> list[Button]:
 def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
     """Find buttons off the window or over each other.
 
+    The page buttons of the settings count, and must end inside the panel.
+
     Returns:
         list[str]: What is wrong, if anything.
 
     """
     width, height = screen
-    buttons = shown_buttons(scene)
+    # The page buttons of the settings sit in a panel, above the footer.
+    buttons = [*shown_buttons(scene), *getattr(scene, "sidebar", [])]
     found = [
         f"{b.id} off the window: {b.rect}"
         for b in buttons
@@ -140,6 +143,12 @@ def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
         for i, a in enumerate(buttons)
         for b in buttons[i + 1 :]
         if a.rect.collides(b.rect)
+    ]
+    panel = getattr(scene, "panel", None)
+    found += [
+        f"{b.id} past its panel: {b.rect}"
+        for b in getattr(scene, "sidebar", [])
+        if panel is not None and b.rect.bottom > panel.bottom + SLACK
     ]
     return found
 

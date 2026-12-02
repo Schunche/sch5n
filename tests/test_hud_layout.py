@@ -349,3 +349,22 @@ def test_the_column_goes_beside_a_panel_that_leaves_no_room_under_it() -> None:
     assert plan.vitals.bottom <= window[1]
     assert plan.vitals.right <= window[0]
     assert not any(plan.vitals.collides(panel) for panel in spec.panels)
+
+
+def test_a_hanging_open_chat_stays_on_the_window() -> None:
+    """The chat hung under the hotbar is as tall as the window allows."""
+    window = (1000, 300)
+    panels = (Rect(0, 0, window[0], window[1]),)
+    plan = plan_hud(
+        busy_spec(
+            window,
+            2,
+            panels=panels,
+            chat_open=True,
+            chat_top=True,
+            chat_height=lambda room: min(room, 256.0),
+        )
+    )
+    assert plan.chat is not None
+    assert plan.chat.bottom <= window[1]
+    assert plan.chat.y >= 0

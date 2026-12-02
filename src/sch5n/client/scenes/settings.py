@@ -41,8 +41,10 @@ from sch5n.client.ui import (
     StackArea,
     TableLayout,
     TextField,
+    aligned_rect,
     block_height,
     button_row,
+    button_rows,
     button_stack,
     draw_panel,
     fitted_width,
@@ -122,6 +124,10 @@ TITLE_Y = 44
 GROUP_GAP = 12
 """Space between the footer's page row and the game's row."""
 PANEL_TOP = 84
+COMPACT_HEIGHT = 0.7
+"""Share of the usual button height in a window that is too short."""
+FIT_SLACK = 0.5
+"""Pixels a button may stand past the panel before it does not fit."""
 MESSAGE_HEIGHT = 28
 MESSAGE_SIZE = 14
 MESSAGE_LINES = 2
@@ -752,6 +758,8 @@ class SettingsScene(Scene):
         self.controls = back.controls
         """Only the program the settings were opened from is editable."""
         self.in_game = in_game
+        self.compact = False
+        """Whether the buttons are lower, in a window that is very short."""
         self.page = page
         self.rows: list[Row] = []
         self.scroll = 0.0
@@ -852,12 +860,104 @@ class SettingsScene(Scene):
         groups = [specs(self._footer_entries()), specs(self._game_entries())]
         width = self._panel_width()
         left = (self.app.screen[0] - width) / 2
-        block = block_height(self._footer(groups, left, width, 0))
+        self.compact = False
+        place, block = self._best_footer(groups, left, width)
+        # In a window too short even then, the buttons are made lower.
+        if self._footer_room(block) < self._least_room():
+            self.compact = True
+            place, block = self._best_footer(groups, left, width)
         margin = block + 2 * self.app.ui.px(FOOTER_MARGIN)
         self._place_panel(margin)
         top = self.panel.bottom + self.app.ui.px(FOOTER_MARGIN)
-        self.buttons = self._footer(groups, left, width, top)
+        self.buttons = place(groups, left, width, top)
         self.focus.follow(focused, self._stops())
+
+    def _best_footer(
+        self, groups: list[list[ButtonSpec]], left: float, width: float
+    ) -> tuple[Callable[..., list[Button]], float]:
+        """Choose how to place the footer: lined up, or flowed on.
+
+        In a short window the buttons of every group flow on, each as
+        wide as its label, when that leaves the panel more room.
+
+        Returns:
+            tuple: The method that places it, and the footer's height.
+
+        """
+        block = block_height(self._footer(groups, left, width, 0))
+        loose = block_height(self._flowed(groups, left, width, 0))
+        if self._footer_room(block) < self._least_room() and loose < block:
+            return self._flowed, loose
+        return self._footer, block
+
+    def _high(self) -> float:
+        """Height of a button here: lower in a window that is very short.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        height = style.button_height()
+        return round(height * COMPACT_HEIGHT) if self.compact else height
+
+    def _footer_room(self, block: float) -> float:
+        """Tell how tall the panel can be above a footer of height `block`.
+
+        Returns:
+            float: Pixels.
+
+        """
+        px = self.app.ui.px
+        return (
+            self.app.screen[1] - px(PANEL_TOP) - block - 2 * px(FOOTER_MARGIN)
+        )
+
+    def _least_room(self) -> float:
+        """Height the panel wants at least: the page grid and a table row.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        pitch = self._high() + style.px(GAP)
+        return (PAGE_GRID_ROWS + 1) * pitch + 2 * style.px(PANEL_PADDING)
+
+    def _flowed(
+        self,
+        groups: list[list[ButtonSpec]],
+        left: float,
+        width: float,
+        top: float,
+    ) -> list[Button]:
+        """Place the footer buttons of every group in rows, side by side.
+
+        Each button is as wide as its own label needs, and a row is as full
+        as it can be, centered.
+
+        Returns:
+            list[Button]: Every button, in order.
+
+        """
+        text, style = self.app.text, self.app.ui
+        chosen = [spec for group in groups for spec in group]
+        widths = [
+            min(group_width(text, [spec], style, 0.0), width)
+            for spec in chosen
+        ]
+        gap, high = style.px(GAP), self._high()
+        buttons: list[Button] = []
+        for row, indices in enumerate(button_rows(widths, width, gap)):
+            used = sum(widths[i] for i in indices) + gap * (len(indices) - 1)
+            x = left + (width - used) / 2
+            for i in indices:
+                rect = aligned_rect(
+                    (x, top + row * (high + gap)), (widths[i], high)
+                )
+                buttons.append(Button(chosen[i].id, chosen[i].label, rect))
+                x += widths[i] + gap
+        return buttons
 
     def _stops(self) -> list[Button]:
         """Everything the keyboard can be on: pages, rows, then the footer.
@@ -891,7 +991,9 @@ class SettingsScene(Scene):
         """
         text, style = self.app.text, self.app.ui
         each = group_width(text, [b for g in groups for b in g], style)
-        area = RowArea(left, top, width, minimum=min(each, width))
+        area = RowArea(
+            left, top, width, minimum=min(each, width), height=self._high()
+        )
         buttons: list[Button] = []
         for group in groups:
             if not group:
@@ -1074,7 +1176,7 @@ class SettingsScene(Scene):
         w, h = self.app.screen
         style = self.app.ui
         px = style.px
-        pitch = style.button_height() + px(GAP)
+        pitch = self._high() + px(GAP)
         sidebar_width = self._sidebar_width()
         width = self._panel_width()
         self.gutter = (
@@ -1109,13 +1211,30 @@ class SettingsScene(Scene):
                     specs((f"page:{page}", tr(page)) for page in Page),
                     self.app.text,
                     self.app.ui,
-                    StackArea(left, top, width=sidebar_width),
+                    StackArea(
+                        left,
+                        top,
+                        width=sidebar_width,
+                        spacing=pitch,
+                        height=pitch - px(GAP),
+                    ),
                 )
                 table_left = left + sidebar_width + self.gutter
             self._place_table(table_left, top, pitch, stacked=stacked)
-            if not self._labels_cut():
+            if not self._labels_cut() and self._pages_fit():
                 break
         self.scroll = self.table.clamp_scroll(self.scroll)
+
+    def _pages_fit(self) -> bool:
+        """Tell whether the page buttons end inside the panel.
+
+        Returns:
+            bool: False where the panel is too short for them, which makes
+            the layout try the grid above the table.
+
+        """
+        bottom = max((b.rect.bottom for b in self.sidebar), default=0.0)
+        return bottom <= self.panel.bottom - self.gutter + FIT_SLACK
 
     def _page_grid(
         self, left: float, top: float, width: float, pitch: float

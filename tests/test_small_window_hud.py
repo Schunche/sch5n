@@ -17,11 +17,13 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
+from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import Page, SettingsScene
 from sch5n.client.window import ScrollEvent, WindowError
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import set_language
-from tests.ui_rig import EXTREME_SIZES, Rig, hud_flaws, open_app
+from tests.ui_rig import EXTREME_SIZES, Rig, flaws, hud_flaws, open_app
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -37,16 +39,20 @@ NEAR_MINIMUM = ((440, 320), (480, 340), (520, 360))
 """Where the chat's reserved place used to reach the player's figure."""
 
 
-@pytest.fixture(scope="module")
-def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
-    """Open a hidden window.
+@pytest.fixture(scope="module", params=[False, True], ids=["mouse", "touch"])
+def app(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[App]:
+    """Open a hidden window, with the touch controls on or off.
 
     Yields:
         App: The application.
 
     """
     try:
-        application = open_app(tmp_path_factory.mktemp("user"))
+        application = open_app(
+            tmp_path_factory.mktemp("user"), touch=request.param
+        )
     except (WindowError, moderngl.Error, glfw.GLFWError) as e:
         pytest.skip(f"No OpenGL 3.3 window available: {e}")
     yield application
@@ -233,3 +239,36 @@ def test_the_wheel_scrolls_a_bag_that_does_not_fit(
     )
     play.on_event(ScrollEvent(0, 1))
     assert play.inventory_layout.scroll == 0
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("in_game", [False, True])
+def test_every_settings_page_fits_at_every_size(
+    app: App, rig: Rig, *, in_game: bool, language: str
+) -> None:
+    """The page buttons and the footer, with the pause menu's, stay apart.
+
+    In the smallest windows the footer's buttons flow on in rows and are
+    lower, and the page buttons, which sit in the panel, never reach the
+    footer.
+    """
+    app.update_settings(language=language)
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    wrong: list[str] = []
+    for size in (*EXTREME_SIZES, *NEAR_MINIMUM, (640, 360), (360, 640)):
+        for scale in (1.0, None):
+            rig.resize(size)
+            app.update_settings(gui_scale=scale)
+            for page in Page:
+                back = play if in_game else MainMenu(app)
+                scene = SettingsScene(app, back, in_game=in_game, page=page)
+                app.scene = scene
+                scene.on_enter()
+                scene.update_layout()
+                wrong += [
+                    f"{size} {scale} {language} {page.name}: {flaw}"
+                    for flaw in flaws(scene, app.screen)
+                ]
+    app.scene = play
+    assert not wrong, "\n".join(wrong)
