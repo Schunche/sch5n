@@ -25,6 +25,8 @@ from sch5n.client.window import (
     MouseMoveEvent,
     ResizeEvent,
     ScrollEvent,
+    TouchEvent,
+    TouchPhase,
 )
 
 if TYPE_CHECKING:
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sch5n.client.scenes.base import Scene
+    from sch5n.client.scenes.play import PlayScene
     from sch5n.client.ui import Button
     from sch5n.game.inventory import Inventory, ItemStack
     from sch5n.server.server import Server
@@ -124,6 +127,57 @@ def flaws(scene: Scene, screen: tuple[int, int]) -> list[str]:
         for i, a in enumerate(buttons)
         for b in buttons[i + 1 :]
         if a.rect.collides(b.rect)
+    ]
+    return found
+
+
+def hud_flaws(
+    play: PlayScene, screen: tuple[int, int], *, panels_fit: bool = True
+) -> list[str]:
+    """Find parts of the HUD off the window or over what they must stay off.
+
+    What the planner places must lie on the window and touch no panel, no
+    touch control, the hotbar or the player's figure. The touch controls
+    must lie on the window too, and with `panels_fit` the panels.
+
+    Returns:
+        list[str]: What is wrong, if anything.
+
+    """
+    width, height = screen
+    plan = play.hud_plan()
+    placed = plan.rects()
+    given = {"hotbar": play.inventory_layout.bounds(hotbar_only=True)}
+    given.update({f"panel {i}": r for i, r in enumerate(play.panels())})
+    given.update({
+        f"touch {i}": r
+        for i, r in enumerate(play._touch_rects())  # ruff: ignore[private-member-access]
+    })
+    figure = play._figure()  # ruff: ignore[private-member-access]
+    if figure is not None:
+        given["figure"] = figure
+    found = [
+        f"{name} off the window: {rect}"
+        for name, rect in {**placed, **given}.items()
+        if name != "figure"
+        and (panels_fit or not name.startswith("panel"))
+        and (
+            rect.x < -SLACK
+            or rect.y < -SLACK
+            or rect.right > width + SLACK
+            or rect.bottom > height + SLACK
+        )
+    ]
+    names = list(placed)
+    found += [
+        f"{name} over {other}"
+        for i, name in enumerate(names)
+        for other in [*names[i + 1 :], *given]
+        if placed[name].collides({**placed, **given}[other])
+        # The F3 lines are a tool for the developer, over the world, and
+        # a chat being typed in is shown over the panels if it has no room.
+        and not (name == "debug" and other == "figure")
+        and not (name == "chat" and play.chat.open)
     ]
     return found
 
@@ -292,6 +346,12 @@ class Rig:
         self.move(pos)
         self.button(button, down=True, pos=pos)
         self.button(button, down=False, pos=pos)
+
+    def finger(
+        self, finger: int, phase: TouchPhase, pos: tuple[float, float]
+    ) -> None:
+        """Put a finger on the screen, move it or lift it."""
+        self.queue.append(TouchEvent(finger, phase, pos))
 
     def scroll(
         self, dy: float, pos: tuple[float, float] | None = None

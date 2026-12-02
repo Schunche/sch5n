@@ -44,6 +44,7 @@ from sch5n.client.keybinds import Device, Keybinds
 from sch5n.client.scenes import settings as settings_scene
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.window import TouchPhase
 from sch5n.game.inventory import ItemStack
 from sch5n.net.client import SessionState
 from tests import ui_fuzz_screens as screens
@@ -52,6 +53,7 @@ from tests.ui_rig import (
     SIZES,
     LogWatch,
     Rig,
+    hud_flaws,
     snap_inventory,
     snap_stack,
 )
@@ -126,6 +128,12 @@ ITEMS_USED = frozenset({
 WORLD_MADE = frozenset({"egg"})
 """Items the world makes or loses by itself (a chicken lays one, a thrown one
 breaks), so a long run's count of them changes without any input."""
+TOUCH_SHARE = 0.25
+"""Share of the steps that put real fingers on the screen, in touch mode."""
+FINGERS = (1, 2, 3)
+"""Ids of the fingers; the mouse stands in for another one."""
+SHORT_WINDOW = 400
+"""Windows lower than this cannot show a container beside a bench."""
 SCALES = (0.5, 1.0, 1.5, 2.0, 3.0, 0)
 EDGE = 20
 
@@ -404,7 +412,67 @@ class Fuzzer:
             weight * (more if index >= SCREEN_ACTIONS else 1)
             for index, (weight, _) in enumerate(actions)
         ]
+        if self.app.touch.enabled and rng.random() < TOUCH_SHARE:
+            self._fingers()
+            return
         rng.choices([act for _, act in actions], weights)[0]()
+
+    def _touch_spots(self) -> list[Position]:
+        """Find the middle of every touch control that is shown.
+
+        Returns:
+            list[Position]: Window coordinates.
+
+        """
+        touch = self.play.touch
+        spots = [rect.center for rect in touch.shown_rects()]
+        return [*spots, *self._spots()]
+
+    def _finger_position(self) -> Position:
+        """Pick where a finger goes: on a control, or anywhere.
+
+        Returns:
+            Position: Window coordinates, sometimes off the window.
+
+        """
+        if self.rng.random() < 0.5:
+            spots = self._touch_spots()
+            if spots:
+                x, y = self.rng.choice(spots)
+                return (
+                    x + self.rng.uniform(-4, 4),
+                    y + self.rng.uniform(-4, 4),
+                )
+        return self.position()
+
+    def _fingers(self) -> None:
+        """Put one to three fingers on the screen: taps, holds and drags."""
+        rng = self.rng
+        rig = self.rig
+        count = rng.choice((1, 1, 1, 2, 3))
+        down = rng.sample(FINGERS, count)
+        self.note(f"fingers {count}")
+        # A finger on the world mines, places or throws, and one on the
+        # Drop button throws: items are made or lost on purpose.
+        self.rebase = True
+        where = {}
+        for finger in down:
+            where[finger] = self._finger_position()
+            rig.finger(finger, TouchPhase.DOWN, where[finger])
+        for _ in range(rng.choice((0, 0, 1, 3, 12))):
+            if rng.random() < 0.7:
+                finger = rng.choice(down)
+                where[finger] = self._finger_position()
+                rig.finger(finger, TouchPhase.MOVE, where[finger])
+            rig.frame()
+        # A finger that never lifts is a lost one: the next touch of its
+        # number must still be taken as a new finger.
+        for finger in down:
+            if rng.random() < 0.05:
+                self.note("(finger lost)")
+                continue
+            rig.finger(finger, TouchPhase.UP, where[finger])
+        rig.now += rng.choice([0.01, 0.1, 0.5])
 
     def _pause(self) -> None:
         """Open the pause menu with Esc, when no panel is in the way."""
@@ -567,11 +635,24 @@ class Fuzzer:
         self._check_signs()
         self.check_keybinds()
         self._check_logs()
+        if self.app.touch.enabled:
+            self._check_touch_hud()
         if play.inventory_open:
             self._check_tooltip()
         else:
             self._check_closed()
         self.sent.clear()
+
+    def _check_touch_hud(self) -> None:
+        """Check the HUD on a phone: placed apart, on the window."""
+        play = self.play
+        # A chest or furnace beside a bench has no room in a window 360
+        # pixels high: the frame is cut by the bottom of the window.
+        short = self.app.screen[1] < SHORT_WINDOW and (
+            play.world.chest is not None
+        )
+        for flaw in hud_flaws(play, self.app.screen, panels_fit=not short):
+            self.problem(f"touch HUD: {flaw}")
 
     def _check_sync(self) -> None:
         for _ in range(2):

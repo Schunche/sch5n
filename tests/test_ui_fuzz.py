@@ -56,6 +56,22 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     application.release()
 
 
+@pytest.fixture(scope="module")
+def touch_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with the touch controls on.
+
+    Yields:
+        App: The application, where the mouse stands in for a finger.
+
+    """
+    try:
+        application = open_app(tmp_path_factory.mktemp("user"), touch=True)
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
 def local_game(app: App, mode: GameMode) -> PlayScene:
     """Start a single player game of a mode.
 
@@ -94,6 +110,32 @@ def test_random_input_on_a_local_game_breaks_nothing(
     try:
         problems = run(
             rig, play, server, seed=seed, steps=STEPS, screens_weight=weight
+        )
+        assert not problems, "\n".join(problems)
+    finally:
+        rig.hold_modifiers(0)
+        app.scene = play
+        play.leave(save=False)
+
+
+@pytest.mark.parametrize(
+    ("seed", "mode"),
+    [(SEEDS[0], GameMode.SURVIVAL), (SEEDS[1], GameMode.CREATIVE)],
+)
+def test_random_touch_input_breaks_nothing(
+    touch_app: App, seed: int, mode: GameMode
+) -> None:
+    """The same with the touch controls on and the mouse a finger."""
+    app = touch_app
+    play = local_game(app, mode)
+    rig = Rig(app)
+    play.mouse.clock = lambda: rig.now
+    rig.frames(WARMUP)
+    server = play.server
+    assert server is not None
+    try:
+        problems = run(
+            rig, play, server, seed=seed, steps=STEPS, screens_weight=SCREENS
         )
         assert not problems, "\n".join(problems)
     finally:

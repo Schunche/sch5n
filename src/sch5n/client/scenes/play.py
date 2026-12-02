@@ -737,15 +737,24 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         step = layout.slot_size + layout.padding
         count = len(self.world.inventory.armor)
         crafting = self.crafting_layout
-        left = max(
-            layout.origin[0] + (layout.columns - count) * step,
-            crafting.bounds().right + self.app.ui.outer_padding,
-        )
+        gap = self.app.ui.outer_padding
+        right_aligned = layout.origin[0] + (layout.columns - count) * step
+        left = max(right_aligned, crafting.bounds().right + gap)
+        top = crafting.slot_rect(0).y
+        if left + count * step - layout.padding > self.app.screen[0] - gap:
+            # No room beside a wide grid (a bench on a phone held upright):
+            # the row goes under it, with its label between.
+            label = self.app.text.measure("Mg", self._armor_label.size)[1]
+            left = right_aligned
+            top = (
+                crafting.bounds().bottom
+                + gap
+                + label
+                + layout.border
+                + self.app.ui.px(2)
+            )
         self.armor_layout = replace(
-            layout,
-            columns=count,
-            slot_count=count,
-            origin=(left, crafting.slot_rect(0).y),
+            layout, columns=count, slot_count=count, origin=(left, top)
         )
         if self.world.mode.creative:
             self.trash.place_main(self.armor_layout, layout.padding)
