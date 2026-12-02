@@ -664,9 +664,12 @@ class WorldMap:
             return readable(first.label) if first else tr("unbound")
 
         return tr(
-            "Drag: move   Wheel: zoom   Left click or {ping}: ping   "
+            "Drag: move   Wheel or {zoom_in}/{zoom_out}: zoom   "
+            "Left click or {ping}: ping   "
             "Right click: waypoint (on one: remove)   "
             "{recenter}: recenter   {close} or Esc: close",
+            zoom_in=name(Action.ZOOM_IN),
+            zoom_out=name(Action.ZOOM_OUT),
             ping=name(Action.MAP_PING),
             recenter=name(Action.MAP_RECENTER),
             close=name(Action.WORLD_MAP),
