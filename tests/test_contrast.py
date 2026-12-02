@@ -11,6 +11,7 @@ DESERT_NOON = (235, 225, 190)
 MIN_CONTRAST = 3.5
 """WCAG asks 3 for large text and 4.5 for small; the pixel font is both."""
 FULL = 255
+SMALL_TEXT = 4.5
 
 
 def luminance(color: tuple[int, ...]) -> float:
@@ -69,3 +70,17 @@ def test_recent_chat_lines_read_over_snow_and_sand() -> None:
                     kind,
                     sky,
                 )
+
+
+def test_theme_text_reads_on_panels_and_buttons() -> None:
+    """Every theme's text colours pass 4.5 on its panel and button fill."""
+    from sch5n.game.content import load_ui  # ruff: ignore[import-outside-top-level]
+    from sch5n.utility import path  # ruff: ignore[import-outside-top-level]
+
+    ui = load_ui(path.DATA_DIR)
+    for name, theme in ui.themes.items():
+        colors = theme.colors
+        for fill in (colors.panel, colors.button_inner):
+            for ink in (colors.text, colors.text_dim, colors.accent):
+                ratio = contrast(ink, fill)
+                assert ratio >= SMALL_TEXT, (name, ink, fill, ratio)
