@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.session import TickInput
 from sch5n.net.client import ClientSession
-from sch5n.net.jitter import CALM_TICKS, MAX_HELD, PingMeter, SnapshotBuffer
+from sch5n.net.jitter import (
+    CALM_TICKS,
+    MAX_CALM_TICKS,
+    MAX_HELD,
+    PingMeter,
+    SnapshotBuffer,
+)
 from sch5n.net.protocol import Snapshot
 from sch5n.server.server import Server
 from tests.test_server import SETUP, step
@@ -85,6 +91,58 @@ def test_holding_back_is_capped_and_wears_off() -> None:
         buffer.push(snapshot(tick))
         buffer.take()
     assert buffer.target == 0
+
+
+def calm(buffer: SnapshotBuffer, start: int, count: int) -> int:
+    """Feed one snapshot a tick for `count` ticks.
+
+    Returns:
+        int: The tick to go on from.
+
+    """
+    for tick in range(start, start + count):
+        buffer.push(snapshot(tick))
+        buffer.take()
+    return start + count
+
+
+def test_a_step_down_that_is_late_at_once_is_tried_less_often() -> None:
+    """A jittery network is not made to stutter every few seconds.
+
+    Letting one snapshot go brings back the lateness it was held for; each
+    time that happens at once, the next try waits twice as long, up to a
+    cap. A step down that holds starts the waiting over.
+    """
+    buffer = SnapshotBuffer()
+    tick = calm(buffer, 0, 1)
+    assert buffer.take() == []
+    assert buffer.target == 1
+    waits = []
+    for _ in range(6):
+        waited = 0
+        while buffer.target == 1:
+            tick = calm(buffer, tick, 1)
+            waited += 1
+        waits.append(waited)
+        assert buffer.take() == []  # the step down was late at once
+    assert waits == [
+        CALM_TICKS,
+        2 * CALM_TICKS,
+        4 * CALM_TICKS,
+        8 * CALM_TICKS,
+        MAX_CALM_TICKS,
+        MAX_CALM_TICKS,
+    ]
+    # This time the step down holds, and a later lateness is met as new.
+    while buffer.target == 1:
+        tick = calm(buffer, tick, 1)
+    tick = calm(buffer, tick, MAX_CALM_TICKS)
+    assert buffer.take() == []
+    waited = 0
+    while buffer.target == 1:
+        tick = calm(buffer, tick, 1)
+        waited += 1
+    assert waited == CALM_TICKS
 
 
 def test_ping_is_the_time_until_an_input_is_acknowledged() -> None:

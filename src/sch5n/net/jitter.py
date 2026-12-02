@@ -17,10 +17,15 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sch5n.net.protocol import Snapshot
 
-MAX_HELD = 6
-"""Most snapshots held back: 100 ms at 60 ticks."""
+MAX_HELD = 12
+"""Most snapshots held back: 200 ms at 60 ticks. Held back only as many as
+the network proved it needs; a connection that jitters by more than a tenth
+of a second stuttered with fewer."""
 CALM_TICKS = 300
 """Ticks without a late snapshot after which one fewer is held back."""
+MAX_CALM_TICKS = 4800
+"""Longest calm, in ticks, asked for before one fewer snapshot is held back,
+for a network whose jitter makes the lower step late again and again."""
 PING_SMOOTHING = 0.1
 """Weight of a new round trip in the shown ping."""
 MAX_TRACKED_INPUTS = 600
@@ -38,6 +43,12 @@ class SnapshotBuffer:
         self.late = 0
         """Ticks on which no snapshot was there to apply."""
         self._calm = 0
+        self._patience = CALM_TICKS
+        """Calm ticks it takes to let one go. It grows each time the step
+        down was late at once, so a jittery network is not made to stutter
+        by a try at less every few seconds."""
+        self._trying = False
+        """Whether the last step down has not yet held for `_patience`."""
         self._started = False
 
     def push(self, snapshot: Snapshot) -> None:
@@ -61,15 +72,25 @@ class SnapshotBuffer:
                 self.late += 1
                 self.target = min(MAX_HELD, self.target + 1)
                 self._calm = 0
+                if self._trying:
+                    self._patience = min(MAX_CALM_TICKS, self._patience * 2)
+                    self._trying = False
             return []
         self._started = True
         taken = [queue.popleft()]
         while len(queue) > self.target:
             taken.append(queue.popleft())
         self._calm += 1
-        if self._calm >= CALM_TICKS and self.target > 0:
-            self.target -= 1
+        if self._calm >= self._patience:
             self._calm = 0
+            # A step down that held a whole calm has proved the network
+            # better: the next is tried no later than the first was.
+            if self._trying:
+                self._patience = CALM_TICKS
+                self._trying = False
+            if self.target > 0:
+                self.target -= 1
+                self._trying = True
         return taken
 
 
