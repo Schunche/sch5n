@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sch5n.game.commands import recipes_for
+from sch5n.game.commands import ALIASES, COMMANDS, recipes_for
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from tests.test_cheats import alone, held, hosted, said, type_lines
@@ -118,3 +118,42 @@ def test_recipes_are_found_by_the_hungarian_name(content: Content) -> None:
     assert english
     assert recipes_for("tölgy deszka", content) == english
     assert recipes_for("TOLGY_deszka", content) == english
+
+
+def test_help_lists_exactly_the_commands_that_exist(content: Content) -> None:
+    """Every command in `/help` runs, and `/help` leaves out none that do."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/help"])
+    listed = [
+        line.split()[0].removeprefix("/")
+        for line in said(alice)
+        if line.startswith("/")
+    ]
+    assert listed == list(COMMANDS)
+    # Aliases go to a command that is listed too.
+    assert set(ALIASES.values()) <= set(COMMANDS)
+    for command in COMMANDS:
+        alice.chat.clear()
+        type_lines(server, [alice], alice, [f"/{command}"])
+        assert said(alice), command
+        assert not said(alice)[0].startswith("Unknown command"), command
+    for alias in ALIASES:
+        alice.chat.clear()
+        type_lines(server, [alice], alice, [f"/{alias}"])
+        assert not said(alice)[0].startswith("Unknown command"), alias
+
+
+def test_the_clock_never_runs_back_past_the_first_day(
+    content: Content,
+) -> None:
+    """`/time add` of a negative number stops at the start of day 1."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/time add -24000000", "/time query"])
+    assert server.game.clock >= 0
+    assert said(alice)[-1].startswith("It is ")
+    assert "day 1;" in said(alice)[-1]
+    assert said(alice)[-2] == "The time moved back by 24000000 ticks"
+    set_language("hu")
+    assert translate_line(said(alice)[-2]) == (
+        "Az idő 24000000 tickkel hátrébb lépett"
+    )
