@@ -1023,6 +1023,9 @@ class Mob:
         self.turned = False
         """Whether the last stroll ended at a wall or a drop and turned the
         creature round, so the next one starts the way it now faces."""
+        self.lane = 0.0
+        """Pixels to the side of a player it aims at, so that creatures
+        arriving together stand side by side (see `Game._lane`)."""
         self.leaping = False
         """Whether a swimmer is in the air, out of a leap at the surface."""
         self.act = ""
@@ -1632,21 +1635,26 @@ class Mob:
         return tilemap.any_liquid(left, row, right + 1, row + 1)
 
     def _shoved(self, walk: float) -> float:
-        """Add a hit's shove to the way a creature is going this tick.
+        """Add a shove to the way a creature is going this tick.
 
-        A boss's shove only ever slows or stops it: it is not driven back
-        past its own pace, and standing still it is not moved at all (on
-        top of its target, a shove would push it out of the spot it stops
-        in and it would walk back in, over and over). Either showed as a
-        sideways shake.
+        Standing still, the weak tail of a shove is lost: it would push a
+        creature out of the spot it stops in (right on top of its target)
+        and its walk would bring it back, over and over, a sideways shake.
+        A boss just hit is not driven back past its own pace either, and
+        not moved at all when standing still: the hit only slows or stops
+        it. (The heirs of a split boss are shoved apart as before.)
 
         Returns:
             float: The sideways move for this tick.
 
         """
         total = walk + self.knock
-        if self.kind.boss and (
-            walk == 0 or (walk * self.knock < 0 and walk * total < 0)
+        if walk == 0 and abs(self.knock) < self.kind.speed:
+            return 0.0
+        if (
+            self.kind.boss
+            and self.hurt
+            and (walk == 0 or (walk * self.knock < 0 and walk * total < 0))
         ):
             return 0.0
         return total

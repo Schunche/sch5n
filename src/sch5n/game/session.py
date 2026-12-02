@@ -454,6 +454,8 @@ LANE_NEAR = 1.25
 """Tiles within which hostile creatures share out the places round a player."""
 LANE_STEP = 0.4
 """Tiles between two creatures sharing out the places round a player."""
+LANE_SLEW = 0.15
+"""Pixels a lane may shift in a tick."""
 LANE_TOUCH = 0.7
 """Share of the reach of a touch within which a creature stays to a lane, so
 that it still hurts the player it is spreading round."""
@@ -4238,10 +4240,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
             if nearest is not None and not self._hunts(mob_id, mob, nearest):
                 target = None
             if target is not None and nearest is not None:
-                target = (
-                    target[0] + self._lane(mob_id, mob, nearest.body.w),
-                    target[1],
-                )
+                # The lane eases to its place, so that a neighbour coming
+                # and going at the edge of `LANE_NEAR` cannot make it flicker.
+                want = self._lane(mob_id, mob, nearest.body.w)
+                mob.lane += max(-LANE_SLEW, min(LANE_SLEW, want - mob.lane))
+                target = (target[0] + mob.lane, target[1])
             if mob.sitting or self.ignores(mob, nearest):
                 target = None
             mob.fleece = max(0, mob.fleece - self._graze(mob))

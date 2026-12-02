@@ -371,6 +371,30 @@ def test_chasers_do_not_stack_on_one_spot(content: Content, name: str) -> None:
     assert touched == {500, 501, 502}
 
 
+@pytest.mark.parametrize("name", ["bat", "zombie"])
+def test_the_tail_of_a_shove_does_not_shake_a_creature_on_its_target(
+    content: Content, name: str
+) -> None:
+    """Standing on a player, a weak shove does not push it out of its spot.
+
+    It would walk back in and be pushed out again, tick after tick.
+    """
+    game = make_game(content)
+    kind = KINDS[name]
+    physics = content.game.physics
+    target = game.player.body.center
+    y = GROUND - 2 * TILE if kind.flying else GROUND - kind.size[1]
+    mob = Mob(kind, (target[0] - kind.size[0] / 2 + 4, y))
+    mob.tick(game.tilemap, physics, TILE, target)
+    mob.knock = kind.speed * 0.7
+    xs = []
+    for _ in range(60):
+        mob.tick(game.tilemap, physics, TILE, target)
+        xs.append(mob.body.x)
+    steps = [b - a for a, b in pairwise(xs) if abs(b - a) > 0.05]
+    assert sum(a * b < 0 for a, b in pairwise(steps)) <= 1
+
+
 def test_both_kinds_spawn_at_night(content: Content) -> None:
     """Over many tries the dark brings slimes and zombies."""
     game = make_game(content)
