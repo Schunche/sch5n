@@ -143,7 +143,7 @@
  "Hard: more creatures, harder hits and bosses.": "Nehéz: több lény, keményebb ütések és főellenségek.",
  "Cheats on: the host can use commands like /give and /tp.": "Csalások be: a házigazda használhat /give, /tp stb. parancsokat.",
  "Cheats off: commands like /give and /tp do nothing.": "Csalások ki: a /give, /tp stb. parancsok nem működnek.",
- "Server address": "Szerver címe",
+ "Server address (host or host:port)": "Szerver címe (gép vagy gép:port)",
  "Games on your network": "Játékok a hálózaton",
  "Looking for games...": "Játékok keresése...",
  "No games found on your network.": "Nem található játék a hálózaton.",

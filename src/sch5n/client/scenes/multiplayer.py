@@ -195,7 +195,7 @@ class MultiplayerScene(Scene):
         lock_to_steam(self.name, app)
         self.address = TextField(
             "address",
-            tr("Server address"),
+            tr("Server address (host or host:port)"),
             Rect(0, 0, 0, 0),
             settings.last_server,
         )
