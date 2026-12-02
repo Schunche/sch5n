@@ -487,6 +487,7 @@ class GlfwWindow(Window):
         glfw.set_cursor_pos_callback(self.handle, self._on_mouse_move)
         glfw.set_scroll_callback(self.handle, self._on_scroll)
         glfw.set_window_size_callback(self.handle, self._on_resize)
+        glfw.set_framebuffer_size_callback(self.handle, self._on_framebuffer)
         glfw.set_char_callback(self.handle, self._on_char)
         glfw.set_window_focus_callback(self.handle, self._on_focus)
         glfw.set_window_iconify_callback(self.handle, self._on_iconify)
@@ -517,6 +518,18 @@ class GlfwWindow(Window):
 
     def _on_resize(self, _w: object, width: int, height: int) -> None:
         self._events.append(ResizeEvent(width, height))
+
+    def _on_framebuffer(self, _w: object, _width: int, _height: int) -> None:
+        """Tell of a new frame buffer size the window size does not say.
+
+        Moving the window to a monitor with another scale (or changing the
+        scale) changes the pixels the window is drawn on and not its size,
+        and the viewport has to follow. A resize says it too, after the
+        size callback has already queued it.
+        """
+        event = ResizeEvent(*glfw.get_window_size(self.handle))
+        if event not in self._events:
+            self._events.append(event)
 
     def _on_char(self, _w: object, codepoint: int) -> None:
         self._events.append(CharEvent(chr(codepoint)))

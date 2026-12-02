@@ -68,6 +68,21 @@ def test_callbacks_become_events(monkeypatch: pytest.MonkeyPatch) -> None:
     assert opened.poll() == []
 
 
+def test_a_new_scale_without_a_new_size_is_a_resize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A window moved to a sharper monitor needs its viewport again."""
+    monkeypatch.setattr(glfw, "get_window_size", lambda _w: (640, 480))
+    opened = bare_window()
+    opened._on_framebuffer(None, 1280, 960)  # ruff: ignore[private-member-access]
+    assert opened._events == [ResizeEvent(640, 480)]  # ruff: ignore[private-member-access]
+    # An ordinary resize says both; the app lays out once for it.
+    opened._events = []  # ruff: ignore[private-member-access]
+    opened._on_resize(None, 640, 480)  # ruff: ignore[private-member-access]
+    opened._on_framebuffer(None, 640, 480)  # ruff: ignore[private-member-access]
+    assert opened._events == [ResizeEvent(640, 480)]  # ruff: ignore[private-member-access]
+
+
 def test_simple_window_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     """Properties and setters pass straight to glfw."""
     calls: list[tuple[str, Any]] = []
@@ -208,6 +223,7 @@ def test_the_window_cannot_be_dragged_below_the_least_size(
         "set_cursor_pos_callback",
         "set_scroll_callback",
         "set_window_size_callback",
+        "set_framebuffer_size_callback",
         "set_char_callback",
         "set_window_focus_callback",
         "set_window_iconify_callback",
