@@ -199,7 +199,105 @@ class NewWorldScene(Scene):
 
         return ButtonSpec(id_, text(value), tuple(map(text, values)))
 
-    def _panel_top(self, left: float, inner: float, label: float) -> float:
+    def _toggle_buttons(
+        self, left: float, top: float, inner: float, *, two_columns: bool
+    ) -> list[Button]:
+        """Place the toggle buttons: a row each, or two columns.
+
+        Returns:
+            list[Button]: Terrain, mode, difficulty and cheats; in two
+            columns they share the width, whatever their labels need.
+
+        """
+        text, style = self.app.text, self.app.ui
+        if not two_columns:
+            return button_row(
+                self._toggles(), text, style, RowArea(left, top, inner)
+            )
+        gap, high = style.px(GAP), style.button_height()
+        wide = (inner - gap) / 2
+        return [
+            Button(
+                spec.id,
+                spec.label,
+                Rect(
+                    left + (index % 2) * (wide + gap),
+                    top + (index // 2) * (high + gap),
+                    wide,
+                    high,
+                ),
+            )
+            for index, spec in enumerate(self._toggles())
+        ]
+
+    def _panel_geometry(
+        self, *, two_columns: bool
+    ) -> tuple[float, float, float]:
+        """Find the panel's width, and where its content starts and is wide.
+
+        Returns:
+            tuple[float, float, float]: Panel width, left edge of the
+            content and its width; a low window gets the whole width.
+
+        """
+        w = self.app.screen[0]
+        style = self.app.ui
+        px = style.px
+        pad = px(PANEL_PADDING)
+        room = w - 2 * px(style.outer_padding)
+        width = min(px(PANEL_WIDTH), room)
+        if two_columns:
+            # Two toggles side by side, each as wide as one alone.
+            each = self._toggle_buttons(0, 0, room, two_columns=False)[0]
+            width = min(2 * each.rect.w + px(GAP) + 2 * pad, room)
+        return width, (w - width) / 2 + pad, width - 2 * pad
+
+    def _panel_height(self, *, two_columns: bool, label: float) -> float:
+        """Find how tall the panel is.
+
+        Returns:
+            float: Pixels, from the top padding to the bottom one.
+
+        """
+        style = self.app.ui
+        px = style.px
+        pad, field = px(PANEL_PADDING), style.field_height()
+        _, left, inner = self._panel_geometry(two_columns=two_columns)
+        toggles = self._toggle_buttons(left, 0, inner, two_columns=two_columns)
+        return (
+            pad
+            + 2 * (label + field)
+            + px(GAP)
+            + block_height(toggles)
+            + px(MESSAGE_ROOM)
+            + pad
+        )
+
+    def _footer_room(self) -> float:
+        """Height the Create and Back buttons need under the panel.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        return style.button_height() + 2 * style.px(GAP)
+
+    def _in_two_columns(self, label: float) -> bool:
+        """Whether the window is too low for the toggles in single file.
+
+        Returns:
+            bool: True if the panel, the title and the footer buttons only
+            fit with the toggles two to a row.
+
+        """
+        px = self.app.ui.px
+        room = (
+            self.app.screen[1] - self._footer_room() - px(TITLE_MIN) - px(40)
+        )
+        return self._panel_height(two_columns=False, label=label) > room
+
+    def _panel_top(self, label: float) -> float:
         """Find where the panel starts, and so where the title goes.
 
         In a low window both move up so the footer buttons stay clear of
@@ -209,23 +307,15 @@ class NewWorldScene(Scene):
             float: Top of the panel.
 
         """
-        text, style = self.app.text, self.app.ui
-        px = style.px
-        pad, field = px(PANEL_PADDING), style.field_height()
-        toggles = button_row(
-            self._toggles(), text, style, RowArea(left, 0, inner)
+        px = self.app.ui.px
+        height = self._panel_height(
+            two_columns=self._in_two_columns(label), label=label
         )
-        height = (
-            pad
-            + 2 * (label + field)
-            + px(GAP)
-            + block_height(toggles)
-            + px(MESSAGE_ROOM)
-            + pad
-        )
-        footers = style.button_height() + 2 * px(GAP)
         top = max(
-            min(px(TITLE_Y) + px(40), self.app.screen[1] - footers - height),
+            min(
+                px(TITLE_Y) + px(40),
+                self.app.screen[1] - self._footer_room() - height,
+            ),
             px(TITLE_MIN) + px(40),
         )
         self.title_y = top - px(40)
@@ -235,26 +325,22 @@ class NewWorldScene(Scene):
         """Place everything for the window size."""
         w, h = self.app.screen
         text, style = self.app.text, self.app.ui
-        px = style.px
-        pad, field = px(PANEL_PADDING), style.field_height()
-        width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
-        left = (w - width) / 2 + pad
-        inner = width - 2 * pad
+        pad, field = style.px(PANEL_PADDING), style.field_height()
         label = label_gap(text, style)
-        top = self._panel_top(left, inner, label)
+        two = self._in_two_columns(label)
+        width, left, inner = self._panel_geometry(two_columns=two)
+        top = self._panel_top(label)
         y: float = top + pad + label
         self.world_name.rect = Rect(left, y, inner, field)
         y += field + label
         self.seed_field.rect = Rect(left, y, inner, field)
-        y += field + px(GAP)
-        toggles = button_row(
-            self._toggles(), text, style, RowArea(left, y, inner)
-        )
-        y += block_height(toggles) + px(MESSAGE_ROOM) + pad
+        y += field + style.px(GAP)
+        toggles = self._toggle_buttons(left, y, inner, two_columns=two)
+        y += block_height(toggles) + style.px(MESSAGE_ROOM) + pad
         self.panel = Rect((w - width) / 2, top, width, y - top)
         footer_y = min(
             self.panel.bottom + pad,
-            h - style.button_height() - px(GAP),
+            h - style.button_height() - style.px(GAP),
         )
         self.buttons = [
             *toggles,

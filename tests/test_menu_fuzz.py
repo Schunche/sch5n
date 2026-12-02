@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from sch5n.client.app import App
     from sch5n.client.scenes.base import Scene
 
+SMALL = (480, 320)
+"""The smallest window the menus are meant to fit in, below any phone."""
 SCALES = (0.5, 1.0, 2.0, 3.0, 0)
 LANGUAGES = ("en", "hu")
 STEPS = 120
@@ -82,7 +84,7 @@ def test_menu_buttons_stay_apart_in_every_window(
     rig = Rig(app)
     wrong: list[str] = []
     try:
-        for size in SIZES:
+        for size in (*SIZES, SMALL):
             for scale in SCALES:
                 rig.resize(size)
                 app.update_settings(gui_scale=scale)
