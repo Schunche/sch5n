@@ -29,7 +29,7 @@ MOUSE_WORDS = re.compile(
 """What no text on a touch screen says."""
 REBINDING = (
     "Press a key, mouse button or wheel (modifiers allowed). Esc cancels,"
-    " Backspace clears"
+    " Backspace clears."
 )
 ASKS_FOR_A_KEYBOARD = {
     REBINDING,

@@ -1628,7 +1628,7 @@ class SettingsScene(Scene):
             option_value(self.app, option),
             TEXT_OPTIONS[option],
         )
-        self.message = tr("Type, then press Enter. Esc cancels")
+        self.message = tr("Type, then press Enter. Esc cancels.")
 
     def _finish_editing(self) -> bool:
         """Save what was typed.
@@ -1711,7 +1711,7 @@ class SettingsScene(Scene):
     def _tell_capturing(self) -> None:
         self.message = tr(
             "Press a key, mouse button or wheel (modifiers allowed). "
-            "Esc cancels, Backspace clears"
+            "Esc cancels, Backspace clears."
         )
 
     def _click_pack(self, row: PackRow, event: MouseButtonEvent) -> None:
