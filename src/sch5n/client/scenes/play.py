@@ -2587,6 +2587,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 text, width, (self.ticks, app.tick_rate), room
             ),
             chat_top=self._touch_on,
+            chat_open=self.chat.open,
             debug=self._debug_spec(),
             flow=self._flow_items(self._flow_width()),
             death=self._death_size(),
