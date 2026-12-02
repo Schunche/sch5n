@@ -53,7 +53,7 @@ from sch5n.game.session import (
     TickInput,
     teleport,
 )
-from sch5n.game.smelting import FUEL, INPUT, fill_furnace
+from sch5n.game.smelting import FUEL, INPUT, click_slot, fill_furnace
 from sch5n.game.weather import KINDS, rain_amount
 from sch5n.game.worldmap import (
     PING_BURST,
@@ -1891,7 +1891,9 @@ class Server:
             inventory.take_from(chest, message.index)
             return
         chest.cursor, inventory.cursor = inventory.cursor, None
-        if message.right:
+        if self._smelter_open(client):
+            click_slot(chest, message.index, right=message.right)
+        elif message.right:
             chest.right_click(message.index)
         else:
             chest.left_click(message.index)

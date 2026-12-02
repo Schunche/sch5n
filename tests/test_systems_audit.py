@@ -9,6 +9,7 @@ from sch5n.game.daylight import DAY_SECONDS, START
 from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.session import Game, GameSetup, TickInput
+from sch5n.game.smelting import FUEL, INPUT, OUTPUT, click_slot
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
@@ -18,6 +19,7 @@ SLOTS = 40
 STACK = 64
 BIG = 1000
 WORN = 7
+MADE = 5
 TILE = 32
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
 """Clock tick of midnight in a new game."""
@@ -132,3 +134,39 @@ def test_only_hostile_creatures_keep_a_player_from_sleeping(
     game.mobs[900] = pet
     game.sleep_in(player, bed)
     assert player.sleeping
+
+
+def test_a_furnace_output_only_gives_and_its_fuel_slot_takes_fuel(
+    content: Content,
+) -> None:
+    """Hand clicks cannot put things into the output or junk in as fuel."""
+    furnace = Inventory(3)
+    furnace.slots[OUTPUT] = stack(content, "tin_ingot", MADE)
+    # Junk on the cursor is refused by the output and by the fuel slot.
+    furnace.cursor = stack(content, "dirt_block", 2)
+    click_slot(furnace, OUTPUT, right=False)
+    click_slot(furnace, FUEL, right=True)
+    assert furnace.cursor is not None
+    assert furnace.cursor.item.name == "dirt_block"
+    assert furnace.slots[FUEL] is None
+    assert furnace.slots[OUTPUT] is not None
+    assert furnace.slots[OUTPUT].amount == MADE
+    # Fuel goes in, and so does ore.
+    furnace.cursor = stack(content, "stick", 3)
+    click_slot(furnace, FUEL, right=False)
+    assert furnace.slots[FUEL] is not None
+    furnace.cursor = stack(content, "tin_ore", 2)
+    click_slot(furnace, INPUT, right=False)
+    assert furnace.slots[INPUT] is not None
+    # An empty cursor takes the whole output; the same item tops it up.
+    furnace.cursor = None
+    click_slot(furnace, OUTPUT, right=True)
+    assert furnace.cursor is not None
+    assert furnace.cursor.amount == MADE
+    assert furnace.slots[OUTPUT] is None
+    furnace.slots[OUTPUT] = stack(content, "tin_ingot", STACK)
+    furnace.cursor = stack(content, "tin_ingot", STACK - 2)
+    click_slot(furnace, OUTPUT, right=False)
+    assert furnace.cursor.amount == STACK
+    assert furnace.slots[OUTPUT] is not None
+    assert furnace.slots[OUTPUT].amount == STACK - 2

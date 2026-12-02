@@ -183,3 +183,32 @@ def fill_furnace(
     else:
         held.amount += count
     return True
+
+
+def click_slot(slots: Inventory, index: int, *, right: bool) -> None:
+    """Click a slot of a furnace with the cursor, as the furnace allows.
+
+    The output only gives: whatever is on the cursor is never put in it, a
+    click with an empty cursor takes the whole stack and one with the same
+    item on the cursor tops that up. The fuel slot takes only fuel. The ore
+    slot, like any other storage, takes anything.
+    """
+    stack, cursor = slots.slots[index], slots.cursor
+    if index == OUTPUT:
+        if stack is None:
+            return
+        if cursor is None:
+            slots.cursor, slots.slots[index] = stack, None
+        elif cursor.can_merge(stack):
+            moved = min(cursor.room, stack.amount)
+            cursor.amount += moved
+            stack.amount -= moved
+            if stack.amount == 0:
+                slots.slots[index] = None
+        return
+    if index == FUEL and cursor is not None and cursor.item.spec.fuel <= 0:
+        return
+    if right:
+        slots.right_click(index)
+    else:
+        slots.left_click(index)
