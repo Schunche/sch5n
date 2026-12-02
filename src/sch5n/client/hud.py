@@ -128,8 +128,16 @@ ARMOR_SLOT_NAMES = {
 """Title of the tooltip of each armor slot while it is empty."""
 
 
+WEAR_HINT = "Wear it in an armor slot of the inventory (shift click)."
+"""How the description of a piece of armor says where it goes."""
+
+
 def item_tooltip(
-    stack: ItemStack, tick_rate: int, content: Content | None = None
+    stack: ItemStack,
+    tick_rate: int,
+    content: Content | None = None,
+    *,
+    worn: bool = False,
 ) -> list[TooltipLine]:
     """Describe a hovered item: its name, what it does and what it is like.
 
@@ -138,7 +146,8 @@ def item_tooltip(
     reach, trait, protection, food and effects, then light, storage, wear
     and stack size. Fuel burn time is a hidden stat. With `content`, the
     name takes its tier's colour and the lines that need other data
-    (light, storage, materials, ammunition) are added.
+    (light, storage, materials, ammunition) are added. A piece of armor
+    already `worn` says how to take it off, not where to wear it.
 
     Returns:
         list[TooltipLine]: The lines in that order.
@@ -160,7 +169,9 @@ def item_tooltip(
         *(_block_stats(spec, content) if content is not None else ()),
         *_supply_stats(stack),
     ]
-    if spec.description:
+    if worn and spec.description == WEAR_HINT:
+        lines.append(TooltipLine(tr("Worn. Click to take it off.")))
+    elif spec.description:
         lines.append(TooltipLine(tr(spec.description)))
     lines.extend(
         TooltipLine(tag, LineKind.TAG) for tag in _tags(stack.item, content)

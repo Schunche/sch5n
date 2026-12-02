@@ -297,3 +297,13 @@ def test_a_tooltip_taller_than_the_screen_widens_then_loses_rows(
         style.scale = 1.0
     assert tiny.rect.bottom <= MINIMUM_WINDOW[1]
     assert tiny.rows[-1].text.endswith("...")
+
+
+def test_a_worn_piece_does_not_say_where_to_wear_it(content: Content) -> None:
+    """In the armor slot the description says how to take it off."""
+    stack = ItemStack(content.items["leather_cap"], 1)
+    bag = item_tooltip(stack, RATE, content)
+    worn = item_tooltip(stack, RATE, content, worn=True)
+    assert "Wear it in an armor slot" in bag[1].text
+    assert worn[1].text == "Worn. Click to take it off."
+    assert [line.text for line in worn[2:]] == [line.text for line in bag[2:]]

@@ -4470,11 +4470,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if stack is not None:
             self.hud.draw_tooltip(
                 self.app.batch,
-                item_tooltip(stack, self.app.tick_rate, self.app.content),
+                item_tooltip(
+                    stack,
+                    self.app.tick_rate,
+                    self.app.content,
+                    worn=self._worn(stack, mouse),
+                ),
                 mouse,
                 self.app.screen,
                 self.hovered_slot_rect(mouse),
             )
+
+    def _worn(self, stack: ItemStack, mouse: tuple[float, float]) -> bool:
+        """Whether a stack hovered at `mouse` is a piece of armor on the body.
+
+        Returns:
+            bool: True if it is in an armor slot.
+
+        """
+        slot = self.armor_layout.slot_at(mouse, hotbar_only=False)
+        return slot is not None and self.world.inventory.armor[slot] is stack
 
     def hovered_slot_rect(self, mouse: tuple[float, float]) -> Rect | None:
         """Find where the slot under the mouse is, for its tooltip to keep off.
