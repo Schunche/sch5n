@@ -23,6 +23,7 @@ from sch5n.client.ui import (
     PANEL_PADDING,
     Button,
     ButtonSpec,
+    block_height,
     draw_panel,
     footer_buttons,
     hit_button,
@@ -172,8 +173,13 @@ class AchievementsScene(Scene):
         px = self.app.ui.px
         pad, gap = px(PANEL_PADDING), px(GAP)
         top, margin = px(PANEL_TOP), px(FOOTER_MARGIN)
-        height = self.app.ui.button_height()
-        room = h - top - height - 2 * margin
+        # A window too narrow for the buttons side by side stacks them.
+        footer = block_height(
+            footer_buttons(
+                self._footer_specs(), self.app.text, self.app.ui, w, 0
+            )
+        )
+        room = h - top - footer - 2 * margin
         width = min(px(LIST_WIDTH) + 2 * pad, w - 2 * pad)
         self._lines = self._most_lines(width - 2 * pad)
         row = self.row_height
