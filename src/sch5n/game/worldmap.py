@@ -42,8 +42,9 @@ WAYPOINT_BURST = 4
 """Waypoint changes a player may make in quick succession."""
 WAYPOINT_REFILL_TICKS = 30
 """Ticks until a player may change one more waypoint after a burst."""
-MAX_COORDINATE = 1 << 24
-"""Largest tile coordinate a client may name; far beyond any world."""
+MAX_COORDINATE = 1 << 30
+"""Largest tile coordinate a client may name: far beyond anywhere a player
+can walk, and the chunks of it still fit the 32 bit keys of a saved map."""
 MAX_EXPLORED_CHUNKS = 1 << 20
 """Most chunks of explored land a saved or sent mask may hold."""
 MAX_VIEW_TILES = 256

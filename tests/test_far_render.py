@@ -8,6 +8,7 @@ every position in 64 bit, so what the graphics card gets is small.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import glfw
@@ -24,8 +25,10 @@ from sch5n.client.render.scenery import LAYERS, SceneryView
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
 from sch5n.game.ambient import Ambience
+from sch5n.game.worldmap import Explored
+from sch5n.net.protocol import decode_client_message
 from sch5n.world.save import World
-from sch5n.world.tilemap import TileMap
+from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -200,3 +203,20 @@ def test_scenery_scroll_is_kept_small_far_from_the_origin(app: App) -> None:
     assert len(shifts) == len(LAYERS)
     for shift in shifts:
         assert 0 <= shift < MAX_PERIOD
+
+
+def test_maps_and_pings_work_at_the_far_end_of_the_world() -> None:
+    """Explored chunks 10 million tiles out survive packing; pings parse."""
+    explored = Explored()
+    keys = [(FAR_COLUMN // 16, 3), (-FAR_COLUMN // 16, -2)]
+    for key in keys:
+        explored.chunks[key] = np.ones(
+            (CHUNK_SIZE, CHUNK_SIZE), dtype=np.bool_
+        )
+    again = Explored.unpack(explored.pack())
+    assert set(again.chunks) == set(keys)
+    for tile in (FAR_COLUMN, -FAR_COLUMN, 1 << 28):
+        message = decode_client_message(
+            json.dumps({"type": "map_ping", "x": tile, "y": 5}).encode()
+        )
+        assert message.x == tile  # type: ignore[union-attr]
