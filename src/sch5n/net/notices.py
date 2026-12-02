@@ -28,6 +28,8 @@ SILENT = "The server stopped answering"
 """The reason of a session whose server went quiet."""
 HOST_LEFT = "The host left the game"
 """The reason a hosting player gives the guests when they leave."""
+SERVER_ERROR = "Server error"
+"""The reason of a player the server dropped after a bug of its own."""
 SLOW = "Too slow to keep up"
 """The reason of a connection that fell too far behind."""
 
@@ -151,6 +153,11 @@ def _describe_end_english(reason: str, *, joined: bool) -> str:
         return "The server was shut down."
     if reason == HOST_LEFT:
         return f"{reason}."
+    if reason == SERVER_ERROR:
+        return (
+            "The server ran into an error and dropped you. Join again; if it "
+            "keeps happening, the server's log says more."
+        )
     if reason.startswith(("Kicked", "Banned")):
         text = f"You were {reason[0].lower()}{reason[1:]}"
         return text if ":" in text else text + "."

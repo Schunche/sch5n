@@ -2725,6 +2725,9 @@ class Server:
 
     def close(self, reason: str = "The server closed") -> None:
         """Say goodbye to everyone and stop."""
+        LOGGER.info(
+            "Closing the server (%s); %d connected", reason, len(self.clients)
+        )
         for client in self.clients:
             client.connection.send(Goodbye(reason=reason))
             client.connection.close(reason)
