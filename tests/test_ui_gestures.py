@@ -16,7 +16,7 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.keybinds import Action
-from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.play import CHEST_COLUMNS, PlayScene
 from sch5n.client.scenes.settings import BindRow, Page, SettingsScene
 from sch5n.client.window import TouchEvent, TouchPhase, WindowError
 from sch5n.game.inventory import ItemStack
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 WARMUP = 20
 SETTLE = 4
 BAG = 12
+BENCH_SIDE = 3
 LEFT, RIGHT = keys.MOUSE_BUTTON_LEFT, keys.MOUSE_BUTTON_RIGHT
 
 
@@ -218,6 +219,42 @@ def test_a_big_chest_keeps_clear_of_the_settings_button(
         assert play.world.chest is not None
         button = play.buttons[0].rect
         assert not play._chest_area().collides(button)  # ruff: ignore[private-member-access]
+    finally:
+        rig.resize(before[0])
+        app.update_settings(gui_scale=before[1])
+        rig.frames(2)
+
+
+def test_a_chest_beside_a_bench_on_a_phone_keeps_clear_of_the_settings_button(
+    app: App, rig: Rig
+) -> None:
+    """With no room for a row beside the corner button, the chest narrows."""
+    play = play_of(rig)
+    player = me(play)
+    tile_size = play.tile_size
+    column = math.floor(player.body.center[0] / tile_size)
+    row = math.floor((player.body.y + player.body.h + 1) / tile_size) - 1
+    assert play.server is not None
+    tiles = play.server.game.tilemap
+    tiles.set(column + 2, row, app.content.blocks.id_of("chest"))
+    tiles.set(column + 4, row, app.content.blocks.id_of("crafting_bench"))
+    before = (app.window.size, app.settings.gui_scale)
+    try:
+        rig.resize((640, 360))
+        app.update_settings(gui_scale=1.0)
+        rig.frames(SETTLE)
+        play = open_inventory(rig)
+        rig.queue.clear()
+        play._use_block((column + 2, row), smart=False)  # ruff: ignore[private-member-access]
+        rig.frames(SETTLE)
+        assert play.world.chest is not None
+        assert play.world.inventory.crafting_side == BENCH_SIDE
+        area = play._chest_area()  # ruff: ignore[private-member-access]
+        assert not area.collides(play.buttons[0].rect)
+        # The slots are still all there to reach, by scrolling.
+        layout = play.chest_layout
+        assert layout.columns < CHEST_COLUMNS
+        assert layout.rows_shown >= 1
     finally:
         rig.resize(before[0])
         app.update_settings(gui_scale=before[1])

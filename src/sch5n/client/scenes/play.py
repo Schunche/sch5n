@@ -266,8 +266,10 @@ UNDERWATER_TINT = 0.35
 MIN_BOOK_WIDTH = 220
 """Narrowest recipe book worth showing."""
 CHEST_COLUMNS = 9
-SCROLLBAR_WIDTH = 4
 """Slots per row in an open chest."""
+MIN_CHEST_COLUMNS = 4
+"""Fewest columns a chest is squeezed to where a button is in the way."""
+SCROLLBAR_WIDTH = 4
 CARET_TICKS = 30
 """Ticks the chat caret is on or off."""
 SIGN_READ_TILES = 9
@@ -750,29 +752,64 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         It sits right of the inventory, or in the free space under it if
         the window is too narrow for that. A big chest that does not fit in
         the height left shows only the rows that fit; the wheel scrolls
-        the others.
+        the others. Where not even one row clears the corner button (a
+        landscape phone with a bench open), the chest gets fewer columns
+        until one does.
 
         Returns:
             InventoryLayout: The layout of the container's slots.
 
         """
         layout = self.inventory_layout
+        if self._is_furnace():
+            return self._chest_at(
+                replace(layout, columns=3, slot_count=3, cells=FURNACE_CELLS)
+            )
+        count = (
+            len(self.world.chest)
+            if self.world.chest is not None
+            else self.app.content.blocks.by_name("chest").spec.container
+            or CHEST_COLUMNS
+        )
+        found = self._chest_at(
+            replace(layout, columns=CHEST_COLUMNS, slot_count=count, cells=())
+        )
+        for columns in range(CHEST_COLUMNS - 1, MIN_CHEST_COLUMNS - 1, -1):
+            if self._chest_rows_fit(found) >= 1:
+                break
+            found = self._chest_at(
+                replace(layout, columns=columns, slot_count=count, cells=())
+            )
+        return found
+
+    def _chest_rows_fit(self, chest: InventoryLayout) -> int:
+        """Count the rows of a placed chest layout that clear the buttons.
+
+        Returns:
+            int: Rows that fit above the bars, zero or less for none.
+
+        """
+        left = chest.origin[0] - self._panel_pad - chest.border
+        top = (
+            chest.origin[1]
+            - self._panel_title
+            - self._panel_pad
+            - chest.border
+        )
+        width = chest.bounds(hotbar_only=False).w + 2 * self._panel_pad
+        return self._rows_fit(chest, (left, top), width)
+
+    def _chest_at(self, shape: InventoryLayout) -> InventoryLayout:
+        """Place a chest or furnace grid of a given shape.
+
+        Returns:
+            InventoryLayout: `shape` with its origin, scrolling if it
+            has more rows than fit.
+
+        """
+        layout = self.inventory_layout
         bounds = layout.bounds(hotbar_only=False)
         gap = self.app.ui.outer_padding
-        if self._is_furnace():
-            shape = replace(
-                layout, columns=3, slot_count=3, cells=FURNACE_CELLS
-            )
-        else:
-            shape = replace(
-                layout,
-                columns=CHEST_COLUMNS,
-                slot_count=len(self.world.chest)
-                if self.world.chest is not None
-                else self.app.content.blocks.by_name("chest").spec.container
-                or CHEST_COLUMNS,
-                cells=(),
-            )
         slots = replace(shape, origin=(0.0, 0.0)).bounds(hotbar_only=False)
         frame_w = (
             max(
