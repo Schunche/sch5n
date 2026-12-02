@@ -179,3 +179,27 @@ def test_a_treasure_chest_is_never_empty(content: Content) -> None:
         chest = treasure(27, content.items, 1, (tile, tile * 3))
         assert any(chest)
         assert all(s is None or s.amount <= s.max_amount for s in chest)
+
+
+def test_a_filled_bucket_stays_in_the_slot_it_was_used_from(
+    content: Content,
+) -> None:
+    """What a used up item turns into takes its place in the hand."""
+    game = make_game(content)
+    inventory = game.player.inventory
+    for index in range(len(inventory)):
+        inventory.slots[index] = None
+    inventory.slots[0] = stack(content, "iron_pickaxe")
+    inventory.slots[5] = stack(content, "bucket")
+    inventory.select(5)
+    game.tilemap.set(3, 9, content.blocks.id_of("water"))
+    game.tick(TickInput(place=True, target=(3, 9)))
+    for _ in range(30):
+        game.tick(TickInput(place=True, target=(3, 9)))
+        if game.tilemap.get(3, 9) == 0:
+            break
+    assert game.tilemap.get(3, 9) == 0
+    held = inventory.slots[5]
+    assert held is not None
+    assert held.item.name == "water_bucket"
+    assert inventory.slots[1] is None

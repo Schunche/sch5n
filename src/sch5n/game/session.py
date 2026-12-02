@@ -2339,7 +2339,18 @@ class Game:  # ruff: ignore[too-many-public-methods]
         """Give a player an item, or drop it if there is no room."""
         if name is None:
             return
-        left = player.inventory.add(ItemStack(self.content.items[name]))
+        inventory = player.inventory
+        # What was just used up leaves its place to its leftover (an empty
+        # bucket, a bowl), so it does not jump to the first free slot.
+        if (
+            inventory.cursor is None
+            and inventory.slots[inventory.selected] is None
+        ):
+            inventory.slots[inventory.selected] = ItemStack(
+                self.content.items[name]
+            )
+            return
+        left = inventory.add(ItemStack(self.content.items[name]))
         if left is not None:
             size = self.config.tile_size
             self.drop(
