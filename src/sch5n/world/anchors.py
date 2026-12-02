@@ -272,26 +272,71 @@ def _thicken(plug: np.ndarray, open_: np.ndarray) -> np.ndarray:
     return grown
 
 
-def _lake_beds(
-    labels: np.ndarray, sizes: np.ndarray, wet: np.ndarray
-) -> np.ndarray:
-    """Find the masses of rock that a lake lies on or against.
-
-    A single tile is left out: nothing keeps one standing (`Terrain._strays`
-    clears it).
+def _boxes(
+    labels: np.ndarray, masses: np.ndarray
+) -> list[tuple[int, int, int, int, int]]:
+    """Find the box a lake could bear on each of some masses from.
 
     Returns:
-        np.ndarray: One flag for each mass, by label less one.
+        list[tuple[int, int, int, int, int]]: For each mass: its label, the
+        first row and column of its box and one past the last row and column.
+        The box holds one tile more above and to each side than the mass.
 
     """
-    bears = np.zeros(wet.shape, dtype=bool)
-    # A lake's tile above, to the left or to the right of a tile of rock.
-    bears[1:] |= wet[:-1]
-    bears[:, 1:] |= wet[:, :-1]
-    bears[:, :-1] |= wet[:, 1:]
-    beds = np.zeros(len(sizes), dtype=bool)
-    beds[np.unique(labels[bears & (labels > 0)]) - 1] = True
-    return beds & (sizes > 1)
+    width = labels.shape[1]
+    # The tiles of every mass looked at, grouped by mass.
+    rows, columns = np.nonzero(np.isin(labels, masses))
+    tiles = labels[rows, columns]
+    order = np.argsort(tiles, kind="stable")
+    rows, columns, tiles = rows[order], columns[order], tiles[order]
+    firsts = np.searchsorted(tiles, masses, side="left").tolist()
+    lasts = np.searchsorted(tiles, masses, side="right").tolist()
+    boxes = []
+    for mass, first, last in zip(masses.tolist(), firsts, lasts, strict=True):
+        high, wide = rows[first:last], columns[first:last]
+        boxes.append((
+            mass,
+            max(int(high.min()) - 1, 0),
+            max(int(wide.min()) - 1, 0),
+            int(high.max()) + 1,
+            min(int(wide.max()) + 2, width),
+        ))
+    return boxes
+
+
+def _lake_beds(
+    labels: np.ndarray,
+    masses: np.ndarray,
+    wet: Callable[[int, int, int, int], np.ndarray],
+) -> np.ndarray:
+    """Find which of some masses of rock a lake lies on or against.
+
+    Only the box round each mass is asked of `wet`: a lake is rare, and a
+    window is far larger than the few small masses in it.
+
+    Args:
+        labels: Label of the mass at every tile (0 for none).
+        masses: Labels of the masses to look at.
+        wet: Which tiles of a box (row, column, height, width) hold liquid.
+
+    Returns:
+        np.ndarray: One flag for each of `masses`.
+
+    """
+    beds = np.zeros(len(masses), dtype=bool)
+    for index, (mass, top, left, bottom, right) in enumerate(
+        _boxes(labels, masses)
+    ):
+        box = wet(top, left, bottom - top, right - left)
+        # A lake's tile above, to the left or to the right of a tile of rock.
+        bears = np.zeros(box.shape, dtype=bool)
+        bears[1:] |= box[:-1]
+        bears[:, 1:] |= box[:, :-1]
+        bears[:, :-1] |= box[:, 1:]
+        beds[index] = bool(
+            (bears & (labels[top:bottom, left:right] == mass)).any()
+        )
+    return beds
 
 
 def plan(  # ruff: ignore[too-many-locals, too-many-arguments]
@@ -301,7 +346,7 @@ def plan(  # ruff: ignore[too-many-locals, too-many-arguments]
     *,
     wide: int = WIDE,
     tiny: int = TINY,
-    wet: np.ndarray | None = None,
+    wet: np.ndarray | Callable[[int, int, int, int], np.ndarray] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Work out how the masses that start in a zone are held up.
 
@@ -314,9 +359,10 @@ def plan(  # ruff: ignore[too-many-locals, too-many-arguments]
             to be looked after here.
         wide: Columns across from which a mass is land.
         tiny: Tiles under which a mass is cleared instead.
-        wet: Tiles of a lake. A small mass of more than one tile that one
-            lies on or beside is left standing: clearing it would leave the
-            liquid over a hole, and it runs down.
+        wet: Tiles of a lake, or a function giving the tiles of a box (row,
+            column, height, width) of the window. A small mass of more than
+            one tile that one lies on or beside is left standing: clearing
+            it would leave the liquid over a hole, and it runs down.
 
     Returns:
         tuple[np.ndarray, np.ndarray]: The tiles to fill, and the tiles of
@@ -335,7 +381,19 @@ def plan(  # ruff: ignore[too-many-locals, too-many-arguments]
     # Only a whole mass is cleared, never one the window cuts.
     clear = mine & small & (left > 0) & (right < solid.shape[1] - 1)
     if wet is not None:
-        clear &= ~_lake_beds(labels, sizes, wet)
+        # A single tile is left out: nothing keeps one standing
+        # (`Terrain._strays` clears it).
+        masses = np.nonzero(clear & (sizes > 1))[0] + 1
+        lookup = (
+            (
+                lambda row, col, tall, across: wet[
+                    row : row + tall, col : col + across
+                ]
+            )
+            if isinstance(wet, np.ndarray)
+            else wet
+        )
+        clear[masses - 1] &= ~_lake_beds(labels, masses, lookup)
     gone[np.isin(labels, np.nonzero(clear)[0] + 1)] = True
     # A small mass holds nothing up: it counts as open ground.
     tiny_tiles = (labels > 0) & small[np.maximum(labels, 1) - 1]
@@ -427,10 +485,7 @@ class Anchors:
         built, free = self._building(left, self._top, width, len(rows))
         lakes = None
         if self._wet is not None:
-            lakes = np.zeros(land.shape, dtype=bool)
-            lakes[sky:] = self._wet(
-                left, self._top + sky, width, len(rows) - sky
-            )
+            lakes = self._lakes(self._wet, left, self._top, sky)
         plug, gone = plan(
             land & ((~hollow & ~free) | built),
             land & hollow & ~free & ~built,
@@ -441,6 +496,33 @@ class Anchors:
             self._regions.clear()
         self._regions[index] = found = Region(left, self._top, plug, gone)
         return found
+
+    @staticmethod
+    def _lakes(
+        wet: Callable[[int, int, int, int], np.ndarray],
+        left: int,
+        top: int,
+        sky: int,
+    ) -> Callable[[int, int, int, int], np.ndarray]:
+        """Make the lookup of lake tiles of a window that starts at `top`.
+
+        Returns:
+            Callable[[int, int, int, int], np.ndarray]: Gives the lake tiles
+            of a box of the window (row, column, height, width); the sky rows
+            hold none.
+
+        """
+
+        def lookup(row: int, col: int, tall: int, across: int) -> np.ndarray:
+            found = np.zeros((tall, across), dtype=bool)
+            first = max(row, sky)
+            if first < row + tall:
+                found[first - row :] = wet(
+                    left + col, top + first, across, row + tall - first
+                )
+            return found
+
+        return lookup
 
     def sky_rows(self, ground: np.ndarray) -> int:
         """Count the rows at a window's top that no column's ground reaches.

@@ -26,6 +26,10 @@ CHUNK_COLUMNS = range(-14, 14)
 """Chunk columns assembled into one strip, about nine hundred tiles."""
 LABELS = 3
 """Masses in the little picture of the labelling test."""
+LAKE_SEED = 7
+LAKE_TRIALS = 2000
+LAKELESS = 7
+"""Random windows for the lake lookup test, and every how many have no lake."""
 MOST_FLOATING = 3
 """Most masses of moderate size left floating in a strip (the thin plank
 floors of mineshafts and ice over water are not counted)."""
@@ -110,6 +114,141 @@ def test_a_small_mass_under_a_lake_stays_unless_it_is_one_tile() -> None:
     # With no lake, as before version 30, it goes.
     _, gone = plan(solid, open_, (0, 300))
     assert gone[10, 20]
+
+
+def masses_of(solid: np.ndarray) -> list[list[tuple[int, int]]]:
+    """Find the masses of rock by flooding, tile by tile.
+
+    Returns:
+        list[list[tuple[int, int]]]: The tiles (row, column) of each mass,
+        tiles that touch side to side or above and below being one mass.
+
+    """
+    seen = np.zeros(solid.shape, dtype=bool)
+    found = []
+    for start in zip(*np.nonzero(solid), strict=True):
+        if seen[start]:
+            continue
+        seen[start] = True
+        mass, todo = [], [(int(start[0]), int(start[1]))]
+        while todo:
+            row, col = todo.pop()
+            mass.append((row, col))
+            for r, c in (
+                (row - 1, col),
+                (row + 1, col),
+                (row, col - 1),
+                (row, col + 1),
+            ):
+                inside = 0 <= r < solid.shape[0] and 0 <= c < solid.shape[1]
+                if inside and solid[r, c] and not seen[r, c]:
+                    seen[r, c] = True
+                    todo.append((r, c))
+        found.append(mass)
+    return found
+
+
+def kept_by_lakes(solid: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Tiles of the masses of more than one tile a lake lies on or beside.
+
+    The rule of terrain version 30 by brute force over the whole window.
+
+    Returns:
+        np.ndarray: The tiles of those masses.
+
+    """
+    kept = np.zeros(solid.shape, dtype=bool)
+    for mass in masses_of(solid):
+        if len(mass) > 1 and any(
+            (row > 0 and wet[row - 1, col])
+            or (col > 0 and wet[row, col - 1])
+            or (col < solid.shape[1] - 1 and wet[row, col + 1])
+            for row, col in mass
+        ):
+            for row, col in mass:
+                kept[row, col] = True
+    return kept
+
+
+class Lakes:
+    """The lookup of lake tiles of a window, noting every box asked for."""
+
+    def __init__(self, wet: np.ndarray) -> None:
+        """Hold the lake tiles of the whole window."""
+        self.wet = wet
+        self.asked: list[tuple[int, int, int, int]] = []
+
+    def __call__(
+        self, row: int, col: int, tall: int, across: int
+    ) -> np.ndarray:
+        """Give the lake tiles of a box.
+
+        Returns:
+            np.ndarray: The tiles of the box (a copy).
+
+        """
+        self.asked.append((row, col, tall, across))
+        return self.wet[row : row + tall, col : col + across].copy()
+
+    def inside(self) -> bool:
+        """Tell whether every box asked for lies inside the window.
+
+        Returns:
+            bool: True if none reaches outside.
+
+        """
+        rows, columns = self.wet.shape
+        return all(
+            0 <= row < row + tall <= rows
+            and 0 <= col < col + across <= columns
+            for row, col, tall, across in self.asked
+        )
+
+
+def random_field(
+    rng: np.random.Generator, trial: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Make a little window of rock specks, ground and lakes.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, np.ndarray]: The rock, the tiles that
+        may be filled in and the tiles of lakes (none in every seventh).
+
+    """
+    rows, columns = int(rng.integers(8, 26)), int(rng.integers(20, 70))
+    solid = rng.random((rows, columns)) < rng.uniform(0.03, 0.4)
+    # Ground along the bottom, so that something is land.
+    solid[-2:] = True
+    open_ = ~solid
+    open_[:2] = False
+    # Lakes are liquid in open air.
+    wet = (rng.random(solid.shape) < rng.uniform(0.0, 0.2)) & ~solid
+    return solid, open_, wet & bool(trial % LAKELESS)
+
+
+def test_the_lookup_of_a_lake_gives_what_the_whole_window_gave() -> None:
+    """Asking for the box round each mass equals the whole-window rule."""
+    rng = np.random.default_rng(LAKE_SEED)
+    held = went = 0
+    for trial in range(LAKE_TRIALS):
+        solid, open_, wet = random_field(rng, trial)
+        columns = solid.shape[1]
+        zone = (0, columns) if trial % 3 else (columns // 4, columns)
+        small = {"wide": columns // 3, "tiny": int(rng.integers(3, 30))}
+        dry = plan(solid, open_, zone, **small)
+        kept = kept_by_lakes(solid, wet)
+        boxes = Lakes(wet)
+        for way in (wet, boxes):
+            plug, gone = plan(solid, open_, zone, wet=way, **small)
+            assert (plug == dry[0]).all()
+            assert (gone == (dry[1] & ~kept)).all()
+            held += int((dry[1] & kept).any())
+            went += int(gone.any())
+        # Only boxes inside the window were asked for.
+        assert boxes.inside()
+    # The random windows do have masses a lake holds and masses that go.
+    assert held > LAKE_TRIALS // 10
+    assert went > LAKE_TRIALS // 10
 
 
 def test_only_the_zone_where_a_mass_starts_decides() -> None:
