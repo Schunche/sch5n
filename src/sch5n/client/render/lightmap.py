@@ -196,36 +196,22 @@ def light_reach(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
     return open_lit | (solid & (_box_max(open_lit.astype(np.int16)) > 0))
 
 
-def _own_reach(
-    padded: np.ndarray,
-    margin: int,
-    rows: np.ndarray,
-    columns: np.ndarray,
-    radius: int,
-) -> np.ndarray:
+def _own_reach(solid: np.ndarray, radius: int) -> np.ndarray:
     """Find the tiles each of some lights of one radius can see, alone.
 
     Like `light_reach` for a single source, for all of them at once.
 
     Args:
-        padded: Whether each tile blocks light, with `margin` open tiles
-            added on every side.
-        margin: Width of that padding, at least `radius + 1`.
-        rows: Row of each source, in the unpadded tiles.
-        columns: Column of each source.
+        solid: Whether each tile blocks light around every source,
+            `(sources, side, side)` with `side` of `2 * radius + 3` and the
+            source in the middle.
         radius: Light radius of all of them.
 
     Returns:
-        np.ndarray: Booleans `(sources, side, side)` with `side` of
-        `2 * radius + 3`, the squares `_glow` gives, True where it shines.
+        np.ndarray: Booleans like `solid`, True where the source shines.
 
     """
     reach = radius + 1
-    steps = np.arange(-reach, reach + 1)
-    solid = padded[
-        (rows + margin)[:, None, None] + steps[None, :, None],
-        (columns + margin)[:, None, None] + steps[None, None, :],
-    ]
     level = np.zeros(solid.shape, dtype=np.int16)
     level[:, reach, reach] = radius
     for _ in range(radius):
@@ -238,7 +224,102 @@ def _own_reach(
     return open_lit | (solid & near)
 
 
-def torch_field(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
+_SHADES: dict[tuple[int, bytes], np.ndarray] = {}
+"""What a light of a radius leaves of the dark, by the blocks around it."""
+_SHADES_LIMIT = 4096
+"""Looks kept in `_SHADES` before it is emptied: some megabytes."""
+
+
+def _shades(
+    padded: np.ndarray,
+    margin: int,
+    rows: np.ndarray,
+    columns: np.ndarray,
+    radius: int,
+) -> list[np.ndarray]:
+    """Find what each of some lights of one radius leaves of the dark.
+
+    What a light sees depends only on the blocks around it, so it is kept
+    by those: lights alike in a row (a lava lake) cost one search, and so do
+    the same lights the next frame, however the view moved.
+
+    Args:
+        padded: Whether each tile blocks light, with `margin` open tiles
+            added on every side.
+        margin: Width of that padding, at least `radius + 1`.
+        rows: Row of each source, in the unpadded tiles.
+        columns: Column of each source.
+        radius: Light radius of all of them.
+
+    Returns:
+        list[np.ndarray]: Per source a square `2 * radius + 3` wide, 1 where
+        it leaves the dark and less where it shines. Do not change them.
+
+    """
+    reach = radius + 1
+    steps = np.arange(-reach, reach + 1)
+    around = padded[
+        (rows + margin)[:, None, None] + steps[None, :, None],
+        (columns + margin)[:, None, None] + steps[None, None, :],
+    ]
+    packed = np.packbits(around.reshape(len(rows), -1), axis=1)
+    width = packed.shape[1]
+    blob = packed.tobytes()
+    keys = [
+        (radius, blob[at : at + width]) for at in range(0, len(blob), width)
+    ]
+    # The first source of each look not seen before.
+    new = {key: at for at, key in reversed(list(enumerate(keys)))}
+    missing = [at for key, at in new.items() if key not in _SHADES]
+    if missing:
+        seen = _own_reach(around[missing], radius)
+        glow = _glow(radius)
+        for at, mask in zip(missing, seen, strict=True):
+            shade = np.where(mask, np.float32(1.0) - glow, np.float32(1.0))
+            _SHADES[keys[at]] = shade
+    shades = [_SHADES[key] for key in keys]
+    if len(_SHADES) > _SHADES_LIMIT:
+        _SHADES.clear()
+    return shades
+
+
+def _sources(
+    radii: np.ndarray, keep: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Pick the lights to count: no more than `MAX_SOURCES`, spread evenly.
+
+    Args:
+        radii: Light radius of every tile, 0 for tiles that give none.
+        keep: Width of the border of tiles nobody looks at; lights that
+            cannot reach the tiles inside it are left out.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, np.ndarray]: Row, column and radius
+        of every light.
+
+    """
+    rows, columns = np.nonzero(radii)
+    if len(rows) > MAX_SOURCES:
+        picked = np.linspace(0, len(rows) - 1, MAX_SOURCES).astype(int)
+        rows, columns = rows[picked], columns[picked]
+    sizes = radii[rows, columns].astype(np.int64)
+    if keep:
+        # A light lights up to a tile past its radius.
+        reach = sizes + 1
+        height, width = radii.shape
+        used = (
+            (rows + reach >= keep)
+            & (rows - reach < height - keep)
+            & (columns + reach >= keep)
+            & (columns - reach < width - keep)
+        )
+        rows, columns, sizes = rows[used], columns[used], sizes[used]
+    return rows, columns, sizes
+
+
+def torch_field(
+    radii: np.ndarray, solid: np.ndarray, keep: int = 0
+) -> np.ndarray:
     """Spread the light of the sources, each stopped by solid blocks.
 
     Every light shines only where it can itself be seen, so one behind a
@@ -248,30 +329,34 @@ def torch_field(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
     Args:
         radii: Light radius of every tile, 0 for tiles that give none.
         solid: Whether each tile blocks light.
+        keep: Width of the border of tiles the caller does not use. Lights
+            that cannot reach the tiles inside it are left out, so the
+            border itself is only partly lit.
 
     Returns:
         np.ndarray: Float array like `radii`, 0 (dark) to 1 (lit).
 
     """
-    field = np.zeros(radii.shape, dtype=np.float32)
-    rows, columns = np.nonzero(radii)
-    if len(rows) > MAX_SOURCES:
-        keep = np.linspace(0, len(rows) - 1, MAX_SOURCES).astype(int)
-        rows, columns = rows[keep], columns[keep]
+    rows, columns, sizes = _sources(radii, keep)
     if not len(rows):
-        return field
-    sizes = radii[rows, columns].astype(np.int64)
+        return np.zeros(radii.shape, dtype=np.float32)
     margin = int(sizes.max()) + 1
     padded = np.pad(solid, margin)
+    # What the lights leave of the dark multiplies: 1 - (1 - a)(1 - b).
+    dark = np.ones(padded.shape, dtype=np.float32)
     for size in np.unique(sizes).tolist():
         picked = sizes == size
         near_rows, near_columns = rows[picked], columns[picked]
-        seen = _own_reach(padded, margin, near_rows, near_columns, size)
-        for row, column, mask in zip(
-            near_rows.tolist(), near_columns.tolist(), seen, strict=True
+        shades = _shades(padded, margin, near_rows, near_columns, size)
+        reach = size + 1
+        for row, column, shade in zip(
+            near_rows.tolist(), near_columns.tolist(), shades, strict=True
         ):
-            _stamp(field, row, column, size, mask)
-    return field
+            top, left = row + margin - reach, column + margin - reach
+            dark[top : top + shade.shape[0], left : left + shade.shape[1]] *= (
+                shade
+            )
+    return np.float32(1.0) - dark[margin:-margin, margin:-margin]
 
 
 def _near_max(level: np.ndarray) -> np.ndarray:
@@ -353,7 +438,7 @@ def torch_light(around: Surroundings, player_light: int) -> np.ndarray:
         row, column = spot[0] - edge, spot[1] - edge
         if 0 <= row < radii.shape[0] and 0 <= column < radii.shape[1]:
             radii[row, column] = max(radii[row, column], player_light)
-    field = torch_field(radii, around.solid[near])
+    field = torch_field(radii, around.solid[near], reach)
     shaped: np.ndarray = field[reach:-reach, reach:-reach]
     return shaped
 

@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pytest
 
 from sch5n.client.render.lightmap import (
+    FALLOFF,
     MAX_SOURCES,
     light_field,
+    light_reach,
     night_pixels,
     sky_light,
     torch_field,
@@ -207,3 +211,99 @@ def test_a_light_behind_a_floor_does_not_leak_through_it() -> None:
     # Above the floor the torch still shines.
     assert both[2, 12] == pytest.approx(torch_field(torch, solid)[2, 12])
     assert both[2, 12] > 0.0
+
+
+def _alone(radii: np.ndarray, solid: np.ndarray) -> np.ndarray:
+    """Light every source one at a time, the plain way torch_field must match.
+
+    Returns:
+        np.ndarray: The field.
+
+    """
+    field = np.zeros(radii.shape, dtype=np.float32)
+    for row, column in zip(
+        *(a.tolist() for a in np.nonzero(radii)), strict=True
+    ):
+        lone = np.zeros_like(radii)
+        lone[row, column] = radii[row, column]
+        reach = light_reach(lone, solid)
+        radius = int(radii[row, column])
+        full = np.pad(reach, radius + 1)
+        window = full[
+            row : row + 2 * radius + 3, column : column + 2 * radius + 3
+        ]
+        axis = np.arange(-radius - 1, radius + 2)
+        dist = np.hypot(axis[:, None], axis[None, :])
+        glow = np.clip(1.0 - dist / (radius + 0.5), 0.0, 1.0) ** FALLOFF
+        glow = np.where(window, glow, 0.0).astype(np.float32)
+        top, left = row - radius - 1, column - radius - 1
+        for y, x in np.argwhere(glow > 0).tolist():
+            if (
+                0 <= top + y < field.shape[0]
+                and 0 <= left + x < field.shape[1]
+            ):
+                spot = field[top + y, left + x]
+                field[top + y, left + x] = 1.0 - (1.0 - spot) * (
+                    1.0 - glow[y, x]
+                )
+    return field
+
+
+def _lava_lake() -> tuple[np.ndarray, np.ndarray]:
+    """Make a view with a wide lava lake in it: about 400 equal lights.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Light radii and solid tiles, with
+        the margin a view has around it.
+
+    """
+    radii = np.zeros((104, 134), dtype=np.uint8)
+    solid = np.zeros(radii.shape, dtype=bool)
+    solid[74:] = True
+    solid[73, ::7] = True  # a few bumps in the lake floor
+    radii[70:74, 20:120] = 10
+    radii[solid] = 0
+    return radii, solid
+
+
+def test_torch_field_matches_lighting_each_source_alone() -> None:
+    """The cached, batched field is the one-by-one field, on a random cave."""
+    rng = np.random.default_rng(3)
+    solid = rng.random((40, 60)) < 0.3  # ruff: ignore[magic-value-comparison]
+    radii = np.zeros(solid.shape, dtype=np.uint8)
+    for _ in range(25):
+        row, column = rng.integers(0, 40), rng.integers(0, 60)
+        radii[row, column] = rng.integers(2, 12)
+        solid[row, column] = False
+    expected = _alone(radii, solid)
+    # Twice: the second time the looks are in the cache.
+    for _ in range(2):
+        assert torch_field(radii, solid) == pytest.approx(expected, abs=1e-6)
+
+
+def test_torch_field_leaves_out_lights_that_cannot_reach_the_view() -> None:
+    """With a border to ignore, the tiles inside it are the same as ever."""
+    radii, solid = _lava_lake()
+    radii[2:4, 2:50] = 6  # far off, in the border
+    border = 12
+    full = torch_field(radii, solid)
+    cropped = torch_field(radii, solid, border)
+    inside = (slice(border, -border), slice(border, -border))
+    assert cropped[inside] == pytest.approx(full[inside], abs=1e-6)
+    # The lights that are left out are really missing from the border.
+    assert cropped[2, 10] < full[2, 10]
+
+
+def test_a_lava_lake_in_view_lights_cheaply() -> None:
+    """About 400 equal lights, the same lake every frame, take a few ms."""
+    radii, solid = _lava_lake()
+    assert np.count_nonzero(radii) >= 300  # ruff: ignore[magic-value-comparison]
+    border = 32
+    torch_field(radii, solid, border)
+    best = float("inf")
+    for _ in range(5):
+        start = time.perf_counter()
+        torch_field(radii, solid, border)
+        best = min(best, time.perf_counter() - start)
+    # Was over ten milliseconds before the lights were cached and culled.
+    assert best < 0.006  # ruff: ignore[magic-value-comparison]
