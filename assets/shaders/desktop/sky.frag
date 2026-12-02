@@ -20,6 +20,11 @@ uniform vec3 u_middle;
 uniform vec3 u_zenith;
 uniform vec3 u_sun_color;
 uniform vec3 u_deep;
+uniform float u_disc_cell;     // screen pixels per block of the sun's disc
+uniform float u_disc_size;     // blocks to a side of the disc
+uniform vec3 u_disc;           // screen x and y of its corner, and its alpha
+uniform vec3 u_disc_core;
+uniform vec3 u_disc_rim;
 
 out vec4 f_color;
 
@@ -48,6 +53,18 @@ void main() {
     float dist = length(screen - sun) / u_sun_size;
     float glow = exp(-dist * dist * 1.8) * 0.45 + exp(-dist * 7.0) * 0.4;
     color += u_sun_color * glow * (1.0 - color);
+
+    // The sun itself: a round disc of blocks, a rim of one block around a
+    // core. Part of the sky, so the hills draw over it.
+    vec2 block = floor((screen - u_disc.xy) / u_disc_cell);
+    float reach = u_disc_size * 0.5;
+    float from_middle = length(block + 0.5 - reach);
+    if (u_disc.z > 0.0 && block.x >= 0.0 && block.y >= 0.0
+        && block.x < u_disc_size && block.y < u_disc_size
+        && from_middle < reach - 0.1) {
+        vec3 disc = from_middle > reach - 1.2 ? u_disc_rim : u_disc_core;
+        color = mix(color, disc, u_disc.z);
+    }
 
     // Deep underground, what shows through holes darkens: back through
     // the sky's blues, so it stays rich instead of turning grey.

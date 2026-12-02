@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sch5n.client.render.daynight import sky_span
+from sch5n.client.render.daynight import SUN_CELL, SUN_SIZE, sky_span, sun_disc
 from sch5n.client.render.program import load_program, uniform
 
 if TYPE_CHECKING:
@@ -89,6 +89,20 @@ class SkyRenderer:
         uniform(program, "u_sun").value = (
             across,
             up * sky_span(horizon_y, screen[1]) / max(config.height, 1.0),
+        )
+        disc = sun_disc(across, up, screen, horizon_y)
+        uniform(program, "u_disc_cell").value = float(SUN_CELL)
+        uniform(program, "u_disc_size").value = float(SUN_SIZE)
+        uniform(program, "u_disc").value = (
+            (0.0, 0.0, 0.0)
+            if disc is None
+            else (disc.left, disc.top, disc.alpha)
+        )
+        uniform(program, "u_disc_core").value = _rgb(
+            (0, 0, 0) if disc is None else disc.core
+        )
+        uniform(program, "u_disc_rim").value = _rgb(
+            (0, 0, 0) if disc is None else disc.rim
         )
         uniform(program, "u_sun_size").value = config.sun_size
         uniform(program, "u_sun_color").value = _rgb(config.sun)

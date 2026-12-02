@@ -406,7 +406,7 @@ own by copying an entry.
 
 The sky behind the world is a shader too (`assets/shaders/*/sky.frag`): a
 smooth gradient from a bright horizon to a deep blue zenith with a soft
-sun glow (a blocky sun disc is drawn over it), moving with slight parallax, that turns dark navy deep
+sun glow and a blocky sun disc, moving with slight parallax, that turns dark navy deep
 underground. Its colors, sun and sizes are under `sky` in `game.json`.
 
 In front of it stand three bands of distant hills, mountains and trees

@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 TILE = 32
+SUN_TOLERANCE = 6
+MIN_CORE_PIXELS = 300
 MOSTLY_RAIN = 0.2
 MOSTLY_SNOW = 0.95
 
@@ -143,28 +145,30 @@ def test_clouds_do_not_outrun_the_scenery_in_front_of_them() -> None:
     )
 
 
-def test_the_sun_is_a_round_disc_that_sets_at_night() -> None:
-    """The sun is symmetrical, drawn by day and gone at midnight."""
+def test_the_sun_disc_is_there_by_day_and_gone_at_night() -> None:
+    """The sky draws the disc high up in the day, not at midnight."""
     from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
         SUN_CELL,
         SUN_SIZE,
-        draw_sun,
-        sun_bitmap,
+        sun_disc,
+    )
+    from sch5n.game.daylight import (  # ruff: ignore[import-outside-top-level]
+        sun_position,
     )
 
-    rows = sun_bitmap()
-    assert len(rows) == SUN_SIZE
-    assert all(row == row[::-1] for row in rows)
-    assert rows == rows[::-1]
-    assert rows[SUN_SIZE // 2][SUN_SIZE // 2] == "#"
-    assert rows[0][0] == " "
-    noon, midnight = Recorder(), Recorder()
-    draw_sun(noon, (1280, 720), 400.0, 0.5)  # type: ignore[arg-type]
-    draw_sun(midnight, (1280, 720), 400.0, 0.0)  # type: ignore[arg-type]
-    cells = sum(row.count("#") + row.count("o") for row in rows)
-    assert len(noon.shapes) == cells
-    assert all(r[2] == SUN_CELL for r, _ in noon.shapes)
-    assert midnight.shapes == []
+    screen = (1280, 720)
+    noon = sun_disc(*sun_position(0.5), screen, 400.0)
+    assert noon is not None
+    assert noon.alpha == pytest.approx(1.0)
+    # The disc is whole on screen.
+    assert 0 <= noon.left <= screen[0] - SUN_SIZE * SUN_CELL
+    assert 0 <= noon.top <= screen[1]
+    assert sun_disc(*sun_position(0.0), screen, 400.0) is None
+    # Near the horizon it is redder, and it fades as it sets.
+    low = sun_disc(*sun_position(0.27), screen, 400.0)
+    assert low is not None
+    assert low.core[2] < noon.core[2]
+    assert low.alpha <= 1.0
 
 
 def test_the_sky_glow_sits_where_the_sun_disc_is_drawn() -> None:
@@ -172,8 +176,8 @@ def test_the_sky_glow_sits_where_the_sun_disc_is_drawn() -> None:
     from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
         SUN_CELL,
         SUN_SIZE,
-        draw_sun,
         sky_span,
+        sun_disc,
     )
     from sch5n.game.daylight import (  # ruff: ignore[import-outside-top-level]
         sun_position,
@@ -181,18 +185,47 @@ def test_the_sky_glow_sits_where_the_sun_disc_is_drawn() -> None:
 
     horizon, screen = 400.0, (1280, 720)
     for phase in (0.3, 0.5, 0.7):
-        batch = Recorder()
-        draw_sun(batch, screen, horizon, phase)  # type: ignore[arg-type]
-        top = min(r[1] for r, _ in batch.shapes)
-        centre = top + SUN_SIZE * SUN_CELL / 2
         across, up = sun_position(phase)
+        disc = sun_disc(across, up, screen, horizon)
+        assert disc is not None
+        centre = disc.top + SUN_SIZE * SUN_CELL / 2
         assert centre == pytest.approx(
             horizon - up * sky_span(horizon, screen[1]), abs=1
         )
-        left = min(r[0] for r, _ in batch.shapes)
-        assert left + SUN_SIZE * SUN_CELL / 2 == pytest.approx(
+        assert disc.left + SUN_SIZE * SUN_CELL / 2 == pytest.approx(
             across * screen[0], abs=1
         )
+
+
+def test_the_sky_shader_draws_the_sun_disc(app: App) -> None:
+    """A frame of the sky holds the disc's core, and none at night."""
+    import numpy as np  # ruff: ignore[import-outside-top-level]
+
+    from sch5n.client.camera import Camera  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
+        SUN_CORE,
+        sky_at,
+    )
+
+    config = app.content.game.sky
+
+    def frame(phase: float) -> np.ndarray:
+        sky = sky_at(config, phase)
+        app.ctx.screen.clear(0.0, 0.0, 0.0, 1.0)
+        app.sky.draw(sky, Camera((0.0, 0.0)), app.screen, 0.0, 0.0)
+        _, _, w, h = app.ctx.viewport
+        data = app.ctx.screen.read(viewport=(0, 0, w, h), components=4)
+        return np.frombuffer(data, np.uint8).reshape(h, w, 4)[::-1, :, :3]
+
+    core = np.array(SUN_CORE)
+    near_core = (
+        np.abs(frame(0.5).astype(int) - core).max(axis=2) < SUN_TOLERANCE
+    )
+    # A disc of 9 blocks of 4 pixels: well over a hundred core pixels.
+    assert near_core.sum() > MIN_CORE_PIXELS
+    assert not (
+        np.abs(frame(0.0).astype(int) - core).max(axis=2) < SUN_TOLERANCE
+    ).any()
 
 
 @pytest.fixture(scope="module")
