@@ -1,6 +1,6 @@
 # Android port
 
-Work in progress on the `android` branch.
+Work in progress; the APK is built from the `auto` and `android` branches.
 
 ## Decisions
 

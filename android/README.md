@@ -3,7 +3,8 @@
 A debug APK of the game client, built with
 [python-for-android](https://github.com/kivy/python-for-android) through
 [Buildozer](https://github.com/kivy/buildozer) (SDL2 bootstrap). Android
-7.0 (API 24) or newer, arm64 devices. Sideloaded; not on the Play Store.
+7.0 (API 24) or newer, arm64 devices (the APK also holds x86_64 code, for
+the emulator). Sideloaded; not on the Play Store.
 
 ## What is here
 
@@ -50,7 +51,7 @@ the system site packages, hence `--system-site-packages`.
 The first build downloads the SDK and NDK and accepts the SDK license,
 then compiles Python and every recipe; later builds reuse them. The APK
 lands in `android/bin/`, named
-`sch5n-<version>-arm64-v8a-debug.apk`.
+`sch5n-<version>-<architectures>-debug.apk`.
 
 After changing a recipe, rebuild it with
 `buildozer android p4a -- clean_recipe_build <recipe>`; `buildozer
@@ -59,7 +60,7 @@ android clean` starts over.
 ## Build on GitHub
 
 `.github/workflows/android.yml` builds the APK on GitHub Actions for every
-push to `android` that changes the game or the build, and on
+push to `auto` or `android` that changes the game or the build, and on
 demand (Actions tab, "Android APK", "Run workflow"). The APK is the
 `sch5n-<branch>-android-apk` artifact at the bottom of the run's page
 (slashes in a branch name become dashes; from the `android` branch it
@@ -80,7 +81,7 @@ screenshot, in the `...-smoke` artifact.
 
 With the phone connected over USB and USB debugging on:
 
-    adb install -r bin/sch5n-*-arm64-v8a-debug.apk
+    adb install -r bin/sch5n-*-debug.apk
 
 or `buildozer android deploy run logcat`. Without adb, copy the APK to
 the phone and open it there; Android asks to allow installing apps from
