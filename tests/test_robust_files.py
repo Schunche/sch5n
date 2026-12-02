@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.client.trophies import Trophies
+from sch5n.error.exceptions import ParseError
 from sch5n.game.config import (
     MAX_FPS_LIMIT,
     MAX_NAME_LENGTH,
@@ -20,6 +21,7 @@ from sch5n.game.config import (
 )
 from sch5n.game.content import load_settings, save_settings
 from sch5n.i18n import load_catalog, set_language, translate_line
+from sch5n.server.config import load_server_config
 from sch5n.utility import files
 from sch5n.utility.files import (
     BACKUP_SUFFIX,
@@ -281,6 +283,20 @@ def test_ban_and_achievement_files_nested_too_deep_are_ignored(
     trophies = tmp_path / "achievements.json"
     trophies.write_text("[" * DEEP)
     assert not Trophies(trophies).earned
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"{", b"[]", b"\xff\xfe", b'{"max_players": 1e400}', b"[" * DEEP],
+)
+def test_a_broken_server_options_file_is_a_parse_error(
+    tmp_path: Path, content: bytes
+) -> None:
+    """The server says what is wrong and stops; it does not crash."""
+    file = tmp_path / "server.json"
+    file.write_bytes(content)
+    with pytest.raises(ParseError):
+        load_server_config(file)
 
 
 def test_a_broken_language_file_costs_only_its_texts(tmp_path: Path) -> None:

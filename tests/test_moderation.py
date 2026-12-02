@@ -166,6 +166,30 @@ def test_a_broken_ban_file_is_ignored(tmp_path: Path) -> None:
         assert BanList(path).bans == []
 
 
+def test_an_odd_entry_costs_only_itself(tmp_path: Path) -> None:
+    """The bans that can be read still hold; they are not lost with one."""
+    path = tmp_path / "x.bans.json"
+    path.write_text(
+        json.dumps({
+            "bans": [
+                {"name": "dave", "reason": "rude"},
+                5,
+                {"name": None},
+                {"name": 7},
+                {"name": "  "},
+                {"name": "eve", "reason": [1]},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    assert [(ban.name, ban.reason) for ban in BanList(path).bans] == [
+        ("dave", "rude"),
+        ("eve", ""),
+    ]
+    path.write_text("[" * 200_000, encoding="utf-8")
+    assert BanList(path).bans == []
+
+
 def test_deleting_a_world_deletes_its_bans(
     tmp_path: Path, content: Content
 ) -> None:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from sch5n.error.exceptions import ParseError
 from sch5n.game.config import MAX_PLAYERS, Difficulty, load_model
@@ -56,6 +56,7 @@ def load_server_config(path: Path) -> ServerConfig:
         return ServerConfig()
     try:
         return load_model(ServerConfig, path)
-    except (OSError, ValidationError) as error:
+    # Bytes that are not text are a `ValueError`, like a bad value.
+    except (OSError, ValueError) as error:
         msg = f"Cannot use {path}: {error}"
         raise ParseError(msg) from error

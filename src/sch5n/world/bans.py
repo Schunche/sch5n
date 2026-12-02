@@ -64,10 +64,6 @@ class BanList:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             entries = data["bans"]
-            bans = [
-                Ban(str(entry["name"]), str(entry.get("reason", "")))
-                for entry in entries
-            ]
         except FileNotFoundError:
             return
         except (
@@ -75,12 +71,26 @@ class BanList:
             ValueError,
             KeyError,
             TypeError,
-            AttributeError,
             RecursionError,
         ):
             LOGGER.warning("Ignoring the unreadable ban list %s", path)
             return
-        self._bans = {fold(ban.name): ban for ban in bans if fold(ban.name)}
+        if not isinstance(entries, list):
+            LOGGER.warning("Ignoring the unreadable ban list %s", path)
+            return
+        for entry in entries:
+            # One odd entry costs only itself, so the other bans hold.
+            if (
+                isinstance(entry, dict)
+                and isinstance(name := entry.get("name"), str)
+                and (key := fold(name))
+            ):
+                reason = entry.get("reason", "")
+                self._bans[key] = Ban(
+                    name, reason if isinstance(reason, str) else ""
+                )
+            else:
+                LOGGER.warning("Skipping the odd ban %r in %s", entry, path)
 
     def _save(self) -> None:
         if self.path is None:
