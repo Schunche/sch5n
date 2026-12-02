@@ -1426,8 +1426,11 @@ class Server:
             amount = max(1, min(count, MAX_GIVE))
         name = "_".join(words).lower()
         items = self.game.content.items
-        if target.player_id is None or name not in items:
+        if target.player_id is None or not words:
             _tell(client, f"Use {usage("give")}.")
+            return
+        if name not in items:
+            _tell(client, f"No item called {" ".join(words)!r}.")
             return
         item = items[name]
         left = self.game.players[target.player_id].inventory.add(

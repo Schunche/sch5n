@@ -100,6 +100,7 @@
  "It is {ticks} ticks into day {day}; speed {speed}.": "{day}. nap, {ticks}. tick; sebesség: {speed}.",
  "Gave {amount} {item}.": "Átadva: {amount} {item}.",
  "Gave {amount} {item} to {player}.": "Átadva {player} játékosnak: {amount} {item}.",
+ "No item called {name}.": "Nincs ilyen nevű tárgy: {name}.",
  "No room for {item}.": "Nincs hely ehhez: {item}.",
  "{player} has no room for {item}.": "{player} eszköztárában nincs hely ehhez: {item}.",
  "You were given {amount} {item}.": "Kaptál: {amount} {item}.",
