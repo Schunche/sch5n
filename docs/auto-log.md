@@ -2652,3 +2652,4 @@ Design findings left for the owner (nothing changed):
 
 - Moon: the dark side of a new or crescent moon was drawn opaque and read as a dark hole against a dusk or dawn sky; it is now half transparent (`DARK_SIDE_ALPHA`). Test in `tests/test_sky_polish.py`.
 - Rain and snow fell through the ground (streaks and flakes were drawn over the dirt and the caves behind it). `WorldRenderer._rain_floor` reads the topmost solid tile of every column in view, `rain.Floor` lets a streak land on it (head stops, tail follows) and drops flakes that are under it; roofs stop the rain over the rest of the view too, not only over the camera column. Tests in `tests/test_sky_polish.py`.
+
