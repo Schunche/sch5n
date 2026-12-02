@@ -186,6 +186,7 @@ class WorldsScene(Scene):
         ]
 
     def _type(self, text: str) -> None:
+        self.message = ""
         self.focused.type(text)
 
     def _take_player_name(self) -> bool:

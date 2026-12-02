@@ -264,6 +264,8 @@ def test_name_is_required(screen: WorldsScene) -> None:
     assert screen.app.pending_scene is screen
     screen.on_event(press(keys.KEY_ENTER))
     assert screen.app.pending_scene is screen
+    screen.on_event(CharEvent("G"))
+    assert not screen.message
 
 
 def test_name_is_saved_and_new_world_opens(
