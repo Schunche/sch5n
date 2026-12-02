@@ -1032,6 +1032,9 @@ class Mob:
         pose after calling helpers."""
         self.alert = 0
         """Ticks a hostile creature keeps hunting a player it lost sight of."""
+        self.idle = 0
+        """Ticks a hostile creature has gone without knowing where a player
+        is; the game lets it go after a while (`IDLE_TICKS`)."""
         self.detour = 0
         """Ticks a flying chaser still climbs, round something in its way."""
         self.far = 0

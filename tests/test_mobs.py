@@ -30,6 +30,7 @@ from sch5n.game.session import (
     BOSS,
     GLOB_ITEM,
     GLOB_SPREAD,
+    IDLE_TICKS,
     SLIMES_FOR_BOSS,
     Game,
     GameSetup,
@@ -208,6 +209,32 @@ def test_slimes_appear_at_night_only(content: Content) -> None:
         night.tick(TickInput())
         night.player.vitals.health = MAX_HEALTH
     assert not night.mobs
+
+
+def test_an_unaware_creature_out_of_sight_leaves_and_makes_room(
+    content: Content,
+) -> None:
+    """One that never found the player does not hold a place of the quota."""
+    game = make_game(content)
+    game.views[0] = (VIEW_WIDTH, 360)
+    game.ticks = MIDNIGHT
+    # Out of sight (behind a wall) and out of hearing, so it never notices
+    # the player.
+    stone = content.blocks.id_of("stone")
+    for row in range(-30, GROUND // TILE):
+        game.tilemap.set(12, row, stone)
+    lost = add_slime(game, game.player.body.x + 26 * TILE)
+    # In sight, so it knows where the player is.
+    seen = add_slime(game, game.player.body.x + 8 * TILE)
+    ids = {id(m): i for i, m in game.mobs.items()}
+    for _ in range(IDLE_TICKS - 5):
+        game.tick(TickInput())
+        game.player.vitals.health = MAX_HEALTH
+    assert ids[id(lost)] in game.mobs
+    for _ in range(10):
+        game.tick(TickInput())
+    assert ids[id(lost)] not in game.mobs
+    assert ids[id(seen)] in game.mobs
 
 
 def test_creatures_never_spawn_in_view(content: Content) -> None:

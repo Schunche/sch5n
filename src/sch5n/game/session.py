@@ -530,6 +530,10 @@ SIGHT_EVERY = 12
 """Ticks between two looks of a hostile creature for a player it hunts."""
 ALERT_TICKS = 240
 """Ticks a hostile keeps hunting a player who slipped out of its sight."""
+IDLE_TICKS = 1200
+"""Ticks an unseen hostile creature may stand about, never having noticed a
+player, before it leaves. One stuck behind rock would otherwise hold a place
+of the world's quota of creatures for as long as it lives."""
 HEARING_TILES = 4
 """Tiles within which a hostile creature notices a player through walls."""
 SHOT_REACH = 28
@@ -3579,6 +3583,24 @@ class Game:  # ruff: ignore[too-many-public-methods]
             mob.alert = ALERT_TICKS
         return mob.alert > 0
 
+    def _lost_interest(self, mob: Mob) -> bool:
+        """Count a hostile creature's time unaware of any player.
+
+        Creatures that spawn out of sight and cannot find a way to a player
+        stay where they are and, being counted, keep others from coming
+        (`_spawn_wave`), so a night can go by with nothing to fear.
+
+        Returns:
+            bool: Whether it has been unaware for `IDLE_TICKS` and nobody
+            sees it, so it may go and make room.
+
+        """
+        kind = mob.kind
+        if kind.peaceful or not kind.hostile or kind.boss:
+            return False
+        mob.idle = 0 if mob.alert else mob.idle + 1
+        return mob.idle >= IDLE_TICKS and not self._seen_by_anyone(mob)
+
     def _boss_cue(self, mob_id: int, mob: Mob, nearest: Player | None) -> bool:
         """Do what a boss has just warned of: lob jelly, leave a puddle, split.
 
@@ -4242,6 +4264,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 not mob.tamed
                 and (
                     far
+                    or self._lost_interest(mob)
                     or (
                         light > DAY_LIGHT
                         and not mob.kind.peaceful
