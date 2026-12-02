@@ -90,6 +90,7 @@ class Camera:
         "_point_x",
         "_shake",
         "_zoom",
+        "bottom",
         "center_x",
         "center_y",
         "lead_x",
@@ -111,6 +112,9 @@ class Camera:
         on whole screen pixels as the camera follows."""
         self._point_x = self.center_x
         """Sideways position of the body followed last."""
+        self.bottom: float | None = None
+        """World y where the world ends: the picture never shows below it
+        (a hard floor has no land under it, only the dark)."""
 
     @classmethod
     def showing_top_left(
@@ -148,9 +152,12 @@ class Camera:
             tuple[float, float]: World position.
 
         """
+        top = self.center_y - screen[1] / self._zoom / 2
+        if self.bottom is not None:
+            top = min(top, self.bottom - screen[1] / self._zoom)
         return (
             self.center_x + self._anchor_x - screen[0] / self._zoom / 2,
-            self.center_y - screen[1] / self._zoom / 2,
+            top,
         )
 
     def offset(self, screen: tuple[float, float]) -> tuple[float, float]:
@@ -163,10 +170,13 @@ class Camera:
         x, y = self.top_left(screen)
         shake_x, shake_y = self.shake
         x, y = x + shake_x, y + shake_y
-        return (
-            round(x * self._zoom) / self._zoom,
-            round(y * self._zoom) / self._zoom,
-        )
+        shown = round(y * self._zoom)
+        if self.bottom is not None:
+            # Neither a shake nor the rounding shows a sliver of the dark.
+            shown = min(
+                shown, math.floor(self.bottom * self._zoom - screen[1])
+            )
+        return (round(x * self._zoom) / self._zoom, shown / self._zoom)
 
     def view(self, screen: tuple[float, float]) -> Rect:
         """Visible world area.

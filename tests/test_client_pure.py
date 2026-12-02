@@ -604,3 +604,26 @@ def test_a_quake_fades_with_distance_and_a_stronger_shake_is_kept() -> None:
     assert max(abs(v) for v in cam.shake) > weak
     cam.kick(strong + 1)
     assert max(abs(v) for v in cam.shake) > strong
+
+
+@pytest.mark.parametrize("zoom", [0.5, 1.0, 1.5, 2.5, 4.0])
+@pytest.mark.parametrize("shake", [0.0, 3.0])
+def test_the_picture_never_shows_below_the_end_of_the_world(
+    zoom: float, shake: float
+) -> None:
+    """A camera on the hard floor stops there instead of showing the dark."""
+    screen = (1280.0, 720.0)
+    bottom = 3072.0
+    cam = Camera((0.0, bottom + 500), zoom)
+    cam.bottom = bottom
+    cam.kick(shake)
+    for fraction in (0.0, 0.3, 0.7):
+        cam.center_y = bottom - 40 + fraction
+        assert cam.view(screen).bottom <= bottom
+        assert cam.offset(screen)[1] + screen[1] / zoom <= bottom
+        cam.settle()
+    # Well above it nothing changes.
+    cam.center_y = bottom - 2000
+    assert cam.top_left(screen)[1] == pytest.approx(
+        cam.center_y - screen[1] / zoom / 2
+    )

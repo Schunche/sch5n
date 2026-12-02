@@ -2091,6 +2091,9 @@ class WorldRenderer:
             for block in blocks:
                 self._trunk_ids[block.id] = block.spec.tree == TreePart.TRUNK
         solid = blocks.solid[ids]
+        if not solid.shape[0]:
+            # Far above the world there are no rows to look at.
+            return 0
         first = solid.argmax(axis=0)
         grounded = solid.any(axis=0) & (first >= TRUNK_HEIGHT)
         trunk = self._trunk_ids[ids]

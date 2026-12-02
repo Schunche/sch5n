@@ -2261,6 +2261,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._tick_hints()
         if self.death_ticks:
             self.death_ticks -= 1
+        floor = self.world.tilemap.floor
+        # The hard floor is the end of the world: nothing is drawn under it.
+        self.camera.bottom = None if floor is None else floor * self.tile_size
         player = self.player
         if player is not None:
             # A player who died is back at spawn already; the camera stays a

@@ -141,3 +141,14 @@ def test_a_frame_between_ticks_shows_the_world_between_and_leaves_it_alone(
     assert (player.body.x, play.camera.pose) == (place, pose)
     assert abs(half - whole).max() > CHANGE
     play.leave()
+
+
+def test_a_camera_far_above_the_world_still_draws(app: App) -> None:
+    """Flying out of the top of the world once crashed the biome sky look."""
+    blocks = app.content.blocks
+    play = PlayScene.singleplayer(app, World("w", TileMap(blocks), {}), None)
+    play.tick()
+    play.camera.center_y = -100000.0
+    play.render()
+    app.batch.flush()
+    play.leave()
