@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.chat import ChatKind
-from sch5n.game.commands import NOTES, suggestion_note
+from sch5n.game.commands import COMMANDS, NOTES, suggestion_note, usage
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from sch5n.net.notices import describe_connect_error, describe_end
@@ -222,3 +222,12 @@ def test_every_command_note_is_translated() -> None:
         note for note in NOTES.values() if not translated.get(note, "").strip()
     ]
     assert suggestion_note("", "players") == "Kik vannak online"
+
+
+def test_every_use_line_is_translated() -> None:
+    """A command used wrongly answers in Hungarian, whichever it is."""
+    for command in COMMANDS:
+        line = f"Use {usage(command)}."
+        if command == "tp":
+            line = line.removesuffix(".") + ", with players who are here."
+        assert translate_line(line) != line, command
