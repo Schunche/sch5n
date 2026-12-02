@@ -65,7 +65,7 @@
  "Click a pack to turn it on. Higher packs win; use Up and Down (or right click) to reorder.": "Kattints egy csomagra a bekapcsoláshoz. A feljebb lévő erősebb; a Fel és Le (vagy jobb kattintás) átrendezi.",
  "No packs yet. Click Open Folder and put packs there.": "Még nincs csomag. Nyisd meg a mappát, és tedd bele őket.",
  "Click a slot, press a key. Right click clears.": "Kattints, majd nyomj billentyűt. Jobb gomb: törlés.",
- "Reset Page": "Oldal alaphelyzet",
+ "Reset Page": "Oldal visszaállítása",
  "Open Folder": "Mappa megnyitása",
  "Reload (F5)": "Újratöltés (F5)",
  "Reloaded the resource packs": "Az erőforráscsomagok újratöltve",
