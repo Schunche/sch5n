@@ -3456,11 +3456,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if name in self._achievements
         ]
         session.new_achievements.clear()
-        for name in fresh:
-            self.toasts.push(name)
+        # The fanfare goes with the toast it belongs to, not all at once
+        # when several unlock together.
+        chimes = sum(self.toasts.push(name) for name in fresh)
+        chimes += self.toasts.tick()
+        if chimes:
             self.app.audio.play("achievement", self.app.settings)
         self._keep_trophies(fresh)
-        self.toasts.tick()
 
     def _keep_trophies(self, fresh: list[str]) -> None:
         """Add achievements earned here to the player's list, and Steam's.
