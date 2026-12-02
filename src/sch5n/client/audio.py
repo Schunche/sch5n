@@ -196,7 +196,7 @@ def _stereo(wave: np.ndarray) -> bytes:
     return np.repeat(wave, 2).tobytes()
 
 
-class _Sounds(MutableMapping[str, list[mixer.Sound]]):
+class Sounds(MutableMapping[str, list[mixer.Sound]]):
     """The sounds by name, the made ones synthesized when first asked for.
 
     Making them all takes a quarter of a second, which a game does not need
@@ -209,6 +209,9 @@ class _Sounds(MutableMapping[str, list[mixer.Sound]]):
         self._make = make
         self._made: dict[str, list[mixer.Sound]] = {}
         self._pending: list[str] = []
+        self._failed: set[str] = set()
+        """Names the thread could not make; asking for one tries again, and
+        the error reaches whoever asked."""
         self._lock = threading.RLock()
         self.closed = False
         """Set when the sounds are replaced, so the thread stops."""
@@ -226,29 +229,53 @@ class _Sounds(MutableMapping[str, list[mixer.Sound]]):
 
         """
         with self._lock:
-            if self.closed or not self._pending:
+            if self.closed:
                 return False
-            name = self._pending.pop(0)
-            self._made[name] = self._make(name)
+            name = next(
+                (n for n in self._pending if n not in self._failed), None
+            )
+            if name is None:
+                return False
+            # Left in the queue until made, so that a failure loses nothing.
+            try:
+                made = self._make(name)
+            except Exception:
+                self._failed.add(name)
+                raise
+            self._pending.remove(name)
+            self._made[name] = made
             return True
 
     def __getitem__(self, name: str) -> list[mixer.Sound]:
+        """Give the versions of a sound, making them if they are not yet.
+
+        Returns:
+            list[mixer.Sound]: The versions.
+
+        """
         known = self._made.get(name)
         if known is not None:
             return known
         with self._lock:
             if name in self._pending:
-                self._pending.remove(name)
                 self._made[name] = self._make(name)
+                self._pending.remove(name)
             return self._made[name]
 
     def __setitem__(self, name: str, sounds: list[mixer.Sound]) -> None:
+        """Keep the versions of a sound, replacing any."""
         with self._lock:
             if name in self._pending:
                 self._pending.remove(name)
             self._made[name] = sounds
 
     def __delitem__(self, name: str) -> None:
+        """Forget a sound.
+
+        Raises:
+            KeyError: When there is no such sound.
+
+        """
         with self._lock:
             if name in self._pending:
                 self._pending.remove(name)
@@ -266,21 +293,35 @@ class _Sounds(MutableMapping[str, list[mixer.Sound]]):
             self._pending.clear()
 
     def __iter__(self) -> Iterator[str]:
+        """Go over the names, made or not.
+
+        Returns:
+            Iterator[str]: The names.
+
+        """
         with self._lock:
             return iter([*self._made, *self._pending])
 
     def __len__(self) -> int:
+        """Count the names, made or not.
+
+        Returns:
+            int: How many.
+
+        """
         with self._lock:
             return len(self._made) + len(self._pending)
 
 
-def _warm_up(sounds: _Sounds) -> None:
+def warm_up(sounds: Sounds) -> None:
     """Make the rest of the sounds, one after another, in a thread."""
-    try:
-        while sounds.warm():
-            pass
-    except (pygame.error, RuntimeError, OSError) as error:
-        LOGGER.info("Stopped making sounds ahead: %s", error)
+    while True:
+        try:
+            if not sounds.warm():
+                return
+        except Exception as error:  # ruff: ignore[blind-except]
+            # The sound stays queued: asked for, it is made again on the spot.
+            LOGGER.warning("Could not make a sound ahead: %s", error)
 
 
 class Audio:
@@ -302,7 +343,7 @@ class Audio:
         self.resources = resources
         self.replaced: set[str] = set()
         """Names of the sounds and tracks taken from a pack, for tests."""
-        self.sounds = _Sounds(self._synthesize)
+        self.sounds = Sounds(self._synthesize)
         self.played: deque[str] = deque(maxlen=64)
         """Names of the sounds played, for tests."""
         self.cues: deque[Cue] = deque(maxlen=64)
@@ -350,7 +391,7 @@ class Audio:
 
     def _load_sounds(self) -> None:
         self.sounds.closed = True
-        self.sounds = sounds = _Sounds(self._synthesize)
+        self.sounds = sounds = Sounds(self._synthesize)
         later = []
         for name in NAMES:
             files = find_variants(self.resources, SOUNDS_FOLDER, name)
@@ -372,7 +413,7 @@ class Audio:
         sounds.defer(later)
         if later:
             threading.Thread(
-                target=_warm_up,
+                target=warm_up,
                 args=(sounds,),
                 name="sch5n-sounds",
                 daemon=True,

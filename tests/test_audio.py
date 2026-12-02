@@ -11,11 +11,13 @@ import pytest
 
 from sch5n.client.audio import (
     Audio,
+    Sounds,
     ambience_volume,
     bus_volume,
     effect_volume,
     music_volume,
     stereo_volumes,
+    warm_up,
 )
 from sch5n.client.music import TRACKS, compose, pick_track
 from sch5n.client.synth import (
@@ -415,3 +417,42 @@ def test_takes_of_a_sound_are_about_as_loud() -> None:
             for v in range(SOUNDS[name].variants)
         ]
         assert max(loudness) / min(loudness) < TAKE_SPREAD, name
+
+
+def test_a_sound_that_fails_ahead_is_not_lost() -> None:
+    """The thread that makes sounds ahead leaves a failure to be asked for."""
+    tries: list[str] = []
+
+    def make(name: str) -> list[pygame.mixer.Sound]:
+        tries.append(name)
+        if name == "b" and tries.count("b") == 1:
+            raise ValueError(name)
+        return []
+
+    sounds = Sounds(make)
+    sounds.defer(["a", "b", "c"])
+    warm_up(sounds)
+    # The others were made; `b` waits, and is made when it is asked for.
+    assert tries == ["a", "b", "c"]
+    assert sorted(sounds) == ["a", "b", "c"]
+    assert sounds["b"] == []
+    assert tries == ["a", "b", "c", "b"]
+    assert not sounds.warm()
+
+
+def test_a_sound_asked_for_early_is_made_once() -> None:
+    """Asking for a sound before its turn makes it, and the thread skips it."""
+    tries: list[str] = []
+
+    def make(name: str) -> list[pygame.mixer.Sound]:
+        tries.append(name)
+        return []
+
+    sounds = Sounds(make)
+    sounds.defer(["a", "b"])
+    assert sounds["b"] == []
+    warm_up(sounds)
+    assert tries == ["b", "a"]
+    sounds.clear()
+    assert not sounds.warm()
+    assert sounds.get("a") is None
