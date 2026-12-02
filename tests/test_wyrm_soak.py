@@ -217,6 +217,8 @@ def test_two_players_fight_the_wyrm_and_the_world_is_saved_midway(
     path = world_path(tmp_path, "wyrm")
     server.save(path)
     server.close()
+    for session in sessions:
+        session.close()
     again = start(content, path)
     rejoined = join_both(again, content)
     assert not wyrms(again.game)
@@ -228,3 +230,5 @@ def test_two_players_fight_the_wyrm_and_the_world_is_saved_midway(
     assert beacons == BEACONS - 1
     step(again, rejoined, 30)
     again.close()
+    for session in rejoined:
+        session.close()
