@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import multiprocessing
 import os
@@ -673,6 +674,35 @@ def test_the_closing_save_of_a_dedicated_server_ignores_sigterm(
     # The last save is the closing one.
     assert seen[-1] == signal.SIG_IGN
     assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_a_closing_save_that_fails_is_logged_not_raised(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A full disk at the end ends the server tidily, with the reason."""
+    monkeypatch.setattr("sch5n.server.__main__.init_logging", lambda: None)
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(Server, "save", full)
+    with caplog.at_level(logging.ERROR, logger="sch5n"):
+        server_main([
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "0",
+            "--no-lan",
+            "--ticks",
+            "1",
+            "--name",
+            "Full",
+            "--worlds-dir",
+            str(tmp_path),
+        ])
+    assert "Could not save the world" in caplog.text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")

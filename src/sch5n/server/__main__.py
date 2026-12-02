@@ -231,7 +231,9 @@ def run(
         ):
             try:
                 autosave()
-            except OSError:
+            except Exception:  # ruff: ignore[blind-except]
+                # A save that fails for any reason must not stop the game
+                # that is being served; the next one may work.
                 LOGGER.exception("Autosave failed")
         deadline += period
         now = time.perf_counter()
@@ -381,9 +383,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         server.close()
         finish_closing()
-        server.save(save_path)
+        _save_at_close(server, save_path)
         signal.signal(signal.SIGTERM, previous)
     LOGGER.info("Stopped")
+
+
+def _save_at_close(server: Server, save_path: Path) -> None:
+    """Save the world once more as the server stops, telling if it fails."""
+    try:
+        server.save(save_path)
+    except Exception:  # ruff: ignore[blind-except]
+        LOGGER.exception("Could not save the world; the last minutes are lost")
 
 
 def _interrupt(_signum: int, _frame: object) -> None:
