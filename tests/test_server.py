@@ -57,7 +57,7 @@ from sch5n.world.tilemap import TileMap
 from tests.test_session import flat_world
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from pydantic import BaseModel
@@ -86,14 +86,16 @@ DISCOVERY_TIMEOUT = 15.0
 
 
 @pytest.fixture
-def server(content: Content) -> Server:
+def server(content: Content) -> Iterator[Server]:
     """Run a server on a flat world, not on the network yet.
 
-    Returns:
-        Server: The server.
+    Yields:
+        Server: The server, closed after the test so its port is freed.
 
     """
-    return Server(content, flat_world(content), SETUP, name="test")
+    running = Server(content, flat_world(content), SETUP, name="test")
+    yield running
+    running.close()
 
 
 def join(
@@ -503,6 +505,7 @@ def test_steam_ids_claimed_over_tcp_are_ignored(
     for session in (host, guest):
         assert session.world is not None
         assert session.world.roster.steam_ids == {world.local_id: 1}
+    guest.close()
     server.close()
 
 

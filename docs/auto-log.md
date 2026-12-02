@@ -2649,3 +2649,5 @@ Design findings left for the owner (nothing changed):
 ## Polish backgrounds and sky pass (worker B2) (2026-12-02)
 
 - Moon: the dark side of a new or crescent moon was drawn opaque and read as a dark hole against a dusk or dawn sky; it is now half transparent (`DARK_SIDE_ALPHA`). Test in `tests/test_sky_polish.py`.
+
+- Tests that left sockets open (flagged by `python -X dev -W error::ResourceWarning`): the `server` fixture of `tests/test_server.py` now closes the server (and its listener) after the test; TCP guests are closed in the cheats, net edges and steam id tests; `test_listener_accept_errors` closes the real listener it swapped out.

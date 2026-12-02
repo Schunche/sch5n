@@ -421,6 +421,7 @@ def test_a_client_over_tcp_cannot_cheat(content: Content) -> None:
         assert said(guest).count(CHEATS_OFF) == REFUSALS
         assert "stick" not in held(server, "guest")
         assert CHEATS_OFF not in said(guest)[-1]
+        guest.close()
     finally:
         server.close()
 

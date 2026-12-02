@@ -279,9 +279,14 @@ def test_listener_accept_errors(
         def close(self) -> None:  # ruff: ignore[no-self-use]
             return
 
+    real = listener._sock  # ruff: ignore[private-member-access]
     monkeypatch.setattr(listener, "_sock", Failing())
-    if swallowed:
-        assert listener.accept() is None
-    else:
-        with pytest.raises(OSError, match="boom"):
-            listener.accept()
+    try:
+        if swallowed:
+            assert listener.accept() is None
+        else:
+            with pytest.raises(OSError, match="boom"):
+                listener.accept()
+    finally:
+        # The fixture only closes what is in place, which is the fake now.
+        real.close()

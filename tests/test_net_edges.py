@@ -165,6 +165,7 @@ def test_a_dropped_tcp_connection_frees_the_name_and_keeps_the_items(
     assert stack is not None
     assert stack.amount == DIRT_AMOUNT
     assert len(server.game.players) == 2  # ruff: ignore[magic-value-comparison]
+    back.close()
     server.close()
 
 
