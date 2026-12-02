@@ -47,6 +47,39 @@ steps are in `android.md`.
      other metal tool has one for each ore of its pair), so a lead world
      keeps the stone ones; pure upgrades, not on any path.
 
+5. **Leftovers from the overnight polish** (open only; delete a line when done):
+   - Multiplayer: placing and breaking blocks is not predicted (shows a
+     round trip late; needs a confirm/reject message and a protocol bump);
+     `tick`, `clock` and `ack` cost about 720 B/s per client in a quiet
+     scene; a rejoin within 30 s of a dead connection gets "name 2".
+   - Files: `write_atomic` uses one `.tmp` name per file (two instances
+     saving one world can make one save fail); a read `OSError` on
+     `settings.json` moves it aside as `.bad`; hostile idle sockets are
+     capped at 64 but not per address; a newer settings file loses its
+     unknown keys at the next save.
+   - World: vaults keep the generic wall inside; ravine scenery for a
+     camera far above a wide ravine floor; trees touch shrine walls in
+     about 40% of shrines; old worlds regenerate unmodified chunks with
+     newer texture picks (variant is taken modulo the texture count, which
+     grew from 6 to 8 for many blocks).
+   - Creatures: bats and spiders still pile up where walled in together;
+     a boss hit while casting still slides back a little; no voice for
+     creatures killed by something other than a nearby swing; keyboard
+     focus in menus is silent; a boss that leaves view and returns plays
+     its spawn stinger again.
+   - Balance (left as is): tin axes and shovels are faster than iron ones;
+     lead tools are slower than copper; charcoal burns longer than the log
+     it comes from; treasure chests and fishing bypass the ore ladder;
+     night pressure is still low on seeds where the quota is held.
+   - Interface: the world map has no keyboard pan or touch waypoint; the
+     inventory needs a mouse for inventory moves (no gamepad support at
+     all); `GETTING_STARTED.md` still has two small how-to-play hints.
+   - Art: plank and stone-brick back walls could use a redesign of their
+     seams; sand/red sand and sandstone/red sandstone are recolours of
+     each other; the full moon is dull grey under the night tint.
+   - Tests: the slowest tests are bound by cave generation
+     (`anchors.apply`, `caves._carved_block`, about 70 ms per chunk).
+
 ## Paused (resume here)
 
 Work stopped on request; these are open, in this order:
