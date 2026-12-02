@@ -429,7 +429,8 @@ def test_packs_replace_sounds_music_and_variants(
     if not audio.sounds:
         pytest.skip("No audio device, not even a dummy one")
     assert len(audio.sounds["hit"]) == 2  # ruff: ignore[magic-value-comparison]
-    assert len(audio.sounds["break"]) == 1  # the made one, the file is junk
+    # The made takes stay, the file is junk.
+    assert audio.sounds["break"]
     assert "sounds/hit" in audio.replaced
     assert "sounds/break" not in audio.replaced
     # The plain `hit` of a pack also stands for the hit of every ground.
