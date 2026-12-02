@@ -377,3 +377,60 @@ def test_friends_choice_is_remembered(
     del data["friends_open"]
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load_world(path, content).friends_open
+
+
+@pytest.mark.parametrize(
+    ("name", "stem"),
+    [
+        ("My world", "My world"),
+        # Path separators and dots cannot make a path or a dot name.
+        ("a/b", "ab"),
+        ("a\\b", "ab"),
+        ("../x", "x"),
+        ("..", "world"),
+        (".", "world"),
+        ("C:\\evil", "Cevil"),
+        # Trailing dots and spaces, which Windows drops, are gone.
+        ("name.", "name"),
+        ("name. . ", "name"),
+        ("   ", "World"),
+        # Device names, in any case, with or without a dot after them.
+        ("CON", "_CON"),
+        ("nul", "_nul"),
+        ("Aux.", "_Aux"),
+        ("COM1", "_COM1"),
+        ("lpt9", "_lpt9"),
+        ("COM\u00b9", "_COM\u00b9"),
+        ("  prn  ", "_prn"),
+        # Names that only look like them stay as they are.
+        ("COM0", "COM0"),
+        ("COM10", "COM10"),
+        ("CONSOLE", "CONSOLE"),
+        ("my CON", "my CON"),
+    ],
+)
+def test_a_world_name_maps_to_a_file_name_every_system_accepts(
+    tmp_path: Path, name: str, stem: str
+) -> None:
+    """The mapping alone: no separators, no dot or device names."""
+    path = world_path(tmp_path, name)
+    assert path == tmp_path / f"{stem}{SUFFIX}"
+    assert path.parent == tmp_path
+    assert not path.name.startswith(".")
+    assert not path.name.removesuffix(SUFFIX).endswith((" ", "."))
+    # Every reserved device name is cleared of the extension, as Windows
+    # does, and is not one.
+    assert path.name.split(".", maxsplit=1)[0].upper() not in {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+    }
+
+
+def test_world_names_that_map_to_one_file_get_numbers(tmp_path: Path) -> None:
+    """Two names with one file name never share the file."""
+    first = unique_name(tmp_path, "CON")
+    world_path(tmp_path, first).write_text("{}", encoding="utf-8")
+    second = unique_name(tmp_path, "CON ")
+    assert world_path(tmp_path, second) != world_path(tmp_path, first)

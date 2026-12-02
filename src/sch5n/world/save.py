@@ -81,6 +81,19 @@ RENAMED_ACHIEVEMENTS = {
 }
 """Achievements saved under an old id, by the id they have now."""
 _UNSAFE = re.compile(r"[^\w\- ]+")
+_DEVICE_NAMES = frozenset({
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(
+        f"{device}{number}"
+        for device in ("COM", "LPT")
+        for number in "123456789¹²³"
+    ),
+})
+"""Names Windows keeps for devices: a file of this name, with any extension,
+cannot be made there."""
 
 
 class DamagedWorldError(ParseError):
@@ -113,11 +126,18 @@ def clean_name(name: str) -> str:
 def world_path(directory: Path, name: str) -> Path:
     """File of a world, named after it.
 
+    Only letters, digits, hyphens and spaces are kept, so a name cannot name
+    a folder, a dot name or a file that ends in a dot or a space. A name
+    that Windows keeps for a device ("CON", "nul", "COM1") gets an
+    underscore in front of it.
+
     Returns:
         Path: The file, in `directory`.
 
     """
     stem = _UNSAFE.sub("", clean_name(name)).strip() or "world"
+    if stem.upper() in _DEVICE_NAMES:
+        stem = f"_{stem}"
     return directory / f"{stem}{SUFFIX}"
 
 
