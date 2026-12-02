@@ -13,6 +13,8 @@ from sch5n.client.app import App, Options
 from sch5n.client.window import WindowError
 from sch5n.client.world_view import CACHED_CHUNKS, TileRenderer
 from sch5n.math.rect import Rect
+from sch5n.world.io import terrain_to_json
+from sch5n.world.terrain import Terrain
 from sch5n.world.tilemap import CHUNK_SIZE, TileMap
 
 if TYPE_CHECKING:
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     import numpy as np
 
     from sch5n.client.render.batch import SpriteBatch
+    from sch5n.game.content import Content
+    from sch5n.vendor.json import Json
 
 
 @pytest.fixture(scope="module")
@@ -109,3 +113,61 @@ def test_the_chunks_on_screen_are_never_dropped(app: App) -> None:
     view = Rect(0, 0, span * CACHED_CHUNKS * 2, span)
     renderer.draw(cast("SpriteBatch", recorder), tilemap, view, breakage=False)
     assert len(renderer._cache) == CACHED_CHUNKS * 2  # ruff: ignore[private-member-access]
+
+
+def streamed_world(content: Content) -> TileMap:
+    """Make a world of generated land with a few chunks made.
+
+    Returns:
+        TileMap: The map, with the chunks beside the spawn.
+
+    """
+    tilemap = TileMap(content.blocks)
+    tilemap.terrain = Terrain(content.blocks, 1)
+    for cx in range(2):
+        for cy in range(3):
+            tilemap.ensure(cx, cy)
+    return tilemap
+
+
+def chunks_of(tilemap: TileMap) -> dict[str, Json]:
+    """Encode a world as a save does.
+
+    Returns:
+        dict[str, Json]: What is saved for every chunk.
+
+    """
+    saved = terrain_to_json(tilemap)
+    assert saved is not None
+    chunks = saved["chunks"]
+    assert isinstance(chunks, dict)
+    return chunks
+
+
+def forget_saves(tilemap: TileMap) -> None:
+    """Make every chunk be written again by the next save."""
+    for chunk in tilemap.chunks.values():
+        chunk.written = None
+
+
+def test_a_save_only_writes_the_chunks_changed_since_the_last(
+    content: Content,
+) -> None:
+    """Compressing every chunk each time made saving a big world slow."""
+    tilemap = streamed_world(content)
+    key = next(iter(tilemap.chunks))
+    first = chunks_of(tilemap)
+    assert len(first) == len(tilemap.chunks)
+    again = chunks_of(tilemap)
+    assert all(again[name] is first[name] for name in first)
+    stone = content.blocks.id_of("stone")
+    x, y = key[0] * CHUNK_SIZE + 3, key[1] * CHUNK_SIZE + 5
+    tilemap.set(x, y, stone)
+    tilemap.set_wall(x + 1, y, content.blocks.wall_id_of("dirt_backwall"))
+    after = chunks_of(tilemap)
+    name = f"{key[0]};{key[1]}"
+    assert after[name] != first[name]
+    assert all(after[n] is first[n] for n in first if n != name)
+    # What the cache gives is what writing everything again gives.
+    forget_saves(tilemap)
+    assert chunks_of(tilemap) == after

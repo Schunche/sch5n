@@ -55,6 +55,10 @@ class Chunk:
     """What the network layer last made of the chunk, and the `revision` it
     was at then; theirs to use, so that a chunk nobody changed is packed
     once."""
+    written: tuple[int, int, dict[str, str]] | None = None
+    """What saving last made of the chunk, with the `revision` and the
+    palette it was made for; `world.io`'s to use, so that a save only
+    compresses the chunks changed since the one before."""
 
     def count_walls(self) -> None:
         """Count the walls again after `walls` was replaced."""

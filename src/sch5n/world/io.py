@@ -246,16 +246,21 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
     lookup = np.zeros(max(ids, default=0) + 1, dtype="<u2")
     for block_id, index in ids.items():
         lookup[block_id] = index
+    # What the palette maps to, so a chunk written for another one is redone.
+    palette = hash(lookup.tobytes())
     chunks: dict[str, Json] = {}
     for (cx, cy), chunk in sorted(tilemap.chunks.items()):
-        saved: dict[str, Json] = {
-            "blocks": _pack(lookup[chunk.blocks]),
-            "variants": _pack(chunk.variants),
-        }
-        if chunk.walled:
-            # Wall ids are palette indices: `wall_palette[id - 1]` names it.
-            saved["walls"] = _pack(chunk.walls)
-        chunks[f"{cx};{cy}"] = saved
+        written = chunk.written
+        if written is None or written[:2] != (chunk.revision, palette):
+            saved: dict[str, str] = {
+                "blocks": _pack(lookup[chunk.blocks]),
+                "variants": _pack(chunk.variants),
+            }
+            if chunk.walled:
+                # Wall ids are palette indices: `wall_palette[id - 1]`.
+                saved["walls"] = _pack(chunk.walls)
+            written = chunk.written = (chunk.revision, palette, saved)
+        chunks[f"{cx};{cy}"] = written[2]
     result: dict[str, Json] = {"seed": terrain.seed}
     result["terrain_version"] = terrain.version
     result["palette"] = list(names)
