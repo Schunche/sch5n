@@ -897,7 +897,9 @@ class Server:
             return
         if hello.content != self.fingerprint:
             _reject(
-                client, "The server has different blocks or items than you."
+                client,
+                "The server has different blocks or items than you."
+                " Everyone needs the same version of the game.",
             )
             return
         wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"
@@ -965,7 +967,10 @@ class Server:
             suffix = f": {ban.reason}" if ban.reason else "."
             return f"You are banned from this server{suffix}"
         if self.whitelist and fold(name) not in self.whitelist:
-            return "You are not on this server's whitelist."
+            return (
+                "You are not on this server's whitelist. "
+                "Ask the host to add your name."
+            )
         if self.player_count >= self.max_players:
             return "The server is full."
         return ""

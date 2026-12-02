@@ -493,7 +493,10 @@ def fill_up(server: Server) -> None:
     ("prepare", "expected"),
     [
         (ban_guest, "You are banned from this server: rude"),
-        (whitelist_others, "You are not on this server's whitelist."),
+        (
+            whitelist_others,
+            "You are not on this server's whitelist. Ask the host to add your name.",
+        ),
         (fill_up, "The server is full."),
     ],
 )
@@ -568,6 +571,7 @@ def test_other_blocks_are_refused_in_words(
     run_until(screen, host)
     assert (
         screen.message == "The server has different blocks or items than you."
+        " Everyone needs the same version of the game."
     )
     assert_back_to_browsing(screen)
 
