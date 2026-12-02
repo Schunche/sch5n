@@ -343,7 +343,8 @@ def tile_sound(blocks: BlockRegistry, old: int, new: int) -> str:
 
     The sound follows what the block is made of: a log knocks, sand
     hisses, ore chinks. Taking the leaves off a leafy log counts as
-    breaking them. Glass and obsidian shatter.
+    breaking them. Glass and obsidian shatter. A door, trapdoor or gate
+    turning into its other state swings: `door_open` or `door_close`.
 
     Returns:
         str: The sound's name.
@@ -357,10 +358,26 @@ def tile_sound(blocks: BlockRegistry, old: int, new: int) -> str:
     after = blocks.get(new)
     if before is not None and after is not None:
         spec = before.spec
+        if spec.door == after.name:
+            return "door_close" if after.spec.solid else "door_open"
         stripped = spec.trim is not None and spec.trim.into == after.name
         if stripped or spec.transform_to == after.name:
             return block_sound(blocks, "break", old)
     return block_sound(blocks, "hit", new)
+
+
+def has_lid(blocks: BlockRegistry, block_id: int) -> bool:
+    """Tell whether a block is a chest that opens and closes.
+
+    Returns:
+        bool: True for a block that holds items and is no furnace or bin.
+
+    """
+    block = blocks.get(block_id)
+    if block is None:
+        return False
+    spec = block.spec
+    return spec.container is not None and not (spec.smelter or spec.voids)
 
 
 def landings(
@@ -924,6 +941,8 @@ class Soundscape:
         self.tremors: list[tuple[float, Point]] = []
         """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
+        self._chest: tuple[int, int] | None = None
+        """The chest the own player had open a tick ago."""
         self._flash = 0.0
         """How bright the lightning was a tick ago."""
         self._thunder: list[int] = []
@@ -952,6 +971,7 @@ class Soundscape:
         fresh = self._watch_players(world, listener)
         fresh.extend(self._creature_hits(world, listener))
         self._boss_moves(world, listener)
+        self._chest_moves(world, listener)
         self._missile_moves(world, listener)
         self._hurt = [
             (when, place)
@@ -1058,6 +1078,31 @@ class Soundscape:
         ]
         for name, where, gain in sounds:
             cue = heard_from(name, listener, where, size, gain)
+            if cue is not None:
+                self._cue(cue)
+
+    def _chest_moves(self, world: ClientWorld, listener: Point) -> None:
+        """Play the lid of the own player's chest going up and coming down."""
+        tilemap = world.tilemap
+        now = world.chest_tile
+        if now is not None and not has_lid(tilemap.blocks, tilemap.get(*now)):
+            now = None
+        before, self._chest = self._chest, now
+        if now == before:
+            return
+        size = world.config.tile_size
+        # The lid of a chest that was broken while open has nothing to close.
+        closing = before is not None and has_lid(
+            tilemap.blocks, tilemap.get(*before)
+        )
+        for name, tile in (
+            ("chest_close", before if closing else None),
+            ("chest_open", now),
+        ):
+            if tile is None:
+                continue
+            centre = ((tile[0] + 0.5) * size, (tile[1] + 0.5) * size)
+            cue = heard_from(name, listener, centre, size, 1.0)
             if cue is not None:
                 self._cue(cue)
 

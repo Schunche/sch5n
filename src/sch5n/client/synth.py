@@ -1037,6 +1037,65 @@ def _thunder(variant: int) -> np.ndarray:
     return _layers((0.0, crack * 0.5), (0.0, roll), (0.7, echo * 0.7))
 
 
+def _creak(
+    seconds: float, start: float, end: float, seed: int, *, rasp: float
+) -> np.ndarray:
+    # A hinge or a board giving: a low tone sliding between two pitches, with
+    # a flutter in it and some rasp, swelling and dying away smoothly.
+    count = int(SAMPLE_RATE * seconds)
+    t = np.arange(count) / SAMPLE_RATE
+    freq = np.linspace(start, end, count) * (
+        1.0 + 0.05 * np.sin(2 * np.pi * 23 * t)
+    )
+    tone = np.sin(np.cumsum(freq) * 2 * np.pi / SAMPLE_RATE)
+    grit = _band(_white(count, seed), below=0.7, above=0.4)
+    swell = np.sin(np.linspace(0.0, np.pi, count)) ** 1.5
+    shaped: np.ndarray = (tone + rasp * grit) * swell
+    return shaped
+
+
+def _latch(pitch: float) -> np.ndarray:
+    # A small wooden click: a tick of noise and a short knock.
+    return _layers(
+        (0.0, _noise(0.015, 20.0, low=0.3, seed=167) * 1.0),
+        (0.0, _tone(0.05, 260 * pitch, 160 * pitch, 14.0) * 0.6),
+    )
+
+
+def _door_open(variant: int) -> np.ndarray:
+    # A door swung open: the latch lets go, then the hinge creaks.
+    return _layers(
+        (0.0, _latch(1.0)),
+        (0.04, _creak(0.24, 170, 230, 169 + variant, rasp=0.35) * 0.35),
+    )
+
+
+def _door_close(variant: int) -> np.ndarray:
+    # A door pushed to: a dull knock of wood on wood and the latch catching.
+    return _layers(
+        (0.0, _tone(0.12, 150, 80, 12.0)),
+        (0.0, _noise(0.05, 12.0, low=0.6, seed=173 + variant) * 0.8),
+        (0.05, _latch(0.8) * 0.7),
+    )
+
+
+def _chest_open(variant: int) -> np.ndarray:
+    # A lid lifted: the latch, and a hinge creaking upwards.
+    return _layers(
+        (0.0, _latch(0.9)),
+        (0.03, _creak(0.26, 240, 360, 179 + variant, rasp=0.3) * 0.3),
+    )
+
+
+def _chest_close(variant: int) -> np.ndarray:
+    # A lid dropped: a hollow wooden thud, a soft rattle inside.
+    return _layers(
+        (0.0, _tone(0.14, 120, 70, 11.0)),
+        (0.0, _noise(0.06, 12.0, low=0.7, seed=181 + variant) * 0.8),
+        (0.0, _ring(0.12, 310, ((1.0, 0.3, 26.0), (1.9, 0.12, 30.0)))),
+    )
+
+
 def _recipes() -> dict[str, Sound]:
     sounds = {
         "break": Sound(
@@ -1180,6 +1239,22 @@ def _recipes() -> dict[str, Sound]:
         "throw": Sound(_throw, variants=VARIANTS, level=0.45, soften=DULL),
         "arrow_hit": Sound(_arrow_hit, variants=VARIANTS, level=0.7),
         "splat": Sound(_splat, variants=VARIANTS, level=0.7),
+        "door_open": Sound(
+            _door_open, level=0.6, soften=DULL, variants=VARIANTS, repitch=True
+        ),
+        "door_close": Sound(
+            _door_close, level=0.7, variants=VARIANTS, repitch=True
+        ),
+        "chest_open": Sound(
+            _chest_open,
+            level=0.55,
+            soften=DULL,
+            variants=VARIANTS,
+            repitch=True,
+        ),
+        "chest_close": Sound(
+            _chest_close, level=0.65, variants=VARIANTS, repitch=True
+        ),
         "boss_windup": Sound(_boss_windup, level=0.8),
         "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
         "boss_roar": Sound(_boss_roar, level=0.95),

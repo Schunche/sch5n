@@ -41,6 +41,7 @@ from sch5n.client.soundscape import (
     boss_sounds,
     craft_sound,
     footing,
+    has_lid,
     heard_from,
     hook_sound,
     jab_began,
@@ -589,6 +590,7 @@ def test_every_sound_the_events_name_exists(content: Content) -> None:
     picked |= {"jab", "claw", "hook_fire", "hook_latch", "hook_release"}
     picked |= {"crumple", "waypoint", "map_open", "map_close", "ready"}
     picked |= {"achievement", "bird", "cricket", "drip"}
+    picked |= {"door_open", "door_close", "chest_open", "chest_close"}
     picked |= {name for name, _ in (*LAUNCHES.values(), THROWN)}
     picked |= set(IMPACTS.values()) | {"hit"}
     assert picked <= set(NAMES)
@@ -847,3 +849,61 @@ def test_thunder_is_muffled_indoors_and_gone_deep_underground() -> None:
     assert open_air.name == "thunder"
     assert roofed.gain <= SHELTER_THUNDER
     assert deep is None
+
+
+def test_doors_swing_instead_of_knocking(content: Content) -> None:
+    """A door, trapdoor or gate changing state sounds open or shut."""
+    blocks = content.blocks
+    for shut, opened in (
+        ("wooden_door", "wooden_door_open"),
+        ("trapdoor", "trapdoor_open"),
+        ("fence_gate", "fence_gate_open"),
+    ):
+        assert tile_sound(
+            blocks, blocks.id_of(shut), blocks.id_of(opened)
+        ) == ("door_open"), shut
+        assert tile_sound(
+            blocks, blocks.id_of(opened), blocks.id_of(shut)
+        ) == ("door_close"), shut
+    # Putting one up or taking it down is still an ordinary block sound.
+    assert tile_sound(blocks, 0, blocks.id_of("wooden_door")) == "place_wood"
+    assert {"door_open", "door_close"} <= set(NAMES)
+
+
+def test_a_chest_lid_sounds_as_the_chest_opens_and_closes(
+    world: FakeWorld,
+) -> None:
+    """Only chests have a lid: not the furnace, the bin or a broken chest."""
+    blocks = world.tilemap.blocks
+    chest, large = block(world, "chest"), block(world, "large_chest")
+    assert has_lid(blocks, chest)
+    assert has_lid(blocks, large)
+    assert not has_lid(blocks, block(world, "furnace"))
+    assert not has_lid(blocks, block(world, "trash_can"))
+    assert not has_lid(blocks, block(world, "stone"))
+    world.tilemap.set(3, GROUND - 1, chest)
+    world.tilemap.set(-3, GROUND - 1, block(world, "furnace"))
+    view = SimpleNamespace(
+        tilemap=world.tilemap, config=world.config, chest_tile=None
+    )
+    ears = Soundscape(Audio(enabled=False))
+    where = standing(world).center
+
+    def heard() -> list[str]:
+        ears._cues.clear()  # ruff: ignore[private-member-access]
+        ears._chest_moves(view, where)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+        return sorted(ears._cues)  # ruff: ignore[private-member-access]
+
+    assert heard() == []
+    view.chest_tile = (3, GROUND - 1)
+    assert heard() == ["chest_open"]
+    assert heard() == []
+    view.chest_tile = None
+    assert heard() == ["chest_close"]
+    view.chest_tile = (-3, GROUND - 1)
+    assert heard() == []
+    view.chest_tile = (3, GROUND - 1)
+    assert heard() == ["chest_open"]
+    world.tilemap.set(3, GROUND - 1, 0)
+    view.chest_tile = None
+    assert heard() == []
