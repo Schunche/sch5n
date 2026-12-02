@@ -80,8 +80,8 @@ def test_every_template_resolves_to_itself() -> None:
 
 def test_templates_keep_their_values() -> None:
     """Values in a line carry over to the translation."""
-    assert translate_line("Gave 3 Stick to Bob.") == (
-        "Átadva Bob játékosnak: 3 Stick."
+    assert translate_line("Gave 3 Sticks to Bob.") == (
+        "Átadva Bob játékosnak: 3 Sticks."
     )
     assert "Bob" in translate_line("Bob was shot")
     assert translate_line("Bob was shot") != "Bob was shot"
@@ -131,7 +131,7 @@ def test_command_replies_translate(content: Content) -> None:
     untouched = [
         line
         for line in heard
-        if translate_line(line) == line and "Torch:" not in line
+        if translate_line(line) == line and "Torches:" not in line
     ]
     assert untouched == [], untouched
 

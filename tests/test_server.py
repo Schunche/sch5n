@@ -1498,7 +1498,7 @@ def test_the_host_can_give_items(server: Server, content: Content) -> None:
     assert held["alice"]["iron_pickaxe"] >= 1
     assert "gold_ore" not in held["bob"]
     said = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
-    assert "Gave 12 Gold Ore." in said
+    assert "Gave 12 Gold Ores." in said
     assert "No item called 'nonsense'." in said
     assert any("Only the host" in m.text for m in bob.chat)
 

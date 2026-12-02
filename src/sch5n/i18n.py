@@ -21,6 +21,7 @@ import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from sch5n.log.logger import LOGGER
+from sch5n.plural import singular_names
 from sch5n.touch_words import VARIANTS, for_touch
 from sch5n.utility import path
 
@@ -36,6 +37,7 @@ _language = DEFAULT_LANGUAGE
 _touch = False
 _catalog: dict[str, str] = {}
 _templates: list[tuple[re.Pattern[str], str]] = []
+_plurals: dict[str, str] = {}
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 NAMED_VALUES = frozenset({"mob", "boss", "detail"})
 """Placeholders that hold a creature's name, which a line's translation
@@ -92,9 +94,10 @@ def load_catalog(code: str, data_dir: Path | None = None) -> dict[str, str]:
 
 def set_language(code: str, data_dir: Path | None = None) -> None:
     """Switch the language used by `tr`; unknown codes mean English."""
-    global _language, _catalog, _templates  # ruff: ignore[global-statement]
+    global _language, _catalog, _templates, _plurals  # ruff: ignore[global-statement]
     _language = code if code in LANGUAGES else DEFAULT_LANGUAGE
     _catalog = load_catalog(_language, data_dir)
+    _plurals = singular_names(list(_catalog))
     # The template with the most fixed text is the most specific one.
     ranked = sorted(
         (
@@ -154,6 +157,16 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     return result.format(**values) if values else result
 
 
+def _item_key(name: str) -> str:
+    """Find the catalog's name of an item given in the singular or plural.
+
+    Returns:
+        str: The name as the catalog has it, or `name` if it has none.
+
+    """
+    return name if name in _catalog else _plurals.get(name, name)
+
+
 def _translated_value(name: str, value: str) -> str:
     """Translate what a line's placeholder holds, if it holds names.
 
@@ -173,7 +186,7 @@ def _translated_value(name: str, value: str) -> str:
             amount, item = "", parts[index]
         else:
             amount += " "
-        parts[index] = amount + _catalog.get(item, item)
+        parts[index] = amount + _catalog.get(_item_key(item), item)
     return "".join(parts)
 
 
@@ -194,7 +207,7 @@ def _shapeless_recipe(line: str) -> str | None:
         part.partition(" ")[2] if part.split(" ")[0].isdigit() else part
         for part in (made, *needs.split(", "))
     ]
-    if not all(name in _catalog for name in names):
+    if not all(_item_key(name) in _catalog for name in names):
         return None
     made = _translated_value("made", made)
     return f"{made}: {_translated_value("needs", needs)}"

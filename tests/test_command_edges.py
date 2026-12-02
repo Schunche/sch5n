@@ -119,9 +119,13 @@ def test_a_full_backpack_says_so(content: Content) -> None:
 
 
 def test_item_names_in_replies_are_translated() -> None:
-    """The item of "Gave 3 Stick." and of a broken tool reads in Hungarian."""
+    """The item of "Gave 3 Sticks." and of a broken tool reads in Hungarian."""
     set_language("hu")
-    assert translate_line("Gave 3 Stick.") == "Átadva: 3 Bot."
+    assert translate_line("Gave 3 Sticks.") == "Átadva: 3 Bot."
+    assert translate_line("Gave 1 Stick.") == "Átadva: 1 Bot."
+    assert translate_line("Gave 2 Leaves to bob.") == (
+        "Átadva bob játékosnak: 2 Levél."
+    )
     assert translate_line("No room for Oak Planks.") == (
         "Nincs hely ehhez: Tölgy deszka."
     )

@@ -121,6 +121,7 @@ from sch5n.net.protocol import (
     decode_client_message,
     encode_chunks,
 )
+from sch5n.plural import counted
 from sch5n.world.bans import BanList, fold
 from sch5n.world.biomes import BIOMES
 from sch5n.world.chatlog import COMMAND, append_line, read_recent
@@ -1447,10 +1448,11 @@ class Server:
             )
             return
         if target is client:
-            _tell(client, f"Gave {given} {item.spec.name}.")
+            _tell(client, f"Gave {counted(given, item.spec.name)}.")
             return
-        _tell(client, f"Gave {given} {item.spec.name} to {target.name}.")
-        _tell(target, f"You were given {given} {item.spec.name}.")
+        stack = counted(given, item.spec.name)
+        _tell(client, f"Gave {stack} to {target.name}.")
+        _tell(target, f"You were given {stack}.")
 
     def _effect(self, client: _Client, argument: str) -> None:
         """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
