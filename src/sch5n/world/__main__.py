@@ -42,7 +42,11 @@ def _size(text: str) -> int:
 def main(argv: Sequence[str] | None = None) -> None:
     """Generate a map file."""
     defaults = WorldSpec()
-    parser = argparse.ArgumentParser(prog="sch5n generate")
+    parser = argparse.ArgumentParser(
+        prog="sch5n generate",
+        description="Generate a world and save it as a map, to look at or "
+        "edit with `view`, or to start new worlds from.",
+    )
     parser.add_argument(
         "name",
         nargs="?",
@@ -95,7 +99,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
 
     save_tilemap(target, tilemap)
-    LOGGER.info("Saved %s tiles to %s", len(tilemap), target)
+    LOGGER.info(
+        "Saved %s tiles to %s. Look at it with `sch5n view --map %s`.",
+        len(tilemap),
+        target,
+        args.name,
+    )
 
 
 if __name__ == "__main__":

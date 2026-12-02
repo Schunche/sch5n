@@ -219,11 +219,13 @@ def test_popup_escape_and_enter_without_choosing() -> None:
 
 
 def test_help_explains_one_command() -> None:
-    """/help <command> shows its usage; typos get a suggestion."""
+    """/help <command> shows its usage and note; typos get a suggestion."""
     from sch5n.game.commands import help_lines, unknown_command  # ruff: ignore[import-outside-top-level]
 
-    assert help_lines("give") == ("/give [player] <item> [amount]",)
-    assert help_lines("/w") == ("/msg <player> <text>",)
+    assert help_lines("give") == (
+        "/give [player] <item> [amount]  Give items, to you by default (host)",
+    )
+    assert help_lines("/w") == ("/msg <player> <text>  Whisper to one player",)
     assert "Did you mean /time?" in unknown_command("tiem")
     assert "Try /help" in unknown_command("zzzz")
 

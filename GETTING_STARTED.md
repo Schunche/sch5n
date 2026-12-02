@@ -74,9 +74,9 @@ for example to your Documents.
 ## 3. Play
 
 In the main menu, click **Singleplayer**. Type your name first: other
-players see it when you open your world to them. Then type a name for a new
-world and click **Create**, or click one of your saved worlds to continue
-it. Tab switches between the two fields.
+players see it when you open your world to them. Then click **New world**,
+give it a name, choose its terrain, mode, difficulty and cheats, and click
+**Create**; or click one of your saved worlds to continue it.
 Every menu also works from the keyboard: the arrow keys or Tab move between
 the buttons and Enter or Space picks the highlighted one.
 
@@ -206,9 +206,11 @@ On **macOS** and **Linux**, in the terminal:
 Maps are in `data/maps`. Editing a map name that doesn't exist yet,
 like `play.bat view --edit --map mymap`, starts a new, empty map. To play on it, start
 the game with `play.bat client --map mymap` and create a new world under
-**Singleplayer**: new worlds start from that map.
+**Singleplayer** with its terrain set to **Start map**: it starts from that
+map.
 
-The default map, `map1`, is where new worlds start, so it can't be changed.
+The default map, `map1`, is the start map of new worlds unless you name
+another, and the background of the main menu, so it can't be changed.
 Edit a map with another name instead.
 
 ## Updating

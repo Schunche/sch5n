@@ -86,8 +86,9 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=GameMode,
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
-        help="mode of a new world; a saved world keeps its own unless this"
-        " names another",
+        help="mode of a new world (creative and admin take no harm and jump"
+        " without limit; creative also builds freely, admin also climbs"
+        " walls); a saved world keeps its own unless this names another",
     )
     parser.add_argument(
         "--difficulty",
@@ -104,7 +105,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         help="allow or forbid cheat commands (default: the world's own, off"
         " for a new one); it is saved with the world",
     )
-    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="seed for the game's random events, to repeat a run (default:"
+        " a random one)",
+    )
     parser.add_argument(
         "--config",
         type=Path,
@@ -114,9 +121,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--max-players",
-        type=int,
+        type=_player_limit,
         default=None,
-        choices=range(1, MAX_PLAYERS + 1),
         metavar=f"1-{MAX_PLAYERS}",
         help=f"players admitted at once (default: {MAX_PLAYERS})",
     )
@@ -164,6 +170,26 @@ def _port(text: str) -> int:
         msg = f"{text!r} is not a port number (0 to {MAX_PORT})"
         raise argparse.ArgumentTypeError(msg)
     return port
+
+
+def _player_limit(text: str) -> int:
+    """Read the most players for the command line.
+
+    Returns:
+        int: The number, 1 to `MAX_PLAYERS`.
+
+    Raises:
+        argparse.ArgumentTypeError: It is not a number in that range.
+
+    """
+    try:
+        limit = int(text)
+    except ValueError:
+        limit = 0
+    if not 1 <= limit <= MAX_PLAYERS:
+        msg = f"{text!r} is not a number of players (1 to {MAX_PLAYERS})"
+        raise argparse.ArgumentTypeError(msg)
+    return limit
 
 
 def read_console(commands: queue.SimpleQueue[str]) -> None:
@@ -264,13 +290,23 @@ def open_world(
             sys.exit(1)
         LOGGER.info("Continuing the world saved in %s", path)
         return world
+    if not args.map.exists():
+        LOGGER.error(
+            "The map %s does not exist. Name an existing map with --map.",
+            args.map,
+        )
+        sys.exit(1)
+    try:
+        tilemap = load_tilemap(args.map, content.blocks)
+    except (ParseError, ValueError, OSError) as error:
+        LOGGER.error(
+            "Cannot read the map %s: %s. Name another with --map.",
+            args.map,
+            str(error).rstrip("."),
+        )
+        sys.exit(1)
     LOGGER.info("New world from %s", args.map.stem)
-    return World(
-        args.name,
-        load_tilemap(args.map, content.blocks),
-        {},
-        mode=args.game_mode,
-    )
+    return World(args.name, tilemap, {}, mode=args.game_mode)
 
 
 def apply_options(
@@ -354,7 +390,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:
-        LOGGER.error("Cannot listen on port %s: %s", args.port, error)
+        LOGGER.error(
+            "Cannot listen on port %s: %s. Another server may be using it;"
+            " choose another with --port.",
+            args.port,
+            error,
+        )
         sys.exit(1)
     LOGGER.info(
         "Players join with this computer's address and port %s. Press"

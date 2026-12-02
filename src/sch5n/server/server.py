@@ -172,7 +172,9 @@ class _Placed(Protocol):
 
 MAX_RAIN_LOOKAHEAD = 10
 """Days `/weather` looks ahead."""
-CHEATS_OFF = "Cheats are off in this world."
+CHEATS_OFF = (
+    "Cheats are off in this world. They are chosen when a world is created."
+)
 """What a cheat command answers in a world without cheats."""
 MAX_GIVE = 1024
 """Most items one `/give` hands over."""
@@ -897,7 +899,9 @@ class Server:
             return
         if hello.content != self.fingerprint:
             _reject(
-                client, "The server has different blocks or items than you."
+                client,
+                "The server has different blocks or items than you. "
+                "Everyone needs the same game data.",
             )
             return
         wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"
@@ -1227,6 +1231,8 @@ class Server:
                 lines.append(
                     f"The difficulty is {self.game.difficulty.label}."
                 )
+            case "say" if not argument.strip():
+                lines.append("Use say <text>.")
             case "say":
                 self.say(argument)
             case "players":
@@ -2228,7 +2234,11 @@ class Server:
         )
         changed = with_waypoint(inventory.waypoints, added)
         if changed is None:
-            _tell(client, "You have too many waypoints.")
+            _tell(
+                client,
+                "You have too many waypoints. Remove one first: right "
+                "click it on the map.",
+            )
         else:
             inventory.waypoints = changed
 

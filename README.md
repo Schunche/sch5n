@@ -39,7 +39,7 @@ game from it, or point `SCH5N_ASSETS` and `SCH5N_DATA` at them.
 
     sch5n                       # play (same as `sch5n client`)
     sch5n client --map procedural --seed 1
-    sch5n client --game-mode admin   # survival (default), creative or admin (unlimited jumps)
+    sch5n client --game-mode admin   # survival (default), creative or admin
     sch5n client --connect 192.168.1.20  # join a server right away
     sch5n client +connect_lobby ID   # join a Steam friend's lobby (Steam passes this for invites)
     sch5n server                # dedicated server, no window (see below)
@@ -80,9 +80,9 @@ wall in the way, the server's version wins. Breaking blocks, items and
 other players still arrive with the lag. F3 shows how many inputs are on
 their way and how often a prediction was corrected.
 
-- **Singleplayer** lists your saved worlds and creates new ones (from the
-  `--map` map, or `map1`), then runs a server inside the game, connected
-  in memory.
+- **Singleplayer** lists your saved worlds and creates new ones (generated,
+  or from the start map: the `--map` map, or `map1`), then runs a server
+  inside the game, connected in memory.
 - **Open to LAN** (Esc in a singleplayer game) makes that server accept
   players from the network and announce itself there (mDNS / zeroconf). The
   address to join is shown in the game and on the F3 screen. A singleplayer

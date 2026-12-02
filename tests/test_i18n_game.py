@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.game.chat import ChatKind
-from sch5n.game.commands import COMMANDS, NOTES, suggestion_note, usage
+from sch5n.game.commands import (
+    COMMANDS,
+    NOTES,
+    help_lines,
+    suggestion_note,
+    usage,
+)
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
 from sch5n.net.notices import describe_connect_error, describe_end
@@ -231,3 +237,11 @@ def test_every_use_line_is_translated() -> None:
         if command == "tp":
             line = line.removesuffix(".") + ", with players who are here."
         assert translate_line(line) != line, command
+
+
+@pytest.mark.parametrize("cheats", [True, False])
+def test_help_for_one_command_is_translated(*, cheats: bool) -> None:
+    """`/help <command>` answers in Hungarian, with or without cheats."""
+    for command in COMMANDS:
+        for line in help_lines(command, cheats=cheats):
+            assert translate_line(line) != line, line

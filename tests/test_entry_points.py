@@ -404,6 +404,16 @@ def test_server_rejects_too_many_players() -> None:
         _args(["--max-players", str(server_entry.MAX_PLAYERS + 1)])
 
 
+def test_server_says_what_is_wrong_with_the_player_limit(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The error names the value and the range, not every number."""
+    with pytest.raises(SystemExit):
+        _args(["--max-players", "99"])
+    error = capsys.readouterr().err
+    assert f"(1 to {server_entry.MAX_PLAYERS})" in error
+
+
 def test_read_console_queues_non_blank_lines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

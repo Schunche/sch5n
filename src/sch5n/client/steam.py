@@ -249,7 +249,7 @@ class SteamworksBackend:  # ruff: ignore[too-many-public-methods]
         )
         self._failures.append((
             info.m_identityRemote.GetSteamID64(),
-            "Lost the connection through Steam",
+            "Connection lost: Steam closed the connection",
         ))
 
     def persona_name(self) -> str:  # ruff: ignore[undocumented-public-method]
