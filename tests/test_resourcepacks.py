@@ -550,3 +550,20 @@ def test_reloading_sees_edited_files_and_icons_show(app: App) -> None:
     scene.on_exit()
     assert not scene.icons
     toggle_pack(app, "red")
+
+
+def test_a_pack_zipped_by_a_file_manager_is_found(tmp_path: Path) -> None:
+    """The `__MACOSX` folder and `.DS_Store` beside the pack are ignored."""
+    zipped = tmp_path / "mac.zip"
+    with zipfile.ZipFile(zipped, "w") as archive:
+        archive.writestr("mypack/textures/a.png", b"x")
+        archive.writestr("__MACOSX/mypack/textures/._a.png", b"x")
+        archive.writestr(".DS_Store", b"x")
+    folder = tmp_path / "wrapped"
+    (folder / "inner" / "textures").mkdir(parents=True)
+    (folder / "inner" / "textures" / "a.png").write_bytes(b"x")
+    (folder / ".DS_Store").write_bytes(b"x")
+    for pack in (zipped, folder):
+        source, info = open_pack(pack)
+        assert info.usable, info.problem
+        assert source.read("textures/a.png") == b"x"

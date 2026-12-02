@@ -41,6 +41,8 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 cannot fill the memory."""
 
 
+JUNK = frozenset({"__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"})
+"""Names the file managers add beside the files of a pack."""
 BAD_ARCHIVE = (
     OSError,
     zipfile.BadZipFile,
@@ -289,6 +291,12 @@ def _single_folder(names: Iterable[str]) -> str | None:
         str | None: The folder's name, or `None`.
 
     """
+    # What macOS adds to a zip or a folder is not part of the pack.
+    names = [
+        name
+        for name in names
+        if name.split("/", 1)[0] not in JUNK and not name.startswith("._")
+    ]
     tops = {name.split("/", 1)[0] for name in names if "/" in name}
     loose = [name for name in names if "/" not in name]
     if len(tops) == 1 and not loose:
@@ -335,7 +343,11 @@ def _open_source(path: Path, kind: PackKind) -> Source:
             inner = _single_folder(
                 entry.name + "/x" for entry in path.iterdir() if entry.is_dir()
             )
-            files = [entry for entry in path.iterdir() if entry.is_file()]
+            files = [
+                entry
+                for entry in path.iterdir()
+                if entry.is_file() and entry.name not in JUNK
+            ]
             if inner is not None and not files:
                 source = FolderSource(path / inner)
         return source
