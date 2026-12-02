@@ -109,3 +109,23 @@ def test_the_editor_says_what_changed_and_what_is_under_the_cursor(
     editor.save()
     assert not editor.edited
     assert "Unsaved changes" not in " ".join(editor.status_lines())
+
+
+def test_undo_takes_back_the_last_stroke(app: App, tmp_path: Path) -> None:
+    """A stroke is undone whole, back to what was there."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    block, variant = editor.palette[editor.selected]
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert editor.toast is not None
+    assert editor.toast.text == "Nothing to undo"
+    for x in range(3):
+        editor._edit(x, 0, block, variant)  # ruff: ignore[private-member-access]
+    editor._undo.append(editor._stroke)  # ruff: ignore[private-member-access]
+    editor._stroke = []  # ruff: ignore[private-member-access]
+    editor._edit(1, 0, AIR, 0)  # ruff: ignore[private-member-access]
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert editor.tilemap.get(1, 0) == block
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert len(editor.tilemap) == 0
+    assert editor.toast.text == "Undone"

@@ -72,6 +72,9 @@ PALETTE_LABEL = PALETTE_TEXT_SIZE + 8
 """Height of the palette's title and of the block name below it."""
 PALETTE_SCROLLBAR = 4
 
+UNDO_STROKES = 50
+"""How many strokes (a press of the mouse to its release) can be undone."""
+
 TOAST_TEXT_SIZE = 18
 TOAST_PADDING = 12
 TOAST_TOP = 16
@@ -138,6 +141,10 @@ class MapScene(Scene):
         self.edited = False
         """Whether a tile changed since the map was loaded or last saved.
         Cheap to ask every frame, unlike `unsaved`, which is exact."""
+        self._undo: list[list[tuple[int, int, int, int]]] = []
+        """Strokes made, each the tiles as they were: x, y, block, variant."""
+        self._stroke: list[tuple[int, int, int, int]] = []
+        """The stroke being made, while a button is held."""
         self.prompting = False
         """Whether the unsaved changes question is shown."""
         self.buttons: list[Button] = []
@@ -371,6 +378,8 @@ class MapScene(Scene):
                 self.app.switch(SettingsScene(self.app, back=self))
             case Action.SAVE if self.editing:
                 self.save()
+            case Action.UNDO if self.editing:
+                self._undo_stroke()
             case Action.NEXT_TILE if self.editing:
                 self._select(self.selected + 1)
             case Action.PREVIOUS_TILE if self.editing:
@@ -460,6 +469,10 @@ class MapScene(Scene):
         x, y = self.mouse_tile()
         place = binds.is_held(Action.PLACE_TILE, window)
         erase = binds.is_held(Action.ERASE_TILE, window)
+        if not (place or erase) and self._stroke:
+            self._undo.append(self._stroke)
+            self._stroke = []
+            del self._undo[:-UNDO_STROKES]
         if self._await_release:
             self._await_release = place or erase
         elif self.over_palette(window.mouse_pos):
@@ -470,6 +483,19 @@ class MapScene(Scene):
         elif erase:
             self._edit(x, y, AIR, 0)
 
+    def _undo_stroke(self) -> None:
+        """Put back the tiles of the last stroke."""
+        if self._stroke:
+            self._undo.append(self._stroke)
+            self._stroke = []
+        if not self._undo:
+            self._notify(tr("Nothing to undo"))
+            return
+        stroke = self._undo.pop()
+        for x, y, block, variant in reversed(stroke):
+            self.tilemap.set(x, y, block, variant)
+        self._notify(tr("Undone"))
+
     def _edit(self, x: int, y: int, block: int, variant: int) -> None:
         """Put a tile on the map, and note that the map changed if it did."""
         tilemap = self.tilemap
@@ -477,6 +503,12 @@ class MapScene(Scene):
             block == AIR or tilemap.get_variant(x, y) == variant
         ):
             return
+        self._stroke.append((
+            x,
+            y,
+            tilemap.get(x, y),
+            tilemap.get_variant(x, y),
+        ))
         tilemap.set(x, y, block, variant)
         if not self.edited:
             self.edited = True

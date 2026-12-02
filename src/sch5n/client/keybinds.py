@@ -104,6 +104,7 @@ class Action(StrEnum):
     PLACE_TILE = "place_tile"
     ERASE_TILE = "erase_tile"
     SAVE = "save"
+    UNDO = "undo"
     SETTINGS = "settings"
 
     @property
@@ -393,6 +394,7 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
         Action.NEXT_TILE: ("key:E",),
         Action.PREVIOUS_TILE: ("key:Q",),
         Action.SAVE: ("ctrl+key:S",),
+        Action.UNDO: ("ctrl+key:Z",),
     },
 }
 
