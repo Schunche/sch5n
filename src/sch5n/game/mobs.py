@@ -135,8 +135,6 @@ class MobKind:
     """Kills of `trigger` needed before the boss may come."""
     caves: bool = False
     """A boss that only comes deep underground."""
-    persists: bool = False
-    """It stays when day breaks, instead of fading away."""
     shots: int = 0
     """Missiles in each volley a boss fires; zero means it fires none."""
     shot_item: str | None = None
@@ -747,7 +745,6 @@ KINDS = {
         drop_amount=3,
         weight=0,
         boss=True,
-        persists=True,
         trigger="frostbone",
         trigger_kills=10,
         shots=3,
@@ -775,7 +772,6 @@ KINDS = {
         drop_amount=3,
         weight=0,
         boss=True,
-        persists=True,
         trigger="dune_shambler",
         trigger_kills=10,
         shots=4,
@@ -802,7 +798,6 @@ KINDS = {
         drop_amount=3,
         weight=0,
         boss=True,
-        persists=True,
         trigger="spider",
         trigger_kills=12,
         shots=3,
@@ -832,7 +827,6 @@ KINDS = {
         drop_amount=3,
         weight=0,
         boss=True,
-        persists=True,
         trigger="bat",
         trigger_kills=15,
         shots=5,
