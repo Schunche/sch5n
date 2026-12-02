@@ -380,3 +380,20 @@ def test_every_wait_a_use_is_compared_with_is_counted_in_the_longest() -> None:
         found.update(pattern.findall(source.read_text(encoding="utf-8")))
     assert found
     assert found <= allowed, found - allowed
+
+
+def test_use_cooldown_is_only_ever_compared_set_or_counted() -> None:
+    """Any other way of reading `use_cooldown` could see the cut number.
+
+    The comparison test above only knows `<` and `>=` with the counter on the
+    left; a flipped comparison, arithmetic or `==` would slip past it.
+    """
+    right = re.compile(r"use_cooldown\s*([<>=!+\-*/%]+)")
+    left = re.compile(r"(?:<|>|==|!=|[+\-*/%])\s*[\w.]*use_cooldown")
+    operators: set[str] = set()
+    for source in Path(sch5n.__file__).parent.rglob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        operators.update(right.findall(text))
+        assert not left.findall(text), source
+    # Compared (as above), set, or counted.
+    assert operators <= {"<", ">=", "=", "+="}, operators
