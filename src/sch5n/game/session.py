@@ -83,6 +83,7 @@ from sch5n.game.mobs import (
     SHOOT_EVERY,
     Mob,
     PetState,
+    spread_apart,
 )
 from sch5n.game.plants import Garden, can_stand
 from sch5n.game.player import STRIKE_AT, Player
@@ -4268,6 +4269,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._tick_later_bosses(light)
         size = self.config.tile_size
         range_ = self._despawn_range()
+        spread_apart(self.mobs, self.tilemap, size)
         for mob_id, mob in list(self.mobs.items()):
             nearest = self._nearest_player(mob.body.center)
             target = None if nearest is None else nearest.body.center

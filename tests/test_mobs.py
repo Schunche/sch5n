@@ -24,6 +24,7 @@ from sch5n.game.mobs import (
     SPLIT_TICKS,
     WOBBLE_TICKS,
     Mob,
+    spread_apart,
 )
 from sch5n.game.projectiles import Projectile
 from sch5n.game.session import (
@@ -273,6 +274,112 @@ def test_bats_hang_from_ceilings(content: Content) -> None:
     bat.roosting = True
     bat.hit(1, hung[0] - 10)
     assert not bat.roosting
+
+
+def walled_in(content: Content, left: int, right: int) -> TileMap:
+    """Wall in the flat world's air: a ceiling and walls round `left..right`.
+
+    Returns:
+        TileMap: The flat world with a pen of free tiles between the walls,
+        from the ground up to a ceiling six tiles above it.
+
+    """
+    tilemap = flat_world(content)
+    stone = content.blocks.id_of("dirt")
+    for y in range(3, 10):
+        tilemap.set(left - 1, y, stone)
+        tilemap.set(right + 1, y, stone)
+    for x in range(left - 1, right + 2):
+        tilemap.set(x, 3, stone)
+    return tilemap
+
+
+def spread_out(
+    content: Content, kind: str, count: int, ticks: int = 300
+) -> list[Mob]:
+    """Pack creatures of a kind on one spot of a small pen and let them be.
+
+    Returns:
+        list[Mob]: The creatures, after `ticks` ticks of the game's own
+        creature logic with nobody about.
+
+    """
+    tilemap = walled_in(content, -3, 3)
+    physics = content.game.physics
+    size = KINDS[kind].size
+    mobs = {
+        index: Mob(KINDS[kind], (-size[0] / 2, 7 * TILE - size[1]))
+        for index in range(1, count + 1)
+    }
+    far = (200 * TILE, 5 * TILE)
+    for _ in range(ticks):
+        spread_apart(mobs, tilemap, TILE)
+        for mob in mobs.values():
+            mob.tick(tilemap, physics, TILE, far)
+    return list(mobs.values())
+
+
+@pytest.mark.parametrize("kind", ["spider", "bat"])
+def test_creatures_walled_in_together_spread_out(
+    content: Content, kind: str
+) -> None:
+    """Spiders and bats started on one spot of a small pen do not stack."""
+    mobs = spread_out(content, kind, 4)
+    for a, b in pairwise(sorted(mobs, key=lambda m: m.body.x)):
+        assert b.body.x - a.body.x > 0.3 * a.body.w or (
+            abs(a.body.y - b.body.y) > 0.5 * a.body.h
+        )
+    xs = {round(mob.body.x) for mob in mobs}
+    assert len(xs) > 1
+    for mob in mobs:
+        assert mob.body.x >= -3 * TILE
+        assert mob.body.x + mob.body.w <= 4 * TILE
+
+
+@pytest.mark.parametrize("kind", ["spider", "bat"])
+def test_spreading_is_deterministic(content: Content, kind: str) -> None:
+    """The same crowd spreads out the same way every time."""
+
+    def places() -> list[tuple[float, float]]:
+        return [
+            (mob.body.x, mob.body.y)
+            for mob in spread_out(content, kind, 3, ticks=80)
+        ]
+
+    assert places() == places()
+
+
+def test_spreading_is_gentle_and_only_for_the_same_kind(
+    content: Content,
+) -> None:
+    """Strangers and kinds that do not spread are left where they stand."""
+    tilemap = walled_in(content, -3, 3)
+    spider = Mob(KINDS["spider"], (0.0, GROUND - 18))
+    zombies = [Mob(KINDS["zombie"], (TILE, GROUND - 46)) for _ in range(2)]
+    other = Mob(KINDS["scorpion"], (0.0, GROUND - 18))
+    mobs = {1: spider, 2: other, 3: zombies[0], 4: zombies[1]}
+    for _ in range(50):
+        spread_apart(mobs, tilemap, TILE)
+    assert (spider.body.x, other.body.x) == (0.0, 0.0)
+    assert [z.body.x for z in zombies] == [TILE, TILE]
+    # Two spiders on one spot part by well under a pixel in a tick.
+    twin = Mob(KINDS["spider"], (0.0, GROUND - 18))
+    spread_apart({1: spider, 5: twin}, tilemap, TILE)
+    assert 0 < twin.body.x - spider.body.x < 1.0
+    assert spider.body.x < 0.0 < twin.body.x
+
+
+def test_spreading_keeps_a_walker_on_its_feet(content: Content) -> None:
+    """A nudge is not a move: a spider still counts as standing."""
+    tilemap = walled_in(content, -3, 3)
+    mobs = {
+        1: Mob(KINDS["spider"], (0.0, GROUND - 18)),
+        2: Mob(KINDS["spider"], (0.0, GROUND - 18)),
+    }
+    for mob in mobs.values():
+        mob.body.collisions.down = True
+    spread_apart(mobs, tilemap, TILE)
+    assert all(mob.body.collisions.down for mob in mobs.values())
 
 
 def test_a_hostile_only_stays_alert_to_a_player_it_can_answer(

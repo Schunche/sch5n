@@ -19,6 +19,8 @@ from sch5n.game.mob_ground import (
 from sch5n.game.physics import Body, move_and_collide
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from sch5n.game.config import PhysicsConfig
     from sch5n.world.tilemap import TileMap
 
@@ -171,6 +173,9 @@ class MobKind:
     leaps: bool = False
     """A swimmer that now and then jumps out at the surface and falls back
     in."""
+    spreads: bool = False
+    """Creatures of its kind that overlap are eased apart (`spread_apart`),
+    so a crowd walled in together does not stack on one tile."""
 
     def lives_in(self, biome: str | None) -> bool:
         """Whether it appears in a biome.
@@ -330,6 +335,7 @@ KINDS = {
         drop="string",
         drop_chance=0.8,
         weight=2,
+        spreads=True,
     ),
     "scorpion": MobKind(
         name="scorpion",
@@ -465,6 +471,7 @@ KINDS = {
         weight=2,
         flying=True,
         roosts=True,
+        spreads=True,
     ),
     "skeleton": MobKind(
         name="skeleton",
@@ -970,6 +977,11 @@ MOVE_REACH = 14.0
 """Tiles within which a player draws a boss into its moves."""
 SPLIT_SHARE = 1 / 3
 """Share of its health at or below which a boss splits in two."""
+SPREAD_PUSH = 0.3
+"""Pixels per tick two creatures right on top of each other are eased
+apart, each; the push fades to nothing as they part."""
+SPREAD_OVERLAP = 0.6
+"""Share of its size within which creatures of a kind push each other."""
 
 
 class Mob:
@@ -2118,3 +2130,67 @@ class Mob:
             bump = max(self.kind.jump, WATER_HOP) if wet else self.kind.jump
             body.vy = min(body.vy, -bump)
         self._fade_hit()
+
+
+def spread_apart(
+    mobs: Mapping[int, Mob], tilemap: TileMap, tile_size: int
+) -> None:
+    """Ease creatures that stack on one spot apart, a little each tick.
+
+    Only kinds that `spreads` take part, and only those of the same kind
+    overlapping: where they are walled in together they spread out over the
+    room instead of piling up on one tile. The push is small, fades as they
+    part and stops at walls; a flier also eases up or down, unless it hangs
+    from a roost. Fully deterministic: of two creatures at the very same
+    place the one with the lower id goes left (and up), and every push is
+    worked out before any creature moves.
+    """
+    crowds: dict[str, list[tuple[float, int, Mob]]] = {}
+    for mob_id, mob in mobs.items():
+        if mob.kind.spreads and not mob.tamed:
+            crowds.setdefault(mob.kind.name, []).append((
+                mob.body.center[0],
+                mob_id,
+                mob,
+            ))
+    for crowd in crowds.values():
+        if len(crowd) > 1:
+            # Ids differ, so the creatures themselves are never compared.
+            _spread_crowd(sorted(crowd), tilemap, tile_size)
+
+
+def _spread_crowd(
+    crowd: list[tuple[float, int, Mob]], tilemap: TileMap, tile_size: int
+) -> None:
+    """Ease apart the creatures of one kind, ordered left to right."""
+    widest = max(mob.body.w for _, _, mob in crowd) * SPREAD_OVERLAP
+    shoves: dict[int, list[float]] = {}
+    for index, (ax, a_id, a) in enumerate(crowd):
+        for bx, b_id, b in crowd[index + 1 :]:
+            if bx - ax >= widest:
+                break
+            reach_x = SPREAD_OVERLAP * max(a.body.w, b.body.w)
+            reach_y = SPREAD_OVERLAP * max(a.body.h, b.body.h)
+            dy = b.body.center[1] - a.body.center[1]
+            if bx - ax >= reach_x or abs(dy) >= reach_y:
+                continue
+            push_x = SPREAD_PUSH * (1 - (bx - ax) / reach_x)
+            push_y = SPREAD_PUSH * (1 - abs(dy) / reach_y)
+            up = -1.0 if dy >= 0 else 1.0
+            for mob_id, side, lift in ((a_id, -1.0, up), (b_id, 1.0, -up)):
+                shove = shoves.setdefault(mob_id, [0.0, 0.0])
+                shove[0] += side * push_x
+                shove[1] += lift * push_y
+    for _, mob_id, mob in crowd:
+        shove = shoves.get(mob_id)
+        if shove is None:
+            continue
+        dx = max(-SPREAD_PUSH, min(SPREAD_PUSH, shove[0]))
+        dy = 0.0
+        if mob.kind.flying and not mob.roosting:
+            dy = max(-SPREAD_PUSH, min(SPREAD_PUSH, shove[1]))
+        body = mob.body
+        # Not a move of its own: what it was touching stays as it was.
+        touching = body.collisions
+        move_and_collide(body, dx, dy, tilemap, tile_size)
+        body.collisions = touching

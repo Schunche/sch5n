@@ -59,8 +59,6 @@ steps are in `android.md`.
      about 40% of shrines; old worlds regenerate unmodified chunks with
      newer texture picks (variant is taken modulo the texture count, which
      grew from 6 to 8 for many blocks).
-   - Creatures: bats and spiders still pile up where walled in together;
-     no voice for creatures killed by something other than a nearby swing.
    - Balance (left as is): tin axes and shovels are faster than iron ones;
      lead tools are slower than copper; charcoal burns longer than the log
      it comes from; treasure chests and fishing bypass the ore ladder;
