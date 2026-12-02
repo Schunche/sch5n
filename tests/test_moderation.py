@@ -290,8 +290,8 @@ def test_a_whitelist_lets_only_its_names_in(
     assert try_join(server, content, "Bob Smith").state is SessionState.PLAYING
     refused = try_join(server, content, "mallory")
     assert (
-        refused.error
-        == "You are not on this server's whitelist. Ask the host to add your name."
+        refused.error == "You are not on this server's whitelist."
+        " Ask the host to add your name."
     )
     server.set_whitelist([])
     assert try_join(server, content, "mallory").state is SessionState.PLAYING
