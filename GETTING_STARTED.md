@@ -77,6 +77,8 @@ In the main menu, click **Singleplayer**. Type your name first: other
 players see it when you open your world to them. Then type a name for a new
 world and click **Create**, or click one of your saved worlds to continue
 it. Tab switches between the two fields.
+Every menu also works from the keyboard: the arrow keys or Tab move between
+the buttons and Enter or Space picks the highlighted one.
 
 | Input | Action |
 | --- | --- |
@@ -109,12 +111,14 @@ Worlds are kept in your user folder, so they stay when you update the game:
 Open **Settings** from the main menu, or press **Esc** in the game. Pick a
 page on the left:
 
-- **Video:** window size, fullscreen, VSync and the frame rate limit.
+- **Video:** window size, fullscreen, VSync, the frame rate limit and smooth
+  motion (even movement on screens faster than 60 Hz).
 - **Audio:** master, music, effects and ambience volume. The game makes its
   own sounds and music, so no sound files are needed.
 - **Interface:** language (English or Magyar), colour theme, what the menus
   show behind them, the size of the interface, the font, whether the mouse
-  pointer is the game's or your computer's usual one, and the short tips.
+  pointer is the game's or your computer's usual one, how hard the screen
+  shakes (or not at all) and the short tips.
 - **Resource Packs:** pictures and sounds to use in place of the game's.
 - **Multiplayer:** your name, the port, whether your game is shown on the
   network and how many players may join it.

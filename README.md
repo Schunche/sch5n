@@ -150,16 +150,22 @@ Default game controls:
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
 | T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands; `/home` takes you to your bed or spawn; `/sort` tidies your backpack; `/pets` lists your tamed wolves, `/pets call` brings them to you |
 | Wheel, 1-0 | Select hotbar slot |
-| + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x |
+| + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with screen shake off it jumps) |
 | Middle mouse | With the inventory open, sort the backpack or the open chest under the mouse |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once. With the inventory open, it throws from the inventory, chest or furnace slot under the mouse instead |
 | N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
 | M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
 | Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white). A tool looks for the blocks it breaks (an axe for the lowest log of the nearest tree, a pickaxe for ore first), a hoe for ground to till, a bucket or bottle for liquid, seeds and saplings for a spot to plant, a torch for a dark spot on a wall, other blocks for a place to put them. Right click opens the nearest chest, furnace, crafting station, bed, door, trapdoor, fence gate or sign near the mouse (outlined yellow). Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse (left, right, up, down and the diagonals), as wide as the player, so a tunnel can go on in any of them |
-| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor goes in the three slots right of the crafting grid. The Recipes button lists every recipe |
+| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor and the accessory go in the slots beside the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
 | F11 | Switch between the window and fullscreen (the kind chosen last in Settings; borderless at first) |
+
+Menus work from the keyboard too: Up and Down (or Tab and Shift+Tab) move a
+highlighted focus over the buttons, Left and Right (and Up and Down) go to the
+nearest one in that direction, and Enter or Space picks it. Moving or clicking
+the mouse hands the focus back. In forms (worlds, new world, multiplayer) the
+text fields are stops of the focus as well.
 
 Touch controls (Android, or `--touch`): the stick at the bottom left walks
 (pushed up it jumps, pulled past its rim it sprints), the buttons at the
@@ -401,7 +407,7 @@ own by copying an entry.
         server/          the authoritative game server and `sch5n server` (no GL, no window)
         client/          glfw window, scenes, HUD
             render/      texture atlas, instanced sprite batch, text
-        math/, log/, utility/, ...
+        error/, math/, log/, utility/, vendor/, ...
     tests/
 
 The sky behind the world is a shader too (`assets/shaders/*/sky.frag`): a

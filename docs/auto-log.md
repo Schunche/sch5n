@@ -1,6 +1,6 @@
 # Autonomous work log
 
-Work done on the `claude/auto` branch, newest last.
+Work done on the `auto` branch (`claude/auto` in the oldest entries), newest last.
 
 ## Standing rules for resumes
 

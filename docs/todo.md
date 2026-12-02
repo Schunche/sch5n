@@ -18,6 +18,34 @@ steps are in `android.md`.
    (the fights happen wherever the call finds room), and tuning of health,
    damage and spawn counts by play (`tests/test_boss_balance.py` prints
    the worked-out fights).
+3. **Needs a protocol change (the clients are only told what moves):**
+   - Other players' open chests show no raised lid (only the own client
+     knows which container its player has open), and other players' fishing
+     lines and bobbers are not drawn (the server only counts the wait).
+   - The selected hotbar slot should travel in `InputMessage` and be
+     predicted locally: switching away from a latched grappling hook still
+     causes a short run of small corrections.
+   - Every client gets every tile change and the whole explored world in
+     the welcome, so joining a very large explored world is slow; it should
+     be limited to what a client can see.
+4. **Small leftovers from the polish passes** (none blocks anything):
+   - Creatures: walkers have no path finding (a 3 block wall stops a
+     zombie, and chasers give up after a while); bees and dragonflies do not
+     exist yet; projectile launches have no sound of their own, and the
+     place and break sounds are the same for every material.
+   - World: cave tunnels can still cut a hill clear of the land; a few
+     single surface tiles touch the land only diagonally; ores in the deep
+     rocks keep the grey stone square of their texture.
+   - Art: armor is not drawn on the player (left on purpose so far); the
+     held lopper and the tool art wait below.
+   - Interface: ten hotbar slots at the smallest GUI size are wider than a
+     360 px window; at zoom 0.5 a runner alternates by half a screen pixel;
+     other players step once per snapshot (no interpolation between them).
+   - The map editor places and erases single blocks only: no undo, fill,
+     brush size or wall painting.
+   - Iron hammer and iron hoe have no counterpart for lead worlds (every
+     other metal tool has one for each ore of its pair), so a lead world
+     keeps the stone ones; pure upgrades, not on any path.
 
 ## Paused (resume here)
 
