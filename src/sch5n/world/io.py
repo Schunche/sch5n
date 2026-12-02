@@ -21,6 +21,7 @@ import errno
 import json
 import operator
 import zlib
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -228,14 +229,87 @@ def _unpack(text: str, dtype: str) -> np.ndarray:
     return array.reshape(CHUNK_SIZE, CHUNK_SIZE).copy()
 
 
-def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
-    """Encode a streamed world: its seed and every chunk made so far.
+@dataclass(slots=True)
+class _ChunkEntry:
+    """One chunk of a `TerrainSnapshot`: what is saved of it, or what to save.
 
-    Blocks are stored as indices into a list of names, so saves survive
+    `saved` is the packed chunk when nothing changed since it was made.
+    Otherwise `arrays` holds copies of its blocks, variants and walls as
+    they were, to be packed away from the game's thread while the game goes
+    on changing the chunk.
+    """
+
+    chunk: Chunk
+    revision: int
+    saved: dict[str, Json] = field(default_factory=dict)
+    arrays: tuple[np.ndarray, np.ndarray, np.ndarray | None] | None = None
+
+
+@dataclass(slots=True)
+class TerrainSnapshot:
+    """A streamed world as it was when `snapshot_terrain` looked at it.
+
+    Taking it is quick: it copies only the chunks that changed since they
+    were last packed. `pack` does the slow part (compressing) and can run
+    on another thread while the game goes on.
+    """
+
+    seed: int
+    version: int
+    names: list[str]
+    wall_names: list[str]
+    lookup: np.ndarray
+    palette: int
+    generated: list[tuple[int, int]]
+    entries: dict[tuple[int, int], _ChunkEntry]
+
+    def pack(self) -> dict[str, Json]:
+        """Compress what changed and encode the whole world.
+
+        Each chunk it packs is remembered on the chunk (`Chunk.written`),
+        so the next save only packs the chunks changed after this snapshot.
+
+        Returns:
+            dict[str, Json]: The `terrain` of a world file.
+
+        """
+        chunks: dict[str, Json] = {}
+        for (cx, cy), entry in sorted(self.entries.items()):
+            if entry.arrays is not None:
+                blocks, variants, walls = entry.arrays
+                entry.saved = {
+                    "blocks": _pack(self.lookup[blocks]),
+                    "variants": _pack(variants),
+                }
+                if walls is not None:
+                    # Wall ids are palette indices: `wall_palette[id - 1]`.
+                    entry.saved["walls"] = _pack(walls)
+                entry.arrays = None
+                entry.chunk.written = (
+                    entry.revision,
+                    self.palette,
+                    entry.saved,
+                )
+            chunks[f"{cx};{cy}"] = entry.saved
+        result: dict[str, Json] = {"seed": self.seed}
+        result["terrain_version"] = self.version
+        result["palette"] = list(self.names)
+        result["wall_palette"] = list(self.wall_names)
+        result["generated"] = [
+            f"{cx};{cy}" for cx, cy in sorted(self.generated)
+        ]
+        result["chunks"] = chunks
+        return result
+
+
+def snapshot_terrain(tilemap: TileMap) -> TerrainSnapshot | None:
+    """Look at a streamed world, to save it later.
+
+    Blocks are saved as indices into a list of names, so saves survive
     blocks being renumbered.
 
     Returns:
-        dict[str, Json] | None: `None` for a map without terrain.
+        TerrainSnapshot | None: `None` for a map without terrain.
 
     """
     terrain = tilemap.terrain
@@ -248,28 +322,42 @@ def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
         lookup[block_id] = index
     # What the palette maps to, so a chunk written for another one is redone.
     palette = hash(lookup.tobytes())
-    chunks: dict[str, Json] = {}
-    for (cx, cy), chunk in sorted(tilemap.chunks.items()):
+    entries: dict[tuple[int, int], _ChunkEntry] = {}
+    for key, chunk in list(tilemap.chunks.items()):
         written = chunk.written
-        if written is None or written[:2] != (chunk.revision, palette):
-            saved: dict[str, Json] = {
-                "blocks": _pack(lookup[chunk.blocks]),
-                "variants": _pack(chunk.variants),
-            }
-            if chunk.walled:
-                # Wall ids are palette indices: `wall_palette[id - 1]`.
-                saved["walls"] = _pack(chunk.walls)
-            written = chunk.written = (chunk.revision, palette, saved)
-        chunks[f"{cx};{cy}"] = written[2]
-    result: dict[str, Json] = {"seed": terrain.seed}
-    result["terrain_version"] = terrain.version
-    result["palette"] = list(names)
-    result["wall_palette"] = [wall.name for wall in tilemap.blocks.walls]
-    result["generated"] = [
-        f"{cx};{cy}" for cx, cy in sorted(tilemap.generated)
-    ]
-    result["chunks"] = chunks
-    return result
+        if written is not None and written[:2] == (chunk.revision, palette):
+            entries[key] = _ChunkEntry(chunk, chunk.revision, written[2])
+        else:
+            entries[key] = _ChunkEntry(
+                chunk,
+                chunk.revision,
+                arrays=(
+                    chunk.blocks.copy(),
+                    chunk.variants.copy(),
+                    chunk.walls.copy() if chunk.walled else None,
+                ),
+            )
+    return TerrainSnapshot(
+        seed=terrain.seed,
+        version=terrain.version,
+        names=names,
+        wall_names=[wall.name for wall in tilemap.blocks.walls],
+        lookup=lookup,
+        palette=palette,
+        generated=list(tilemap.generated),
+        entries=entries,
+    )
+
+
+def terrain_to_json(tilemap: TileMap) -> dict[str, Json] | None:
+    """Encode a streamed world: its seed and every chunk made so far.
+
+    Returns:
+        dict[str, Json] | None: `None` for a map without terrain.
+
+    """
+    snapshot = snapshot_terrain(tilemap)
+    return None if snapshot is None else snapshot.pack()
 
 
 def _block_lookup(

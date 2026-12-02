@@ -644,38 +644,59 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.app.cancel_at_exit(self.leave)
         self.app.cancel_at_pause(self._on_pause)
 
-    def _save_telling(self, *, leaving: bool = False) -> bool:
+    def _save_telling(
+        self, *, leaving: bool = False, background: bool = False
+    ) -> bool:
         """Save the hosted world; a failure is logged and told, not raised.
 
         A disk that is full or cannot be written to must not take the game
         down with it: the world stays in memory, and the next save may work.
         On leaving, the main menu says what was lost.
 
+        With `background`, the game goes on while the file is written; a
+        failure is then told a little later (`_tell_background_failure`).
+
         Returns:
-            bool: Whether it was saved.
+            bool: Whether it was saved (a background save: started).
 
         """
         try:
-            self.save()
+            self.save(background=background)
         except Exception as error:  # ruff: ignore[blind-except]
             LOGGER.exception("Saving the world failed")
-            line = f"Could not save {self.server_name}: {error}"
-            if leaving:
-                self.app.notices.append(line)
-            elif not self._save_failed:
-                self.show_notice(translate_line(line))
-            self._save_failed = True
+            self._tell_save_failure(error, leaving=leaving)
             return False
-        self._save_failed = False
+        if not background:
+            self._save_failed = False
         return True
+
+    def _tell_save_failure(self, error: Exception, *, leaving: bool) -> None:
+        """Say the world could not be saved; once while it keeps failing."""
+        line = f"Could not save {self.server_name}: {error}"
+        if leaving:
+            self.app.notices.append(line)
+        elif not self._save_failed:
+            self.show_notice(translate_line(line))
+        self._save_failed = True
+
+    def _tell_background_failure(self) -> None:
+        """Tell the player about a save in the background that failed."""
+        if self.server is None:
+            return
+        if (error := self.server.saver.take_error()) is not None:
+            self._tell_save_failure(error, leaving=False)
+        elif self._save_failed and not self.server.saver.failing:
+            self._save_failed = False
 
     @property
     def server_name(self) -> str:
         """The name of the world, for messages."""
         return self.world.server_name
 
-    def save(self) -> Path | None:
+    def save(self, *, background: bool = False) -> Path | None:
         """Save the hosted world where it was loaded from.
+
+        With `background`, the game does not wait for the disk.
 
         Returns:
             Path | None: The file, `None` if this game saves nowhere.
@@ -683,7 +704,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if self.server is None or self.save_path is None:
             return None
-        self.server.save(self.save_path, owner=self.player_name)
+        if background:
+            self.server.save_in_background(
+                self.save_path, owner=self.player_name
+            )
+        else:
+            self.server.save(self.save_path, owner=self.player_name)
         return self.save_path
 
     def save_copy(self) -> str:
@@ -3190,6 +3216,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._jump_requested = False
         if self.ticks % (AUTOSAVE_SECONDS * self.app.tick_rate) == 0:
             self._autosave()
+        elif self.ticks % self.app.tick_rate == 0:
+            self._tell_background_failure()
 
     def _on_pause(self) -> None:
         """Let go of the fingers and save: the app goes to the background.
@@ -3198,13 +3226,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         Android may end a backgrounded app without a word.
         """
         self._run_touch(self.touch.release_all())
-        self._autosave()
+        # Not in the background: the system may stop the app right after.
+        self._autosave(background=False)
 
-    def _autosave(self) -> None:
-        """Save a hosted world now and then, so a crash loses little."""
+    def _autosave(self, *, background: bool = True) -> None:
+        """Save a hosted world now and then, so a crash loses little.
+
+        The game goes on meanwhile, unless `background` is off.
+        """
         if self._left or self.server is None:
             return
-        self._save_telling()
+        self._tell_background_failure()
+        self._save_telling(background=background)
 
     def tick_backdrop(self) -> None:
         """Keep the game going behind the settings.

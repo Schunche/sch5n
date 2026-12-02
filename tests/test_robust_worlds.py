@@ -243,12 +243,18 @@ def test_a_world_that_cannot_be_saved_is_told_not_raised(
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr("sch5n.utility.files.os.fsync", full)
+    assert play.server is not None
     play._autosave()
+    # The file is written in the background; the failure is told when known.
+    play.server.saver.wait()
+    play._tell_background_failure()
     assert "No space left" in play.notice
     assert not path.exists()
     # Told once per streak of failures.
     play.notice = ""
     play._autosave()
+    play.server.saver.wait()
+    play._tell_background_failure()
     assert not play.notice
     app.notices.clear()
     play.leave()

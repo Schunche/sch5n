@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
+from sch5n.world.saver import BackgroundSaver
 
 
 class _Server:
@@ -15,6 +16,23 @@ class _Server:
     def __init__(self, *, fail: bool = False) -> None:
         self.fail = fail
         self.saved: list[Path] = []
+        self.background: list[Path] = []
+        self.saver = BackgroundSaver()
+
+    def save_in_background(
+        self,
+        path: Path,
+        owner: str | None = None,  # ruff: ignore[unused-method-argument]
+    ) -> None:
+        """Pretend to start a save that runs away from the game."""
+        self.background.append(path)
+
+        def job() -> None:
+            if self.fail:
+                msg = "disk full"
+                raise OSError(msg)
+
+        self.saver.submit(job)
 
     def save(self, path: Path, owner: str | None = None) -> None:  # ruff: ignore[unused-method-argument]
         """Pretend to save.
@@ -40,17 +58,56 @@ def _scene(server: _Server | None) -> PlayScene:
     return scene
 
 
-def test_autosave_writes_a_hosted_world() -> None:
-    """A hosted world is saved where it was loaded from."""
+def test_autosave_writes_a_hosted_world_in_the_background() -> None:
+    """A hosted world is saved where it was loaded from, without a wait."""
     server = _Server()
     _scene(server)._autosave()  # ruff: ignore[private-member-access]
-    assert server.saved == [Path("world.json")]
+    assert server.background == [Path("world.json")]
+    assert not server.saved
     assert AUTOSAVE_SECONDS > 0
+
+
+def test_a_save_when_the_app_pauses_is_not_left_for_later() -> None:
+    """The system may stop the app at once, so that save is waited for."""
+    server = _Server()
+    scene = _scene(server)
+    scene._run_touch = lambda _events: None  # type: ignore[method-assign]  # ruff: ignore[private-member-access]
+    scene.touch = SimpleNamespace(release_all=list)  # type: ignore[assignment]
+    scene._on_pause()  # ruff: ignore[private-member-access]
+    assert server.saved == [Path("world.json")]
+    assert not server.background
 
 
 def test_autosave_skips_guests_and_survives_a_full_disk() -> None:
     """Guests host nothing, and a failing save does not end the game."""
     _scene(None)._autosave()  # ruff: ignore[private-member-access]
-    failing = _scene(_Server(fail=True))
-    failing._autosave()  # ruff: ignore[private-member-access]
+    bad = _Server(fail=True)
+    failing = _scene(bad)
+    failing._save_telling()  # ruff: ignore[private-member-access]
     assert failing.notice == "Could not save Home: disk full"
+
+
+def test_a_background_save_that_fails_is_told_once_it_is_known() -> None:
+    """The notice comes from the game's thread, a little after the failure."""
+    server = _Server(fail=True)
+    scene = _scene(server)
+    scene._autosave()  # ruff: ignore[private-member-access]
+    server.saver.wait()
+    scene._tell_background_failure()  # ruff: ignore[private-member-access]
+    assert scene.notice == "Could not save Home: disk full"
+    scene.notice = ""
+    # The next one fails too, which is not told again.
+    scene._autosave()  # ruff: ignore[private-member-access]
+    server.saver.wait()
+    scene._tell_background_failure()  # ruff: ignore[private-member-access]
+    assert not scene.notice
+    # Once saving works again, a later failure is told once more.
+    server.fail = False
+    scene._autosave()  # ruff: ignore[private-member-access]
+    server.saver.wait()
+    scene._tell_background_failure()  # ruff: ignore[private-member-access]
+    server.fail = True
+    scene._autosave()  # ruff: ignore[private-member-access]
+    server.saver.wait()
+    scene._tell_background_failure()  # ruff: ignore[private-member-access]
+    assert scene.notice == "Could not save Home: disk full"

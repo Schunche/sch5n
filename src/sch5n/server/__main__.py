@@ -214,8 +214,9 @@ def run(
     """Step the server at `tick_rate` until interrupted or `ticks` ran.
 
     `autosave` is called every `AUTOSAVE_SECONDS`, so a crash that skips
-    the final save loses little. Commands arriving in `console` run
-    between ticks.
+    the final save loses little. It must not hold the loop up: the clients
+    give up on a server that is silent for long. Commands arriving in
+    `console` run between ticks.
     """
     period = 1.0 / tick_rate
     deadline = time.perf_counter()
@@ -370,7 +371,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             server,
             content.game.tick_rate,
             args.ticks,
-            lambda: server.save(save_path),
+            lambda: server.save_in_background(save_path),
             start_console(),
         )
     except KeyboardInterrupt:

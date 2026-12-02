@@ -124,7 +124,8 @@ from sch5n.net.protocol import (
 from sch5n.world.bans import BanList, fold
 from sch5n.world.biomes import BIOMES
 from sch5n.world.chatlog import COMMAND, append_line, read_recent
-from sch5n.world.save import save_world
+from sch5n.world.save import WorldSnapshot, snapshot_world
+from sch5n.world.saver import BackgroundSaver
 lazy from sch5n.net.discovery import Announcer
 
 if TYPE_CHECKING:
@@ -2620,14 +2621,46 @@ class Server:
                     client.connection.send(SignEdit(x=x, y=y))
         self.game.new_signs.clear()
 
+    @cached_property
+    def saver(self) -> BackgroundSaver:
+        """Writes the world files `save_in_background` asks for."""
+        return BackgroundSaver()
+
     def save(self, path: Path, owner: str | None = None) -> None:
         """Save the world, with every player's inventory, as `self.name`.
 
+        Waits for a save that runs in the background first, so the file
+        ends up as the world is now.
+
         `owner` is the host of a single player world.
         """
+        snapshot = self._snapshot_world(owner)
+        self.saver.run_now(lambda: snapshot.write(path))
+        self._write_chat()
+
+    def save_in_background(self, path: Path, owner: str | None = None) -> None:
+        """Save the world without stopping the game: for autosaves.
+
+        Only a quick copy of what changed is made here; compressing and
+        writing happen on another thread, one save at a time. A save asked
+        for while one runs replaces the one waiting. A failure is logged
+        and told by `saver.take_error`. `save` waits for it.
+
+        `owner` is the host of a single player world.
+        """
+        snapshot = self._snapshot_world(owner)
+        self.saver.submit(lambda: snapshot.write(path))
+        self._write_chat()
+
+    def _snapshot_world(self, owner: str | None) -> WorldSnapshot:
+        """Copy the world as it is, for a world file.
+
+        Returns:
+            WorldSnapshot: The world, to write whenever.
+
+        """
         slime_kills, boss_counts, boss_day = self.game.boss_progress()
-        save_world(
-            path,
+        return snapshot_world(
             self.name,
             self.game.tilemap,
             self.game.inventories(),
@@ -2646,6 +2679,9 @@ class Server:
             boss_counts=boss_counts,
             furnaces=self.game.furnace_fires(),
         )
+
+    def _write_chat(self) -> None:
+        """Add the chat lines that waited for a save to the log."""
         if self.chat_path is not None:
             for kind, sender, text in self._unsaved_chat:
                 append_line(self.chat_path, kind, sender, text)

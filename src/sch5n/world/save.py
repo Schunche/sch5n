@@ -14,7 +14,7 @@ import json
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TYPE_CHECKING, TypeGuard, cast
 
 from sch5n.error.exceptions import ParseError
 from sch5n.game.chat import sanitize
@@ -49,8 +49,8 @@ from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import (
     BLOCKS_FORMAT,
     renames_for,
+    snapshot_terrain,
     terrain_from_json,
-    terrain_to_json,
     tilemap_from_json,
     tilemap_to_json,
 )
@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import Content, ItemRegistry
     from sch5n.game.inventory import Slot
     from sch5n.vendor.json import Json
+    from sch5n.world.io import TerrainSnapshot
     from sch5n.world.tilemap import TileMap
 
 WORLD_FORMAT = 1
@@ -653,6 +654,102 @@ class World:
         self.owner = player
 
 
+@dataclass(slots=True)
+class WorldSnapshot:
+    """A world as it was when `snapshot_world` looked at it.
+
+    Everything that the game keeps changing is copied by then; `write`
+    does the slow part (compressing, writing, waiting for the disk) and
+    may run on another thread while the game goes on.
+    """
+
+    name: str
+    data: dict[str, Json]
+    terrain: TerrainSnapshot | None = None
+
+    def write(self, path: Path) -> None:
+        """Write the snapshot as a world file; a crash leaves the old whole.
+
+        The save before stays beside it (`.bak`), for when this one turns
+        out to be damaged: `load_world` falls back to it. A file that
+        cannot be written raises `OSError`, with the old one as it was.
+        """
+        data = self.data
+        if self.terrain is not None:
+            data = {**data, "terrain": self.terrain.pack()}
+        write_atomic(path, json.dumps(data, indent=1), backup=True)
+        LOGGER.info("Saved world %r to %s", self.name, path)
+
+
+def snapshot_world(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+    name: str,
+    tilemap: TileMap,
+    inventories: dict[str, Inventory],
+    owner: str | None = None,
+    chests: dict[tuple[int, int], Inventory] | None = None,
+    clock: int = 0,
+    slime_kills: int = 0,
+    boss_day: int = -1,
+    pets: list[PetState] | None = None,
+    signs: dict[tuple[int, int], str] | None = None,
+    rally: tuple[int, int] | None = None,
+    *,
+    friends_open: bool = True,
+    mode: GameMode = GameMode.SURVIVAL,
+    difficulty: Difficulty = Difficulty.NORMAL,
+    cheats: bool = False,
+    boss_counts: dict[str, int] | None = None,
+    furnaces: dict[tuple[int, int], Furnace] | None = None,
+) -> WorldSnapshot:
+    """Copy a world as a world file will have it, quickly.
+
+    The arguments are those of `save_world`. Call it on the thread that
+    changes the world; the result is the only thing another thread needs.
+
+    Returns:
+        WorldSnapshot: The world, to `write` when it suits.
+
+    """
+    data: dict[str, Json] = {
+        "format": WORLD_FORMAT,
+        "blocks_format": BLOCKS_FORMAT,
+        "name": clean_name(name),
+        "owner": owner,
+        "clock": clock,
+        "slime_kills": slime_kills,
+        "boss_day": boss_day,
+        "boss_counts": dict(boss_counts or {}),
+        "furnaces": {
+            f"{x};{y}": asdict(fire)
+            for (x, y), fire in (furnaces or {}).items()
+        },
+        "pets": [asdict(pet) for pet in pets or []],
+        "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
+        "rally": None if rally is None else list(rally),
+        "friends_open": friends_open,
+        "mode": mode.value,
+        "difficulty": difficulty.value,
+        "cheats": cheats,
+        "inventories": {
+            player: inventory_to_json(inventory)
+            for player, inventory in inventories.items()
+        },
+        "chests": {
+            f"{x};{y}": inventory_to_json(chest)
+            for (x, y), chest in (chests or {}).items()
+        },
+    }
+    terrain = snapshot_terrain(tilemap)
+    # The terrain is added when writing, after the map it replaces by one
+    # that holds nothing.
+    data["map"] = (
+        {}
+        if terrain is not None
+        else cast("dict[str, Json]", tilemap_to_json(tilemap))
+    )
+    return WorldSnapshot(name, data, terrain)
+
+
 def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     path: Path,
     name: str,
@@ -684,42 +781,25 @@ def save_world(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     played, `difficulty` how hard it is and `cheats` whether cheat commands
     work in it.
     """
-    data = {
-        "format": WORLD_FORMAT,
-        "blocks_format": BLOCKS_FORMAT,
-        "name": clean_name(name),
-        "owner": owner,
-        "clock": clock,
-        "slime_kills": slime_kills,
-        "boss_day": boss_day,
-        "boss_counts": dict(boss_counts or {}),
-        "furnaces": {
-            f"{x};{y}": asdict(fire)
-            for (x, y), fire in (furnaces or {}).items()
-        },
-        "pets": [asdict(pet) for pet in pets or []],
-        "signs": {f"{x};{y}": text for (x, y), text in (signs or {}).items()},
-        "rally": None if rally is None else list(rally),
-        "friends_open": friends_open,
-        "mode": mode.value,
-        "difficulty": difficulty.value,
-        "cheats": cheats,
-        "inventories": {
-            player: inventory_to_json(inventory)
-            for player, inventory in inventories.items()
-        },
-        "chests": {
-            f"{x};{y}": inventory_to_json(chest)
-            for (x, y), chest in (chests or {}).items()
-        },
-    }
-    if (terrain := terrain_to_json(tilemap)) is not None:
-        data["map"] = {}
-        data["terrain"] = terrain
-    else:
-        data["map"] = tilemap_to_json(tilemap)
-    write_atomic(path, json.dumps(data, indent=1), backup=True)
-    LOGGER.info("Saved world %r to %s", name, path)
+    snapshot_world(
+        name,
+        tilemap,
+        inventories,
+        owner,
+        chests,
+        clock,
+        slime_kills,
+        boss_day,
+        pets,
+        signs,
+        rally,
+        friends_open=friends_open,
+        mode=mode,
+        difficulty=difficulty,
+        cheats=cheats,
+        boss_counts=boss_counts,
+        furnaces=furnaces,
+    ).write(path)
 
 
 def load_world(path: Path, content: Content) -> World:
