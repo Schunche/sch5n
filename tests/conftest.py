@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 from typing import TYPE_CHECKING
@@ -17,6 +18,7 @@ from sch5n.game.content import (
     ItemsFile,
 )
 from sch5n.i18n import DEFAULT_LANGUAGE, set_language
+from sch5n.log import logger
 from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
 
@@ -42,6 +44,26 @@ def _english() -> Iterator[None]:
     """Put the language back to English after every test."""
     yield
     set_language(DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _no_logging_setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Keep the entry points from configuring logging for the whole run.
+
+    `init` would hang a console handler on pytest's captured stderr of
+    that one test, and its listener thread would keep writing to the
+    closed stream afterwards ("I/O operation on closed file").  The
+    handlers of the root logger must be the same after every test.
+    """
+    monkeypatch.setattr(logger._STATE, "initialized", False)  # ruff: ignore[private-member-access]
+    monkeypatch.setattr(logger, "_configure", lambda *_a, **_k: None)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    yield
+    leaked = [h for h in root.handlers if h not in before]
+    for handler in leaked:
+        root.removeHandler(handler)
+    assert not leaked, f"a test left logging handlers behind: {leaked}"
 
 
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]

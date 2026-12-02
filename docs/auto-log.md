@@ -2639,3 +2639,9 @@ Design findings left for the owner (nothing changed):
 - Magma slime gets the normal slime's clips: `hurt`, `reach` and the `squish` strip with fidgets `idle_1` to `idle_3` (same timings and sequences). The new frames are the magma idle sprite resampled row by row the way the slime's flat and tall frames are made from its idle sprite, so the silhouettes match the slime's exactly. `tests/test_mob_looks.py` checks magma slime with the other manners.
 - `tool/copper_hoe.png` was never referenced by any item, recipe or text in the history; only wooden, stone and iron have hoes (no other metal does), so it is not an omission and the file is removed.
 - New `tests/test_texture_use.py` proves every PNG under `assets/textures` is used: by a literal name in `data` or `src`, by a clip folder, or by what the loaders build from a registry (scenery biome and layer, effect kinds, slot hints, item projectiles, creature sprites, the player's armless and bare copies). It found no other orphan.
+
+
+## Polish test hygiene (worker K) (2026-12-02)
+
+- The "Logging error ... I/O operation on closed file" noise in full runs came from entry point tests (`server_main`, `world_entry.main`, `viewer_main`) that ran the real `log.logger.init`: it hung a console handler on that test's captured stderr and started a queue listener thread that kept writing to the closed stream. `tests/conftest.py` now stubs `_configure` for every test and fails a test that leaves a handler on the root logger.
+- `net.discovery.Browser.close` only closed the Zeroconf object and left the `ServiceBrowser` thread running (one leaked thread per visit to the server list); it now cancels the browser first. Test in `tests/test_discovery_fakes.py`.

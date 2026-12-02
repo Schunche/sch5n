@@ -311,21 +311,25 @@ class Browser:
         self._lock = threading.Lock()
         self._games: dict[str, LanGame] = {}
         self._zeroconf: Zeroconf | None = None
+        self._browser: ServiceBrowser | None = None
         self._closed = False
         _in_background(self._start, "sch5n-browse")
 
     def _start(self) -> None:
         try:
             zeroconf = Zeroconf(ip_version=IPVersion.V4Only)
-            ServiceBrowser(zeroconf, SERVICE_TYPE, _Listener(self))
+            browser = ServiceBrowser(zeroconf, SERVICE_TYPE, _Listener(self))
         except (OSError, ZeroconfError) as error:
             LOGGER.warning("Could not look for games: %s", error)
             return
         with self._lock:
             if self._closed:
+                # Closing the Zeroconf alone leaves the browser's thread.
+                browser.cancel()
                 zeroconf.close()
                 return
             self._zeroconf = zeroconf
+            self._browser = browser
 
     def found(self, key: str, game: LanGame) -> None:
         """Remember an announced game."""
@@ -347,7 +351,10 @@ class Browser:
         """Stop browsing."""
         with self._lock:
             self._closed = True
-            zeroconf = self._zeroconf
-            self._zeroconf = None
+            zeroconf, browser = self._zeroconf, self._browser
+            self._zeroconf = self._browser = None
+        if browser is not None:
+            # Closing the Zeroconf alone leaves the browser's thread.
+            browser.cancel()
         if zeroconf is not None:
             zeroconf.close()

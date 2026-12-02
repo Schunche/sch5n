@@ -53,6 +53,20 @@ class FakeZeroconf:
         self.closed = True
 
 
+class FakeBrowser:
+    """Remembers being cancelled, which ends the real browser's thread."""
+
+    instances: list[FakeBrowser] = []  # ruff: ignore[mutable-class-default]
+
+    def __init__(self, *_: object) -> None:  # ruff: ignore[undocumented-public-init]
+        self.cancelled = False
+        FakeBrowser.instances.append(self)
+
+    def cancel(self) -> None:
+        """Remember being cancelled."""
+        self.cancelled = True
+
+
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def fake(monkeypatch: pytest.MonkeyPatch) -> type[FakeZeroconf]:
     """Replace zeroconf and run background work on the spot.
@@ -65,8 +79,9 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> type[FakeZeroconf]:
     FakeZeroconf.fail_register = None
     FakeZeroconf.fail_update = None
     FakeZeroconf.fail_unregister = False
+    FakeBrowser.instances = []
     monkeypatch.setattr(discovery, "Zeroconf", FakeZeroconf)
-    monkeypatch.setattr(discovery, "ServiceBrowser", lambda *_: None)
+    monkeypatch.setattr(discovery, "ServiceBrowser", FakeBrowser)
     monkeypatch.setattr(
         discovery, "_in_background", lambda task, _name: task()
     )
@@ -204,6 +219,8 @@ def test_browser_collects_and_forgets(fake: type[FakeZeroconf]) -> None:
     assert [g.name for g in browser.games] == ["b"]
     browser.close()
     assert fake.instances[0].closed
+    # Closing the Zeroconf alone would leave the browser's thread running.
+    assert FakeBrowser.instances[0].cancelled
     browser.close()
 
 
@@ -217,7 +234,7 @@ def test_browser_failure_and_early_close(
 
     monkeypatch.setattr(discovery, "ServiceBrowser", broken)
     assert Browser().games == []
-    monkeypatch.setattr(discovery, "ServiceBrowser", lambda *_: None)
+    monkeypatch.setattr(discovery, "ServiceBrowser", FakeBrowser)
     tasks: list[Callable[[], None]] = []
     monkeypatch.setattr(
         discovery, "_in_background", lambda task, _name: tasks.append(task)
@@ -226,6 +243,7 @@ def test_browser_failure_and_early_close(
     late.close()
     tasks[0]()
     assert fake.instances[-1].closed
+    assert FakeBrowser.instances[-1].cancelled
 
 
 class FakeInfo:
