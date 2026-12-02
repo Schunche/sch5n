@@ -13,7 +13,7 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
-from sch5n.client.hints import DARK, RECIPES, tip_text
+from sch5n.client.hints import DARK, RECIPES, RESPAWN, tip_text
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
 from sch5n.game.inventory import ItemStack
@@ -136,3 +136,35 @@ def test_a_torch_in_the_bag_keeps_the_tip_about_the_dark_away(
     _go_down(app, play, 30)
     rig.frames(2)
     assert not _told(app, play, tip_text(DARK))
+
+
+def test_dying_with_a_bed_says_so_and_gives_no_tip_about_beds(
+    app: App, rig: Rig
+) -> None:
+    """The death screen names the bed, not the start, once one is set."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    assert play.server is not None
+    game = play.server.game
+    player = game.players[play.world.local_id]
+    size = play.tile_size
+    column = int(player.body.center[0] // size)
+    row = int((player.body.y + player.body.h) // size) - 1
+    spot = (column + 2, row)
+    game.tilemap.set(*spot, app.content.blocks.id_of("bed"))
+    game.sleep_in(player, spot)
+    rig.frames(5)
+    assert play.world.inventory.home == spot
+    player.vitals.health = 0
+    for _ in range(app.tick_rate):
+        play.tick()
+        if play.death_ticks:
+            break
+    assert play.death_ticks
+    lines = " ".join(text for text, _ in play._death_lines())  # ruff: ignore[private-member-access]
+    assert "bed" in lines
+    assert "start" not in lines
+    for _ in range(10 * app.tick_rate):
+        play.tick()
+    told = [e.message.text for e in play.chat.entries]
+    assert tip_text(RESPAWN) not in told

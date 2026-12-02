@@ -2421,6 +2421,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 controls=self._controls(),
                 survival=not self._vitals_hidden,
                 browsing=self._bag_seen and not self._book_seen,
+                homed=self.world.inventory.home is not None,
                 dark=self._in_the_dark(player),
             )
         )
@@ -2711,7 +2712,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         # The second line wraps in a window narrower than it is.
         rest = wrap_to_width(
             app.text,
-            tr("Back at the start, fed and well"),
+            tr("Back at your bed, fed and well")
+            if self.world.inventory.home is not None
+            else tr("Back at the start, fed and well"),
             self._notice_size,
             room,
         )

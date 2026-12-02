@@ -75,6 +75,8 @@ class Situation:
     creatures and hunger do not apply when nothing can."""
     browsing: bool = False
     """Whether the inventory has been opened and the recipe book has not."""
+    homed: bool = False
+    """Whether the player has a bed to come back to after dying."""
     dark: bool = False
     """Whether the player is deep underground with nothing to light the way."""
 
@@ -147,7 +149,7 @@ def pick(
     early = situation.seconds_played < BASICS_SECONDS
     aiming = situation.seconds_played < BASICS_SECONDS + AIM_SECONDS
     ordered = (
-        (bool(situation.deaths), RESPAWN),
+        (bool(situation.deaths) and not situation.homed, RESPAWN),
         (
             situation.survival and situation.night and not situation.armed,
             NIGHT,

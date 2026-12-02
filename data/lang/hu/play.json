@@ -92,6 +92,7 @@
   "Leave bed": "Kelj ki az ágyból",
   "You died": "Meghaltál",
   "Back at the start, fed and well": "Újra a kezdőpontnál, jóllakva és épen",
+  "Back at your bed, fed and well": "Újra az ágyadnál, jóllakva és épen",
   "Sleeping... {asleep}/{total}": "Alvás... {asleep}/{total}",
   "{server}: {players} playing": "{server}: {players} játékos",
   "+{count} more": "+{count} további",
