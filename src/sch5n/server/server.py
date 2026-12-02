@@ -899,7 +899,9 @@ class Server:
             return
         if hello.content != self.fingerprint:
             _reject(
-                client, "The server has different blocks or items than you."
+                client,
+                "The server has different blocks or items than you. "
+                "Everyone needs the same game data.",
             )
             return
         wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"

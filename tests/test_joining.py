@@ -570,8 +570,9 @@ def test_other_blocks_are_refused_in_words(
     monkeypatch.setattr(net_client, "content_fingerprint", lambda _: "other")
     type_address(screen, f"127.0.0.1:{host.port}")
     run_until(screen, host)
-    assert (
-        screen.message == "The server has different blocks or items than you."
+    assert screen.message == (
+        "The server has different blocks or items than you. "
+        "Everyone needs the same game data."
     )
     assert_back_to_browsing(screen)
 
