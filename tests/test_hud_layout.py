@@ -294,3 +294,37 @@ def test_an_open_chat_with_no_free_place_covers_the_panels() -> None:
     assert plan.chat.bottom <= window[1] - PAD
     assert plan.chat.y >= 0
     assert plan.chat.right <= window[0]
+
+
+def test_the_column_steps_round_the_players_figure() -> None:
+    """On a phone the bars sit beside the figure, not over it."""
+    window = (360, 640)
+    figure = Rect(170.0, 297.0, 20.0, 46.0)
+    plan = plan_hud(
+        busy_spec(
+            window,
+            2,
+            keep_clear=[figure],
+            inventory_open=True,
+            panels=[Rect(12, 12, 338, 272)],
+        )
+    )
+    assert not collisions({**plan.rects(), "figure": figure})
+    assert plan.vitals is not None
+    assert plan.vitals.x >= figure.right
+
+
+def test_the_column_goes_under_a_figure_with_no_room_beside_it() -> None:
+    """Where the narrowed column would be too thin it hangs below instead."""
+    figure = Rect(100.0, 297.0, 20.0, 46.0)
+    plan = plan_hud(
+        busy_spec(
+            (200, 640),
+            2,
+            keep_clear=[figure],
+            inventory_open=True,
+            panels=[Rect(12, 12, 170, 272)],
+        )
+    )
+    assert plan.vitals is not None
+    assert not plan.vitals.collides(figure)

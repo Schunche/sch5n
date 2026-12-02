@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from sch5n.client import keys
 from sch5n.client.chat import (
+    RECENT_LINES,
     SHOW_SECONDS,
     TIP_PREFIX,
     ChatBox,
@@ -81,6 +82,27 @@ def test_a_tip_reads_as_one_and_fades_like_any_line() -> None:
     assert not box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
     box.start()
     assert box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
+
+
+def test_a_long_tip_is_not_cut_short_in_a_narrow_box() -> None:
+    """The closed box shows a tip whole, even past the usual six lines."""
+    box = ChatBox()
+    box.add(ChatMessage(kind=ChatKind.SYSTEM, text="Player joined"), 0)
+    tip = "a tip " * 12
+    box.add(ChatMessage(kind=ChatKind.TIP, text=tip), 0)
+    text = NarrowSpaces()
+    # 8 pixels per letter, so a box this wide fits about ten letters.
+    shape = box.shape(
+        text,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        112,
+        (1, TICK_RATE),
+        1000.0,
+    )
+    assert shape is not None
+    tip_lines = [line for line in shape.lines if line.kind is ChatKind.TIP]
+    assert len(tip_lines) > RECENT_LINES
+    assert tip_lines[0].text.startswith(TIP_PREFIX)
+    assert tip_lines[-1].text.strip().endswith("tip")
 
 
 def test_typing_and_sending() -> None:

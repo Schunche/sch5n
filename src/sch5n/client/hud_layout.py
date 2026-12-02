@@ -44,6 +44,8 @@ COLUMN_WIDTH = 288
 """Width of the right column at the 100% scale."""
 GAP = 8
 """Space between neighbours at the 100% scale."""
+MIN_COLUMN = 100
+"""Narrowest the right column gets beside the player's figure."""
 EFFECT_ROWS = 2
 """Rows of effect icons the column keeps room for: one per three kinds."""
 BAR_HEIGHT = 14
@@ -302,6 +304,11 @@ class HudSpec:
     panels: Sequence[Rect] = ()
     """Everything else that is on the screen: the open inventory and what
     is shown with it, which the HUD keeps clear of."""
+    keep_clear: Sequence[Rect] = ()
+    """What the player looks at and the HUD should stay off where it can
+    (the player's own figure): the column under the hotbar steps below
+    it, and the chat and notices stop short of it. Unlike `panels`, it
+    never makes a part drop out."""
     name: tuple[float, float] | None = None
     """Size of the held item's name, `None` for a bare hand."""
     vitals: bool = False
@@ -440,6 +447,49 @@ def _free_gap(
     return _pick_gap(_gaps(taken, span, limits, margin), need, limits[1])
 
 
+def _top(rect: Rect) -> float:
+    """Give the top of a rectangle, to sort by.
+
+    Returns:
+        float: Its y.
+
+    """
+    return rect.y
+
+
+def _hang(
+    spec: HudSpec, left: float, width: float
+) -> tuple[float, float, float]:
+    """Place the column under the hotbar, where there is no room beside it.
+
+    It hangs under the held item's name and under whatever panel is open
+    there. The player's figure, in the middle of such a window, is stepped
+    round: the column gets narrower beside it, or goes under it.
+
+    Returns:
+        tuple[float, float, float]: Left, top and width of the column.
+
+    """
+    unit = spec.unit
+    gap = scaled(GAP, unit)
+    top = _under_hotbar(spec)
+    bar = scaled(BAR_HEIGHT, unit)
+    for panel in sorted(spec.panels, key=_top):
+        if Rect(left, top, width, bar).collides(panel):
+            top = panel.bottom + gap
+    right = left + width
+    block = column_block_height(unit)
+    for figure in sorted(spec.keep_clear, key=_top):
+        if not Rect(left, top, width, block).collides(figure):
+            continue
+        if right - figure.right - gap >= scaled(MIN_COLUMN, unit):
+            left = figure.right + gap
+            width = right - left
+        else:
+            top = figure.bottom + gap
+    return left, top, width
+
+
 def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     """Stack the right column: bars, breath, effects, boss, map, toast."""
     unit, pad = spec.unit, spec.pad
@@ -448,15 +498,8 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
     left = spec.screen[0] - pad - width
     top = float(pad)
     if spec.hotbar.right + gap > left:
-        # No room beside the hotbar (a phone held upright): the column
-        # hangs under it and the name of the held item.
-        top = _under_hotbar(spec)
-        # And under whatever panel is open there.
-        for panel in sorted(spec.panels, key=lambda panel: panel.y):
-            if Rect(left, top, width, scaled(BAR_HEIGHT, unit)).collides(
-                panel
-            ):
-                top = panel.bottom + gap
+        # No room beside the hotbar (a phone held upright).
+        left, top, width = _hang(spec, left, width)
     y = top
     if spec.vitals:
         plan.vitals = Rect(left, y, width, scaled(BAR_HEIGHT, unit))
@@ -484,7 +527,7 @@ def _column(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
         if rect is not None
     )
     if not spec.dead:
-        y = _column_tail(spec, plan, taken, (left, y))
+        y = _column_tail(spec, plan, taken, (left, y, width))
     plan.column = Rect(left, top, width, y - top)
 
 
@@ -509,7 +552,10 @@ def _minimap(spec: HudSpec, corner: tuple[float, float]) -> Rect | None:
 
 
 def _column_tail(
-    spec: HudSpec, plan: HudPlan, taken: list[Rect], start: tuple[float, float]
+    spec: HudSpec,
+    plan: HudPlan,
+    taken: list[Rect],
+    start: tuple[float, float, float],
 ) -> float:
     """Add the map, the boss bar and the toast to the column.
 
@@ -518,8 +564,7 @@ def _column_tail(
 
     """
     gap = scaled(GAP, spec.unit)
-    width = column_width(spec.unit)
-    left, y = start
+    left, y, width = start
     if spec.minimap:
         plan.minimap = _minimap(spec, (left + width, y))
         if plan.minimap is not None:

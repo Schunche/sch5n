@@ -786,7 +786,14 @@ class ChatBox:
         end = len(lines) - self.scroll
         line_h = text.measure("Mg", TEXT_SIZE)[1] + LINE_GAP
         if not self.open:
-            shown = lines[max(0, end - RECENT_LINES) : max(0, end)]
+            # A tip is never cut short, whatever the width: it is the only
+            # line the player needs all of.
+            tip = 0
+            for line in reversed(lines[: max(0, end)]):
+                if line.kind is not ChatKind.TIP:
+                    break
+                tip += 1
+            shown = lines[max(0, end - max(RECENT_LINES, tip)) : max(0, end)]
             shown = shown[len(shown) - min(len(shown), int(room // line_h)) :]
             if not shown:
                 return None

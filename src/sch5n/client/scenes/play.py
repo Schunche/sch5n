@@ -177,6 +177,8 @@ WARNING_SECONDS = 1.0
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
 NOTICE_SIZE = 16
+MIN_STACK_WIDTH = 100
+"""Narrowest the stack at the top left gets beside the player, at 100%."""
 SLEEP_FADE_IN = 2.5
 """Seconds in bed until the screen is dark."""
 SLEEP_FADE_OUT = 0.8
@@ -2592,7 +2594,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             "Mg" if held_stack is None else stack_title(held_stack),
             scaled(app.ui.button.font_size, unit),
         )
-        width = chat_width(app.screen[0])
+        figure = self._figure()
+        width = self._stop_short(chat_width(app.screen[0]), figure)
         player = self.player
         effects = 0 if player is None else len(player.vitals.effects)
         bosses = self._bosses()
@@ -2604,6 +2607,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             inventory_open=self.inventory_open,
             dead=bool(self.death_ticks),
             panels=[*self.panels(), *self._touch_rects()],
+            keep_clear=[] if figure is None else [figure],
             name=(0.0 if held_stack is None else name[0], name[1]),
             vitals=not self._vitals_hidden,
             breath=self._breath_share() is not None,
@@ -2619,10 +2623,48 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             chat_top=self._touch_on,
             chat_open=self.chat.open,
             debug=self._debug_spec(),
-            flow=self._flow_items(self._flow_width()),
+            flow=self._flow_items(
+                self._stop_short(self._flow_width(), figure)
+            ),
             death=self._death_size(),
         )
         return plan_hud(spec)
+
+    def _figure(self) -> Rect | None:
+        """Find where the player's figure is on the screen.
+
+        Returns:
+            Rect | None: Its box in window pixels; `None` without a player.
+
+        """
+        player = self.player
+        if player is None:
+            return None
+        body = player.body
+        zoom = self.camera.zoom
+        left, top = self.camera.offset(self.app.screen)
+        return Rect(
+            (body.x - left) * zoom,
+            (body.y - top) * zoom,
+            body.w * zoom,
+            body.h * zoom,
+        )
+
+    def _stop_short(self, width: float, figure: Rect | None) -> int:
+        """Narrow the top left stack so it stops short of the player.
+
+        The touch controls leave no other room on a phone held upright.
+
+        Returns:
+            int: Pixels, `width` unless the figure is in the way.
+
+        """
+        if figure is None or not self._touch_on:
+            return int(width)
+        pad = self.app.ui.outer_padding
+        room = figure.x - scaled(GAP, self._unit) - pad
+        # Never so narrow that a line cannot be read.
+        return int(min(width, max(room, scaled(MIN_STACK_WIDTH, self._unit))))
 
     def _touch_rects(self) -> list[Rect]:
         """List what the shown touch controls cover.
