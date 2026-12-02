@@ -823,7 +823,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         the settings button in the corner.
 
         Returns:
-            int: Rows of slots, at least one.
+            int: Rows of slots; zero or less when not even one fits.
 
         """
         left, top = spot
@@ -840,7 +840,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             - self._panel_title
             - 2 * (self._panel_pad + shape.border)
         )
-        return max(1, int((room + shape.padding) // step))
+        return int((room + shape.padding) // step)
 
     def _roomiest_spot(
         self,
@@ -872,7 +872,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             InventoryLayout: `shape`, scrolling if it does not fit.
 
         """
-        fit = self._rows_fit(shape, (left, top), width)
+        fit = max(1, self._rows_fit(shape, (left, top), width))
         if fit >= shape.rows:
             return shape
         scroll = min(self.chest_scroll, shape.rows - fit)
