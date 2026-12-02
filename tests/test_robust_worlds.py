@@ -63,6 +63,24 @@ def test_the_save_before_stays_beside_the_latest(
     assert not backup.exists()
 
 
+def test_deleting_a_world_takes_the_files_left_beside_it(
+    tmp_path: Path, content: Content
+) -> None:
+    """Half written files and set aside copies go with the world."""
+    path = save_twice(tmp_path, content)
+    other = save_twice(tmp_path / "other", content)
+    strays = [
+        path.with_name(path.name + suffix)
+        for suffix in (".tmp", ".bak.new", ".bad", ".bad2", ".bad3")
+    ]
+    for stray in strays:
+        stray.write_text("x")
+    delete_world(path)
+    assert not [file for file in tmp_path.iterdir() if file.is_file()]
+    # Another world's files are not touched.
+    assert other.exists()
+
+
 def test_a_cut_off_world_comes_back_from_the_save_before(
     tmp_path: Path, content: Content
 ) -> None:

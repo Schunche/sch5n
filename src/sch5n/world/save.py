@@ -9,6 +9,7 @@ apart from the maps that come with the game.
 
 from __future__ import annotations
 
+import glob
 import json
 import re
 import shutil
@@ -35,7 +36,12 @@ from sch5n.game.worldmap import (
     waypoints_to_json,
 )
 from sch5n.log.logger import LOGGER
-from sch5n.utility.files import BACKUP_SUFFIX, set_aside, write_atomic
+from sch5n.utility.files import (
+    BACKUP_SUFFIX,
+    DAMAGED_SUFFIX,
+    set_aside,
+    write_atomic,
+)
 from sch5n.utility.path import user_dirs
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
@@ -210,9 +216,21 @@ def delete_world(path: Path) -> None:
         msg = f"{path.name} is a favorite"
         raise PermissionError(msg)
     path.unlink(missing_ok=True)
-    path.with_name(path.name + BACKUP_SUFFIX).unlink(missing_ok=True)
+    # What a save or a failed read leaves beside it: the backup, the files
+    # being written, and the unreadable copies set aside.
+    for name in (
+        BACKUP_SUFFIX,
+        BACKUP_SUFFIX + ".new",
+        ".tmp",
+    ):
+        path.with_name(path.name + name).unlink(missing_ok=True)
+    for stray in path.parent.glob(
+        f"{glob.escape(path.name)}{DAMAGED_SUFFIX}*"
+    ):
+        stray.unlink(missing_ok=True)
     chat_log_path(path).unlink(missing_ok=True)
     bans_path(path).unlink(missing_ok=True)
+    bans_path(path).with_suffix(".tmp").unlink(missing_ok=True)
     LOGGER.info("Deleted world %s", path)
 
 
