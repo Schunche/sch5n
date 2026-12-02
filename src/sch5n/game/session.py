@@ -3117,7 +3117,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return self.ticks + self.time_offset
 
     def add_time(self, day_fraction: float) -> None:
-        """Skip ahead (or back) by a share of a day, but not back past day 1."""
+        """Skip ahead (or back, but not past day 1) by a share of a day."""
         rate = self.config.tick_rate
         self.time_offset = max(
             -self.ticks,
