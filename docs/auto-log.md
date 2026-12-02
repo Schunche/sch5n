@@ -2806,6 +2806,7 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 ## Polish dropped items and cave lakes (worker J) (2026-12-02)
 
 - Dropped items were drawn a quarter of their size below the ground they lie on: the picture was bottom aligned in the sprite square, whose bottom is `size / 4` below the collision box that rests on the block (planks and nests half sunk in the grass, a pickaxe's handle in the dirt). `draw_floating_items` now sets the picture's bottom on the box's bottom. Test: `tests/test_floating_item.py`.
+- Dropped item simulation (`tests/test_item_sim.py`): a game on a strip of dirt with the player far off, random placing and breaking of 31 kinds of block (falling sand and gravel, water, lava, torches, ladders, doors, chests, signs, plants, vines) through `_broken`, and a sand column falling onto a torch and a block built on an item under a roof. Over 150 seeds of 900 ticks nothing was lost (every drop is in the world, merged into another stack, or burned in lava), nothing fell out of the world, and no item rested in blocks for more than 10 ticks (the `_get_out` beat); a first place that left an item in a block lasted at most that beat, so the physics was not changed.
 
 ## Review R9 (2026-12-02)
 
