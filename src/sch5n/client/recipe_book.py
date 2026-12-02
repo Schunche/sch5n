@@ -139,12 +139,14 @@ def station_label(station: str) -> str:
 
 CATEGORIES = ("blocks", "tools", "weapons", "armor", "food", "misc")
 """Groups of the book, in the order they are listed."""
-TOOL_KINDS = ("pickaxe", "axe", "shovel", "hammer", "lopper")
+TOOL_KINDS = ("pickaxe", "axe", "shovel", "hammer", "lopper", "hoe")
+SWORD = "sword"
 ARMOR_ORDER = ("head", "chest", "legs", "feet", "accessory")
 TIERS = (
     "wooden",
     "stone",
     "cloth",
+    "leather",
     "copper",
     "tin",
     "lead",
@@ -153,8 +155,13 @@ TIERS = (
     "tungsten",
     "gold",
     "platinum",
+    "frost",
+    "sun",
+    "bog",
+    "abyss",
 )
-"""Materials from the weakest to the best; names start with one."""
+"""Materials from the weakest to the best; names start with one. The last
+four are the boss blades."""
 LAST = 99
 
 
@@ -168,7 +175,7 @@ def category_of(item: ItemDef) -> str:
     spec = item.spec
     if spec.armor:
         return "armor"
-    if spec.tool_power:
+    if set(spec.tool_power) - {SWORD} or spec.tills:
         return "tools"
     if spec.damage or spec.ammo or spec.shot_damage:
         return "weapons"
@@ -180,7 +187,8 @@ def category_of(item: ItemDef) -> str:
 def sort_key(entry: Entry) -> tuple[int, int, int, str]:
     """Order recipes by group, then kind, then material tier, then name.
 
-    Armor goes head, chest, legs, feet; tools pickaxe, axe, shovel, lopper.
+    Armor goes head, chest, legs, feet; tools pickaxe, axe, shovel, hammer,
+    lopper, hoe; swords come before bows and the like.
 
     Returns:
         tuple[int, int, int, str]: The key to sort by.
@@ -188,10 +196,15 @@ def sort_key(entry: Entry) -> tuple[int, int, int, str]:
     """
     item = entry.result
     spec = item.spec
-    group = CATEGORIES.index(category_of(item))
+    category = category_of(item)
+    group = CATEGORIES.index(category)
     kind = 0
     if spec.armor:
         kind = ARMOR_ORDER.index(spec.armor)
+    elif category == "weapons":
+        kind = 0 if SWORD in spec.tool_power else 1
+    elif spec.tills:
+        kind = TOOL_KINDS.index("hoe")
     elif spec.tool_power:
         first = next(iter(spec.tool_power))
         kind = TOOL_KINDS.index(first) if first in TOOL_KINDS else LAST
@@ -214,6 +227,33 @@ def display_order(book: list[Entry]) -> list[int]:
 
     """
     return sorted(range(len(book)), key=lambda i: sort_key(book[i]))
+
+
+def twin_entries(book: list[Entry]) -> frozenset[int]:
+    """Find the recipes that only lay out an earlier recipe differently.
+
+    Returns:
+        frozenset[int]: Indexes into `book` of every entry after the first
+        with the same result, amount, station and ingredients.
+
+    """
+    first: dict[tuple[object, ...], int] = {}
+    twins: set[int] = set()
+    for index, entry in enumerate(book):
+        key = (
+            entry.result.name,
+            entry.amount,
+            entry.station,
+            tuple(
+                sorted(
+                    (tuple(item.name for item in need.choices), need.amount)
+                    for need in entry.needs
+                )
+            ),
+        )
+        if first.setdefault(key, index) != index:
+            twins.add(index)
+    return frozenset(twins)
 
 
 def have(inventory: Inventory) -> dict[str, int]:
@@ -299,6 +339,10 @@ class RecipeBook:
         )
         self.order = display_order(self.entries)
         """Indexes of `entries` in display order, whatever the filter."""
+        self.twins = twin_entries(self.entries)
+        """Indexes of recipes that repeat an earlier one in another layout,
+        like the arrow that fits the grid in five ways; the book lists each
+        once."""
         self.stations = tuple(
             dict.fromkeys(e.station for e in self.entries if e.station)
         )
@@ -413,7 +457,8 @@ class RecipeBook:
         return [
             i
             for i in self.order
-            if (self.filter is None or self.entries[i].station == self.filter)
+            if i not in self.twins
+            and (self.filter is None or self.entries[i].station == self.filter)
             and (self.seen is None or reachable(self.entries[i], self.seen))
         ]
 

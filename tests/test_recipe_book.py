@@ -274,3 +274,54 @@ def test_book_lists_only_recipes_made_of_items_once_held(
         for n in book.entries[i].needs
     )
     assert 0 < len(book.shown) < everything
+
+
+def test_the_book_groups_swords_hoes_and_boss_gear_sensibly(
+    content: Content,
+) -> None:
+    """Swords are weapons, hoes tools; leather follows cloth."""
+    from sch5n.client.recipe_book import (  # ruff: ignore[import-outside-top-level]
+        category_of,
+    )
+
+    for name in ("wooden_sword", "platinum_sword", "frost_blade", "bow"):
+        assert category_of(content.items[name]) == "weapons", name
+    for name in ("wooden_hoe", "iron_hoe", "stone_hammer"):
+        assert category_of(content.items[name]) == "tools", name
+    book = RecipeBook(content)
+    names = [book.entries[i].result.name for i in book.order]
+    for before, after in (
+        ("cloth_boots", "leather_boots"),
+        ("leather_boots", "copper_boots"),
+        ("wooden_lopper", "wooden_hoe"),
+        ("platinum_sword", "frost_blade"),
+        ("frost_blade", "sun_blade"),
+        ("sun_blade", "bog_blade"),
+        ("bog_blade", "abyss_blade"),
+        ("abyss_blade", "bow"),
+    ):
+        assert names.index(before) < names.index(after), (before, after)
+
+
+def test_the_book_lists_a_recipe_once_however_it_is_laid_out(
+    content: Content,
+) -> None:
+    """The arrow fits the grid five ways but is one tile."""
+    book = RecipeBook(content)
+    listed = [book.entries[i].result.name for i in book.shown]
+    assert listed.count("arrow") == 1
+    # Different ingredients are different recipes: they all stay.
+    assert listed.count("stew") == len([
+        r for r in content.recipes if r.result.item == "stew"
+    ])
+    seen = set()
+    for i in book.shown:
+        entry = book.entries[i]
+        key = (
+            entry.result.name,
+            entry.amount,
+            entry.station,
+            tuple(sorted((n.choices[0].name, n.amount) for n in entry.needs)),
+        )
+        assert key not in seen, key
+        seen.add(key)
