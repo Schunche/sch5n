@@ -36,15 +36,26 @@ Area = tuple[float, float, float, float]
 """Left, top, right and bottom of the free space on screen."""
 
 
+def _search_text(text: str) -> str:
+    """Prepare text to compare in a search.
+
+    Returns:
+        str: The text in lower case, without accents and apostrophes, so
+        "masons" finds the Mason's Table.
+
+    """
+    return plain(text).replace("'", "")
+
+
 def _words(item: ItemDef) -> str:
     """Everything a search may match in an item.
 
     Returns:
         str: Its name, its title and the title in the language in use,
-        without accents and in lower case.
+        prepared by `_search_text`.
 
     """
-    return plain(
+    return _search_text(
         f"{item.name.replace("_", " ")} {item.spec.name} {tr(item.spec.name)}"
     )
 
@@ -128,7 +139,7 @@ class ItemPalette:
 
     def refresh(self) -> None:
         """Filter the items again if the search text changed."""
-        query = plain(self.search.text.strip())
+        query = _search_text(self.search.text.strip())
         if query == self._query:
             return
         self._query = query

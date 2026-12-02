@@ -315,6 +315,16 @@ def test_the_palette_searches_in_both_languages(content: Content) -> None:
     assert [item.name for item in palette.shown] == ["oak_planks"]
 
 
+def test_the_palette_search_ignores_apostrophes(content: Content) -> None:
+    """ "masons" and "mason's" both find the Mason's Table."""
+    palette = ItemPalette(content)
+    for query in ("masons", "mason's", "birds nest"):
+        palette.search.text = query
+        palette.refresh()
+        assert palette.shown, query
+    assert [item.name for item in palette.shown] == ["bird_nest"]
+
+
 def test_the_palette_groups_by_kind_not_by_a_name_prefix(
     content: Content,
 ) -> None:
