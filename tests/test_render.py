@@ -28,6 +28,7 @@ from sch5n.client.player_list import PlayerRow
 from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
+from sch5n.client.render.program import is_gles
 from sch5n.client.render.text import MAX_MEASURED
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.achievements import AchievementsScene
@@ -4188,6 +4189,10 @@ VEIN_SHARE = (0.03, 0.6)
 
 def test_a_vein_is_only_the_ore_and_covers_no_rock(app: App) -> None:
     """The vein of every ore is see-through where its host shows."""
+    if is_gles(app.ctx):
+        # moderngl reads textures with glGetTexImage, which ES lacks; the
+        # loader has no stand-in, so the call would crash.
+        pytest.skip("Texture.read does not work on OpenGL ES")
     blocks = app.content.blocks
     pixels = app.assets.atlas.read()
     side = app.content.game.tile_size
