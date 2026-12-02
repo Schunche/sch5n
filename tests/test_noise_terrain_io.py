@@ -287,3 +287,16 @@ def test_hash_int_matches_hash2() -> None:
         salt = int(rng.integers(0, 2**32))
         a, b = (int(v) for v in rng.integers(-(2**31), 2**31, 2))
         assert noise.hash_int(salt, a, b) == int(noise.hash2(salt, a, b))
+
+
+def test_noise1_at_matches_noise1() -> None:
+    """One position in plain Python gives the array noise's number."""
+    rng = np.random.default_rng(12)
+    for wavelength in (1.5, 8.0, 25.0, 70.0, 240.0):
+        for _ in range(100):
+            x = int(rng.integers(-20000, 20000))
+            salt = int(rng.integers(0, 2**32))
+            plain = noise.noise1_at(salt, x, wavelength)
+            array = float(noise.noise1(salt, np.array([x]), wavelength)[0])
+            # Down to the last bit.
+            assert plain.hex() == array.hex()

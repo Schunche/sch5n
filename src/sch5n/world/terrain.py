@@ -34,7 +34,14 @@ from sch5n.world.biomes import (
     TREE_GAP,
 )
 from sch5n.world.caves import CAVE_COAT, DRY_BIOMES, MARGIN, Caves
-from sch5n.world.noise import hash2, hash_int, noise1, noise2, unit
+from sch5n.world.noise import (
+    hash2,
+    hash_int,
+    noise1,
+    noise1_at,
+    noise2,
+    unit,
+)
 from sch5n.world.tilemap import CHUNK_SIZE, FLOOR_BLOCK, Chunk
 from sch5n.world.vaults import Dice, VaultDesign, design_vault, walls_around
 
@@ -1573,14 +1580,12 @@ class Terrain:
             if not woods or not self.decorate:
                 continue
             # Woods and clearings: a slow wave scales the chance.
-            density = float(
-                np.clip(
-                    0.5
-                    + 1.1
-                    * noise1(self._salts["forest"], np.array([x]), FOREST)[0],
+            density = min(
+                max(
+                    0.5 + 1.1 * noise1_at(self._salts["forest"], x, FOREST),
                     0.0,
-                    1.0,
-                )
+                ),
+                1.0,
             )
             chance = min(1.0, tree_chance * (0.1 + 2.4 * density))
             if (bits >> 8 & 0xFFFF) / 65536 >= chance:
@@ -1618,7 +1623,7 @@ class Terrain:
             float: Noise from -1 to 1 at a column.
 
         """
-        return float(noise1(self._salts[name], np.array([x]), wave)[0])
+        return noise1_at(self._salts[name], x, wave)
 
     def _biome_at(self, x: int) -> Biome:
         # Decoration asks about the same few columns again and again, once
@@ -4211,18 +4216,15 @@ class Terrain:
         key = (kind, x)
         found = self._lushness.get(key)
         if found is None:
-            spot = np.array([x])
             coarse, fine = LUSH_WAVES
-            swing = (
-                0.75 * noise1(self._salts[f"lush_{kind}"], spot, coarse)[0]
-                + 0.25
-                * noise1(
-                    self._salts["lush_fine"] ^ self._salts[f"lush_{kind}"],
-                    spot,
-                    fine,
-                )[0]
+            swing = 0.75 * noise1_at(
+                self._salts[f"lush_{kind}"], x, coarse
+            ) + 0.25 * noise1_at(
+                self._salts["lush_fine"] ^ self._salts[f"lush_{kind}"],
+                x,
+                fine,
             )
-            found = float(np.clip(1.0 + LUSH_SWING * swing, 0.0, LUSH_MOST))
+            found = min(max(1.0 + LUSH_SWING * swing, 0.0), LUSH_MOST)
             if len(self._lushness) > _LUSH_CACHE:
                 self._lushness.clear()
             self._lushness[key] = found

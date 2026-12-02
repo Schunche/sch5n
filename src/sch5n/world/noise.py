@@ -7,6 +7,7 @@ world on any computer, with or without a graphics card.
 
 from __future__ import annotations
 
+import math
 from typing import cast
 
 import numpy as np
@@ -171,6 +172,32 @@ def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
         high = 2.0 * unit(hash2(salt, index + 1, 0)) - 1.0
     shaped: np.ndarray = low + (high - low) * t
     return shaped
+
+
+def _line_point(salt: int, cell: int) -> float:
+    """Find the noise value at one lattice point of a line, in plain Python.
+
+    Returns:
+        float: The same number `noise1` finds there, between -1 and 1.
+
+    """
+    mixed = _mix_int((cell * 0x9E3779B1 + salt) & 0xFFFFFFFF)
+    return 2.0 * (_mix_int(mixed) / _SCALE) - 1.0
+
+
+def noise1_at(salt: int, x: int, wavelength: float) -> float:
+    """Find `noise1` at one position, without going through numpy.
+
+    Returns:
+        float: The same number as `noise1(salt, np.array([x]), wavelength)[0]`.
+
+    """
+    scaled = x / wavelength
+    cell = math.floor(scaled)
+    t = scaled - cell
+    t = t * t * (3.0 - 2.0 * t)
+    low = _line_point(salt, cell)
+    return low + (_line_point(salt, cell + 1) - low) * t
 
 
 def _corners(
