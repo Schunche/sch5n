@@ -62,6 +62,7 @@ OLD_LAND = {
     25: ("f5aa70d939c21aba", "b17cb088b2abcb0e"),
     26: ("f5aa70d939c21aba", "15e017f696fc0324"),
     27: ("f5aa70d939c21aba", "15e017f696fc0324"),
+    28: ("66c00faedca9a57f", "b86bcfc699e76aa3"),
 }
 """Fingerprints of the land (names of the blocks and walls of some chunks) of
 seeds 4242 and 7 in each terrain version before the current one, each made

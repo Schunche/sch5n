@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 28
+TERRAIN_VERSION = 29
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -84,7 +84,9 @@ the cattails of swamp caves within a few rows of their lake. Version 27
 lets the spawn point stand on uneven ground when no level ground has a tree
 in reach (the land itself is unchanged). Version 28 walls the tile of a cave
 under a thin roof that the top rows without a wall had left bare
-(`SEALED_VERSION`)."""
+(`SEALED_VERSION`). Version 29 sets a hut level with the ground outside its
+door (`DOORSTEP_VERSION`) and hangs no cave vine or stalactite from a lone
+tile of rock that was cleared (`LONE_ROCK_VERSION`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -174,6 +176,16 @@ under the roof of a cave mouth's first rows: walls start `WALL_DEPTH` rows
 under the ground, so a cave cut into that band, with a roof of one or two
 rows, showed the backdrop in a single tile that every neighbour had a wall
 behind (a hole in the wall at the lip of a mouth)."""
+DOORSTEP_VERSION = 29
+"""First terrain version whose huts stand level with the ground outside their
+door: the floor took the highest ground under the hut only, so where the
+ground rose by a tile or more at the door the doorway opened into earth (one
+hut in ten), and the hut's wall above the door, a tile higher, kept a player
+out who stood on that ground."""
+LONE_ROCK_VERSION = 29
+"""First terrain version that decorates a cave without counting the lone tiles
+of rock that the ground clears (`Terrain._strays`): a vine, a stalactite or a
+crystal planned on such a tile hung in the air."""
 RAGGED_REACH = 7
 """Columns on each side of a column that the stagger of the walls reaches."""
 RAGGED_SLOPES = (2, 5)
@@ -1788,10 +1800,36 @@ class Terrain:
             blocks[mask & (blocks == AIR)] = self._ids[liquid]
         self._vaults(blocks, x0, y0)
         self._mines(blocks, x0, y0)
+        if self.version >= LONE_ROCK_VERSION:
+            # Tiles of rock the ground clears do not hold a vine up.
+            window = self._without_lone_rock(window)
         self._cave_decor(blocks, window, x0, y0, names)
         if self.version >= UNDERGROWTH_VERSION:
             self._undergrowth(blocks, window, columns, rows, heights, names)
         return blocks
+
+    @staticmethod
+    def _without_lone_rock(window: np.ndarray) -> np.ndarray:
+        """Open the tiles of rock that touch no other rock, even at a corner.
+
+        `_strays` clears them from the ground, so nothing may hang from one.
+        The ring of tiles round the window is left as it is.
+
+        Returns:
+            np.ndarray: A copy of `window` with those tiles hollow.
+
+        """
+        open_ = window.copy()
+        inner = window[1:-1, 1:-1]
+        lone = ~inner
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                if dy != 1 or dx != 1:
+                    lone &= window[
+                        dy : dy + inner.shape[0], dx : dx + inner.shape[1]
+                    ]
+        open_[1:-1, 1:-1] |= lone
+        return open_
 
     def _cave_decor(
         self,
@@ -2499,7 +2537,10 @@ class Terrain:
             + (bits >> 8) % (HUT_CELL - 2 * HUT_MARGIN)
         )
         right = left + HUT_WIDTH
-        tops = [self.surface(x) for x in range(left, right)]
+        # From `DOORSTEP_VERSION` the ground outside the door counts too, so
+        # the door never opens into it.
+        first = left - 1 if self.version >= DOORSTEP_VERSION else left
+        tops = [self.surface(x) for x in range(first, right)]
         if max(tops) > WATER_LEVEL - 3 or max(tops) - min(tops) > HUT_SLOPE:
             return None
         if any(self.opening_at(x) for x in range(left - 1, right + 1)):

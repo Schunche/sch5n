@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from sch5n.vendor.json import Json
 
 SEED = 4242
-OLD_VERSIONS = (3, 6, 10, 13, 20, 24, 25, 26, 27)
+OLD_VERSIONS = (3, 6, 10, 13, 20, 24, 25, 26, 27, 28)
 """Terrain versions that worlds were saved with earlier on."""
 EXPLORED = range(-2, 3)
 FAR = 40
