@@ -188,7 +188,7 @@ class ChunkDraw:
     unseen ones."""
 
 
-CACHED_CHUNKS = 192
+CACHED_CHUNKS = 128
 """Chunks whose rows are kept for drawing. A screen shows a few dozen even
 zoomed out; a walked world has thousands of chunks, and every one kept would
 be hundreds of kilobytes of rows."""
