@@ -31,16 +31,15 @@ steps are in `android.md`.
 4. **Small leftovers from the polish passes** (none blocks anything):
    - Creatures: walkers have no path finding (a 3 block wall stops a
      zombie, and chasers give up after a while); bees and dragonflies do not
-     exist yet; projectile launches have no sound of their own, and the
-     place and break sounds are the same for every material.
+     exist yet.
    - World: cave tunnels can still cut a hill clear of the land; a few
      single surface tiles touch the land only diagonally; ores in the deep
      rocks keep the grey stone square of their texture.
    - Art: armor is not drawn on the player (left on purpose so far); the
      held lopper and the tool art wait below.
    - Interface: at zoom 0.5 a runner alternates by half a screen pixel.
-   - The map editor places and erases single blocks only: no undo, fill,
-     brush size or wall painting.
+   - The map editor places and erases single blocks only: no fill, brush
+     size or wall painting.
    - Iron hammer and iron hoe have no counterpart for lead worlds (every
      other metal tool has one for each ore of its pair), so a lead world
      keeps the stone ones; pure upgrades, not on any path.
@@ -62,7 +61,7 @@ steps are in `android.md`.
      night pressure is still low on seeds where the quota is held.
    - Interface: the world map has no keyboard pan or touch waypoint; the
      inventory needs a mouse for inventory moves (no gamepad support at
-     all); `GETTING_STARTED.md` still has two small how-to-play hints.
+     all).
    - Art: sand/red sand and sandstone/red sandstone are recolours of
      each other.
    - Tests: the slowest tests are bound by cave generation

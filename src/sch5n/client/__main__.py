@@ -185,7 +185,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         prefix_chars="-+",
     )
     parser.add_argument(
-        "--map", type=map_file, default=None, help="map name or file"
+        "--map",
+        type=map_file,
+        default=None,
+        help=(
+            "map name or file behind the main menu and for the Start map "
+            f"terrain of new worlds (default: {DEFAULT_MAP})"
+        ),
     )
     parser.add_argument(
         "--game-mode",
@@ -193,9 +199,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
         help=(
-            "creative and admin take no harm and jump without limit; "
-            "creative also builds freely, admin also climbs walls "
-            "(default: survival)"
+            "creative or admin replaces the mode of the world you open "
+            "(both take no harm and jump without limit; creative also "
+            "builds freely, admin also wall jumps); survival keeps the "
+            "world's own (default: survival)"
         ),
     )
     parser.add_argument(

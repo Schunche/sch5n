@@ -101,6 +101,10 @@ logs go where platformdirs puts them on Android, all private to the app:
 
 Uninstalling the app removes them.
 
+The app always shows the touch controls. The settings leave out what a
+phone has no use for: display mode, window size, resolution, cursor and
+Steam.
+
 ## Not on Android
 
 glfw (the window is SDL), psutil (LAN discovery lists the network

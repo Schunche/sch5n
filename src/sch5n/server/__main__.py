@@ -96,8 +96,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
         help="mode of a new world (creative and admin take no harm and jump"
-        " without limit; creative also builds freely, admin also climbs"
-        " walls); a saved world keeps its own unless this names another",
+        " without limit; creative also builds freely, admin also wall"
+        " jumps); a saved world keeps its own unless this names another",
     )
     parser.add_argument(
         "--difficulty",
