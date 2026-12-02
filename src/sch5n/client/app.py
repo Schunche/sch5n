@@ -208,6 +208,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.paused = False
         """In the background (Android): nothing is drawn, the sound holds
         and a single player game waits, as behind the settings."""
+        self._windowed_size: tuple[int, int] | None = None
+        """Size the window was last given as a window (not fullscreen), when
+        it differs from the setting: dragged out by the player."""
         self.unfocused = False
         """Another window has the focus, after this one had it. A window that
         never reported having it is not counted: it may simply not say."""
@@ -783,12 +786,9 @@ class App:  # ruff: ignore[too-many-public-methods]
             if isinstance(event, FocusEvent):
                 self.unfocused = not event.focused
             if isinstance(event, ResizeEvent):
+                self._on_resize(event)
                 if self.paused or self._window_is_flat():
-                    # Laid out again on resuming. A minimized window can
-                    # report no size at all (Windows does); keep the last
-                    # one, the restore brings the real one.
                     continue
-                self._update_viewport()
             if handle_function_key(self, event, scene):
                 continue
             scene.update_layout()
@@ -804,6 +804,19 @@ class App:  # ruff: ignore[too-many-public-methods]
             if isinstance(event, MouseButtonEvent) and event.pressed:
                 self.keyboard.tapped(scene, event.pos)
         return was_paused and not self.paused
+
+    def _on_resize(self, event: ResizeEvent) -> None:
+        """Lay the app out for the window's new size.
+
+        Nothing is done in the background, where the layout comes on
+        resuming, nor for a minimized window that can report no size at all
+        (Windows does): the last size stays, the restore brings the real one.
+        """
+        if self.paused or self._window_is_flat():
+            return
+        self._update_viewport()
+        if not self.window.display.is_fullscreen:
+            self._windowed_size = (event.width, event.height)
 
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""
@@ -868,16 +881,23 @@ class App:  # ruff: ignore[too-many-public-methods]
         if s.window_x is not None and s.window_y is not None:
             self.window.display.place((s.window_x, s.window_y))
 
-    def _remember_position(self) -> None:
-        """Save where the window is, to open it there next time."""
+    def _remember_window(self) -> None:
+        """Save where the window is and how big, to open it so next time."""
         pos = self.window.display.windowed_position()
         s = self.settings
-        if pos is None or pos == (s.window_x, s.window_y):
-            return
-        self.settings = s.model_copy(
-            update={"window_x": pos[0], "window_y": pos[1]}
-        )
-        self._save_settings()
+        update: dict[str, int] = {}
+        if pos is not None and pos != (s.window_x, s.window_y):
+            update = {"window_x": pos[0], "window_y": pos[1]}
+        size = self._windowed_size
+        if size is not None and size != (s.window_width, s.window_height):
+            # Dragged out by the player; the settings page shows it too.
+            update |= {"window_width": size[0], "window_height": size[1]}
+        if update:
+            self.settings = Settings.model_validate({
+                **s.model_dump(),
+                **update,
+            })
+            self._save_settings()
 
     def release(self) -> None:
         """Run exit callbacks, free resources and close the window."""
@@ -889,7 +909,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             except Exception:  # ruff: ignore[blind-except]
                 LOGGER.exception("A step of closing the game failed")
         self._exit_callbacks.clear()
-        self._remember_position()
+        self._remember_window()
         self.steam.close()
         finish_closing()
         for texture in self._textures.values():

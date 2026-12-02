@@ -10,7 +10,9 @@ import moderngl
 import pytest
 
 from sch5n.client.app import App, Options
-from sch5n.client.window import WindowError
+from sch5n.client.scenes.menu import MainMenu
+from sch5n.client.window import ResizeEvent, WindowError
+from sch5n.game.config import DisplayMode
 from sch5n.game.content import load_settings
 from sch5n.utility import path
 
@@ -81,3 +83,40 @@ def test_a_place_on_no_monitor_is_ignored(tmp_path: Path) -> None:
         assert app.window.display.windowed_position() == before
     finally:
         app.release()
+
+
+def drag_to(app: App, size: tuple[int, int]) -> None:
+    """Resize the window as a player dragging its edge does."""
+    app.window.set_size(size)
+    app.window._events.append(ResizeEvent(*app.window.size))  # ruff: ignore[private-member-access]
+    scene = MainMenu(app)
+    app.scene = scene
+    app._dispatch(scene)  # ruff: ignore[private-member-access]
+
+
+def test_a_dragged_size_comes_back_too(tmp_path: Path) -> None:
+    """Closing saves the size the window was dragged to, not only its place."""
+    app = open_app(tmp_path)
+    drag_to(app, (900, 500))
+    assert app.window.size == (900, 500)
+    app.release()
+    s = load_settings(path.DATA_DIR, tmp_path / "settings.json")
+    assert (s.window_width, s.window_height) == (900, 500)
+
+    app = open_app(tmp_path)
+    try:
+        assert app.window.size == (900, 500)
+    finally:
+        app.release()
+
+
+def test_the_size_of_a_fullscreen_window_is_not_kept(tmp_path: Path) -> None:
+    """Closing in fullscreen saves the window's own size, not the screen's."""
+    app = open_app(tmp_path)
+    drag_to(app, (900, 500))
+    app.update_settings(display_mode=DisplayMode.BORDERLESS)
+    app.window.display.resize_windowed(app.window.size)
+    drag_to(app, app.window.size)
+    app.release()
+    s = load_settings(path.DATA_DIR, tmp_path / "settings.json")
+    assert (s.window_width, s.window_height) == (900, 500)

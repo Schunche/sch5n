@@ -2784,6 +2784,7 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 
 - Method: the real `App` on a visible window under xvfb, glfw and SDL, desktop GL and ES, resized through the window itself (1x1, 100x50, 37x2000, 2000x37, 8000x4500, phone sizes) with the real event path, looking at the viewport, `glGetError`, the menu and HUD layouts and the log.
 - Window size: nothing stopped a window from being dragged to a few pixels, where the menu buttons and the HUD run off the edges (at 100x50 every main menu button is off the window). Both backends now keep the window at 400x300 or more (`window.MIN_WINDOW`; glfw size limits, SDL `minimum_size` set again after every mode change, since SDL forgets it). From 400x300 up the menus, and the HUD with the inventory open, have no part off the window; Android is full screen and unaffected. Tests in `tests/test_window_glfw_fakes.py` and `tests/test_window_backends.py`.
+- Window size was never remembered: the window's place was saved on closing, but a window dragged to 900x500 came back at the size of the setting (1280x720). Closing now saves the size the window had last as a window (`App._windowed_size`, from the resize events, not counting fullscreen, whose size is the screen's), so the next start opens at it and the Window size row shows it. Tests in `tests/test_window_position.py`.
 
 ## Polish structures and generation oddities (worker ST) (2026-12-02)
 
