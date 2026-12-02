@@ -916,6 +916,8 @@ FLEE_HOP_WAIT = 2
 SHY_DEAD_ZONE = 8.0
 """Pixels either side of a player's column in which a shy swimmer keeps its
 heading instead of choosing a side, so it does not shake over a player."""
+SHY_HOLD = 30
+"""Ticks a shy swimmer keeps darting off after the player is out of sight."""
 ROOST_SEARCH = 8
 """Tiles above a bat in which it looks for a ceiling to hang from."""
 ROOST_CLIMB = 0.5
@@ -1015,6 +1017,9 @@ class Mob:
         """Horizontal speed of the hop in progress."""
         self.stroll = 0
         """Ticks left of a stroll; between strolls it rests (`hop_wait`)."""
+        self.fright = 0
+        """Ticks a shy swimmer still darts off after losing sight of a
+        player."""
         self.turned = False
         """Whether the last stroll ended at a wall or a drop and turned the
         creature round, so the next one starts the way it now faces."""
@@ -1469,12 +1474,22 @@ class Mob:
             bool: Whether it is getting away.
 
         """
-        if target is None or self.kind.flee_speed <= 0:
+        if self.kind.flee_speed <= 0:
             return False
         cx, cy = self.body.center
         reach = self.kind.sight * tile_size
-        if abs(target[0] - cx) >= reach or abs(target[1] - cy) >= reach:
+        if (
+            target is None
+            or abs(target[0] - cx) >= reach
+            or abs(target[1] - cy) >= reach
+        ):
+            # Out of sight, it keeps going a little, so it does not turn
+            # back the moment it is clear and come within sight again.
+            if self.fright:
+                self.fright -= 1
+                return True
             return False
+        self.fright = SHY_HOLD
         if abs(target[0] - cx) > SHY_DEAD_ZONE:
             self.facing_left = target[0] > cx
         return True

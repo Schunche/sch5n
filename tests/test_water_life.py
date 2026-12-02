@@ -12,7 +12,7 @@ import pytest
 from sch5n.client.render.weeds import strands
 from sch5n.game import mobs as mobs_module
 from sch5n.game.ambient import Ambience
-from sch5n.game.mobs import DRIFT_PULSE, DRIFT_PUSH, KINDS, Mob
+from sch5n.game.mobs import DRIFT_PULSE, DRIFT_PUSH, KINDS, SHY_HOLD, Mob
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.game.water_life import (
     KELP_DEPTH,
@@ -314,6 +314,27 @@ def test_a_cornered_shy_swimmer_holds_still(
         facing = mob.facing_left
     assert flips == 0
     assert abs(mob.body.x - corner) < TILE / 2
+
+
+@pytest.mark.parametrize("name", ["minnow", "glowfish", "tadpole", "crayfish"])
+def test_a_shy_swimmer_keeps_darting_a_moment_after_losing_sight(
+    content: Content, name: str
+) -> None:
+    """Else it would turn back at the edge of sight and shake there."""
+    tilemap, mob = in_lake(content, name, 4, BED - 1)
+    physics = content.game.physics
+    kind = KINDS[name]
+    for _ in range(60):
+        mob.tick(tilemap, physics, TILE, None)
+    start = mob.body.center[0]
+    player = (start + kind.sight * TILE / 2, mob.body.center[1])
+    mob.tick(tilemap, physics, TILE, player)
+    assert mob.facing_left
+    # The player is gone from sight: it still hurries on for a while.
+    for _ in range(SHY_HOLD - 2):
+        mob.tick(tilemap, physics, TILE, None)
+    assert mob.facing_left
+    assert start - mob.body.center[0] >= (SHY_HOLD - 2) * kind.flee_speed * 0.9
 
 
 def test_a_fish_leaps_out_and_falls_back_in(
