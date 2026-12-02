@@ -136,8 +136,10 @@ NARROW_TABLE = 250
 """Least width of the table beside the page buttons; a narrower window puts
 the page buttons above the table."""
 PAGE_GRID_COLUMNS = 2
-PAGE_GRID_ROWS = 3
-"""Columns and rows of the page buttons when they sit above the table."""
+"""Columns of the page buttons when they sit above the table."""
+TIGHT_GRID_COLUMNS = 3
+"""Columns of them in a window so short that even lower buttons leave the
+table no row."""
 ROW_LABEL_SIZE = 16
 LABEL_GAP = 8
 """Free space between a row's label and its buttons."""
@@ -760,6 +762,9 @@ class SettingsScene(Scene):
         self.in_game = in_game
         self.compact = False
         """Whether the buttons are lower, in a window that is very short."""
+        self.tight = False
+        """Whether the page buttons take fewer rows and the message a single
+        line, in a window too short even for lower buttons."""
         self.page = page
         self.rows: list[Row] = []
         self.scroll = 0.0
@@ -860,7 +865,7 @@ class SettingsScene(Scene):
         groups = [specs(self._footer_entries()), specs(self._game_entries())]
         width = self._panel_width()
         left = (self.app.screen[0] - width) / 2
-        self.compact = False
+        self.compact = self.tight = False
         place, block = self._best_footer(groups, left, width)
         # In a window too short even then, the buttons are made lower.
         if self._footer_room(block) < self._least_room():
@@ -868,9 +873,27 @@ class SettingsScene(Scene):
             place, block = self._best_footer(groups, left, width)
         margin = block + 2 * self.app.ui.px(FOOTER_MARGIN)
         self._place_panel(margin)
+        # The estimate may be off: lower buttons, then a closer page grid
+        # and message, until the table shows a row.
+        for step in ("compact", "tight"):
+            if not self._starved() or getattr(self, step):
+                continue
+            setattr(self, step, True)
+            place, block = self._best_footer(groups, left, width)
+            margin = block + 2 * self.app.ui.px(FOOTER_MARGIN)
+            self._place_panel(margin)
         top = self.panel.bottom + self.app.ui.px(FOOTER_MARGIN)
         self.buttons = place(groups, left, width, top)
         self.focus.follow(focused, self._stops())
+
+    def _starved(self) -> bool:
+        """Tell whether the page has rows but the table shows none of them.
+
+        Returns:
+            bool: True if no row fits the table's room.
+
+        """
+        return bool(self.rows) and not self.table.is_visible(0, 0)
 
     def _best_footer(
         self, groups: list[list[ButtonSpec]], left: float, width: float
@@ -923,7 +946,7 @@ class SettingsScene(Scene):
         style = self.app.ui
         pitch = self._high() + style.px(GAP)
         return (
-            (PAGE_GRID_ROWS + 1) * pitch
+            (self._grid_rows + 1) * pitch
             + self._message_height()
             + 2 * style.px(PANEL_PADDING)
         )
@@ -1126,8 +1149,23 @@ class SettingsScene(Scene):
         rows = max(len(self.rows), *(len(o) for o in PAGE_OPTIONS.values()))
         table = rows * pitch * lines + self._message_height()
         if grid:
-            return PAGE_GRID_ROWS * pitch + table
+            return self._grid_rows * pitch + table
         return max(sidebar, table)
+
+    @property
+    def _message_lines(self) -> int:
+        """Lines the message may wrap to: fewer in a very short window."""
+        return 1 if self.tight else MESSAGE_LINES
+
+    @property
+    def _grid_columns(self) -> int:
+        """Columns of the page buttons above the table."""
+        return TIGHT_GRID_COLUMNS if self.tight else PAGE_GRID_COLUMNS
+
+    @property
+    def _grid_rows(self) -> int:
+        """Rows of the page buttons above the table."""
+        return -(-len(Page) // self._grid_columns)
 
     def _message_height(self) -> float:
         """Height of the message under the table: its lines, wrapped.
@@ -1138,7 +1176,8 @@ class SettingsScene(Scene):
         """
         ui = self.app.ui
         line = self.app.text.measure("Mg", ui.font(MESSAGE_SIZE))[1]
-        return max(ui.px(MESSAGE_HEIGHT), MESSAGE_LINES * line + ui.px(GAP))
+        lines = self._message_lines
+        return max(ui.px(MESSAGE_HEIGHT), lines * line + ui.px(GAP))
 
     def _draw_message(self) -> None:
         """Write the message under the table, wrapped to the panel.
@@ -1153,17 +1192,18 @@ class SettingsScene(Scene):
         size = style.font(MESSAGE_SIZE)
         room = self.panel.w - 2 * self.gutter
         lines = wrap_to_width(app.text, self.message, size, room)
-        if len(lines) > MESSAGE_LINES:
-            rest = " ".join(lines[MESSAGE_LINES - 1 :])
+        count = self._message_lines
+        if len(lines) > count:
+            rest = " ".join(lines[count - 1 :])
             lines = [
-                *lines[: MESSAGE_LINES - 1],
+                *lines[: count - 1],
                 app.text.fit(rest, size, room),
             ]
         height = self._message_height()
-        step = height / MESSAGE_LINES
+        step = height / count
         top = self.panel.bottom - self.gutter - height
         # A single line sits in the middle of the room, as it always did.
-        top += (MESSAGE_LINES - len(lines)) * step / 2
+        top += (count - len(lines)) * step / 2
         for number, line in enumerate(lines):
             self._text(
                 line,
@@ -1209,7 +1249,7 @@ class SettingsScene(Scene):
             if grid:
                 self.sidebar = self._page_grid(left, top, inner, pitch)
                 table_left = left
-                top += PAGE_GRID_ROWS * pitch
+                top += self._grid_rows * pitch
             else:
                 self.sidebar = button_stack(
                     specs((f"page:{page}", tr(page)) for page in Page),
@@ -1227,6 +1267,10 @@ class SettingsScene(Scene):
             self._place_table(table_left, top, pitch, stacked=stacked)
             if not self._labels_cut() and self._pages_fit():
                 break
+        if self.table.stacked and self._starved():
+            # Not even one stacked row fits: beside its buttons a label is
+            # cut, but the row can be used.
+            self._place_table(table_left, top, pitch, stacked=False)
         self.scroll = self.table.clamp_scroll(self.scroll)
 
     def _pages_fit(self) -> bool:
@@ -1243,27 +1287,60 @@ class SettingsScene(Scene):
     def _page_grid(
         self, left: float, top: float, width: float, pitch: float
     ) -> list[Button]:
-        """Place the page buttons in two columns.
+        """Place the page buttons in columns.
 
         Returns:
             list[Button]: One per page, in reading order.
 
         """
         px = self.app.ui.px
-        each = (width - px(GAP)) / PAGE_GRID_COLUMNS
+        columns = self._grid_columns
+        widths = self._grid_widths(width - (columns - 1) * px(GAP))
+        starts = [left + sum(widths[:c]) + c * px(GAP) for c in range(columns)]
         return [
             Button(
                 f"page:{page}",
                 tr(page),
                 Rect(
-                    left + (i % PAGE_GRID_COLUMNS) * (each + px(GAP)),
-                    top + (i // PAGE_GRID_COLUMNS) * pitch,
-                    each,
+                    starts[i % columns],
+                    top + (i // columns) * pitch,
+                    widths[i % columns],
                     pitch - px(GAP),
                 ),
             )
             for i, page in enumerate(Page)
         ]
+
+    def _grid_widths(self, room: float) -> list[float]:
+        """Split the width of the page grid between its columns.
+
+        Columns are alike, unless a label would be cut: then each column
+        takes what its longest label needs, and shrinks only if all of
+        them together do not fit.
+
+        Returns:
+            list[float]: One width per column.
+
+        """
+        columns = self._grid_columns
+        equal = room / columns
+        text, style = self.app.text, self.app.ui
+        need = [
+            group_width(
+                text,
+                specs((f"page:{p}", tr(p)) for p in list(Page)[c::columns]),
+                style,
+                0.0,
+            )
+            for c in range(columns)
+        ]
+        if max(need) <= equal:
+            return [equal] * columns
+        total = sum(need)
+        if total >= room:
+            return [room * n / total for n in need]
+        spare = (room - total) / columns
+        return [n + spare for n in need]
 
     def _place_table(
         self, left: float, top: float, pitch: float, *, stacked: bool
