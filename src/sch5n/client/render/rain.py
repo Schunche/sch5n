@@ -193,12 +193,9 @@ def draw_snow(  # ruff: ignore[too-many-arguments, too-many-positional-arguments
     x = (across * w + sway + time * wind * 0.8) % (w + 20) - 10
     # One lookup of the ground for all of the flakes, not one each.
     gone = np.zeros(count, dtype=bool) if floor is None else fall > floor.at(x)
-    for index in np.flatnonzero(~gone):
-        batch.shape(
-            (x[index], fall[index] - size[index], size[index], size[index]),
-            color,
-            pixel=0,
-        )
+    batch.shapes(
+        np.stack((x, fall - size, size, size), axis=1)[~gone], color, pixel=0
+    )
 
 
 def draw_fog(

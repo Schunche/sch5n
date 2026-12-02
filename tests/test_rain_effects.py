@@ -44,7 +44,9 @@ def test_snow_flakes_follow_the_amount() -> None:
     """Snow queues a veil and a flake per count."""
     batch = MagicMock()
     rain.draw_snow(batch, SCREEN, 0.5, 7, wind=1.0)
-    assert batch.shape.call_count == 1 + int(rain.MAX_FLAKES * 0.5)
+    assert batch.shape.call_count == 1
+    (flakes, _color), _ = batch.shapes.call_args
+    assert len(flakes) == int(rain.MAX_FLAKES * 0.5)
 
 
 def test_fog_queues_haze_and_bands() -> None:

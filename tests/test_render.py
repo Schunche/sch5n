@@ -5334,6 +5334,20 @@ def test_many_shapes_at_once_look_like_one_at_a_time(app: App) -> None:
         app.batch.shapes(rects, (0.2, 0.4, 0.9, 0.7), pixel=pixel)
         app.batch.flush()
         assert (read_pixels(app) == singly).all()
+    # Each with a colour of its own.
+    colors = rng.random((SOME_SHAPES, 4))
+    for pixel in (None, 0):
+        app.clear(RED)
+        app.batch.begin(app.screen)
+        for rect, color in zip(rects.tolist(), colors.tolist(), strict=True):
+            app.batch.shape(tuple(rect), tuple(color), pixel=pixel)
+        app.batch.flush()
+        singly = read_pixels(app).copy()
+        app.clear(RED)
+        app.batch.begin(app.screen)
+        app.batch.shapes(rects, colors, pixel=pixel)
+        app.batch.flush()
+        assert (read_pixels(app) == singly).all()
 
 
 def test_stars_keep_their_size_wherever_they_stand() -> None:
@@ -5347,7 +5361,7 @@ def test_stars_keep_their_size_wherever_they_stand() -> None:
         ui_pixel = 3
 
         def __init__(self) -> None:
-            self.shapes: list[
+            self.drawn: list[
                 tuple[tuple[float, ...], tuple[float, ...], object]
             ] = []
 
@@ -5358,15 +5372,25 @@ def test_stars_keep_their_size_wherever_they_stand() -> None:
             *_args: float,
             pixel: float | None = None,
         ) -> None:
-            self.shapes.append((rect, color, pixel))
+            self.drawn.append((rect, color, pixel))
+
+        def shapes(
+            self,
+            rects: np.ndarray,
+            colors: np.ndarray,
+            *,
+            pixel: float | None = None,
+        ) -> None:
+            for rect, color in zip(rects, colors, strict=True):
+                self.shape(tuple(rect), tuple(color), pixel=pixel)
 
     sizes = set()
     for horizon in (400.0, 401.0, 402.0, 403.0):
         batch = Recorder()
         draw_stars_and_moon(batch, (1280, 720), horizon, 0.0)  # type: ignore[arg-type]
-        stars = [s for s in batch.shapes if s[0][2] in {3, 6}]
+        stars = [s for s in batch.drawn if s[0][2] in {3, 6}]
         sizes.add(len(stars))
-        assert all(pixel == 0 for _, _, pixel in batch.shapes)
+        assert all(pixel == 0 for _, _, pixel in batch.drawn)
         assert {rect[2] for rect, _, _ in stars} == {3, 6}
         assert all(rect[2] == rect[3] for rect, _, _ in stars)
     assert len(STARS) > 0

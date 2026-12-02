@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import random
 from typing import TYPE_CHECKING, NamedTuple
+
+import numpy as np
 
 from sch5n.client.render.batch import rgba
 from sch5n.game.daylight import (
@@ -231,6 +234,81 @@ def moon_bitmap(moon_phase: float) -> list[str]:
     return rows
 
 
+MOON_KINDS = ("#", "o", ".")
+"""The kinds of cell of the moon: lit, a crater, the dark side."""
+
+
+@functools.lru_cache(maxsize=16)
+def _moon_cells(
+    moon_phase: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """List the cells of the moon at a phase, row by row.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, np.ndarray]: The column, the row and
+        the kind (an index of `MOON_KINDS`) of every cell that is drawn.
+
+    """
+    found = [
+        (column, row, MOON_KINDS.index(cell))
+        for row, line in enumerate(moon_bitmap(moon_phase))
+        for column, cell in enumerate(line)
+        if cell != " "
+    ]
+    columns, rows, kinds = (
+        np.array(values, dtype=np.int64) for values in zip(*found, strict=True)
+    )
+    return columns, rows, kinds
+
+
+def _star_table() -> np.ndarray:
+    """Lay the stars out in columns, so a frame works them all out at once.
+
+    Returns:
+        np.ndarray: One row per star: across, up, brightness, size, twinkle
+        rate, twinkle offset, and red, green and blue as shares of 1.
+
+    """
+    return np.array(
+        [
+            (
+                star.across,
+                star.up,
+                star.brightness,
+                star.size,
+                star.rate,
+                star.offset,
+                *(c / 255 for c in star.tint),
+            )
+            for star in STARS
+        ],
+        dtype=np.float64,
+    )
+
+
+_STAR_COLUMNS = _star_table()
+
+
+def _star_light(night: float, lift: float, clock: int) -> np.ndarray:
+    """Tell how brightly each star shines.
+
+    Returns:
+        np.ndarray: The opacity of every star, from 0 to 1.
+
+    """
+    brightness, rate, offset = (
+        _STAR_COLUMNS[:, 2],
+        _STAR_COLUMNS[:, 4],
+        _STAR_COLUMNS[:, 5],
+    )
+    wave = 0.5 + 0.5 * np.sin(clock * rate + offset)
+    # A steady star (rate 0) keeps all its light, a twinkling one loses
+    # some of it.
+    light = brightness * np.where(rate != 0, 1.0 - TWINKLE_DEPTH * wave, 1.0)
+    shining: np.ndarray = np.minimum(1.0, night * light * lift)
+    return shining
+
+
 def _draw_stars(
     batch: SpriteBatch,
     sky: tuple[float, float, float],
@@ -240,23 +318,44 @@ def _draw_stars(
 ) -> None:
     """Draw the stars of a sky `(width, horizon_y, span)` high."""
     width, horizon_y, span = sky
-    scale = batch.ui_pixel / STAR_SIZE
-    for star in STARS:
-        y = horizon_y - 8 - star.up * span
-        if y < 0 or y > horizon_y:
-            continue
-        light = star.brightness
-        if star.rate:
-            wave = 0.5 + 0.5 * math.sin(clock * star.rate + star.offset)
-            light *= 1.0 - TWINKLE_DEPTH * wave
-        # Whole screen pixels (`pixel=0`): in the interface's chunky pixels a
-        # big star was one or two of them depending on where it stood.
-        side = round(star.size * scale)
-        batch.shape(
-            (round(star.across * width), round(y), side, side),
-            rgba(star.tint, min(1.0, night * light * lift)),
-            pixel=0,
+    across, up, size = (_STAR_COLUMNS[:, i] for i in (0, 1, 3))
+    y = horizon_y - 8 - up * span
+    shown = (y >= 0) & (y <= horizon_y)
+    # Whole screen pixels (`pixel=0`): in the interface's chunky pixels a
+    # big star was one or two of them depending on where it stood.
+    side = np.rint(size * (batch.ui_pixel / STAR_SIZE))
+    colors = np.empty((len(STARS), 4), dtype=np.float64)
+    colors[:, :3] = _STAR_COLUMNS[:, 6:]
+    colors[:, 3] = _star_light(night, lift, clock)
+    rects = np.stack((np.rint(across * width), np.rint(y), side, side), axis=1)
+    batch.shapes(rects[shown], colors[shown], pixel=0)
+
+
+def _draw_moon(
+    batch: SpriteBatch,
+    corner: tuple[int, int],
+    moon_phase: float,
+    brightness: tuple[float, float],
+) -> None:
+    """Draw the moon, a block at a time, with its top left at `corner`.
+
+    `brightness` is how much brighter than the sky's colours it is made, and
+    how opaque it is.
+    """
+    lift, night = brightness
+    columns, rows, kinds = _moon_cells(moon_phase)
+    # The colour and the strength of each of the kinds of cell.
+    palette = np.empty((len(MOON_KINDS), 4), dtype=np.float64)
+    for index, cell in enumerate(MOON_KINDS):
+        color = tuple(min(255, round(c * lift)) for c in MOON_COLORS[cell])
+        palette[index] = rgba(
+            color, night * (DARK_SIDE_ALPHA if cell == "." else 1.0)
         )
+    rects = np.empty((len(columns), 4), dtype=np.float64)
+    rects[:, 0] = corner[0] + columns * MOON_CELL
+    rects[:, 1] = corner[1] + rows * MOON_CELL
+    rects[:, 2:] = MOON_CELL
+    batch.shapes(rects, palette[kinds], pixel=0)
 
 
 class SunDisc(NamedTuple):
@@ -339,24 +438,7 @@ def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional
     moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
     if moon_up <= MOON_HIDDEN_BELOW:
         return
-    moon_lift = min(lift, MOON_LIFT)
     y = horizon_y - moon_up * span
     size = MOON_SIZE * MOON_CELL
-    left, top = round(moon_across * width - size / 2), round(y - size / 2)
-    for row, line in enumerate(moon_bitmap(moon_phase)):
-        for column, cell in enumerate(line):
-            if cell == " ":
-                continue
-            color = tuple(
-                min(255, round(c * moon_lift)) for c in MOON_COLORS[cell]
-            )
-            batch.shape(
-                (
-                    left + column * MOON_CELL,
-                    top + row * MOON_CELL,
-                    MOON_CELL,
-                    MOON_CELL,
-                ),
-                rgba(color, night * (DARK_SIDE_ALPHA if cell == "." else 1.0)),
-                pixel=0,
-            )
+    corner = round(moon_across * width - size / 2), round(y - size / 2)
+    _draw_moon(batch, corner, moon_phase, (min(lift, MOON_LIFT), night))

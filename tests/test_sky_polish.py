@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import glfw
@@ -10,18 +11,32 @@ import moderngl
 import pytest
 
 from sch5n.client.app import App, Options
+from sch5n.client.render.batch import rgba
 from sch5n.client.render.daynight import (
     DARK_SIDE_ALPHA,
+    MAX_DARKNESS,
     MOON_CELL,
+    MOON_COLORS,
+    MOON_LIFT,
+    MOON_SIZE,
+    STAR_SIZE,
+    STARS,
+    TWINKLE_DEPTH,
     draw_stars_and_moon,
+    moon_bitmap,
+    sky_span,
+    sun_position,
 )
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
+from sch5n.game.daylight import daylight
 from sch5n.world.save import World
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    import numpy as np
 
 TILE = 32
 SUN_TOLERANCE = 6
@@ -37,7 +52,7 @@ class Recorder:
 
     def __init__(self) -> None:
         """Start with nothing drawn."""
-        self.shapes: list[tuple[tuple[float, ...], tuple[float, ...]]] = []
+        self.drawn: list[tuple[tuple[float, ...], tuple[float, ...]]] = []
 
     def shape(
         self,
@@ -47,7 +62,17 @@ class Recorder:
         **_options: float,
     ) -> None:
         """Remember a shape."""
-        self.shapes.append((rect, color))
+        self.drawn.append((rect, color))
+
+    def shapes(
+        self,
+        rects: np.ndarray,
+        colors: np.ndarray,
+        **_options: float,
+    ) -> None:
+        """Remember each row as a shape."""
+        for rect, color in zip(rects, colors, strict=True):
+            self.shape(tuple(rect), tuple(color))
 
 
 def test_the_dark_side_of_the_moon_lets_the_sky_shine_through() -> None:
@@ -55,12 +80,12 @@ def test_the_dark_side_of_the_moon_lets_the_sky_shine_through() -> None:
     batch = Recorder()
     # Midnight: the moon stands high, the sky is all night.
     draw_stars_and_moon(batch, (1280, 720), 400.0, 0.0, 0.0)  # type: ignore[arg-type]
-    cells = [c for r, c in batch.shapes if r[2] == MOON_CELL]
+    cells = [c for r, c in batch.drawn if r[2] == MOON_CELL]
     assert cells
     assert {round(c[3], 3) for c in cells} == {round(DARK_SIDE_ALPHA, 3)}
     batch = Recorder()
     draw_stars_and_moon(batch, (1280, 720), 400.0, 0.0, 0.5)  # type: ignore[arg-type]
-    alphas = {round(c[3], 3) for r, c in batch.shapes if r[2] == MOON_CELL}
+    alphas = {round(c[3], 3) for r, c in batch.drawn if r[2] == MOON_CELL}
     # A full moon has lit cells at full strength.
     assert 1.0 in alphas
 
@@ -102,7 +127,7 @@ def test_snow_stops_at_the_floor_too() -> None:
 
     batch = MagicMock()
     rain.draw_snow(batch, (640, 360), 1.0, 9, floor=None)
-    free = batch.shape.call_count
+    free = len(batch.shapes.call_args.args[0])
     batch = MagicMock()
     rain.draw_snow(
         batch,
@@ -111,8 +136,8 @@ def test_snow_stops_at_the_floor_too() -> None:
         9,
         floor=rain.Floor(0.0, 32.0, np.full(20, 180.0)),
     )
-    assert batch.shape.call_count < free
-    flakes = [call.args[0] for call in batch.shape.call_args_list[1:]]
+    flakes = batch.shapes.call_args.args[0]
+    assert 0 < len(flakes) < free
     assert all(rect[1] + rect[3] <= 180.0 + 4.0 for rect in flakes)
 
 
@@ -307,3 +332,81 @@ def test_rain_turns_to_snow_over_a_moment_at_a_border(app: App) -> None:
         look(20)
     assert renderer.snow_mix > MOSTLY_SNOW
     play.leave(save=False)
+
+
+def plain_stars_and_moon(  # ruff: ignore[too-many-locals]
+    batch: Recorder,
+    horizon_y: float,
+    day_phase: float,
+    moon_phase: float,
+    clock: int,
+) -> None:
+    """Queue the stars and the moon a shape at a time, as first written."""
+    screen = (1280, 720)
+    width, _ = screen
+    night = 1.0 - daylight(day_phase)
+    lift = 1.0 / (1.0 - MAX_DARKNESS * night)
+    span = sky_span(horizon_y, screen[1])
+    scale = batch.ui_pixel / STAR_SIZE
+    for star in STARS:
+        y = horizon_y - 8 - star.up * span
+        if y < 0 or y > horizon_y:
+            continue
+        light = star.brightness
+        if star.rate:
+            wave = 0.5 + 0.5 * math.sin(clock * star.rate + star.offset)
+            light *= 1.0 - TWINKLE_DEPTH * wave
+        side = round(star.size * scale)
+        batch.shape(
+            (round(star.across * width), round(y), side, side),
+            rgba(star.tint, min(1.0, night * light * lift)),
+        )
+    moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
+    moon_lift = min(lift, MOON_LIFT)
+    y = horizon_y - moon_up * span
+    size = MOON_SIZE * MOON_CELL
+    left, top = round(moon_across * width - size / 2), round(y - size / 2)
+    for row, line in enumerate(moon_bitmap(moon_phase)):
+        for column, cell in enumerate(line):
+            if cell == " ":
+                continue
+            color = tuple(
+                min(255, round(c * moon_lift)) for c in MOON_COLORS[cell]
+            )
+            batch.shape(
+                (
+                    left + column * MOON_CELL,
+                    top + row * MOON_CELL,
+                    MOON_CELL,
+                    MOON_CELL,
+                ),
+                rgba(color, night * (DARK_SIDE_ALPHA if cell == "." else 1.0)),
+            )
+
+
+def test_stars_and_moon_are_queued_as_they_were_one_shape_at_a_time() -> None:
+    """Working them out for all at once queues the same rectangles, colours."""
+    screen = (1280, 720)
+    for horizon in (300.0, 400.5, 720.0):
+        for day_phase in (0.0, 0.1, 0.8, 0.95):
+            if daylight(day_phase) >= 1.0:
+                continue
+            for moon in (0.0, 0.125, 0.5, 0.75):
+                for clock in (0, 77, 12345):
+                    new, old = Recorder(), Recorder()
+                    draw_stars_and_moon(
+                        new,  # type: ignore[arg-type]
+                        screen,
+                        horizon,
+                        day_phase,
+                        moon,
+                        clock,
+                    )
+                    plain_stars_and_moon(old, horizon, day_phase, moon, clock)
+                    assert new.drawn, (horizon, day_phase)
+                    assert len(new.drawn) == len(old.drawn)
+                    for (r1, c1), (r2, c2) in zip(
+                        new.drawn, old.drawn, strict=True
+                    ):
+                        assert r1 == pytest.approx(r2, abs=0)
+                        assert c1 == pytest.approx(c2, abs=1e-12)

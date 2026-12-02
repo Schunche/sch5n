@@ -283,14 +283,15 @@ class SpriteBatch:
     def shapes(
         self,
         rects: np.ndarray,
-        color: RGBA,
+        color: RGBA | np.ndarray,
         *,
         pixel: float | None = None,
     ) -> None:
-        """Queue many plain rectangles of one color at once.
+        """Queue many plain rectangles at once.
 
         Gives what a `shape` call for each row of `rects` (`(n, 4)` floats
-        of `x, y, w, h`) would, without a Python call for every one.
+        of `x, y, w, h`) would, without a Python call for every one. `color`
+        is one for all of them, or a row of `(n, 4)` floats for each.
         """
         count = len(rects)
         if count == 0:
