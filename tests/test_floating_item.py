@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.client.world_view import draw_floating_items
 from sch5n.game.config import FloatingItemConfig
 from sch5n.game.floating_item import (
     FREE_EVERY,
@@ -134,3 +136,36 @@ def test_a_failed_search_for_room_is_not_repeated_until_tiles_change(
     tilemap.set(col + 2, row, 0)
     settle(item, tilemap)
     assert is_free(item, tilemap)
+
+
+class _Batch:
+    """Remember the rectangles of the sprites queued."""
+
+    def __init__(self) -> None:
+        self.rects: list[tuple[float, float, float, float]] = []
+
+    def sprite(
+        self,
+        atlas: object,
+        rect: tuple[float, float, float, float],
+        region: object,
+    ) -> None:
+        """Take a sprite."""
+        del atlas, region
+        self.rects.append(rect)
+
+
+@pytest.mark.parametrize("name", ["torch", "stick", "iron_pickaxe"])
+def test_a_dropped_item_is_drawn_resting_on_what_it_lies_on(
+    content: Content, name: str
+) -> None:
+    """The picture's bottom is on the ground, not a quarter in the block."""
+    item = FloatingItem(ItemStack(content.items[name], 1), (0.0, 0.0))
+    # Smaller than the drop size, as pictures of small items are.
+    region = SimpleNamespace(width=10, height=12)
+    assets = SimpleNamespace(atlas=None, ground_items={name: region})
+    batch = _Batch()
+    draw_floating_items(batch, assets, [item])  # type: ignore[arg-type]
+    (x, y, w, h) = batch.rects[0]
+    assert y + h == item.body.y + item.body.h
+    assert x + w / 2 == item.body.center[0]

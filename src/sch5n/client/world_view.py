@@ -1275,12 +1275,15 @@ def draw_floating_items(
     """Queue dropped items."""
     for floating in items:
         r = floating.sprite_rect
+        body = floating.body
         region = assets.ground_items[floating.stack.item.name]
         w, h = region.width, region.height
-        # At their own size, images sit on the bottom, centered.
+        # At their own size, images are centered and rest on the bottom of
+        # the collision box, which is the ground they lie on; the sprite's
+        # own bottom lies a quarter of its size below that, in the block.
         batch.sprite(
             assets.atlas,
-            (r.x + (r.w - w) / 2, r.y + r.h - h, w, h),
+            (r.x + (r.w - w) / 2, body.y + body.h - h, w, h),
             region,
         )
 
