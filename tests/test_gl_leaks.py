@@ -9,10 +9,12 @@ those that were dropped without being released (a leak for good).
 from __future__ import annotations
 
 import gc
+import io
 from typing import TYPE_CHECKING
 
 import glfw
 import moderngl
+import pygame
 import pytest
 from moderngl import InvalidObject
 
@@ -26,6 +28,7 @@ from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from sch5n.client.scenes.base import Scene
 
@@ -190,3 +193,93 @@ def test_a_new_font_reaches_every_holder_of_the_text_renderer(
     del play, held
     assert dropped_objects(app) == 0
     assert live_objects() <= before
+
+
+def test_changing_the_settings_that_rebuild_things_leaks_nothing(
+    app: App,
+) -> None:
+    """Language, font, theme, GUI scale, size and menu background, cycled.
+
+    Each change rebuilds something (the text renderer and its atlas, the
+    layouts, the viewport); none may leave graphics objects behind, in a
+    menu or in a game.
+    """
+    play = PlayScene.singleplayer(app)
+    menu = MainMenu(app)
+    for scene in (menu, play):
+        frame(app, scene)
+    # The start of an ES context leaves an error that the first read clears.
+    _ = app.ctx.error
+    dropped_objects(app)
+    changes: list[dict[str, object]] = [
+        {"language": "hu"},
+        {"font": "pixelify"},
+        {"theme": "forest"},
+        {"gui_scale": 2.0},
+        {"gui_scale": 0.67},
+        {"gui_scale": None},
+        {"menu_background": "theme"},
+        {"window_width": 800, "window_height": 600},
+        {"language": "en", "font": "vt323", "theme": "dusk"},
+        {"menu_background": "world"},
+        {"window_width": 1280, "window_height": 720},
+    ]
+    counts: list[int] = []
+    try:
+        for _ in range(3):
+            for change in changes:
+                app.update_settings(**change)
+                for scene in (menu, play):
+                    scene.layout()
+                    frame(app, scene)
+                    assert app.ctx.error == "GL_NO_ERROR"
+            counts.append(live_objects())
+    finally:
+        app.update_settings(
+            language=None,
+            font="vt323",
+            theme="dusk",
+            gui_scale=None,
+            menu_background="world",
+            window_width=1280,
+            window_height=720,
+        )
+        play.leave(save=False)
+        play.on_exit()
+    assert dropped_objects(app) == 0
+    # The first round fills the caches of the new texts and sizes.
+    assert counts[-1] == counts[1]
+
+
+def test_turning_a_resource_pack_on_and_off_leaks_nothing(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pack that changes a tile, then none, over and over."""
+    surface = pygame.Surface((8, 8), pygame.SRCALPHA)
+    surface.fill((255, 0, 0, 255))
+    data = io.BytesIO()
+    pygame.image.save(surface, data, "x.png")
+    pack = tmp_path / "red"
+    (pack / "textures" / "tile").mkdir(parents=True)
+    (pack / "textures" / "tile" / "stone.png").write_bytes(data.getvalue())
+    (pack / "pack.json").write_text("{}")
+    monkeypatch.setattr(app, "packs_dir", tmp_path)
+    play = PlayScene.singleplayer(app)
+    frame(app, play)
+    _ = app.ctx.error
+    dropped_objects(app)
+    counts: list[int] = []
+    try:
+        for _ in range(4):
+            for packs in (["red"], []):
+                app.update_settings(resource_packs=packs)
+                assert not app.resource_notice
+                frame(app, play)
+                assert app.ctx.error == "GL_NO_ERROR"
+            counts.append(live_objects())
+    finally:
+        app.update_settings(resource_packs=[])
+        play.leave(save=False)
+        play.on_exit()
+    assert dropped_objects(app) == 0
+    assert counts[-1] == counts[0]
