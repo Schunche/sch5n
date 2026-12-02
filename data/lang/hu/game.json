@@ -157,6 +157,7 @@
  "You wrote on the sign.": "Írtál a táblára.",
  "No sign within reach.": "Nincs tábla elérhető közelségben.",
  "You have no tamed wolves.": "Nincsenek szelídített farkasaid.",
+ "Called a wolf to your side.": "Egy farkas az oldaladhoz hívva.",
  "Called {count} wolves to your side.": "{count} farkas az oldaladhoz hívva.",
  "Pup at x {x}, y {y}: {health}/{max_health} health, sitting.": "Kölyökfarkas: x {x}, y {y}, élet: {health}/{max_health}, állapot: ül.",
  "Pup at x {x}, y {y}: {health}/{max_health} health, following.": "Kölyökfarkas: x {x}, y {y}, élet: {health}/{max_health}, állapot: követ.",

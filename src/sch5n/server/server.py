@@ -1719,7 +1719,12 @@ class Server:
             for pet in pets:
                 pet.body.x, pet.body.y = player.body.x, player.body.y
                 pet.body.vx = pet.body.vy = 0.0
-            _tell(client, f"Called {len(pets)} wolves to your side.")
+            _tell(
+                client,
+                "Called a wolf to your side."
+                if len(pets) == 1
+                else f"Called {len(pets)} wolves to your side.",
+            )
             return
         for pet in pets:
             x, y = (int(v // size) for v in pet.body.center)
