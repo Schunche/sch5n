@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 19
+TERRAIN_VERSION = 20
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -137,6 +137,13 @@ mouth or a ravine: the wall began 3 rows under the unbroken ground line, so
 where a mouth or ravine cut through that line the wall stood in the sky, a
 flat topped patch (or a stair of them along a cliff) stuck onto a hillside.
 A wall now begins where the column is closed over again."""
+VARIETY_VERSION = 20
+"""First terrain version with small rocks in every biome (of the biome's own
+stone, mossy where it is damp), heaps of different widths, heights and
+peaks, fallen logs of the biome's own wood, in different lengths and
+sometimes piled, and dead bushes and ferns in patches of one to three,
+where only the mountains had boulders of one shape, only plains and forest
+logs of two woods and every bush stood alone."""
 LUSH_WAVES = (48.0, 14.0)
 """Wavelengths of the coarse and the fine noise a stretch's lushness is made
 of."""
@@ -424,6 +431,46 @@ LOG_CHANCE = {"forest": 0.8, "plains": 0.35}
 """Columns per cell, and chance per biome that a cell has a fallen log."""
 LOG_LENGTH = (3, 5)
 """Shortest and longest fallen log, in tiles."""
+LOGS = {
+    "forest": (0.8, ("oak_log", "birch_log"), (3, 6)),
+    "plains": (0.35, ("oak_log", "birch_log"), (2, 5)),
+    "jungle": (0.5, ("jungle_log",), (3, 6)),
+    "swamp": (0.4, ("oak_log",), (2, 5)),
+    "tundra": (0.3, ("pine_log",), (2, 4)),
+}
+"""Chance that a cell of `LOG_CELL` columns has a fallen log, the woods it
+may be of, and its shortest and longest length, by biome (version 20)."""
+LOG_PILE = 0.25
+"""Share of the fallen logs that have another log on their middle (those
+that lie on level ground, at least three long)."""
+ROCK_CELL = 17
+"""Columns per cell; each holds at most one small rock heap (version 20)."""
+ROCKS = {
+    "plains": (0.3, ("stone", "mossy_stone"), 3, 2),
+    "forest": (0.5, ("stone", "mossy_stone"), 4, 2),
+    "jungle": (0.4, ("stone", "mossy_stone"), 4, 2),
+    "swamp": (0.35, ("stone", "mossy_stone"), 3, 2),
+    "tundra": (0.3, ("stone", "cobblestone"), 4, 2),
+    "mountains": (0.75, ("stone", "cobblestone"), 6, 3),
+    "desert": (0.3, ("sandstone", "sandstone"), 4, 2),
+    "badlands": (0.5, ("terracotta", "red_sandstone"), 5, 3),
+}
+"""Chance that a cell has a rock heap, the base and the top block it is made
+of (moss only where it is damp) and its widest and tallest, by biome."""
+ROCK_SLOPE = 2
+"""Most rows the ground may rise and fall under a rock heap."""
+BUSH_CELL = 9
+"""Columns per cell of dead bushes and ferns (version 20)."""
+BUSH_PATCH = 0.3
+"""Chance per cell of dry sand that a patch of dead bushes starts in it."""
+FERNS = {"forest": 0.14, "plains": 0.05, "swamp": 0.1}
+"""Chance per cell that a patch of ferns grows in the biome (version 20)."""
+BUSH_WIDTH = 3
+"""Most columns in a patch of dead bushes or ferns."""
+LOG_PILE_FROM = 4
+"""Shortest log that may have another on its middle."""
+LOG_PILE_TOP = 2
+"""Most logs of the top row of a pile."""
 STONE_HEAP_CHANCE = {"forest": 0.35, "plains": 0.2}
 """Chance that a cell of a biome has a small mossy rock (before terrain
 version 7)."""
@@ -670,6 +717,9 @@ _FEATURES = {
         "lush_wild",
         "lush_log",
         "lush_fine",
+        "lush_rock",
+        "rock",
+        "bush",
     ))
 }
 
@@ -3746,6 +3796,10 @@ class Terrain:
             list[str]: Block names from the ground upwards.
 
         """
+        if self.version >= VARIETY_VERSION:
+            yield from self._heaps(x, ground, biome)
+            yield from self._fallen(x, ground, biome)
+            return
         if biome == "mountains":
             lift = self._heap(x, BOULDER_CHANCE, 3)
             if lift:
@@ -3758,6 +3812,119 @@ class Terrain:
             lift = self._heap(x, STONE_HEAP_CHANCE[biome], 2)
             if lift and ground < WATER_LEVEL - BEACH_ROWS:
                 yield ["cobblestone"] * lift
+
+    def _heaps(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+        """Yield the small rock heap that covers a column, if one does.
+
+        A cell of columns holds at most one heap, whose width, tallest
+        point and place along the cell all differ; it only stands on
+        ground that is nearly level, so it never reaches over a drop
+        (version 20).
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        spec = ROCKS.get(biome)
+        if spec is None or ground >= WATER_LEVEL - 1:
+            return
+        chance, (base, cap), widest, tallest = spec
+        cell = x // ROCK_CELL
+        bits = int(hash2(self._salts["rock"], cell, 0))
+        chance *= self.lush("rock", cell * ROCK_CELL + ROCK_CELL // 2)
+        if (bits & 0xFFFF) / 65536 >= chance:
+            return
+        width = 2 + (bits >> 16) % (widest - 1)
+        start = cell * ROCK_CELL + 1 + (bits >> 20) % (ROCK_CELL - width - 1)
+        if not start <= x < start + width:
+            return
+        grounds = [self.surface(c) for c in range(start, start + width)]
+        if (
+            max(grounds) - min(grounds) > ROCK_SLOPE
+            or max(grounds) >= WATER_LEVEL - 1
+        ):
+            return
+        if self._crowded(start, width):
+            return
+        peak = (bits >> 24) % width
+        high = min(tallest, 1 + width // 2)
+        lift = max(1, high - abs(x - start - peak))
+        yield [base] * (lift - 1) + [cap]
+
+    def _fallen(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
+        """Yield the fallen log that covers a column, if one does.
+
+        Each biome has the wood of its own trees, and the lengths differ;
+        some logs have another log lying on their middle (version 20).
+
+        Yields:
+            list[str]: Block names from the ground upwards.
+
+        """
+        spec = LOGS.get(biome)
+        if spec is None or ground >= WATER_LEVEL - BEACH_ROWS:
+            return
+        chance, woods, (shortest, longest) = spec
+        cell = x // LOG_CELL
+        bits = int(hash2(self._salts["decor"], cell, 7))
+        chance *= self.lush("log", cell * LOG_CELL + LOG_CELL // 2)
+        if (bits & 0xFFFF) / 65536 >= chance:
+            return
+        length = shortest + (bits >> 20) % (longest - shortest + 1)
+        start = cell * LOG_CELL + 1 + (bits >> 16) % (LOG_CELL - length - 2)
+        if not start <= x < start + length:
+            return
+        grounds = [self.surface(c) for c in range(start, start + length)]
+        if max(grounds) - min(grounds) > 1 or max(grounds) >= (
+            WATER_LEVEL - BEACH_ROWS
+        ):
+            return
+        if self._crowded(start, length):
+            return
+        wood = woods[(bits >> 28) % len(woods)]
+        piled = (
+            length >= LOG_PILE_FROM
+            and max(grounds) == min(grounds)
+            and ((bits >> 36) & 0xFF) / 256 < LOG_PILE
+            and start < x < min(start + length - 1, start + LOG_PILE_TOP + 1)
+        )
+        yield [wood, wood] if piled else [wood]
+
+    def _crowded(self, start: int, width: int) -> bool:
+        """Tell whether something would take a column of a heap or a log.
+
+        A trunk beside it, a building or the mouth of a cave would leave a
+        pillar of what is left (version 20).
+
+        Returns:
+            bool: True if the run of columns should stay bare.
+
+        """
+        return bool(
+            self._trees_near(start - 1, start + width + 1)
+            or any(
+                self.opening_at(c) or self.is_built(c)
+                for c in range(start - 1, start + width + 1)
+            )
+        )
+
+    def _in_patch(self, x: int, chance: float, salt: str) -> bool:
+        """Tell whether a column is in a patch of one to three bushes.
+
+        A cell of columns starts at most one patch, of its own width and
+        place, so bushes stand in little groups (version 20).
+
+        Returns:
+            bool: True if the column is one of the patch's.
+
+        """
+        cell = x // BUSH_CELL
+        bits = int(hash2(self._salts[salt], cell, 0))
+        if (bits & 0xFFFF) / 65536 >= chance:
+            return False
+        width = 1 + (bits >> 16) % BUSH_WIDTH
+        start = cell * BUSH_CELL + (bits >> 20) % (BUSH_CELL - width + 1)
+        return start <= x < start + width
 
     def _flat(self, x: int, ground: int, biome: str) -> Iterator[list[str]]:
         """Yield the dead bush or cactus of a column of dry desert sand.
@@ -3773,6 +3940,14 @@ class Terrain:
         lush = self.lush("bush", x)
         if top == "sand" and (bits & 0xFFFF) < CACTUS_CHANCE * lush * 65536:
             yield ["cactus"] * (1 + (bits >> 16) % 3)
+        elif self.version >= VARIETY_VERSION:
+            cell = x // BUSH_CELL
+            if self._in_patch(
+                x,
+                BUSH_PATCH * self.lush("bush", cell * BUSH_CELL),
+                "bush",
+            ):
+                yield ["dead_bush"]
         elif ((bits >> 16) & 0xFFFF) < BUSH_CHANCE * lush * 65536:
             yield ["dead_bush"]
 
@@ -3831,6 +4006,18 @@ class Terrain:
         """
         luck = self._luck(x)
         lush = self.lush("wild", x)
+        if (
+            self.version >= VARIETY_VERSION
+            and biome in FERNS
+            and ground < WATER_LEVEL - 1
+            and self._in_patch(
+                x,
+                FERNS[biome] * self.lush("wild", x // BUSH_CELL * BUSH_CELL),
+                "rock",
+            )
+        ):
+            yield ["fern"]
+            return
         if (
             biome == "jungle"
             and luck < FERN_CHANCE * lush
