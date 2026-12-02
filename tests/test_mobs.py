@@ -51,6 +51,8 @@ GRAZING_GAMES = 6
 GRAZING_TICKS = 4000
 VIEW_WIDTH = 640
 GROUND = 10 * TILE
+MOVED = 0.05
+"""Pixels of sideways travel in a tick that count as a move."""
 """World y of the top of `flat_world`."""
 MIDNIGHT = int(((0.0 - START) % 1) * DAY_SECONDS * 60)
 NOON = int(((0.5 - START) % 1) * DAY_SECONDS * 60)
@@ -391,7 +393,7 @@ def test_the_tail_of_a_shove_does_not_shake_a_creature_on_its_target(
     for _ in range(60):
         mob.tick(game.tilemap, physics, TILE, target)
         xs.append(mob.body.x)
-    steps = [b - a for a, b in pairwise(xs) if abs(b - a) > 0.05]
+    steps = [b - a for a, b in pairwise(xs) if abs(b - a) > MOVED]
     assert sum(a * b < 0 for a, b in pairwise(steps)) <= 1
 
 
