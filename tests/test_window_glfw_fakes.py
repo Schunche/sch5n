@@ -12,6 +12,7 @@ import pytest
 
 from sch5n.client import keys, window_glfw
 from sch5n.client.window import (
+    MIN_WINDOW,
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
@@ -182,6 +183,38 @@ def test_opening_fails_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(WindowError, match=r"OpenGL 3\.3"):
         GlfwWindow("t", SIZE)
     assert terminated
+
+
+def test_the_window_cannot_be_dragged_below_the_least_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Menus and the HUD run off a too small window, so glfw is told."""
+    limits: list[tuple[object, ...]] = []
+    monkeypatch.setattr(glfw, "init", lambda: True)
+    monkeypatch.setattr(glfw, "create_window", lambda *_: HANDLE)
+    monkeypatch.setattr(glfw, "get_cursor_pos", lambda _w: (0.0, 0.0))
+    monkeypatch.setattr(window_glfw, "_on_wayland", lambda: False)
+    monkeypatch.setattr(
+        glfw, "set_window_size_limits", lambda _w, *args: limits.append(args)
+    )
+    for name in (
+        "set_error_callback",
+        "window_hint",
+        "window_hint_string",
+        "make_context_current",
+        "swap_interval",
+        "set_key_callback",
+        "set_mouse_button_callback",
+        "set_cursor_pos_callback",
+        "set_scroll_callback",
+        "set_window_size_callback",
+        "set_char_callback",
+        "set_window_focus_callback",
+        "set_window_iconify_callback",
+    ):
+        monkeypatch.setattr(glfw, name, lambda *_: None)
+    GlfwWindow("t", SIZE)
+    assert limits == [(*MIN_WINDOW, glfw.DONT_CARE, glfw.DONT_CARE)]
 
 
 def test_display_windowed_resizing_and_modes(

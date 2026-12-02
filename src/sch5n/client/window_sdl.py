@@ -18,6 +18,7 @@ import functools
 import os
 import sys
 import time
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, override
 
@@ -28,6 +29,7 @@ from sch5n.about import NAME
 from sch5n.client import keys
 from sch5n.client.window import (
     IS_MACOS,
+    MIN_WINDOW,
     AppLowMemoryEvent,
     AppPauseEvent,
     AppResumeEvent,
@@ -680,7 +682,23 @@ class SdlWindow(Window):  # ruff: ignore[too-many-public-methods]
         # Not pygame's `vsync`: where the driver cannot wait for the
         # refresh, it fails after destroying the window and its context.
         pygame.display.set_mode(size, flags)
+        self._limit_size()
         self._apply_vsync()
+
+    @staticmethod
+    def _limit_size() -> None:
+        """Keep the window from being dragged smaller than `MIN_WINDOW`.
+
+        SDL forgets the limit whenever the mode is set, so it is given
+        again each time.
+        """
+        if IS_ANDROID:
+            return
+        # Reaching the window through the display module is what pygame
+        # warns about, as a hint towards its own window class.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            pygame.Window.from_display_module().minimum_size = MIN_WINDOW
 
     def _apply_vsync(self) -> None:
         """Set the swap interval of the context to the vsync wanted."""

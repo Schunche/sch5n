@@ -209,6 +209,13 @@ type Event = (
 )
 
 
+MIN_WINDOW = (400, 300)
+"""Least size the window can be dragged to. The menus and the HUD with the
+inventory open fit from here up; below it buttons and panels run off the
+edges (a window manager may still go lower, and then the layout does what
+it can)."""
+
+
 class WindowError(RuntimeError):
     """The window or its OpenGL context could not be created."""
 

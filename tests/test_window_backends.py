@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs our own interpreter.
 import sys
+import warnings
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
@@ -17,6 +18,7 @@ import pytest
 from sch5n.client import keys, window, window_glfw, window_sdl
 from sch5n.client.__main__ import add_common_arguments
 from sch5n.client.window import (
+    MIN_WINDOW,
     CharEvent,
     FocusEvent,
     KeyEvent,
@@ -382,6 +384,19 @@ def test_sdl_touches_become_touch_events(sdl_window: Window) -> None:
             keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, (7.0, 8.0), touch=True
         ),
     ]
+
+
+def test_sdl_window_keeps_the_least_size_after_every_mode_change(
+    sdl_window: Window,
+) -> None:
+    """SDL forgets the limit when the mode is set, so it is set again."""
+    assert isinstance(sdl_window, SdlWindow)
+    for size in ((320, 200), (640, 480), (320, 200)):
+        sdl_window.set_size(size)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            limit = pygame.Window.from_display_module().minimum_size
+        assert tuple(limit) == MIN_WINDOW
 
 
 def test_sdl_focus_changes_become_focus_events(sdl_window: Window) -> None:

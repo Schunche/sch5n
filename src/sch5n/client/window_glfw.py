@@ -12,6 +12,7 @@ from sch5n.about import NAME
 from sch5n.client import wayland_outputs
 from sch5n.client.window import (
     IS_MACOS,
+    MIN_WINDOW,
     CharEvent,
     KeyEvent,
     MouseButtonEvent,
@@ -471,6 +472,9 @@ class GlfwWindow(Window):
                 msg += f": {_GlfwErrors.last}"
             raise WindowError(msg)
 
+        glfw.set_window_size_limits(
+            self.handle, *MIN_WINDOW, glfw.DONT_CARE, glfw.DONT_CARE
+        )
         glfw.make_context_current(self.handle)
         glfw.swap_interval(1 if vsync else 0)
 
