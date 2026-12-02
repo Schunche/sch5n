@@ -412,6 +412,38 @@ def test_a_snail_is_very_slow(content: Content, seed: int) -> None:
     assert 0 < snail.body.x - start < 3 * TILE
 
 
+def test_a_stroller_that_met_a_drop_walks_the_other_way_next(
+    content: Content,
+) -> None:
+    """It does not pick the blocked side again and flash round and back."""
+    tilemap = TileMap(content.blocks)
+    dirt = content.blocks.id_of("dirt")
+    for x in range(-3, 4):
+        tilemap.set(x, SURFACE, dirt)
+    physics = content.game.physics
+    kind = KINDS["lizard"]
+    # On the last tile, facing the drop to the east.
+    lizard = Mob(kind, (3 * TILE, SURFACE * TILE - kind.size[1]))
+    for seed in range(8):
+        random.seed(seed)
+        lizard.body.x = 3 * TILE + TILE - kind.size[0]
+        lizard.facing_left = False
+        lizard.stroll = kind.strolls
+        lizard.hop_wait = kind.rests[0]
+        lizard.turned = False
+        for _ in range(4):
+            lizard.tick(tilemap, physics, TILE, None)
+        assert lizard.facing_left
+        assert lizard.turned
+        # Rest, and start the next stroll: it faces the way it turned.
+        for _ in range(kind.rests[1] + 2):
+            lizard.tick(tilemap, physics, TILE, None)
+            if lizard.stroll:
+                break
+        assert lizard.stroll
+        assert lizard.facing_left
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_strollers_do_not_walk_off_a_ledge(
     content: Content, seed: int

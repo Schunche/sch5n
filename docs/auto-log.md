@@ -2592,6 +2592,7 @@ Design findings left for the owner (nothing changed):
 - A shy swimmer or crawler pushed against the shore by a nearby player turned round and was sent back by its own flight, every tick: a 1.6 px shake and a facing flip per tick. A cornered one now holds still, facing away. Test: `tests/test_water_life.py`.
 - A leaping minnow or carp that jumped towards a bank came down on dry land and lay there for good (dry swimmers in the audit). A leap now follows its arc first (`Mob._leap_lands_wet`) and is only made if it comes down in water. Test: `tests/test_water_life.py`.
 - Butterflies (a day flier) kept fluttering all night while fireflies already left by day. Butterflies now go away after dusk the way fireflies do at dawn (`critters.DAY_ONLY`); ground critters are left alone. Test: `tests/test_critters.py`.
+- A walker or crawler that strolled into a wall or a drop turned round, but its next stroll picked a side at random again, often the blocked one: a one-tick flash of facing and a pointless rest (lizards, squirrels, crabs, snails). The turn is now remembered (`Mob.turned`) so the next stroll goes the way it already faces, as the old comment said. Test: `tests/test_critters.py`.
 
 ## Polish early balance and items (worker Y) (2026-12-02)
 

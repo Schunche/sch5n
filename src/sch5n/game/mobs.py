@@ -1015,6 +1015,9 @@ class Mob:
         """Horizontal speed of the hop in progress."""
         self.stroll = 0
         """Ticks left of a stroll; between strolls it rests (`hop_wait`)."""
+        self.turned = False
+        """Whether the last stroll ended at a wall or a drop and turned the
+        creature round, so the next one starts the way it now faces."""
         self.leaping = False
         """Whether a swimmer is in the air, out of a leap at the surface."""
         self.act = ""
@@ -1565,6 +1568,7 @@ class Mob:
                 self.facing_left = (
                     self.facing_left if shy else not self.facing_left
                 )
+                self.turned = not shy
                 walk = 0.0
         hits = move_and_collide(
             body, walk + self.knock, body.vy, tilemap, tile_size
@@ -1574,6 +1578,7 @@ class Mob:
         if hits.horizontal:
             self.stroll = 0
             self.facing_left = not self.facing_left
+            self.turned = True
         self._fade_hit()
 
     def _in_water(self, tilemap: TileMap, tile_size: int) -> bool:
@@ -1925,7 +1930,12 @@ class Mob:
             return 0.0
         self.hop_wait = random.randint(*self.kind.rests)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.stroll = self.kind.strolls
-        self.facing_left = random.choice((True, False))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        if self.turned:
+            # The last stroll met a wall or a drop: this one goes the other
+            # way, as the turn already faces it.
+            self.turned = False
+        else:
+            self.facing_left = random.choice((True, False))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         return 0.0
 
     def _cast(self) -> bool:
@@ -2012,6 +2022,7 @@ class Mob:
             # Something in the way: turn round, and go that way next time.
             self.stroll = 0
             self.facing_left = not self.facing_left
+            self.turned = True
         if self.kind.hops:
             walk = self._hop(
                 walk,
