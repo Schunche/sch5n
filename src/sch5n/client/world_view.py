@@ -39,6 +39,7 @@ from sch5n.client.render.connect import (
 from sch5n.client.render.daynight import (
     darkness,
     draw_stars_and_moon,
+    draw_sun,
     moon_phase_of,
     sky_at,
 )
@@ -2645,12 +2646,14 @@ class WorldRenderer:
         sky = sky_at(self._biome_sky(world, camera), day_phase)
         app.sky.draw(sky, camera, app.screen, world.horizon, world.surface)
         batch.begin(app.screen)
+        sky_horizon = horizon_on_screen(
+            camera, world.horizon, app.screen[1], sky.parallax
+        )
+        draw_sun(batch, app.screen, sky_horizon, day_phase)
         draw_stars_and_moon(
             batch,
             app.screen,
-            horizon_on_screen(
-                camera, world.horizon, app.screen[1], sky.parallax
-            ),
+            sky_horizon,
             day_phase,
             moon_phase_of(world.clock, game.tick_rate),
             world.clock,

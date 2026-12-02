@@ -94,6 +94,30 @@ MOON_HIDDEN_BELOW = -0.1
 MOON_COLOR: Color = (226, 232, 246)
 SKY_SHARE = 0.75
 """Share of the screen height, from the horizon up, that has stars."""
+SUN_SIZE = 9
+"""Width of the sun, in blocks."""
+SUN_CELL = 4
+"""Size of one block of the sun, in pixels."""
+SUN_CORE: Color = (255, 248, 214)
+SUN_RIM: Color = (255, 224, 150)
+SUN_LOW_CORE: Color = (255, 190, 110)
+SUN_LOW_RIM: Color = (255, 150, 80)
+"""The sun's colours high in the sky, and as it reddens near the horizon."""
+SUN_RED_BELOW = 0.35
+"""Height of the sun (0 horizon, 1 top of the sky) under which it reddens."""
+SUN_HIDDEN_BELOW = -0.12
+"""Height under which the sun is out of sight, and fully so at this far."""
+
+
+def sky_span(horizon_y: float, screen_height: float) -> float:
+    """Tell how high above the horizon the sun and the moon travel.
+
+    Returns:
+        float: Pixels from the horizon to the top of their path: the part
+        of the sky that is on screen, never negative.
+
+    """
+    return max(min(horizon_y, screen_height) * SKY_SHARE, 0.0)
 
 
 class Star(NamedTuple):
@@ -235,6 +259,72 @@ def _draw_stars(
         )
 
 
+def sun_bitmap() -> list[str]:
+    """Draw the sun as blocks.
+
+    Returns:
+        list[str]: Rows of `SUN_SIZE` characters: `#` the core, `o` the
+        rim and a space outside the sun.
+
+    """
+    radius = SUN_SIZE / 2
+    rows: list[str] = []
+    for row in range(SUN_SIZE):
+        line = ""
+        for column in range(SUN_SIZE):
+            dist = math.hypot(column + 0.5 - radius, row + 0.5 - radius)
+            if dist > radius - 0.1:
+                line += " "
+            elif dist > radius - 1.2:
+                line += "o"
+            else:
+                line += "#"
+        rows.append(line)
+    return rows
+
+
+def draw_sun(
+    batch: SpriteBatch,
+    screen: tuple[int, int],
+    horizon_y: float,
+    day_phase: float,
+) -> None:
+    """Draw the sun as a blocky disc where the glow of the sky centres.
+
+    It reddens near the horizon and is drawn before the hills, so it rises
+    and sets behind them. Draws in screen space.
+    """
+    across, up = sun_position(day_phase)
+    if up <= SUN_HIDDEN_BELOW:
+        return
+    span = sky_span(horizon_y, screen[1])
+    size = SUN_SIZE * SUN_CELL
+    left = round(across * screen[0] - size / 2)
+    top = round(horizon_y - up * span - size / 2)
+    if top > screen[1] or top + size < 0:
+        return
+    red = min(max(1.0 - up / SUN_RED_BELOW, 0.0), 1.0)
+    alpha = min(1.0, (up - SUN_HIDDEN_BELOW) / -SUN_HIDDEN_BELOW)
+    colors = {
+        "#": _mix(SUN_CORE, SUN_LOW_CORE, red),
+        "o": _mix(SUN_RIM, SUN_LOW_RIM, red),
+    }
+    for row, line in enumerate(sun_bitmap()):
+        for column, cell in enumerate(line):
+            if cell == " ":
+                continue
+            batch.shape(
+                (
+                    left + column * SUN_CELL,
+                    top + row * SUN_CELL,
+                    SUN_CELL,
+                    SUN_CELL,
+                ),
+                rgba(colors[cell], alpha),
+                pixel=0,
+            )
+
+
 def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     screen: tuple[int, int],
@@ -255,7 +345,7 @@ def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional
     if night <= 0.0:
         return
     width, _ = screen
-    span = min(horizon_y, screen[1]) * SKY_SHARE
+    span = sky_span(horizon_y, screen[1])
     if span <= 0:
         return
     # The night tint darkens the sky too, so stars and the moon are drawn

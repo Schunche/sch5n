@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from sch5n.client.render.daynight import sky_span
 from sch5n.client.render.program import load_program, uniform
 
 if TYPE_CHECKING:
@@ -65,12 +66,13 @@ class SkyRenderer:
 
         """
         width, height = self.ctx.viewport[2:]
+        horizon_y = horizon_on_screen(
+            camera, horizon, screen[1], config.parallax
+        )
         program = self.program
         uniform(program, "u_resolution").value = (float(width), float(height))
         uniform(program, "u_scale").value = height / max(screen[1], 1)
-        uniform(program, "u_horizon_y").value = horizon_on_screen(
-            camera, horizon, screen[1], config.parallax
-        )
+        uniform(program, "u_horizon_y").value = horizon_y
         uniform(program, "u_height").value = float(config.height)
         uniform(program, "u_view_top").value = camera.top_left(screen)[1]
         uniform(program, "u_world_per_px").value = 1 / camera.zoom
@@ -81,7 +83,13 @@ class SkyRenderer:
         uniform(program, "u_horizon").value = _rgb(config.horizon)
         uniform(program, "u_middle").value = _rgb(config.middle)
         uniform(program, "u_zenith").value = _rgb(config.zenith)
-        uniform(program, "u_sun").value = config.sun_position
+        # The sun climbs the part of the sky that is on screen, as the moon
+        # does, so the glow stays with the disc drawn over it.
+        across, up = config.sun_position
+        uniform(program, "u_sun").value = (
+            across,
+            up * sky_span(horizon_y, screen[1]) / max(config.height, 1.0),
+        )
         uniform(program, "u_sun_size").value = config.sun_size
         uniform(program, "u_sun_color").value = _rgb(config.sun)
         uniform(program, "u_deep").value = _rgb(config.deep)

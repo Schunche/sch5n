@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from sch5n.client.render.daynight import (
     DARK_SIDE_ALPHA,
     MOON_CELL,
@@ -123,3 +125,55 @@ def test_clouds_do_not_outrun_the_scenery_in_front_of_them() -> None:
     assert follow[1] <= min(
         getattr(bands, name).parallax for name in ("mid", "hill", "near")
     )
+
+
+def test_the_sun_is_a_round_disc_that_sets_at_night() -> None:
+    """The sun is symmetrical, drawn by day and gone at midnight."""
+    from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
+        SUN_CELL,
+        SUN_SIZE,
+        draw_sun,
+        sun_bitmap,
+    )
+
+    rows = sun_bitmap()
+    assert len(rows) == SUN_SIZE
+    assert all(row == row[::-1] for row in rows)
+    assert rows == rows[::-1]
+    assert rows[SUN_SIZE // 2][SUN_SIZE // 2] == "#"
+    assert rows[0][0] == " "
+    noon, midnight = Recorder(), Recorder()
+    draw_sun(noon, (1280, 720), 400.0, 0.5)  # type: ignore[arg-type]
+    draw_sun(midnight, (1280, 720), 400.0, 0.0)  # type: ignore[arg-type]
+    cells = sum(row.count("#") + row.count("o") for row in rows)
+    assert len(noon.shapes) == cells
+    assert all(r[2] == SUN_CELL for r, _ in noon.shapes)
+    assert midnight.shapes == []
+
+
+def test_the_sky_glow_sits_where_the_sun_disc_is_drawn() -> None:
+    """Glow and disc climb the same part of the sky, as the moon does."""
+    from sch5n.client.render.daynight import (  # ruff: ignore[import-outside-top-level]
+        SUN_CELL,
+        SUN_SIZE,
+        draw_sun,
+        sky_span,
+    )
+    from sch5n.game.daylight import (  # ruff: ignore[import-outside-top-level]
+        sun_position,
+    )
+
+    horizon, screen = 400.0, (1280, 720)
+    for phase in (0.3, 0.5, 0.7):
+        batch = Recorder()
+        draw_sun(batch, screen, horizon, phase)  # type: ignore[arg-type]
+        top = min(r[1] for r, _ in batch.shapes)
+        centre = top + SUN_SIZE * SUN_CELL / 2
+        across, up = sun_position(phase)
+        assert centre == pytest.approx(
+            horizon - up * sky_span(horizon, screen[1]), abs=1
+        )
+        left = min(r[0] for r, _ in batch.shapes)
+        assert left + SUN_SIZE * SUN_CELL / 2 == pytest.approx(
+            across * screen[0], abs=1
+        )
