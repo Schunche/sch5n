@@ -98,7 +98,11 @@ the buttons and Enter or Space picks the highlighted one.
 
 Press **Esc** and click **Save & Quit** to save your world and go back to
 the main menu, or **Quit Without Saving** to throw away what you did since
-the last save. Closing the game window saves too.
+the last save. Closing the game window saves too. The game also saves by itself every few
+minutes. If the world cannot be saved (the disk is full, or the worlds
+folder cannot be written to), **Save & Quit** stays in the game and says why,
+so you can free some space and try again; the world is only lost if you
+choose **Quit Without Saving** or close the window.
 
 Worlds are kept in your user folder, so they stay when you update the game:
 
@@ -262,6 +266,16 @@ the game folder as described in [The map tools](#the-map-tools) and type
 **"uv is not recognized" or "uv: command not found".**
 The launcher installed uv, but your computer hasn't noticed yet. Log out and
 back in (or restart), then start the game again.
+
+**"uv could not be installed".**
+The launcher's one-time download of uv failed. Check your internet
+connection and start it again. On Linux and macOS it needs `curl` or `wget`:
+install one with your package manager if the launcher says neither is there.
+
+**"The game's files are not here".**
+The launcher was started from inside the ZIP or copied out of its folder.
+Extract the whole ZIP first, then start `play.bat` or `./play.sh` in the
+folder it made.
 
 **The first start fails while downloading.**
 Check your internet connection and start the game again. Whatever finished
