@@ -13,14 +13,15 @@ if needed and start the game; arguments are passed on (`./play.sh view --edit --
 when confirmed, worlds, uv and the game folder; `--yes` confirms all but
 removing uv.
 
-The first time `play.sh` runs in a terminal (and `play.bat` on Windows) it asks
-whether to add an apps menu entry and a Desktop shortcut, and remembers the
-answer; without a terminal it adds nothing, and launches with arguments (dev
-use) never ask. On Linux the taskbar icon comes from a desktop entry; run
-`./install-desktop.sh` yourself to add it, and again
-after moving the game folder. `./install-desktop.sh --desktop` also adds a
-Desktop shortcut. On Windows, `install-desktop.bat` adds Start menu and Desktop
-shortcuts. The shortcuts start the normal game, never the dev tools.
+The first time `play.sh` runs on Linux in a terminal it asks whether to add an
+apps menu entry and a Desktop shortcut, and remembers the answer; without a
+terminal, or with arguments (dev use), it asks nothing and adds nothing.
+`play.bat` asks once, a single question, for the Start menu and Desktop
+shortcuts. On Linux the taskbar icon comes from a desktop entry: run
+`./install-desktop.sh` yourself to add it, and again after moving the game
+folder; `./install-desktop.sh --desktop` also adds a Desktop shortcut. On
+Windows, `install-desktop.bat` adds the Start menu and Desktop shortcuts. The
+shortcuts start the normal game, never the dev tools.
 
 ### Python 3.15
 
@@ -39,13 +40,13 @@ game from it, or point `SCH5N_ASSETS` and `SCH5N_DATA` at them.
 
     sch5n                       # play (same as `sch5n client`)
     sch5n client --map procedural --seed 1
-    sch5n client --game-mode admin   # survival (default), creative or admin
+    sch5n client --game-mode admin   # creative or admin replaces a world's own mode
     sch5n client --connect 192.168.1.20  # join a server right away
     sch5n client +connect_lobby ID   # join a Steam friend's lobby (Steam passes this for invites)
     sch5n server                # dedicated server, no window (see below)
     sch5n server --ticks 600    # stop after 600 ticks (automated runs)
-    sch5n view --map procedural # fly over a map (default: map1)
-    sch5n view --edit --map mymap  # edit a map
+    sch5n view --map procedural # look at a map (default: map1)
+    sch5n view --edit --map mymap  # edit a map; a new name starts an empty one
     sch5n generate mymap --seed 42 --width 300 --height 160
     sch5n client --window sdl   # SDL window instead of glfw (or SCH5N_WINDOW=sdl)
     sch5n client --window sdl --gl es  # OpenGL ES, as on Android (or SCH5N_GL=es)
@@ -78,7 +79,9 @@ replays the inputs still on their way. Normally that lands exactly where
 the player already was; when it doesn't, like when another player built a
 wall in the way, the server's version wins. Breaking blocks, items and
 other players still arrive with the lag. F3 shows how many inputs are on
-their way and how often a prediction was corrected.
+their way and how often a prediction was corrected. `SCH5N_LAG=150` (or
+`150,50`, with up to 50 more at random) delays everything a process sends by
+that many milliseconds, to try this out.
 
 - **Singleplayer** lists your saved worlds and creates new ones (generated,
   or from the start map: the `--map` map, or `map1`), then runs a server
@@ -118,7 +121,7 @@ their way and how often a prediction was corrected.
   `players` or `difficulty [name]` in the server's terminal. The host of a game runs
   `/kick <player> [reason]`, `/ban <player> [reason]`, `/unban <name>` and
   `/banlist` in chat. Bans are by name, ignoring case, and are kept in
-  `<world>.bans.json` next to the world file.
+  `<name>.world.bans.json` next to the world file.
 
 #### Saving
 
@@ -128,7 +131,8 @@ user data directory:
 `~/Library/Application Support/sch5n/worlds` on macOS,
 `~/.local/share/sch5n/worlds` on Linux,
 `C:\Users\<you>\AppData\Local\Schunche\sch5n\worlds` on Windows. The
-host's in-game settings have **Save & Quit** and **Quit Without Saving**;
+host's in-game settings have **Save & Quit** (the main menu then says
+"Saved <world>") and **Quit Without Saving** (it asks "Sure?" first);
 closing the window saves too, and a hosted or dedicated world is also saved every 3 minutes. A save writes beside the file and then replaces it (the previous one stays as `.bak`), so a crash or a full disk leaves the old world whole; when a save fails, **Save & Quit** stays in the game and says why, and the log has the system's reason on one line. Guests get **Save World Copy**, which saves
 the world as they see it (their copy is complete and up to date) as a new
 world of their own, with their inventory.
@@ -146,26 +150,26 @@ Default game controls:
 | Input | Action |
 | --- | --- |
 | A / D or the arrow keys | Move |
-| Shift (held) | Sprint |
+| Left Shift (held) | Sprint (not rebindable) |
 | Space | Jump |
 | Left mouse | Use the held item: hold it to mine, swing or eat. Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. With a fishing rod held on water it casts |
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
 | T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands (see Chat); `/sort` tidies your backpack |
 | Wheel, 1-0 | Select hotbar slot |
-| + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with screen shake off it jumps) |
+| = / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with screen shake off it jumps) |
 | Middle mouse | With the inventory open, sort the backpack or the open chest under the mouse |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once. With the inventory open, it throws from the inventory, chest or furnace slot under the mouse instead |
 | N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
-| M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
+| M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel (or the zoom keys, = and -) zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
 | Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white); right click uses the nearest thing that opens, outlined yellow. Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse |
-| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor and the accessory go in the slots beside the crafting grid. The Recipes button lists every recipe |
+| Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor and the accessory go in the slots beside the crafting grid. Click the arrow beside the crafting grid to open the recipe book (the furnace's arrow opens its smelting recipes) |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
 | F11 | Switch between the window and fullscreen (the kind chosen last in Settings; borderless at first) |
 
 Menus work from the keyboard too: Up and Down (or Tab and Shift+Tab) move a
 highlighted focus over the buttons, Left and Right (and Up and Down) go to the
-nearest one in that direction, and Enter or Space picks it. Moving or clicking
+nearest one in that direction, Enter or Space picks it and Esc goes back. Moving or clicking
 the mouse hands the focus back. In forms (worlds, new world, multiplayer) the
 text fields are stops of the focus as well.
 
@@ -179,8 +183,9 @@ and two fingers pinch to zoom. Sizes, opacity and the buttons are set in
 or down scrolls the settings and achievements.
 
 The map viewer pans with WASD or the arrow keys, zooms with the wheel and puts the camera back with R. With `--edit`,
-left/right mouse place/erase and Ctrl+S saves; a message says whether it
-worked. Click a block in the palette on the right to pick it (the wheel
+left/right mouse place/erase, Ctrl+S saves (a message says whether it
+worked) and Ctrl+Z undoes the last stroke, a press of the mouse to its
+release (50 are kept). Click a block in the palette on the right to pick it (the wheel
 scrolls the palette while the mouse is over it), or step through the blocks
 with Q/E. Viewing and editing share one set of controls. F1 opens the
 settings. Esc quits; with unsaved changes it, like closing the window, first
@@ -204,7 +209,7 @@ Each save that changes it first copies the previous version to
 
 ### Chat
 
-Every line, command and reply is also appended with a timestamp to `<world>.chat.log` next to the world file (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
+Every line, command and reply is also appended with a timestamp to `<name>.world.chat.log` next to the world file `<name>.world.json` (on the server in multiplayer), and the last 100 lines come back when the world is opened again.
 
 New worlds are set up on the New World screen: terrain, mode, difficulty (Peaceful, Easy, Normal, Hard; the host can change it later from the pause menu or with `/difficulty`) and cheats. Cheats are off unless you turn them on, and are saved with the world. Without them the cheat commands are refused, hidden from `/help` and from completion. Cheats do not affect achievements.
 
@@ -268,23 +273,24 @@ per topic:
   see [Resource packs](#resource-packs). Click a pack to turn it on or off,
   **Up / Down** (left or right click) to change its priority, **Open
   Folder** to show where packs go.
-- **Multiplayer**: your display name; the port (47315 by default) that
-  **Open to LAN** listens on and that addresses without a port join;
-  whether your hosted game is listed on the network; and the most players,
-  you included, it admits; and **Steam**, which turns the optional Steam
-  integration (your Steam name, friends joining through a lobby) on or off.
-  Click the name or port, type, then press Enter.
-  Changes count from the next game you host or join. `sch5n server` takes
-  its port from `--port` instead.
+- **Multiplayer**: **Your name** (other players see it); the **Port**
+  (47315 by default) that **Open to LAN** listens on and that addresses
+  without a port join; **Show on network**, whether your hosted game is
+  announced there; **Max players**, the most players, you included, it
+  admits; and **Steam**, which turns the optional Steam integration (your
+  Steam name, friends joining through a lobby) on or off. `SCH5N_NO_STEAM=1`
+  keeps it off. Click the name or port, type, then press Enter. Changes
+  count from the next game you host or join. `sch5n server` takes its port
+  from `--port` instead.
 - **Controls**: the bindings of what you are in. The game and the map
   viewer (also when editing) each have their own, and each can only be
   changed from inside it. Click a slot,
   then press a key, mouse button or wheel direction, with modifiers if you
-  like (Ctrl+S). Esc cancels, Backspace or right click clears. Esc itself
+  like (Ctrl+S). Esc cancels, Backspace, Delete or right click clears. Esc itself
   cannot be rebound.
 
 Click a value for the next option, right click for the previous one.
-**Reset Page** restores the defaults of the page you are on.
+**Reset Page** restores the defaults of the page you are on; where that would lose controls, a name and port or the packs in use, it asks "Sure?" first.
 
 Every program uses the same settings. They are saved immediately to
 `settings.json` in your user config directory (e.g.
@@ -327,7 +333,7 @@ A pack mirrors the game's `assets` folder:
 - **Textures** use the same paths and names as `assets/textures`, without
   anything else needed. They can be any size (16x16 is typical): tiles are
   enlarged by whole factors and cropped to fit, never blurred.
-- **Animations** (numbered frames like `textures/tool/.../0.png`) are taken
+- **Animations** (numbered frames like `textures/mob/chicken/walk/0.png`) are taken
   whole from one pack, the first one with exactly as many frames as the
   game's. Packs with another count of frames are ignored for that animation.
 - **Fonts**: a file in `fonts/` named like one of the game's fonts
@@ -373,7 +379,12 @@ own by copying an entry.
     - [pygame-ce](https://www.pyga.me): image loading and text rendering
     - [numpy](https://numpy.org/), [pydantic](https://docs.pydantic.dev/)
     - [zeroconf](https://pypi.org/project/zeroconf/): finding games on the
-      local network
+      local network (with [psutil](https://pypi.org/project/psutil/), or
+      [ifaddr](https://pypi.org/project/ifaddr/) on Android, listing the
+      network interfaces)
+    - [platformdirs](https://pypi.org/project/platformdirs/): the user's
+      folders; [jmespath](https://jmespath.org/): queries on JSON data
+    - Optional: `steamworks-bindings` (`uv sync --extra steam`), for Steam
 - Fonts, each under the SIL Open Font License 1.1, whose license file in
   `assets/fonts` must ship with it:
   [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull,
@@ -416,9 +427,9 @@ smooth gradient from a bright horizon to a deep blue zenith with a soft
 sun glow and a blocky sun disc, moving with slight parallax, that turns dark navy deep
 underground. Its colors, sun and sizes are under `sky` in `game.json`.
 
-In front of it stand three bands of distant hills, mountains and trees
+In front of it stand five bands of distant hills, mountains and trees
 (`assets/shaders/*/scenery.frag`, textures in `assets/textures/background`,
-named `<biome>_<far|mid|near>.png`). They repeat sideways, move at different
+named `<biome>_<distant|far|mid|hill|near>.png`). They repeat sideways, move at different
 speeds, follow the biome the camera is in, take on the colors of the sky
 and the time of day, and fade out underground. Their speeds, haze and sizes
 are under `scenery` in `game.json`.

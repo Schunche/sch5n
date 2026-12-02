@@ -83,22 +83,23 @@ the buttons and Enter or Space picks the highlighted one.
 | Input | Action |
 | --- | --- |
 | A / D or the arrow keys | Walk |
-| Space | Jump. Hold it to jump higher. Jump while sliding down a wall to jump off it |
+| Space | Jump. Hold it to jump higher |
 | Left mouse button | Use the item in your hand; hold it to mine, swing or eat. You can reach blocks up to 5 tiles away |
 | Right mouse button | Place the block in your hand, or open a chest, a bed or a crafting station you point at |
-| Shift (held) | Sprint |
+| Left Shift (held) | Sprint |
 | N, M | Show the minimap; open the map of what you have explored |
 | T or Enter | Chat with the other players. Enter sends, Esc closes it. Type `/help` for commands |
 | Mouse wheel, 1 to 0 | Choose a hotbar slot |
-| Tab | Open the inventory. Point at an item to see what it does. Left click picks up or swaps items, right click takes half or puts one down. The **Recipes** button shows what you can craft |
+| = and -, or Ctrl + mouse wheel | Zoom the world in or out |
+| Tab | Open the inventory. Point at an item to see what it does. Left click picks up or swaps items, right click takes half or puts one down. The arrow beside the crafting grid opens the recipe book |
 | Esc | Close the inventory, open the settings |
 | F3 | Show technical information |
 
 ### Saving
 
 Press **Esc** and click **Save & Quit** to save your world and go back to
-the main menu, or **Quit Without Saving** to throw away what you did since
-the last save. Closing the game window saves too. The game also saves by itself every few
+the main menu, or **Quit Without Saving** (click it twice) to throw away what you did
+since the last save. Closing the game window saves too. The game also saves by itself every few
 minutes. If the world cannot be saved (the disk is full, or the worlds
 folder cannot be written to), **Save & Quit** stays in the game and says why,
 so you can free some space and try again; the world is only lost if you
@@ -185,10 +186,10 @@ The game comes with a map viewer that can also edit maps. Start it with
 - **Viewing:** look at a whole map. WASD to move, mouse wheel to zoom.
 - **Editing** (`--edit`): change a map. The same controls, and: left click
   places, right click erases, Ctrl+S saves (a message says whether it
-  worked), Esc quits. Click a block in the list on the right to pick it, and
-  use the mouse wheel over the list to scroll it; Q and E pick the previous
-  or next block. With unsaved changes, Esc or closing the window asks
-  whether to save them first.
+  worked), Ctrl+Z undoes the last stroke, Esc quits. Click a block in the
+  list on the right to pick it, and use the mouse wheel over the list to
+  scroll it; Q and E pick the previous or next block. With unsaved changes,
+  Esc or closing the window asks whether to save them first.
 
 On **Windows**, open the game folder, click the address bar at the top of the
 window, type `cmd` and press Enter. A black window opens in the game folder.
@@ -232,16 +233,16 @@ Close the game, then:
 - **Windows:** double click **`uninstall.bat`** in the game folder.
 - **macOS** and **Linux:** run `./uninstall.sh` in the game folder.
 
-It shows what it will remove and asks before each step:
+It shows what it will remove and asks whether to go ahead. That removes
+your settings and logs; then it asks about each of these:
 
-1. Your settings and logs.
-2. Your saved worlds. Say no to keep them, for example to play them again
+1. Your saved worlds. Say no to keep them, for example to play them again
    after downloading the game later.
-3. **uv** and the Python it downloaded. Say no if you use uv for anything
+2. **uv** and the Python it downloaded. Say no if you use uv for anything
    else, or aren't sure.
-4. The game folder itself.
+3. The game folder itself.
 
-Answering no to a question skips just that step.
+Answering no to one of these skips just that step.
 
 ## Problems
 
