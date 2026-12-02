@@ -52,6 +52,7 @@ STRENGTH_TWO = 2
 TICKS_LEFT = 100
 SAVED_SECONDS = 20
 GRID_SIDE = 3
+THREE = 3
 EXTRA_GLASS = 3
 POTIONS = {
     "regeneration_potion": ("mushroom", EffectKind.REGENERATION),
@@ -445,3 +446,42 @@ def test_a_player_joining_with_effects_keeps_them(content: Content) -> None:
     mine = alice.world.player
     assert mine is not None
     assert mine.vitals.effects.has(EffectKind.FEATHERFALL)
+
+
+def test_a_potion_that_adds_nothing_is_not_wasted(content: Content) -> None:
+    """Drinking again at once, or under a stronger effect, keeps the potion."""
+    game = survival(content)
+    hold(game, content, "regeneration_potion", 3)
+    effects = game.player.vitals.effects
+    kind = EffectKind.REGENERATION
+    run(game, 40, use=True)
+    assert count(game.player.inventory, "regeneration_potion") == THREE - 1
+    # Full length already: another would change nothing, so it stays.
+    effects.apply(kind, POTION_SECONDS * RATE)
+    run(game, 40, use=True)
+    assert count(game.player.inventory, "regeneration_potion") == THREE - 1
+    # With some time gone it lengthens the effect, so it is drunk.
+    effects.clear()
+    effects.apply(kind, SAVED_SECONDS * RATE)
+    run(game, 40, use=True)
+    assert count(game.player.inventory, "regeneration_potion") == THREE - 2
+    assert effects.ticks_left(kind) > (POTION_SECONDS - 2) * RATE
+    # A stronger effect carries on, even with little time left.
+    effects.clear()
+    effects.apply(kind, SHORT * RATE, STRENGTH_TWO)
+    run(game, 40, use=True)
+    assert count(game.player.inventory, "regeneration_potion") == THREE - 2
+    assert effects.strength(kind) == STRENGTH_TWO
+    assert effects.ticks_left(kind) <= SHORT * RATE
+
+
+def test_renewing_an_effect_says_whether_it_changes_anything() -> None:
+    """`apply` returns False when the old effect is as good or better."""
+    effects = StatusEffects()
+    assert effects.apply(EffectKind.SWIFTNESS, 100)
+    assert not effects.apply(EffectKind.SWIFTNESS, 100)
+    assert not effects.apply(EffectKind.SWIFTNESS, 50)
+    assert effects.apply(EffectKind.SWIFTNESS, 200)
+    assert effects.apply(EffectKind.SWIFTNESS, 10, STRENGTH_TWO)
+    assert not effects.apply(EffectKind.SWIFTNESS, 1000)
+    assert effects.ticks_left(EffectKind.SWIFTNESS) == SHORT * 2

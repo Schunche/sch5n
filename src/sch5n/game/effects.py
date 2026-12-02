@@ -14,6 +14,9 @@ POTION_SECONDS = 150
 """How long a potion's effect lasts."""
 MAX_EFFECT_SECONDS = 3600
 """Longest `/effect` gives."""
+MIN_POTION_GAIN = 5 * 60
+"""Ticks (five seconds) a potion must add to the effect running to be
+drunk: otherwise a second sip right after the first would waste it."""
 MAX_STRENGTH = 4
 """Highest strength an effect can have."""
 SECONDS_PER_MINUTE = 60
@@ -137,19 +140,50 @@ class StatusEffects:
         effect = self._active.get(kind)
         return 0 if effect is None else effect.ticks
 
-    def apply(self, kind: EffectKind, ticks: int, strength: int = 1) -> None:
+    def renews(
+        self, kind: EffectKind, ticks: int, strength: int = 1, gain: int = 1
+    ) -> bool:
+        """Tell whether applying an effect would change anything.
+
+        Returns:
+            bool: True if `kind` is off, or the new one is stronger, or as
+            strong and at least `gain` ticks longer than what is left of
+            the old one.
+
+        """
+        strength = max(1, min(strength, MAX_STRENGTH))
+        old = self._active.get(kind)
+        return (
+            old is None
+            or strength > old.strength
+            or (strength == old.strength and ticks >= old.ticks + gain)
+        )
+
+    def apply(
+        self, kind: EffectKind, ticks: int, strength: int = 1, gain: int = 1
+    ) -> bool:
         """Start an effect, or renew one.
 
         A stronger one replaces a weaker one. At equal strength the longer
         time stays, so drinking again refreshes it; a weaker one never
         replaces a stronger one that is still running.
+
+        With a `gain`, an effect of equal strength that adds less time than
+        that is left out too.
+
+        Returns:
+            bool: Whether it changed anything (`renews`).
+
         """
+        if not self.renews(kind, ticks, strength, gain):
+            return False
         strength = max(1, min(strength, MAX_STRENGTH))
         old = self._active.get(kind)
         if old is None or strength > old.strength:
             self._active[kind] = Effect(kind, ticks, strength)
-        elif strength == old.strength:
-            old.ticks = max(old.ticks, ticks)
+        else:
+            old.ticks = ticks
+        return True
 
     def clear(self, kind: EffectKind | None = None) -> None:
         """Take off an effect, or all of them."""

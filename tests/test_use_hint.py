@@ -9,6 +9,7 @@ import pytest
 
 from sch5n.client.feedback import Feedback
 from sch5n.client.use_hint import unused_hint
+from sch5n.game.effects import POTION_SECONDS, EffectKind
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.game.vitals import MAX_HUNGER
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from sch5n.net.client import ClientSession, ClientWorld
 
 SETUP = GameSetup(seed=1, spawn=(0, 0))
+RATE = 60
 
 
 @pytest.fixture
@@ -153,3 +155,23 @@ def test_the_sentences_are_in_hungarian(
     )
     assert said is not None
     assert "birka" in said
+
+
+def test_a_potion_that_would_add_nothing_says_so(
+    server: Server, content: Content
+) -> None:
+    """Aimed at nothing, a potion under a better running effect explains."""
+    alice, world, player, column = settled(server, content, "swiftness_potion")
+    air = (column + 1, FLOOR - 1)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=air) is None
+    )
+    mine = server.game.players[world.local_id]  # type: ignore[index]
+    mine.vitals.effects.apply(EffectKind.SWIFTNESS, POTION_SECONDS * RATE)
+    step(server, [alice], 2)
+    said = unused_hint(world, player, use=True, place=False, target=air)
+    assert said == "A stronger or longer lasting effect is already running"
+    set_language("hu")
+    assert unused_hint(world, player, use=True, place=False, target=air) == (
+        "Erősebb vagy hosszabb hatás már tart"
+    )

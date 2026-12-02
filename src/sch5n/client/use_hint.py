@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sch5n.game.content import AIR
+from sch5n.game.effects import MIN_POTION_GAIN
 from sch5n.game.vitals import MAX_HUNGER
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -133,6 +134,26 @@ def _food_hint(player: Player, item: ItemDef) -> str | None:
     return tr("You are not hungry")
 
 
+def _potion_hint(
+    world: ClientWorld, player: Player, item: ItemDef
+) -> str | None:
+    """Tell a player holding a potion that would add nothing to what runs.
+
+    Returns:
+        str | None: A sentence, or `None`.
+
+    """
+    spec = item.spec
+    if spec.effect is None or player.vitals.effects.renews(
+        spec.effect,
+        spec.effect_seconds * world.config.tick_rate,
+        spec.effect_strength,
+        MIN_POTION_GAIN,
+    ):
+        return None
+    return tr("A stronger or longer lasting effect is already running")
+
+
 def unused_hint(
     world: ClientWorld,
     player: Player,
@@ -168,5 +189,7 @@ def unused_hint(
             and world.tilemap.get(*target) == AIR
             and not _mob_at(world, target)
         ):
-            hint = _food_hint(player, item)
+            hint = _food_hint(player, item) or _potion_hint(
+                world, player, item
+            )
     return hint

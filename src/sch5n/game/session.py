@@ -33,7 +33,7 @@ from sch5n.game.daylight import (
     phase,
 )
 from sch5n.game.death import Death, note
-from sch5n.game.effects import EffectKind
+from sch5n.game.effects import MIN_POTION_GAIN, EffectKind
 from sch5n.game.floating_item import FloatingItem
 from sch5n.game.fluids import Fluids
 from sch5n.game.inventory import CRAFTING_SIDE, Inventory, ItemStack
@@ -1845,7 +1845,11 @@ class Game:  # ruff: ignore[too-many-public-methods]
         return True
 
     def _drink(self, player: Player, held: ItemStack, inp: TickInput) -> None:
-        """Drink the held potion: it gives its effect and leaves the bottle."""
+        """Drink the held potion: it gives its effect and leaves the bottle.
+
+        One that would not strengthen or lengthen the effect running is not
+        drunk, so it is not wasted.
+        """
         spec = held.item.spec
         if (
             spec.effect is None
@@ -1853,11 +1857,14 @@ class Game:  # ruff: ignore[too-many-public-methods]
             or player.use_cooldown < spec.use_time
         ):
             return
-        player.vitals.effects.apply(
-            spec.effect,
-            spec.effect_seconds * self.config.tick_rate,
-            spec.effect_strength,
-        )
+        ticks = spec.effect_seconds * self.config.tick_rate
+        effects = player.vitals.effects
+        # A potion that would only repeat or weaken what runs is kept.
+        if not effects.apply(
+            spec.effect, ticks, spec.effect_strength, MIN_POTION_GAIN
+        ):
+            player.use_cooldown = 0
+            return
         player.start_consuming(held.item)
         player.inventory.consume_held()
         player.use_cooldown = 0
