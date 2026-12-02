@@ -41,7 +41,9 @@ game from it, or point `SCH5N_ASSETS` and `SCH5N_DATA` at them.
     sch5n client --map procedural --seed 1
     sch5n client --game-mode admin   # survival (default), creative or admin (unlimited jumps)
     sch5n client --connect 192.168.1.20  # join a server right away
+    sch5n client +connect_lobby ID   # join a Steam friend's lobby (Steam passes this for invites)
     sch5n server                # dedicated server, no window (see below)
+    sch5n server --ticks 600    # stop after 600 ticks (automated runs)
     sch5n view --map procedural # fly over a map (default: map1)
     sch5n view --edit --map mymap  # edit a map
     sch5n generate mymap --seed 42 --width 300 --height 160
@@ -130,13 +132,6 @@ data; others are turned away with a reason. Messages are length prefixed
 JSON over TCP, validated on arrival; a client that sends something invalid
 or too large is disconnected, the server goes on.
 
-### Survival
-
-Keep an eye on your health and hunger, and on what comes out at night. The
-rest is yours to find: dig, build, craft, explore. The recipe book in the
-inventory and the short tips for new players (Settings, Interface) help you
-get started.
-
 ### Controls
 
 Default game controls:
@@ -144,18 +139,18 @@ Default game controls:
 | Input | Action |
 | --- | --- |
 | A / D or the arrow keys | Move |
-| Shift (held) | Sprint: run half as fast again on the ground, at the price of getting hungry sooner (not with 6 hunger or less left) |
+| Shift (held) | Sprint |
 | Space | Jump |
 | Left mouse | Use the held item: hold it to mine, swing or eat. Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. With a fishing rod held on water it casts |
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
-| T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands; `/home` takes you to your bed or spawn; `/sort` tidies your backpack; `/pets` lists your tamed wolves, `/pets call` brings them to you |
+| T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands (see Chat); `/sort` tidies your backpack |
 | Wheel, 1-0 | Select hotbar slot |
 | + / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with screen shake off it jumps) |
 | Middle mouse | With the inventory open, sort the backpack or the open chest under the mouse |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once. With the inventory open, it throws from the inventory, chest or furnace slot under the mouse instead |
 | N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
 | M | Open the world map: everything you have explored, with players (named), spawn, bed and your last death. The game keeps running behind it, but the world gets no input. Drag to move it, the wheel zooms in whole steps (a crisp picture), C centers it on you. Left click (or G) pings: every player sees the marker, with your name, for 10 seconds, and hears a sound (the marker also shows at the screen edge when the map is closed). Right click names a waypoint of your own (Enter saves, Esc cancels); right click on one removes it. Esc or M closes it |
-| Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white). A tool looks for the blocks it breaks (an axe for the lowest log of the nearest tree, a pickaxe for ore first), a hoe for ground to till, a bucket or bottle for liquid, seeds and saplings for a spot to plant, a torch for a dark spot on a wall, other blocks for a place to put them. Right click opens the nearest chest, furnace, crafting station, bed, door, trapdoor, fence gate or sign near the mouse (outlined yellow). Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse (left, right, up, down and the diagonals), as wide as the player, so a tunnel can go on in any of them |
+| Ctrl (held) | Smart cursor: aims near the mouse at what the held item works on, within reach and in sight, and outlines it (white); right click uses the nearest thing that opens, outlined yellow. Holding the left button with a pickaxe or shovel keeps digging along one of eight directions, snapped from the player towards the mouse |
 | Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor and the accessory go in the slots beside the crafting grid. The Recipes button lists every recipe |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
@@ -176,7 +171,7 @@ and two fingers pinch to zoom. Sizes, opacity and the buttons are set in
 `data/ui.json` (`touch`). Menus take taps as clicks, and a finger dragged up
 or down scrolls the settings and achievements.
 
-The map viewer pans with WASD and zooms with the wheel. With `--edit`,
+The map viewer pans with WASD or the arrow keys, zooms with the wheel and puts the camera back with R. With `--edit`,
 left/right mouse place/erase and Ctrl+S saves; a message says whether it
 worked. Click a block in the palette on the right to pick it (the wheel
 scrolls the palette while the mouse is over it), or step through the blocks
@@ -209,8 +204,7 @@ New worlds are set up on the New World screen: terrain, mode, difficulty (Peacef
 `T`, Enter or `/` opens the chat (`/` prefills it). Lines starting with `/` are commands (`/help`
 lists them); typing `/` pops up a live list of commands (with usage), then players and
 items; Up/Down/Shift+Tab move the highlight, Tab or Enter takes it, Esc hides
-it, and grey ghost text previews the completion. With cheats on, the host has `/time set <day|night|ticks>`, `/time add <ticks>`,
-`/time speed <n>` and `/time query`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]` and `/tp <player> [to-player]`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
+it, and grey ghost text previews the completion. Without cheats everyone has `/help`, `/players`, `/seed`, `/pos`, `/biome`, `/pets`, `/sign <text>`, `/recipes <item>`, `/me <action>`, `/msg <player> <text>`, `/sort`, `/time query`, `/weather` and `/difficulty` (the last one only changes anything for the host). With cheats on, the host also has `/time set <moment|ticks>`, `/time add <ticks>`, `/time speed <n>`, `/give [player] <item> [amount]`, `/effect [player] <name|clear> [seconds]`, `/clear [player]`, `/home [player]`, `/tp <player> [to-player]`, `/locate <vault|hut|mine|well|shrine|biome>` and `/pets call`, and `/weather <clear|cloudy|rain|storm|fog|snow|auto>` sets the sky (`/weather` alone tells it). Weather also changes by itself: showers, storms, fog and cloud, with snow in cold places. Every text input supports arrows,
 Home/End, Shift selection, Ctrl+arrows and Ctrl+Backspace/Delete for words,
 and Ctrl+A/C/X/V; chat history is on Up/Down. With the inventory open, Alt+click
 an item to put a link to it in the chat (a plain click does it once the chat
@@ -241,7 +235,7 @@ per topic:
   Sounds from other players and creatures fade with distance and come from
   their side (stereo).
 - **Interface**: language (English or Magyar; the game asks on the first
-  start), theme, menu background, GUI size, font, cursor, block preview,
+  start), theme, menu background, GUI scale, font, cursor, block preview,
   screen shake (Off, Low, Normal or High: how hard the picture shakes when
   you are hurt or a boss lands or lets go of an attack near you; Off also
   makes the zoom steps jump instead of glide),
