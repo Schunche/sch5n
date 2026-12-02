@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 24
+TERRAIN_VERSION = 26
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -71,7 +71,9 @@ biome's own walls. Version 15 leaves no sand or gravel hanging over a cave
 mouth. Version 16 tidies what is built and where water lies: huts hang their
 torch on a wall, every generated torch leans on what holds it, the tundra
 shrine is whole, no mineshaft runs through a vault, no single tile of water
-lies alone in a dip, and the spawn point is on level ground."""
+lies alone in a dip, and the spawn point is on level ground. Version 25 hangs
+a background wall behind the rooms of huts and shrines. Version 26 keeps
+the cattails of swamp caves within a few rows of their lake."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -172,6 +174,22 @@ UNDERGROWTH_VERSION = 24
 """First terrain version whose caves grow what suits their biome (`cavelife`):
 cobwebs, bones and dead bushes in the dry lands, ferns and thick vines in the
 jungle, cattails and lily pads in the swamp, frozen pools in the tundra."""
+ROOMS_VERSION = 25
+"""First terrain version whose huts and shrines have a background wall behind
+their rooms (planks for huts, the shrine's own material for shrines), so the
+sky no longer shows through a roofed room."""
+ROOM_WALLS = {
+    "snow": "ice_backwall",
+    "stone_bricks": "stone_brick_backwall",
+    "terracotta": "terracotta_backwall",
+    "sandstone": "sandstone_backwall",
+    "oak_planks": "plank_backwall",
+}
+"""Background wall behind the room of a shrine, by what its walls are of."""
+DAMP_VERSION = 26
+"""First terrain version whose cave cattails stand within `WATER_ROWS` rows
+of a lake as well as within `WATER_REACH` columns: any lake in the rows of
+their chunk used to do, so some stood twenty rows from the water."""
 SPAWN_WOOD = 30
 """Columns on each side of a spawn point that must hold a tree's trunk."""
 LUSH_WAVES = (48.0, 14.0)
@@ -757,6 +775,35 @@ _FEATURES = {
         "cave_life",
     ))
 }
+
+
+def hut_room(left: int, floor: int) -> Iterator[tuple[int, int]]:
+    """Name the tiles inside a hut: its three rows of air and the doorway.
+
+    Yields:
+        tuple[int, int]: Column and row.
+
+    """
+    for dx in range(HUT_WIDTH - 1):
+        for lift in (1, 2, 3):
+            # The left column is a wall with a door in its two low tiles.
+            if dx or lift < 3:  # ruff: ignore[magic-value-comparison]
+                yield left + dx, floor - lift
+
+
+def shrine_room(
+    rows: tuple[str, ...], left: int, floor: int
+) -> Iterator[tuple[int, int]]:
+    """Name the tiles inside a shrine: its air, torches and chest.
+
+    Yields:
+        tuple[int, int]: Column and row.
+
+    """
+    for dy, row in enumerate(reversed(rows)):
+        for dx, tile in enumerate(row):
+            if tile in "oTC":
+                yield left + dx, floor - dy
 
 
 def _make_room[K, V](cache: dict[K, V]) -> None:
@@ -1638,6 +1685,7 @@ class Terrain:
             self._wells(blocks, x0, y0)
             self._ledges(blocks, x0, y0)
         walls = self._backwalls(columns, rows, heights, blocks)
+        walls = self._rooms_if_any(walls, x0, y0)
         if not blocks.any() and walls is None:
             return None
         chunk = Chunk()
@@ -1768,24 +1816,32 @@ class Terrain:
         wide = self._structure_mask(x0 - 1, y0, size + 2, size)
         built = wide[:, 1:-1] | wide[:, :-2] | wide[:, 2:]
         reach = cavelife.WATER_REACH
+        # Rows looked at above and below the chunk.
+        rise = cavelife.WATER_ROWS if self.version >= DAMP_VERSION else 1
         lakes = self._caves.liquids(
-            x0 - reach, y0 - 1, size + 2 * reach, size + 2
+            x0 - reach, y0 - rise, size + 2 * reach, size + 2 * rise
         )
         lake = lakes.get("water")
         surface = np.zeros((size + 2, size), dtype=bool)
         near = np.zeros(size, dtype=bool)
         if lake is not None:
             carved = window[
-                MARGIN - 1 : MARGIN + size + 1,
+                MARGIN - rise : MARGIN + size + rise,
                 MARGIN - reach : MARGIN + size + reach,
             ]
             wet = lake & carved
             middle = wet[:, reach : reach + size]
             free = carved[:, reach : reach + size] & ~middle
-            surface[1:] = middle[1:] & free[:-1]
-            around = wet[1:-1].any(axis=0)
-            for shift in range(2 * reach + 1):
-                near |= around[shift : shift + size]
+            # One row above and below the chunk is what `surface` holds.
+            skip = rise - 1
+            rim = slice(skip, skip + size + 2)
+            surface[1:] = middle[rim][1:] & free[rim][:-1]
+            if self.version >= DAMP_VERSION:
+                near = self._lake_within(wet, rise, reach)
+            else:
+                around = wet[1:-1].any(axis=0)
+                for shift in range(2 * reach + 1):
+                    near |= around[shift : shift + size]
         tiles = cavelife.Tiles(
             blocks=blocks,
             cave=cave,
@@ -1801,6 +1857,33 @@ class Terrain:
             shore=near,
         )
         cavelife.grow(tiles)
+
+    @staticmethod
+    def _lake_within(wet: np.ndarray, rows: int, columns: int) -> np.ndarray:
+        """Tell which tiles of a chunk have water close by.
+
+        Args:
+            wet: Water tiles, `rows` rows above and below the chunk and
+                `columns` columns to each side of it.
+            rows: Rows each way a tile looks.
+            columns: Columns each way a tile looks.
+
+        Returns:
+            np.ndarray: Shape (chunk rows, chunk columns), True where water
+            lies within the box.
+
+        """
+        size = wet.shape[1] - 2 * columns
+        total = np.zeros((wet.shape[0] + 1, wet.shape[1] + 1), dtype=np.int32)
+        total[1:, 1:] = wet.cumsum(axis=0).cumsum(axis=1)
+        tall, wide = 2 * rows + 1, 2 * columns + 1
+        count = (
+            total[tall : tall + size, wide : wide + size]
+            - total[:size, wide : wide + size]
+            - total[tall : tall + size, :size]
+            + total[:size, :size]
+        )
+        return count > 0
 
     def _structure_mask(
         self, left: int, top: int, width: int, height: int
@@ -2533,6 +2616,65 @@ class Terrain:
                 lx, ly = x - x0, y - y0
                 if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
                     blocks[ly, lx] = block
+
+    def _rooms_if_any(
+        self, walls: np.ndarray | None, x0: int, y0: int
+    ) -> np.ndarray | None:
+        """Add the walls of huts and shrines, from `ROOMS_VERSION` on.
+
+        Returns:
+            np.ndarray | None: As `_room_walls`.
+
+        """
+        if self.decorate and self.version >= ROOMS_VERSION:
+            return self._room_walls(walls, x0, y0)
+        return walls
+
+    def _room_walls(
+        self, walls: np.ndarray | None, x0: int, y0: int
+    ) -> np.ndarray | None:
+        """Hang a background wall behind the room of each hut and shrine.
+
+        Only the tiles inside the roof and side walls get one (the doorway
+        of a hut too), never the air around the building.
+
+        Returns:
+            np.ndarray | None: `walls` with the rooms added; a new array if
+            it was `None` and a room lies in the chunk, else as it was.
+
+        """
+        known = self._walls
+        if not {"plank_backwall", *ROOM_WALLS.values()} <= known.keys():
+            return walls
+        found: list[tuple[int, int, int]] = []
+        for cell in range(
+            (x0 - HUT_WIDTH) // HUT_CELL, (x0 + CHUNK_SIZE) // HUT_CELL + 1
+        ):
+            hut = self._hut_spot(cell)
+            if hut is None:
+                continue
+            found.extend(
+                (x, y, known["plank_backwall"])
+                for x, y in hut_room(hut[0], hut[1])
+            )
+        first = (x0 - SHRINE_CELL // 4) // SHRINE_CELL - 1
+        for cell in range(first, (x0 + CHUNK_SIZE) // SHRINE_CELL + 1):
+            shrine = self._shrine_at(cell)
+            if shrine is None:
+                continue
+            left, floor, kind = shrine
+            rows, block = self._shrine_design(kind)
+            found.extend(
+                (x, y, known[ROOM_WALLS[block]])
+                for x, y in shrine_room(rows, left, floor)
+            )
+        for x, y, wall in found:
+            lx, ly = x - x0, y - y0
+            if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                if walls is None:
+                    walls = np.zeros((CHUNK_SIZE, CHUNK_SIZE), dtype=np.uint8)
+                walls[ly, lx] = wall
+        return walls
 
     def nearest_well(self, column: int) -> tuple[int, int]:
         """Find the water of the desert well closest to a column.

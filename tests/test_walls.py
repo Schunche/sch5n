@@ -455,7 +455,10 @@ def test_new_worlds_have_walls_underground(content: Content) -> None:
             ys, xs = np.nonzero(chunk.walls)
             for ly, lx in zip(ys.tolist(), xs.tolist(), strict=True):
                 x, y = cx * CHUNK_SIZE + lx, cy * CHUNK_SIZE + ly
-                assert y > terrain.surface(x), "walls lie under the ground"
+                # A hut or shrine has a wall behind its room, above the ground.
+                assert y > terrain.surface(x) or terrain.is_built(x), (
+                    "walls lie under the ground"
+                )
                 seen.add(int(chunk.walls[ly, lx]))
             cave_walls += int(
                 np.count_nonzero((chunk.blocks == AIR) & (chunk.walls != 0))

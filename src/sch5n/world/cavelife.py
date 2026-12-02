@@ -34,6 +34,10 @@ DEPTH = 6
 ROOM = 4
 """Free tiles over a floor that a bone needs."""
 WATER_REACH = 5
+WATER_ROWS = 6
+"""Rows above and below a cattail that a lake must reach, with the columns of
+`WATER_REACH`, from terrain version 26 (before, any lake in the chunk's rows
+did)."""
 CRYSTAL_WAVE = 12.0
 """Wavelength of the patches extra crystals grow in."""
 CRYSTAL_LEVEL = 0.1
@@ -178,7 +182,8 @@ class Tiles:
     """Water tiles of a lake with free cave air over them, for the rows of
     the chunk with one more above and below (`CHUNK_SIZE + 2` rows)."""
     shore: np.ndarray
-    """Per column: whether a lake lies within `WATER_REACH` columns."""
+    """Whether a lake lies within `WATER_REACH` columns: one flag per column,
+    or per tile (and within `WATER_ROWS` rows) from terrain version 26."""
 
 
 def _lower(mask: np.ndarray, by: int = 1) -> np.ndarray:
@@ -323,7 +328,7 @@ def _floor_mask(
     )
     ready = air & _raise(kinds) & _free_above(air, floor.room)
     if floor.wet:
-        ready &= tiles.shore[None, :]
+        ready &= tiles.shore if tiles.shore.ndim == 2 else tiles.shore[None, :]  # ruff: ignore[magic-value-comparison]
     inside = _patch(tiles, index, floor.wave) > floor.level
     odds = np.where(inside, floor.chance, floor.rare)
     return ready & (_luck(tiles, index) < odds)
