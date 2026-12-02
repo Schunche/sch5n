@@ -18,6 +18,8 @@ QUIET_SECONDS = 45
 Tips about danger (`URGENT`) do not wait."""
 BASICS_SECONDS = 20
 """The controls tip is only useful in this first stretch of play."""
+CROWDED_STACKS = 16
+"""Stacks in the inventory from which the tip about sorting may come."""
 AIM_SECONDS = 160
 """The smart cursor tip stays useful this long after the controls tip; long
 enough to come after the quiet that follows the first tips."""
@@ -34,6 +36,8 @@ class Controls:
     place: str = "Right click"
     inventory: str = "Tab"
     smart_cursor: str | None = "Ctrl"
+    """`None` without one, like on touch screens: no tip about it."""
+    sort: str | None = "Middle click"
     """`None` without one, like on touch screens: no tip about it."""
 
 
@@ -81,6 +85,8 @@ class Situation:
     """Whether the player has a bed to come back to after dying."""
     dark: bool = False
     """Whether the player is deep underground with nothing to light the way."""
+    crowded: bool = False
+    """Whether the inventory is open with many stacks in the backpack."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +134,10 @@ AIM = _Tip(
     "Hold {smart_cursor} for the smart cursor: it picks what your item works"
     " on.",
 )
+SORT = _Tip(
+    "sort",
+    "{sort} over the backpack or a chest sorts it.",
+)
 RESPAWN = _Tip(
     "respawn",
     "You came back at spawn. Sleep in a bed to set a new home.",
@@ -172,6 +182,7 @@ def pick(
             START,
         ),
         (situation.survival and situation.browsing, RECIPES),
+        (situation.crowded and situation.controls.sort is not None, SORT),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
     )

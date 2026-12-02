@@ -720,9 +720,43 @@ def _fit_flow(
     return rows
 
 
+def _flow_notice(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
+    """Put the notice in the lowest free spot at the left.
+
+    That is where the open inventory leaves room, as it fills the space
+    under the hotbar.
+    """
+    item = next((item for item in spec.flow if item.key == "notice"), None)
+    if item is None:
+        return
+    gap = scaled(GAP, spec.unit)
+    height = item.height(item.rows)
+    width = min(item.width, spec.screen[0] - 2 * spec.pad)
+    span = (spec.pad, spec.pad + width)
+    top, bottom = _free_gap(
+        taken,
+        span,
+        (spec.hotbar.bottom + gap, spec.screen[1] - spec.pad),
+        height,
+        gap,
+    )
+    if bottom - top < height:
+        return
+    rect = Rect(spec.pad, bottom - height, width, height)
+    plan.flow[item.key] = rect
+    plan.flow_rows[item.key] = item.rows
+    taken.append(rect)
+
+
 def _flow(spec: HudSpec, plan: HudPlan, taken: list[Rect]) -> None:
-    """Stack notices, pickups and the player list under the hotbar."""
-    if spec.inventory_open or spec.dead or not spec.flow:
+    """Stack notices, pickups and the player list under the hotbar.
+
+    With the inventory open only the notice is shown, away from the panels.
+    """
+    if spec.dead or not spec.flow:
+        return
+    if spec.inventory_open:
+        _flow_notice(spec, plan, taken)
         return
     gap = scaled(GAP, spec.unit)
     left = spec.pad

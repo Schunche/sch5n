@@ -12,7 +12,7 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.play import PlayScene
-from sch5n.client.window import KeyEvent, WindowError
+from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
 from sch5n.game.config import GameMode
 from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
 from sch5n.game.session import GameSetup
@@ -37,6 +37,7 @@ TICKS = 3
 BACKPACK = HOTBAR_SIZE + 2
 EMPTY = HOTBAR_SIZE + 5
 STACK = 12
+CARRIED = 7
 
 
 def server_for(content: Content) -> Server:
@@ -104,6 +105,30 @@ def test_a_hovered_inventory_slot_throws_one_or_all(content: Content) -> None:
     assert player.inventory.slots[BACKPACK] is None
     assert thrown(server) == STACK
     assert amount(player.inventory.slots[player.inventory.selected]) == held
+
+
+@pytest.mark.parametrize(("whole", "left"), [(False, STACK - 1), (True, 0)])
+def test_the_cursor_stack_can_be_thrown(
+    content: Content, *, whole: bool, left: int
+) -> None:
+    """One item, or the whole stack, flies off the cursor."""
+    server = server_for(content)
+    alice = join(server, content)
+    player = next(iter(server.game.players.values()))
+    player.inventory.cursor = logs(content)
+    alice.inventory(
+        InventoryAction.DROP_CURSOR_ALL
+        if whole
+        else InventoryAction.DROP_CURSOR
+    )
+    step(server, [alice], TICKS)
+    assert amount(player.inventory.cursor) == left
+    assert thrown(server) == STACK - left
+    # An empty cursor throws nothing.
+    player.inventory.cursor = None
+    alice.inventory(InventoryAction.DROP_CURSOR_ALL)
+    step(server, [alice], TICKS)
+    assert thrown(server) == STACK - left
 
 
 def test_empty_or_missing_slots_throw_nothing(content: Content) -> None:
@@ -277,4 +302,46 @@ def test_the_drop_key_throws_from_the_hovered_chest_slot(
     assert amount(chest.slots[0]) == STACK - 1
     press_drop(play, monkeypatch, play.chest_layout.slot_rect(0), ctrl=True)
     assert chest.slots[0] is None
+    play.leave()
+
+
+def test_the_cursor_stack_is_thrown_by_key_or_click_outside(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Q throws from the cursor first; a click beside the panels throws too."""
+    play, player = started(app)
+    inventory = player.inventory
+    inventory.slots[BACKPACK] = logs(app.content)
+    inventory.cursor = logs(app.content, CARRIED)
+    play.inventory_open = True
+    for _ in range(TICKS):
+        play.tick()
+    layout = play.inventory_layout
+    # The slot under the mouse keeps its stack: the cursor goes first.
+    press_drop(play, monkeypatch, layout.slot_rect(BACKPACK))
+    assert amount(inventory.cursor) == CARRIED - 1
+    assert amount(inventory.slots[BACKPACK]) == STACK
+    press_drop(play, monkeypatch, layout.slot_rect(BACKPACK), ctrl=True)
+    assert inventory.cursor is None
+    # A click on the open world throws as well: all with the left button,
+    # one with the right, and its button then does nothing else.
+    outside = (2.0, play.app.screen[1] / 2)
+    assert not play._over_gui(outside)  # ruff: ignore[private-member-access]
+    inventory.cursor = logs(app.content, CARRIED)
+    for _ in range(TICKS):
+        play.tick()
+    window: type[Window] = type(play.app.window)
+    monkeypatch.setattr(window, "mouse_pos", property(lambda _: outside))
+    monkeypatch.setattr(window, "is_mouse_down", lambda _self, _button: True)
+    right = MouseButtonEvent(keys.MOUSE_BUTTON_RIGHT, keys.PRESS, 0, outside)
+    play.on_event(right)
+    assert play._input().place is False  # ruff: ignore[private-member-access]
+    for _ in range(TICKS + 1):
+        play.tick()
+    assert amount(inventory.cursor) == CARRIED - 1
+    left = MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, outside)
+    play.on_event(left)
+    for _ in range(TICKS + 1):
+        play.tick()
+    assert inventory.cursor is None
     play.leave()

@@ -26,12 +26,19 @@ from sch5n.client.chat import (
     ChatLink,
     LinkKind,
     chat_width,
+    format_line,
     wrap,
 )
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
 from sch5n.client.furnace_view import arrow_rect, draw_furnace
-from sch5n.client.hints import Controls, Hints, Situation, readable
+from sch5n.client.hints import (
+    CROWDED_STACKS,
+    Controls,
+    Hints,
+    Situation,
+    readable,
+)
 from sch5n.client.hud import (
     ARMOR_SLOT_NAMES,
     BOSS_BAR,
@@ -66,6 +73,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     acts_on_world,
+    quick_move_refusal,
 )
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import DEFAULTS, Action, Context
@@ -138,6 +146,7 @@ from sch5n.game.session import (
     MIN_SPRINT_HUNGER,
     TickInput,
 )
+from sch5n.game.smelting import FUEL, INPUT
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER, WELL_FED
 from sch5n.game.worldmap import view_area
 from sch5n.i18n import tr, translate_line
@@ -209,6 +218,8 @@ LEAVE_BED_SHARE = 0.68
 DEATH_TICKS = 180
 """How long the death screen stays."""
 DEATH_SIZE = 48
+DEATH_CAUSE_TICKS = 20
+"""How far from the death screen the chat line about it may come, in ticks."""
 DEATH_FADE_IN = 0.3
 """Seconds the red and the words of the death screen take to come in."""
 ARMOR_LABEL = TextStyle(
@@ -310,6 +321,7 @@ TOUCH_CONTROLS = Controls(
     place="a tap",
     inventory="Items",
     smart_cursor=None,
+    sort=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -387,6 +399,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         }
         self._deaths_seen = 0
         self.death_ticks = 0
+        self._death_cause: tuple[int, str] | None = None
+        """Tick and chat line of the player's latest death, which says what
+        killed them."""
+        self._death_began = -DEATH_TICKS
+        """Tick the death screen last came up."""
+        self._thrown_click = False
+        """Whether a click threw the cursor stack and its button is still
+        down, which then does nothing in the world."""
         self.minimap_open = False
         self.world_map = WorldMap(app, session, self.world)
         """The full screen map, opened with the world map key."""
@@ -1509,9 +1529,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case Action.HOTBAR_PREVIOUS if not self.inventory_open:
                 inventory(InventoryAction.SCROLL, -1)
             case _ if action.hotbar_slot is not None:
-                inventory(InventoryAction.SELECT, action.hotbar_slot)
+                self._pick_hotbar(action.hotbar_slot)
             case _:
                 pass
+
+    def _pick_hotbar(self, target: int) -> None:
+        """Answer a number key: swap with the slot under the mouse, or select.
+
+        With the inventory open, the slot under the mouse trades places
+        with hotbar slot `target`. Without one to swap, the key selects
+        the hotbar slot, as with the inventory shut.
+        """
+        slot = (
+            self.inventory_layout.slot_at(self._pointer(), hotbar_only=False)
+            if self.inventory_open
+            else None
+        )
+        if slot is None or not self.mouse.swap_hotbar(
+            slot, target, self.world.inventory
+        ):
+            self.session.inventory(InventoryAction.SELECT, target)
 
     def _toggle_map(self, action: Action) -> None:
         """Show or hide the corner map, or open the world map.
@@ -1825,12 +1862,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Throw one item, or the whole stack with `whole`.
 
         With the inventory shut it comes from the selected hotbar slot.
-        With it open, from the slot under the mouse, of the inventory or
-        of the open chest or furnace; over an empty slot, or none, nothing
-        is thrown.
+        With it open and a stack on the cursor, from the cursor. Otherwise
+        from the slot under the mouse, of the inventory or of the open
+        chest or furnace; over an empty slot, or none, nothing is thrown.
         """
         if not self.inventory_open:
             self.session.inventory(InventoryAction.DROP, 0 if whole else 1)
+            return
+        if self.world.inventory.cursor is not None:
+            self.session.inventory(
+                InventoryAction.DROP_CURSOR_ALL
+                if whole
+                else InventoryAction.DROP_CURSOR
+            )
             return
         pos = self._pointer()
         slot = self.inventory_layout.slot_at(pos, hotbar_only=False)
@@ -1857,6 +1901,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 else InventoryAction.DROP_CHEST,
                 slot,
             )
+
+    def _click_outside(self, event: MouseButtonEvent) -> bool:
+        """Throw the stack on the cursor with a click beside the panels.
+
+        The left button throws the stack, the right one a single item.
+
+        Returns:
+            bool: Whether the click threw something.
+
+        """
+        if (
+            not self.inventory_open
+            or self.world.inventory.cursor is None
+            or event.button not in BUTTONS
+            or self._over_gui(event.pos)
+        ):
+            return False
+        self.mouse.cancel()
+        # The button is still down: it must not also use the held item.
+        self._thrown_click = True
+        self.session.inventory(
+            InventoryAction.DROP_CURSOR_ALL
+            if event.button == keys.MOUSE_BUTTON_LEFT
+            else InventoryAction.DROP_CURSOR
+        )
+        return True
 
     def _chest_slot_at(self, pos: tuple[float, float]) -> int | None:
         if self.world.chest is None:
@@ -1964,12 +2034,49 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             shift = bool(self.app.window.held_mods() & keys.MOD_SHIFT)
             self.mouse.sweep_over(pos, self._spot_at, shift=shift)
 
+    def _explain_refusal(self, spot: Spot) -> None:
+        """Say why a shift click moves nothing, if that is so."""
+        inventory, chest = self.world.inventory, self.world.chest
+        furnace = chest is not None and self._is_furnace()
+        stack = (
+            inventory[spot.key]
+            if spot.kind is SpotKind.BAG
+            and isinstance(spot.key, int)
+            and 0 <= spot.key < len(inventory)
+            else None
+        )
+        reason = quick_move_refusal(
+            inventory,
+            spot,
+            chest,
+            span=self._furnace_span(stack),
+            furnace=furnace,
+        )
+        if reason is not None:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+
+    def _furnace_span(self, stack: ItemStack | None) -> tuple[int, int] | None:
+        """Choose the furnace slots a stack may be shift clicked into.
+
+        Returns:
+            tuple[int, int] | None: Half-open slot range, `None` if the
+            furnace takes no such thing, or none is open.
+
+        """
+        if stack is None or self.world.chest is None or not self._is_furnace():
+            return None
+        if stack.item.name in self.app.content.smelting:
+            return (INPUT, INPUT + 1)
+        return (FUEL, FUEL + 1) if stack.item.spec.fuel > 0 else None
+
     def _quick_move(self, spot: Spot) -> None:
         """Shift click a slot: ask the server to move what is in it.
 
         One action per slot; the server checks it like any other click.
         """
         key = spot.key
+        self._explain_refusal(spot)
         match spot.kind:
             case SpotKind.BAG if isinstance(key, int):
                 size = len(self.world.inventory)
@@ -2234,8 +2341,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 event
             ):
                 return
-            case MouseButtonEvent() if event.pressed and self._try_open_chest(
-                event
+            case MouseButtonEvent() if event.pressed and (
+                self._try_open_chest(event) or self._click_outside(event)
             ):
                 return
             case MouseButtonEvent() if not event.pressed:
@@ -2541,7 +2648,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             target = self.smart_tile
         # Clicks on the open inventory move stacks; clicks on the world
         # outside it still place and break blocks.
-        acting = acts_on_world(
+        if self._thrown_click and not any(
+            window.is_mouse_down(button) for button in BUTTONS
+        ):
+            self._thrown_click = False
+        acting = not self._thrown_click and acts_on_world(
             inventory_open=self.inventory_open,
             target=target,
             dragging=self.mouse.dragging,
@@ -2679,6 +2790,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 browsing=self._bag_seen and not self._book_seen,
                 homed=self.world.inventory.home is not None,
                 dark=self._in_the_dark(player),
+                crowded=self.inventory_open
+                and sum(s is not None for s in self.world.inventory.slots)
+                >= CROWDED_STACKS,
             )
         )
         if shown is not None:
@@ -2746,6 +2860,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             use=name(Action.USE_ITEM, usual.use),
             place=name(Action.PLACE_BLOCK, usual.place),
             inventory=name(Action.INVENTORY, usual.inventory),
+            sort=name(Action.SORT, "") or None,
         )
 
     def panels(self) -> list[Rect]:
@@ -2997,6 +3112,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         if player.deaths > self._deaths_seen:
             self.death_ticks = DEATH_TICKS
+            self._death_began = self.ticks
             self.mouse.cancel()
             # The killing blow comes with full health again, so the drop in
             # health that makes the sound below is never seen.
@@ -3041,9 +3157,17 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._notice_size,
             room,
         )
+        cause = self._death_cause
+        # The announcement comes in the tick of the death, or just around it.
+        told = (
+            wrap_to_width(app.text, cause[1], self._notice_size, room)
+            if cause is not None
+            and abs(cause[0] - self._death_began) <= DEATH_CAUSE_TICKS
+            else []
+        )
         return [
             (tr("You died"), app.ui.font(DEATH_SIZE)),
-            *((line, self._notice_size) for line in rest),
+            *((line, self._notice_size) for line in (*told, *rest)),
         ]
 
     def _draw_death(self, area: Rect) -> None:
@@ -3407,6 +3531,30 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.app.tick_rate,
             )
 
+    def _is_own_death(self, message: ChatMessage) -> bool:
+        """Whether a chat line announces this player's death.
+
+        Returns:
+            bool: True for a death line that starts with the player's name.
+
+        """
+        return message.kind is ChatKind.DEATH and message.text.startswith(
+            f"{self.player_name} "
+        )
+
+    def _chat_line(self, message: ChatMessage) -> str:
+        """Write a chat line as the chat shows it.
+
+        Returns:
+            str: The translated line.
+
+        """
+        return format_line(
+            self.chat.nicknames.message(message),
+            self.chat.labels,
+            self.chat.titles,
+        )
+
     def _take_chat(self) -> None:
         """Move newly received chat lines into the chat box."""
         self._look_up_nicknames()
@@ -3428,6 +3576,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 old = joined[-1] if joined else len(lines)
                 self._catching_up = not joined
             for index, message in enumerate(lines):
+                if index >= old and self._is_own_death(message):
+                    self._death_cause = (self.ticks, self._chat_line(message))
                 # A line of the old log is already faded: it only shows
                 # when the chat opens, and makes no sound.
                 self.chat.add(
@@ -4405,11 +4555,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if stack is not None:
             self.hud.draw_tooltip(
                 self.app.batch,
-                item_tooltip(stack, self.app.tick_rate, self.app.content),
+                item_tooltip(
+                    stack,
+                    self.app.tick_rate,
+                    self.app.content,
+                    worn=self._worn(stack, mouse),
+                ),
                 mouse,
                 self.app.screen,
                 self.hovered_slot_rect(mouse),
             )
+
+    def _worn(self, stack: ItemStack, mouse: tuple[float, float]) -> bool:
+        """Whether a stack hovered at `mouse` is a piece of armor on the body.
+
+        Returns:
+            bool: True if it is in an armor slot.
+
+        """
+        slot = self.armor_layout.slot_at(mouse, hotbar_only=False)
+        return slot is not None and self.world.inventory.armor[slot] is stack
 
     def hovered_slot_rect(self, mouse: tuple[float, float]) -> Rect | None:
         """Find where the slot under the mouse is, for its tooltip to keep off.
