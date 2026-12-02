@@ -83,6 +83,9 @@ REFRESH_TICKS = 30
 JOIN_TIMEOUT_SECONDS = 10
 """Give up joining after this long without an answer. The clock restarts
 once connected, for the server to let the player in."""
+SHOW_PROGRESS = 1 << 19
+"""Bytes of a world from which the screen says how much has come."""
+MEGABYTE = 1 << 20
 CARET_BLINK_TICKS = 30
 DOT_TICKS = 20
 """Ticks between the dots after "Connecting" growing by one."""
@@ -221,6 +224,8 @@ class MultiplayerScene(Scene):
         """`host:port` being joined, remembered once it works. Empty for
         Steam, which has no address."""
         self.joining_ticks = 0
+        self.arrived: tuple[int, int] | None = None
+        """How much of the world had come at the last tick, and its size."""
         self.ticks = 0
         self.update_layout()
 
@@ -530,6 +535,7 @@ class MultiplayerScene(Scene):
 
     def cancel(self, reason: str = "") -> None:
         """Stop joining, showing `reason`."""
+        self.arrived = None
         if self.steam_lobby is not None or self.app.steam.lobby is not None:
             self.steam_lobby = None
             self.app.steam.leave_lobby()
@@ -588,6 +594,12 @@ class MultiplayerScene(Scene):
                 describe_end(session.error or "Disconnected", joined=False)
             )
             return
+        # A big world takes longer than the wait for an answer: while more of
+        # it comes in the server has answered.
+        arriving = session.arriving
+        if arriving is not None and arriving != self.arrived:
+            self.joining_ticks = 0
+        self.arrived = arriving
         if session.world is not None and session.world.player is not None:
             self.session = None
             self._remember(session)
@@ -931,8 +943,26 @@ class MultiplayerScene(Scene):
         if self.steam_lobby is not None:
             return tr("Entering the game through Steam")
         if self.session is not None:
+            if self.arrived is not None and self.arrived[1] >= SHOW_PROGRESS:
+                have, size = self.arrived
+                return tr(
+                    "Getting the world: {have} of {size} MB",
+                    have=f"{have / MEGABYTE:.1f}",
+                    size=f"{size / MEGABYTE:.1f}",
+                )
             return tr("Connected. Getting the world...")
         return tr("Waiting for the server to answer")
+
+    def _countdown(self, left: int) -> list[str]:
+        """Say how long until giving up, unless the world is coming in.
+
+        Returns:
+            list[str]: The line, or none.
+
+        """
+        if self.arrived is not None and self.arrived[1] >= SHOW_PROGRESS:
+            return []
+        return [tr("Giving up in {seconds} s", seconds=left)]
 
     def _draw_connecting(self) -> None:
         app = self.app
@@ -967,10 +997,7 @@ class MultiplayerScene(Scene):
         left = max(
             0, JOIN_TIMEOUT_SECONDS - self.joining_ticks // app.tick_rate
         )
-        for line in (
-            self._status(),
-            tr("Giving up in {seconds} s", seconds=left),
-        ):
+        for line in (self._status(), *self._countdown(left)):
             self._text(
                 line,
                 (x, y),

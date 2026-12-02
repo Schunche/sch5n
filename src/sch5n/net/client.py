@@ -1045,6 +1045,14 @@ class ClientSession:
         )
         connection.flush()
 
+    @property
+    def arriving(self) -> tuple[int, int] | None:
+        """How much of the world has come, and how big it is, in bytes.
+
+        `None` before the first of it and once the world is here.
+        """
+        return self.connection.arriving if self.world is None else None
+
     def _end(self, reason: str) -> None:
         self.state = SessionState.CLOSED
         self.error = reason

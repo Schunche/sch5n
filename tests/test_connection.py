@@ -72,6 +72,26 @@ def test_plain_and_compressed_frames_mix() -> None:
     assert not receiver.input
 
 
+def test_a_frame_only_partly_received_says_how_much_has_come() -> None:
+    """The progress of a big message is known from its header on."""
+    receiver = framer()
+    assert receiver.arriving is None
+    data = framer().pack(line(0))
+    receiver.input += data[:2]
+    assert receiver.arriving is None  # not even the size yet
+    receiver.input += data[2:7]
+    assert receiver.arriving == (3, len(data) - HEADER_SIZE)
+    receiver.input += data[7:-1]
+    assert receiver.arriving == (
+        len(data) - HEADER_SIZE - 1,
+        len(data) - HEADER_SIZE,
+    )
+    receiver.input += data[-1:]
+    messages, _ = receiver.take()
+    assert messages == [line(0)]
+    assert receiver.arriving is None
+
+
 def test_a_stream_compresses_similar_messages_well() -> None:
     """Later messages shrink to a few bytes: the stream remembers."""
     sender = framer()

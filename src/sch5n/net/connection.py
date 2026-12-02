@@ -168,6 +168,18 @@ class Framer[Out: BaseModel, In: BaseModel]:
             return frame(data)
         return frame(self._deflate(data), compressed=True)
 
+    @property
+    def arriving(self) -> tuple[int, int] | None:
+        """The frame that is only partly here: bytes of it, and its size.
+
+        `None` when every byte received belongs to a frame already taken.
+        """
+        buffer = self.input
+        if len(buffer) < HEADER_SIZE:
+            return None
+        size = int.from_bytes(buffer[:HEADER_SIZE], "big") & ~COMPRESSED
+        return min(len(buffer) - HEADER_SIZE, size), size
+
     def take(self) -> tuple[list[In], str | None]:
         """Cut every complete frame off the input and parse it.
 
@@ -232,6 +244,14 @@ class Connection[Out: BaseModel, In: BaseModel]:
         if not self.closed:
             self.closed = True
             self.reason = reason
+
+    @property
+    def arriving(self) -> tuple[int, int] | None:
+        """The message that is half received: bytes of it here, and its size.
+
+        `None` when none is, or where messages come whole.
+        """
+        return None
 
     @property
     def address(self) -> str:
@@ -351,6 +371,11 @@ class SocketConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
     def pending_output(self) -> int:
         """Bytes queued but not sent yet."""
         return len(self._output)
+
+    @property
+    def arriving(self) -> tuple[int, int] | None:
+        """How much of the message being received is here, and its size."""
+        return self._framer.arriving
 
     def send(self, message: Out) -> None:
         """Queue a message and try to send it."""

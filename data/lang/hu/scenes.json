@@ -145,6 +145,7 @@
  "your friend's game": "a barátod játéka",
  "Entering the game through Steam": "Belépés a játékba Steamen át",
  "Connected. Getting the world...": "Csatlakozva. A világ letöltése...",
+ "Getting the world: {have} of {size} MB": "A világ letöltése: {have} / {size} MB",
  "Waiting for the server to answer": "Várakozás a szerver válaszára",
  "Connecting to {target}": "Csatlakozás: {target}",
  "Giving up in {seconds} s": "Feladás {seconds} mp múlva",

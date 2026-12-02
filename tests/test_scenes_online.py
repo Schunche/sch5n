@@ -246,6 +246,7 @@ def test_lobby_entered_connects_through_the_hub(
         state = SessionState.CLOSED
         error = "Kicked by the host"
         world = None
+        arriving = None
 
         def __init__(self, *args: object) -> None:
             made.append(args)
@@ -275,7 +276,11 @@ def test_session_with_player_is_remembered_and_switches(
     """A joined session is saved as recent and the game starts."""
     world = SimpleNamespace(player=object(), server_name="Fun")
     session = SimpleNamespace(
-        state=SessionState.PLAYING, error="", world=world, poll=lambda: None
+        state=SessionState.PLAYING,
+        error="",
+        world=world,
+        poll=lambda: None,
+        arriving=None,
     )
     switched: list[Any] = []
     monkeypatch.setattr(multiplayer, "PlayScene", lambda _app, s: ("play", s))
@@ -415,6 +420,44 @@ def test_timeout_and_connecting_text(
     screen.joining_ticks = TICKS * app.tick_rate
     screen.tick()
     assert "did not answer" in screen.message
+
+
+def test_a_world_that_keeps_coming_in_is_not_given_up_on(
+    app: App, screen: MultiplayerScene
+) -> None:
+    """A big world over a slow link takes longer than the wait for an answer.
+
+    The wait restarts while more of the world comes in and the screen says
+    how much has come; it ends only when the world stops coming.
+    """
+    megabyte = multiplayer.MEGABYTE
+    size = 12 * megabyte
+    state = SimpleNamespace(
+        state=SessionState.JOINING,
+        error="",
+        world=None,
+        arriving=(0, size),
+        poll=lambda: None,
+        close=lambda: None,
+    )
+    screen.target = "pc:1"
+    screen.session = state  # pyright: ignore[reportAttributeAccessIssue]
+    limit = multiplayer.JOIN_TIMEOUT_SECONDS * app.tick_rate
+    # Three times the wait, a megabyte more every few seconds.
+    for tick in range(3 * limit):
+        if tick % (limit // 2) == 0:
+            state.arriving = (tick // (limit // 2) * megabyte, size)
+        screen.tick()
+        assert screen.joining, f"gave up at tick {tick}"
+    assert screen._status() == "Getting the world: 5.0 of 12.0 MB"
+    screen.layout()
+    screen.render()
+    app.batch.flush()
+    # Once nothing more comes the wait runs out as before.
+    for _ in range(limit + 1):
+        screen.tick()
+    assert not screen.joining
+    assert "10 seconds" in screen.message
 
 
 def test_refresh_lists_compatible_games_first(

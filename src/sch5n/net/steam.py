@@ -121,6 +121,11 @@ class SteamConnection[Out: BaseModel, In: BaseModel](Connection[Out, In]):
         """The peer's Steam id, which Steam checked."""
         return self.peer
 
+    @property
+    def arriving(self) -> tuple[int, int] | None:
+        """How much of the message being received is here, and its size."""
+        return self._framer.arriving
+
     def send(self, message: Out) -> None:
         """Queue a message and try to send it."""
         if self.closed:
