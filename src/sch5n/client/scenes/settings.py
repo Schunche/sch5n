@@ -1660,6 +1660,10 @@ class SettingsScene(Scene):
                 old=lost.label,
                 new=action.label,
             )
+            if not any(self.app.keybinds[row.context].slots(lost)):
+                self.message += " " + tr(
+                    "({old} has no key now)", old=lost.label
+                )
         else:
             self.message = tr(
                 "{name}: {value}", name=action.label, value=binding.label

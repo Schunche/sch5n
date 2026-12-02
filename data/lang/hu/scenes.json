@@ -87,6 +87,7 @@
  "{name}: {value}": "{name}: {value}",
  "Cleared {name}": "{name} törölve",
  "{key} was moved from {old} to {new}": "{key} áthelyezve: {old} -> {new}",
+ "({old} has no key now)": "({old}: nincs billentyű)",
  "{page} reset to defaults": "{page} visszaállítva az alapértékekre",
  "Saved a copy as {name}, under Singleplayer": "Másolat mentve {name} néven, az Egyjátékosban",
  "Packs go in {folder}": "A csomagok ide kerülnek: {folder}",

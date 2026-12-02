@@ -15,7 +15,7 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.hud_layout import factor
-from sch5n.client.keybinds import Binding, Context
+from sch5n.client.keybinds import Action, Binding, Context
 from sch5n.client.scenes import settings as settings_module
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.settings import (
@@ -208,6 +208,19 @@ def test_capture_reports_a_moved_binding(app: App) -> None:
     scene._assign(Binding.key(keys.KEY_F7))
     assert "was moved from" in scene.message
     scene._assign(None)
+
+
+def test_taking_the_only_key_of_an_action_says_it_has_none(app: App) -> None:
+    """Jump is left without a key: the message does not hide that."""
+    scene = open_page(app, Page.CONTROLS)
+    rows = {r.action: r for r in scene.rows if isinstance(r, BindRow)}
+    scene.capturing, scene.capture_slot = rows[Action.USE_ITEM], 1
+    scene._assign(Binding.key(keys.KEY_SPACE))
+    try:
+        assert scene.message.endswith(f"({Action.JUMP.label} has no key now)")
+    finally:
+        scene.app.keybinds[Context.GAME].reset()
+        app.update_settings()
 
 
 def test_port_is_typed_and_validated(app: App) -> None:
