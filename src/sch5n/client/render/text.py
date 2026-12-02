@@ -117,6 +117,18 @@ def system_font(names: Sequence[str]) -> str | None:
     return substitute
 
 
+def short(text: str, limit: int) -> str:
+    """Cut a name to `limit` characters for a one line message.
+
+    Returns:
+        str: `text`, or its start followed by `...`, at most `limit` long.
+
+    """
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - len(ELLIPSIS)].rstrip()}{ELLIPSIS}"
+
+
 def printable(text: str) -> str:
     """Make text safe for the font.
 

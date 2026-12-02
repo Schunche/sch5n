@@ -14,7 +14,7 @@ from sch5n.client.button_focus import (
     field_stop,
 )
 from sch5n.client.render.batch import rgba
-from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle
+from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle, short
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     GAP,
@@ -98,6 +98,8 @@ HEART_PIXEL = 2
 HEART_COLORS = {"#": (255, 82, 122), "o": (255, 214, 224)}
 MIN_NAME = "WWWWWW"
 """The least of a world's name worth showing beside its details."""
+MESSAGE_NAME = 22
+"""Most characters of a world's name in a message, which has one line."""
 HEART_GAP = 8
 """Space between the heart and the world name."""
 
@@ -422,7 +424,8 @@ class WorldsScene(Scene):
         world = self.worlds[index]
         if world.favorite:
             self.message = tr(
-                "Unfavorite {name} before deleting it", name=world.name
+                "Unfavorite {name} before deleting it",
+                name=short(world.name, MESSAGE_NAME),
             )
             return
         if self.confirming != index:
@@ -433,10 +436,14 @@ class WorldsScene(Scene):
             delete_world(world.path)
         except OSError as error:
             self.message = tr(
-                "Cannot delete {name}: {error}", name=world.name, error=error
+                "Cannot delete {name}: {error}",
+                name=short(world.name, MESSAGE_NAME),
+                error=error,
             )
         else:
-            self.message = tr("Deleted {name}", name=world.name)
+            self.message = tr(
+                "Deleted {name}", name=short(world.name, MESSAGE_NAME)
+            )
         self._refresh(keep_message=True)
 
     def _refresh(self, *, keep_message: bool = False) -> None:
@@ -686,7 +693,7 @@ class WorldsScene(Scene):
                 self._heart(button)
         if self.message:
             self._text(
-                self.message,
+                app.text.fit(self.message, size, self.panel.w - 2 * pad),
                 (
                     self.panel.x + pad,
                     self.panel.bottom - pad - size / 2,

@@ -226,6 +226,34 @@ def test_delete_failure_is_reported(
     assert "locked" in screen.message
 
 
+def test_messages_cut_a_long_world_name(screen: WorldsScene) -> None:
+    """The message line is one line: a long name is cut, the news is kept."""
+    long = "L" * 40
+    add_world(screen.app.worlds_dir, long)
+    screen._refresh()
+    index = next(i for i, w in enumerate(screen.worlds) if w.name == long)
+    screen._scroll(index)
+    screen.on_event(click(button(screen, f"del:{index}")))
+    screen.on_event(click(button(screen, f"del:{index}")))
+    assert screen.message.startswith("Deleted LLL")
+    assert screen.message.endswith("...")
+    assert len(screen.message) < len("Deleted ") + len(long)
+
+
+def test_a_name_in_use_is_refused_until_it_is_edited(
+    app: App, screen: WorldsScene
+) -> None:
+    """The refusal goes once the name is typed into."""
+    menu = MainMenu(app)
+    form = NewWorldScene(app, screen, menu)
+    form.world_name.text = "Alpha"
+    form.create()
+    assert "already exists" in form.message
+    form.on_event(CharEvent("x"))
+    assert not form.message
+    assert form.world_name.text == "Alphax"
+
+
 def test_name_is_required(screen: WorldsScene) -> None:
     """Without a name, neither New world nor a world opens."""
     screen.player_name.text = "  "

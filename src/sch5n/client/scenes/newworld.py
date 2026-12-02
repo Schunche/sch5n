@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from sch5n.client import keys
 from sch5n.client.button_focus import ONCE_KEYS, ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
-from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.render.text import Anchor, TextStyle, short
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     GAP,
@@ -71,6 +71,8 @@ MAX_SEED_LENGTH = 24
 SEED_RANGE = 2**32
 """Seeds are 32 bit numbers."""
 TERRAINS = ("Generated", "Start map")
+MESSAGE_NAME = 22
+"""Most characters of a world's name in a message, which has one line."""
 MODES = (GameMode.SURVIVAL, GameMode.CREATIVE)
 
 
@@ -368,7 +370,8 @@ class NewWorldScene(Scene):
         name = clean_name(self.world_name.text)
         if world_path(directory, name).exists():
             self.message = tr(
-                "A world called {name} already exists", name=repr(name)
+                "A world called {name} already exists",
+                name=repr(short(name, MESSAGE_NAME)),
             )
             return
         app = self.app
@@ -415,6 +418,7 @@ class NewWorldScene(Scene):
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.create()
             case _:
+                self.message = ""
                 self.focused.handle_window_key(
                     event.key, event.mods, self.app.window
                 )
@@ -486,6 +490,7 @@ class NewWorldScene(Scene):
                 if self.focus.types_into_field(
                     self._stops(), self._field_ids()
                 ):
+                    self.message = ""
                     self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
@@ -533,7 +538,11 @@ class NewWorldScene(Scene):
         if self.message:
             app.text.draw(
                 app.batch,
-                self.message,
+                app.text.fit(
+                    self.message,
+                    style.font(TEXT_SIZE),
+                    self.panel.w - 2 * px(PANEL_PADDING),
+                ),
                 (
                     self.panel.x + px(PANEL_PADDING),
                     self.panel.bottom
