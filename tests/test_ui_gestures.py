@@ -15,9 +15,10 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
+from sch5n.client.keybinds import Action
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import BindRow, Page, SettingsScene
-from sch5n.client.window import WindowError
+from sch5n.client.window import TouchEvent, TouchPhase, WindowError
 from sch5n.game.inventory import ItemStack
 from tests.ui_rig import Rig, open_app, snap_inventory, snap_stack
 
@@ -245,3 +246,69 @@ def test_an_unnamed_key_is_not_bound_in_the_settings(
     assert settings.capturing is None
     rig.tap_key(keys.KEY_ESCAPE)
     rig.frames(SETTLE)
+
+
+@pytest.fixture(scope="module")
+def touch_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with the touch controls on, phone sized.
+
+    Yields:
+        App: The application.
+
+    """
+    try:
+        application = open_app(
+            tmp_path_factory.mktemp("touch"), touch=True, size=(640, 360)
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+def test_two_fingers_on_the_stick_and_a_button_let_go_independently(
+    touch_app: App,
+) -> None:
+    """Lifting one finger leaves the other control held; none stick."""
+    app = touch_app
+    play = PlayScene.singleplayer(app)
+    app.scene = play
+    play.on_enter()
+    rig = Rig(app)
+    try:
+        rig.frames(WARMUP)
+        touch = play.touch
+        stick = touch.layout.stick
+        jump = next(b for b in touch.layout.buttons if b.action is Action.JUMP)
+        x, y = stick.center
+
+        def finger(
+            number: int, phase: TouchPhase, pos: tuple[float, float]
+        ) -> None:
+            rig.queue.append(TouchEvent(number, phase, pos))
+            rig.frame()
+
+        finger(1, TouchPhase.DOWN, (x, y))
+        finger(1, TouchPhase.MOVE, (x + stick.radius, y))
+        finger(2, TouchPhase.DOWN, jump.rect.center)
+        assert touch.held(Action.MOVE_RIGHT)
+        assert touch.held(Action.JUMP)
+        finger(1, TouchPhase.UP, (x, y))
+        assert not touch.held(Action.MOVE_RIGHT)
+        assert touch.held(Action.JUMP)
+        finger(2, TouchPhase.UP, jump.rect.center)
+        assert not any(touch.held(action) for action in Action)
+        # Turning the phone with fingers down: lifting them lets go of all.
+        finger(1, TouchPhase.DOWN, (x, y))
+        finger(1, TouchPhase.MOVE, (x + stick.radius, y))
+        finger(2, TouchPhase.DOWN, jump.rect.center)
+        rig.resize((360, 640))
+        rig.frames(SETTLE)
+        finger(1, TouchPhase.UP, (x, y))
+        finger(2, TouchPhase.UP, jump.rect.center)
+        assert touch.fingers == 0
+        assert not any(touch.held(action) for action in Action)
+    finally:
+        rig.resize((640, 360))
+        rig.frames(2)
+        play.leave(save=False)
