@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sch5n.game.content import BlockRegistry
     from sch5n.world.biomes import Biome
 
-TERRAIN_VERSION = 29
+TERRAIN_VERSION = 30
 """Bumped when the generator changes, so old worlds can keep theirs: a saved
 world remembers the version it was made with (1 when it says nothing).
 Version 3 adds the background walls underground. Version 4 lays real snow
@@ -86,7 +86,8 @@ in reach (the land itself is unchanged). Version 28 walls the tile of a cave
 under a thin roof that the top rows without a wall had left bare
 (`SEALED_VERSION`). Version 29 sets a hut level with the ground outside its
 door (`DOORSTEP_VERSION`) and hangs no cave vine or stalactite from a lone
-tile of rock that was cleared (`LONE_ROCK_VERSION`)."""
+tile of rock that was cleared (`LONE_ROCK_VERSION`). Version 30 keeps the
+small mass of rock that a cave lake lies on (`LAKEBED_VERSION`)."""
 POLISH_VERSION = 6
 """First terrain version with uneven mesas, blended biome borders and the
 new vaults."""
@@ -186,6 +187,11 @@ LONE_ROCK_VERSION = 29
 """First terrain version that decorates a cave without counting the lone tiles
 of rock that the ground clears (`Terrain._strays`): a vine, a stalactite or a
 crystal planned on such a tile hung in the air."""
+LAKEBED_VERSION = 30
+"""First terrain version that leaves standing the small mass of rock (under
+24 tiles, which `Anchors` clears) that a cave lake lies on or against: where a
+passage cut the floor of a lake down to such a slab, the slab went and the
+lake hung over a hole, running down on the first tick."""
 RAGGED_REACH = 7
 """Columns on each side of a column that the stagger of the walls reaches."""
 RAGGED_SLOPES = (2, 5)
@@ -1016,6 +1022,9 @@ class Terrain:
                     self._building,
                     MIN_CY * CHUNK_SIZE,
                     BOTTOM,
+                    wet=self._caves.wet
+                    if version >= LAKEBED_VERSION
+                    else None,
                 )
 
     def _carved(

@@ -272,13 +272,36 @@ def _thicken(plug: np.ndarray, open_: np.ndarray) -> np.ndarray:
     return grown
 
 
-def plan(  # ruff: ignore[too-many-locals]
+def _lake_beds(
+    labels: np.ndarray, sizes: np.ndarray, wet: np.ndarray
+) -> np.ndarray:
+    """Find the masses of rock that a lake lies on or against.
+
+    A single tile is left out: nothing keeps one standing (`Terrain._strays`
+    clears it).
+
+    Returns:
+        np.ndarray: One flag for each mass, by label less one.
+
+    """
+    bears = np.zeros(wet.shape, dtype=bool)
+    # A lake's tile above, to the left or to the right of a tile of rock.
+    bears[1:] |= wet[:-1]
+    bears[:, 1:] |= wet[:, :-1]
+    bears[:, :-1] |= wet[:, 1:]
+    beds = np.zeros(len(sizes), dtype=bool)
+    beds[np.unique(labels[bears & (labels > 0)]) - 1] = True
+    return beds & (sizes > 1)
+
+
+def plan(  # ruff: ignore[too-many-locals, too-many-arguments]
     solid: np.ndarray,
     open_: np.ndarray,
     zone: tuple[int, int],
     *,
     wide: int = WIDE,
     tiny: int = TINY,
+    wet: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Work out how the masses that start in a zone are held up.
 
@@ -291,6 +314,9 @@ def plan(  # ruff: ignore[too-many-locals]
             to be looked after here.
         wide: Columns across from which a mass is land.
         tiny: Tiles under which a mass is cleared instead.
+        wet: Tiles of a lake. A small mass of more than one tile that one
+            lies on or beside is left standing: clearing it would leave the
+            liquid over a hole, and it runs down.
 
     Returns:
         tuple[np.ndarray, np.ndarray]: The tiles to fill, and the tiles of
@@ -308,6 +334,8 @@ def plan(  # ruff: ignore[too-many-locals]
     small = sizes < tiny
     # Only a whole mass is cleared, never one the window cuts.
     clear = mine & small & (left > 0) & (right < solid.shape[1] - 1)
+    if wet is not None:
+        clear &= ~_lake_beds(labels, sizes, wet)
     gone[np.isin(labels, np.nonzero(clear)[0] + 1)] = True
     # A small mass holds nothing up: it counts as open ground.
     tiny_tiles = (labels > 0) & small[np.maximum(labels, 1) - 1]
@@ -338,7 +366,7 @@ def plan(  # ruff: ignore[too-many-locals]
 class Anchors:
     """Ties the rock of one world back to the ground, region by region."""
 
-    def __init__(
+    def __init__(  # ruff: ignore[too-many-arguments]
         self,
         ground: Callable[[np.ndarray], np.ndarray],
         carved: Callable[[int, int, int, int], np.ndarray],
@@ -347,6 +375,8 @@ class Anchors:
         ],
         top: int,
         bottom: int,
+        *,
+        wet: Callable[[int, int, int, int], np.ndarray] | None = None,
     ) -> None:
         """Prepare to anchor a world.
 
@@ -358,8 +388,12 @@ class Anchors:
                 solid, and those they leave free.
             top: First row looked at, above the highest ground.
             bottom: One past the last row of the world.
+            wet: Which tiles of a box (left, top, width, height) hold the
+                liquid of a cave lake, if the rock under and beside a lake
+                is to stay.
 
         """
+        self._wet = wet
         self._ground = ground
         self._carved = carved
         self._building = building
@@ -391,10 +425,17 @@ class Anchors:
             left, self._top + sky, width, len(rows) - sky
         )
         built, free = self._building(left, self._top, width, len(rows))
+        lakes = None
+        if self._wet is not None:
+            lakes = np.zeros(land.shape, dtype=bool)
+            lakes[sky:] = self._wet(
+                left, self._top + sky, width, len(rows) - sky
+            )
         plug, gone = plan(
             land & ((~hollow & ~free) | built),
             land & hollow & ~free & ~built,
             (first - left, first - left + REGION),
+            wet=lakes,
         )
         if len(self._regions) > KEPT:
             self._regions.clear()

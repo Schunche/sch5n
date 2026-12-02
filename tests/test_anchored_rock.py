@@ -86,6 +86,32 @@ def test_tiny_masses_are_cleared_and_wide_ones_are_land() -> None:
     assert not plug[10:14, 40 : 40 + WIDE + 10].any()
 
 
+def test_a_small_mass_under_a_lake_stays_unless_it_is_one_tile() -> None:
+    """A lake's floor slab is not cleared; a lone speck beside it is."""
+    solid = world()
+    solid[10, 20 : 20 + TINY // 4] = True
+    solid[10, 60] = True
+    solid[10, 100 : 100 + TINY // 4] = True
+    open_ = ~solid
+    open_[:5] = False
+    wet = np.zeros_like(solid)
+    # Water on the first slab and on the lone tile; the third is dry.
+    wet[9, 20 : 20 + TINY // 4] = True
+    wet[9, 60] = True
+    _, gone = plan(solid, open_, (0, 300), wet=wet)
+    assert not gone[10, 20 : 20 + TINY // 4].any()
+    assert gone[10, 60]
+    assert gone[10, 100]
+    # Water beside the slab holds it too.
+    wet = np.zeros_like(solid)
+    wet[10, 99] = True
+    _, gone = plan(solid, open_, (0, 300), wet=wet)
+    assert not gone[10, 100]
+    # With no lake, as before version 30, it goes.
+    _, gone = plan(solid, open_, (0, 300))
+    assert gone[10, 20]
+
+
 def test_only_the_zone_where_a_mass_starts_decides() -> None:
     """Masses starting outside the zone are left to their own zone."""
     solid = world()

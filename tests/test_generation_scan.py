@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pytest
 
-from sch5n.game.content import TreePart
+from sch5n.game.content import AIR, TreePart
 from sch5n.world.anchors import label
 from sch5n.world.terrain import (
     DOORSTEP_VERSION,
     HUT_WIDTH,
+    LAKEBED_VERSION,
     LONE_ROCK_VERSION,
     MAX_CY,
     MIN_CY,
@@ -40,6 +41,11 @@ VINE_WORLD = 10
 VINE_CHUNKS = range(32, 35)
 """A world, and the chunk columns of it, where a glow vine hung from a tile
 of rock that the ground clears (version 28), by the wall of a vault."""
+LAKE_WORLD = 35
+LAKE_CHUNKS = range(-18, -12)
+"""A world, and chunk columns of it, where a cave lake lay over a hole of
+three tiles (at column -506, row 57) in version 29: a passage cut the floor of
+the lake down to a slab of rock that the anchoring then cleared."""
 HUT_WORLDS = range(1, 41)
 HUT_CELLS = range(-8, 9)
 """Worlds, and cells of a world, whose huts are looked at."""
@@ -165,6 +171,11 @@ def faults(content: Content, blocks: np.ndarray) -> Counter[str]:  # ruff: ignor
         allowed = [by_name[n] for n in grows.spec.plant_on if n in by_name]
         wrong = (blocks == block.id) & ~np.isin(ground, allowed) & middle
         found[f"on wrong ground: {block.name}"] = int(wrong.sum())
+    liquid = np.zeros(len(solid), dtype=bool)
+    liquid[: len(content.blocks.liquid)] = content.blocks.liquid
+    found["liquid over air"] = int(
+        (liquid[blocks] & (shifted(blocks, 1, 0) == AIR) & middle).sum()
+    )
     trees = trunk[blocks] | crown[blocks]
     names, _ = label(trees)
     rooted = np.unique(names[trunk[blocks] & below])
@@ -190,6 +201,16 @@ def test_a_cave_vine_hung_from_rock_the_ground_clears_before_version_29(
     old = scan_blocks(content, VINE_WORLD, VINE_CHUNKS, LONE_ROCK_VERSION - 1)
     new = scan_blocks(content, VINE_WORLD, VINE_CHUNKS, LONE_ROCK_VERSION)
     assert faults(content, old)["clinging"] == 1
+    assert not faults(content, new)
+
+
+def test_a_cave_lake_hung_over_a_hole_before_version_30(
+    content: Content,
+) -> None:
+    """The slab that a lake lay on was cleared as a floating mass of rock."""
+    old = scan_blocks(content, LAKE_WORLD, LAKE_CHUNKS, LAKEBED_VERSION - 1)
+    new = scan_blocks(content, LAKE_WORLD, LAKE_CHUNKS, LAKEBED_VERSION)
+    assert faults(content, old) == {"liquid over air": 3}
     assert not faults(content, new)
 
 

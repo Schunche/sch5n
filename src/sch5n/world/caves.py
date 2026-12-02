@@ -1456,6 +1456,18 @@ class Caves:
             ]
         return found
 
+    def wet(self, left: int, top: int, width: int, height: int) -> np.ndarray:
+        """Find the tiles of a box that hold the liquid of any lake.
+
+        Returns:
+            np.ndarray: Shape (height, width), True where a lake is.
+
+        """
+        out = np.zeros((height, width), dtype=bool)
+        for mask in self.liquids(left, top, width, height).values():
+            out |= mask
+        return out
+
     # Openings
 
     def openings(self, columns: np.ndarray, rows: np.ndarray) -> np.ndarray:
@@ -1500,9 +1512,7 @@ class Caves:
         columns = np.arange(left, left + width)
         rows = np.arange(top, top + height)
         depth = rows[:, None] - self._ground(columns)[None, :]
-        wet = np.zeros_like(carved)
-        for mask in self.liquids(left, top, width, height).values():
-            wet |= mask
+        wet = self.wet(left, top, width, height)
         built = self._structures(left, top, width, height)
         built |= _shift(built, 1, 0) | _shift(built, -1, 0)
         air = carved & ~wet & ~built & (depth >= DECOR_DEPTH)
