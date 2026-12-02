@@ -981,12 +981,29 @@ def open_screen(app: App, play: PlayScene) -> AchievementsScene:
     return screen
 
 
-def test_settings_no_longer_lead_to_the_list(app: App) -> None:
-    """The list is opened from the main menu, not from the settings."""
+def test_the_pause_menu_leads_to_the_list_and_back(app: App) -> None:
+    """The settings of a game open the list; the game waits; Escape returns."""
     play = PlayScene.singleplayer(app)
     try:
+        for _ in range(3):
+            play.tick()
         settings = SettingsScene(app, back=play, in_game=True)
-        assert all(b.id != "achievements" for b in settings.buttons)
+        (button,) = (b for b in settings.buttons if b.id == "achievements")
+        settings.on_event(click(button.rect.center))
+        screen = app.pending_scene
+        assert isinstance(screen, AchievementsScene)
+        assert screen.back is settings
+        assert screen.game is play
+        # A single player game stays still while the list is read.
+        assert play.server is not None
+        ticks = play.server.game.ticks
+        for _ in range(5):
+            screen.tick()
+        assert play.server.game.ticks == ticks
+        screen.update_layout()
+        assert draw(app, screen).std() > 0
+        screen.on_event(KeyEvent(keys.KEY_ESCAPE, keys.PRESS, 0))
+        assert app.pending_scene is settings
     finally:
         play.leave()
 

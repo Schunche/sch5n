@@ -85,6 +85,7 @@ from sch5n.game.inventory import HOTBAR_SIZE, ItemStack
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER
 from sch5n.i18n import DEFAULT_LANGUAGE, LANGUAGES, tr, translate_line
 from sch5n.math.rect import Rect
+lazy from sch5n.client.scenes.achievements import AchievementsScene
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 
@@ -1306,12 +1307,16 @@ class SettingsScene(Scene):
         back = self.back
         if not self.in_game or not isinstance(back, PlayScene):
             return []
+        achievements = ("achievements", tr("Achievements"))
         if back.server is None:
             return [
+                achievements,
                 ("copy", tr("Save World Copy")),
                 ("menu", tr("Main Menu")),
             ]
-        entries = [("lan", tr("Open to LAN"))] if back.can_open_to_lan else []
+        entries: list[tuple[str, str]] = [achievements]
+        if back.can_open_to_lan:
+            entries.append(("lan", tr("Open to LAN")))
         entries.append((
             "difficulty",
             tr(
@@ -1635,7 +1640,8 @@ class SettingsScene(Scene):
                         "Packs go in {folder}", folder=self.app.packs_dir
                     )
             case (
-                "lan"
+                "achievements"
+                | "lan"
                 | "difficulty"
                 | "invite"
                 | "friends"
@@ -1650,6 +1656,10 @@ class SettingsScene(Scene):
     def _click_world_button(self, button_id: str) -> None:
         """Do what a button of the game behind asks."""
         match button_id:
+            case "achievements" if isinstance(self.back, PlayScene):
+                self.app.switch(
+                    AchievementsScene(self.app, back=self, game=self.back)
+                )
             case "lan":
                 self._open_to_lan()
             case "difficulty" if isinstance(self.back, PlayScene):

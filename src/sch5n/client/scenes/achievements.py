@@ -103,9 +103,10 @@ class AchievementsScene(Scene):
             app: The application.
             back: Screen shown again when leaving.
             game: The game whose player's achievements are listed, kept
-                running behind the screen. Without one, the player's
-                achievements from every world are listed, and can be
-                cleared.
+                running behind the screen (waiting, like behind the
+                settings, if `back` is not the game itself). Without one,
+                the player's achievements from every world are listed, and
+                can be cleared.
 
         """
         super().__init__(app)
@@ -386,10 +387,15 @@ class AchievementsScene(Scene):
 
         A hidden achievement unlocked meanwhile joins the list.
         """
-        if self.game is not None:
-            self.back.tick()
-        else:
+        game = self.game
+        if game is None:
             self.back.tick_backdrop()
+        elif self.back is game:
+            game.tick()
+        else:
+            # Opened from the pause menu: the game behind waits like it does
+            # behind the settings.
+            game.tick_backdrop()
         self._follow_rows()
 
     # Drawing
