@@ -9,7 +9,7 @@ Work done on the `claude/auto` branch, newest last.
   from the previous window. Fix any failures first, then run only the
   relevant tests for the rest of that window. Failures that cannot be fixed
   at once go under "Failing tests" below, committed.
-- Last full run: 3243 passed, 0 skipped, 0 failed (2026-11-30 23:40 UTC, after the night session; twice in a row). ruff, ruff format and pyright clean; launcher smoke runs (game, dedicated server, map editor) pass.
+- Last full run: all tests passed except `tests/test_seams.py::test_no_two_natural_blocks_meet_in_a_hard_seam` (cobblestone beside stone, snow and snowy grass has no blend; worker B's), one skipped (2026-12-02, `pytest -n 4`, also in reverse and shuffled order). ruff, ruff format and pyright clean for the files touched.
 
 ### Failing tests
 
