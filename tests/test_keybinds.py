@@ -315,11 +315,39 @@ def test_an_added_action_never_takes_a_key_the_file_gave_away() -> None:
     assert loaded.slots(Action.JUMP)[0] == Binding.key(keys.KEY_N)
     assert loaded.slots(Action.MINIMAP) == (None, None)
     assert loaded.action_for(Binding.key(keys.KEY_N)) is Action.JUMP
-    # Actions the file does name keep exactly what it says.
+    # Actions the file does name keep what it says, if it is theirs alone.
     named = ContextBinds(
-        Context.GAME, {"jump": ["key:N"], "minimap": ["key:N"]}
+        Context.GAME, {"jump": ["key:N"], "minimap": ["key:B"]}
     )
-    assert named.slots(Action.MINIMAP)[0] == Binding.key(keys.KEY_N)
+    assert named.slots(Action.MINIMAP)[0] == Binding.key(keys.KEY_B)
+
+
+def test_a_key_given_to_two_actions_is_repaired_for_the_later_one(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A hand edited file cannot make two actions share an input."""
+    with caplog.at_level("WARNING"):
+        loaded = ContextBinds(
+            Context.GAME, {"jump": ["key:N"], "minimap": ["key:N", "key:B"]}
+        )
+    assert any("minimap" in record.message for record in caplog.records)
+    assert loaded.slots(Action.JUMP)[0] == Binding.key(keys.KEY_N)
+    # Back to its default, the key the file gave to jump: nothing is left.
+    assert loaded.slots(Action.MINIMAP) == (None, None)
+    owners: dict[Binding, Action] = {}
+    for action, slots in loaded:
+        for binding in slots:
+            if binding is not None:
+                assert owners.setdefault(binding, action) is action
+
+
+def test_one_key_in_both_slots_of_an_action_is_repaired() -> None:
+    """Both slots holding one input keeps nothing from the file."""
+    loaded = ContextBinds(Context.GAME, {"debug": ["key:Z", "key:Z"]})
+    assert Binding.key(keys.KEY_Z) not in loaded.slots(Action.DEBUG)
+    assert loaded.slots(Action.DEBUG) == ContextBinds(Context.GAME).slots(
+        Action.DEBUG
+    )
 
 
 def test_config_roundtrip_keeps_cleared_and_ignores_unknown() -> None:

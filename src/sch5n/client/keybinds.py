@@ -420,6 +420,10 @@ def _context_slots(
     its default bindings except those the file already gives to another
     action, so an update never makes two actions share a key.
 
+    A hand edited file may give one input to two actions, or to both slots
+    of one. The action that comes later in the settings list is put back
+    to its defaults (less any the file gave away) and the repair is logged.
+
     Returns:
         dict[Action, Slots]: Slots of every action of the context.
 
@@ -430,13 +434,27 @@ def _context_slots(
         for action in defaults
         if action.value in config
     }
-    taken = {b for slots in given.values() for b in slots if b is not None}
+    taken: set[Binding] = set()
+    repaired: set[Action] = set()
+    for action, slots in given.items():
+        own = [b for b in slots if b is not None]
+        if taken.intersection(own) or len(set(own)) < len(own):
+            LOGGER.warning(
+                "Binding of %s %s repeats one used before it; using its "
+                "defaults",
+                context,
+                action.value,
+            )
+            repaired.add(action)
+        else:
+            taken.update(own)
     slots: dict[Action, Slots] = {}
     for action, texts in defaults.items():
-        if action in given:
+        if action in given and action not in repaired:
             slots[action] = given[action]
             continue
         free = [b for b in _slots(texts) if b not in taken]
+        taken.update(free)
         slots[action] = tuple(free + [None] * (SLOTS - len(free)))
     return slots
 
