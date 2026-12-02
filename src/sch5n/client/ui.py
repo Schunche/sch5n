@@ -621,7 +621,13 @@ class TextField(TextEdit):
             box,
             rgba(style.color("accent" if focused else "button_border")),
             radius=px(4),
-            border=px(style.button.border_width / 2),
+            # A thicker border as well as the accent colour: the focus must
+            # not depend on telling two colours apart.
+            border=px(
+                style.button.border_width
+                if focused
+                else style.button.border_width / 2
+            ),
         )
         text.draw(
             batch,
