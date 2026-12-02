@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
 from sch5n.game.mobs import ACT_CAST, CAST_TICKS, KINDS, Mob
 from sch5n.game.session import (
@@ -18,7 +19,9 @@ from sch5n.game.session import (
     SPAWN_EVERY,
     TickInput,
 )
+from sch5n.world.terrain import BASE
 from tests.test_mobs import GROUND, MIDNIGHT, NOON, TILE, make_game
+from tests.test_soak import terrain_game
 
 if TYPE_CHECKING:
     from sch5n.game.content import Content
@@ -272,3 +275,90 @@ def test_a_boss_that_finds_a_player_again_stays(content: Content) -> None:
     for _ in range(BOSS_LEASH):
         game.tick(TickInput())
     assert MOB_ID in game.mobs
+
+
+def dug_in(game: Game, column: int, depth: int) -> int:
+    """Put the first player in a hole it dug, `depth` rows under the base.
+
+    Returns:
+        int: The row of the hole's floor.
+
+    """
+    row = BASE + depth
+    for x in (column, column + 1):
+        for y in range(row - 3, row):
+            game.tilemap.set(x, y, AIR)
+    game.player.body.x = column * TILE
+    game.player.body.y = (row - 3) * TILE
+    return row
+
+
+def test_the_abyss_beacon_works_in_a_hole_dug_in_a_real_world(
+    content: Content,
+) -> None:
+    """In generated terrain a hole in the rock is enough for the wyrm to come.
+
+    The rock above it is the topmost solid of its column.
+    """
+    item = content.items["abyss_beacon"]
+    kind = KINDS["abyss_wyrm"]
+    came = 0
+    tries = 0
+    for seed in (1, 2, 3):
+        game = terrain_game(content, seed)
+        game.player.inventory.add(ItemStack(item, 4))
+        for column in (-120, 0, 90):
+            row = dug_in(game, column, 60)
+            game.mobs.clear()
+            game.player.use_cooldown = 1000
+            game._summon(  # ruff: ignore[private-member-access]
+                game.player, item, TickInput(place=True, target=(column, row))
+            )
+            tries += 1
+            wyrms = [m for m in game.mobs.values() if m.kind is kind]
+            came += bool(wyrms)
+            for wyrm in wyrms:
+                assert not game.tilemap.any_solid(
+                    int(wyrm.body.x // TILE),
+                    int(wyrm.body.y // TILE),
+                    int((wyrm.body.x + wyrm.body.w - 1) // TILE) + 1,
+                    int((wyrm.body.y + wyrm.body.h - 1) // TILE) + 1,
+                )
+    assert came >= tries - 2
+
+
+def test_the_abyss_beacon_says_so_when_there_is_no_room(
+    content: Content,
+) -> None:
+    """In solid rock the item stays and the player is told."""
+    game = terrain_game(content, 1)
+    item = content.items["abyss_beacon"]
+    game.player.inventory.add(ItemStack(item))
+    game.player.body.x = 0.0
+    game.player.body.y = (BASE + 60) * TILE
+    # Fill the surroundings with stone, whatever caves were there.
+    stone = content.blocks.id_of("stone")
+    for x in range(-40, 41):
+        for y in range(BASE + 40, BASE + 80):
+            game.tilemap.set(x, y, stone)
+    game.player.use_cooldown = 1000
+    game._summon(  # ruff: ignore[private-member-access]
+        game.player, item, TickInput(place=True, target=(0, BASE + 60))
+    )
+    assert not game.mobs
+    assert game.player.inventory.held is not None
+    assert any("no room" in text for text in game.announcements)
+
+
+def test_a_cave_boss_comes_unseen_just_out_of_view(content: Content) -> None:
+    """Of its own accord the wyrm appears outside every player's view."""
+    game = terrain_game(content, 2)
+    kind = KINDS["abyss_wyrm"]
+    dug_in(game, 0, 60)
+    game.boss_counts[kind.name] = kind.trigger_kills
+    for _ in range(40):
+        game._spawn_mob(kind, only=next(iter(game.players)))  # ruff: ignore[private-member-access]
+        if game.mobs:
+            break
+    assert any(m.kind is kind for m in game.mobs.values())
+    assert not game._seen_by_anyone(next(iter(game.mobs.values())))  # ruff: ignore[private-member-access]

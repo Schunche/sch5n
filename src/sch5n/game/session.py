@@ -517,6 +517,14 @@ GLOB_SCAN = 12
 """Rows below where a glob struck that are searched for the ground."""
 SUMMON_TRIES = 30
 """Spots tried when a summoning item calls a boss."""
+CAVE_BOSS_TRIES = 16
+"""Spots looked at in one go for a boss of the caves to come to."""
+CAVE_BOSS_NEAR = 5
+"""Tiles beside a player a boss of the caves keeps away at least."""
+CAVE_BOSS_FAR = 30
+"""Tiles beside a player a boss of the caves may come from at most."""
+CAVE_BOSS_ROWS = 16
+"""Rows above and below a player a boss of the caves may come from."""
 SIGHT_EVERY = 12
 """Ticks between two looks of a hostile creature for a player it hunts."""
 ALERT_TICKS = 240
@@ -3288,6 +3296,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
             return False
         rng = self.rng
         player_id, player = candidates[int(rng.integers(len(candidates)))]
+        if kind is not None and kind.caves:
+            return self._spawn_cave_boss(
+                kind, player_id, player, hidden=hidden
+            )
         spot = self._spawn_spot(player_id, player)
         if spot is None:
             return False
@@ -3306,13 +3318,57 @@ class Game:  # ruff: ignore[too-many-public-methods]
         top = ((surface - lift) * size) - kind.size[1]
         mob = Mob(kind, (column * size + (size - kind.size[0]) / 2, top))
         self._toughen(mob)
-        if hidden and self._seen_by_anyone(mob):
-            return False
-        if not self._room_for(kind, column, surface, lift):
+        if (hidden and self._seen_by_anyone(mob)) or not self._room_for(
+            kind, column, surface, lift
+        ):
             return False
         self.mobs[self._next_mob] = mob
         self._next_mob += 1
         return True
+
+    def _spawn_cave_boss(
+        self, kind: MobKind, player_id: int, player: Player, *, hidden: bool
+    ) -> bool:
+        """Bring a boss of the caves into open space near a player.
+
+        The ground-seeking spot of the surface does not fit a cave: the
+        topmost rock of a column there is the ceiling, and a boss dropped
+        above it would be in stone. It looks at a few random places
+        beside the player instead (just out of view when it must come
+        unseen), for room for its whole body, and does not mind lamps (it
+        comes to the light).
+
+        Returns:
+            bool: Whether it came.
+
+        """
+        rng = self.rng
+        size = self.config.tile_size
+        row = int(player.body.center[1] // size)
+        centre = int(player.body.center[0] // size)
+        near, far = CAVE_BOSS_NEAR, CAVE_BOSS_FAR
+        if hidden:
+            half_width = self.views.get(player_id, DEFAULT_VIEW)[0] / 2
+            near = math.ceil(half_width / size) + SPAWN_MARGIN
+            far = near + SPAWN_SPREAD
+        for _ in range(CAVE_BOSS_TRIES):
+            column = centre + int(rng.choice((-1, 1))) * int(
+                rng.integers(near, far + 1)
+            )
+            bottom = row + int(
+                rng.integers(-CAVE_BOSS_ROWS, CAVE_BOSS_ROWS + 1)
+            )
+            if not self._body_fits(kind, column, bottom):
+                continue
+            top = bottom * size - kind.size[1]
+            mob = Mob(kind, (column * size + (size - kind.size[0]) / 2, top))
+            self._toughen(mob)
+            if hidden and self._seen_by_anyone(mob):
+                continue
+            self.mobs[self._next_mob] = mob
+            self._next_mob += 1
+            return True
+        return False
 
     def _tick_strikes(self) -> None:
         """Let tools that have swung far enough land on their tiles.
@@ -3615,6 +3671,8 @@ class Game:  # ruff: ignore[too-many-public-methods]
         ):
             player.inventory.consume_held()
             self.announcements.append(f"The {kind.display_name} answers")
+        else:
+            self.announcements.append("The call goes unanswered: no room here")
 
     def _boss_volley(self, boss: Mob, target: Player) -> None:
         """Wind up and fire a fan of missiles at a player when ready.
