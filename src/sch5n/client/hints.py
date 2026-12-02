@@ -43,7 +43,9 @@ def readable(label: str) -> str:
         str: `Left click` for `Mouse Left`; other labels stay as they are.
 
     """
-    button = label.removeprefix("Mouse ")
+    # A binding's label is already in the language in use ("Egér Bal"),
+    # so the translated device name counts too.
+    button = label.removeprefix("Mouse ").removeprefix(f"{tr("Mouse")} ")
     return (
         tr("{button} click", button=tr(button)) if button != label else label
     )

@@ -4,9 +4,10 @@
 import json
 import re
 
-from sch5n.client import hints
+from sch5n.client import hints, keys
 from sch5n.client.hints import Controls, readable, tip_text
 from sch5n.client.hud import _tags  # ruff: ignore[import-private-name]
+from sch5n.client.keybinds import Binding
 from sch5n.client.player_list import place_text
 from sch5n.i18n import set_language, tr
 from sch5n.utility import path
@@ -58,3 +59,16 @@ def test_player_place_translates() -> None:
     set_language("hu")
     assert place_text("forest", cave=True) == "Erdő, barlang"
     assert place_text("", cave=True) == "Barlang"
+
+
+def test_a_mouse_binding_reads_as_a_click_in_hungarian() -> None:
+    """The label of a binding, already translated, still reads as a click."""
+    set_language("hu")
+    assert (
+        readable(Binding.mouse(keys.MOUSE_BUTTON_LEFT).label)
+        == "Bal kattintás"
+    )
+    assert (
+        readable(Binding.mouse(keys.MOUSE_BUTTON_RIGHT).label)
+        == "Jobb kattintás"
+    )
