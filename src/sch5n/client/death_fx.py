@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from sch5n.client.render.batch import Transform
+from sch5n.game.config import ShakeLevel
 from sch5n.game.death import PLAYER
 from sch5n.game.mobs import KINDS
 
@@ -56,8 +57,18 @@ FLASH: RGBA = (3.0, 3.0, 3.0, 1.0)
 """Tint that washes a picture out to near white for a frame or two."""
 RED: RGBA = (1.0, 0.4, 0.4, 1.0)
 """Tint of the other frames of the flash, as on a hit."""
+SOFT_FLASH: RGBA = (1.8, 1.8, 1.8, 1.0)
+"""Tint of the white frames when the player asked for gentler flashes."""
 FLASH_STEP = 2
 """Ticks each colour of the flash lasts."""
+FLASH_STEPS = {
+    ShakeLevel.OFF: 0,
+    ShakeLevel.LOW: FLASH_STEP * 2,
+    ShakeLevel.NORMAL: FLASH_STEP,
+    ShakeLevel.HIGH: FLASH_STEP,
+}
+"""Ticks each colour of the flash lasts at each level of the "Shake and
+flashes" setting: 0 holds the red, so nothing flickers at all."""
 BOSS_SLOWER = 4 / 3
 """How much longer the fall of a boss lasts."""
 BOSS_MOTES = 3
@@ -480,8 +491,13 @@ class Fall:
                     -0.02,
                 )
 
-    def tint(self) -> RGBA:
+    def tint(self, level: ShakeLevel = ShakeLevel.NORMAL) -> RGBA:
         """Colour the picture is multiplied by: the flash, then fading.
+
+        Args:
+            level: The player's "Shake and flashes" setting: low turns the
+                flash slower and less white, off holds one red instead of
+                flickering.
 
         Returns:
             RGBA: The tint.
@@ -490,15 +506,20 @@ class Fall:
         timing = self.timing
         alpha = _share(timing.life - self.age, timing.fade)
         if self.age < timing.flash:
-            red = (self.age // FLASH_STEP) % 2 == 1
-            if self.death.kind == PLAYER:
+            step = FLASH_STEPS[level]
+            red = step == 0 or (self.age // step) % 2 == 1
+            if self.death.kind == PLAYER and step:
                 red = not red
-            r, g, b, _ = RED if red else FLASH
+            white = SOFT_FLASH if level is ShakeLevel.LOW else FLASH
+            r, g, b, _ = RED if red else white
             return (r, g, b, alpha)
         return (1.0, 1.0, 1.0, alpha)
 
-    def pose(self) -> Pose:
+    def pose(self, level: ShakeLevel = ShakeLevel.NORMAL) -> Pose:
         """Work out where the picture is drawn now.
+
+        Args:
+            level: The "Shake and flashes" setting, for the flash.
 
         Returns:
             Pose: Its rectangle, tint and turn.
@@ -519,7 +540,7 @@ class Fall:
                     flip_x=death.facing_left,
                     rotation=back * math.pi * _ease_out(turned),
                 )
-                return Pose((x, y - hop, w, h), self.tint(), transform)
+                return Pose((x, y - hop, w, h), self.tint(level), transform)
             case Style.TOPPLE:
                 # Tall: it tips over backwards, away from where it looked.
                 back = 1 if death.facing_left else -1
@@ -528,11 +549,11 @@ class Fall:
                     rotation=back * math.pi / 2 * _ease_in(turned),
                     pivot=(1.0, 1.0) if back > 0 else (0.0, 1.0),
                 )
-                return Pose((x, y, w, h), self.tint(), transform)
+                return Pose((x, y, w, h), self.tint(level), transform)
             case Style.SPLAT:
                 return Pose(
                     self._squashed((x, y, w, h), _ease_out(turned)),
-                    self.tint(),
+                    self.tint(level),
                     Transform(flip_x=death.facing_left),
                 )
             case Style.DROP | Style.FLOAT:
@@ -540,7 +561,9 @@ class Fall:
                     flip_x=death.facing_left,
                     rotation=math.pi * _ease_out(turned),
                 )
-                return Pose((x, y + self.shift, w, h), self.tint(), transform)
+                return Pose(
+                    (x, y + self.shift, w, h), self.tint(level), transform
+                )
 
     def _squashed(
         self, rect: tuple[float, float, float, float], squash: float
@@ -649,13 +672,17 @@ class Deaths:
         atlas: moderngl.Texture,
         *,
         players: bool = True,
+        level: ShakeLevel = ShakeLevel.NORMAL,
     ) -> None:
-        """Queue every death being shown: pictures, then motes."""
+        """Queue every death being shown: pictures, then motes.
+
+        `level` is the "Shake and flashes" setting, for the flash.
+        """
         for fall in self.falls:
             if not players and fall.death.kind == PLAYER:
                 continue
             if fall.showing and fall.region is not None:
-                pose = fall.pose()
+                pose = fall.pose(level)
                 x, y, w, h = pose.rect
                 batch.sprite(
                     atlas,

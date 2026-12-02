@@ -72,6 +72,7 @@ from sch5n.client.render.sky import horizon_on_screen
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.render.veins import REACH, host_ids
 from sch5n.client.render.weeds import draw_weeds
+from sch5n.game.config import ShakeLevel
 from sch5n.game.content import TreePart
 from sch5n.game.daylight import daylight, phase
 from sch5n.game.death import PLAYER
@@ -919,11 +920,15 @@ def place_item(
     )
 
 
-def hurt_tint(cooldown: int, flash: int = 0) -> RGBA:
+def hurt_tint(
+    cooldown: int, flash: int = 0, level: ShakeLevel = ShakeLevel.NORMAL
+) -> RGBA:
     """Colour for a player with `cooldown` ticks of protection left.
 
     A hit (`flash` ticks of it left, see `Flashes`) tints the player red;
-    while the protection lasts it blinks.
+    while the protection lasts it blinks. At a low "Shake and flashes"
+    `level` it blinks slower and fainter, and when off it stays faded
+    instead of blinking.
 
     Returns:
         RGBA: White when nothing is wrong.
@@ -933,8 +938,11 @@ def hurt_tint(cooldown: int, flash: int = 0) -> RGBA:
         return HURT_TINT
     if cooldown <= 0:
         return WHITE
-    if cooldown // BLINK_TICKS % 2:
-        return BLINK_TINT
+    if level is ShakeLevel.OFF:
+        return STEADY_BLINK_TINT
+    soft = level is ShakeLevel.LOW
+    if cooldown // (BLINK_TICKS * (SLOW_BLINK if soft else 1)) % 2:
+        return SOFT_BLINK_TINT if soft else BLINK_TINT
     return WHITE
 
 
@@ -1030,15 +1038,17 @@ class PlayerRenderer:
         player: Player,
         animator: Animator,
         flash: int = 0,
+        level: ShakeLevel = ShakeLevel.NORMAL,
     ) -> None:
         """Queue the player, standing on the bottom of the hitbox.
 
         Frames are drawn at their own size, centered on the hitbox, so
         they may be wider than the body for swinging arms and legs. `flash`
-        is the ticks of red left after a hit.
+        is the ticks of red left after a hit; `level` the "Shake and flashes"
+        setting, for the blink of the protection after it.
         """
         frame = animator.frame
-        self._tint = hurt_tint(player.hurt_cooldown, flash)
+        self._tint = hurt_tint(player.hurt_cooldown, flash, level)
         if player.sleeping:
             # A sleeper has its own pose, eyes shut, hands on the belt.
             sleep = self.assets.mobs.get(("player", "sleep"))
@@ -1441,6 +1451,13 @@ HURT_FLASH_TICKS = 8
 BLINK_TICKS = 4
 """Ticks a protected player is faded, and then shown, in turn."""
 BLINK_TINT = (1.0, 1.0, 1.0, 0.45)
+SOFT_BLINK_TINT = (1.0, 1.0, 1.0, 0.65)
+"""Faded tint of a blink at a low "Shake and flashes": the blink is also
+three times as slow (under 3 a second)."""
+SLOW_BLINK = 3
+"""How many times longer each beat of a blink lasts at a low setting."""
+STEADY_BLINK_TINT = (1.0, 1.0, 1.0, 0.75)
+"""Tint held for the whole protection when the setting is off."""
 NUMBER_SIZE = 16
 NUMBER_COLOR = (1.0, 0.92, 0.55)
 NUMBER_SHADOW = (0.0, 0.0, 0.0)
@@ -2827,6 +2844,7 @@ class WorldRenderer:
                     player,
                     self._animator(player_id, player),
                     self.flashes.left(player_id),
+                    app.settings.screen_shake,
                 )
         sunk.append(batch.rows_since(mark))
         draw_particles(batch, app.assets, world.ambience, game.tile_size)
@@ -2841,7 +2859,12 @@ class WorldRenderer:
             lambda mob_id, mob: self._look(world, mob_id, mob),
             self.crowd,
         )
-        self.deaths.draw(batch, app.assets.atlas, players=show_players)
+        self.deaths.draw(
+            batch,
+            app.assets.atlas,
+            players=show_players,
+            level=app.settings.screen_shake,
+        )
         draw_projectiles(batch, app.assets, world.projectiles)
         sunk.append(batch.rows_since(mark))
         rows = sunk_rows(
