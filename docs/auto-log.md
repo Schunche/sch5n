@@ -2811,3 +2811,4 @@ Harness kept out of the repo (like worker P's): `PlayScene` frames on generated 
 ## Review R9 (2026-12-02)
 
 - Server snapshot: lists over the protocol caps (20,000 drops, 250,000 tile changes ...) made `Snapshot(...)` raise inside the server tick, stopping the whole server; creature lists are now clipped, tile, wall, chunk and sign changes wait for the next tick.
+- `set_aside` pruned old `.bad` copies with an unescaped glob, so a world named like `a[1]` or `x*` collected copies without end, and a copy another process removed between the glob and its `stat` raised out of the loader; the prune now escapes the name, skips vanished copies, and never counts the new copy among the old (tests in `tests/test_robust_files.py`). Left: `write_atomic` uses one `.tmp` name per file, so two game instances saving the same file at once can make one save fail (the file itself stays whole or the other copy).

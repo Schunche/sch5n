@@ -186,6 +186,32 @@ def test_unreadable_files_are_set_aside_a_few_at_a_time(
     assert set_aside(file) is None
 
 
+def test_set_aside_copies_of_a_name_with_brackets_are_still_limited(
+    tmp_path: Path,
+) -> None:
+    """A world called `a[1]` must not collect copies without end."""
+    file = tmp_path / "a[1]*.world.json"
+    for number in range(MAX_DAMAGED_COPIES + 3):
+        file.write_text(str(number))
+        assert set_aside(file) is not None
+    assert len(list(tmp_path.iterdir())) == MAX_DAMAGED_COPIES
+
+
+def test_copies_with_the_same_time_never_cost_the_newest(
+    tmp_path: Path,
+) -> None:
+    """A coarse clock (FAT keeps two seconds) gives every copy one time."""
+    file = tmp_path / "s.json"
+    for number in range(MAX_DAMAGED_COPIES + 3):
+        file.write_text(f"copy {number}")
+        target = set_aside(file)
+        assert target is not None
+        for copy in tmp_path.iterdir():
+            os.utime(copy, (1, 1))
+        assert target.read_text() == f"copy {number}"
+    assert len(list(tmp_path.iterdir())) == MAX_DAMAGED_COPIES
+
+
 def test_settings_that_are_out_of_range_go_to_the_nearest(
     tmp_path: Path,
 ) -> None:

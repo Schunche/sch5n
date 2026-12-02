@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import glob
 import os
 import shutil
 import sys
@@ -163,12 +164,27 @@ def set_aside(path: Path) -> Path | None:
     # the file itself is older than the ones set aside before.
     with contextlib.suppress(OSError):
         os.utime(target)
-    copies = sorted(
-        path.parent.glob(f"{path.name}{DAMAGED_SUFFIX}*"),
-        key=lambda copy: copy.stat().st_mtime,
-    )
-    for old in copies[:-MAX_DAMAGED_COPIES]:
-        with contextlib.suppress(OSError):
-            old.unlink()
+    _forget_old_copies(path, target)
     LOGGER.warning("Set the unreadable %s aside as %s", path.name, target.name)
     return target
+
+
+def _forget_old_copies(path: Path, newest: Path) -> None:
+    """Delete the oldest set aside copies of `path`, never `newest`.
+
+    A copy another process removed meanwhile, or one that cannot be
+    looked at, is skipped rather than ending the whole clean up.
+    """
+    dated: list[tuple[int, Path]] = []
+    for copy in path.parent.glob(f"{glob.escape(path.name)}{DAMAGED_SUFFIX}*"):
+        if copy == newest:
+            continue
+        try:
+            dated.append((copy.stat().st_mtime_ns, copy))
+        except OSError:
+            continue
+    dated.sort()
+    # `newest` takes one of the places, so one old copy fewer is kept.
+    for _, old in dated[: max(0, len(dated) - (MAX_DAMAGED_COPIES - 1))]:
+        with contextlib.suppress(OSError):
+            old.unlink()
