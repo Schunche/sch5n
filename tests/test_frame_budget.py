@@ -41,8 +41,10 @@ MAX_FLUSHES = 30
 """Batches sent in a frame; a frame of these scenes sends about 11 to 17."""
 MAX_GL_DRAWS = 45
 """Draw calls in a frame, of any kind; these scenes make about 13 to 20."""
-MAX_ROWS = {"plains": 5000, "cave": 10000}
-"""Rows (sprites and shapes) in a frame's batches; about 2500 and 6000."""
+MAX_ROWS = {"plains": 5000, "cave": 10000, "deep": 5000, "night": 5000}
+"""Rows (sprites and shapes) in a frame's batches; about 2400 in each."""
+DEEP = 520
+"""Rows between the sky and the passage of the `deep` scene."""
 FRAME_BUDGET = 0.06
 """CPU seconds a tick and a frame may take, at best of the median of the
 frames: about 0.005 on a quiet computer."""
@@ -104,8 +106,12 @@ def plains(app: App) -> tuple[TileMap, int]:
     return tilemap, -2
 
 
-def cave(app: App) -> tuple[TileMap, int]:
+def cave(app: App, depth: int = 40) -> tuple[TileMap, int]:
     """Make a torch-lit passage in stone, with ore and a back wall.
+
+    Args:
+        app: The application.
+        depth: Rows between the grass and the top of the passage.
 
     Returns:
         tuple[TileMap, int]: The land and the row the player starts on.
@@ -119,15 +125,29 @@ def cave(app: App) -> tuple[TileMap, int]:
     wall = blocks.wall_id_of("stone_backwall")
     for x in range(-60, 61):
         tilemap.set(x, 0, blocks.id_of("grass"))
-        for y in range(1, 80):
+        for y in range(1, depth + 40):
             tilemap.set(x, y, iron if rng.random() < ORE_SHARE else stone)
     for x in range(-55, 56):
-        for y in range(40, 48):
+        for y in range(depth, depth + 8):
             tilemap.set(x, y, 0)
             tilemap.set_wall(x, y, wall)
         if x % 9 == 0:
-            tilemap.set(x, 42, torch)
-    return tilemap, 44
+            tilemap.set(x, depth + 2, torch)
+    return tilemap, depth + 4
+
+
+def night_plains(app: App) -> tuple[TileMap, int]:
+    """Make the plains with a row of torches along the ground.
+
+    Returns:
+        tuple[TileMap, int]: The land and the row the player starts on.
+
+    """
+    tilemap, row = plains(app)
+    torch = app.content.blocks.id_of("torch")
+    for x in range(-60, 60, 4):
+        tilemap.set(x, -1, torch)
+    return tilemap, row
 
 
 class Counts:
@@ -170,7 +190,11 @@ def counts(monkeypatch: pytest.MonkeyPatch) -> Counts:
 
 
 def measure(
-    app: App, made: tuple[TileMap, int], noted: Counts
+    app: App,
+    made: tuple[TileMap, int],
+    noted: Counts,
+    *,
+    time_of_day: float = 0.5,
 ) -> tuple[float, int, int, int]:
     """Play a scene and draw frames of it.
 
@@ -185,7 +209,7 @@ def measure(
     for _ in range(3):
         play.tick()
     game = play.server.game
-    game.set_time(0.5)
+    game.set_time(time_of_day)
     body = game.player.body
     body.x, body.y, body.vy = 0.0, row * TILE, 0.0
     game.player.reset_fall()
@@ -212,13 +236,20 @@ def measure(
     )
 
 
-@pytest.mark.parametrize("scene", ["plains", "cave"])
+@pytest.mark.parametrize("scene", ["plains", "cave", "deep", "night"])
 def test_a_frame_sends_a_bounded_number_of_batches_and_rows(
     app: App, counts: Counts, scene: str
 ) -> None:
     """The drawing of a frame stays near what these scenes need now."""
-    made = plains(app) if scene == "plains" else cave(app)
-    cpu, flushes, rows, draws = measure(app, made, counts)
+    made = {
+        "plains": plains,
+        "cave": cave,
+        "deep": lambda a: cave(a, DEEP),
+        "night": night_plains,
+    }[scene](app)
+    cpu, flushes, rows, draws = measure(
+        app, made, counts, time_of_day=0.0 if scene == "night" else 0.5
+    )
     assert flushes <= MAX_FLUSHES
     assert draws <= MAX_GL_DRAWS
     assert rows <= MAX_ROWS[scene]
