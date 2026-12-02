@@ -27,12 +27,14 @@ from sch5n.server.config import (
 )
 from sch5n.server.server import Server
 from sch5n.utility import path
+from sch5n.utility.files import write_atomic
 from sch5n.world.bans import bans_path
 from sch5n.world.chatlog import chat_log_path
 from sch5n.world.io import DEFAULT_MAP, load_tilemap, map_file
 from sch5n.world.save import (
     DamagedWorldError,
     World,
+    describe_save_error,
     load_world,
     user_worlds_dir,
     world_path,
@@ -280,6 +282,26 @@ def run(
             time.sleep(deadline - now)
 
 
+def check_writable(directory: Path) -> None:
+    """End the server at once if worlds cannot be saved in `directory`.
+
+    Serving on would show nothing wrong until the first autosave, minutes
+    later, and every hour played since would be lost with the process.
+    """
+    probe = directory / ".write-test"
+    try:
+        write_atomic(probe, b"")
+        probe.unlink(missing_ok=True)
+    except OSError as error:
+        LOGGER.error(
+            "Cannot save worlds in %s: %s. Choose another folder with "
+            "--worlds-dir, or fix this one's permissions.",
+            directory,
+            describe_save_error(error),
+        )
+        sys.exit(1)
+
+
 def open_world(
     args: argparse.Namespace, content: Content, path: Path
 ) -> World:
@@ -359,6 +381,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ParseError as error:
         LOGGER.error("%s", error)
         sys.exit(1)
+    check_writable(worlds_dir)
     save_path = world_path(worlds_dir, args.name)
     world = open_world(args, content, save_path)
     apply_options(world, args, options)

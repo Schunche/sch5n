@@ -1795,3 +1795,27 @@ def test_a_player_whose_client_is_still_getting_the_world_cannot_be_hurt(
     step(server, [session], SPAWN_SHIELD_TICKS + 2)
     assert player.spawn_shield == 0
     assert server.game.hurt_player(player, 100, "was slain")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX modes")
+def test_a_folder_that_cannot_be_written_stops_the_server_at_the_start(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worlds that could not be saved are told at once, not minutes in."""
+    monkeypatch.setattr("sch5n.server.__main__.init_logging", lambda: None)
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr("sch5n.server.__main__.write_atomic", refuse)
+    with (
+        caplog.at_level(logging.ERROR, logger="sch5n"),
+        pytest.raises(SystemExit) as stopped,
+    ):
+        server_main(["--no-lan", "--worlds-dir", str(tmp_path)])
+    assert stopped.value.code == 1
+    assert "Cannot save worlds in" in caplog.text
+    assert "Permission denied" in caplog.text
+    assert "--worlds-dir" in caplog.text
