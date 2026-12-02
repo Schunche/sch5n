@@ -202,10 +202,36 @@ def textures_of(content: Content, name: str) -> list[np.ndarray]:
     out = []
     for texture in content.blocks.by_name(name).spec.textures:
         assert isinstance(texture, str), name
-        pixels = load(TILES.parent / f"{texture}.png")
-        step = pixels.shape[0] // 16
-        out.append(pixels[::step, ::step])
+        out.append(art_grid(TILES.parent / f"{texture}.png"))
     return out
+
+
+def wall_textures_of(content: Content, name: str) -> list[np.ndarray]:
+    """Load the variants of a backwall.
+
+    Returns:
+        list[np.ndarray]: One array of pixels per variant, on the art grid.
+
+    """
+    wall = content.blocks.wall(content.blocks.wall_id_of(name))
+    assert wall is not None
+    spec = wall.spec
+    return [
+        art_grid(TILES.parent / f"{texture}.png")
+        for texture in (spec.texture, *spec.variants)
+    ]
+
+
+def art_grid(path: Path) -> np.ndarray:
+    """Load a texture and thin it to one pixel per art pixel.
+
+    Returns:
+        np.ndarray: RGBA pixels, shape `(16, 16, 4)`.
+
+    """
+    pixels = load(path)
+    step = pixels.shape[0] // 16
+    return pixels[::step, ::step]
 
 
 @pytest.mark.parametrize("folder", FOLDERS)
@@ -264,6 +290,53 @@ def test_variants_tile_with_each_other(content: Content, name: str) -> None:
     for first, second in product(tiles, repeat=2):
         for axis in axes:
             assert fits(first, second, axis), (name, axis)
+
+
+WALLS = ("plank_backwall", "sandstone_backwall", "stone_brick_backwall")
+"""Backwalls with a pattern that random variants must continue."""
+GRIDDED = ("plank_backwall", "stone_brick_backwall")
+"""Walls drawn with lines (plank gaps, mortar) every variant must share."""
+LINE_DIP = 8.0
+"""How much darker than the tile's average a column counts as a line."""
+
+
+def line_columns(tile: np.ndarray) -> list[int]:
+    """Columns that hold a dark line (a plank gap or a mortar joint).
+
+    Returns:
+        list[int]: Indices of the dark columns.
+
+    """
+    columns = luma(tile).mean(axis=0)
+    return [
+        int(x) for x in np.flatnonzero(columns < columns.mean() - LINE_DIP)
+    ]
+
+
+@pytest.mark.parametrize("name", WALLS)
+def test_wall_variants_join(content: Content, name: str) -> None:
+    """Any two variants of a wall touch without a seam of their own.
+
+    A wall that is drawn with edge lines keeps them; the jump between two
+    variants is then no bigger than between a variant and itself.
+    """
+    tiles = wall_textures_of(content, name)
+    for first, second in product(tiles, repeat=2):
+        for axis in (0, 1):
+            own = max(seam(first, first, axis), seam(second, second, axis))
+            assert (
+                fits(first, second, axis)
+                or seam(first, second, axis) <= own + SEAM_BASE
+            ), (name, axis)
+
+
+@pytest.mark.parametrize("name", GRIDDED)
+def test_wall_variants_share_their_lines(content: Content, name: str) -> None:
+    """Plank gaps and mortar joints sit in the same columns in all variants."""
+    tiles = wall_textures_of(content, name)
+    lines = [line_columns(tile) for tile in tiles]
+    assert lines[0]
+    assert all(each == lines[0] for each in lines), (name, lines)
 
 
 @pytest.mark.parametrize("name", CAPPED)
