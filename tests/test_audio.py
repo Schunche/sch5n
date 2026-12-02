@@ -43,6 +43,8 @@ from sch5n.game.content import Surface
 
 MAX_SECONDS = 0.9
 """Longest a sound that does not loop may be."""
+LONG_SOUNDS = {"thunder": 3.0}
+"""Sounds that last longer, with how long they may."""
 HIGH_HZ = 8000
 HARSH_SHARE = 0.12
 """Most of a sound's energy that may lie above `HIGH_HZ`."""
@@ -99,7 +101,7 @@ def test_every_sound_renders_audibly_without_clipping(
     if SOUNDS[name].loop:
         assert len(wave) == int(SAMPLE_RATE * BED_SECONDS)
     else:
-        assert 0 < len(wave) < SAMPLE_RATE * MAX_SECONDS
+        assert 0 < len(wave) < SAMPLE_RATE * LONG_SOUNDS.get(name, MAX_SECONDS)
 
 
 @pytest.mark.parametrize(("name", "variant"), all_renders())

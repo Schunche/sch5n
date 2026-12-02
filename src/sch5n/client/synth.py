@@ -1027,6 +1027,16 @@ def _boss_roar(_variant: int) -> np.ndarray:
     return (voice + 0.6 * grit) * swell
 
 
+def _thunder(variant: int) -> np.ndarray:
+    # A crack that rolls away: a dull knock, then rumble that swells again
+    # once or twice as it dies down.
+    seed = 151 + 7 * variant
+    crack = _softened(_noise(0.25, 9.0, low=0.5, seed=seed), 0.01)
+    roll = _softened(_noise(2.4, 2.6, low=0.9, seed=seed + 1), 0.08)
+    echo = _softened(_noise(1.6, 3.2, low=0.93, seed=seed + 2), 0.2)
+    return _layers((0.0, crack * 0.5), (0.0, roll), (0.7, echo * 0.7))
+
+
 def _recipes() -> dict[str, Sound]:
     sounds = {
         "break": Sound(
@@ -1173,6 +1183,13 @@ def _recipes() -> dict[str, Sound]:
         "boss_windup": Sound(_boss_windup, level=0.8),
         "boss_volley": Sound(_boss_volley, level=0.8, soften=DULL),
         "boss_roar": Sound(_boss_roar, level=0.95),
+        "thunder": Sound(
+            _thunder,
+            variants=VARIANTS,
+            repitch=True,
+            level=0.9,
+            bus=Bus.AMBIENCE,
+        ),
         "bird": Sound(
             _bird,
             variants=BIRD_SONGS,

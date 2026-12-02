@@ -5,12 +5,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import pairwise
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
-from sch5n.client.audio import Cue
+from sch5n.client.audio import Audio, Cue
 from sch5n.client.soundscape import (
     CLAW_GAP,
     HEARING,
@@ -23,11 +24,14 @@ from sch5n.client.soundscape import (
     NEAR,
     RUNG_TILES,
     SHELTER_EVENTS,
+    SHELTER_THUNDER,
     STRIDE_TILES,
     TELEPORT_TILES,
     THROWN,
+    THUNDER_DELAY,
     Blend,
     BossSeen,
+    Soundscape,
     Stride,
     Surroundings,
     Watch,
@@ -45,6 +49,7 @@ from sch5n.client.soundscape import (
     spatial,
     stride_step,
     surface_of,
+    thunder_cue,
     tile_sound,
 )
 from sch5n.client.synth import BEDS, NAMES, WATER_STEP
@@ -62,6 +67,7 @@ from sch5n.game.mobs import (
 )
 from sch5n.game.physics import Body
 from sch5n.game.player import CONSUME_STYLE, Action, Player, Swing
+from sch5n.game.weather import STRIKE_SLOT, lightning
 from sch5n.world.tilemap import TileMap
 
 if TYPE_CHECKING:
@@ -796,3 +802,48 @@ def test_beds_ease_into_their_levels_and_never_jump() -> None:
     for _ in range(60 * 10):
         blend.step({}, 1 / 60)
     assert max(blend.levels.values()) < SILENT
+
+
+def test_thunder_follows_a_flash_of_lightning() -> None:
+    """A storm's flash is heard a moment later, once; calm weather has none."""
+    rate = 60
+    sky = SimpleNamespace(tick_rate=rate)
+    ears = Soundscape(Audio(enabled=False))
+    flashed: list[int] = []
+    rolled: list[int] = []
+    was = 0.0
+    for tick in range(3 * STRIKE_SLOT):
+        ears.ticks = tick
+        ears._cues.clear()  # ruff: ignore[private-member-access]
+        world = SimpleNamespace(clock=tick, config=sky, weather="storm")
+        ears._thunder_rolls(world)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+        flash = lightning(tick, rate, "storm")
+        if flash > 0 and was == 0:
+            flashed.append(tick)
+        was = flash
+        if "thunder" in ears._cues:  # ruff: ignore[private-member-access]
+            rolled.append(tick)
+    assert flashed
+    assert len(rolled) == len(flashed)
+    for strike, thunder in zip(flashed, rolled, strict=True):
+        assert thunder - strike >= round(THUNDER_DELAY[0] * rate)
+        assert thunder - strike <= round(THUNDER_DELAY[1] * rate)
+    ears = Soundscape(Audio(enabled=False))
+    for tick in range(3 * STRIKE_SLOT):
+        ears.ticks = tick
+        world = SimpleNamespace(clock=tick, config=sky, weather="clear")
+        ears._thunder_rolls(world)  # type: ignore[arg-type]  # ruff: ignore[private-member-access]
+    assert not ears._cues  # ruff: ignore[private-member-access]
+
+
+def test_thunder_is_muffled_indoors_and_gone_deep_underground() -> None:
+    """The cave and the roof take it away, never adding to it."""
+    rng = np.random.default_rng(3)
+    open_air = thunder_cue(Surroundings(), rng)
+    roofed = thunder_cue(Surroundings(sheltered=True), rng)
+    deep = thunder_cue(Surroundings(depth=100.0), rng)
+    assert open_air is not None
+    assert roofed is not None
+    assert open_air.name == "thunder"
+    assert roofed.gain <= SHELTER_THUNDER
+    assert deep is None

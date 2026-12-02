@@ -10,8 +10,8 @@ every tick and hands the sounds to `Audio`:
 - punches, blows on creatures, the grappling hook, climbing claws, ladders,
   eating and drinking, the windups, volleys and deaths of bosses,
 - the ambience: beds of wind, rain and rumble that swell and fade with the
-  place, the weather and the time, and now and then a bird, a cricket or a
-  drip.
+  place, the weather and the time, and now and then a bird, a cricket, a
+  drip or the thunder after a flash of lightning.
 
 Sounds from other players and creatures come with a distance falloff and a
 pan between the speakers (`spatial`).
@@ -40,7 +40,7 @@ from sch5n.game.mobs import (
 )
 from sch5n.game.player import CONSUME_STYLE, GROUND_REACH, Action
 from sch5n.game.projectiles import GRAVITY
-from sch5n.game.weather import weather_at
+from sch5n.game.weather import lightning, weather_at
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -506,6 +506,11 @@ COLD_BIRDS, COLD_CRICKETS = 0.5, 0.15
 """Shares of the birds and crickets left where it snows."""
 EVENT_PAN = 0.7
 """Furthest to one side a bird, cricket or drip may be heard."""
+THUNDER_DELAY = (0.3, 2.0)
+"""Seconds from a flash of lightning to the thunder: the strike is
+somewhere between near and far."""
+SHELTER_THUNDER = 0.6
+"""How loud thunder is heard from indoors."""
 FADE_SECONDS = 1.5
 """Seconds in which an ambience bed goes most of the way to its new level,
 so beds melt into one another."""
@@ -622,6 +627,23 @@ class Blend:
         for name in BEDS:
             now = self.levels.get(name, 0.0)
             self.levels[name] = now + (targets.get(name, 0.0) - now) * share
+
+
+def thunder_cue(here: Surroundings, rng: np.random.Generator) -> Cue | None:
+    """Make the thunder that follows a flash of lightning.
+
+    Returns:
+        Cue | None: The sound, quieter indoors and gone deep underground,
+        or `None` when it cannot be heard.
+
+    """
+    gain = 1.0 - here.cave
+    if here.sheltered:
+        gain *= SHELTER_THUNDER
+    if gain <= 0:
+        return None
+    pan = float(rng.uniform(-EVENT_PAN, EVENT_PAN))
+    return Cue("thunder", gain * float(rng.uniform(0.6, 1.0)), pan)
 
 
 def surroundings(
@@ -902,6 +924,10 @@ class Soundscape:
         self.tremors: list[tuple[float, Point]] = []
         """How hard and where bosses made the ground shake this tick."""
         self._bosses: dict[int, BossSeen] = {}
+        self._flash = 0.0
+        """How bright the lightning was a tick ago."""
+        self._thunder: list[int] = []
+        """Ticks at which the thunder of the flashes seen is due."""
         self._cues: dict[str, Cue] = {}
         """The loudest cue of each sound asked for so far this tick."""
         self._missiles: list[Projectile] | None = None
@@ -940,12 +966,27 @@ class Soundscape:
             seconds = AMBIENCE_CHECK / world.config.tick_rate
             for cue in ambient_cues(self.here, self.rng, seconds):
                 self._cue(cue)
+        self._thunder_rolls(world)
         self.blend.step(
             ambience_targets(self.here), 1.0 / world.config.tick_rate
         )
         self.audio.ambience(self.blend.levels, settings)
         for cue in self._cues.values():
             self.audio.cue(cue, settings)
+
+    def _thunder_rolls(self, world: ClientWorld) -> None:
+        """Let thunder follow each flash of lightning, a moment later."""
+        rate = world.config.tick_rate
+        flash = lightning(world.clock, rate, world.weather)
+        if flash > 0 and self._flash == 0:
+            delay = float(self.rng.uniform(*THUNDER_DELAY))
+            self._thunder.append(self.ticks + round(delay * rate))
+        self._flash = flash
+        if any(due <= self.ticks for due in self._thunder):
+            self._thunder = [due for due in self._thunder if due > self.ticks]
+            cue = thunder_cue(self.here, self.rng)
+            if cue is not None:
+                self._cue(cue)
 
     def _cue(self, cue: Cue) -> None:
         # Of one sound asked for several times in a tick (a crowd of
