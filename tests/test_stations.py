@@ -295,7 +295,7 @@ def test_the_recipe_book_filters_by_station(content: Content) -> None:
     """Clicking the title steps through all, by hand and each station."""
     book = RecipeBook(content)
     assert book.stations
-    assert book.shown == book.order
+    assert book.shown == [i for i in book.order if i not in book.twins]
     seen = [book.filter]
     for _ in range(len(book.stations) + 2):
         book.cycle_filter()
