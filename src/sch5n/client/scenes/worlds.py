@@ -153,6 +153,8 @@ class WorldsScene(Scene):
         self.panel = Rect(0, 0, 0, 0)
         self.list_top = 0.0
         self.first = 0
+        self.capacity = MAX_LISTED_WORLDS
+        """Worlds listed at once: fewer in a window too short for them all."""
         """Index of the first world listed, when there are more than fit."""
         self.world_buttons: list[Button] = []
         self.side_buttons: list[Button] = []
@@ -213,7 +215,8 @@ class WorldsScene(Scene):
         style = self.app.ui
         px = style.px
         gap = px(GAP)
-        listed = min(len(self.worlds), MAX_LISTED_WORLDS)
+        self.capacity = self._room_for_worlds()
+        listed = min(len(self.worlds), self.capacity)
         lines = self._empty_lines()
         # An empty list is a few lines of text.
         list_height = (
@@ -230,6 +233,27 @@ class WorldsScene(Scene):
         )
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
+
+    def _room_for_worlds(self) -> int:
+        """Count the worlds that fit between the title and the Back button.
+
+        Returns:
+            int: From 1 to `MAX_LISTED_WORLDS`; the list scrolls for the rest.
+
+        """
+        style = self.app.ui
+        px = style.px
+        gap, row = px(GAP), style.field_height()
+        fixed = (
+            2 * px(PANEL_PADDING)
+            + 2 * label_gap(self.app.text, style)
+            + row
+            + px(MESSAGE_ROOM)
+        )
+        footer = px(PANEL_PADDING) + style.button_height() + gap
+        free = self.app.screen[1] - px(TITLE_Y) - px(40) - fixed - footer
+        fits = int((free + gap) // (row + gap))
+        return max(1, min(MAX_LISTED_WORLDS, fits))
 
     def _empty_lines(self) -> list[str]:
         """Word the text shown instead of an empty list to fit the panel.
@@ -297,10 +321,8 @@ class WorldsScene(Scene):
         gap, row = px(GAP), self.app.ui.field_height()
         self.world_buttons = []
         self.side_buttons = []
-        self.first = max(
-            0, min(self.first, len(self.worlds) - MAX_LISTED_WORLDS)
-        )
-        shown = self.worlds[self.first : self.first + MAX_LISTED_WORLDS]
+        self.first = max(0, min(self.first, len(self.worlds) - self.capacity))
+        shown = self.worlds[self.first : self.first + self.capacity]
         for index, world in enumerate(shown, start=self.first):
             row_y = self.list_top + (index - self.first) * (row + gap)
             self.world_buttons.append(
@@ -415,7 +437,7 @@ class WorldsScene(Scene):
         )
         if index is None:
             return
-        if not self.first <= index < self.first + MAX_LISTED_WORLDS:
+        if not self.first <= index < self.first + self.capacity:
             self.first = index
             self.layout()
         if keyboard:
@@ -502,7 +524,7 @@ class WorldsScene(Scene):
             return
         active = self.focus.focused(self._stops())
         self.first = max(
-            0, min(self.first + rows, len(self.worlds) - MAX_LISTED_WORLDS)
+            0, min(self.first + rows, len(self.worlds) - self.capacity)
         )
         self.layout()
         self.focus.follow(active, self._stops())
@@ -672,7 +694,7 @@ class WorldsScene(Scene):
             (self.panel.x + pad, self.list_top - px(4)),
             TextStyle(size, dim_color, Anchor.BOTTOM_LEFT),
         )
-        if len(self.worlds) > MAX_LISTED_WORLDS:
+        if len(self.worlds) > self.capacity:
             self._text(
                 f"{self.first + 1}-{self.first + len(self.world_buttons)}"
                 f" / {len(self.worlds)}",
