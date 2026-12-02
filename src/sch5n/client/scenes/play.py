@@ -2665,7 +2665,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         tapped = None if tap is None else tap[1]
         sprint = acting and (
-            window.is_key_down(keys.KEY_LEFT_SHIFT)
+            self._held(Action.SPRINT)
             or (self._touch_on and self.touch.sprinting)
         )
         self._sprinted = self._sprinted or (sprint and move_x != 0)
@@ -2866,6 +2866,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             place=name(Action.PLACE_BLOCK, usual.place),
             inventory=name(Action.INVENTORY, usual.inventory),
             sort=name(Action.SORT, "") or None,
+            sprint=name(Action.SPRINT, "") or None,
         )
 
     def panels(self) -> list[Rect]:

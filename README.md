@@ -150,7 +150,7 @@ Default game controls:
 | Input | Action |
 | --- | --- |
 | A / D or the arrow keys | Move |
-| Left Shift (held) | Sprint (not rebindable) |
+| Left Shift (held) | Sprint (rebindable like the rest; Ctrl, the smart cursor, is not) |
 | Space | Jump |
 | Left mouse | Use the held item: hold it to mine, swing or eat. Blocks are within reach up to `player.reach` (5) tiles away and need a clear line of sight: nothing behind another block can be broken or built on. With a fishing rod held on water it casts |
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
