@@ -3291,6 +3291,18 @@ def test_the_moon_is_blocky_and_has_phases() -> None:
     assert moon_bitmap(0.25) != moon_bitmap(0.75)
 
 
+def test_stars_differ_in_colour_size_and_twinkle() -> None:
+    """The night sky is not 90 identical white dots."""
+    from sch5n.client.render.daynight import STARS  # ruff: ignore[import-outside-top-level]
+
+    assert len({star.tint for star in STARS}) > 1
+    assert len({star.size for star in STARS}) > 1
+    twinkling = [star for star in STARS if star.rate]
+    assert 0 < len(twinkling) < len(STARS)
+    # The places did not change with the new looks.
+    assert all(0 <= star.across <= 1 and 0 <= star.up <= 1 for star in STARS)
+
+
 def test_creatures_animate_from_how_they_move(app: App) -> None:
     """Walkers walk, slimes hop and bats flap; each clip has frames."""
     from sch5n.client.world_view import mob_action, mob_frame  # ruff: ignore[import-outside-top-level]

@@ -52,9 +52,7 @@ def strips(content: Content) -> list[Strip]:
             for cy in range(FIRST_ROW, MAX_CY + 1):
                 chunk = land.chunk(cx, cy)
                 tall.append(
-                    np.zeros(
-                        (CHUNK_SIZE, CHUNK_SIZE), dtype=np.uint16
-                    )
+                    np.zeros((CHUNK_SIZE, CHUNK_SIZE), dtype=np.uint16)
                     if chunk is None
                     else chunk.blocks
                 )

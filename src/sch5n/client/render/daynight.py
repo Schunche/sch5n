@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from sch5n.client.render.batch import rgba
 from sch5n.game.daylight import (
@@ -91,19 +91,69 @@ SKY_SHARE = 0.75
 """Share of the screen height, from the horizon up, that has stars."""
 
 
-def _stars() -> list[tuple[float, float, float]]:
+class Star(NamedTuple):
+    """One star of the night sky."""
+
+    across: float
+    """Place across the sky, 0 to 1."""
+    up: float
+    """Place up the sky, 0 to 1."""
+    brightness: float
+    tint: Color
+    size: int
+    """Side in pixels: most are small, a few are big."""
+    rate: float
+    """Radians a tick that it twinkles at; 0 for a steady one."""
+    offset: float
+    """Where in its twinkle it starts."""
+
+
+STAR_TINTS: tuple[Color, ...] = (
+    (255, 255, 255),
+    (255, 255, 255),
+    (255, 255, 255),
+    (255, 236, 200),
+    (200, 220, 255),
+)
+"""Colours of stars, white most often."""
+BIG_STAR = 4
+"""Side of the few big stars, in pixels."""
+BIG_SHARE = 0.06
+TWINKLE_SHARE = 0.45
+"""Share of the stars that twinkle."""
+TWINKLE_RATES = (0.03, 0.12)
+TWINKLE_DEPTH = 0.4
+"""Share of its light a twinkling star loses at its dimmest."""
+
+
+def _stars() -> list[Star]:
     """Make a fixed scatter of stars.
 
     Returns:
-        list[tuple[float, float, float]]: Across, up the sky and
-        brightness, each in [0, 1].
+        list[Star]: The stars, with places, light, colours and twinkles.
 
     """
     rng = random.Random(7)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-    return [
-        (rng.random(), rng.random(), 0.4 + 0.6 * rng.random())
-        for _ in range(STAR_COUNT)
-    ]
+    # The look of each star is drawn apart, so the places stay as they were.
+    looks = random.Random(11)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    stars = []
+    for _ in range(STAR_COUNT):
+        across, up = rng.random(), rng.random()
+        brightness = 0.4 + 0.6 * rng.random()
+        big = looks.random() < BIG_SHARE
+        twinkles = looks.random() < TWINKLE_SHARE
+        stars.append(
+            Star(
+                across,
+                up,
+                brightness * (0.6 if big else 1.0),
+                looks.choice(STAR_TINTS),
+                BIG_STAR if big else STAR_SIZE,
+                looks.uniform(*TWINKLE_RATES) if twinkles else 0.0,
+                looks.uniform(0.0, 2 * math.pi),
+            )
+        )
+    return stars
 
 
 STARS = _stars()
@@ -152,14 +202,17 @@ def moon_bitmap(moon_phase: float) -> list[str]:
     return rows
 
 
-def draw_stars_and_moon(
+def draw_stars_and_moon(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     screen: tuple[int, int],
     horizon_y: float,
     day_phase: float,
     moon_phase: float = 0.5,
+    clock: int = 0,
 ) -> None:
     """Draw stars and the moon over the sky, fading in with the night.
+
+    Some stars twinkle with the `clock` (in ticks).
 
     `moon_phase` runs from 0 (new) through 0.5 (full) back to 1.
 
@@ -172,13 +225,17 @@ def draw_stars_and_moon(
     span = min(horizon_y, screen[1]) * SKY_SHARE
     if span <= 0:
         return
-    for across, up, brightness in STARS:
-        y = horizon_y - 8 - up * span
+    for star in STARS:
+        y = horizon_y - 8 - star.up * span
         if y < 0 or y > horizon_y:
             continue
+        light = star.brightness
+        if star.rate:
+            wave = 0.5 + 0.5 * math.sin(clock * star.rate + star.offset)
+            light *= 1.0 - TWINKLE_DEPTH * wave
         batch.shape(
-            (across * width, y, STAR_SIZE, STAR_SIZE),
-            rgba((255, 255, 255), night * brightness),
+            (star.across * width, y, star.size, star.size),
+            rgba(star.tint, night * light),
         )
     moon_across, moon_up = sun_position((day_phase + 0.5) % 1.0)
     if moon_up > MOON_HIDDEN_BELOW:

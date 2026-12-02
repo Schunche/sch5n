@@ -2738,6 +2738,7 @@ class WorldRenderer:
             ),
             day_phase,
             moon_phase_of(world.clock, game.tick_rate),
+            world.clock,
         )
         view = camera.view(app.screen)
         draw_clouds(batch, app.assets, world, view.center, app.screen)
