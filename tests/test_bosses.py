@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
@@ -387,3 +388,33 @@ def test_a_cave_boss_comes_unseen_just_out_of_view(content: Content) -> None:
             break
     assert any(m.kind is kind for m in game.mobs.values())
     assert not game._seen_by_anyone(next(iter(game.mobs.values())))  # ruff: ignore[private-member-access]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_hurt_boss_staggers_but_is_not_driven_back_and_forth(
+    content: Content, name: str
+) -> None:
+    """A hit on a boss walking at a player halts it, then it walks on.
+
+    It is not pushed away one tick and walking back the next, which showed
+    as a sideways shake.
+    """
+    game = make_game(content)
+    kind = KINDS[name]
+    if kind.flying:
+        pytest.skip("a flier does not walk")
+    boss = Mob(kind, (10 * TILE, GROUND - kind.size[1]))
+    target = game.player.body.center
+    physics = content.game.physics
+    boss.tick(game.tilemap, physics, TILE, target)
+    before = boss.body.x
+    boss.tick(game.tilemap, physics, TILE, target)
+    assert boss.body.x < before
+    boss.hit(10, target[0])
+    xs = [boss.body.x]
+    for _ in range(40):
+        boss.tick(game.tilemap, physics, TILE, target)
+        xs.append(boss.body.x)
+    # Never a step back towards where it came from, only halting and going on.
+    assert all(b <= a for a, b in pairwise(xs))
+    assert xs[-1] < xs[0]

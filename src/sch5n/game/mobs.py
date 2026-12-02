@@ -1339,7 +1339,7 @@ class Mob:
             vy = self._seek_ceiling(tilemap, tile_size)
         vy += math.sin(self.age * FLUTTER_RATE) * FLUTTER_SIZE
         body.vy = vy
-        hits = move_and_collide(body, vx + self.knock, vy, tilemap, tile_size)
+        hits = move_and_collide(body, self._shoved(vx), vy, tilemap, tile_size)
         if hits.horizontal and self.kind.timid:
             self.facing_left = not self.facing_left
         elif hits.horizontal and chasing:
@@ -1630,6 +1630,22 @@ class Mob:
         left = math.floor(body.x / tile_size)
         right = math.floor((body.x + body.w - 1) / tile_size)
         return tilemap.any_liquid(left, row, right + 1, row + 1)
+
+    def _shoved(self, walk: float) -> float:
+        """Add a hit's shove to the way a creature is going this tick.
+
+        A boss is not driven back past its own pace: a shove against its
+        heading only stops it, or it would be pushed back one tick and
+        walk on the next, shaking sideways.
+
+        Returns:
+            float: The sideways move for this tick.
+
+        """
+        total = walk + self.knock
+        if self.kind.boss and walk * self.knock < 0 and walk * total < 0:
+            return 0.0
+        return total
 
     def _fade_hit(self) -> None:
         """Let the push and the flash of a hit die down."""
@@ -2069,7 +2085,7 @@ class Mob:
                 climb=self._climb(chasing=chasing),
             )
         hits = move_and_collide(
-            body, walk + self.knock, body.vy, tilemap, tile_size
+            body, self._shoved(walk), body.vy, tilemap, tile_size
         )
         if hits.down or hits.up:
             body.vy = 0.0
