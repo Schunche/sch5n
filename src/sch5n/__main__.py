@@ -44,7 +44,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "program",
         choices=list(Program),
-        help="what to run (default: client), see `<program> --help`",
+        help=(
+            "what to run (default: client): client plays, server hosts a "
+            "game without a window, view looks at or edits a map, generate "
+            "makes a map; see `<program> --help`"
+        ),
     )
     if not argv or argv[0].startswith("-"):
         if argv and argv[0] in {"-h", "--help"}:

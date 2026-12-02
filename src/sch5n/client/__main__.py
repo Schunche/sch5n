@@ -135,7 +135,11 @@ def _play(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Play the game."""
-    parser = argparse.ArgumentParser(prog="sch5n client", prefix_chars="-+")
+    parser = argparse.ArgumentParser(
+        prog="sch5n client",
+        description="Play the game, alone or with others.",
+        prefix_chars="-+",
+    )
     parser.add_argument(
         "--map", type=map_file, default=None, help="map name or file"
     )
