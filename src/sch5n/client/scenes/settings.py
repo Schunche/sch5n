@@ -1561,7 +1561,7 @@ class SettingsScene(Scene):
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
                 self.capturing = None
                 self._pending_modifier = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
@@ -1656,7 +1656,7 @@ class SettingsScene(Scene):
         match event.key:
             case keys.KEY_ESCAPE:
                 self.editing = None
-                self.message = tr("Cancelled")
+                self.message = tr("Canceled")
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self._finish_editing()
             case _:

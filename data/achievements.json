@@ -24,7 +24,7 @@
         {"id": "green_thumb", "title": "Green Thumb", "description": "Harvest a ripe crop.", "icon": "wheat", "trigger": {"kind": "break", "target": ["wheat_ripe", "carrot_ripe", "potato_ripe"]}},
         {"id": "fisherman", "title": "Fisherman", "description": "Catch a fish.", "icon": "fishing_rod", "trigger": {"kind": "obtain", "target": "raw_fish"}},
         {"id": "chef", "title": "Chef", "description": "Cook some food.", "icon": "cooked_meat", "trigger": {"kind": "obtain", "target": ["cooked_meat", "cooked_fish", "baked_potato", "baked_carrot", "fried_egg", "baked_apple"]}},
-        {"id": "bon_appetit", "title": "Bon Appetit", "description": "Eat something.", "icon": "bread", "trigger": {"kind": "eat"}},
+        {"id": "bon_appetit", "title": "Bon Appétit", "description": "Eat something.", "icon": "bread", "trigger": {"kind": "eat"}},
         {"id": "oops", "title": "Oops", "description": "Die for the first time.", "icon": "bone_block", "secrecy": "hidden", "trigger": {"kind": "die"}},
         {"id": "rock_bottom", "title": "Rock Bottom", "description": "Reach the floor of the world.", "icon": "platinum_pickaxe", "secrecy": "hidden", "trigger": {"kind": "depth", "amount": 168}},
         {"id": "black_glass", "title": "Black Glass", "description": "Get hold of obsidian.", "icon": "obsidian", "secrecy": "hidden", "trigger": {"kind": "obtain", "target": "obsidian"}},
