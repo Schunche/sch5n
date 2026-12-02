@@ -135,7 +135,7 @@ def test_chosen_server_lines() -> None:
         "The server is full.": "A szerver megtelt.",
         "Day 3 begins": "Elkezdődik a(z) 3. nap",
         "Bob is in bed (1/2 sleeping)": "Bob ágyban van (1/2 alszik)",
-        "Bob was slain by a slime": "Bob-t megölte egy nyálka",
+        "Bob was slain by a slime": "Bob elesett: egy nyálka megölte",
         "Bob unlocked {achievement:first_log}": (
             "Bob megszerezte: {achievement:first_log}"
         ),
@@ -194,11 +194,21 @@ def test_the_names_of_creatures_in_a_line_are_translated() -> None:
     player called like an item keeps their name.
     """
     assert translate_line("The Slime Baron fell!") == (
-        "A(z) Nyálkabáró elbukott!"
+        "A Nyálkabáró elbukott!"
     )
     assert translate_line("Torch was slain by a zombie") == (
-        "Torch-t megölte egy zombi"
+        "Torch elesett: egy zombi megölte"
     )
     assert translate_line("Bob was slain by the Bog Hag") == (
-        "Bob-t megölte a Mocsárboszorkány"
+        "Bob elesett: a Mocsárboszorkány megölte"
     )
+
+
+def test_boss_names_start_with_a_consonant() -> None:
+    """The boss lines say "A", which only fits a name that starts like that."""
+    from sch5n.game.mobs import KINDS  # ruff: ignore[import-outside-top-level]
+
+    names = catalog()
+    for kind in KINDS.values():
+        if kind.boss:
+            assert names[kind.display_name][0].lower() not in "aáeéiíoóöőuúüű"

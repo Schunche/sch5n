@@ -40,7 +40,7 @@ def test_a_recipe_of_loose_items_is_translated(content: Content) -> None:
 def test_smelting_is_translated(content: Content) -> None:
     """The furnace's result and its input are translated."""
     assert hungarian(content, "iron ingot") == [
-        "Vasrúd: kemencében olvasztva: Vasérc"
+        "Vasrúd: Vasérc olvasztása kemencében"
     ]
 
 
