@@ -75,3 +75,21 @@ def test_a_broken_chest_or_another_block_never_lifts(content: Content) -> None:
     assert lid.lift == 0
     rows = np.ones((1, 20), dtype=np.float32)
     assert lid.hide(rows)[0, 11] == 1
+
+
+def test_a_chest_broken_while_its_lid_falls_draws_nothing(
+    content: Content,
+) -> None:
+    """The tile is air by then: no whole tile of nothing is drawn."""
+    blocks = content.blocks
+    tilemap = TileMap(blocks)
+    tilemap.set(2, 3, blocks.id_of("chest"))
+    lid = ChestLid(lid_table(content), SIZE)
+    for _ in range(LIFT * STEP_TICKS):
+        lid.tick(tilemap, (2, 3))
+    tilemap.set(2, 3, 0)
+    lid.tick(tilemap, None)
+    uvs = np.zeros((len(blocks), 1, 4), dtype=np.float32)
+    assert len(lid.rows_for(tilemap, uvs, (1.0, 1.0, 1.0, 1.0))) == 0
+    lid.tick(tilemap, None)
+    assert lid.tile is None

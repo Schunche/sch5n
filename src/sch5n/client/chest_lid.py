@@ -82,6 +82,12 @@ class ChestLid:
         """Raise the lid of the `opened` chest, and lower any other one."""
         if opened is not None and self.lids[tilemap.get(*opened), 1] == 0:
             opened = None
+        if (
+            self.tile is not None
+            and self.lids[tilemap.get(*self.tile), 1] == 0
+        ):
+            # The chest was broken: there is no lid left to lower.
+            self.tile, self.steps = None, 0
         if opened is not None and opened != self.tile:
             # Another chest: the old lid snaps shut.
             self.tile, self.steps = opened, 0

@@ -2302,3 +2302,4 @@ Keyboard focus now looks different from a button that is switched on (an outline
 ## Review R (2026-12-02)
 
 - A furnace with more fuel waiting went cold for one tick (and back) each time a piece of fuel ran out: the lit block, its light and two tile changes flickered. `_show_fire` now counts a fire that will relight on the next tick (`smelting.will_light`) as lit. Test: `test_a_furnace_with_more_fuel_waiting_never_flashes_cold`.
+- A chest broken while its lid was still falling drew a whole tile of the empty block for a few ticks; the lid is dropped as soon as its block is no chest (`ChestLid.tick`). Test: `test_a_chest_broken_while_its_lid_falls_draws_nothing`.
