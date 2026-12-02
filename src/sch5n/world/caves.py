@@ -984,32 +984,44 @@ class Caves:
         cut = np.zeros(wiggle.shape, dtype=bool)
         points, radii = trail.points, trail.radii
         reach = float(radii.max()) + amount + 1
-        # Only the pieces of the line that come within reach of the box.
+        # Each straight piece of the line looks at the tiles within reach
+        # of it, all pieces together in one go.
         starts, ends = points[:-1], points[1:]
-        near = (
-            (np.minimum(starts[:, 0], ends[:, 0]) - reach < bx1)
-            & (np.maximum(starts[:, 0], ends[:, 0]) + reach + 1 > bx0)
-            & (np.minimum(starts[:, 1], ends[:, 1]) - reach < by1)
-            & (np.maximum(starts[:, 1], ends[:, 1]) + reach + 1 > by0)
-        )
-        pieces = np.nonzero(near)[0]
-        if not len(pieces):
+        x_low = np.maximum(
+            bx0, np.floor(np.minimum(starts[:, 0], ends[:, 0]) - reach)
+        ).astype(np.int64)
+        x_high = np.minimum(
+            bx1, np.ceil(np.maximum(starts[:, 0], ends[:, 0]) + reach) + 1
+        ).astype(np.int64)
+        y_low = np.maximum(
+            by0, np.floor(np.minimum(starts[:, 1], ends[:, 1]) - reach)
+        ).astype(np.int64)
+        y_high = np.minimum(
+            by1, np.ceil(np.maximum(starts[:, 1], ends[:, 1]) + reach) + 1
+        ).astype(np.int64)
+        wide, tall = x_high - x_low, y_high - y_low
+        n = np.nonzero((wide > 0) & (tall > 0))[0]
+        if not len(n):
             return
-        gx = np.arange(bx0, bx1, dtype=np.float64)[None, None, :]
-        gy = np.arange(by0, by1, dtype=np.float64)[None, :, None]
-        # Many pieces at once, a few at a time to keep the arrays small.
-        batch = max(1, 20000 // wiggle.size)
-        for first in range(0, len(pieces), batch):
-            n = pieces[first : first + batch]
-            px, py = starts[n, 0, None, None], starts[n, 1, None, None]
-            vx = ends[n, 0, None, None] - px
-            vy = ends[n, 1, None, None] - py
-            length2 = np.maximum(vx * vx + vy * vy, 1e-9)
-            t = np.clip(((gx - px) * vx + (gy - py) * vy) / length2, 0.0, 1.0)
-            away = np.hypot(gx - px - t * vx, gy - py - t * vy)
-            r0 = radii[n, None, None]
-            r1 = radii[n + 1, None, None]
-            cut |= (away < r0 + (r1 - r0) * t + wiggle).any(axis=0)
+        wide, tall = wide[n], tall[n]
+        sizes = wide * tall
+        first_tile = np.cumsum(sizes) - sizes
+        within = np.arange(int(sizes.sum())) - np.repeat(first_tile, sizes)
+        across = np.repeat(wide, sizes)
+        ys = np.repeat(y_low[n], sizes) + within // across
+        xs = np.repeat(x_low[n], sizes) + within % across
+        gx, gy = xs.astype(np.float64), ys.astype(np.float64)
+        px = np.repeat(starts[n, 0], sizes)
+        py = np.repeat(starts[n, 1], sizes)
+        vx = np.repeat(ends[n, 0] - starts[n, 0], sizes)
+        vy = np.repeat(ends[n, 1] - starts[n, 1], sizes)
+        length2 = np.maximum(vx * vx + vy * vy, 1e-9)
+        t = np.clip(((gx - px) * vx + (gy - py) * vy) / length2, 0.0, 1.0)
+        away = np.hypot(gx - px - t * vx, gy - py - t * vy)
+        r0 = np.repeat(radii[n], sizes)
+        r1 = np.repeat(radii[n + 1], sizes)
+        hit = away < r0 + (r1 - r0) * t + wiggle[ys - by0, xs - bx0]
+        cut[ys[hit] - by0, xs[hit] - bx0] = True
         for row, first, last in trail.shelves:
             if by0 <= row < by1:
                 cut[

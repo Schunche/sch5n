@@ -127,19 +127,24 @@ def _spread(
     open_ = np.zeros(reached.shape, dtype=bool)
     reached.reshape(height + 2, stride)[1:-1, 1:-1] = labels
     open_.reshape(height + 2, stride)[1:-1, 1:-1] = free & (labels == 0)
-    best = np.zeros_like(reached)
     front = np.flatnonzero(reached)
+    offsets = np.array([1, -1, stride, -stride])
+    # A tile and its owner as one number, so sorting orders owners too.
+    base = int(labels.max()) + 1
     for step in range(1, REACH + 1):
-        targets = np.concatenate([front + d for d in (1, -1, stride, -stride)])
+        targets = (front[None, :] + offsets[:, None]).ravel()
         owners = np.tile(reached[front], 4)
         keep = open_[targets]
-        targets, owners = targets[keep], owners[keep]
-        if len(targets) == 0:
+        if not keep.any():
             break
-        np.maximum.at(best, targets, owners)
-        front = np.unique(targets)
-        reached[front] = best[front]
-        best[front] = 0
+        keys = targets[keep].astype(np.int64) * base + owners[keep]
+        keys.sort()
+        tiles = keys // base
+        # The highest owner of every tile comes last among its keys.
+        last = np.ones(len(keys), dtype=bool)
+        last[:-1] = tiles[1:] != tiles[:-1]
+        front = tiles[last]
+        reached[front] = keys[last] - front * base
         steps[front] = step
         open_[front] = False
     return (

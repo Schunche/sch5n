@@ -60,6 +60,7 @@ _MIX_B = np.uint32(0x846CA68B)
 _HASH_A = np.uint32(0x9E3779B1)
 _HASH_B = np.uint32(0x85EBCA6B)
 _PLANE = 2
+_FEW_CELLS = 24
 
 
 def hash2(salt: int, a: np.ndarray | int, b: np.ndarray | int) -> np.ndarray:
@@ -137,7 +138,20 @@ def noise1(salt: int, x: np.ndarray, wavelength: float) -> np.ndarray:
     if last - first + 2 < index.size:
         # Long wavelengths: hash each cell once, then look the cells up,
         # which gives the very same numbers as hashing every position.
-        points = 2.0 * unit(hash2(salt, np.arange(first, last + 2), 0)) - 1.0
+        if last - first < _FEW_CELLS:
+            points = np.array([
+                2.0
+                * (
+                    _mix_int(_mix_int((cell * 0x9E3779B1 + salt) & 0xFFFFFFFF))
+                    / _SCALE
+                )
+                - 1.0
+                for cell in range(first, last + 2)
+            ])
+        else:
+            points = (
+                2.0 * unit(hash2(salt, np.arange(first, last + 2), 0)) - 1.0
+            )
         low = points[index - first]
         high = points[index - first + 1]
     else:

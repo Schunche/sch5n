@@ -882,6 +882,7 @@ class Terrain:
         self._lushness: dict[tuple[str, int], float] = {}
         self._biome_cache: dict[int, Biome] = {}
         self._ravines_known: dict[int, bool] = {}
+        self._ravine_columns: dict[bytes, tuple[np.ndarray, bool]] = {}
         """Answers of `lush`."""
         self._ores = self._pick_ores()
         self._ids = {block.name: block.id for block in blocks}
@@ -3691,8 +3692,19 @@ class Terrain:
 
         """
         columns = grid_x[0]
-        inside = self._ravine_noise(columns)
-        if not (inside > RAVINE_LEVEL).any():
+        # Blocks stacked in a column of blocks ask about the same columns.
+        key = columns.tobytes()
+        known = self._ravine_columns.get(key)
+        if known is None:
+            inside = self._ravine_noise(columns)
+            if len(self._ravine_columns) > _LUSH_CACHE:
+                self._ravine_columns.clear()
+            known = self._ravine_columns[key] = (
+                inside,
+                bool((inside > RAVINE_LEVEL).any()),
+            )
+        inside, any_inside = known
+        if not any_inside:
             # The crack only narrows with depth, so no column has one.
             return np.zeros(depth.shape, dtype=bool)
         ravine_depth = self._ravine_depth(columns)
