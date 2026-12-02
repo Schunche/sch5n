@@ -121,9 +121,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--max-players",
-        type=int,
+        type=_player_limit,
         default=None,
-        choices=range(1, MAX_PLAYERS + 1),
         metavar=f"1-{MAX_PLAYERS}",
         help=f"players admitted at once (default: {MAX_PLAYERS})",
     )
@@ -171,6 +170,26 @@ def _port(text: str) -> int:
         msg = f"{text!r} is not a port number (0 to {MAX_PORT})"
         raise argparse.ArgumentTypeError(msg)
     return port
+
+
+def _player_limit(text: str) -> int:
+    """Read the most players for the command line.
+
+    Returns:
+        int: The number, 1 to `MAX_PLAYERS`.
+
+    Raises:
+        argparse.ArgumentTypeError: It is not a number in that range.
+
+    """
+    try:
+        limit = int(text)
+    except ValueError:
+        limit = 0
+    if not 1 <= limit <= MAX_PLAYERS:
+        msg = f"{text!r} is not a number of players (1 to {MAX_PLAYERS})"
+        raise argparse.ArgumentTypeError(msg)
+    return limit
 
 
 def read_console(commands: queue.SimpleQueue[str]) -> None:
@@ -271,6 +290,12 @@ def open_world(
             sys.exit(1)
         LOGGER.info("Continuing the world saved in %s", path)
         return world
+    if not args.map.exists():
+        LOGGER.error(
+            "The map %s does not exist. Name an existing map with --map.",
+            args.map,
+        )
+        sys.exit(1)
     LOGGER.info("New world from %s", args.map.stem)
     return World(
         args.name,
@@ -361,7 +386,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         port = server.listen(args.host, args.port, announce=not args.no_lan)
     except OSError as error:
-        LOGGER.error("Cannot listen on port %s: %s", args.port, error)
+        LOGGER.error(
+            "Cannot listen on port %s: %s. Another server may be using it;"
+            " choose another with --port.",
+            args.port,
+            error,
+        )
         sys.exit(1)
     LOGGER.info(
         "Players join with this computer's address and port %s. Press"
