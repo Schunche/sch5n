@@ -126,11 +126,14 @@ class WorldsScene(Scene):
     """Lists saved worlds to play; new ones are made on their own screen."""
 
     keyboard_on_tap = True
+    drag_scrolls = True
 
     def __init__(self, app: App, back: Scene) -> None:
         """Create the screen. `back` is shown again when leaving."""
         super().__init__(app)
         self.back = back
+        self._tap: tuple[float, float] | None = None
+        """Where a finger went down, to act on once it lifts."""
         self.worlds: list[WorldInfo] = list_worlds(app.worlds_dir)
         settings = app.settings
         self.player_name = TextField(
@@ -556,6 +559,14 @@ class WorldsScene(Scene):
                     self._type(char)
             case KeyEvent():
                 self._on_key(event)
+            # A finger may go on to drag and scroll a list, so its tap acts
+            # when it lifts, unless it scrolled.
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT, touch=True):
+                if event.pressed:
+                    self._tap = event.pos
+                elif self._tap is not None:
+                    tap, self._tap = self._tap, None
+                    self._on_click(tap)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
@@ -563,6 +574,7 @@ class WorldsScene(Scene):
             case MouseMoveEvent():
                 self.focus.index = None
             case ScrollEvent(dy=dy) if dy:
+                self._tap = None
                 self._scroll(-1 if dy > 0 else 1)
             case _:
                 pass

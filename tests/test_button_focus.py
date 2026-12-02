@@ -714,3 +714,42 @@ def test_a_held_escape_does_not_quit_from_the_main_menu(
     assert not quits
     menu.on_event(press(keys.KEY_ESCAPE))
     assert quits == [True]
+
+
+def finger(pos: tuple[float, float], *, down: bool) -> MouseButtonEvent:
+    """Make the mouse button event a finger makes.
+
+    Returns:
+        MouseButtonEvent: The press or the lift, marked as a touch.
+
+    """
+    action = keys.PRESS if down else keys.RELEASE
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, 0, pos, touch=True)
+
+
+def test_a_finger_drags_the_world_list_and_taps_a_world(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A drag that starts on a world scrolls instead of playing it."""
+    monkeypatch.setattr(app, "worlds_dir", tmp_path)
+    app.update_settings(player_name="Guest")
+    total = MAX_LISTED_WORLDS + 4
+    for number in range(total):
+        (tmp_path / f"W{number:02}{SUFFIX}").write_text(
+            f'{{"name": "W{number:02}"}}', encoding="utf-8"
+        )
+    scene = WorldsScene(app, back=MainMenu(app))
+    app.switch(scene)
+    assert scene.drag_scrolls
+    spot = scene.world_buttons[1].rect.center
+    # Down, a drag (the app turns it into scrolls), up: nothing is played.
+    scene.on_event(finger(spot, down=True))
+    scene.on_event(ScrollEvent(0.0, -1.0, 0))
+    scene.on_event(finger(spot, down=False))
+    assert scene.first == 1
+    assert app.pending_scene is scene
+    # A tap plays the world it is on, once the finger lifts.
+    scene.on_event(finger(spot, down=True))
+    assert app.pending_scene is scene
+    scene.on_event(finger(spot, down=False))
+    assert isinstance(app.pending_scene, LoadingScene)

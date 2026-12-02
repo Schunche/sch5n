@@ -167,11 +167,14 @@ class MultiplayerScene(Scene):
     """Lists games on the network and joins one, or one typed in."""
 
     keyboard_on_tap = True
+    drag_scrolls = True
 
     def __init__(self, app: App, back: Scene) -> None:
         """Create the screen. `back` is shown again when leaving."""
         super().__init__(app)
         self.back = back
+        self._tap: tuple[float, float] | None = None
+        """Where a finger went down, to act on once it lifts."""
         settings = app.settings
         self.name = TextField(
             "name",
@@ -743,6 +746,14 @@ class MultiplayerScene(Scene):
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
+            # A finger may go on to drag and scroll a list, so its tap acts
+            # when it lifts, unless it scrolled.
+            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT, touch=True):
+                if event.pressed:
+                    self._tap = event.pos
+                elif self._tap is not None:
+                    tap, self._tap = self._tap, None
+                    self._on_click(tap)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
@@ -750,6 +761,7 @@ class MultiplayerScene(Scene):
             case MouseMoveEvent():
                 self.focus.index = None
             case ScrollEvent(dy=dy) if dy and not self.joining:
+                self._tap = None
                 self._wheel(dy)
             case _:
                 pass
