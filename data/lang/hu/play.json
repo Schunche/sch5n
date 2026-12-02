@@ -129,5 +129,6 @@
   "A stronger or longer lasting effect is already running": "Erősebb vagy hosszabb hatás már tart",
   "{name}'s world": "{name} világa",
   "Map": "Térkép",
-  "Drop": "Eldob"
+  "Drop": "Eldob",
+  "Drag: move   Tap: ping": "Húzás: mozgatás   Koppintás: jelzés"
 }

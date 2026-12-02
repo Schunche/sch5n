@@ -292,5 +292,9 @@
  "The log is in {folder}": "A napló itt van: {folder}",
  "sch5n could not start": "A sch5n nem tudott elindulni",
  "sch5n stopped": "A sch5n leállt",
- "Close": "Bezárás"
+ "Close": "Bezárás",
+ "Tap: next value.": "Koppintás: következő érték.",
+ "Tap a pack to turn it on. Higher packs win; use Up and Down to reorder.": "Koppints egy csomagra a bekapcsoláshoz. A feljebb lévő erősebb; a Fel és Le átrendezi.",
+ "Tap a slot, press a key.": "Koppints, majd nyomj billentyűt.",
+ "Type, then press Enter": "Írd be, majd Enter"
 }

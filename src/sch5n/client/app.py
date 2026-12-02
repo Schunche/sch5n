@@ -60,7 +60,13 @@ from sch5n.game.content import (
     load_ui,
     save_settings,
 )
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language, tr, translate_line
+from sch5n.i18n import (
+    DEFAULT_LANGUAGE,
+    set_language,
+    set_touch,
+    tr,
+    translate_line,
+)
 from sch5n.log.logger import LOGGER
 from sch5n.net.connection import finish_closing
 from sch5n.utility import path
@@ -160,6 +166,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.touch = TouchScreen.create(
             self.ui.config.touch, requested=self.options.touch
         )
+        # Texts say tap instead of click, with no mouse to click with.
+        set_touch(on=self.touch.enabled)
         self.animations = load_animations(path.DATA_DIR)
         self.packs_dir = (
             self.options.resource_packs_dir or path.resource_packs_dir()

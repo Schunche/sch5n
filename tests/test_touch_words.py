@@ -1,0 +1,142 @@
+# Copyright (c) 2026 Schunche
+"""Texts on a touch screen say tap, not click, and name no mouse or key."""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING
+
+import pytest
+
+from sch5n.client.hints import RECIPES, tip_text
+from sch5n.i18n import LANGUAGES, load_catalog, set_language, set_touch, tr
+from sch5n.touch_words import VARIANTS, for_touch
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+MOUSE_WORDS = re.compile(
+    r"click|mouse button|shift \+|kattint|egérgomb|jobb gomb|\(F5\)",
+    re.IGNORECASE,
+)
+"""What no text on a touch screen says."""
+REBINDING = (
+    "Press a key, mouse button or wheel (modifiers allowed). Esc cancels,"
+    " Backspace clears"
+)
+ASKS_FOR_A_KEYBOARD = {
+    REBINDING,
+    "{button} click",
+    "Left click",
+    "Right click",
+}
+"""Texts left as they are: they come up only for a keyboard and a mouse."""
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
+def _touch() -> Iterator[None]:
+    """Put the wording back to the mouse's after the test.
+
+    Yields:
+        None: Once.
+
+    """
+    yield
+    set_touch(on=False)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_text_names_a_click_on_a_touch_screen(language: str) -> None:
+    """Every text of the catalog, as it is shown with the touch controls."""
+    set_language(language)
+    set_touch(on=True)
+    catalog = load_catalog("hu")
+    wrong = {
+        text: tr(text)
+        for text in catalog
+        if text not in ASKS_FOR_A_KEYBOARD and MOUSE_WORDS.search(tr(text))
+    }
+    assert not wrong
+
+
+def test_the_mouse_wording_stays_with_a_mouse() -> None:
+    """Without the touch controls the texts keep their clicks."""
+    assert tr("Right click it to store things.") == (
+        "Right click it to store things."
+    )
+    set_language("hu")
+    assert "kattint" in tr("Right click it to store things.")
+
+
+@pytest.mark.parametrize(
+    ("text", "tapped"),
+    [
+        (
+            "Right click dirt or grass to till it.",
+            "Tap dirt or grass to till it.",
+        ),
+        (
+            "Place it and right click it. Whatever is put inside is gone.",
+            "Place it and tap it. Whatever is put inside is gone.",
+        ),
+        (
+            "Wear it in an armor slot of the inventory (shift click).",
+            "Wear it in an armor slot of the inventory.",
+        ),
+        (
+            "Click to open or close the recipes.",
+            "Tap to open or close the recipes.",
+        ),
+        ("Click Again to Clear", "Tap Again to Clear"),
+        ("Reload (F5)", "Reload"),
+    ],
+)
+def test_clicks_become_taps_in_english(text: str, tapped: str) -> None:
+    """The verb follows the sentence: a capital where one starts."""
+    assert for_touch(text, "en") == tapped
+
+
+@pytest.mark.parametrize(
+    ("text", "tapped"),
+    [
+        ("Jobb kattintás: nyit vagy zár.", "Koppintás: nyit vagy zár."),
+        (
+            "Helyezd le, majd jobb kattintás nyers étellel: megsüti.",
+            "Helyezd le, majd koppintás nyers étellel: megsüti.",
+        ),
+        (
+            "Helyezd le, és kattints rá jobb gombbal.",
+            "Helyezd le, és koppints rá.",
+        ),
+        (
+            "Viseld az eszköztár páncélhelyén (shift + kattintás).",
+            "Viseld az eszköztár páncélhelyén.",
+        ),
+        ("Kattints újra a törléshez", "Koppints újra a törléshez"),
+    ],
+)
+def test_clicks_become_taps_in_hungarian(text: str, tapped: str) -> None:
+    """The stem changes and the rest of the word keeps its ending."""
+    assert for_touch(text, "hu") == tapped
+
+
+def test_every_touch_variant_is_a_text_with_a_translation() -> None:
+    """A variant replaces a real text, and is in the catalog itself."""
+    catalog = load_catalog("hu")
+    for text, variant in VARIANTS.items():
+        assert variant in catalog, variant
+        assert variant != text
+        assert not MOUSE_WORDS.search(variant), variant
+        assert text in catalog or "{" in text or text.startswith("Type,")
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_recipe_book_tip_says_tap_on_a_touch_screen(language: str) -> None:
+    """The tip about the arrow beside the crafting grid."""
+    set_language(language)
+    clicked = tip_text(RECIPES)
+    set_touch(on=True)
+    tapped = tip_text(RECIPES)
+    assert tapped != clicked
+    assert not MOUSE_WORDS.search(tapped)
+    assert tapped.startswith("Tap" if language == "en" else "Koppints")

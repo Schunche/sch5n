@@ -18,7 +18,7 @@ from sch5n.game.content import (
     ItemRegistry,
     ItemsFile,
 )
-from sch5n.i18n import DEFAULT_LANGUAGE, set_language
+from sch5n.i18n import DEFAULT_LANGUAGE, set_language, set_touch
 from sch5n.log import logger
 from sch5n.utility import path
 from sch5n.world.tilemap import TileMap
@@ -45,6 +45,13 @@ def _english() -> Iterator[None]:
     """Put the language back to English after every test."""
     yield
     set_language(DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True, scope="module")  # ruff: ignore[pytest-fixture-autouse]
+def _mouse_wording() -> Iterator[None]:
+    """Word texts for the mouse again after a module whose app had touch."""
+    yield
+    set_touch(on=False)
 
 
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]

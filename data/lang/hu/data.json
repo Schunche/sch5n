@@ -755,5 +755,10 @@
  "Fast but fragile": "Gyors, de törékeny",
  "Very fast, but breaks quickly.": "Nagyon gyors, de hamar eltörik.",
  "Strong": "Erős",
- "More power than the rest, and long lasting.": "Több ereje van a többinél, és sokáig bírja."
+ "More power than the rest, and long lasting.": "Több ereje van a többinél, és sokáig bírja.",
+ "Hold a finger on the world to throw it there.": "Tartsd az ujjad a világon: odadobja.",
+ "Hold a finger on the world to shoot arrows there.": "Tartsd az ujjad a világon: nyilat lő oda.",
+ "Hold a finger on the world to sling gravel there.": "Tartsd az ujjad a világon: kavicsot lő oda.",
+ "Laid by a chicken. Fry it for a better meal, or hold a finger on the world to throw it: it may hatch a chick.": "Tyúk tojta. Süsd meg a jobb étekért, vagy tartsd az ujjad a világon a dobáshoz: kikelhet belőle egy csibe.",
+ "Touch the world to shoot a hook there. It latches onto solid blocks in reach and pulls you in. Jump or touch again to let go.": "Érintsd meg a világot: csáklyát lő oda. Hatótávon belül szilárd blokkba kapaszkodik, és magához húz. Ugorj vagy érintsd meg újra az elengedéshez."
 }

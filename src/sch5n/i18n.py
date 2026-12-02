@@ -19,6 +19,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
+from sch5n.touch_words import VARIANTS, for_touch
 from sch5n.utility import path
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ DEFAULT_LANGUAGE = "en"
 CATALOG_DIR = "lang"
 
 _language = DEFAULT_LANGUAGE
+_touch = False
 _catalog: dict[str, str] = {}
 _templates: list[tuple[re.Pattern[str], str]] = []
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -89,6 +91,12 @@ def set_language(code: str, data_dir: Path | None = None) -> None:
     ]
 
 
+def set_touch(*, on: bool) -> None:
+    """Word texts for a touch screen (taps, no right clicks), or not."""
+    global _touch  # ruff: ignore[global-statement]
+    _touch = on
+
+
 def _template_pattern(template: str) -> re.Pattern[str]:
     parts = _PLACEHOLDER.split(template)
     body = "".join(
@@ -105,7 +113,11 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
         str: The text in the language in use.
 
     """
+    if _touch:
+        text = VARIANTS.get(text, text)
     result = _catalog.get(text, text)
+    if _touch:
+        result = for_touch(result, _language)
     return result.format(**values) if values else result
 
 
