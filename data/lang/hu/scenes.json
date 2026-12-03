@@ -379,6 +379,7 @@
  "Most frames a second when VSync is off. Lower saves power.": "Legfeljebb ennyi képkocka másodpercenként VSync nélkül. Kevesebb energiát fogyaszt.",
  "Evens out motion on screens that do not refresh at 60 Hz.": "Egyenletesebb mozgás a nem 60 Hz-es képernyőkön.",
  "How hard the picture shakes and flashes: when hurt, in a quake or in a storm. Off if it makes you ill.": "Mennyire rázkódik és villan a kép: sérüléskor, földrengéskor és viharban. Kapcsold ki, ha rosszul leszel tőle.",
+ "The window lost focus, so the menu opened. Click Resume to play on.": "Az ablak elvesztette a fókuszt, ezért megnyílt a menü. A játék a Folytatás gombbal megy tovább.",
  "Opens this menu when the window loses focus. Single player stops; a game on a network goes on.": "Megnyitja ezt a menüt, ha az ablak elveszti a fókuszt. Az egyjátékos játék megáll, a hálózati játék tovább megy.",
  "Shares your Steam name and status with friends. Applies after a restart.": "Megosztja a Steam-neved és állapotod a barátokkal. Újraindítás után lép életbe.",
  "Lets players on your network join. Stays open until you quit.": "A hálózaton lévők csatlakozhatnak. Kilépésig nyitva marad.",
