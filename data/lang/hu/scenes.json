@@ -107,6 +107,7 @@
  "No saved worlds yet. Press New world.": "Még nincs mentett világ. Nyomd meg az Új világ gombot.",
  "Unfavorite {name} before deleting it": "Előbb vedd ki a kedvencek közül, mielőtt törlöd: {name}",
  "Cannot delete {name}: {error}": "Nem törölhető: {name}: {error}",
+ "Delete {name} for good?": "Végleg törlöd ezt: {name}?",
  "Deleted {name}": "{name} törölve",
  "Cheats": "Csalások",
  "just now": "épp most",
