@@ -330,9 +330,11 @@ def test_an_ingredient_of_the_details_names_itself(
     for x in range(int(book.detail.x), int(book.detail.right)):
         hit = book.need_at((x, row))
         if hit is not None:
-            stack, rect = hit
+            need, rect = hit
             assert rect.contains_point(x, row)
-            assert book.stack_at((x, row)) == stack
+            stack = book.stack_at((x, row))
+            assert stack is not None
+            assert (stack.item, stack.amount) == (need.choices[0], need.amount)
             if not found or found[-1][0] != stack.item.name:
                 found.append((stack.item.name, stack.amount))
     needs = book.entries[index].needs

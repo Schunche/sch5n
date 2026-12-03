@@ -94,6 +94,7 @@
   "Hunger": "Éhség",
   "{time} left": "{time} van hátra",
   "{seconds}s": "{seconds} mp",
+  "Or: {items}": "Vagy: {items}",
   "Durability {left}/{uses}": "Tartósság {left}/{uses}",
   "Stacks up to {size}": "Legfeljebb {size} fér egy kupacba",
   "Lights {tiles} tiles around it": "{tiles} mezőre világít körülötte",

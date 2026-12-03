@@ -598,14 +598,17 @@ class RecipeBook:
         """Find what the recipe or ingredient at a screen position is.
 
         Returns:
-            ItemStack | None: A recipe's result, or the item an ingredient
-            of the details calls for, for the tooltip; else `None`.
+            ItemStack | None: A recipe's result, or the first item an
+            ingredient of the details takes, for the tooltip; else `None`.
 
         """
         index = self.entry_at(pos)
         if index is None:
             found = self.need_at(pos)
-            return None if found is None else found[0]
+            if found is None:
+                return None
+            need = found[0]
+            return ItemStack(need.choices[0], need.amount)
         entry = self.entries[index]
         return ItemStack(entry.result, entry.amount)
 
@@ -739,15 +742,12 @@ class RecipeBook:
             rects.append(Rect(left, self.detail.y, size, size))
         return rects
 
-    def need_at(
-        self, pos: tuple[float, float]
-    ) -> tuple[ItemStack, Rect] | None:
+    def need_at(self, pos: tuple[float, float]) -> tuple[Need, Rect] | None:
         """Find the ingredient drawn in the details at a screen position.
 
         Returns:
-            tuple[ItemStack, Rect] | None: What it takes, with the first of
-            the items that fit, and where its icon is; `None` over no
-            ingredient.
+            tuple[Need, Rect] | None: What it takes and where its icon is;
+            `None` over no ingredient.
 
         """
         if (
@@ -762,7 +762,7 @@ class RecipeBook:
             entry.needs, self._need_rects(entry), strict=False
         ):
             if rect.contains_point(*pos):
-                return ItemStack(need.choices[0], need.amount), rect
+                return need, rect
         return None
 
     def _draw_needs(self, batch: SpriteBatch, hud: Hud, entry: Entry) -> None:
