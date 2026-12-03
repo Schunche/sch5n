@@ -75,6 +75,7 @@ def test_addresses_that_work(text: str, expected: tuple[str, int]) -> None:
     [
         "[::1",
         "[::1]x",
+        "[::1]5",
         "[]:5",
         "a:b:c",
         "fe80:::1:5",
