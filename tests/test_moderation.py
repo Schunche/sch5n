@@ -337,6 +337,17 @@ def test_name_taken_is_explained(server: Server, content: Content) -> None:
     assert "'sam' is taken, so you are called sam 2." in said(second)
 
 
+def test_names_differing_in_case_are_taken(
+    server: Server, content: Content
+) -> None:
+    """`Sam` and `sam` would be one player to a kick, so the second is renamed."""
+    join(server, content, "Sam")
+    second = join(server, content, "sam")
+    step(server, [second])
+    assert "'sam' is taken, so you are called sam 2." in said(second)
+    assert [c.name for c in server.clients] == ["Sam", "sam 2"]
+
+
 def test_another_version_is_explained(
     server: Server, content: Content
 ) -> None:
