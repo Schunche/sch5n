@@ -67,6 +67,9 @@ DESCRIPTION_LINES = 4
 """Most lines a description may take before it is cut."""
 LINE_SPACING = 0.8
 """Share of its height that a line of a description takes in a row."""
+STATUS_UNLOCKED = "Unlocked"
+STATUS_LOCKED = "Locked"
+"""The word at the right of a row's title: whether the player has it."""
 CLEAR = "Clear All"
 CONFIRM_CLEAR = "Sure?"
 """Clear asks for a second click: it cannot be undone."""
@@ -546,12 +549,30 @@ class AchievementsScene(Scene):
         lines = self._description_lines(
             tr(HIDDEN_HINT if hidden else achievement.description), size, room
         )
+        # Said in words too, not only in the greying: the state must not
+        # rest on color.
+        status = tr(STATUS_UNLOCKED if have else STATUS_LOCKED)
+        small = style.font(NOTE_SIZE)
+        status_width, status_height = app.text.measure(status, small)
+        app.text.draw(
+            app.batch,
+            status,
+            (
+                row.right - padding,
+                row.y + padding / 2 + (name - status_height) / 2,
+            ),
+            TextStyle(
+                small,
+                rgba(style.color(shade), 1.0 if have else 0.7),
+                Anchor.TOP_RIGHT,
+            ),
+        )
         app.text.draw(
             app.batch,
             app.text.fit(
                 tr(HIDDEN_TITLE if hidden else achievement.title),
                 style.font(NAME_SIZE),
-                room,
+                room - status_width - padding,
             ),
             (left, row.y + padding / 2 + name / 2),
             TextStyle(

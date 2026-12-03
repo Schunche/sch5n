@@ -1181,6 +1181,26 @@ def test_clearing_takes_two_clicks_and_clears_steam_too(app: App) -> None:
     assert set(cleared) == {a.id for a in app.content.achievements}
 
 
+def test_each_row_says_in_words_whether_it_is_unlocked(app: App) -> None:
+    """Locked and unlocked rows are told apart by a word, in both languages."""
+    app.trophies.clear()
+    app.trophies.add(["first_log"])
+    screen = AchievementsScene(app, MainMenu(app))
+    for language, unlocked, locked in (
+        ("en", "Unlocked", "Locked"),
+        ("hu", "Feloldva", "Zárolva"),
+    ):
+        set_language(language)
+        try:
+            with patch.object(app.text, "draw", wraps=app.text.draw) as spy:
+                draw(app, screen)
+            shown = [call.args[1] for call in spy.call_args_list]
+        finally:
+            set_language("en")
+        assert unlocked in shown
+        assert locked in shown
+
+
 def test_clear_does_nothing_with_nothing_unlocked(app: App) -> None:
     """With no achievements, Clear is dim and its click asks nothing."""
     app.trophies.clear()
