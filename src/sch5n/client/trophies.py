@@ -34,7 +34,7 @@ class Trophies:
         have already been counted, or the player cleared the list."""
         if self.started:
             try:
-                data = json.loads(file.read_text(encoding="utf-8"))
+                data = json.loads(file.read_text(encoding="utf-8-sig"))
             except OSError as e:
                 LOGGER.warning("Could not read %s: %s", file, e)
                 return

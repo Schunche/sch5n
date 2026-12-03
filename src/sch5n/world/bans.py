@@ -66,7 +66,7 @@ class BanList:
 
     def _load(self, path: Path) -> None:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
             entries = data["bans"]
         except FileNotFoundError:
             return

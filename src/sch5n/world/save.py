@@ -208,7 +208,7 @@ def _mode_from_json(value: Json) -> GameMode:
 def _read_favorites(directory: Path) -> set[str]:
     try:
         data = json.loads(
-            (directory / FAVORITES_FILE).read_text(encoding="utf-8")
+            (directory / FAVORITES_FILE).read_text(encoding="utf-8-sig")
         )
     except OSError, ValueError, RecursionError:
         return set()
@@ -230,7 +230,7 @@ def _favorites_to_change(directory: Path) -> set[str] | None:
     """
     file = directory / FAVORITES_FILE
     try:
-        data = json.loads(file.read_text(encoding="utf-8"))
+        data = json.loads(file.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return set()
     except OSError as error:
