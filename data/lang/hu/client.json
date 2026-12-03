@@ -15,13 +15,13 @@
   "This copy of the game has no Steam support": "Ez a játékpéldány nem támogatja a Steamet",
   "Could not use: {names}": "Nem használható: {names}",
  "it has {have} of the {wanted} frames": "{have} képkockája van a szükséges {wanted} helyett",
- "Could not use {name}: {reason}": "Nem használható: {name}: {reason}",
+ "Could not use {name}: {reason}": "{name} nem használható. A hibaüzenet: {reason}",
  "{pack}: {file} cannot be used ({reason}); the game's own is used": "{pack}: {file} nem használható ({reason}); a játék saját fájlja marad",
  "{pack}: {file} and {count} more cannot be used ({reason}); the game's own are used": "{pack}: {file} és még {count} fájl nem használható ({reason}); a játék saját fájljai maradnak",
-  "Cannot {what}: {error}": "Nem sikerült: {what}: {error}",
+  "Cannot {what}: {error}": "Nem sikerült: {what}. Részletek: {error}",
   "Cannot {what}: its file is damaged": "Nem sikerült: {what}: a fájlja sérült",
   "Cannot {what}: it was saved by a newer version of the game": "Nem sikerült: {what}: a játék újabb verziója mentette",
-  "Cannot {what}: {kind}: {error}": "Nem sikerült: {what}: {kind}: {error}",
+  "Cannot {what}: {kind}: {error}": "Nem sikerült: {what}. Részletek: {kind}: {error}",
   "open {name}": "{name} megnyitása",
   "open the world": "a világ megnyitása",
   "from Steam: change it in Steam": "a Steamből: ott változtasd meg",
@@ -30,5 +30,5 @@
   "This is not a valid picture": "Ez nem érvényes kép",
   "The picture is {width} x {height} pixels, which is too big": "A kép {width} x {height} képpontos, ami túl nagy",
   "Unsupported image format": "Nem támogatott képformátum",
-  "Error reading the PNG file.": "Hiba a PNG fájl olvasásakor"
+  "Error reading the PNG file.": "Hiba a PNG fájl olvasásakor."
 }

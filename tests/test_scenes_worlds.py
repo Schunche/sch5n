@@ -508,3 +508,19 @@ def test_the_new_world_hint_has_room_under_the_choices(
     finally:
         app.window.set_size(before)
         app._update_viewport()
+
+
+def test_favorite_that_cannot_be_saved_says_so(
+    screen: WorldsScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read-only worlds folder is a message, not a crash."""
+
+    def refuse(_path: Path, **_options: bool) -> bool:
+        msg = "read-only"
+        raise PermissionError(msg)
+
+    monkeypatch.setattr("sch5n.client.scenes.worlds.set_favorite", refuse)
+    before = [w.name for w in screen.worlds]
+    screen.toggle_favorite(screen.worlds[0])
+    assert screen.message.startswith("Could not change the favorites")
+    assert [w.name for w in screen.worlds] == before
