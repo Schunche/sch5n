@@ -106,8 +106,9 @@ that many milliseconds, to try this out.
       sch5n server --no-lan   # do not announce it on the local network
       sch5n server --host 127.0.0.1 --game-mode creative --seed 7
 
-  Ctrl+C (or SIGTERM, as a service manager sends) stops and saves it. The world is saved under the server's name
-  and continued on the next start; `--map` only seeds a new one, and
+  It prints the address to join when it is ready. Ctrl+C (or SIGTERM, as a
+  service manager sends) stops and saves it. The world is saved under the
+  server's name and continued on the next start; `--map` only seeds a new one, and
   `--worlds-dir` saves elsewhere. `--host` limits which address it listens on
   (every interface by default), `--game-mode` is the mode of a new world (a
   saved one keeps its own unless this names another) and `--seed` repeats a
@@ -122,8 +123,11 @@ that many milliseconds, to try this out.
   who joins (`\n` starts a new line); with a whitelist only those names
   join. `"difficulty"` and `"cheats"` (or `--difficulty` and
   `--cheats`/`--no-cheats`) set those for the world and are saved with it.
+  The file is plain JSON (no comments), and a key that is not an option
+  stops the server with a message naming the valid ones.
   Type `kick`, `ban`, `unban`, `banlist`, `mute`, `unmute`, `say`,
-  `players` or `difficulty [name]` in the server's terminal. The host of a game runs
+  `players` or `difficulty [name]` in the server's terminal (`help` lists
+  them). The host of a game runs
   `/kick <player> [reason]`, `/ban <player> [reason]`, `/unban <name>` and
   `/banlist` in chat. Bans are by name, ignoring case, and are kept in
   `<name>.world.bans.json` next to the world file.
