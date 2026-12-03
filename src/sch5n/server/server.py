@@ -414,6 +414,22 @@ def _unexpected(words: str, wanted: str) -> str:
     return f"Unexpected {quoted(words)}. Use {wanted}."
 
 
+def _loggable(text: str) -> str:
+    """Take what is private out of a command line before it is kept.
+
+    The chat log is read back to everyone who joins, so a whisper is kept as
+    the bare command, without who it went to or what it said.
+
+    Returns:
+        str: The line to keep.
+
+    """
+    word = text.removeprefix("/").split(" ", maxsplit=1)[0].lower()
+    if ALIASES.get(word, word) == "msg":
+        return f"/{word}"
+    return text
+
+
 def _tell(client: _Client, text: str) -> None:
     if client.record is not None:
         client.record(text)
@@ -1183,7 +1199,7 @@ class Server:
             return
         client.chat_warned = False
         if text.startswith("/"):
-            self._record(COMMAND, client.name, text)
+            self._record(COMMAND, client.name, _loggable(text))
             LOGGER.info("%s used %s", client.name, text)
             self._command(client, text)
             return

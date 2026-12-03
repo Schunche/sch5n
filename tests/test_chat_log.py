@@ -97,3 +97,30 @@ def test_tips_are_never_kept_in_the_log(
     again.attach_chat_log(path, world)
     assert again.chat_log
     assert all(m.kind is not ChatKind.TIP for m in again.chat_log)
+
+
+def test_a_whisper_is_not_kept_in_the_log(
+    content: Content, tmp_path: Path
+) -> None:
+    """The log is shown to whoever joins, so private text stays out of it."""
+    world = tmp_path / "w.world.json"
+    path = chat_log_path(world)
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path, world)
+    alice = ClientSession(server.connect_local(), content, "alice")
+    bob = ClientSession(server.connect_local(), content, "bob")
+    for _ in range(3):
+        server.step()
+        alice.poll()
+        bob.poll()
+    alice.connection.send(ChatSend(text="/w bob the code is 1234"))
+    for _ in range(3):
+        server.step()
+        alice.poll()
+        bob.poll()
+    assert any(m.kind is ChatKind.WHISPER for m in bob.chat)
+    server.save(world)
+    assert "1234" not in path.read_text(encoding="utf-8")
+    again = Server(content, flat_world(content), name="t")
+    again.attach_chat_log(path, world)
+    assert not any("1234" in m.text for m in again.chat_log)
