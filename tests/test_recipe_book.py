@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -140,6 +141,27 @@ def test_the_book_is_a_grid_sized_to_its_recipes(
     smelting = RecipeBook(content, smelting=True)
     smelting.place(base, AREA)
     assert smelting.max_scroll == 0
+
+
+def test_a_long_hint_stays_in_the_strip_under_the_title(
+    content: Content, ui: Style
+) -> None:
+    """A filter hint too long for a narrow book falls back to the short one."""
+    book = RecipeBook(content)
+    book.place(slots(ui, 2), (0.0, 0.0, 330.0, 1000.0))
+    text = MagicMock()
+    text.measure.side_effect = lambda s, _size: (len(s) * 8, 16)
+    text.fit.side_effect = lambda s, *_a: s
+    hud = MagicMock(style=ui, text=text)
+    with patch(
+        "sch5n.client.recipe_book.tr",
+        lambda s: "x " * 40 if s.startswith("Point at a recipe,") else s,
+    ):
+        book._draw_detail(MagicMock(), hud)  # ruff: ignore[private-member-access]
+    drawn = [call.args[1] for call in text.draw.call_args_list]
+    assert drawn
+    assert len(drawn) * 16 <= book.detail.h
+    assert "x" not in "".join(drawn)
 
 
 @pytest.mark.parametrize("pixel", PIXELS)
