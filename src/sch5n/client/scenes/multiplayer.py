@@ -339,6 +339,19 @@ class MultiplayerScene(Scene):
         pad = self.app.ui.px(PADDING)
         return pad / 2 if self.squeezed else pad
 
+    def _message_line(self) -> float:
+        """Height of a line of the message: the font's, if it is taller.
+
+        A small GUI scale shrinks the spacing but not the readable font.
+
+        Returns:
+            float: Pixels.
+
+        """
+        text, style = self.app.text, self.app.ui
+        height = text.measure("Mg", style.font(MESSAGE_SIZE))[1]
+        return max(style.px(MESSAGE_LINE_HEIGHT), height)
+
     def _fit_lists(self) -> None:
         """Choose how many rows each list shows, for the window's height.
 
@@ -353,7 +366,7 @@ class MultiplayerScene(Scene):
         recent = len(self.app.settings.recent_servers)
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(recent, MAX_LISTED_RECENT)
-        line = px(MESSAGE_LINE_HEIGHT)
+        line = self._message_line()
         # A window too short for a row of each list loses message lines,
         # and then padding.
         least = 1 + (1 if recent else 0)
@@ -412,7 +425,7 @@ class MultiplayerScene(Scene):
             + gap
             + self.games_listed * row
             + (gap + recent * row if recent else 0)
-            + self.message_lines * px(MESSAGE_LINE_HEIGHT)
+            + self.message_lines * self._message_line()
         )
 
     def _footer(self) -> list[Button]:
@@ -891,9 +904,8 @@ class MultiplayerScene(Scene):
         )
 
     def _draw_message(self, left: float, width: float) -> None:
-        px = self.app.ui.px
         size = self.app.ui.font(MESSAGE_SIZE)
-        line_height = px(MESSAGE_LINE_HEIGHT)
+        line_height = self._message_line()
         lines = wrap_to_width(
             self.app.text, translate_line(self.message), size, width
         )
@@ -902,6 +914,14 @@ class MultiplayerScene(Scene):
             - self._vertical_padding()
             - self.message_lines * line_height
         )
+        if len(lines) > self.message_lines:
+            # The last line shows that the message goes on.
+            last = self.message_lines - 1
+            lines[last] = self.app.text.fit(
+                f"{lines[last]} {" ".join(lines[self.message_lines :])}",
+                size,
+                width,
+            )
         for index, line in enumerate(lines[: self.message_lines]):
             self._text(
                 line,
