@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, override
 
@@ -28,7 +29,7 @@ from sch5n.client.window import (
 from sch5n.log.logger import LOGGER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     import numpy as np
 
@@ -50,6 +51,36 @@ WINDOWED_ORIGIN = (100, 100)
 MIN_VISIBLE = (64, 32)
 """Least part of a window, across and down, that must be on a monitor for
 it to be put back where it was."""
+
+
+STEAM_OVERLAY_LIBRARY = "gameoverlayrenderer"
+"""Steam puts this library in `LD_PRELOAD` to draw its overlay."""
+
+
+def _wants_x11(env: Mapping[str, str] = os.environ) -> bool:
+    """Check whether the window should go through X11 even on Wayland.
+
+    Steam's overlay on Linux hooks only X11 windows. A native Wayland one
+    never gets it, and Shift+Tab reaches the game instead, so a game
+    Steam started runs through XWayland where there is one.
+
+    Returns:
+        bool: True when Steam's overlay is loaded and X11 is there.
+
+    """
+    return STEAM_OVERLAY_LIBRARY in env.get("LD_PRELOAD", "") and bool(
+        env.get("DISPLAY")
+    )
+
+
+def _pick_platform() -> None:
+    """Ask glfw for X11 when Steam's overlay needs it; see `_wants_x11`."""
+    if (
+        _wants_x11()
+        and glfw.get_version() >= (3, 4)
+        and glfw.platform_supported(glfw.PLATFORM_X11)
+    ):
+        glfw.init_hint(glfw.PLATFORM, glfw.PLATFORM_X11)
 
 
 def _on_wayland() -> bool:
@@ -447,6 +478,7 @@ class GlfwWindow(Window):
             raise WindowError(msg)
         _GlfwErrors.last = ""
         glfw.set_error_callback(_remember_glfw_error)
+        _pick_platform()
         if not glfw.init():
             msg = f"Could not initialize glfw: {_GlfwErrors.last}".rstrip(": ")
             raise WindowError(msg)

@@ -314,3 +314,27 @@ def test_modes_sorted_and_borderless_round_trip(
     assert not display.is_fullscreen
     assert placed[-1] == (7, 8)
     assert calls == []
+
+
+def test_steam_overlay_gets_an_x11_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Steam's overlay hooks only X11, so a Steam run asks glfw for it."""
+    overlay = "/steam/ubuntu12_64/gameoverlayrenderer.so"
+    assert window_glfw._wants_x11({"LD_PRELOAD": overlay, "DISPLAY": ":0"})  # ruff: ignore[private-member-access]
+    assert not window_glfw._wants_x11({"LD_PRELOAD": overlay})  # ruff: ignore[private-member-access]
+    assert not window_glfw._wants_x11({"DISPLAY": ":0"})  # ruff: ignore[private-member-access]
+
+    hints: list[tuple[int, int]] = []
+    monkeypatch.setattr(glfw, "get_version", lambda: (3, 4, 0))
+    monkeypatch.setattr(glfw, "platform_supported", lambda _p: True)
+    monkeypatch.setattr(glfw, "init_hint", lambda *a: hints.append(a))
+    monkeypatch.setenv("LD_PRELOAD", overlay)
+    monkeypatch.setenv("DISPLAY", ":0")
+    window_glfw._pick_platform()  # ruff: ignore[private-member-access]
+    assert hints == [(glfw.PLATFORM, glfw.PLATFORM_X11)]
+
+    hints.clear()
+    monkeypatch.delenv("LD_PRELOAD")
+    window_glfw._pick_platform()  # ruff: ignore[private-member-access]
+    assert hints == []
