@@ -145,6 +145,6 @@ def test_digging_obsidian_gives_obsidian(content: Content) -> None:
     obsidian_ticks = dig(game, (2, 9))
     assert stone_ticks < obsidian_ticks < DIG_TICKS
     for _ in range(300):
-        game.tick(TickInput())
+        game.tick(TickInput(move_x=1))  # Walks up: the magnet reaches little.
     held = [s for s in game.inventory if s and s.item.name == "obsidian"]
     assert sum(s.amount for s in held) == 1
