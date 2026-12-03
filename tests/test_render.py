@@ -691,6 +691,16 @@ def test_editor_asks_before_dropping_changes(
     assert not editor.prompting
     assert not app.window.should_close
 
+    # The keyboard walks the buttons: Tab to "Keep Editing", Enter picks it.
+    editor.on_event(press(keys.KEY_ESCAPE))
+    for _ in range(3):
+        editor.on_event(press(keys.KEY_TAB))
+    assert editor.focus.focused(editor.buttons) == "cancel"
+    assert draw(app, editor).any()
+    editor.on_event(press(keys.KEY_ENTER))
+    assert not editor.prompting
+    assert not app.window.should_close
+
     editor.on_event(press(keys.KEY_ESCAPE))
     answer(editor, "discard")
     assert app.close_confirmed()
