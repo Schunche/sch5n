@@ -31,7 +31,7 @@ from sch5n.client.chat import (
 )
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
-from sch5n.client.furnace_view import arrow_rect, draw_furnace
+from sch5n.client.furnace_view import arrow_rect, draw_furnace, stall
 from sch5n.client.hints import (
     CROWDED_STACKS,
     Controls,
@@ -439,6 +439,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
         self._hotbar_seen = 0
+        self._furnace_said: str | None = None
+        """What the open furnace was last told to be stuck on."""
         """The hotbar slot that was selected a tick ago."""
         self._hotbar_asked = -HOTBAR_ECHO - 1
         """Tick at which the player last asked to move the selection."""
@@ -2813,6 +2815,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._take_pings()
         self._watch_sleep()
         self._watch_fishing(inp)
+        self._watch_furnace()
         self._play_sounds(inp)
         self._tick_pickups()
         self._lay_out_bag()
@@ -3326,6 +3329,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 ),
             )
             y += self._line_height(size)
+
+    def _watch_furnace(self) -> None:
+        """Say why the open furnace has stopped, once for each reason."""
+        chest = self.world.chest
+        reason = None
+        if chest is not None and self._is_furnace():
+            reason = stall(
+                chest.slots,
+                self.app.content.smelting,
+                burning=self.world.furnace[0] > 0,
+            )
+        if reason is not None and reason != self._furnace_said:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+        self._furnace_said = reason
 
     def _watch_fishing(self, inp: TickInput) -> None:
         """Note where the own line hangs: what the server tests to count.
