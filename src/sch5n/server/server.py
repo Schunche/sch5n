@@ -1015,7 +1015,11 @@ class Server:
             )
         )
         LOGGER.info(
-            "%s joined from %s", client.name, client.connection.address
+            "%s joined from %s (%d/%d online)",
+            client.name,
+            client.connection.address,
+            self.player_count,
+            self.max_players,
         )
         client.connection.send(self._achievement_state(client))
         self._send_seen(client)
@@ -1175,6 +1179,7 @@ class Server:
         client.chat_warned = False
         if text.startswith("/"):
             self._record(COMMAND, client.name, text)
+            LOGGER.info("%s used %s", client.name, text)
             self._command(client, text)
             return
         if client.muted:

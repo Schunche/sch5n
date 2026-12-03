@@ -421,6 +421,19 @@ def test_no_message_of_the_day_by_default(
     assert not [m for m in session.chat if m.kind is ChatKind.SYSTEM]
 
 
+def test_the_log_shows_who_joined_and_what_commands_they_ran(
+    server: Server, content: Content, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The operator can tell who is online and who ran a command."""
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        bob = join(server, content, "bob")
+        bob.say("/kick alice")
+        step(server, [bob])
+    assert "bob joined from" in caplog.text
+    assert "(1/16 online)" in caplog.text
+    assert "bob used /kick alice" in caplog.text
+
+
 # The options file and command line.
 
 
