@@ -1106,13 +1106,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ]
             if self.trash.main is not None:
                 trash = self.trash.main.bounds(hotbar_only=False)
-                if any(trash.collides(b.rect) for b in self.buttons):
+                if any(trash.collides(r) for r in self._corner_rects()):
                     return False
                 panels.append(trash)
         if self.world.chest is not None:
             area = self._chest_area()
             if area.right > self.app.screen[0] or any(
-                area.collides(b.rect) for b in self.buttons
+                area.collides(r) for r in self._corner_rects()
             ):
                 return False
             panels.append(area)
@@ -1317,8 +1317,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         left, top = spot
         gap = self.app.ui.outer_padding
         bottom = self.app.screen[1] - gap
-        for button in self.buttons:
-            rect = button.rect
+        for rect in self._corner_rects():
             if rect.right > left and rect.x < left + width and rect.y > top:
                 bottom = min(bottom, rect.y - gap)
         step = shape.slot_size + shape.padding
@@ -1582,7 +1581,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         inventory = self.inventory_layout.bounds(hotbar_only=False)
         beside = max(rect.right for rect in taken)
         below = max(rect.bottom for rect in taken)
-        keep_clear = self._touch_way_out()
         for left, top in (
             (beside + gap, inventory.y),
             # Under the bars and effects: where the column cuts the first
@@ -1592,7 +1590,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             right: float = self._right_limit(top, reserved, gap)
             bottom: float = height - gap
-            for box in (*(b.rect for b in self.buttons), *keep_clear):
+            for box in self._corner_rects():
                 if box.right > left and box.bottom > top:
                     if box.x > left + MIN_BOOK_WIDTH:
                         right = min(right, box.x - gap)
@@ -1606,7 +1604,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             shown = self.palette if creative else self.book
             frame = self.palette.frame if creative else self.book.rect
             if shown.usable and not any(
-                frame.collides(rect) for rect in keep_clear
+                frame.collides(rect) for rect in self._touch_way_out()
             ):
                 break
         self.trash.place_beside(
@@ -3264,7 +3262,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if not self.inventory_open:
             return []
-        panels = [*self._occupied(), *(b.rect for b in self.buttons)]
+        panels = [*self._occupied(), *self._corner_rects()]
         if self.trash.beside is not None:
             panels.append(self.trash.beside.bounds(hotbar_only=False))
         panels.extend(
@@ -3471,6 +3469,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return []
         self._show_touch()
         return self.touch.shown_rects()
+
+    def _corner_rects(self) -> list[Rect]:
+        """List the buttons the panels of the open bag keep clear of.
+
+        Returns:
+            list[Rect]: The settings button, or on touch the Items button.
+
+        """
+        return [*(b.rect for b in self.buttons), *self._touch_way_out()]
 
     def _touch_way_out(self) -> list[Rect]:
         """Find the touch button that closes the bag, which nothing may cover.

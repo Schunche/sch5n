@@ -37,6 +37,10 @@ VARIANTS: dict[str, str] = {
         " blocks in reach and pulls you in. Jump or touch again to let go."
     ),
     "Click for a full stack. Shift click: backpack.": "Tap for a full stack.",
+    "Point at a recipe": "Tap a recipe",
+    "Point at a recipe, or click the title to filter by workstation": (
+        "Tap a recipe, or tap the title to filter by workstation"
+    ),
     "Outlines the block the mouse or cursor aims at.": (
         "Outlines the block a finger aims at."
     ),
