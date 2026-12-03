@@ -931,9 +931,7 @@ class Server:
         name = sanitize(wanted, MAX_NAME_LENGTH) or "Player"
         # Names differing in case alone would be told apart by nobody, and
         # a command on one (`kick alice`) would hit the other.
-        taken = {
-            fold(c.name) for c in self.clients if c.player_id is not None
-        }
+        taken = {fold(c.name) for c in self.clients if c.player_id is not None}
         candidate, number = name, 2
         while fold(candidate) in taken:
             suffix = f" {number}"

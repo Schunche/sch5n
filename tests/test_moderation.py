@@ -340,7 +340,7 @@ def test_name_taken_is_explained(server: Server, content: Content) -> None:
 def test_names_differing_in_case_are_taken(
     server: Server, content: Content
 ) -> None:
-    """`Sam` and `sam` would be one player to a kick, so the second is renamed."""
+    """A kick of `sam` must not hit `Sam`, so the second one is renamed."""
     join(server, content, "Sam")
     second = join(server, content, "sam")
     step(server, [second])

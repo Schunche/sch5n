@@ -1119,7 +1119,9 @@ def test_chat_is_rate_limited(server: Server, content: Content) -> None:
     for number in range(CHAT_BURST + 2):
         alice.say(f"more {number}")
     step(server, [alice], 2)
-    assert sum(m.text == warnings[0].text for m in alice.chat) == 2
+    assert [m.text for m in alice.chat].count(warnings[0].text) == len(
+        warnings
+    ) + 1
 
 
 def test_leaving_is_announced_and_history_is_given(
