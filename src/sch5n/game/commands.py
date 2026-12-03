@@ -57,7 +57,7 @@ COMMANDS = {
     "weather": "[clear|cloudy|rain|storm|fog|snow|auto]",
     "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
     "difficulty": "[peaceful|easy|normal|hard]",
-    "locate": "<vault|hut|mine|well|shrine|biome>",
+    "locate": "<vault|hut|mine|well|shrine|biome-name>",
     "home": "[player]",
     "tp": "<player> [to-player]",
     "clear": "[player]",
