@@ -124,7 +124,8 @@ NIGHT = _Tip(
 )
 HUNGRY = _Tip(
     "hungry",
-    "You are hungry and cannot sprint. Eat bread, meat, fish or fruit.",
+    "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
+    " {use} eats what you hold.",
 )
 START = _Tip(
     "start",
@@ -134,7 +135,7 @@ START = _Tip(
 PECKISH = _Tip(
     "peckish",
     "Your stomach rumbles, and health no longer comes back by itself. Fruit,"
-    " mushrooms, bread or meat fill it.",
+    " mushrooms, bread or meat fill it. {use} eats what you hold.",
 )
 DARK = _Tip(
     "dark",

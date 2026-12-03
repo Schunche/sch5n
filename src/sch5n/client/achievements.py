@@ -168,13 +168,14 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     )
     text_x = left + 2 * PANEL_PAD + TOAST_ICON
     middle = top + height / 2
+    room = corner[0] - PANEL_PAD - text_x
+    heading = tr("Achievement unlocked")
+    if text.measure(heading, TOAST_HEADING_SIZE)[0] > room:
+        # A narrow window: the short form instead of a cut-off line.
+        heading = text.fit(tr("Unlocked"), TOAST_HEADING_SIZE, room)
     text.draw(
         batch,
-        text.fit(
-            tr("Achievement unlocked"),
-            TOAST_HEADING_SIZE,
-            corner[0] - PANEL_PAD - text_x,
-        ),
+        heading,
         (text_x, middle - TOAST_HEADING_SIZE),
         TextStyle(
             TOAST_HEADING_SIZE,
