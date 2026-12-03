@@ -408,7 +408,7 @@ class WorldsScene(Scene):
         # A low window has one line, which the details need more.
         if label.startswith(world.name) or self._message_lines < MESSAGE_LINES:
             return details
-        return f"{short(world.name, MESSAGE_NAME)}: {details}"
+        return f"{world.name}: {details}"
 
     def _room_for_worlds(self) -> int:
         """Count the worlds that fit between the title and the Back button.

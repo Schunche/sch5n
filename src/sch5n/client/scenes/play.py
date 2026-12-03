@@ -90,8 +90,14 @@ from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
+from sch5n.client.placement import door_blocked
 from sch5n.client.player_colors import player_color
-from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
+from sch5n.client.player_list import (
+    HOST_MARK,
+    YOU_MARK,
+    PlayerRow,
+    player_rows,
+)
 from sch5n.client.recipe_book import RecipeBook, fill_refusal
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
@@ -2358,6 +2364,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or spec.rally
             or spec.door is not None
         ):
+            if door_blocked(self.world, tile):
+                self.show_notice(tr("Something is in the way"))
             self.session.open_chest(*tile)
             # A door or bed leaves the panel as it is: shutting it here
             # would skip the close that returns the cursor stack and
@@ -4327,14 +4335,33 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         app = self.app
         size = app.ui.font(app.ui.button.font_size)
-        mark = app.text.measure(f" {tr(HOST_MARK)}", size)[0]
         names = max(
-            app.text.measure(row.name, size)[0] + (mark if row.host else 0)
+            app.text.measure(row.name, size)[0]
+            + sum(
+                app.text.measure(f" {text}", size)[0]
+                for text, _color in self._player_marks(row)
+            )
             for row in lines
         )
         places = max(app.text.measure(row.place, size)[0] for row in lines)
         pings = max(app.text.measure(row.ping, size)[0] for row in lines)
         return (names, places, pings)
+
+    @staticmethod
+    def _player_marks(row: PlayerRow) -> list[tuple[str, str]]:
+        """Name what to write after a player's name in the list.
+
+        Returns:
+            list[tuple[str, str]]: Each mark's text and theme color; the
+            host's, then "you" for the player looking at the list.
+
+        """
+        marks = []
+        if row.host:
+            marks.append((tr(HOST_MARK), "accent"))
+        if row.you:
+            marks.append((f"({tr(YOU_MARK)})", "text_dim"))
+        return marks
 
     def _player_list_flow(self) -> FlowItem:
         """Measure the player list, which lists who is playing.
@@ -4391,7 +4418,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         names, _places, _pings = self._player_list_columns(lines)
         text = rgba(app.ui.color("text"))
         dim = rgba(app.ui.color("text_dim"))
-        accent = rgba(app.ui.color("accent"))
         place_x = area.x + 2 * pad + names
         y = area.y + app.ui.px(PANEL_TITLE) + pad
         # Players that do not fit are counted in the last row, not dropped.
@@ -4405,13 +4431,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     size=size, color=rgba(player_color(line.color_name))
                 ),
             )[0]
-            if line.host:
-                app.text.draw(
+            for mark, color in self._player_marks(line):
+                drawn += app.text.draw(
                     app.batch,
-                    f" {tr(HOST_MARK)}",
+                    f" {mark}",
                     (area.x + pad + drawn, y),
-                    TextStyle(size=size, color=accent),
-                )
+                    TextStyle(size=size, color=rgba(app.ui.color(color))),
+                )[0]
             app.text.draw(
                 app.batch,
                 line.place,
@@ -4467,7 +4493,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""
         player = self.player
-        if player is None or not self.world.signs:
+        # The world map is over the whole screen, and the signs are not on it.
+        if player is None or not self.world.signs or self.world_map.open:
             return
         size, zoom = self.tile_size, self.camera.zoom
         left, top = self.camera.offset(self.app.screen)

@@ -514,6 +514,9 @@ class WorldMap:
         self._hold = LongPress()
         """A finger resting on the map, which names a waypoint."""
         self.clock = time.monotonic
+        self._named: list[Rect] = []
+        """Where the names of the markers drawn so far stand, so a marker on
+        the same spot puts its name below."""
         self.box = SignBox(WAYPOINT_TITLE, MAX_WAYPOINT_NAME)
         """The text field that names a new waypoint."""
 
@@ -797,13 +800,23 @@ class WorldMap:
         ):
             return
         (icon or _draw_dot)(self.app.batch, at, color, radius)
-        self._label(
-            label, (at[0], at[1] + radius + 2), rgba(color), Anchor.TOP_CENTER
-        )
+        width, height = self.app.text.measure(label, LABEL_SIZE)
+        top = at[1] + radius + 2
+        # Markers on one spot (a bed by the spawn) stack their names.
+        while any(
+            top < taken.bottom
+            and top + height > taken.y
+            and abs(at[0] - taken.x - taken.w / 2) < (width + taken.w) / 2
+            for taken in self._named
+        ):
+            top += height
+        self._named.append(Rect(at[0] - width / 2, top, width, height))
+        self._label(label, (at[0], top), rgba(color), Anchor.TOP_CENTER)
 
     def _draw_marks(self) -> None:
         """Queue the spawn, bed, rally banner, last death and waypoints."""
         inventory = self.world.inventory
+        self._named.clear()
         if self.session.spawn is not None:
             self._marker(self.session.spawn, SPAWN_COLOR, tr("Spawn"))
         if inventory.home is not None:

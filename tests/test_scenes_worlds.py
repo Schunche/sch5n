@@ -250,6 +250,21 @@ def test_the_line_under_the_list_describes_the_world_pointed_at(
     screen.render()
 
 
+def test_the_line_under_the_list_names_a_world_the_row_cut(
+    screen: WorldsScene,
+) -> None:
+    """The line has the whole name, not a cut one, for a name the row cut."""
+    long = "Zoltan's Creative CASTLE of the North"
+    add_world(screen.app.worlds_dir, long, mode="creative", cheats=True)
+    screen._refresh()
+    index = next(i for i, w in enumerate(screen.worlds) if w.name == long)
+    screen._scroll(index)
+    row = screen.world_buttons[index - screen.first]
+    assert not row.label.startswith(long)
+    screen.focus.follow(row.id, screen._stops())
+    assert screen._hint().startswith(f"{long}: Creative")
+
+
 def test_deleting_asks_for_the_world_by_name(screen: WorldsScene) -> None:
     """The first click on Delete asks, naming the world; Escape drops it."""
     name = screen.worlds[0].name
