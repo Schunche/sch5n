@@ -716,7 +716,7 @@ class Settings(_Model):
     keybinds: dict[str, dict[str, tuple[str, ...]]] = Field(
         default_factory=dict
     )
-    """Context (`game`, `editor`, `viewer`) to action to bindings like
+    """Context (`game`, `viewer`) to action to bindings like
     `key:SPACE`. Missing entries use the defaults."""
 
     @field_validator("window_width", "window_height", mode="before")

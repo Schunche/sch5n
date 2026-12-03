@@ -174,6 +174,7 @@ Default game controls:
 | Tab | Inventory: left click picks up / swaps / merges, right click splits / places one, shift + click moves a stack (into a chest, onto the body, or between hotbar and the rest); hold shift and drag the left button over slots to do it to every slot passed (also takes armor off, and in creative fills the inventory from the palette). Armor and the accessory go in the slots beside the crafting grid. Click the arrow beside the crafting grid to open the recipe book (the furnace's arrow opens its smelting recipes) |
 | Esc | Close inventory, open settings |
 | F3 | Debug info |
+| F5 | Reload the resource packs (see Resource packs) |
 | F11 | Switch between the window and fullscreen (the kind chosen last in Settings; borderless at first) |
 
 Menus work from the keyboard too: Up and Down (or Tab and Shift+Tab) move a
@@ -184,7 +185,8 @@ text fields are stops of the focus as well.
 
 Touch controls (Android, or `--touch`): the stick at the bottom left walks
 (pushed up it jumps, pulled past its rim it sprints), the buttons at the
-bottom right jump, open the inventory, drop, open the map and the chat.
+bottom right jump, open the inventory, drop, open the map, the chat and
+the menu.
 Holding a finger on the world uses the held item there; a quick tap places
 the held block or opens what it touches. Tapping a hotbar slot selects it,
 and two fingers pinch to zoom. Sizes, opacity and the buttons are set in
@@ -295,8 +297,8 @@ per topic:
   viewer (also when editing) each have their own, and each can only be
   changed from inside it. Click a slot,
   then press a key, mouse button or wheel direction, with modifiers if you
-  like (Ctrl+S). Esc cancels, Backspace, Delete or right click clears. Esc and
-  F11 cannot be rebound.
+  like (Ctrl+S). Esc cancels, Backspace, Delete or right click clears. Esc,
+  F5 and F11 cannot be rebound.
 
 Click a value for the next option, right click for the previous one.
 **Reset Page** restores the defaults of the page you are on; where that would lose controls, a name and port or the packs in use, it asks "Sure?" first.

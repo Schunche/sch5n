@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Schunche
 """Rebindable controls: which inputs trigger which action.
 
-Every program (the game, the map editor, the map viewer) has its own
+Every program (the game, the map viewer, which also edits) has its own
 `Context` with its own bindings. A binding is a key, a mouse button or a
 mouse wheel direction, optionally with modifiers (`ctrl+key:S`).
 """
