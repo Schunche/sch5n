@@ -183,6 +183,10 @@ class Page(StrEnum):
     """Bindings of the program the settings were opened from."""
 
 
+OPTION_PAGES = (Page.VIDEO, Page.AUDIO, Page.INTERFACE, Page.MULTIPLAYER)
+"""Pages whose rows are all options: they size the table of every page."""
+
+
 class Option(StrEnum):
     """Adjustable values, other than key bindings."""
 
@@ -1288,20 +1292,45 @@ class SettingsScene(Scene):
     def _table_width(self) -> float:
         """Width of the table: the usual one, or wider for long text.
 
-        A page of option rows grows to show its longest label beside the
-        widest value, which do not shrink with the GUI scale.
+        The panel must not change width from page to page, or the page
+        buttons jump sideways: so the table is as wide as the widest page
+        of option rows needs, which do not shrink with the GUI scale.
 
         Returns:
             float: Pixels.
 
         """
-        ui = self.app.ui
-        usual = round(TABLE_WIDTH * ui.scale)
-        labels = self._option_labels()
+        usual = round(TABLE_WIDTH * self.app.ui.scale)
+        return max(
+            usual,
+            *(
+                self._rows_width(rows)
+                for rows in (
+                    self.rows,
+                    *(
+                        page_rows(self.app, page, self.controls)
+                        for page in OPTION_PAGES
+                        if page is not self.page
+                    ),
+                )
+            ),
+        )
+
+    def _rows_width(self, rows: list[Row]) -> float:
+        """Width a page of option rows wants for its table.
+
+        Returns:
+            float: Pixels; 0 for a page with other rows.
+
+        """
+        labels = self._option_labels(rows)
         if not labels:
-            return usual
-        label = self._label_need(labels)
-        return max(usual, label + ui.px(TABLE_GAP) + self._least_values())
+            return 0.0
+        return (
+            self._label_need(labels)
+            + self.app.ui.px(TABLE_GAP)
+            + self._least_values(rows)
+        )
 
     def _label_need(self, labels: list[str]) -> float:
         """Width the longest of some row labels needs.
@@ -1316,34 +1345,35 @@ class SettingsScene(Scene):
             self.app.text.measure(text, size)[0] for text in labels
         )
 
-    def _option_labels(self) -> list[str]:
+    def _option_labels(self, rows: list[Row] | None = None) -> list[str]:
         """Name the rows of the page, if all of them are options.
 
         Returns:
             list[str]: Row labels; empty for a page with other rows.
 
         """
-        options = [r.option for r in self.rows if isinstance(r, OptionRow)]
-        if not options or len(options) != len(self.rows):
+        rows = self.rows if rows is None else rows
+        options = [r.option for r in rows if isinstance(r, OptionRow)]
+        if not options or len(options) != len(rows):
             return []
         return [tr(option) for option in options]
 
-    def _least_values(self) -> float:
+    def _least_values(self, rows: list[Row] | None = None) -> float:
         """Room the buttons and sliders of the page need beside the labels.
 
         Returns:
             float: Pixels.
 
         """
+        rows = self.rows if rows is None else rows
         slider = (
             self._slider_label_width() + self.app.ui.px(SLIDER_MIN_WIDTH)
             if any(
-                isinstance(r, OptionRow) and r.option in VOLUMES
-                for r in self.rows
+                isinstance(r, OptionRow) and r.option in VOLUMES for r in rows
             )
             else 0
         )
-        return max(self._wide_value(), slider)
+        return max(self._wide_value(rows), slider)
 
     def _slider_label_width(self) -> float:
         """Room right of a slider for its value, at the widest.
@@ -1893,16 +1923,17 @@ class SettingsScene(Scene):
         room = self.table.cell_width * self.table.columns + self.table.gap
         return min(self._wide_value(), room)
 
-    def _wide_value(self) -> float:
+    def _wide_value(self, rows: list[Row] | None = None) -> float:
         """Width of the widest value any button on the page can show.
 
         Returns:
             float: Pixels.
 
         """
+        rows = self.rows if rows is None else rows
         labels = [
             label
-            for row in self.rows
+            for row in rows
             if isinstance(row, OptionRow) and row.option not in VOLUMES
             for label in option_choices(self.app, row.option)
         ]

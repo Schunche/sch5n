@@ -412,6 +412,21 @@ def test_the_menu_backdrop_stands_still_with_shake_and_flashes_off(
         app.update_settings(screen_shake=before)
 
 
+def test_the_settings_panel_keeps_its_width_between_pages(app: App) -> None:
+    """The page buttons do not jump sideways when the page changes."""
+    before = app.settings.gui_scale
+    try:
+        app.update_settings(gui_scale=0.75, save=False)
+        settings = SettingsScene(app, back=MainMenu(app))
+        spots = set()
+        for page in Page:
+            settings.show_page(page)
+            spots.add((settings.panel.w, settings.sidebar[0].rect.x))
+        assert len(spots) == 1
+    finally:
+        app.update_settings(gui_scale=before, save=False)
+
+
 def test_reset_page_restores_the_window(
     app: App, display: FakeDisplay
 ) -> None:
