@@ -17,6 +17,29 @@ if TYPE_CHECKING:
     from sch5n.world.tilemap import TileMap
 
 
+def _used_by_click(tilemap: TileMap, target: tuple[int, int]) -> bool:
+    """Tell whether a right click on a tile uses what stands there.
+
+    A chest, door, bed, rally banner or sign opens or works instead of
+    taking a block, so the click is no refused build.
+
+    Returns:
+        bool: True for such a block.
+
+    """
+    block = tilemap.blocks.get(tilemap.get(*target))
+    if block is None:
+        return False
+    spec = block.spec
+    return (
+        spec.container is not None
+        or spec.bed
+        or spec.rally
+        or spec.door is not None
+        or spec.sign
+    )
+
+
 def _wall_refusal(tilemap: TileMap, target: tuple[int, int]) -> str | None:
     """Tell why a background wall may not go behind a tile.
 
@@ -115,6 +138,8 @@ def placement_refusal(
     """
     spec = item.spec
     if not player.can_reach(target, world.tilemap):
+        return None
+    if _used_by_click(world.tilemap, target):
         return None
     if spec.places_wall is not None:
         return _wall_refusal(world.tilemap, target)

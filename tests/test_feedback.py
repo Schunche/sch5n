@@ -305,6 +305,22 @@ def test_a_bed_without_room_or_ground_says_what_it_needs(
     )
 
 
+def test_using_a_door_or_bed_with_a_block_in_hand_is_not_a_refusal(
+    server: Server, content: Content
+) -> None:
+    """A right click on a door opens it; the held block is not "refused"."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    tile = (column + 1, FLOOR - 1)
+    world.tilemap.set(*tile, content.blocks.id_of("wooden_door"))
+    assert not Feedback().placement(world, player, press(tile))
+    world.tilemap.set(*tile, content.blocks.id_of("torch"))
+    assert Feedback().placement(world, player, press(tile))
+
+
 def test_a_chest_that_closes_because_the_player_left_is_told(
     server: Server, content: Content
 ) -> None:
