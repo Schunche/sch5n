@@ -1390,7 +1390,41 @@ class SettingsScene(Scene):
             return tr(BACK_HINT) if self.in_game else ""
         if active == "menu" and self._is_guest():
             return tr("Leaves the server and goes to the main menu.")
-        return tr(BUTTON_HINTS[active]) if active in BUTTON_HINTS else ""
+        return self._button_hint(active)
+
+    def _button_hint(self, button_id: str) -> str:
+        """Explain a footer button.
+
+        Returns:
+            str: What it does; empty where there is nothing to say.
+
+        """
+        if button_id == "lancopy" and isinstance(self.back, PlayScene):
+            return tr(
+                "Others on your network join at {address}. Click to copy it. "
+                "If they cannot connect, allow the game through your "
+                "firewall.",
+                address=self.back.lan_address,
+            )
+        hint = tr(BUTTON_HINTS[button_id]) if button_id in BUTTON_HINTS else ""
+        if button_id in {"menu", "discard"} and self._others_playing():
+            hint += " " + tr("The other players are disconnected.")
+        return hint
+
+    def _others_playing(self) -> bool:
+        """Whether the hosted game behind has players besides the host.
+
+        Returns:
+            bool: True when leaving would disconnect somebody.
+
+        """
+        back = self.back
+        return (
+            self.in_game
+            and isinstance(back, PlayScene)
+            and back.server is not None
+            and back.server.player_count > 1
+        )
 
     def _is_guest(self) -> bool:
         """Whether the game behind is somebody else's server.
@@ -1414,6 +1448,17 @@ class SettingsScene(Scene):
 
         """
         match self.rows[index] if index < len(self.rows) else None:
+            case OptionRow(Option.STEAM) if (
+                self.app.settings.steam and not self.app.steam.available
+            ):
+                return (
+                    tr(OPTION_HINTS[Option.STEAM])
+                    + " "
+                    + tr(
+                        "Right now: {reason}.",
+                        reason=self.app.steam.unavailable,
+                    )
+                )
             case OptionRow(option) if option in OPTION_HINTS:
                 return tr(OPTION_HINTS[option])
             case PackRow() as pack_row:
@@ -1774,6 +1819,8 @@ class SettingsScene(Scene):
         entries: list[tuple[str, str]] = [achievements]
         if back.can_open_to_lan:
             entries.append(("lan", tr("Open to LAN")))
+        elif back.lan_address is not None:
+            entries.append(("lancopy", tr("Copy LAN Address")))
         entries.append((
             "difficulty",
             tr(
@@ -1816,10 +1863,28 @@ class SettingsScene(Scene):
         self.message = (
             game.notice
             if address is None
-            else tr(
-                "Others on your network can join at {address}", address=address
+            else " ".join(
+                filter(
+                    None,
+                    [
+                        tr(
+                            "Others on your network can join at {address}",
+                            address=address,
+                        ),
+                        game.lan_note,
+                    ],
+                )
             )
         )
+        self.layout()
+
+    def _copy_lan_address(self, game: PlayScene) -> None:
+        """Put the address others join at on the clipboard."""
+        address = game.lan_address
+        if address is None:
+            return
+        self.app.window.clipboard = address
+        self.message = tr("Copied {address}", address=address)
         self.layout()
 
     def _change_difficulty(self, game: PlayScene) -> None:
@@ -2156,6 +2221,7 @@ class SettingsScene(Scene):
             case (
                 "achievements"
                 | "lan"
+                | "lancopy"
                 | "difficulty"
                 | "invite"
                 | "friends"
@@ -2197,6 +2263,8 @@ class SettingsScene(Scene):
                 )
             case "lan":
                 self._open_to_lan()
+            case "lancopy" if isinstance(self.back, PlayScene):
+                self._copy_lan_address(self.back)
             case "difficulty" if isinstance(self.back, PlayScene):
                 self._change_difficulty(self.back)
             case "invite" | "friends" if isinstance(self.back, PlayScene):

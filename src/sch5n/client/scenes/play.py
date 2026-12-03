@@ -513,6 +513,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the last save did not work, so a failure is told once."""
         self._steam_listener: SteamListener | None = None
         """Lets invited Steam friends into the hosted game."""
+        self.lan_note = ""
+        """What to add to the LAN address: the port that was used instead,
+        or that others have to type it."""
         self.save_path: Path | None = None
         """Where leaving saves the hosted world."""
         player = self.world.player
@@ -612,6 +615,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             settings = self.app.settings
             port, announce = settings.multiplayer_port, settings.lan_announce
             self.server.max_players = settings.max_players
+            self.lan_note = ""
             try:
                 self.server.listen("", port, announce=announce)
             except OSError:
@@ -620,9 +624,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     self.server.listen("", 0, announce=announce)
                 except OSError as error:
                     self.show_notice(
-                        tr("Could not open to LAN: {error}", error=error)
+                        tr(
+                            "Could not open to LAN: {error}. A firewall or "
+                            "security program may be blocking the game.",
+                            error=error.strerror or error,
+                        )
                     )
                     return None
+                self.lan_note = tr(
+                    "Port {port} is in use, so this game uses port {actual}.",
+                    port=port,
+                    actual=self.server.port,
+                )
+            if not announce:
+                self.lan_note += " " + tr(
+                    "It is not listed for others (LAN announce is off): "
+                    "they type the address."
+                )
+            if not lan_addresses():
+                self.lan_note += " " + tr(
+                    "No network was found, so only this computer can join."
+                )
+            self.lan_note = self.lan_note.strip()
         address = self.lan_address
         self.show_notice(tr("Open to LAN at {address}", address=address))
         return address

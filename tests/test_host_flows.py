@@ -1,4 +1,5 @@
 # Copyright (c) 2026 Schunche
+# ruff: file-ignore[private-member-access]
 """Typing an address, opening to LAN and the Steam fallbacks."""
 
 from __future__ import annotations
@@ -6,11 +7,26 @@ from __future__ import annotations
 import socket
 from typing import TYPE_CHECKING
 
+import glfw
+import moderngl
 import pytest
 
-from sch5n.i18n import set_language
+from sch5n.client import steam as steam_module
+from sch5n.client.app import App, Options
+from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import (
+    Option,
+    OptionRow,
+    Page,
+    SettingsScene,
+)
+from sch5n.client.steam import Steam
+from sch5n.client.window import WindowError
+from sch5n.game.config import Settings
+from sch5n.i18n import set_language, tr
 from sch5n.net.client import DEFAULT_PORT, parse_address
 from sch5n.net.notices import describe_connect_error
+from tests.test_steam import FakeSteam
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -92,3 +108,193 @@ def test_a_name_that_is_not_found_is_said(language: str) -> None:
     text = describe_connect_error(socket.gaierror(), "nowhere", 1)
     assert "nowhere" in text
     assert ("Check" if language == "en" else "Ellenőrizd") in text
+
+
+# Opening to LAN, from the pause menu.
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
+    """Open a hidden window with its own settings file.
+
+    Yields:
+        App: The application.
+
+    """
+    user = tmp_path_factory.mktemp("user")
+    try:
+        application = App(
+            Options(
+                hidden=True,
+                seed=0,
+                settings_file=user / "settings.json",
+                worlds_dir=user / "worlds",
+            )
+        )
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    yield application
+    application.release()
+
+
+@pytest.fixture
+def busy_port() -> Iterator[int]:
+    """Listen on a port, so that nobody else gets it.
+
+    Yields:
+        int: The port.
+
+    """
+    with socket.socket() as blocker:
+        blocker.bind(("", 0))
+        blocker.listen()
+        yield blocker.getsockname()[1]
+
+
+def open_menu(app: App, play: PlayScene) -> SettingsScene:
+    """Show the pause menu over a game.
+
+    Returns:
+        SettingsScene: The menu.
+
+    """
+    menu = SettingsScene(app, back=play, in_game=True, page=Page.VIDEO)
+    app.switch(menu)
+    return menu
+
+
+def test_a_busy_port_is_said_and_the_address_can_be_copied(
+    app: App, busy_port: int, language: str
+) -> None:
+    """The host hears of the other port; the button then copies the address."""
+    app.update_settings(
+        multiplayer_port=busy_port, lan_announce=False, language=language
+    )
+    play = PlayScene.singleplayer(app)
+    try:
+        menu = open_menu(app, play)
+        assert ("lan", tr("Open to LAN")) in menu._game_entries()
+        menu._click_world_button("lan")
+        assert play.server is not None
+        port = play.server.port
+        assert port is not None
+        assert port != busy_port
+        assert f"{port}" in menu.message
+        assert f"{busy_port}" in menu.message
+        # Not announced: others are told to type the address.
+        assert ("type the address" if language == "en" else "címet") in (
+            menu.message
+        )
+        ids = [id_ for id_, _ in menu._game_entries()]
+        assert "lancopy" in ids
+        assert "lan" not in ids
+        menu._click_world_button("lancopy")
+        assert app.window.clipboard.endswith(f":{port}")
+        assert menu.message == tr("Copied {address}", address=play.lan_address)
+        # The hint mentions the firewall, the address and the way to copy.
+        hint = tr(
+            "Others on your network join at {address}. Click to copy it. If "
+            "they cannot connect, allow the game through your firewall.",
+            address=play.lan_address,
+        )
+        assert str(port) in hint
+        assert ("firewall" if language == "en" else "tűzfal") in hint
+    finally:
+        play.leave()
+        app.update_settings(
+            multiplayer_port=Settings().multiplayer_port,
+            lan_announce=True,
+            language="en",
+        )
+
+
+@pytest.mark.parametrize("button", ["menu", "discard"])
+def test_the_menu_warns_that_leaving_disconnects_guests(
+    app: App, monkeypatch: pytest.MonkeyPatch, button: str, language: str
+) -> None:
+    """Save & Quit says so when somebody else is playing."""
+    app.update_settings(language=language)
+    play = PlayScene.singleplayer(app)
+    try:
+        menu = open_menu(app, play)
+        menu.tight = False
+        monkeypatch.setattr(menu.focus, "focused", lambda _stops: button)
+        alone = menu._hint()
+        assert not menu._others_playing()
+        assert play.server is not None
+        monkeypatch.setattr(
+            type(play.server), "player_count", property(lambda _: 2)
+        )
+        assert menu._others_playing()
+        warned = menu._hint()
+        assert warned.startswith(alone)
+        assert warned != alone
+        assert ("disconnected" if language == "en" else "lekapcsolódik") in (
+            warned
+        )
+    finally:
+        play.leave()
+        app.update_settings(language="en")
+
+
+# Steam, or no Steam.
+
+
+def test_steam_says_why_it_is_not_there(
+    monkeypatch: pytest.MonkeyPatch, language: str
+) -> None:
+    """A friend's invite without Steam names the reason, in the language."""
+    monkeypatch.delenv(steam_module.DISABLE_ENV, raising=False)
+    monkeypatch.setattr(steam_module, "load_backend", lambda: None)
+    reasons: dict[str, Steam] = {
+        steam_module.TURNED_OFF: Steam.start(enabled=False),
+        steam_module.NO_LIBRARY: Steam.start(),
+        steam_module.NOT_RUNNING: Steam(None),
+    }
+    monkeypatch.setenv(steam_module.DISABLE_ENV, "1")
+    reasons[steam_module.TURNED_OFF_HERE] = Steam.start()
+    for english, steam in reasons.items():
+        assert not steam.available
+        assert steam.unavailable == tr(english)
+        assert (steam.unavailable != english) == (language == "hu")
+        results: list[tuple[int | None, str]] = []
+        steam.join_lobby(
+            1, lambda host, why, found=results: found.append((host, why))
+        )
+        assert results == [(None, tr(english))]
+
+
+def test_steam_going_away_while_hosting_tells_the_host() -> None:
+    """Friends cannot join any more: the host hears it, once."""
+    fake = FakeSteam(fail="run_callbacks")
+    steam = Steam(fake)
+    steam.host_lobby("My world", 4)
+    fake.finish()
+    assert steam.hosting
+    steam.tick()
+    assert not steam.available
+    assert not steam.hosting
+    assert steam.take_notice() == tr(
+        "Steam stopped working, so friends cannot join"
+    )
+    assert not steam.take_notice()
+    assert steam.unavailable == tr(steam_module.NOT_RUNNING)
+
+
+def test_the_steam_setting_says_when_steam_is_not_there(
+    app: App, language: str
+) -> None:
+    """With Steam switched on but missing, its row says why."""
+    app.update_settings(steam=True, language=language)
+    play = PlayScene.singleplayer(app)
+    try:
+        menu = open_menu(app, play)
+        menu.show_page(Page.MULTIPLAYER)
+        row = menu.row_index(OptionRow(Option.STEAM))
+        hint = menu._row_hint(row)
+        assert app.steam.unavailable in hint
+        assert ("Right now" if language == "en" else "Jelenleg") in hint
+    finally:
+        play.leave()
+        app.update_settings(steam=False, language="en")
+        assert not app.steam.available

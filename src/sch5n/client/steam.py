@@ -48,6 +48,14 @@ HOST_KEY = "host"
 """Lobby data: Steam id of the player whose game the lobby is for."""
 NAME_KEY = "name"
 """Lobby data: name of the world."""
+NOT_RUNNING = "Steam is not running"
+"""Why there is no Steam when its client does not answer."""
+TURNED_OFF = "Steam is turned off in the settings"
+"""Why there is no Steam when the player switched it off."""
+TURNED_OFF_HERE = "Steam is turned off for this run"
+"""Why there is no Steam when `DISABLE_ENV` is set."""
+NO_LIBRARY = "This copy of the game has no Steam support"
+"""Why there is no Steam when the bindings are not installed."""
 MAX_RECEIVE = 256
 """Most Steam messages taken at once."""
 
@@ -466,11 +474,18 @@ def clean_name(name: str) -> str:
     return " ".join(name.split())[:MAX_NAME_LENGTH].strip()
 
 
-class Steam:
+class Steam:  # ruff: ignore[too-many-public-methods]
     """The game's view of Steam. Every method is safe to call without it."""
 
-    def __init__(self, backend: SteamBackend | None) -> None:
-        """Connect through `backend`, if there is one."""
+    def __init__(
+        self, backend: SteamBackend | None, reason: str = NOT_RUNNING
+    ) -> None:
+        """Connect through `backend`, if there is one.
+
+        `reason` says, in English, why there is none: `unavailable` gives
+        it in the language in use.
+        """
+        self._reason = reason
         self._backend: SteamBackend | None = None
         self._status: str | None = None
         self.lobby: int | None = None
@@ -509,7 +524,19 @@ class Steam:
             Steam: Connected when the Steam client is running and allowed.
 
         """
-        return cls(load_backend() if enabled else None)
+        if not enabled:
+            return cls(None, TURNED_OFF)
+        if os.environ.get(DISABLE_ENV):
+            return cls(None, TURNED_OFF_HERE)
+        backend = load_backend()
+        return cls(backend, NO_LIBRARY if backend is None else NOT_RUNNING)
+
+    @property
+    def unavailable(self) -> str:
+        """Why Steam is not there, for the player; empty when it is."""
+        if self._backend is not None:
+            return ""
+        return tr(self._reason)
 
     @property
     def available(self) -> bool:
@@ -692,7 +719,7 @@ class Steam:
         `done` gets `None` and why when it did not work.
         """
         if self._backend is None:
-            done(None, tr("Steam is not running"))
+            done(None, self.unavailable)
             return
         if self.lobby is not None:
             self.leave_lobby()
@@ -714,7 +741,7 @@ class Steam:
 
         self._call(lambda backend: backend.join_lobby(lobby, entered))
         if not self.available:
-            done(None, tr("Steam is not running"))
+            done(None, tr(NOT_RUNNING))
 
     def _lobby_host(self, lobby: int) -> int | None:
         text = self._call(lambda backend: backend.lobby_data(lobby, HOST_KEY))
@@ -801,7 +828,10 @@ class Steam:
 
     def _fail(self, error: Exception) -> None:
         LOGGER.warning("Steam stopped working, turning it off: %s", error)
+        if self.hosting:
+            self.notice = tr("Steam stopped working, so friends cannot join")
         self.lobby, self.hosting = None, False
+        self._reason = NOT_RUNNING
         self._network.broken = True
         backend, self._backend = self._backend, None
         if backend is not None:
