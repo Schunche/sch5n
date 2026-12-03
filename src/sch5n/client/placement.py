@@ -149,3 +149,38 @@ def placement_refusal(
     if block.spec.bed_partner is not None:
         return _bed_refusal(world, player, target)
     return _block_refusal(world, block, target)
+
+
+def door_blocked(world: ClientWorld, target: tuple[int, int]) -> bool:
+    """Tell whether an open door at a tile cannot shut for who stands in it.
+
+    The rule of `Game.toggle_door`, which shuts nothing and says nothing: a
+    player or creature in any tile of the stack of doors keeps it open.
+
+    Returns:
+        bool: True when the door at `target` is open and in use.
+
+    """
+    tilemap = world.tilemap
+    x, y = target
+    here = tilemap.blocks.get(tilemap.get(x, y))
+    if here is None or here.spec.door is None or here.spec.solid:
+        return False
+
+    def is_door(row: int) -> bool:
+        block = tilemap.blocks.get(tilemap.get(x, row))
+        return block is not None and block.spec.door is not None
+
+    top = y
+    while is_door(top - 1):
+        top -= 1
+    bottom = y
+    while is_door(bottom + 1):
+        bottom += 1
+    size = world.config.tile_size
+    area = Rect(x * size, top * size, size, (bottom - top + 1) * size)
+    bodies = (
+        *(player.body for player in world.players.values()),
+        *(mob.body for mob in world.mobs.values()),
+    )
+    return any(body.rect.collides(area) for body in bodies)

@@ -90,6 +90,7 @@ from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
+from sch5n.client.placement import door_blocked
 from sch5n.client.player_colors import player_color
 from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
 from sch5n.client.recipe_book import RecipeBook, fill_refusal
@@ -2351,6 +2352,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or spec.rally
             or spec.door is not None
         ):
+            if door_blocked(self.world, tile):
+                self.show_notice(tr("Something is in the way"))
             self.session.open_chest(*tile)
             # A door or bed leaves the panel as it is: shutting it here
             # would skip the close that returns the cursor stack and
