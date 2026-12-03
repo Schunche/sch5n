@@ -44,6 +44,8 @@ class SignBox:
         self.tile: tuple[int, int] | None = None
         self.title = title
         self.edit = TextEdit("", max_length)
+        self.frame: Rect | None = None
+        """Where the box was drawn last, to keep other things from it."""
         self.field_rect: Rect | None = None
         """Where the field was drawn last, for the on-screen keyboard."""
         self.buttons: list[tuple[Rect, str, int]] = []
@@ -132,6 +134,7 @@ class SignBox:
         saves or cancels.
         """
         self.buttons = []
+        self.frame = None
         if self.tile is None:
             return
         px = style.px
@@ -145,6 +148,7 @@ class SignBox:
             height += padding + row_h
         left = (screen[0] - width) / 2
         top = screen[1] * 0.3
+        self.frame = Rect(left, top, width, height)
         batch.shape(
             (left, top, width, height),
             rgba(style.color("button_inner"), 0.9),

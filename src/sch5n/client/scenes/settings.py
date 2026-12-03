@@ -1752,6 +1752,12 @@ class SettingsScene(Scene):
                 cell_width=(area.w - table.columns * table.gap)
                 / table.columns,
                 stacked=True,
+                short_rows=frozenset(
+                    i
+                    for i, row in enumerate(self.rows)
+                    if isinstance(row, HeaderRow)
+                ),
+                short_height=pitch,
             )
         self.table = table
         self.value_width = self._value_width()
@@ -2475,11 +2481,11 @@ class SettingsScene(Scene):
         table = self.table
         if table.is_visible(index, self.scroll):
             return
-        top = index * table.row_height
+        top = table.offset(index)
         if top < self.scroll:
             self.scroll = table.clamp_scroll(top)
         else:
-            bottom = top + table.row_height - table.area.h
+            bottom = top + table.extent(index) - table.area.h
             self.scroll = table.clamp_scroll(bottom)
 
     def _step_row(self, index: int, step: int) -> None:
@@ -2786,7 +2792,7 @@ class SettingsScene(Scene):
             area.x,
             self.table.row_top(index, self.scroll),
             area.w,
-            self.table.row_height,
+            self.table.extent(index),
         )
         self.app.batch.shape(
             (row.x, row.y, row.w, row.h),
@@ -2798,8 +2804,7 @@ class SettingsScene(Scene):
     def _draw_scrollbar(self) -> None:
         table = self.table
         area = table.area
-        content = table.rows * table.row_height
-        height = area.h * area.h / content
+        height = area.h * area.h / table.content_height
         top = area.y + (area.h - height) * (self.scroll / table.max_scroll)
         px = self.app.ui.px
         self.app.batch.shape(

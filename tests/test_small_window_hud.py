@@ -21,9 +21,11 @@ from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import Page, SettingsScene
 from sch5n.client.window import ScrollEvent, WindowError
+from sch5n.client.world_map import LABEL_SIZE
 from sch5n.game.config import GameMode
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import set_language, tr
+from sch5n.net.protocol import ChatMessage
 from tests.ui_rig import EXTREME_SIZES, Rig, flaws, hud_flaws, open_app
 
 if TYPE_CHECKING:
@@ -231,6 +233,90 @@ def test_the_creative_trash_slot_clears_the_settings_button(
     trash = play.trash.main.bounds(hotbar_only=False)
     assert not any(trash.collides(b.rect) for b in play.buttons)
     assert trash.bottom <= app.screen[1]
+
+
+def test_the_chat_gives_way_to_the_map_hint_in_the_smallest_window(
+    app: App, rig: Rig
+) -> None:
+    """Squeezed beside the chat the hint would take a dozen lines."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    app.update_settings(gui_scale=1.0)
+    play.chat.add(ChatMessage(sender="ann", text="hello there " * 5), 0)
+    play.world_map.show()
+    hidden = {}
+    for size in ((400, 300), (1280, 720)):
+        rig.resize(size)
+        rig.frames(SETTLE)
+        plan = play.hud_plan()
+        hidden[size] = play._chat_hidden(plan)  # ruff: ignore[private-member-access]
+    play.world_map.hide()
+    assert hidden == {(400, 300): True, (1280, 720): False}
+
+
+def test_a_map_name_at_the_window_edge_is_not_cut(
+    app: App, rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A marker half off the window keeps its name on it."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    rig.resize((400, 300))
+    app.update_settings(gui_scale=1.0)
+    rig.frames(SETTLE)
+    drawn: list[tuple[float, float]] = []
+    monkeypatch.setattr(
+        app.text,
+        "draw_shadowed",
+        lambda _batch, _text, at, _style: drawn.append(at),
+    )
+    name = "A waypoint with a long name"
+    width = app.text.measure(name, LABEL_SIZE)[0]
+    for x in (0, app.screen[0]):
+        play.world_map._label(name, (x, 100), (255, 255, 255, 255))  # ruff: ignore[private-member-access]
+    left, right = drawn
+    assert left[0] - width / 2 >= 0
+    assert right[0] + width / 2 <= app.screen[0]
+
+
+def test_the_chat_gives_way_to_a_sign_being_written(
+    app: App, rig: Rig
+) -> None:
+    """The box opens over the chat lines; they are left out meanwhile."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    rig.resize((400, 300))
+    app.update_settings(gui_scale=1.0)
+    play.chat.add(ChatMessage(sender="ann", text="hello there " * 5), 0)
+    rig.frames(SETTLE)
+    plan = play.hud_plan()
+    assert plan.chat is not None
+    assert not play._chat_hidden(plan)  # ruff: ignore[private-member-access]
+    play.sign_box.start((0, 0), "")
+    rig.frames(SETTLE)
+    frame = play.sign_box.frame
+    assert frame is not None
+    assert frame.collides(plan.chat)
+    assert play._chat_hidden(plan)  # ruff: ignore[private-member-access]
+    play.sign_box.tile = None
+
+
+def test_the_creative_palette_fits_a_phone_sized_window(
+    app: App, rig: Rig
+) -> None:
+    """Beside the inventory and under the bars, when above them it is cut."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    play.world.mode = GameMode.CREATIVE
+    rig.resize((640, 360))
+    app.update_settings(gui_scale=1.0)
+    rig.frames(SETTLE)
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(SETTLE)
+    assert play.inventory_open
+    assert play.palette.usable
+    wrong = hud_flaws(play, app.screen)
+    assert wrong == []
+    assert not any(play.palette.frame.collides(r) for r in play._occupied())  # ruff: ignore[private-member-access]
 
 
 def test_the_wheel_scrolls_a_bag_that_does_not_fit(
