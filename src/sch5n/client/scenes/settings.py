@@ -1366,7 +1366,23 @@ class SettingsScene(Scene):
             return self._row_hint(int(active.removeprefix("row:")))
         if active == "back":
             return tr(BACK_HINT) if self.in_game else ""
+        if active == "menu" and self._is_guest():
+            return tr("Leaves the server and goes to the main menu.")
         return tr(BUTTON_HINTS[active]) if active in BUTTON_HINTS else ""
+
+    def _is_guest(self) -> bool:
+        """Whether the game behind is somebody else's server.
+
+        Returns:
+            bool: True in a game joined, not hosted.
+
+        """
+        back = self.back
+        return (
+            self.in_game
+            and isinstance(back, PlayScene)
+            and back.server is None
+        )
 
     def _row_hint(self, index: int) -> str:
         """Explain a row.
@@ -1728,7 +1744,7 @@ class SettingsScene(Scene):
             return [
                 achievements,
                 ("copy", tr("Save World Copy")),
-                ("menu", tr("Main Menu")),
+                ("menu", tr("Leave Server")),
             ]
         entries: list[tuple[str, str]] = [achievements]
         if back.can_open_to_lan:
