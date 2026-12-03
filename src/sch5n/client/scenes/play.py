@@ -109,7 +109,7 @@ from sch5n.client.render.minimap import (
 )
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
-from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.scenes.settings import FOCUS_LOST_NOTE, SettingsScene
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
 from sch5n.client.touch import Hold, Tap, TouchControls, TouchOutput
@@ -2427,8 +2427,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         slot = self.crafting_layout.slot_at(pos)
         return None if slot is None else len(self.world.inventory) + slot
 
-    def _open_settings(self) -> None:
-        self.app.switch(SettingsScene(self.app, back=self, in_game=True))
+    def _open_settings(self, told: str = "") -> None:
+        self.app.switch(
+            SettingsScene(self.app, back=self, in_game=True, told=told)
+        )
 
     def _zoom_by(self, steps: int) -> None:
         """Zoom the world view in or out along `ZOOM_LEVELS`."""
@@ -2625,7 +2627,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if not isinstance(event, FocusEvent):
             return False
         if not event.focused and self.app.settings.pause_unfocused:
-            self._open_settings()
+            self._open_settings(told=tr(FOCUS_LOST_NOTE))
         return True
 
     def _ctrl_held(self) -> bool:

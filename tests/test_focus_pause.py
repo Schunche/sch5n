@@ -68,6 +68,8 @@ def test_losing_the_focus_opens_the_pause_menu(app: App) -> None:
         assert isinstance(menu, SettingsScene)
         assert menu.in_game
         assert menu.back is play
+        # It says why it opened; a Resume only goes on from it.
+        assert "lost focus" in menu.message
         # The inventory stays open behind the menu, for after Resume.
         assert play.inventory_open
         ticks = play.world.ticks

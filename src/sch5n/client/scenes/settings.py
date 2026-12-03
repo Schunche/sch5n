@@ -381,6 +381,7 @@ BUTTON_HINTS: dict[str, str] = {
 }
 """What the footer buttons do, for the same line."""
 BACK_HINT = "Back to the game. Esc does the same."
+FOCUS_LOST_NOTE = "The window lost focus, so the menu opened. Click Resume to play on."
 GOES_ON_HINT = "The game does not pause while this menu is open."
 """Added to the Resume hint in a game on a network, where others play on."""
 NO_PACKS_TITLE = "No resource packs yet"
@@ -935,8 +936,12 @@ class SettingsScene(Scene):
         *,
         in_game: bool = False,
         page: Page = Page.VIDEO,
+        told: str = "",
     ) -> None:
-        """Create the screen. `back` is shown again when leaving."""
+        """Create the screen. `back` is shown again when leaving.
+
+        `told` is said until a hint replaces it, like why the menu opened.
+        """
         super().__init__(app)
         self.back = back
         self.controls = back.controls
@@ -992,12 +997,12 @@ class SettingsScene(Scene):
         self.buttons: list[Button] = []
         self.focus = ButtonFocus()
         """Where the keyboard is: a page, a row or a footer button."""
-        self.show_page(page)
+        self.show_page(page, told)
 
     # Layout
 
-    def show_page(self, page: Page) -> None:
-        """Switch to a page."""
+    def show_page(self, page: Page, told: str = "") -> None:
+        """Switch to a page, saying `told` rather than the page's own."""
         self.page = page
         self.rows = page_rows(
             self.app, page, self.controls, headings=self.headings
@@ -1017,6 +1022,7 @@ class SettingsScene(Scene):
         if page is Page.RESOURCES and not self.rows:
             self.message = ""  # the table says what to do; no pack to click
         self._passive = {"", self.message}
+        self.message = told or self.message
         if page is Page.RESOURCES and self.app.resource_notice:
             # What went wrong with the packs stands, hints do not cover it.
             self.message = self.app.resource_notice
