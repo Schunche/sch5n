@@ -237,6 +237,23 @@ def test_the_tail_of_a_scroll_does_not_bind_the_wheel(app: App) -> None:
     app.update_settings()
 
 
+def test_clicking_another_slot_while_capturing_moves_there(app: App) -> None:
+    """Mouse Left is not bound to the first slot, and stolen from Use item."""
+    scene = open_page(app, Page.CONTROLS)
+    rows = [r for r in scene.rows if isinstance(r, BindRow)]
+    before = app.keybinds[Context.GAME].to_config()
+    start_capture(scene)
+    first = scene.capturing
+    other = scene.rows.index(rows[1])
+    scene.on_event(click(scene.table.cell_rect(other, 1, scene.scroll).center))
+    assert scene.capturing == rows[1]
+    assert scene.capture_slot == 1
+    assert scene.capturing != first
+    assert app.keybinds[Context.GAME].to_config() == before
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.capturing is None
+
+
 def test_capture_reports_a_moved_binding(app: App) -> None:
     """Taking a key from another action says where it came from."""
     scene = open_page(app, Page.CONTROLS)

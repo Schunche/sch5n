@@ -17,6 +17,7 @@ from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
 from sch5n.client.keybinds import (
     MODIFIER_KEYS,
+    SLOTS,
     Action,
     Binding,
     Context,
@@ -2165,6 +2166,23 @@ class SettingsScene(Scene):
         self.capturing, self.capture_slot = row, slot
         self._capture_began = Window.time()
 
+    def _other_slot(self, pos: tuple[float, float]) -> BindRow | None:
+        """Find the key slot under a position, other than the one waited on.
+
+        Returns:
+            BindRow | None: Its row; `None` where there is no such slot.
+
+        """
+        cell = self.table.cell_at(pos, self.scroll)
+        if cell is None or cell[1] >= SLOTS:
+            return None
+        row = self.rows[cell[0]]
+        if not isinstance(row, BindRow):
+            return None
+        if row == self.capturing and cell[1] == self.capture_slot:
+            return None
+        return row
+
     def _on_capture(self, event: Event) -> None:
         match event:
             case ScrollEvent() if (
@@ -2186,6 +2204,12 @@ class SettingsScene(Scene):
                 self._pending_modifier = None
                 self.message = tr("Canceled")
                 self._click_button(event.pos)
+            case MouseButtonEvent(
+                button=keys.MOUSE_BUTTON_LEFT | keys.MOUSE_BUTTON_RIGHT
+            ) if event.pressed and (row := self._other_slot(event.pos)):
+                # A click on another slot moves there; it does not bind the
+                # mouse button to this one (taking Mouse Left from Use item).
+                self._click_binding(row, event)
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
