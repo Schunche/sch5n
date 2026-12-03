@@ -868,7 +868,33 @@ class Settings(_Model):
         upgraded = {k: v for k, v in value.items() if k != "editor"}
         if isinstance(game := upgraded.get("game"), dict):
             upgraded["game"] = _move_minimap_off_world_map(game)
-        return upgraded
+        return _well_formed_binds(upgraded)
+
+
+def _well_formed_binds(contexts: dict[object, object]) -> dict[object, object]:
+    """Drop the keybinds that have the wrong shape, keep the others.
+
+    A hand edit that puts a number or a list where the bindings of one
+    action go costs that action its binding (it keeps the default), not all
+    the keybinds. A single binding written without the list is accepted.
+
+    Returns:
+        dict[object, object]: Context to action to a list of binding names.
+
+    """
+    kept: dict[object, object] = {}
+    for context, actions in contexts.items():
+        if not isinstance(actions, dict):
+            continue
+        binds: dict[object, object] = {}
+        for action, texts in actions.items():
+            names = [texts] if isinstance(texts, str) else texts
+            if isinstance(names, list | tuple) and all(
+                isinstance(name, str) for name in names
+            ):
+                binds[action] = names
+        kept[context] = binds
+    return kept
 
 
 def _clamped(value: object, low: int, high: int) -> object:

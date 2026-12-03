@@ -203,6 +203,41 @@ def set_aside(path: Path) -> Path | None:
     return target
 
 
+def keep_copy(path: Path) -> Path | None:
+    """Copy a file that was read only in part, before a save changes it.
+
+    Like `set_aside`, but the file stays where it is, as it is still read.
+    Nothing is copied when a kept copy already holds the same bytes, so a
+    start after a start does not fill the places with one file.
+
+    Returns:
+        Path | None: The copy; `None` if it could not be made.
+
+    """
+    try:
+        content = path.read_bytes()
+        for copy in path.parent.glob(
+            f"{glob.escape(path.name)}{DAMAGED_SUFFIX}*"
+        ):
+            if copy.read_bytes() == content:
+                return copy
+    except OSError as error:
+        LOGGER.warning("Could not copy %s: %s", path, error)
+        return None
+    target = path.with_name(path.name + DAMAGED_SUFFIX)
+    number = 1
+    while target.exists():
+        number += 1
+        target = path.with_name(f"{path.name}{DAMAGED_SUFFIX}{number}")
+    try:
+        shutil.copyfile(path, target)
+    except OSError as error:
+        LOGGER.warning("Could not copy %s: %s", path, error)
+        return None
+    _forget_old_copies(path, target)
+    return target
+
+
 def _forget_old_copies(path: Path, newest: Path) -> None:
     """Delete the oldest set aside copies of `path`, never `newest`.
 

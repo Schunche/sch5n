@@ -315,6 +315,7 @@
  "Could not read {file} just now, so the defaults are used for this run. The file was left as it is, and changes to the settings are not saved.": "A fájlt ({file}) most nem sikerült beolvasni, ezért ebben a futásban az alapértékek érvényesek. A fájlhoz nem nyúltunk, és a beállítások módosításait nem mentjük.",
  "Could not read {file}, so the defaults are used.": "Nem sikerült beolvasni a fájlt: {file}. Az alapértékek lépnek életbe.",
  "These settings in {file} were not valid and went back to their defaults: {names}": "Érvénytelen beállítások a fájlban ({file}), visszaálltak az alapértékre: {names}",
+ "The file as it was is kept as {kept}.": "A fájlt eredeti állapotában {kept} néven megtartottuk.",
  "Could not save the settings to {file}: they are lost when the game closes.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek.",
  "(takes effect on the next start)": "(a következő indításkor lép életbe)",
  "Damaged": "Sérült",
