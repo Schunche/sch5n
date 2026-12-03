@@ -498,6 +498,20 @@ class MultiplayerScene(Scene):
             height,
         )
 
+    def _game_label(self, game: LanGame) -> str:
+        """Name a listed game, with its address if another has the same name.
+
+        Returns:
+            str: The world's name, or `name (address)` when the name alone
+            would not tell two games apart.
+
+        """
+        same = sum(
+            other.name.casefold() == game.name.casefold()
+            for other in self.games
+        )
+        return server_label(game.name, game.address) if same > 1 else game.name
+
     def _place_rows(self) -> None:
         first, shown = self.games_first, self.games_listed
         self.game_rows = [
@@ -507,7 +521,7 @@ class MultiplayerScene(Scene):
                     "",
                     self._row_rect(self.games_top, index - first),
                 ),
-                game.name,
+                self._game_label(game),
                 game_note(game),
                 usable=not refusal(game),
             )

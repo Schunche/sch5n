@@ -458,6 +458,24 @@ def test_games_are_listed_with_their_state(
         ("Full", "Full", False),
         ("Old", "Other version", False),
     ]
+    # Two worlds of one name are told apart by where they are.
+    screen.games = [
+        LanGame("Home", "10.0.0.1", 1, players=1, max_players=4),
+        LanGame("home", "10.0.0.2", 1, players=1, max_players=4),
+        LanGame("Other", "10.0.0.3", 1, players=1, max_players=4),
+    ]
+    screen.layout()
+    assert [r.label for r in screen.game_rows] == [
+        "Home (10.0.0.1:1)",
+        "home (10.0.0.2:1)",
+        "Other",
+    ]
+    screen.games = [
+        LanGame("Open", "10.0.0.1", 1, players=1, max_players=4),
+        LanGame("Full", "10.0.0.2", 1, players=4, max_players=4),
+        LanGame("Old", "10.0.0.3", 1, protocol=0),
+    ]
+    screen.layout()
     screen.on_event(click(screen.game_rows[1].button.rect.center))
     assert not screen.joining
     assert screen.message == "Full is full (4/4)."
