@@ -599,6 +599,9 @@ class ChatBox:
         self.field_rect: Rect | None = None
         """Where the typing field was drawn last, for the on-screen
         keyboard."""
+        self.log_rect: Rect | None = None
+        """Where the open box showed its lines last, for a finger to drag
+        along and scroll them."""
 
     @property
     def text(self) -> str:
@@ -935,6 +938,7 @@ class ChatBox:
         instead, and the suggestions go under the box.
         """
         self.link_rects = []
+        self.log_rect = None
         area = frame.area
         shape = self.shape(text, area.w, (frame.tick, frame.tick_rate), area.h)
         if shape is None:
@@ -981,6 +985,7 @@ class ChatBox:
             self.field_rect = Rect(
                 margin + PADDING // 2, field_y, width - PADDING, field_h
             )
+            self.log_rect = Rect(margin, panel, width, field_y - panel)
             batch.shape(
                 (margin + PADDING // 2, field_y, width - PADDING, field_h),
                 rgba(style.color("accent")),

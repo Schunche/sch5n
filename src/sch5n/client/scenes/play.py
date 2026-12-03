@@ -2600,10 +2600,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         A hand with a stack on it is not scrolling: it drags the stack.
 
         Returns:
-            bool: True over a recipe list, the palette, a long chest or a
-            bag that scrolls, while the inventory is open.
+            bool: True over the lines of the open chat, a recipe list, the
+            palette, a long chest or a bag that scrolls, while the
+            inventory is open.
 
         """
+        log = self.chat.log_rect
+        if self.chat.open and log is not None and log.contains_point(*pos):
+            return True
         if not self.inventory_open or self.world.inventory.cursor is not None:
             return False
         if self._palette_at(pos):

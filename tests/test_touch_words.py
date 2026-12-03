@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 MOUSE_WORDS = re.compile(
-    r"click|mouse button|shift \+|kattint|egérgomb|jobb gomb|\(F5\)",
+    r"click|mouse button|shift \+|kattint|egérgomb|jobb gomb|\(F5\)|PgDn",
     re.IGNORECASE,
 )
 """What no text on a touch screen says."""
@@ -123,6 +123,7 @@ def test_the_mouse_wording_stays_with_a_mouse() -> None:
         ),
         ("Click Again to Clear", "Tap Again to Clear"),
         ("Reload (F5)", "Reload"),
+        ("{count} newer lines (PgDn)", "{count} newer lines"),
     ],
 )
 def test_clicks_become_taps_in_english(text: str, tapped: str) -> None:
@@ -147,6 +148,7 @@ def test_clicks_become_taps_in_english(text: str, tapped: str) -> None:
             "Viseld az eszköztár páncélhelyén.",
         ),
         ("Kattints újra a törléshez", "Koppints újra a törléshez"),
+        ("{count} újabb sor (PgDn)", "{count} újabb sor"),
     ],
 )
 def test_clicks_become_taps_in_hungarian(text: str, tapped: str) -> None:

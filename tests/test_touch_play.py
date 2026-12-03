@@ -455,3 +455,40 @@ def test_the_menu_button_opens_the_pause_menu(play: PlayScene) -> None:
     )
     tap(play, rect.center)
     assert isinstance(play.app.pending_scene, SettingsScene)
+
+
+def test_dragging_a_finger_along_the_chat_scrolls_it(play: PlayScene) -> None:
+    """A finger pulled down the open chat log looks further back.
+
+    One on the typing field does not scroll anything.
+    """
+    for number in range(40):
+        play.chat.add(
+            ChatMessage(
+                kind=ChatKind.CHAT, sender="Ann", text=f"line {number}"
+            ),
+            play.ticks,
+        )
+    play.chat.start()
+    play.tick()
+    play.render()
+    play.app.batch.flush()
+    log = play.chat.log_rect
+    field = play.chat.field_rect
+    assert log is not None
+    assert field is not None
+    assert not play.chat.scroll
+    start = (log.x + log.w / 2, log.y + 4.0)
+    assert play._scrolls_at(start)  # ruff: ignore[private-member-access]
+    assert not play._scrolls_at(field.center)  # ruff: ignore[private-member-access]
+    row = play.app.ui.config.touch.scroll_drag
+    touch(play, 1, TouchPhase.DOWN, start)
+    touch(play, 1, TouchPhase.MOVE, (start[0], start[1] + 3 * row))
+    touch(play, 1, TouchPhase.UP, (start[0], start[1] + 3 * row))
+    assert play.chat.scroll > 0
+    back = play.chat.scroll
+    touch(play, 1, TouchPhase.DOWN, start)
+    touch(play, 1, TouchPhase.MOVE, (start[0], start[1] - 2 * row))
+    touch(play, 1, TouchPhase.UP, (start[0], start[1] - 2 * row))
+    assert 0 <= play.chat.scroll < back
+    play.chat.close()
