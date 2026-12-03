@@ -360,8 +360,21 @@ class AchievementsScene(Scene):
                 self._scroll_by(-dy)
             case _:
                 self._click_picked(
-                    self.focus.handle(event, self.buttons, current="list")
+                    self.focus.handle(event, self.stops, current="list")
                 )
+
+    @property
+    def stops(self) -> list[Button]:
+        """List the buttons the keyboard can reach.
+
+        Clear is not one while it is dim, so Tab does not land on a button
+        that shows no focus.
+
+        Returns:
+            list[Button]: The buttons, left to right.
+
+        """
+        return [b for b in self.buttons if b.id != "clear" or self.unlocked]
 
     def _click_picked(self, button_id: str | None) -> None:
         if button_id is not None:
@@ -450,6 +463,8 @@ class AchievementsScene(Scene):
                 ])
                 self.confirming = False
                 self.scroll = 0.0
+                # Clear is dim now, and the focus was on it.
+                self.focus.index = None
                 self.layout()
             case "clear":
                 self.confirming = True
@@ -668,7 +683,7 @@ class AchievementsScene(Scene):
                 self._draw_row(index, achievement)
         if self.max_scroll > 0:
             self._draw_scrollbar()
-        focused = self.focus.focused(self.buttons)
+        focused = self.focus.focused(self.stops)
         for button in self.buttons:
             button.draw(
                 app.batch,

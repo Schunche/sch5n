@@ -1193,6 +1193,24 @@ def test_clear_does_nothing_with_nothing_unlocked(app: App) -> None:
     assert draw(app, screen).std() > 0
 
 
+def test_tab_skips_a_dim_clear_and_the_keyboard_can_ask(app: App) -> None:
+    """Tab lands on Back when Clear is dim, else on Clear."""
+    app.trophies.clear()
+    screen = AchievementsScene(app, MainMenu(app))
+    screen.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    assert screen.focus.focused(screen.stops) == "back"
+    app.trophies.add(["first_log"])
+    screen = AchievementsScene(app, MainMenu(app))
+    screen.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    assert screen.focus.focused(screen.stops) == "clear"
+    screen.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
+    assert screen.confirming
+    with patch.object(app.steam, "clear_achievements"):
+        screen.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
+    assert not app.trophies.earned
+    assert screen.focus.focused(screen.stops) is None
+
+
 def test_escape_withdraws_the_clear_question_before_leaving(app: App) -> None:
     """With the question asked, Escape takes it back; the next one leaves."""
     app.trophies.add(["first_log"])
