@@ -517,6 +517,22 @@ def test_a_new_game_does_not_move_the_listed_ones(
     screen.cancel()
 
 
+def test_a_new_game_keeps_the_keyboard_on_its_button(
+    screen: MultiplayerScene,
+) -> None:
+    """Rows that appear above the focus do not move it to another button."""
+    screen.app.update_settings(
+        recent_servers=[RecentServer(address="127.0.0.1:1", name="Old")]
+    )
+    screen.layout()
+    screen.focus.follow("recent:0", screen._stops())
+    screen.browser = SimpleNamespace(
+        games=[LanGame("A", "h", 1)], close=lambda: None
+    )  # pyright: ignore[reportAttributeAccessIssue]
+    screen._refresh_games()
+    assert screen.focus.focused(screen._stops()) == "recent:0"
+
+
 def test_enter_creates_a_browser_once(screen: MultiplayerScene) -> None:
     """Entering starts a browser; exiting closes it."""
     screen.on_enter()
