@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import starmap
@@ -44,6 +45,10 @@ PLATE_ALPHA = 0.6
 """Opacity of the dark plate under a label."""
 FIELD_PADDING = 10
 FIELD_LABEL_SIZE = 14
+FIELD_COUNTER_SHARE = 0.75
+"""How full a text field must be for its count ("20/24") to show."""
+FIELD_COUNTER_FLASH = 0.5
+"""Seconds the count is lit after typing was refused for being too long."""
 PANEL_BORDER = 2
 CRAFTING_GAP = 16
 """Pixels between the inventory slots and the crafting panel's edge."""
@@ -593,6 +598,55 @@ class TextField(TextEdit):
         self.rect = rect
         self.hovered = False
         """Whether the mouse is over the field; see `track_mouse`."""
+        self.refused_at: float | None = None
+        """When typing last lost characters to the length limit."""
+
+    def type(self, chars: str) -> None:
+        """Insert characters, noting when some do not fit."""
+        before = len(self.text)
+        replaced = len(self.selected_text())
+        super().type(chars)
+        wanted = sum(c.isprintable() for c in chars)
+        if not self.locked and len(self.text) - before + replaced < wanted:
+            self.refused_at = time.monotonic()
+
+    def counter(self) -> str:
+        """Tell how much of the length limit is typed, once it is near.
+
+        Returns:
+            str: Like "20/24"; empty while there is plenty of room.
+
+        """
+        used = len(self.text)
+        if self.locked or used < self.max_length * FIELD_COUNTER_SHARE:
+            return ""
+        return f"{used}/{self.max_length}"
+
+    def _draw_counter(
+        self, batch: SpriteBatch, text: TextRenderer, style: Style
+    ) -> None:
+        """Queue the count above the field's right end.
+
+        It is lit while typing is refused.
+        """
+        label = self.counter()
+        if not label:
+            return
+        refused = (
+            self.refused_at is not None
+            and time.monotonic() - self.refused_at < FIELD_COUNTER_FLASH
+        )
+        r = self.rect
+        text.draw(
+            batch,
+            label,
+            (r.right, r.y - style.px(FIELD_LABEL_OFFSET)),
+            TextStyle(
+                size=style.font(FIELD_LABEL_SIZE),
+                color=rgba(style.color("accent" if refused else "text_dim")),
+                anchor=Anchor.BOTTOM_RIGHT,
+            ),
+        )
 
     def contains(self, pos: tuple[float, float]) -> bool:
         """Whether a screen position is on the field.
@@ -647,6 +701,8 @@ class TextField(TextEdit):
                 anchor=Anchor.BOTTOM_LEFT,
             ),
         )
+        if focused:
+            self._draw_counter(batch, text, style)
         self._draw_text(batch, text, style, focused=focused, caret=caret)
 
     def _draw_text(

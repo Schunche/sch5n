@@ -6,8 +6,10 @@ from __future__ import annotations
 from sch5n.client import keys
 from sch5n.client.chat import ChatBox
 from sch5n.client.textedit import TextEdit
+from sch5n.client.ui import TextField
 from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.commands import completions, usage_line
+from sch5n.math.rect import Rect
 
 CTRL = keys.MOD_CONTROL
 SHIFT = keys.MOD_SHIFT
@@ -261,3 +263,19 @@ def test_pasting_line_breaks_and_nothing() -> None:
     clip.text = ""
     key(edit, keys.KEY_V, CTRL, clip=clip)
     assert edit.text == "a b c d"
+
+
+def test_a_field_counts_near_its_limit_and_notes_refused_typing() -> None:
+    """A count like 8/10 shows near the end; text that did not fit lights it."""
+    field = TextField("name", "Name", Rect(0, 0, 100, 30), "", 10)
+    field.type("abcdefg")
+    assert not field.counter()
+    field.type("h")
+    assert field.counter() == "8/10"
+    assert field.refused_at is None
+    field.type("ijk")
+    assert field.text == "abcdefghij"
+    assert field.counter() == "10/10"
+    assert field.refused_at is not None
+    field.locked = True
+    assert not field.counter()
