@@ -637,6 +637,33 @@ def test_every_new_world_hint_fits_the_lines_it_may_take(
 
 
 @pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("size", [(640, 360), (800, 360), (1280, 720)])
+def test_the_server_address_label_is_not_cut_short(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """The multiplayer panel widens for the label above the address."""
+    real = app.screen
+    app.update_settings(language=language)
+    app.screen = size
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        online = MultiplayerScene(app, back=MainMenu(app))
+        online.layout()
+        field = online.address
+        label = app.text.measure(field.label, app.ui.font(FIELD_LABEL_SIZE))[0]
+        assert label <= field.rect.w or online.panel.w >= size[0] - 2 * (
+            app.ui.px(app.ui.outer_padding)
+        )
+        assert online.panel.x >= 0
+    finally:
+        app.screen = real
+        app.update_settings(language="en")
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
 def test_every_new_world_hint_fits_the_one_line_of_a_low_window(
     app: App, language: str
 ) -> None:
