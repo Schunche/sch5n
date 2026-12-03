@@ -18,6 +18,8 @@ from sch5n.game.config import MAX_PLAYERS, Difficulty, load_model
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pydantic_core import ErrorDetails
+
 SERVER_CONFIG_FILE = "server.json"
 MAX_MOTD_LENGTH = 400
 """Longest message of the day, in characters, all lines together."""
@@ -74,10 +76,25 @@ def _describe(error: OSError | ValueError) -> str:
     """
     if isinstance(error, ValidationError):
         reasons = "; ".join(
-            ".".join(map(str, found["loc"])) + ": " + found["msg"]
-            if found["loc"]
-            else found["msg"]
-            for found in error.errors(include_url=False)
+            _reason(found) for found in error.errors(include_url=False)
         )
         return f"{reasons}. Fix it, or remove the file to use the defaults"
     return str(error)
+
+
+def _reason(found: ErrorDetails) -> str:
+    """Word one problem of the options file.
+
+    Returns:
+        str: The key, if there is one, and what is wrong with it.
+
+    """
+    if found["type"] == "extra_forbidden":
+        known = ", ".join(ServerConfig.model_fields)
+        return f"{found["loc"][-1]}: not an option (the options are {known})"
+    message = found["msg"]
+    if found["type"] == "json_invalid":
+        message += " (the file is plain JSON: no comments or trailing commas)"
+    if not found["loc"]:
+        return message
+    return ".".join(map(str, found["loc"])) + ": " + message
