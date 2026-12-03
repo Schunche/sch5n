@@ -3081,6 +3081,10 @@ class Game:  # ruff: ignore[too-many-public-methods]
         fly_hook(player, self.tilemap, self.config.tile_size)
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)
+        self._land(player)
+
+    def _land(self, player: Player) -> None:
+        """Put back a player who fell out of the world, or hurt one landing."""
         if player.body.y > self.void_y:
             # Nobody dies in a game without harm, but the player is still
             # put back somewhere else and should be told why.
