@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from sch5n.client import keys
 from sch5n.client.chat import (
+    COUNTER_ROOM,
     RECENT_LINES,
     SHOW_SECONDS,
     SHOWN_LINES,
@@ -161,6 +162,31 @@ def test_typing_is_limited() -> None:
     box.start()
     type_text(box, "x" * (MAX_CHAT_LENGTH + 10) + "\x00")
     assert len(box.text) == MAX_CHAT_LENGTH
+
+
+def test_a_counter_shows_near_the_limit_and_flashes_at_it() -> None:
+    """A count like 152/160 shows near the end; refused typing flashes it."""
+    box = ChatBox()
+    box.start()
+    type_text(box, "x" * (MAX_CHAT_LENGTH - COUNTER_ROOM - 1))
+    assert not box._counter()  # ruff: ignore[private-member-access]
+    type_text(box, "x")
+    assert (
+        box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH - COUNTER_ROOM}/{MAX_CHAT_LENGTH}"
+    )
+    type_text(box, "x" * (COUNTER_ROOM - 1))
+    assert box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH - 1}/{MAX_CHAT_LENGTH}"
+    assert not box._flashing()  # ruff: ignore[private-member-access]
+    type_text(box, "x")  # fits exactly: not refused yet
+    assert box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH}/{MAX_CHAT_LENGTH}"
+    assert not box._flashing()  # ruff: ignore[private-member-access]
+    type_text(box, "y")
+    assert box._flashing()  # ruff: ignore[private-member-access]
+    assert box.text == "x" * MAX_CHAT_LENGTH
+    box.refused_at -= 10  # pyright: ignore[reportOptionalOperand]
+    assert not box._flashing()  # ruff: ignore[private-member-access]
+    box.close()
+    assert not box._counter()  # ruff: ignore[private-member-access]
 
 
 def test_earlier_messages_can_be_recalled() -> None:
