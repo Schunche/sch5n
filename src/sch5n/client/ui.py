@@ -691,12 +691,17 @@ class TextField(TextEdit):
                 else style.button.border_width / 2
             ),
         )
+        label_size = style.font(FIELD_LABEL_SIZE)
+        # A long label gives way to the counter, and ends where the field does.
+        room = r.w
+        if focused and (count := self.counter()):
+            room -= text.measure(count, label_size)[0] + px(FIELD_PADDING)
         text.draw(
             batch,
-            self.label,
+            text.fit(self.label, label_size, room),
             (r.x, r.y - px(FIELD_LABEL_OFFSET)),
             TextStyle(
-                size=style.font(FIELD_LABEL_SIZE),
+                size=label_size,
                 color=rgba(style.color("text_dim")),
                 anchor=Anchor.BOTTOM_LEFT,
             ),
