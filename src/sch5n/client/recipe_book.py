@@ -288,6 +288,19 @@ MISSING_SHOWN = 3
 """Most missing ingredients a refusal names; the rest are left out."""
 
 
+def _name_of(need: Need) -> str:
+    """Name an ingredient; one that takes several items says so.
+
+    Returns:
+        str: The first choice's name, with a hint that others do as well.
+
+    """
+    name = tr(need.choices[0].spec.name)
+    if len(need.choices) > 1:
+        return tr("{item} or similar", item=name)
+    return name
+
+
 def fill_refusal(
     entry: Entry, inventory: Inventory, *, station: bool = True
 ) -> str | None:
@@ -309,7 +322,7 @@ def fill_refusal(
     lacking = [(short, need) for short, need in lacking if short > 0]
     if lacking:
         names = [
-            f"{short} {tr(need.choices[0].spec.name)}"
+            f"{short} {_name_of(need)}"
             for short, need in lacking[:MISSING_SHOWN]
         ]
         if len(lacking) > MISSING_SHOWN:

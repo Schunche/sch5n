@@ -119,6 +119,16 @@ def test_a_recipe_of_a_station_out_of_reach_names_it(
     assert fill_refusal(entry, inventory) is None
 
 
+def test_an_ingredient_with_several_choices_says_so(content: Content) -> None:
+    """Any plank will do, so the refusal does not insist on one kind."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = entry_for(content, "chest")
+    inventory.stations = frozenset({"bench"})
+    refusal = fill_refusal(entry, inventory)
+    assert refusal is not None
+    assert "or similar" in refusal
+
+
 def test_a_smelting_recipe_needs_the_ore_but_no_station(
     content: Content,
 ) -> None:
