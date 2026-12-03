@@ -132,6 +132,23 @@ def test_a_shaking_screen_does_not_re_wrap_the_hud(
     assert play.hud_plan().rects() == before
 
 
+def test_the_figure_is_where_the_camera_watches_a_death(
+    app: App, play: PlayScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stack stops short of where the death is shown, not of the spawn."""
+    resized(app, play, (800, 360))
+    assert play.player is not None
+    body = play.player.body
+    spot = (body.center[0] + 300.0, body.center[1])
+    rest = play._figure()  # ruff: ignore[private-member-access]
+    assert rest is not None
+    monkeypatch.setattr(play.renderer.deaths, "held", lambda _id: spot)
+    held = play._figure()  # ruff: ignore[private-member-access]
+    assert held is not None
+    assert held.x == pytest.approx(rest.x + 300.0 * play.camera.zoom)
+    assert held.y == pytest.approx(rest.y)
+
+
 @pytest.mark.parametrize("size", PHONES)
 def test_an_effect_chip_is_as_wide_as_its_time(
     app: App, play: PlayScene, size: tuple[int, int]
