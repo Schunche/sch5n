@@ -1063,7 +1063,7 @@ def test_the_toast_heading_stays_in_a_narrow_toast(app: App) -> None:
     try:
         text = app.text
         shown: list[str] = []
-        text.draw = lambda _b, line, *_a, **_k: shown.append(line) or (0, 0)  # ty: ignore[invalid-assignment]
+        text.draw = lambda _b, line, *_a, **_k: shown.append(line) or (0, 0)  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]
         achievement = app.content.achievements[0]
         with patch("sch5n.client.achievements.draw_icon"):
             draw_toast(
