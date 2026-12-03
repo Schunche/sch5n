@@ -7,10 +7,15 @@ import math
 from typing import TYPE_CHECKING
 
 from sch5n.client.render.batch import rgba
+from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from sch5n.client.render.batch import SpriteBatch
+    from sch5n.game.content import SmeltSpec
+    from sch5n.game.inventory import ItemStack
 
 FLAME = (
     "...1...",
@@ -173,3 +178,36 @@ def draw_furnace(
         cell,
         progress,
     )
+
+
+def stall(
+    slots: Sequence[ItemStack | None],
+    smelting: Mapping[str, SmeltSpec],
+    *,
+    burning: bool,
+) -> str | None:
+    """Tell why a furnace with something in it is not getting on.
+
+    The server says nothing: the arrow just stays empty. The rules are
+    those of `game.smelting`: the input needs a recipe and room in the
+    result slot for what it makes, and a cold furnace needs fuel to light.
+
+    Returns:
+        str | None: A short sentence, or `None` when the furnace is empty or
+        working.
+
+    """
+    source, fuel, result = slots[0], slots[1], slots[2]
+    if source is None:
+        return None
+    smelt = smelting.get(source.item.name)
+    if smelt is None:
+        return tr("This cannot be smelted")
+    if result is not None and (
+        result.item.name != smelt.result.item
+        or result.room < smelt.result.amount
+    ):
+        return tr("Take the result out first")
+    if not burning and (fuel is None or fuel.item.spec.fuel <= 0):
+        return tr("Add fuel to start smelting")
+    return None

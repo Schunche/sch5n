@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from sch5n.client.aim import is_interactive
 from sch5n.game.content import AIR
 from sch5n.game.effects import MIN_POTION_GAIN
+from sch5n.game.mining import tool_power
 from sch5n.game.vitals import MAX_HUNGER
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -33,6 +35,8 @@ TILLABLE = ("dirt", "grass")
 """Blocks a hoe turns into farmland, as on the server."""
 MILKERS = ("cow", "goat")
 """Animals a bucket takes milk from."""
+HAMMER = "hammer"
+"""The tool kind that hits the wall behind, so it is never judged here."""
 
 
 def _mob_at(
@@ -154,6 +158,119 @@ def _potion_hint(
     return tr("A stronger or longer lasting effect is already running")
 
 
+def _dig_hint(
+    world: ClientWorld, item: ItemDef | None, target: tuple[int, int]
+) -> str | None:
+    """Tell why a blow at a block leaves it whole.
+
+    A hand or tool that cannot dent the block does nothing: the server
+    stays silent, so a stone that stays whole looks like a lag.
+
+    Returns:
+        str | None: A sentence, or `None` when the blow works, may work, or
+        is not a blow on a block.
+
+    """
+    tilemap = world.tilemap
+    block = tilemap.blocks.get(tilemap.get(*target))
+    if block is None or world.inventory.endless:
+        return None
+    spec = block.spec
+    if item is not None and (item.is_weapon or HAMMER in item.spec.tool_power):
+        return None
+    if spec.unbreakable:
+        return tr("Nothing can break this block")
+    if (
+        spec.tool is None
+        or spec.hand_pickup
+        or spec.trim is not None
+        or spec.hand_power > 0
+        or tool_power(item, block) > 0
+    ):
+        return None
+    kind = tr(spec.tool.title()).lower()
+    if item is not None and spec.tool in item.spec.tool_power:
+        return tr("Too hard: needs a stronger {tool}", tool=kind)
+    return tr("This needs another tool: {tool}", tool=kind)
+
+
+def _uses_block(world: ClientWorld, target: tuple[int, int]) -> bool:
+    """Tell whether a right click opens or uses the block at a tile.
+
+    Returns:
+        bool: True for a chest, door, bed, sign or the like, whatever is held.
+
+    """
+    tilemap = world.tilemap
+    block = tilemap.blocks.get(tilemap.get(*target))
+    return block is not None and is_interactive(block.spec)
+
+
+def _reach_hint(
+    world: ClientWorld,
+    item: ItemDef | None,
+    target: tuple[int, int],
+    *,
+    use: bool,
+) -> str | None:
+    """Tell a click at a tile that is too far or out of sight.
+
+    Only a click that would do something there is told: a block to dig, a
+    block or wall to build, a chest or door to use. A weapon's swing, a
+    bite of food or a click at the sky is not a try at a tile.
+
+    Returns:
+        str | None: A sentence, or `None` when nothing was out of reach.
+
+    """
+    tilemap = world.tilemap
+    block = tilemap.blocks.get(tilemap.get(*target))
+    solid = block is not None and (
+        block.spec.solid or is_interactive(block.spec)
+    )
+    uses = _uses_block(world, target)
+    if item is not None and (
+        item.is_weapon or item.spec.food > 0 or item.spec.fishes
+    ):
+        return None
+    if use:
+        wanted = solid and not _mob_at(world, target)
+    else:
+        spec = None if item is None else item.spec
+        wanted = uses or bool(
+            spec is not None and (spec.places or spec.places_wall)
+        )
+    return tr("Out of reach") if wanted else None
+
+
+def _tile_click_hint(  # ruff: ignore[too-many-arguments]
+    world: ClientWorld,
+    player: Player,
+    item: ItemDef | None,
+    target: tuple[int, int],
+    *,
+    use: bool,
+    place: bool,
+) -> str | None:
+    """Tell why a click at a tile does nothing, for a held item or a hand.
+
+    Returns:
+        str | None: A short sentence, or `None`.
+
+    """
+    if not player.can_reach(target, world.tilemap):
+        return _reach_hint(world, item, target, use=use)
+    if place:
+        if item is None or _uses_block(world, target):
+            return None
+        return _tile_hint(world, item, target)
+    if not use or _mob_at(world, target):
+        return None
+    if item is not None and world.tilemap.get(*target) == AIR:
+        return _food_hint(player, item) or _potion_hint(world, player, item)
+    return _dig_hint(world, item, target)
+
+
 def unused_hint(
     world: ClientWorld,
     player: Player,
@@ -172,24 +289,12 @@ def unused_hint(
 
     """
     held = world.inventory.held
-    if held is None:
+    item = None if held is None else held.item
+    spec = None if item is None else item.spec
+    if spec is not None and place and spec.fishes:
+        return _fishing_hint(world, player, target)
+    if spec is not None and use and spec.ammo is not None:
+        return _bow_hint(world, spec.ammo)
+    if target is None:
         return None
-    item = held.item
-    spec = item.spec
-    hint = None
-    if place and spec.fishes:
-        hint = _fishing_hint(world, player, target)
-    elif use and spec.ammo is not None:
-        hint = _bow_hint(world, spec.ammo)
-    elif target is not None and player.can_reach(target, world.tilemap):
-        if place:
-            hint = _tile_hint(world, item, target)
-        elif (
-            use
-            and world.tilemap.get(*target) == AIR
-            and not _mob_at(world, target)
-        ):
-            hint = _food_hint(player, item) or _potion_hint(
-                world, player, item
-            )
-    return hint
+    return _tile_click_hint(world, player, item, target, use=use, place=place)

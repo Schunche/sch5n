@@ -18,6 +18,7 @@ import numpy as np
 from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
+from sch5n.client.block_hint import block_hint
 from sch5n.client.boss_bar import boss_bar
 from sch5n.client.camera import FLASH_SCALE, SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
@@ -31,7 +32,7 @@ from sch5n.client.chat import (
 )
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
-from sch5n.client.furnace_view import arrow_rect, draw_furnace
+from sch5n.client.furnace_view import arrow_rect, draw_furnace, stall
 from sch5n.client.hints import (
     CROWDED_STACKS,
     Controls,
@@ -190,6 +191,10 @@ REFUSED_COLOR = (235, 60, 50)
 OUT_OF_REACH_COLOR = (150, 156, 178)
 OUT_OF_REACH_ALPHA = 0.3
 """Outline of a tile under the mouse that is beyond the player's reach."""
+HALO_WIDTH = 1.5
+"""Pixels of the dark line outside a tile's outline."""
+HALO_ALPHA = 0.55
+"""How dark that line is: enough to read on a birch trunk or snow."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
 UNUSED_NOTICE_TICKS = 300
@@ -436,6 +441,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
         self._hotbar_seen = 0
+        self._furnace_said: str | None = None
+        """What the open furnace was last told to be stuck on."""
         """The hotbar slot that was selected a tick ago."""
         self._hotbar_asked = -HOTBAR_ECHO - 1
         """Tick at which the player last asked to move the selection."""
@@ -2548,12 +2555,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     # refusal, says the hand cannot get there.
                     color, alpha = OUT_OF_REACH_COLOR, OUT_OF_REACH_ALPHA
         if tile is not None:
-            self._outline(tile, rgba(color, alpha))
+            self._outline(tile, rgba(color, alpha), halo=True)
         if self.interact_tile is not None:
-            self._outline(self.interact_tile, rgba(INTERACT_OUTLINE, 0.9))
+            self._outline(
+                self.interact_tile, rgba(INTERACT_OUTLINE, 0.9), halo=True
+            )
 
-    def _outline(self, tile: tuple[int, int], color: RGBA) -> None:
-        """Draw a border around a tile of the world."""
+    def _outline(
+        self, tile: tuple[int, int], color: RGBA, *, halo: bool = False
+    ) -> None:
+        """Draw a border around a tile of the world.
+
+        With `halo` a dark line runs just outside it, so the border shows on
+        pale blocks and a bright sky too, not only on dark ones.
+        """
         app = self.app
         size, zoom = self.tile_size, self.camera.zoom
         # The world is drawn from the snapped, shaken offset: use the same,
@@ -2565,6 +2580,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             size * zoom,
             size * zoom,
         )
+        if halo:
+            x, y, w, h = rect
+            grow = HALO_WIDTH
+            app.batch.shape(
+                (x - grow, y - grow, w + 2 * grow, h + 2 * grow),
+                rgba((0, 0, 0), HALO_ALPHA),
+                border=grow,
+                pixel=0,
+            )
         app.batch.shape(rect, color, border=2, pixel=0)
 
     @property
@@ -2829,6 +2853,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._take_pings()
         self._watch_sleep()
         self._watch_fishing(inp)
+        self._watch_furnace()
         self._play_sounds(inp)
         self._tick_pickups()
         self._lay_out_bag()
@@ -2912,6 +2937,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             stack is not None and stack.item.name.endswith("_sword")
             for stack in self.world.inventory.slots
         )
+        held = self.world.inventory.held
         shown = self.hints.tick(
             Situation(
                 seconds_played=self.ticks / rate,
@@ -2932,6 +2958,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 >= CROWDED_STACKS,
                 sprinted=self._sprinted,
                 bag_open=self.inventory_open,
+                rod=held is not None
+                and held.item.spec.fishes
+                and not self._touch_on,
             )
         )
         if shown is not None:
@@ -3344,6 +3373,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
             y += self._line_height(size)
 
+    def _watch_furnace(self) -> None:
+        """Say why the open furnace has stopped, once for each reason."""
+        chest = self.world.chest
+        reason = None
+        if chest is not None and self._is_furnace():
+            reason = stall(
+                chest.slots,
+                self.app.content.smelting,
+                burning=self.world.furnace[0] > 0,
+            )
+        if reason is not None and reason != self._furnace_said:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+        self._furnace_said = reason
+
     def _watch_fishing(self, inp: TickInput) -> None:
         """Note where the own line hangs: what the server tests to count.
 
@@ -3471,14 +3515,41 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if feedback.full(world, player, reach * self.tile_size):
             self.show_notice(tr("Your inventory is full"), FULL_NOTICE_TICKS)
             audio.play("deny", settings)
+        if feedback.chest_left(world, player):
+            self.show_notice(
+                tr("You walked out of reach: it closed"), UNUSED_NOTICE_TICKS
+            )
+            audio.play("deny", settings)
         if feedback.tool_broke(world, moving=self.inventory_open):
             audio.play("tool_break", settings)
+            self.show_notice(
+                tr("{tool} broke", tool=self._item_name(feedback.tool_name)),
+                UNUSED_NOTICE_TICKS,
+            )
+        elif feedback.tool_worn:
+            audio.play("deny", settings)
+            self.show_notice(
+                tr(
+                    "{tool} is about to break",
+                    tool=self._item_name(feedback.tool_name),
+                ),
+                UNUSED_NOTICE_TICKS,
+            )
         if (
             pet := self.pet_notes.tick(
                 world.mobs, player.body.center, self.tile_size
             )
         ) is not None:
             self.show_notice(pet)
+
+    def _item_name(self, name: str) -> str:
+        """Give an item's name in the language in use.
+
+        Returns:
+            str: Its display name.
+
+        """
+        return tr(self.app.content.items[name].spec.name)
 
     def _tick_pickups(self) -> None:
         """Note what the player gained, as popups."""
@@ -3961,6 +4032,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         self._draw_link_tooltip()
         self._draw_hud_tooltip(plan)
+        if plan.death is None:
+            self._draw_block_hint()
         if plan.debug is not None:
             self._draw_debug(plan.debug, plan.debug_lines)
         app.draw_cursor()
@@ -4310,6 +4383,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if area.contains_point(*mouse):
                 return effect_tooltip(effect, self.app.tick_rate), area
         return None
+
+    def _draw_block_hint(self) -> None:
+        """Say what a right click does to the block under the mouse.
+
+        Only for a block in reach that a click does something to, with the
+        outlines on, and not while a panel takes the mouse.
+        """
+        if self._touch_on or not self.block_preview_shown:
+            return
+        tile = self.interact_tile
+        mouse = self._pointer()
+        if tile is None:
+            under = self._tile_under_mouse()
+            if under is None or not under[1]:
+                return
+            tile = under[0]
+        tilemap = self.world.tilemap
+        text = block_hint(
+            tilemap.blocks.get(tilemap.get(*tile)),
+            tr(self._controls().place),
+        )
+        if text is not None:
+            self.hud.draw_tooltip(
+                self.app.batch,
+                [TooltipLine(text)],
+                mouse,
+                self.app.screen,
+            )
 
     def _draw_hud_tooltip(self, plan: HudPlan) -> None:
         """Name the bar or the status effect the mouse rests on."""

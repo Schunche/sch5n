@@ -26,9 +26,21 @@ REFUSED_TICKS = 14
 FULL_TICKS = 24
 """Ticks an item must lie within reach of a full inventory before the
 player is told: a tick or two on a dropped item is not the news."""
+TOOL_WARN = 0.1
+"""Share of its life a tool has left when it is said to be about to break."""
 TOOL_MARGIN = 3
 """Uses a tool may have left when it vanishes for it to count as broken:
 digging may spend more than one at once."""
+
+
+def _nearly_gone(uses: int, wear: int) -> bool:
+    """Tell whether a tool has so little life left that it is a warning.
+
+    Returns:
+        bool: True from `TOOL_WARN` of its life left, and not yet gone.
+
+    """
+    return 0 < uses - wear <= max(1.0, uses * TOOL_WARN)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +66,11 @@ class Feedback:
         self._near_full = 0
         self._warned = False
         self._tool: HeldTool | None = None
+        self._chest: tuple[int, int] | None = None
+        self.tool_name = ""
+        """The item that `tool_broke` last saw go, or that has just worn so
+        far that it is about to."""
+        self.tool_worn = False
 
     def tick(self) -> None:
         """Let the red glow fade."""
@@ -137,11 +154,35 @@ class Feedback:
         self._warned = True
         return True
 
+    def chest_left(self, world: ClientWorld, player: Player) -> bool:
+        """Notice an open chest or furnace closing because the player left.
+
+        The server shuts a container its player has moved out of reach of;
+        one shut by a click, or broken, is not that.
+
+        Returns:
+            bool: True the tick the container goes while its block still
+            stands out of reach.
+
+        """
+        before, self._chest = self._chest, world.chest_tile
+        if before is None or world.chest_tile is not None:
+            return False
+        tilemap = world.tilemap
+        block = tilemap.blocks.get(tilemap.get(*before))
+        return (
+            block is not None
+            and block.spec.container is not None
+            and not player.can_reach(before, tilemap)
+        )
+
     def tool_broke(self, world: ClientWorld, *, moving: bool) -> bool:
         """Notice the tool in hand wearing out and going.
 
         `moving` says the inventory is open: stacks that go from the
-        selected slot then were put away, not broken.
+        selected slot then were put away, not broken. Besides, `tool_worn`
+        says whether the tool has just worn down to its last tenth, and
+        `tool_name` names the item either happened to.
 
         Returns:
             bool: True the tick it goes.
@@ -150,9 +191,18 @@ class Feedback:
         inventory = world.inventory
         now = inventory.slots[inventory.selected]
         before, self._tool = self._tool, None
+        self.tool_worn = False
         if now is not None and now.item.spec.uses is not None:
             self._tool = HeldTool(
                 inventory.selected, now.item.name, now.wear, now.item.spec.uses
+            )
+            self.tool_name = now.item.name
+            self.tool_worn = (
+                before is not None
+                and before.slot == inventory.selected
+                and before.item == now.item.name
+                and not _nearly_gone(before.uses, before.wear)
+                and _nearly_gone(now.item.spec.uses, now.wear)
             )
         if before is None or moving or inventory.cursor is not None:
             return False
@@ -163,4 +213,7 @@ class Feedback:
         # A tool dropped, not broken, lies on the ground.
         if any(f.stack.item.name == before.item for f in world.floating_items):
             return False
-        return before.wear + TOOL_MARGIN >= before.uses
+        if before.wear + TOOL_MARGIN < before.uses:
+            return False
+        self.tool_name = before.item
+        return True

@@ -207,6 +207,43 @@ def test_a_tool_that_wears_out_is_noticed_but_a_dropped_one_is_not(
     assert not feedback.tool_broke(world, moving=False)
 
 
+def test_a_tool_down_to_its_last_tenth_warns_once_and_names_what_broke(
+    server: Server, content: Content
+) -> None:
+    """The warning comes as the tool crosses the line, not each time."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "iron_pickaxe")
+    world, _ = me(alice)
+    inventory = server.game.players[world.local_id].inventory
+    uses = content.items["iron_pickaxe"].spec.uses
+    assert uses is not None
+    feedback = Feedback()
+    assert not feedback.tool_broke(world, moving=False)
+    assert not feedback.tool_worn
+    worn = ItemStack(content.items["iron_pickaxe"], 1, uses - uses // 10 - 1)
+    inventory.slots[0] = worn
+    step(server, [alice], 2)
+    assert not feedback.tool_broke(world, moving=False)
+    assert not feedback.tool_worn
+    worn.wear += 1
+    step(server, [alice], 2)
+    assert not feedback.tool_broke(world, moving=False)
+    assert feedback.tool_worn
+    assert feedback.tool_name == "iron_pickaxe"
+    # Next tick it stays quiet, and so does picking the worn tool up anew.
+    assert not feedback.tool_broke(world, moving=False)
+    assert not feedback.tool_worn
+    worn.wear = uses - 1
+    step(server, [alice], 2)
+    assert not feedback.tool_broke(world, moving=False)
+    assert not feedback.tool_worn
+    inventory.slots[0] = None
+    step(server, [alice], 2)
+    assert feedback.tool_broke(world, moving=False)
+    assert feedback.tool_name == "iron_pickaxe"
+
+
 def test_a_refused_block_says_why(server: Server, content: Content) -> None:
     """Thin air is told so, and a taken tile is told it is taken."""
     alice = join(server, content)
@@ -223,3 +260,35 @@ def test_a_refused_block_says_why(server: Server, content: Content) -> None:
     assert feedback.placement(world, player, press((column, FLOOR))) == (
         "That spot is taken"
     )
+
+
+def test_a_chest_that_closes_because_the_player_left_is_told(
+    server: Server, content: Content
+) -> None:
+    """Walking away shuts the chest; closing it or breaking it says nothing."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    chest = (column + 1, FLOOR - 1)
+    server.game.tilemap.set(*chest, content.blocks.id_of("chest"))
+    feedback = Feedback()
+    assert not feedback.chest_left(world, player)
+    alice.open_chest(*chest)
+    step(server, [alice], 3)
+    assert world.chest_tile == chest
+    assert not feedback.chest_left(world, player)
+    # Closed by the player: nothing to say.
+    alice.close_chest()
+    step(server, [alice], 3)
+    assert feedback.chest_left(world, player) is False
+    # Opened again, then left behind.
+    alice.open_chest(*chest)
+    step(server, [alice], 3)
+    assert not feedback.chest_left(world, player)
+    body = server.game.players[world.local_id].body  # type: ignore[index]
+    body.x += 20 * SIZE
+    step(server, [alice], 3)
+    assert world.chest_tile is None
+    assert feedback.chest_left(world, player)
+    assert not feedback.chest_left(world, player)
