@@ -24,6 +24,7 @@
  "[reason]": "[indok]",
  "[amount]": "[mennyiség]",
  "[seconds]": "[másodperc]",
+ "seconds, short": "mp",
  "<moment|ticks>": "<napszak|tick>",
  "<ticks>": "<tick>",
  "<n>": "<szám>",

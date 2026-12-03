@@ -21,7 +21,12 @@ from sch5n.game.commands import (
     usage_line,
 )
 from sch5n.game.session import GameSetup
-from sch5n.i18n import set_language, translate_line, translate_usage
+from sch5n.i18n import (
+    localized_duration,
+    set_language,
+    translate_line,
+    translate_usage,
+)
 from sch5n.net.notices import describe_connect_error, describe_end
 from sch5n.utility import path
 from tests.test_cheats import hosted, said, type_lines
@@ -205,9 +210,7 @@ def test_the_names_of_creatures_in_a_line_are_translated() -> None:
     Only creature names are translated, never the values around them, so a
     player called like an item keeps their name.
     """
-    assert translate_line("The Slime Baron fell") == (
-        "A Nyálkabáró elbukott"
-    )
+    assert translate_line("The Slime Baron fell") == ("A Nyálkabáró elbukott")
     assert translate_line("Torch was slain by a zombie") == (
         "Torch elesett: egy zombi megölte"
     )
@@ -296,3 +299,16 @@ def test_the_time_speed_has_a_decimal_comma_in_hungarian() -> None:
     assert translate_line("Time now passes at speed 2") == (
         "Az idő mostantól 2 sebességgel telik"
     )
+
+
+def test_short_times_take_the_unit_word_of_the_language() -> None:
+    """A time of "45s" reads "45 mp" in Hungarian."""
+    set_language("en")
+    assert localized_duration("45s") == "45s"
+    set_language("hu")
+    assert localized_duration("45s") == "45 mp"
+    assert localized_duration("2:30") == "2:30"
+    assert translate_line("You have Sticky for 45s.") == (
+        "Ragacsos hatása alatt állsz még: 45 mp."
+    )
+    set_language("en")
