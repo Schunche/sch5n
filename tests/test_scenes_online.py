@@ -583,6 +583,16 @@ def test_the_language_pick_names_a_new_player_in_that_language(
     assert app.settings.player_name == "Bob"
 
 
+def test_escape_on_the_language_question_does_not_quit(app: App) -> None:
+    """Esc has nowhere to go back to, and keeps the question open."""
+    picker = LanguageScene(app, lambda: MainMenu(app))
+    before = app.pending_scene
+    picker.on_event(press(keys.KEY_ESCAPE))
+    picker.on_event(KeyEvent(keys.KEY_ESCAPE, keys.RELEASE, 0))
+    assert not app.window.should_close
+    assert app.pending_scene is before
+
+
 def test_follow_steam_notices_reach_the_game(
     app: App, steam: FakeSteam, monkeypatch: pytest.MonkeyPatch
 ) -> None:
