@@ -762,6 +762,12 @@ class WorldMap:
         anchor: Anchor = Anchor.BOTTOM_CENTER,
     ) -> None:
         app = self.app
+        if anchor in {Anchor.BOTTOM_CENTER, Anchor.TOP_CENTER}:
+            # A name by a marker at the edge of the window stays readable.
+            half = app.text.measure(text, LABEL_SIZE)[0] / 2
+            width = self._screen()[0]
+            if 2 * half < width:
+                at = (min(max(at[0], half), width - half), at[1])
         app.text.draw_shadowed(
             app.batch,
             text,
@@ -905,6 +911,50 @@ class WorldMap:
             Anchor.TOP_LEFT,
         )
 
+    def _hint_place(
+        self, keep_clear: Rect | None
+    ) -> tuple[list[str], float, bool]:
+        """Break the key hint into lines and say where they start.
+
+        Returns:
+            tuple[list[str], float, bool]: The lines, the left edge of the
+            space they go in, and whether the chat is at the bottom left
+            but leaves the hint so little room that it needs more lines than
+            over the whole window (then the hint takes the whole width).
+            The edge is right of the chat unless it is crowded.
+
+        """
+        app = self.app
+        screen = self._screen()
+        height = app.text.measure("Ag", HINT_SIZE)[1]
+        hint = self._hint_line()
+        full = wrap_hint(app.text, hint, HINT_SIZE, screen[0] - 4 * HINT_PAD)
+        if (
+            keep_clear is None
+            or keep_clear.h <= 0
+            or keep_clear.right >= screen[0] / 2
+            or keep_clear.bottom <= screen[1] - 2 * (height + HINT_PAD)
+        ):
+            return full, 0.0, False
+        left = keep_clear.right
+        beside = wrap_hint(
+            app.text, hint, HINT_SIZE, screen[0] - left - 4 * HINT_PAD
+        )
+        if len(beside) > len(full):
+            return full, 0.0, True
+        return beside, left, False
+
+    def chat_in_the_way(self, keep_clear: Rect | None) -> bool:
+        """Tell whether the chat leaves the key hint too little room.
+
+        Returns:
+            bool: True in a window so small that beside the chat the hint
+            needs more lines than over the whole width, so the chat is
+            better left out while the map is open.
+
+        """
+        return self._hint_place(keep_clear)[2]
+
     def _draw_hint(self, keep_clear: Rect | None) -> None:
         """Queue the key hint along the bottom, beside the chat if it is there.
 
@@ -913,24 +963,14 @@ class WorldMap:
         app = self.app
         screen = self._screen()
         height = app.text.measure("Ag", HINT_SIZE)[1]
-        left, right = 0.0, screen[0]
-        if (
-            keep_clear is not None
-            and keep_clear.h > 0
-            and keep_clear.right < screen[0] / 2
-            and keep_clear.bottom > screen[1] - 2 * (height + HINT_PAD)
-        ):
-            left = keep_clear.right
-        lines = wrap_hint(
-            app.text,
-            self._hint_line(),
-            HINT_SIZE,
-            right - left - 4 * HINT_PAD,
-        )
+        lines, left, _ = self._hint_place(keep_clear)
         for number, line in enumerate(reversed(lines)):
             self._label(
                 line,
-                ((left + right) / 2, screen[1] - HINT_PAD - number * height),
+                (
+                    (left + screen[0]) / 2,
+                    screen[1] - HINT_PAD - number * height,
+                ),
                 rgba(app.ui.color("text_dim")),
             )
 

@@ -1529,6 +1529,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         below = max(rect.bottom for rect in taken)
         for left, top in (
             (beside + gap, inventory.y),
+            # Under the bars and effects: where the column cuts the first
+            # place too narrow, as in a window the size of a phone's.
+            (beside + gap, max(inventory.y, reserved.bottom + gap)),
             (inventory.x, below + gap),
         ):
             right: float = self._right_limit(top, reserved, gap)
@@ -4172,23 +4175,43 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._draw_pickups(area, plan.flow_rows[key])
         self._draw_maps(plan)
 
+    def _chat_hidden(self, plan: HudPlan) -> bool:
+        """Tell whether the chat lines give way to a box or the map's hint.
+
+        Returns:
+            bool: True, with the chat box shut, while a sign is written on
+            where the lines are, or the map is open in a window so small
+            that the lines would squeeze its key hint.
+
+        """
+        if self.chat.open:
+            return False
+        sign = self.sign_box.frame
+        if sign is not None and plan.chat is not None:
+            if sign.collides(plan.chat):
+                return True
+        return self.world_map.open and self.world_map.chat_in_the_way(
+            plan.chat
+        )
+
     def _draw_top_layer(self, plan: HudPlan) -> None:
         """Draw the chat, the toast and the player list over everything."""
         app = self.app
-        self.chat.draw(
-            app.batch,
-            app.text,
-            app.ui,
-            ChatFrame(
-                plan.chat or Rect(0, 0, 0, 0),
-                self.ticks,
-                app.tick_rate,
-                self._pointer(),
-                hang=self._touch_on,
-                touch=self._touch_on,
-            ),
-            caret=(self.ticks // CARET_TICKS) % 2 == 0,
-        )
+        if not self._chat_hidden(plan):
+            self.chat.draw(
+                app.batch,
+                app.text,
+                app.ui,
+                ChatFrame(
+                    plan.chat or Rect(0, 0, 0, 0),
+                    self.ticks,
+                    app.tick_rate,
+                    self._pointer(),
+                    hang=self._touch_on,
+                    touch=self._touch_on,
+                ),
+                caret=(self.ticks // CARET_TICKS) % 2 == 0,
+            )
         if plan.toast is not None:
             self._draw_toast(plan.toast)
         area = plan.flow.get("players")
@@ -4576,7 +4599,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_maps(self, plan: HudPlan) -> None:
         """Draw the world map, or else the corner map and the pings."""
         if self.world_map.open:
-            self.world_map.draw(self.ticks, plan.chat)
+            self.world_map.draw(
+                self.ticks, None if self._chat_hidden(plan) else plan.chat
+            )
             return
         if plan.minimap is not None:
             self._draw_minimap(plan.minimap)
