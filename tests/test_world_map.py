@@ -748,3 +748,30 @@ def test_the_key_hint_breaks_between_items_and_keeps_their_gaps() -> None:
         "Drag: move   Wheel: zoom",
         "Click: ping",
     ]
+
+
+def test_markers_on_one_spot_stack_their_names() -> None:
+    """A bed beside the spawn does not print its name over the spawn's."""
+    drawn: list[tuple[str, float]] = []
+    text = SimpleNamespace(
+        measure=_Ruler.measure,
+        draw_shadowed=lambda _batch, words, at, _style: drawn.append((
+            words,
+            at[1],
+        )),
+    )
+    app = SimpleNamespace(
+        text=text,
+        batch=SimpleNamespace(shape=lambda *_a, **_k: None),
+        screen=(800, 600),
+    )
+    view = MapView()
+    view.center_on((0.0, 0.0))
+    marks: Any = WorldMap.__new__(WorldMap)
+    marks.app, marks.view, marks._named = app, view, []  # ruff: ignore[private-member-access]
+    marks._marker((0, 0), (1, 2, 3), "Spawn")  # ruff: ignore[private-member-access]
+    marks._marker((0, 0), (1, 2, 3), "Bed")  # ruff: ignore[private-member-access]
+    marks._marker((40, 0), (1, 2, 3), "Far")  # ruff: ignore[private-member-access]
+    tops = dict(drawn)
+    assert tops["Bed"] > tops["Spawn"]
+    assert tops["Far"] == tops["Spawn"]
