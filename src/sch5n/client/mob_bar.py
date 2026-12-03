@@ -17,14 +17,14 @@ from sch5n.client.name_tags import TRACK, health_color
 from sch5n.client.render.batch import rgba
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.game.mobs import Mob
 
 SHOW_SECONDS = 3
 """Seconds the bar stays after the last hit."""
-BAR_HEIGHT = 3
+BAR_HEIGHT = 4
 """World pixels."""
 BAR_WIDTH = 16
 """Narrowest a bar is, in world pixels; wider creatures get a wider one."""
@@ -33,6 +33,11 @@ GAP = 4
 TRACK_ALPHA = 0.55
 FADE_TICKS = 10
 """Ticks the bar fades over at the end."""
+PET_MARK = (110, 190, 255)
+"""Colour of the dot over a tamed creature (the minimap's pet colour)."""
+PET_RING = (20, 40, 70)
+PET_MARK_SIZE = 5
+"""World pixels across of the dot over a tamed creature."""
 
 
 class MobBars:
@@ -115,4 +120,31 @@ def draw_mob_bars(
             rgba(health_color(share), alpha),
             radius=BAR_HEIGHT / 2,
             pixel=0,
+        )
+
+
+def draw_pet_marks(
+    batch: SpriteBatch, mobs: Mapping[int, Mob], hidden: Iterable[Mob] = ()
+) -> None:
+    """Queue a small blue dot over each tamed creature.
+
+    It tells a pet from a wild one of its kind. A creature with a health
+    bar shows no dot.
+    """
+    skip = {id(mob) for mob in hidden}
+    for mob in mobs.values():
+        if not mob.tamed or mob.baby or id(mob) in skip:
+            continue
+        body = mob.body
+        size = PET_MARK_SIZE
+        x = body.x + (body.w - size) / 2
+        y = body.y - GAP - size
+        batch.shape(
+            (x - 1, y - 1, size + 2, size + 2),
+            rgba(PET_RING, TRACK_ALPHA + 0.2),
+            radius=(size + 2) / 2,
+            pixel=0,
+        )
+        batch.shape(
+            (x, y, size, size), rgba(PET_MARK), radius=size / 2, pixel=0
         )

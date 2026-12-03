@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
-from sch5n.client.mob_bar import SHOW_SECONDS, MobBars
+from types import SimpleNamespace
+
+from sch5n.client.mob_bar import SHOW_SECONDS, MobBars, draw_pet_marks
 from sch5n.game.mobs import KINDS, Mob
 
 RATE = 20
+DOT_SHAPES = 2
+"""A dot is a ring and its middle."""
 
 
 def make(name: str = "zombie") -> Mob:
@@ -64,3 +68,20 @@ def test_bosses_use_the_boss_bar() -> None:
     mobs = {1: boss}
     bars.tick(mobs, RATE)
     assert bars.bars(mobs) == []
+
+
+def test_a_pet_gets_a_dot_unless_it_has_a_bar() -> None:
+    """A tamed adult is marked; a pup, a wild one, one with a bar is not."""
+    drawn: list[object] = []
+    batch = SimpleNamespace(shape=lambda *args, **_: drawn.append(args))
+    pet, wild, pup, barred = (
+        make("wolf"),
+        make("wolf"),
+        make("wolf"),
+        make("wolf"),
+    )
+    pet.tamed = barred.tamed = pup.tamed = True
+    pup.baby = 1
+    mobs = {1: pet, 2: wild, 3: pup, 4: barred}
+    draw_pet_marks(batch, mobs, [barred])  # type: ignore[arg-type]
+    assert len(drawn) == DOT_SHAPES

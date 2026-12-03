@@ -17,7 +17,7 @@ from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
 from sch5n.client.liquid_tint import sunk_rows
-from sch5n.client.mob_bar import MobBars, draw_mob_bars
+from sch5n.client.mob_bar import MobBars, draw_mob_bars, draw_pet_marks
 from sch5n.client.mob_look import WALK_SPEED, Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
@@ -2863,7 +2863,9 @@ class WorldRenderer:
             lambda mob_id, mob: self._look(world, mob_id, mob),
             self.crowd,
         )
-        draw_mob_bars(batch, self.mob_bars.bars(world.mobs))
+        bars = self.mob_bars.bars(world.mobs)
+        draw_mob_bars(batch, bars)
+        draw_pet_marks(batch, world.mobs, (mob for mob, _, _ in bars))
         self.deaths.draw(
             batch,
             app.assets.atlas,
