@@ -209,8 +209,21 @@ def test_time_set_says_the_moment_it_set(content: Content) -> None:
     """A number past the day wraps, and the reply names the wrapped tick."""
     server, alice = alone(content, CHEATY)
     type_lines(server, [alice], alice, ["/time set 30000", "/time set 007"])
-    assert "The time was set to 6000" in said(alice)
-    assert "The time was set to 7" in said(alice)
+    assert "The time was set to 6000 ticks" in said(alice)
+    assert "The time was set to 7 ticks" in said(alice)
+    type_lines(server, [alice], alice, ["/time set 1", "/time query"])
+    assert "The time was set to 1 tick" in said(alice)
+    assert said(alice)[-1].startswith("It is 1 tick into day ")
+    set_language("hu")
+    assert translate_line("The time was set to 1 tick") == (
+        "Az idő beállítva: 1 tick"
+    )
+    assert translate_line("It is 1 tick into day 2; speed 0.5.") == (
+        "2. nap, 1. tick; sebesség: 0,5."
+    )
+    assert translate_line("The time was set to 6000 ticks") == (
+        "Az idő beállítva: 6000 tick"
+    )
 
 
 def test_every_suggestion_of_recipes_has_a_recipe(content: Content) -> None:

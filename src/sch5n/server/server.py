@@ -1454,6 +1454,9 @@ class Server:
                 else f"Say what time to set. Use {wanted}.",
             )
             return
+        if text.isdigit():
+            unit = "tick" if text == "1" else "ticks"
+            text = f"{text} {unit}"
         self.say(f"The time was set to {text}")
 
     def _time_add(self, client: _Client, text: str) -> None:
@@ -1493,9 +1496,11 @@ class Server:
         rate = game.config.tick_rate
         moment = int(phase(game.clock, rate) * DAY_TICKS)
         day = game.clock // (DAY_SECONDS * rate) + 1
+        unit = "tick" if moment == 1 else "ticks"
         _tell(
             client,
-            f"It is {moment} ticks into day {day}; speed {game.time_scale:g}.",
+            f"It is {moment} {unit} into day {day}; speed"
+            f" {game.time_scale:g}.",
         )
 
     def _host_only(self, client: _Client) -> bool:
