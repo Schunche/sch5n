@@ -422,6 +422,9 @@ def test_animations_come_whole_from_one_pack(
     textures = TextureSource(stack)
     keys = textures.frames("clip")
     assert keys == ["clip/0", "clip/1"]
+    assert stack.faults == {
+        ("short", "textures/clip"): "it has 1 of the 2 frames"
+    }
     assert all(tuple(textures.load(k)[0, 0]) == BLUE for k in keys)
     only_short = TextureSource(ResourceStack(base, [open_stack_entry(short)]))
     assert all(

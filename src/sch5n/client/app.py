@@ -395,7 +395,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                 "the game's own is used",
                 pack=name,
                 file=file,
-                reason=reason,
+                reason=translate_line(reason),
             )
         return tr(
             "{pack}: {file} and {count} more cannot be used ({reason}); "
@@ -403,7 +403,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             pack=name,
             file=file,
             count=len(faults) - 1,
-            reason=reason,
+            reason=translate_line(reason),
         )
 
     def reload_resources(self) -> list[str]:
