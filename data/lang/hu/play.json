@@ -135,6 +135,7 @@
   "{server}: {players} playing": "{server}: {players} játékos",
   "+{count} more": "+{count} további",
   "host": "házigazda",
+  "you": "te",
   "cave": "barlang",
   "surface": "felszín",
   "{biome}, {depth}": "{biome}, {depth}",
