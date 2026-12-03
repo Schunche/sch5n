@@ -49,8 +49,7 @@ def _builds(
 ) -> bool:
     """Tell whether the click puts a block or wall where it is judged.
 
-    Beds are not judged (they need room for two halves), and nothing is
-    built out of reach.
+    Nothing is built out of reach.
 
     Returns:
         bool: True for a block or wall in reach that placement allows.
@@ -59,11 +58,7 @@ def _builds(
     spec = item.spec
     if not player.can_reach(target, world.tilemap):
         return False
-    if spec.places_wall is not None:
-        return True
-    if spec.places is None:
-        return False
-    return world.tilemap.blocks.by_name(spec.places).spec.bed_partner is None
+    return spec.places_wall is not None or spec.places is not None
 
 
 @dataclass(frozen=True, slots=True)

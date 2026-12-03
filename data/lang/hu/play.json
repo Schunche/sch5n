@@ -197,6 +197,7 @@
   "Break what is there first": "Előbb bontsd le, ami ott van",
   "It needs the right ground to grow on": "Megfelelő talaj kell, amin megnő",
   "It needs a block or a wall next to it": "Blokk vagy fal kell mellé",
+  "A bed needs two free tiles with solid ground below": "Az ágyhoz két szabad hely kell, szilárd talajjal alatta",
   "A stronger or longer lasting effect is already running": "Erősebb vagy hosszabb hatás már tart",
   "{name}'s world": "{name} világa",
   "Map": "Térkép",

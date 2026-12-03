@@ -278,6 +278,33 @@ def test_a_plant_in_the_way_is_told_to_be_broken(
     )
 
 
+def test_a_bed_without_room_or_ground_says_what_it_needs(
+    server: Server, content: Content
+) -> None:
+    """A bed is two tiles on solid ground, and the sign says so."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "bed")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    need = "A bed needs two free tiles with solid ground below"
+    player.facing_left = False
+    assert (
+        Feedback().placement(
+            world, player, press((column + 1, FLOOR - HIGH + 1))
+        )
+        == need
+    )
+    assert not Feedback().placement(
+        world, player, press((column + 2, FLOOR - 1))
+    )
+    world.tilemap.set(column + 3, FLOOR - 1, content.blocks.id_of("torch"))
+    assert (
+        Feedback().placement(world, player, press((column + 2, FLOOR - 1)))
+        == need
+    )
+
+
 def test_a_chest_that_closes_because_the_player_left_is_told(
     server: Server, content: Content
 ) -> None:

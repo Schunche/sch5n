@@ -67,14 +67,44 @@ def _block_refusal(
     )
 
 
+def _bed_refusal(
+    world: ClientWorld, player: Player, target: tuple[int, int]
+) -> str | None:
+    """Tell why a two tile bed may not be laid at a tile.
+
+    The rules of `Game._place_bed`: the foot goes at the target and the head
+    beyond it where the player faces, and both tiles need to be free with
+    solid ground below.
+
+    Returns:
+        str | None: A short sentence, or `None` when it may.
+
+    """
+    tilemap = world.tilemap
+    size = world.config.tile_size
+    x, y = target
+    step = -1 if player.facing_left else 1
+    first = min(x, x + step)
+    tiles = Rect(first * size, y * size, 2 * size, size)
+    if any(
+        other.body.rect.collides(tiles) for other in world.players.values()
+    ):
+        return tr("Something is in the way")
+    if all(
+        tilemap.get(tx, y) == AIR and tilemap.is_solid(tx, y + 1)
+        for tx in (first, first + 1)
+    ):
+        return None
+    return tr("A bed needs two free tiles with solid ground below")
+
+
 def placement_refusal(
     world: ClientWorld, player: Player, item: ItemDef, target: tuple[int, int]
 ) -> str | None:
     """Tell why the server will turn down building the held item here.
 
     The rules of `Game._place_held`, for a block or a background wall in
-    reach. Beds, which need room for two halves, are left alone, and a
-    target out of reach is not a refusal worth a sign.
+    reach. A target out of reach is not a refusal worth a sign.
 
     Returns:
         str | None: A short sentence if the tile is within reach but may
@@ -92,5 +122,5 @@ def placement_refusal(
         return None
     block = world.tilemap.blocks.by_name(spec.places)
     if block.spec.bed_partner is not None:
-        return None
+        return _bed_refusal(world, player, target)
     return _block_refusal(world, block, target)
