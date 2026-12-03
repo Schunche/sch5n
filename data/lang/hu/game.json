@@ -295,7 +295,7 @@
  "The server ran into an error and dropped you. Join again; if it keeps happening, the server's log says more.": "A szerver hibába ütközött, és kidobott. Csatlakozz újra; ha ez ismétlődik, a szerver naplója többet elárul.",
  "The host left the game.": "A házigazda elhagyta a játékot.",
  "Could not find {host}. Check the address.": "Nem található: {host}. Ellenőrizd a címet.",
- "{target} did not answer. Check the address, that the game is open to the network there, and that no firewall blocks it.": "{target} nem válaszolt. Ellenőrizd a címet, hogy a játék meg van-e nyitva ott a hálózatra, és hogy nem blokkolja-e tűzfal.",
+ "{target} did not answer. Check the address, that the game is open to the network there, and that no firewall blocks it.": "{target} nem válaszolt. Ellenőrizd a címet, azt, hogy a játék meg van-e nyitva ott a hálózatra, és azt, hogy nem blokkolja-e tűzfal.",
  "Nobody is hosting at {target} (connection refused). Check the address and the port.": "Nincs senki, aki {target} címen játékot üzemeltetne (a kapcsolat elutasítva). Ellenőrizd a címet és a portot.",
  "Cannot reach {host} from this network.": "Ebből a hálózatból nem érhető el: {host}.",
  "Could not connect to {target}: {detail}": "Nem sikerült csatlakozni ide: {target}: {detail}",
