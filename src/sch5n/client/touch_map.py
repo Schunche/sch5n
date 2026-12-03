@@ -38,8 +38,9 @@ BUTTON_ROUNDING = 4
 SMALLEST_SHRINK = 0.5
 """Least share of their size the buttons shrink to, in a narrow window."""
 SHRINK_STEP = 0.1
-LABEL_ROOM = 8
-"""Pixels left around a label, over its width, inside a button."""
+LABEL_ROOM = 18
+"""Pixels left around a label, over its width, inside a button, at the 100%
+scale: more than the border and the rounded corners take."""
 
 
 class MapButton(Enum):
@@ -89,11 +90,13 @@ def lay_out(
     margin = scaled(style.margin, unit)
     gap = scaled(style.button_gap, unit)
     width, _ = screen
+    room_around = scaled(LABEL_ROOM, unit)
     share = 1.0
     while True:
         side = max(1, round(scaled(style.button_size, unit) * share))
         widths = [
-            max(side, math.ceil(measure[kind]) + LABEL_ROOM) for kind in labels
+            max(side, math.ceil(measure[kind]) + room_around)
+            for kind in labels
         ]
         row = sum(widths) + gap * (len(widths) - 1)
         if row <= width - 2 * margin or share <= SMALLEST_SHRINK:
@@ -199,7 +202,7 @@ class MapButtons:
             )
             text.draw(
                 batch,
-                text.fit(button.label, size, r.w - LABEL_ROOM),
+                text.fit(button.label, size, r.w - scaled(LABEL_ROOM, unit)),
                 r.center,
                 TextStyle(
                     size=size,
