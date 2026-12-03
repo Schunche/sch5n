@@ -693,3 +693,21 @@ def test_recent_server_listed_on_the_network_is_hidden(
     screen.games = []
     screen.layout()
     assert len(screen.recent_rows) == len(app.settings.recent_servers)
+
+
+def test_typing_clears_a_complaint_about_the_fields(
+    app: App, screen: MultiplayerScene
+) -> None:
+    """A message about a bad field goes away when the field is edited."""
+    del app
+    screen.name.text = ""
+    screen.join()
+    assert screen.message
+    assert screen.focused is screen.name
+    screen.on_event(CharEvent("G"))
+    assert not screen.message
+    screen.address.text = "a:b:c"
+    screen.join()
+    assert screen.message
+    screen.on_event(press(keys.KEY_BACKSPACE))
+    assert not screen.message

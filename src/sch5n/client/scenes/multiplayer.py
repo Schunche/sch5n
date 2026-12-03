@@ -727,6 +727,7 @@ class MultiplayerScene(Scene):
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.join()
             case _:
+                self.message = ""
                 self.focused.handle_window_key(
                     event.key, event.mods, self.app.window
                 )
@@ -923,6 +924,7 @@ class MultiplayerScene(Scene):
                     self._stops(), self._field_ids()
                 )
             ):
+                self.message = ""
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
