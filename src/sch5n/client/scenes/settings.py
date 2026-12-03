@@ -2380,8 +2380,22 @@ class SettingsScene(Scene):
             move_pack(self.app, info.id, move)
             self.complain(self.app.resource_notice)
         scroll, message = self.scroll, self.message
+        keyboard = (self.focus.focused(self._stops()) or "").startswith("row:")
         self.show_page(self.page)
         self.scroll, self.message = self.table.clamp_scroll(scroll), message
+        if keyboard:
+            # The pack changed place: the keyboard goes with it.
+            index = next(
+                (
+                    i
+                    for i, other in enumerate(self.rows)
+                    if isinstance(other, PackRow) and other.pack.id == info.id
+                ),
+                None,
+            )
+            if index is not None:
+                self.focus.follow(f"row:{index}", self._stops())
+                self._reveal(index)
 
     def _click_button(self, pos: tuple[float, float]) -> None:
         self._act(hit_button(self.sidebar + self.buttons, pos))

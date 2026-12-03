@@ -584,6 +584,32 @@ def test_packs_toggle_move_and_broken(
     scene.on_exit()
 
 
+def test_a_pack_keeps_the_keyboard_when_it_changes_place(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Turning a pack on or moving it leaves the focus on that pack."""
+    monkeypatch.setattr(settings_module, "open_folder", lambda _p: False)
+    scene = open_page(app, Page.RESOURCES)
+
+    def good_row() -> int:
+        return next(
+            i
+            for i, r in enumerate(scene.rows)
+            if isinstance(r, PackRow) and r.pack.id == "good"
+        )
+
+    scene.focus.follow(f"row:{good_row()}", scene._stops())
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.settings.resource_packs == ["good"]
+    assert scene.focus.focused(scene._stops()) == f"row:{good_row()}"
+    scene.on_event(press(keys.KEY_RIGHT))
+    assert scene.focus.focused(scene._stops()) == f"row:{good_row()}"
+    scene.on_event(press(keys.KEY_ENTER))
+    assert app.settings.resource_packs == []
+    assert scene.focus.focused(scene._stops()) == f"row:{good_row()}"
+    scene.on_exit()
+
+
 def fake_game(**extra: Any) -> SimpleNamespace:
     """Make a stand in for the game behind the settings.
 
