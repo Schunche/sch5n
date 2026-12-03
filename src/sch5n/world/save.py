@@ -247,23 +247,29 @@ def _favorites_to_change(directory: Path) -> set[str] | None:
     return {entry for entry in data if isinstance(entry, str)}
 
 
-def set_favorite(path: Path, *, favorite: bool) -> None:
+def set_favorite(path: Path, *, favorite: bool) -> bool:
     """Mark a world as a favorite, or not.
 
     Favorites are kept beside the worlds, so saving a world never
     changes them. A favorites file that is broken is kept as
     `favorites.json.bad`; one that cannot be read at the moment is left
     alone and nothing changes.
+
+    Returns:
+        bool: False if nothing changed because the favorites cannot be
+        read; an `OSError` means they cannot be written.
+
     """
     directory = path.parent
     names = _favorites_to_change(directory)
     if names is None:
-        return
+        return False
     if favorite:
         names.add(path.name)
     else:
         names.discard(path.name)
     write_atomic(directory / FAVORITES_FILE, json.dumps(sorted(names)))
+    return True
 
 
 def delete_world(path: Path) -> None:

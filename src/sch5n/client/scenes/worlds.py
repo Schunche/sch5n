@@ -45,6 +45,7 @@ from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
 from sch5n.game.config import Difficulty, GameMode
 from sch5n.i18n import tr
+from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
     delete_world,
@@ -584,7 +585,17 @@ class WorldsScene(Scene):
     def toggle_favorite(self, world: WorldInfo) -> None:
         """Pin a world to the top of the list, or unpin it."""
         keyboard = self.focus.index is not None
-        set_favorite(world.path, favorite=not world.favorite)
+        try:
+            changed = set_favorite(world.path, favorite=not world.favorite)
+        except OSError:
+            LOGGER.exception("Cannot write the favorites")
+            changed = False
+        if not changed:
+            self.message = tr(
+                "Could not change the favorites. Check that the worlds "
+                "folder can be written to."
+            )
+            return
         self._refresh()
         # The world moved in the list: bring it into view, and keep the
         # keyboard on its Fav button.
@@ -626,7 +637,7 @@ class WorldsScene(Scene):
             self.message = tr(
                 "Cannot delete {name}: {error}",
                 name=short(world.name, MESSAGE_NAME),
-                error=error,
+                error=error.strerror or error,
             )
         else:
             self.message = tr(
