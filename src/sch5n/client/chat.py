@@ -1542,9 +1542,14 @@ class ChatBox:
                     rgba(style.color("accent"), 0.35),
                 )
             line = f"/{word}" if " " not in before else word
-            note = suggestion_note(before, word, cheats=self.cheats)
             lead = len(line) + 2
             pad = max(0, word_w + (1 if " " not in before else 0) - len(line))
+            note = suggestion_note(
+                before,
+                word,
+                cheats=self.cheats,
+                room=max(0, room - lead - pad),
+            )
             point = x + PADDING
             text.draw(
                 batch,

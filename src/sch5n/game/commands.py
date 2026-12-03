@@ -465,8 +465,13 @@ def _lower(players: Iterable[str]) -> set[str]:
     return {name.lower() for name in players}
 
 
-def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
+def suggestion_note(
+    before: str, word: str, *, cheats: bool = True, room: int | None = None
+) -> str:
     """Say what a suggested word is, if it is a command.
+
+    With little `room` (characters) its arguments go first, so what the
+    command does is not cut off, which is what tells commands apart.
 
     Returns:
         str: Its arguments and what it does; empty for other words and,
@@ -479,6 +484,8 @@ def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     args = translate_usage(args)
     text = tr(note(word, cheats=cheats)) if word in NOTES else ""
     short = args if len(args) <= MAX_ARGS_SHOWN else ""
+    if room is not None and len(short) + 2 + len(text) > room:
+        short = ""
     return f"{short}  {text}".strip()
 
 

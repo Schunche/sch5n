@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from sch5n.game.commands import COMMANDS, TIMES, completions
+from sch5n.game.commands import COMMANDS, TIMES, completions, suggestion_note
 from sch5n.world.biomes import BIOMES
 
 PLAYERS = ["Alice", "Bob"]
@@ -114,3 +114,12 @@ def test_whisper_does_not_offer_yourself() -> None:
     assert completions("/msg ", PLAYERS, ITEMS, me="Alice") == ["Bob"]
     assert completions("/w ", PLAYERS, ITEMS, me="Alice") == ["Bob"]
     assert completions("/tp ", PLAYERS, ITEMS, me="Alice") == PLAYERS
+
+
+def test_a_tight_note_keeps_what_the_command_does() -> None:
+    """The arguments give way, so the end of the description is not cut."""
+    roomy = suggestion_note("", "ban")
+    assert roomy.startswith("<player> [reason]")
+    what = suggestion_note("", "ban", room=len(roomy) - 1)
+    assert what == roomy.split("  ", 1)[1]
+    assert suggestion_note("", "ban", room=len(roomy)) == roomy
