@@ -14,9 +14,12 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client.hud import EFFECT_LABEL_SIZE
+from sch5n.client.hud_layout import EFFECT_SPACE, scaled
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import WindowError
 from sch5n.game.chat import ChatKind
+from sch5n.game.effects import EffectKind
 from sch5n.net.protocol import ChatMessage
 from tests.ui_rig import hud_flaws, open_app
 
@@ -127,3 +130,21 @@ def test_a_shaking_screen_does_not_re_wrap_the_hud(
     assert play.camera.shake != (0.0, 0.0)
     assert play._figure() == figure  # ruff: ignore[private-member-access]
     assert play.hud_plan().rects() == before
+
+
+@pytest.mark.parametrize("size", PHONES)
+def test_an_effect_chip_is_as_wide_as_its_time(
+    app: App, play: PlayScene, size: tuple[int, int]
+) -> None:
+    """The font stops shrinking at a small scale: chips make room for it."""
+    resized(app, play, size)
+    player = play.player
+    assert player is not None
+    player.vitals.effects.apply(EffectKind.SWIFTNESS, 600)
+    plan = play.hud_plan()
+    assert plan.effects
+    unit = round(app.batch.ui_pixel)
+    time_width = app.text.measure("00:00", scaled(EFFECT_LABEL_SIZE, unit))[0]
+    chip = plan.effects[0]
+    room = chip.w - chip.h - scaled(EFFECT_SPACE, unit)
+    assert room >= time_width

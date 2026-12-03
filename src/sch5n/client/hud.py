@@ -647,6 +647,18 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
     fall.
     """
     boxes = vital_boxes(area, unit)
+    size = scaled(BAR_NUMBER_SIZE, unit)
+    # Both bars say their name or neither does, by the fullest they get.
+    named = all(
+        text.measure(f"{tr(VITAL_NAMES[name])} {top}", size)[0]
+        + 2 * BAR_RADIUS
+        <= bar.w
+        for bar, (name, (_value, top)) in zip(
+            boxes,
+            (("health", health), ("hunger", hunger)),
+            strict=True,
+        )
+    )
     for bar, (name, (value, top)) in zip(
         boxes,
         (("health", health), ("hunger", hunger)),
@@ -672,14 +684,9 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
             radius=BAR_RADIUS,
             border=1.5 + warn,
         )
-        size = scaled(BAR_NUMBER_SIZE, unit)
-        shown = f"{value}"
-        named = f"{tr(VITAL_NAMES[name])} {value}"
-        if text.measure(named, size)[0] + 2 * BAR_RADIUS <= width:
-            shown = named
         text.draw_shadowed(
             batch,
-            shown,
+            f"{tr(VITAL_NAMES[name])} {value}" if named else f"{value}",
             (x + width / 2, area.y + area.h / 2),
             TextStyle(
                 size=size,
