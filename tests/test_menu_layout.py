@@ -41,6 +41,7 @@ from sch5n.client.ui import (
     PANEL_PADDING,
     SIDE_BUTTON_WIDTH,
     Button,
+    wrap_to_width,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
 from sch5n.game.config import Difficulty, DisplayMode, Settings, ShakeLevel
@@ -595,6 +596,39 @@ def test_field_labels_have_room_and_the_empty_list_text_stays_inside(
         inner = worlds.panel.w - 2 * app.ui.px(PANEL_PADDING)
         for line in worlds._empty_lines():  # ruff: ignore[private-member-access]
             assert app.text.measure(line, app.ui.font(EMPTY_SIZE))[0] <= inner
+    finally:
+        app.screen = real
+        app.update_settings(language="en")
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+@pytest.mark.parametrize("screen", [(640, 360), (640, 480), (800, 600)])
+def test_every_new_world_hint_fits_the_lines_it_may_take(
+    app: App, language: str, screen: tuple[int, int]
+) -> None:
+    """The hint under the choices, cheats note included, is never cut."""
+    real = app.screen
+    app.update_settings(language=language)
+    app.screen = screen
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        menu = MainMenu(app)
+        new = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+        new.layout()
+        inner = new.panel.w - 2 * app.ui.px(PANEL_PADDING)
+        size = app.ui.font(TEXT_SIZE)
+        cut = []
+        for choice in ("terrain", "mode", "difficulty", "cheats"):
+            for _ in range(len(Difficulty) * 2):
+                hint = new._hint(choice)  # ruff: ignore[private-member-access]
+                lines = wrap_to_width(app.text, hint, size, inner)
+                if len(lines) > new._message_lines:  # ruff: ignore[private-member-access]
+                    cut.append(hint)
+                new._act(choice)  # ruff: ignore[private-member-access]
+        assert not cut
     finally:
         app.screen = real
         app.update_settings(language="en")
