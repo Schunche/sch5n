@@ -50,14 +50,16 @@ COMMANDS = {
     "biome": "",
     "pets": "[call]",
     "sign": "<text>",
-    "locate": "<vault|hut|mine|well|shrine|biome>",
     "recipes": "<item>",
     "me": "<action>",
     "msg": "<player> <text>",
-    "home": "[player]",
-    "weather": "[clear|cloudy|rain|storm|fog|snow|auto]",
-    "tp": "<player> [to-player]",
     "sort": "",
+    "weather": "[clear|cloudy|rain|storm|fog|snow|auto]",
+    "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
+    "difficulty": "[peaceful|easy|normal|hard]",
+    "locate": "<vault|hut|mine|well|shrine|biome>",
+    "home": "[player]",
+    "tp": "<player> [to-player]",
     "clear": "[player]",
     "kick": "<player> [reason]",
     "ban": "<player> [reason]",
@@ -67,10 +69,9 @@ COMMANDS = {
     "unmute": "<player>",
     "give": "[player] <item> [amount]",
     "effect": "[player] <name|clear> [seconds]",
-    "time": "set <moment|ticks> | add <ticks> | speed <n> | query",
-    "difficulty": "[peaceful|easy|normal|hard]",
 }
-"""Commands and how they are used; the last few are for the host."""
+"""Commands and how they are used, in the order `/help` lists them: the ones
+everyone uses, then the ones that are for the host."""
 MAX_ARGS_SHOWN = 18
 """Longest usage shown beside a suggestion; longer ones are left to /help."""
 NOTES = {
