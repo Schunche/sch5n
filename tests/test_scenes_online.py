@@ -689,6 +689,27 @@ def test_recent_servers_can_be_forgotten(
     assert len(app.settings.recent_servers) == 1
 
 
+def test_the_forget_hint_is_for_a_mouse_and_a_keyboard(
+    app: App, screen: MultiplayerScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A touch screen has neither a right click nor a Delete key to name."""
+    app.update_settings(recent_servers=[RecentServer(address="10.0.0.1:1")])
+    screen.layout()
+    shown: list[str] = []
+    monkeypatch.setattr(
+        screen,
+        "_draw_message",
+        lambda _left, _width, text="", *_rest: shown.append(text),
+    )
+    screen.focus.follow("recent:0", screen._stops())
+    screen.render()
+    assert shown == ["Delete or right-click: forget this server"]
+    shown.clear()
+    monkeypatch.setattr(app.touch, "enabled", True)
+    screen.render()
+    assert not shown
+
+
 def test_recent_server_listed_on_the_network_is_hidden(
     app: App, screen: MultiplayerScene
 ) -> None:

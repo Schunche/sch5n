@@ -19,6 +19,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.language import LanguageScene
 from sch5n.client.ui import (
+    FIELD_LABEL_SIZE,
     FIELD_PADDING,
     Button,
     ButtonSpec,
@@ -360,10 +361,20 @@ class MultiplayerScene(Scene):
         self._place_rows()
 
     def _place_panel(self) -> None:
-        """Size the panel and center it."""
+        """Size the panel and center it.
+
+        It is wider than usual where the address field's label would be cut
+        short in the width it gets, if the window has the room.
+        """
         w = self.app.screen[0]
-        px = self.app.ui.px
-        width = min(px(PANEL_WIDTH), w - 2 * px(self.app.ui.outer_padding))
+        style = self.app.ui
+        px = style.px
+        label = self.app.text.measure(
+            self.address.label, style.font(FIELD_LABEL_SIZE)
+        )[0]
+        join = fitted_width(self.app.text, [tr("Join")], style)
+        wanted = max(px(PANEL_WIDTH), label + join + 2.5 * px(PADDING))
+        width = min(wanted, w - 2 * px(style.outer_padding))
         self.panel = Rect(
             (w - width) / 2, px(PANEL_TOP), width, self._panel_height()
         )
@@ -1141,9 +1152,13 @@ class MultiplayerScene(Scene):
             self._draw_row(row, mouse, active)
         if self.message:
             self._draw_message(left, self.panel.w - 2 * pad)
-        elif self.recent_rows and (
-            self._focused_recent() is not None
-            or self._recent_under(mouse) is not None
+        elif (
+            self.recent_rows
+            and not self.app.touch.enabled  # a finger has no right click
+            and (
+                self._focused_recent() is not None
+                or self._recent_under(mouse) is not None
+            )
         ):
             self._draw_message(
                 left,

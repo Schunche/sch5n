@@ -7,7 +7,8 @@ Work in progress; the APK is built from the `auto` and `android` branches.
 - Client only: the game itself. No map editor or viewer, no dedicated
   server, no Steam.
 - Touch controls in joystick style: an on-screen stick to move, buttons
-  for jump and other actions, tap or hold on blocks to mine and place.
+  for jump and other actions, a hold of the finger on the world to mine or
+  use the held item, a quick tap to place a block or open what it touches.
 - Distribution: a sideloaded APK. No Play Store for now.
 - Packaging tool: python-for-android through Buildozer, with its SDL2
   bootstrap. It is the only tool that ships the SDL activity pygame-ce
