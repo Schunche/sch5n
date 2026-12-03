@@ -21,7 +21,7 @@ from sch5n.client.chat_style import (
 from sch5n.client.nicknames import Nicknames
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.textedit import TextEdit
+from sch5n.client.textedit import CTRL, TextEdit
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -763,7 +763,7 @@ class ChatBox:
         limit = max(0, total - SHOWN_LINES)
         self.scroll = max(0, min(limit, self.scroll + lines))
 
-    def handle(  # ruff: ignore[complex-structure]
+    def handle(  # ruff: ignore[complex-structure, too-many-branches]
         self,
         event: Event,
         clipboard: Callable[[], str],
@@ -803,13 +803,19 @@ class ChatBox:
                 return self.submit()
             case KeyEvent(key=keys.KEY_TAB, mods=mods):
                 self.tab(back=bool(mods & keys.MOD_SHIFT))
+            case KeyEvent(key=keys.KEY_V, mods=mods) if mods & CTRL:
+                # Through `type`, so a paste cut at the longest message
+                # flashes the counter like typing does.
+                self.type(clipboard())
             case KeyEvent(key=key, mods=mods):
                 if not self.edit.handle_key(
                     key, mods, clipboard, set_clipboard
                 ):
                     self._on_key(key)
             case ScrollEvent(dy=dy) if dy:
-                self.scroll_by(round(dy) * 3, self.total_lines())
+                # A smooth wheel sends fractions: each still moves a line.
+                step = round(dy * 3) or (1 if dy > 0 else -1)
+                self.scroll_by(step, self.total_lines())
             case _:
                 pass
         return ""
@@ -1542,9 +1548,14 @@ class ChatBox:
                     rgba(style.color("accent"), 0.35),
                 )
             line = f"/{word}" if " " not in before else word
-            note = suggestion_note(before, word, cheats=self.cheats)
             lead = len(line) + 2
             pad = max(0, word_w + (1 if " " not in before else 0) - len(line))
+            note = suggestion_note(
+                before,
+                word,
+                cheats=self.cheats,
+                room=max(0, room - lead - pad),
+            )
             point = x + PADDING
             text.draw(
                 batch,

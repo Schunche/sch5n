@@ -2464,6 +2464,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             [item.name for item in self.app.content.items],
             cheats=self.world.cheats,
             made=craftable(self.app.content),
+            me=self.player_name,
         )
 
     def _on_sign_event(self, event: Event) -> None:
