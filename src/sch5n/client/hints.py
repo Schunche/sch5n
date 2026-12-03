@@ -30,6 +30,10 @@ SPRINT_UNTIL_SECONDS = 900
 """After this long a player who never sprinted has found it not wanted."""
 
 
+MOUSE_BUTTONS = frozenset({"Left", "Right", "Middle"})
+"""Mouse buttons that read as a click; side buttons keep their numbers."""
+
+
 @dataclass(frozen=True, slots=True)
 class Controls:
     """What the keys and buttons the tips talk about are called now."""
@@ -55,15 +59,20 @@ def readable(label: str) -> str:
     """Write a binding's label the way a person would say it.
 
     Returns:
-        str: `Left click` for `Mouse Left`; other labels stay as they are.
+        str: `Left click` for `Mouse Left` (`Ctrl+Left click` with a
+        modifier); other labels, like `Mouse 4` and `Space`, stay as they
+        are.
 
     """
+    modifiers, plus, name = label.rpartition("+")
     # A binding's label is already in the language in use ("Egér Bal"),
     # so the translated device name counts too.
-    button = label.removeprefix("Mouse ").removeprefix(f"{tr("Mouse")} ")
-    return (
-        tr("{button} click", button=tr(button)) if button != label else label
-    )
+    button = name.removeprefix("Mouse ").removeprefix(f"{tr("Mouse")} ")
+    if button == name or button not in MOUSE_BUTTONS | {
+        tr(b) for b in MOUSE_BUTTONS
+    }:
+        return label
+    return f"{modifiers}{plus}{tr("{button} click", button=tr(button))}"
 
 
 @dataclass(frozen=True, slots=True)

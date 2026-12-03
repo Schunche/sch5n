@@ -129,6 +129,8 @@ def test_the_controls_tip_names_the_keys_that_are_set() -> None:
     )
     assert readable("Mouse Left") == "Left click"
     assert readable("Space") == "Space"
+    assert readable("Ctrl+Mouse Left") == "Ctrl+Left click"
+    assert readable("Mouse 4") == "Mouse 4"
     keys = Controls(left="Left", right="Right", jump="W", use="Z", place="X")
     hints = Hints(RATE)
     hints.tick(situation(seconds_played=1.0, controls=keys))
