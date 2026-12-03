@@ -1996,6 +1996,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             case _:
                 if self.book.on_title(pos):
                     self.book.cycle_filter()
+                    self.app.audio.play("ui_click", self.app.settings)
                     return True
                 smelt = self.furnace_book.entry_at(pos)
                 if smelt is not None:
