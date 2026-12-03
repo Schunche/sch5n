@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import struct
 import wave
 import zipfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import glfw
@@ -39,7 +41,6 @@ from sch5n.utility import path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from sch5n.client.resourcepacks import PackInfo, Source
 
@@ -105,6 +106,27 @@ def base(tmp_path: Path) -> Path:
             "textures/clip/1.png": png((2, 2), RED),
         },
     )
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "mkfifo") or not Path("/dev/zero").exists(),
+    reason="needs a system with pipes and devices",
+)
+def test_a_link_to_a_device_or_pipe_is_not_read_as_a_file(
+    tmp_path: Path,
+) -> None:
+    """A link to `/dev/zero`, which never ends, or to a pipe is skipped."""
+    pack = make_folder(
+        tmp_path / "pack", {"textures/tile/stone.png": png((2, 2), RED)}
+    )
+    (pack / "pack.json").symlink_to("/dev/zero")
+    (pack / "textures/tile/sand.png").symlink_to("/dev/zero")
+    os.mkfifo(pack / "textures/tile/dirt.png")
+    source, info = open_pack(pack)
+    assert info.usable
+    assert source.read("textures/tile/sand.png") is None
+    assert source.read("textures/tile/dirt.png") is None
+    assert source.read("textures/tile/stone.png") is not None
 
 
 def test_clean_refuses_paths_leaving_the_pack() -> None:
@@ -400,6 +422,32 @@ def test_a_picture_claiming_to_be_huge_is_not_unpacked(
     # A normal HD picture is fine.
     check_size(png_claiming(512, 512))
     check_size(b"not a png at all, but long enough to be looked at")
+
+
+def test_a_bitmap_or_gif_claiming_to_be_huge_is_not_unpacked(
+    tmp_path: Path, base: Path
+) -> None:
+    """A few bytes of BMP or GIF header cost gigabytes just the same."""
+    bmp = (
+        b"BM"
+        + struct.pack("<IHHI", 54, 0, 0, 54)
+        + struct.pack(
+            "<IiiHHIIiiII", 40, 30000, -30000, 1, 24, 0, 0, 0, 0, 0, 0
+        )
+    )
+    gif = (
+        b"GIF89a" + struct.pack("<HHBBB", 30000, 30000, 0x80, 0, 0) + bytes(20)
+    )
+    for name, data in (("bmp", bmp), ("gif", gif)):
+        with pytest.raises(ValueError, match="too big"):
+            check_size(data)
+        pack = make_folder(tmp_path / name, {"textures/tile/stone.png": data})
+        textures = TextureSource(ResourceStack(base, [open_stack_entry(pack)]))
+        assert tuple(textures.load("tile/stone")[0, 0]) == RED
+    small = bmp.replace(
+        struct.pack("<ii", 30000, -30000), struct.pack("<ii", 16, -16)
+    )
+    check_size(small)
 
 
 def test_animations_come_whole_from_one_pack(

@@ -18,8 +18,10 @@ if TYPE_CHECKING:
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 RGBA = 4
 """Bytes of a pixel."""
-HEADER_BYTES = 24
-"""Bytes of a PNG that hold its signature and its size."""
+HEADER_BYTES = 26
+"""Bytes of a PNG, GIF or BMP that hold its signature and its size."""
+BMP_OS2_HEADER = 12
+"""Size of the information header of an OS/2 bitmap, which has 16 bit sizes."""
 MAX_SIDE = 4096
 MAX_PIXELS = 4096 * 2048
 """Most a picture may be across, and in all. A resource pack can hold a PNG
@@ -27,20 +29,45 @@ that is a few kilobytes and claims to be tens of thousands of pixels wide,
 which would take gigabytes of memory to unpack."""
 
 
-def check_size(header: bytes) -> None:
-    """Refuse a PNG whose header claims an absurd size, before unpacking it.
+def _claimed_size(header: bytes) -> tuple[int, int] | None:
+    """Read the size a PNG, GIF or BMP header claims.
 
-    Other formats, and headers that are not PNG, pass: the decoder deals
-    with those.
+    Returns:
+        tuple[int, int] | None: Width and height, `None` for anything else
+        or a header too short to say.
+
+    """
+    if len(header) < HEADER_BYTES:
+        return None
+    if header.startswith(PNG_SIGNATURE):
+        return struct.unpack(">II", header[16:24])
+    if header.startswith((b"GIF87a", b"GIF89a")):
+        return struct.unpack("<HH", header[6:10])
+    if header.startswith(b"BM"):
+        # The header of 12 bytes is OS/2's, with 16 bit sizes; every other
+        # has 32 bit ones, and a height below zero is a top down picture.
+        if struct.unpack("<I", header[14:18])[0] == BMP_OS2_HEADER:
+            return struct.unpack("<HH", header[18:22])
+        width, height = struct.unpack("<ii", header[18:26])
+        return abs(width), abs(height)
+    return None
+
+
+def check_size(header: bytes) -> None:
+    """Refuse a picture whose header claims an absurd size, before unpacking.
+
+    PNG, GIF and BMP headers are read; other formats, and headers that are
+    none of these, pass: the decoder deals with those.
 
     Raises:
         ValueError: The picture is wider or taller than `MAX_SIDE`, or has
             more than `MAX_PIXELS` pixels.
 
     """
-    if len(header) < HEADER_BYTES or not header.startswith(PNG_SIGNATURE):
+    size = _claimed_size(header)
+    if size is None:
         return
-    width, height = struct.unpack(">II", header[16:HEADER_BYTES])
+    width, height = size
     if max(width, height) > MAX_SIDE or width * height > MAX_PIXELS:
         msg = f"The picture is {width} x {height} pixels, which is too big"
         raise ValueError(msg)
