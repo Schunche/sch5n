@@ -335,13 +335,14 @@ def listed(*, cheats: bool) -> list[str]:
     ]
 
 
-def completions(
+def completions(  # ruff: ignore[too-many-arguments]
     text: str,
     players: Iterable[str],
     items: Iterable[str],
     *,
     cheats: bool = True,
     made: Iterable[str] | None = None,
+    me: str = "",
 ) -> list[str]:
     """Words that could finish the last word of a chat line.
 
@@ -351,6 +352,7 @@ def completions(
     are skipped for players; items use underscores. Without `cheats` the
     cheat commands and their cheat arguments are left out. `/recipes` offers
     the items in `made` (those with a recipe) instead of all of `items`.
+    `/msg` leaves out `me`, the sender, who cannot whisper to themselves.
 
     Returns:
         list[str]: Sorted candidates for the word being typed.
@@ -367,6 +369,8 @@ def completions(
         typed = [word.lower() for word in words[1:-1]]
         if command in {"recipes", "recipe"} and made is not None:
             items = made
+        if command == "msg":
+            players = [name for name in players if name != me]
         pool = [
             word
             for word in _arguments(

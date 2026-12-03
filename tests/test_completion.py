@@ -107,3 +107,10 @@ def test_pets_offers_call_with_cheats_only() -> None:
     assert offered("/pets ") == ["call"]
     assert offered("/pets call ") == []
     assert completions("/pets ", PLAYERS, ITEMS, cheats=False) == []
+
+
+def test_whisper_does_not_offer_yourself() -> None:
+    """Nobody can whisper to themselves, but others take their own name."""
+    assert completions("/msg ", PLAYERS, ITEMS, me="Alice") == ["Bob"]
+    assert completions("/w ", PLAYERS, ITEMS, me="Alice") == ["Bob"]
+    assert completions("/tp ", PLAYERS, ITEMS, me="Alice") == PLAYERS
