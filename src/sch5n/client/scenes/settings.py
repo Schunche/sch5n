@@ -380,6 +380,11 @@ BUTTON_HINTS: dict[str, str] = {
     "discard": "Goes to the main menu and gives up what was not saved.",
 }
 """What the footer buttons do, for the same line."""
+STEAM_GONE = (
+    "Steam is not running, so friends cannot join. Start Steam and restart "
+    "the game."
+)
+"""Told when a button for Steam friends is used after Steam went away."""
 BACK_HINT = "Back to the game. Esc does the same."
 FOCUS_LOST_NOTE = (
     "The window lost focus, so the menu opened. Click Resume to play on."
@@ -2150,9 +2155,10 @@ class SettingsScene(Scene):
         elif game.friends_open:
             game.close_to_friends()
             self.message = tr("Friends can no longer join (players stay)")
-        else:
-            game.open_to_friends()
+        elif game.open_to_friends():
             self.message = tr("Steam friends can join from their friends list")
+        else:
+            self.complain(tr(STEAM_GONE))
         self.layout()
 
     def row_index(self, row: Row) -> int:

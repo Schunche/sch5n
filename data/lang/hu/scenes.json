@@ -181,6 +181,7 @@
  "Giving up in {seconds} s": "Feladás {seconds} mp múlva",
  "No word from the server for {seconds} s. Waiting...": "A szerver {seconds} mp óta nem válaszol. Várakozás...",
  "Steam is not running": "A Steam nem fut",
+ "Steam is not running, so friends cannot join. Start Steam and restart the game.": "A Steam nem fut, ezért a barátok nem tudnak csatlakozni. Indítsd el a Steamet, majd indítsd újra a játékot.",
  "Generating world": "Világ generálása",
  "Loading world": "Világ betöltése",
  "Esc cancels": "Esc megszakítja",

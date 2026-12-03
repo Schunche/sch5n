@@ -109,7 +109,11 @@ from sch5n.client.render.minimap import (
 )
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
-from sch5n.client.scenes.settings import FOCUS_LOST_NOTE, SettingsScene
+from sch5n.client.scenes.settings import (
+    FOCUS_LOST_NOTE,
+    STEAM_GONE,
+    SettingsScene,
+)
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
 from sch5n.client.touch import Hold, Tap, TouchControls, TouchOutput
@@ -749,7 +753,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         """
         if not self.open_to_friends():
-            return tr("Steam is not running")
+            return tr(STEAM_GONE)
         if not self.app.steam.invite_friends():
             return tr("Steam could not open the invite window")
         return tr("Pick friends to invite in the Steam overlay")

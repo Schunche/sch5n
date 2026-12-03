@@ -653,9 +653,25 @@ def fake_game(**extra: Any) -> SimpleNamespace:
     game.save_copy = lambda: "Copy"
     game.invite_friends = lambda: "Invited"
     game.close_to_friends = lambda: game.calls.append("close")
-    game.open_to_friends = lambda: game.calls.append("open")
+    game.open_to_friends = lambda: bool(game.calls.append("open") or True)
     game.__dict__.update(extra)
     return game
+
+
+def test_friends_button_says_when_steam_went_away(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Opening to friends does not claim success after Steam stopped."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    game = fake_game()
+    scene = open_page(app, Page.VIDEO)
+    scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
+    scene._click_world_button("friends")
+    assert "Steam friends can join" in scene.message
+    game.open_to_friends = lambda: False
+    scene._click_world_button("friends")
+    assert "restart the game" in scene.message
+    scene.on_exit()
 
 
 def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
