@@ -1106,11 +1106,22 @@ def test_chat_is_rate_limited(server: Server, content: Content) -> None:
     step(server, [alice], 2)
     said = [m for m in alice.chat if m.kind is ChatKind.CHAT]
     assert len(said) == CHAT_BURST
-    assert any(m.kind is ChatKind.SYSTEM for m in alice.chat)
+    warnings = [
+        m for m in alice.chat if m.text == "You are sending messages too fast."
+    ]
+    # Three dropped messages, one warning: more would fill the chat.
+    assert len(warnings) == 1
     step(server, [alice], CHAT_REFILL_TICKS)
     alice.say("again")
     step(server, [alice], 2)
     assert ("chat", "alice", "again") in lines(alice)
+    # Once a message got through, the next flood is warned about again.
+    for number in range(CHAT_BURST + 2):
+        alice.say(f"more {number}")
+    step(server, [alice], 2)
+    assert [m.text for m in alice.chat].count(warnings[0].text) == len(
+        warnings
+    ) + 1
 
 
 def test_leaving_is_announced_and_history_is_given(

@@ -133,6 +133,7 @@ def test_kicks_can_give_a_reason(server: Server, content: Content) -> None:
     step(server, [alice, bob], 3)
     assert bob.error == "Kicked by the host: being loud"
     assert not server.bans.bans
+    assert "bob was kicked" in said(alice)
     assert try_join(server, content, "bob").state is SessionState.PLAYING
 
 
@@ -337,6 +338,17 @@ def test_name_taken_is_explained(server: Server, content: Content) -> None:
     assert "'sam' is taken, so you are called sam 2." in said(second)
 
 
+def test_names_differing_in_case_are_taken(
+    server: Server, content: Content
+) -> None:
+    """A kick of `sam` must not hit `Sam`, so the second one is renamed."""
+    join(server, content, "Sam")
+    second = join(server, content, "sam")
+    step(server, [second])
+    assert "'sam' is taken, so you are called sam 2." in said(second)
+    assert [c.name for c in server.clients] == ["Sam", "sam 2"]
+
+
 def test_another_version_is_explained(
     server: Server, content: Content
 ) -> None:
@@ -352,7 +364,8 @@ def test_another_version_is_explained(
     server.step()
     reasons = [m.reason for m in connection.receive() if m.type == "reject"]
     assert len(reasons) == 1
-    assert "another version" in reasons[0]
+    assert "newer version" in reasons[0]
+    assert "Update your game" in reasons[0]
     assert f"yours is {PROTOCOL_VERSION - 1}" in reasons[0]
 
 

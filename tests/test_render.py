@@ -1410,7 +1410,7 @@ def test_worlds_are_saved_unless_asked_not_to(app: App) -> None:
     assert "already exists" in new_world.message
 
 
-def test_guests_save_a_copy(app: App) -> None:
+def test_guests_save_a_copy(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     """Players in someone else's game can keep the world on their computer."""
     host = Server(app.content, load_start_map(app), name="Host's world")
     guest_session = ClientSession(host.connect_local(), app.content, "Guest")
@@ -1421,6 +1421,15 @@ def test_guests_save_a_copy(app: App) -> None:
     ids = [b.id for b in settings.buttons]
     assert "copy" in ids
     assert "discard" not in ids
+    # Leaving does not save anything for a guest, and says so.
+    leave = footer_button(settings, "menu")
+    assert leave.label == "Leave Server"
+    settings.focus.index = None
+    center = leave.rect.center
+    monkeypatch.setattr(
+        type(app.window), "mouse_pos", property(lambda _: center)
+    )
+    assert settings._hint() == "Leaves the server and goes to the main menu."  # ruff: ignore[private-member-access]
     settings.on_event(click(footer_button(settings, "copy").rect.center))
     assert "Host's world" in settings.message
 

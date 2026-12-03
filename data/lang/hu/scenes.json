@@ -349,6 +349,8 @@
  "Lets Steam friends join from their friends list, or not.": "A Steam-barátok csatlakozhatnak a barátlistáról, vagy nem.",
  "Saves the world you see here as a new world on this computer.": "Új világként elmenti ezen a gépen a világot, amit itt látsz.",
  "Saves the world and goes to the main menu.": "Elmenti a világot, és a főmenübe lép.",
+ "Leave Server": "Kilépés a szerverből",
+ "Leaves the server and goes to the main menu.": "Elhagyja a szervert, és a főmenübe lép.",
  "Goes to the main menu and gives up what was not saved.": "A főmenübe lép, és eldobja, ami nincs elmentve.",
  "Back to the game. Esc does the same.": "Vissza a játékba. Az Esc ugyanezt teszi.",
  "Syncs frames to the screen: no tearing, and the rate follows it.": "Együtt frissül a képernyővel: nincs szakadás, a ráta követi.",

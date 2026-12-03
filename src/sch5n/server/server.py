@@ -289,6 +289,9 @@ class _Client:
     sent_chest: ChestState | None = None
     muted: bool = False
     chat_limit: RateLimit = field(default_factory=RateLimit)
+    chat_warned: bool = False
+    """Whether the player was told to slow down since a message last got
+    through: once is enough, more lines would only fill their chat."""
     ping_limit: Bucket = field(
         default_factory=lambda: Bucket(PING_BURST, PING_REFILL_TICKS)
     )
@@ -926,9 +929,11 @@ class Server:
 
     def _unique_name(self, wanted: str) -> str:
         name = sanitize(wanted, MAX_NAME_LENGTH) or "Player"
-        taken = {c.name for c in self.clients if c.player_id is not None}
+        # Names differing in case alone would be told apart by nobody, and
+        # a command on one (`kick alice`) would hit the other.
+        taken = {fold(c.name) for c in self.clients if c.player_id is not None}
         candidate, number = name, 2
-        while candidate in taken:
+        while fold(candidate) in taken:
             suffix = f" {number}"
             candidate = name[: MAX_NAME_LENGTH - len(suffix)] + suffix
             number += 1
@@ -936,11 +941,18 @@ class Server:
 
     def _hello(self, client: _Client, hello: Hello) -> None:
         if hello.protocol != PROTOCOL_VERSION:
+            newer = hello.protocol < PROTOCOL_VERSION
             _reject(
                 client,
-                "This server runs another version of the game (network "
-                f"version {PROTOCOL_VERSION}, yours is {hello.protocol}). "
-                "Everyone needs the same version.",
+                "This server runs "
+                + ("a newer" if newer else "an older")
+                + " version of the game (network version "
+                f"{PROTOCOL_VERSION}, yours is {hello.protocol}). "
+                + (
+                    "Update your game to join."
+                    if newer
+                    else "Ask the host to update, or use the same version."
+                ),
             )
             return
         if hello.content != self.fingerprint:
@@ -1126,13 +1138,16 @@ class Server:
         if not text:
             return
         if not client.chat_limit.allow(self.game.ticks):
-            client.connection.send(
-                ChatMessage(
-                    kind=ChatKind.SYSTEM,
-                    text="You are sending messages too fast.",
+            if not client.chat_warned:
+                client.chat_warned = True
+                client.connection.send(
+                    ChatMessage(
+                        kind=ChatKind.SYSTEM,
+                        text="You are sending messages too fast.",
+                    )
                 )
-            )
             return
+        client.chat_warned = False
         if text.startswith("/"):
             self._record(COMMAND, client.name, text)
             self._command(client, text)
@@ -1201,6 +1216,7 @@ class Server:
         if command == "kick":
             _kick(target, _sent_away("Kicked", actor, rest))
             reply(f"Kicked {target.name}.")
+            self.say(f"{target.name} was kicked")
         else:
             target.muted = command == "mute"
             done = "muted" if target.muted else "unmuted"

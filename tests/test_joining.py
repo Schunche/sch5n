@@ -590,9 +590,9 @@ def test_another_version_is_refused_in_words(
     type_address(screen, f"127.0.0.1:{host.port}")
     run_until(screen, host)
     assert screen.message == (
-        f"This server runs another version of the game (network version"
-        f" {PROTOCOL_VERSION}, yours is {PROTOCOL_VERSION + 1}). Everyone"
-        " needs the same version."
+        f"This server runs an older version of the game (network version"
+        f" {PROTOCOL_VERSION}, yours is {PROTOCOL_VERSION + 1}). Ask the"
+        " host to update, or use the same version."
     )
     assert_back_to_browsing(screen)
     # Nothing was remembered, and the next attempt can work.
@@ -708,6 +708,20 @@ def test_connection_reasons_are_told_in_hungarian() -> None:
             assert "Message too large" not in said
 
 
+def test_version_refusals_are_told_in_hungarian() -> None:
+    """Both directions of a version mismatch have a translation."""
+    set_language("hu")
+    for word, end in (("newer", "Update your game to join."), ("older", "")):
+        english = (
+            f"This server runs a{"n" if word == "older" else ""} {word}"
+            " version of the game (network version 2, yours is 1). "
+            + (end or "Ask the host to update, or use the same version.")
+        )
+        said = describe_end(english, joined=False)
+        assert said != english
+        assert "version" not in said
+
+
 def test_joining_remembers_the_server_for_one_click_rejoin(
     app: App, screen: MultiplayerScene, host: Server
 ) -> None:
@@ -820,6 +834,20 @@ def test_the_game_ends_behind_the_settings_too(app: App, host: Server) -> None:
     assert isinstance(scene, MainMenu)
     assert scene.notice == "The server was shut down."
     app.switch(scene)
+
+
+def test_leaving_on_purpose_leaves_no_notice(app: App, host: Server) -> None:
+    """The game behind the pause menu does not scold a player who left."""
+    game = guest_in(app, host)
+    host.step()
+    game.tick()
+    game.leave()
+    menu = MainMenu(app)
+    app.switch(menu)
+    host.step()
+    game.tick()
+    assert app.pending_scene is None or app.pending_scene is menu
+    assert not menu.notice
 
 
 def test_a_long_notice_fits_the_menu(app: App) -> None:
