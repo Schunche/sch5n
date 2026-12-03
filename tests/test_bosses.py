@@ -121,6 +121,9 @@ def test_a_summoning_item_does_nothing_out_of_place(
     game._summon(game.player, item, TickInput(place=True, target=(0, 0)))  # ruff: ignore[private-member-access]
     assert not any(m.kind.boss for m in game.mobs.values())
     assert game.player.inventory.held is not None
+    assert (
+        "The call goes unanswered: use it in the tundra" in game.announcements
+    )
 
 
 @pytest.mark.parametrize("name", NAMES)

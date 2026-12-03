@@ -554,6 +554,13 @@ GLOB_SCAN = 12
 """Rows below where a glob struck that are searched for the ground."""
 SUMMON_TRIES = 30
 """Spots tried when a summoning item calls a boss."""
+SUMMON_PLACES = {
+    "frost_warden": "in the tundra",
+    "dune_pharaoh": "in a desert or badlands",
+    "bog_hag": "in a swamp or jungle",
+    "abyss_wyrm": "deep underground",
+}
+"""Where each summoning item works, as the call that fails says it."""
 CAVE_BOSS_TRIES = 16
 """Spots looked at in one go for a boss of the caves to come to."""
 CAVE_BOSS_NEAR = 5
@@ -3811,7 +3818,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
         elif self.rules.spawns <= 0:
             self.announcements.append("Nothing answers in peaceful lands")
         elif not self._boss_place(kind, player):
-            where = "deep underground" if kind.caves else "in its own lands"
+            where = SUMMON_PLACES.get(kind.name, "in its own lands")
             self.announcements.append(
                 f"The call goes unanswered: use it {where}"
             )
