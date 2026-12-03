@@ -833,7 +833,7 @@ def test_leaving_on_purpose_leaves_no_notice(app: App, host: Server) -> None:
     host.step()
     game.tick()
     assert app.pending_scene is None or app.pending_scene is menu
-    assert menu.notice == ""
+    assert not menu.notice
 
 
 def test_a_long_notice_fits_the_menu(app: App) -> None:
