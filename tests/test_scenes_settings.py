@@ -27,6 +27,7 @@ from sch5n.client.scenes.settings import (
     Page,
     SettingsScene,
 )
+from sch5n.client.ui_sound import note_pick, take_picked
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -983,6 +984,15 @@ def test_letting_go_of_an_effects_slider_makes_a_click_to_hear_it(
         MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
     )
     assert "ui_click" not in app.audio.played
+
+
+def test_enter_on_a_slider_row_does_not_click(app: App) -> None:
+    """A slider takes Left and Right; Enter on it does nothing, silently."""
+    scene = open_page(app, Page.AUDIO)
+    take_picked()
+    note_pick("row:0")
+    scene._press_row(0)
+    assert not take_picked()
 
 
 def test_the_pause_menu_reads_as_one(

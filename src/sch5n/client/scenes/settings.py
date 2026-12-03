@@ -61,6 +61,7 @@ from sch5n.client.ui import (
     specs,
     wrap_to_width,
 )
+from sch5n.client.ui_sound import take_picked
 from sch5n.client.video import (
     DESKTOP,
     FPS_LIMITS,
@@ -2551,7 +2552,7 @@ class SettingsScene(Scene):
         """Do what a click on the row's first button does."""
         match self.rows[index]:
             case OptionRow(option) if option in VOLUMES:
-                pass
+                take_picked()  # a slider takes Left and Right, not a click
             case OptionRow(option) if option in TEXT_OPTIONS:
                 if option is Option.PLAYER_NAME and self.app.steam_name:
                     self.message = tr(
