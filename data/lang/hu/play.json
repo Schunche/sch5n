@@ -108,6 +108,8 @@
   "By hand": "Kézzel",
   "{title}: {station}": "{title}: {station}",
   "Point at a recipe": "Mutass egy receptre",
+  "Missing: {items}": "Hiányzik: {items}",
+  "Needs a workstation nearby: {station}": "Közeli műhely kell hozzá: {station}",
   "Point at a recipe, or click the title to filter by station": "Mutass egy receptre, vagy kattints a címre az állomás szerinti szűréshez",
   "No recipes yet. Pick up items to find out what they make.": "Még nincs recept. Szedj fel tárgyakat, és megtudod, mit lehet belőlük készíteni.",
   "Alembic": "Lepárló",

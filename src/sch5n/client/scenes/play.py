@@ -91,7 +91,7 @@ from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.player_colors import player_color
 from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
-from sch5n.client.recipe_book import RecipeBook, can_fill
+from sch5n.client.recipe_book import RecipeBook, fill_refusal
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
 from sch5n.client.render.minimap import (
@@ -1982,9 +1982,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     return True
                 index = self.book.entry_at(pos)
                 if index is not None:
-                    if not can_fill(
+                    reason = fill_refusal(
                         self.book.entries[index], self.world.inventory
-                    ):
+                    )
+                    if reason is not None:
+                        self.show_notice(reason, UNUSED_NOTICE_TICKS)
                         self.app.audio.play("deny", self.app.settings)
                     self.session.inventory(
                         InventoryAction.FILL_RECIPE_ALL

@@ -267,33 +267,55 @@ def twin_entries(book: list[Entry]) -> frozenset[int]:
 
 
 def have(inventory: Inventory) -> dict[str, int]:
-    """Count the items in the inventory's slots.
+    """Count the items in the inventory's slots and its crafting grid.
+
+    Laying a recipe out puts the grid back into the inventory first, so
+    what lies in the grid counts as held.
 
     Returns:
         dict[str, int]: Amount by item name.
 
     """
     totals: dict[str, int] = {}
-    for slot in inventory:
+    for slot in (*inventory, *inventory.crafting):
         if slot is not None:
             name = slot.item.name
             totals[name] = totals.get(name, 0) + slot.amount
     return totals
 
 
-def can_fill(entry: Entry, inventory: Inventory) -> bool:
-    """Whether laying a recipe out in the crafting grid can work.
+MISSING_SHOWN = 3
+"""Most missing ingredients a refusal names; the rest are left out."""
 
-    The inventory must hold what it uses and, if it needs a station, have
-    one in reach.
+
+def fill_refusal(entry: Entry, inventory: Inventory) -> str | None:
+    """Say why laying a recipe out in the crafting grid does nothing.
 
     Returns:
-        bool: True if the server would fill the grid.
+        str | None: What is missing: the ingredients, else the station;
+        `None` when the recipe can be laid out.
 
     """
+    totals = have(inventory)
+    lacking = [
+        (need.amount - sum(totals.get(i.name, 0) for i in need.choices), need)
+        for need in entry.needs
+    ]
+    lacking = [(short, need) for short, need in lacking if short > 0]
+    if lacking:
+        names = [
+            f"{short} {tr(need.choices[0].spec.name)}"
+            for short, need in lacking[:MISSING_SHOWN]
+        ]
+        if len(lacking) > MISSING_SHOWN:
+            names.append("...")
+        return tr("Missing: {items}", items=", ".join(names))
     if entry.station and entry.station not in inventory.stations:
-        return False
-    return can_make(entry, have(inventory))
+        return tr(
+            "Needs a workstation nearby: {station}",
+            station=tr(station_label(entry.station)),
+        )
+    return None
 
 
 def can_make(entry: Entry, totals: dict[str, int]) -> bool:

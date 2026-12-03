@@ -15,6 +15,7 @@ from sch5n.client.recipe_book import (
     RecipeBook,
     can_make,
     entries,
+    fill_refusal,
     have,
 )
 from sch5n.client.style import Style
@@ -88,6 +89,40 @@ def test_what_can_be_made(content: Content) -> None:
     assert not can_make(entry, have(inventory))
     inventory.slots[2] = ItemStack(content.items["stick"], 1)
     assert can_make(entry, have(inventory))
+
+
+def test_a_refused_recipe_says_what_is_missing(content: Content) -> None:
+    """Clicking a recipe that cannot be laid out names the shortfall."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.stations = frozenset({"bench"})
+    entry = entry_for(content, "wooden_pickaxe")
+    inventory.slots[0] = ItemStack(content.items["oak_planks"], 3)
+    inventory.slots[1] = ItemStack(content.items["stick"], 1)
+    assert fill_refusal(entry, inventory) == "Missing: 1 Stick"
+    inventory.slots[2] = ItemStack(content.items["stick"], 1)
+    assert fill_refusal(entry, inventory) is None
+
+
+def test_a_recipe_of_a_station_out_of_reach_names_it(
+    content: Content,
+) -> None:
+    """With the ingredients in hand, the missing station is named."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = next(e for e in entries(content) if e.station == "smithy")
+    for slot, need in enumerate(entry.needs):
+        inventory.slots[slot] = ItemStack(need.choices[0], need.amount)
+    assert fill_refusal(entry, inventory) == (
+        "Needs a workstation nearby: Smithy"
+    )
+    inventory.stations = frozenset({"smithy"})
+    assert fill_refusal(entry, inventory) is None
+
+
+def test_items_in_the_crafting_grid_count_as_held(content: Content) -> None:
+    """A recipe is laid out after the grid is cleared, so the grid counts."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.crafting[0] = ItemStack(content.items["oak_planks"], 3)
+    assert have(inventory) == {"oak_planks": 3}
 
 
 def test_scrolling_stays_in_bounds(content: Content, ui: Style) -> None:
