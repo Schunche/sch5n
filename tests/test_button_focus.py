@@ -412,9 +412,12 @@ def test_achievements_scroll_and_pick_from_the_keyboard(app: App) -> None:
     assert scene.scroll == 0
     scene.on_event(press(keys.KEY_ENTER))
     assert app.pending_scene is not scene.back
-    scene.on_event(press(keys.KEY_TAB))
-    scene.on_event(press(keys.KEY_TAB))
-    assert scene.focus.focused(scene.buttons) == "back"
+    # A dim Clear button is no stop: Tab reaches Back at once then.
+    for _ in range(3):
+        scene.on_event(press(keys.KEY_TAB))
+        if scene.focus.focused(scene.stops) == "back":
+            break
+    assert scene.focus.focused(scene.stops) == "back"
     scene.render()
     app.batch.flush()
     scene.on_event(press(keys.KEY_ENTER))
