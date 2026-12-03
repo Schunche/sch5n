@@ -9,7 +9,7 @@ from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
-from sch5n.client.ui import wrap_to_width
+from sch5n.client.ui import visible_part, wrap_to_width
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.game.session import MAX_SIGN
 from sch5n.i18n import tr
@@ -231,17 +231,26 @@ class SignBox:
         )
         edit = self.edit
         x, y = field.x + px(6), field.center[1]
-        start, end = edit.selection
+        # A long line shows its end, where the caret is, not off the box.
+        first, shown = visible_part(
+            text, edit.text, edit.caret, size, field.w - px(12)
+        )
+        last = first + len(shown)
+        start, end = (min(max(edge, first), last) for edge in edit.selection)
         if start != end:
-            a = text.measure(edit.text[:start], size)[0] if start else 0
-            b = text.measure(edit.text[:end], size)[0]
+            a = (
+                text.measure(edit.text[first:start], size)[0]
+                if start > first
+                else 0
+            )
+            b = text.measure(edit.text[first:end], size)[0]
             batch.shape(
                 (x + a, y - line_h / 2, b - a, line_h),
                 rgba(style.color("accent"), 0.4),
             )
         text.draw(
             batch,
-            edit.text,
+            shown,
             (x, y),
             TextStyle(
                 size=size,
@@ -251,8 +260,8 @@ class SignBox:
         )
         if caret:
             cx = (
-                text.measure(edit.text[: edit.caret], size)[0]
-                if edit.caret
+                text.measure(edit.text[first : edit.caret], size)[0]
+                if edit.caret > first
                 else 0
             )
             batch.shape(

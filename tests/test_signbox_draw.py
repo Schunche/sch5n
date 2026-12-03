@@ -133,3 +133,18 @@ def test_clipboard_keys_reach_the_field() -> None:
     paste = KeyEvent(key=keys.KEY_V, action=keys.PRESS, mods=keys.MOD_CONTROL)
     box.handle(paste, lambda: "pasted")
     assert box.edit.text == "pasted"
+
+
+def test_a_long_line_scrolls_to_keep_the_caret_in_the_field(ui: Style) -> None:
+    """The text does not run out of the box; the part with the caret shows."""
+    box = SignBox()
+    box.start((0, 0), "x" * 50 + "END")
+    batch, text = MagicMock(), text_renderer()
+    box.draw(batch, text, ui, (300, 300), caret=True)
+    field = box.field_rect
+    assert field is not None
+    line = text.draw.call_args_list[-1]
+    assert line.args[1].endswith("END")
+    assert line.args[2][0] + len(line.args[1]) * CHAR_WIDTH <= field.right
+    caret = batch.shape.call_args_list[-1].args[0]
+    assert field.x <= caret[0] <= field.right
