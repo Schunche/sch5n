@@ -48,8 +48,8 @@ VARIANTS: dict[str, str] = {
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
     "{left} and {right} move, {jump} jumps. {use} mines, {place} places.": (
-        "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
-        " it, tap to place."
+        "The joystick moves you, {jump} jumps. Hold a finger on a block to"
+        " mine it, tap to place."
     ),
     "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
     " {use} eats what you hold.": (

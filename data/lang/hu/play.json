@@ -205,6 +205,6 @@
   "Drop": "Eldob",
   "Drag: move   Tap: ping   Hold: waypoint (on one: remove)": "Húzás: mozgatás   Koppintás: jelzés   Nyomva tartás: útpont (rajta: törlés)",
   "No saved worlds yet. Tap New World.": "Még nincs mentett világ. Koppints az Új világ gombra.",
-  "The stick moves you, {jump} jumps. Hold a finger on a block to mine it, tap to place.": "A bot mozgat, {jump}: ugrás. Tartsd az ujjad egy blokkon a bányászáshoz, koppints a lerakáshoz.",
+  "The joystick moves you, {jump} jumps. Hold a finger on a block to mine it, tap to place.": "A joystick mozgat, {jump}: ugrás. Tartsd az ujjad egy blokkon a bányászáshoz, koppints a lerakáshoz.",
   "Center": "Közép"
 }
