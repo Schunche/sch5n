@@ -101,6 +101,7 @@ RULES: dict[str, list[Rule]] = {
         (r" \((?:F5|PgDn|PgUp)\)", ""),
         (r"\b(?:[Rr]ight|[Ll]eft) click\b", "tap"),
         (r"\b[Cc]lick\b", "tap"),
+        (r"\b[Cc]licks\b", "taps"),
     ),
     "hu": _rules(
         (r" \(shift \+ kattintás\)", ""),
