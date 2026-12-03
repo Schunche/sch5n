@@ -96,7 +96,7 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.signbox import SignBox
 from sch5n.client.soundscape import Soundscape, craft_sound, heard_from
-from sch5n.client.touch import Tap, TouchControls, TouchOutput
+from sch5n.client.touch import Hold, Tap, TouchControls, TouchOutput
 from sch5n.client.trash_slot import TrashSlots
 from sch5n.client.ui import (
     PANEL_PAD,
@@ -331,6 +331,7 @@ TOUCH_CONTROLS = Controls(
     smart_cursor=None,
     sort=None,
     sprint=None,
+    split="Long press",
 )
 """The controls the tips name with the touch controls on."""
 
@@ -1525,7 +1526,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.session.close_chest()
             self.session.inventory(InventoryAction.CLOSE)
 
-    def _on_action(self, action: Action) -> None:  # ruff: ignore[complex-structure]
+    def _on_action(self, action: Action) -> None:  # ruff: ignore[complex-structure, too-many-branches]
         inventory = self.session.inventory
         match action:
             case Action.INVENTORY:
@@ -1534,6 +1535,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self._jump_requested = True
             case Action.DEBUG:
                 self.debug = not self.debug
+            case Action.SETTINGS:  # the Menu button of touch screens
+                self._open_settings()
             case Action.MINIMAP | Action.WORLD_MAP:
                 self._toggle_map(action)
             case Action.ZOOM_IN | Action.ZOOM_OUT:
@@ -2010,9 +2013,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if event.mods & keys.MOD_SHIFT and not right:
             self.mouse.begin_sweep(Spot(SpotKind.CHEST, slot), event.pos)
         else:
-            if self._chest_voids() and self.world.inventory.cursor is not None:
+            inventory, chest = self.world.inventory, self.world.chest
+            if self._chest_voids() and inventory.cursor is not None:
                 self.app.audio.play("crumple", self.app.settings)
             self.session.click_chest(slot, right=right)
+            if (
+                not right
+                and inventory.cursor is None
+                and chest is not None
+                and slot < len(chest)
+                and chest[slot] is not None
+            ):
+                self.mouse.lift_chest(slot)
         return True
 
     def _chest_voids(self) -> bool:
@@ -2243,7 +2255,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Type into the box of the sign being written on."""
         window = self.app.window
         done = self.sign_box.handle(
-            event,
+            self.sign_box.keyed(event),
             lambda: window.clipboard,
             lambda value: setattr(window, "clipboard", value),
         )
@@ -2256,6 +2268,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if isinstance(event, CharEvent) and self._skip_char:
             self._skip_char = False
             return
+        event = self.chat.keyed(event)
         if (
             isinstance(event, MouseButtonEvent)
             and event.pressed
@@ -2588,10 +2601,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         A hand with a stack on it is not scrolling: it drags the stack.
 
         Returns:
-            bool: True over a recipe list, the palette, a long chest or a
-            bag that scrolls, while the inventory is open.
+            bool: True over the lines of the open chat, a recipe list, the
+            palette, a long chest or a bag that scrolls, while the
+            inventory is open.
 
         """
+        log = self.chat.log_rect
+        if self.chat.open and log is not None and log.contains_point(*pos):
+            return True
         if not self.inventory_open or self.world.inventory.cursor is not None:
             return False
         if self._palette_at(pos):
@@ -2619,8 +2636,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     self._on_action(output)
                 case Tap(pos=pos):
                     self._on_tap(pos)
+                case Hold(pos=pos):
+                    self._on_hold(pos)
                 case _:
                     self.on_event(output)
+
+    def _on_hold(self, pos: tuple[float, float]) -> None:
+        """Do the right click of a finger that rested on a stack.
+
+        In the bag, the grid or a chest it lifts half of the stack the
+        finger came down on, or puts one down from a stack in hand.
+        """
+        if not self.inventory_open:
+            return
+        chest = self._chest_slot_at(pos)
+        if chest is not None:
+            if self.mouse.hold_chest(chest):
+                self.session.click_chest(chest)
+                self.session.click_chest(chest, right=True)
+        elif not self._palette_at(pos):
+            slot = self._slot_under(pos)
+            if slot is not None:
+                self.mouse.hold(slot, self.world.inventory)
 
     def _on_tap(self, pos: tuple[float, float]) -> None:
         """Use what a quick tap on the world touched.
@@ -2849,6 +2886,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 and sum(s is not None for s in self.world.inventory.slots)
                 >= CROWDED_STACKS,
                 sprinted=self._sprinted,
+                bag_open=self.inventory_open,
             )
         )
         if shown is not None:
@@ -3707,7 +3745,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._skip_char = False
         if self._touch_on:
             self._show_touch()
-            self.touch.tick()
+            self._run_touch(self.touch.tick())
         self._advance(self._input())
         self._jump_requested = False
         if self.ticks % (AUTOSAVE_SECONDS * self.app.tick_rate) == 0:
@@ -3860,6 +3898,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.ui,
             app.screen,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
+            touch=self._touch_on,
         )
         self._draw_link_tooltip()
         if plan.debug is not None:
@@ -3894,6 +3933,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.tick_rate,
                 self._pointer(),
                 hang=self._touch_on,
+                touch=self._touch_on,
             ),
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )

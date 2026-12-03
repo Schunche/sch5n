@@ -9,6 +9,7 @@ from sch5n.client import keys
 from sch5n.client.keybinds import Action
 from sch5n.client.touch import (
     MOUSE_FINGER,
+    Hold,
     Tap,
     TouchControls,
     TouchScreen,
@@ -394,6 +395,67 @@ def test_leaving_the_game_does_not_tap_a_list_a_finger_rests_on() -> None:
     touch.handle(down(1, (400.0, 300.0)), everywhere)
     assert touch.release_all() == []
     assert touch.fingers == 0
+
+
+def rest(touch: TouchControls, ticks: int) -> list[object]:
+    """Tick the controls and collect what comes out.
+
+    Returns:
+        list: The outputs of every tick.
+
+    """
+    out: list[object] = []
+    for _ in range(ticks):
+        out.extend(touch.tick())
+    return out
+
+
+def test_a_finger_resting_on_the_gui_holds_once() -> None:
+    """Long enough in place, a finger on the GUI makes a `Hold`.
+
+    A quick tap, or a drag, makes none.
+    """
+    touch = controls()
+    touch.scrollable = nowhere
+    slot = (400.0, 300.0)
+    touch.handle(down(1, slot), everywhere)
+    assert rest(touch, touch.long_ticks - 1) == []
+    assert rest(touch, touch.long_ticks) == [Hold(slot)]
+    assert touch.handle(up(1, slot), everywhere) == [
+        MouseMoveEvent(slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, slot),
+    ]
+    touch.handle(down(2, slot), everywhere)
+    rest(touch, touch.long_ticks - 1)
+    touch.handle(up(2, slot), everywhere)
+    assert rest(touch, touch.long_ticks) == []
+    touch.handle(down(3, slot), everywhere)
+    touch.handle(move(3, (slot[0] + 80, slot[1])), everywhere)
+    assert rest(touch, 2 * touch.long_ticks) == []
+
+
+def test_holding_a_list_presses_first_and_is_no_scroll() -> None:
+    """The press a list waits with is made when the hold comes."""
+    touch = controls()
+    touch.scrollable = everywhere
+    slot = (400.0, 300.0)
+    touch.handle(down(1, slot), everywhere)
+    assert rest(touch, touch.long_ticks) == [
+        MouseMoveEvent(slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, slot),
+        Hold(slot),
+    ]
+    assert touch.handle(up(1, slot), everywhere) == [
+        MouseMoveEvent(slot),
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, slot),
+    ]
+
+
+def test_a_finger_on_the_world_never_holds_the_gui() -> None:
+    """Resting on the world mines; it is not a `Hold`."""
+    touch = controls()
+    touch.handle(down(1, FAR), nowhere)
+    assert rest(touch, 3 * touch.long_ticks) == []
 
 
 def test_two_fingers_on_the_world_pinch_to_zoom() -> None:

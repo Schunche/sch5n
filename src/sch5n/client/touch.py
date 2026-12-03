@@ -14,7 +14,9 @@ Each finger gets a role when it comes down, and keeps it until it leaves:
 - the GUI (the hotbar, the open inventory, or everything while a menu like
   the chat is in front): a pretend mouse with the left button held; on a
   list that scrolls (`scrollable`) the press waits for the finger to let go,
-  and a finger that drags up or down scrolls the list instead;
+  and a finger that drags up or down scrolls the list instead. One that
+  rests in place for `LONG_PRESS_SECONDS` makes a `Hold`, which the scene
+  takes for a right click;
 - the world: a finger that rests there, or moves, uses the held item there
   (mining, attacking) until it leaves; a quick tap is a `Tap`, which places
   or opens what is there;
@@ -40,6 +42,7 @@ from sch5n.client.hud_layout import scaled
 from sch5n.client.keybinds import Action
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
+from sch5n.client.touch_map import HOLD_SECONDS as LONG_PRESS_SECONDS
 from sch5n.client.window import (
     MouseButtonEvent,
     MouseMoveEvent,
@@ -89,11 +92,22 @@ class Tap:
     pos: Point
 
 
+@dataclass(frozen=True, slots=True)
+class Hold:
+    """A finger rested on the GUI at `pos` (window coordinates).
+
+    It is the right click a touch screen lacks, after the left press the
+    finger came down with.
+    """
+
+    pos: Point
+
+
 type TouchOutput = (
-    Action | Tap | MouseButtonEvent | MouseMoveEvent | ScrollEvent
+    Action | Tap | Hold | MouseButtonEvent | MouseMoveEvent | ScrollEvent
 )
-"""What a touch does: start an action, tap the world, or act as the mouse,
-wheel included."""
+"""What a touch does: start an action, tap the world, hold on the GUI, or
+act as the mouse, wheel included."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,6 +375,8 @@ class TouchControls:
         self.style = style
         self.hold_ticks = max(1, round(style.hold_seconds * tick_rate))
         """Ticks a finger rests on the world before it uses the item."""
+        self.long_ticks = max(1, round(LONG_PRESS_SECONDS * tick_rate))
+        """Ticks a finger rests on the GUI before it holds."""
         self._laid = self.layout = lay_out_touch(
             style, (0, 0), GUI_PIXELS_AT_ONE
         )
@@ -646,6 +662,8 @@ class TouchControls:
                 return self._scroll(finger)
             case Role.POINTER:
                 self.pointer = pos
+                slop = scaled(self.style.tap_slop, self.unit)
+                finger.dragging |= math.dist(pos, finger.start) > slop
                 return [MouseMoveEvent(pos)]
             case Role.WORLD:
                 self.pointer = pos
@@ -782,13 +800,40 @@ class TouchControls:
             out.extend(self._up(finger_id, finger.pos))
         return out
 
-    def tick(self) -> None:
-        """Count how long fingers rest on the world; long enough, they hold."""
+    def tick(self) -> list[TouchOutput]:
+        """Count how long fingers rest; long enough, they hold.
+
+        On the world that uses the item. On the GUI it is a `Hold`; a
+        finger that waited to press (on a list) presses first, as it must
+        now be a press, not a scroll.
+
+        Returns:
+            list[TouchOutput]: The holds of fingers on the GUI.
+
+        """
+        out: list[TouchOutput] = []
         for finger in self._fingers.values():
             if finger.role is Role.WORLD:
                 finger.ticks += 1
                 if finger.ticks >= self.hold_ticks:
                     finger.holding = True
+            elif finger.role is Role.POINTER and not (
+                finger.dragging or finger.holding
+            ):
+                finger.ticks += 1
+                if finger.ticks >= self.long_ticks:
+                    finger.holding = True
+                    at = finger.start
+                    if finger.deferred:
+                        finger.deferred = False
+                        out.extend((
+                            MouseMoveEvent(at),
+                            MouseButtonEvent(
+                                keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, at
+                            ),
+                        ))
+                    out.append(Hold(at))
+        return out
 
     def _stick(self) -> tuple[float, float, float] | None:
         if self._stick_finger is None:

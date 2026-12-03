@@ -350,6 +350,11 @@ BUTTON_HINTS: dict[str, str] = {
 BACK_HINT = "Back to the game. Esc does the same."
 NO_PACKS_NOTE = "No packs yet. Click Open Folder and put packs there."
 CONTROLS_NOTE = "Click a slot, press a key. Right click clears."
+TOUCH_CONTROLS_NOTE = (
+    "The touch controls cannot be changed. Keys are set on a computer."
+)
+"""Shown in place of the key bindings on a touch screen, which has no key to
+press for one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,6 +444,8 @@ def page_rows(
     """
     if page is Page.CONTROLS:
         rows: list[Row] = []
+        if app.touch.enabled:
+            return rows
         for title, actions in grouped(
             controls, (action for action, _ in app.keybinds[controls])
         ):
@@ -921,11 +928,10 @@ class SettingsScene(Scene):
         self.capturing = None
         self.dragging = None
         self.editing = None
-        self.message = tr(
-            PAGE_NOTES.get(
-                page, CONTROLS_NOTE if page is Page.CONTROLS else ""
-            )
-        )
+        note = CONTROLS_NOTE if page is Page.CONTROLS else ""
+        if page is Page.CONTROLS and self.app.touch.enabled:
+            note = TOUCH_CONTROLS_NOTE
+        self.message = tr(PAGE_NOTES.get(page, note))
         if page is Page.RESOURCES and not self.rows:
             self.message = tr(NO_PACKS_NOTE)
         self._passive = {"", self.message}
@@ -1706,6 +1712,8 @@ class SettingsScene(Scene):
         reset = tr("Sure?") if self.resetting else tr("Reset Page")
         back = tr("Resume") if self.in_game else tr("Back")
         entries = [("reset", reset), ("back", back)]
+        if self.page is Page.CONTROLS and self.app.touch.enabled:
+            entries = [("back", back)]  # nothing there to reset
         if self.page is Page.RESOURCES:
             entries[1:1] = [
                 ("folder", tr("Open Folder")),

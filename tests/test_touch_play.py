@@ -17,6 +17,11 @@ from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action
 from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import (
+    TOUCH_CONTROLS_NOTE,
+    Page,
+    SettingsScene,
+)
 from sch5n.client.window import (
     AppPauseEvent,
     AppResumeEvent,
@@ -28,6 +33,7 @@ from sch5n.client.window import (
 from sch5n.game.chat import ChatKind
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
+from sch5n.i18n import tr
 from sch5n.net.protocol import ChatMessage
 
 if TYPE_CHECKING:
@@ -44,6 +50,9 @@ SETTLE_TICKS = 5
 TWO_ROWS = 2
 DIRT_SLOT = 4
 OTHER_SLOT = 2
+EMPTY_SLOT = 25
+STACK = 9
+HALF = 4
 
 
 @pytest.fixture(scope="module")
@@ -383,3 +392,170 @@ def test_a_tooltip_is_drawn_above_the_buttons(
     play.touch.pointer = play.inventory_layout.slot_rect(DIRT_SLOT).center
     play.render()
     assert drawn == ["buttons", "tooltip"]
+
+
+def hold_finger(play: PlayScene, pos: tuple[float, float]) -> None:
+    """Rest a finger on the screen for a while, then lift it."""
+    touch(play, 1, TouchPhase.DOWN, pos)
+    for _ in range(play.touch.long_ticks + SETTLE_TICKS):
+        play.tick()
+    touch(play, 1, TouchPhase.UP, pos)
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+
+
+def test_holding_a_finger_on_a_stack_lifts_half(play: PlayScene) -> None:
+    """The long press is the right click: half the stack comes to the hand.
+
+    A tap still lifts all of it.
+    """
+    log = play.app.content.items["dirt_block"]
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(log, STACK)
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    spot = play.inventory_layout.slot_rect(DIRT_SLOT).center
+    tap(play, spot)
+    cursor = play.world.inventory.cursor
+    assert cursor is not None
+    assert cursor.amount == STACK
+    tap(play, spot)
+    assert play.world.inventory.cursor is None
+    hold_finger(play, spot)
+    inventory = play.world.inventory
+    assert inventory.cursor is not None
+    assert inventory.cursor.amount == HALF
+    stack = inventory[DIRT_SLOT]
+    assert stack is not None
+    assert stack.amount == STACK - HALF
+
+
+def test_holding_a_finger_with_a_stack_in_hand_puts_one_down(
+    play: PlayScene,
+) -> None:
+    """With a stack on the cursor, the long press drops a single item."""
+    dirt = play.app.content.items["dirt_block"]
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(dirt, STACK)
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    spot = play.inventory_layout.slot_rect(DIRT_SLOT).center
+    other = play.inventory_layout.slot_rect(EMPTY_SLOT).center
+    tap(play, spot)
+    hold_finger(play, other)
+    inventory = play.world.inventory
+    assert inventory.cursor is not None
+    assert inventory.cursor.amount == STACK - 1
+    stack = inventory[EMPTY_SLOT]
+    assert stack is not None
+    assert stack.amount == 1
+
+
+def test_the_menu_button_opens_the_pause_menu(play: PlayScene) -> None:
+    """Touch screens have no Escape key: a button opens the menu."""
+    rect = next(
+        b.rect
+        for b in play.touch.layout.buttons
+        if b.action is Action.SETTINGS
+    )
+    tap(play, rect.center)
+    assert isinstance(play.app.pending_scene, SettingsScene)
+
+
+def test_dragging_a_finger_along_the_chat_scrolls_it(play: PlayScene) -> None:
+    """A finger pulled down the open chat log looks further back.
+
+    One on the typing field does not scroll anything.
+    """
+    for number in range(40):
+        play.chat.add(
+            ChatMessage(
+                kind=ChatKind.CHAT, sender="Ann", text=f"line {number}"
+            ),
+            play.ticks,
+        )
+    play.chat.start()
+    play.tick()
+    play.render()
+    play.app.batch.flush()
+    log = play.chat.log_rect
+    field = play.chat.field_rect
+    assert log is not None
+    assert field is not None
+    assert not play.chat.scroll
+    start = (log.x + log.w / 2, log.y + 4.0)
+    assert play._scrolls_at(start)  # ruff: ignore[private-member-access]
+    assert not play._scrolls_at(field.center)  # ruff: ignore[private-member-access]
+    row = play.app.ui.config.touch.scroll_drag
+    touch(play, 1, TouchPhase.DOWN, start)
+    touch(play, 1, TouchPhase.MOVE, (start[0], start[1] + 3 * row))
+    touch(play, 1, TouchPhase.UP, (start[0], start[1] + 3 * row))
+    assert play.chat.scroll > 0
+    back = play.chat.scroll
+    touch(play, 1, TouchPhase.DOWN, start)
+    touch(play, 1, TouchPhase.MOVE, (start[0], start[1] - 2 * row))
+    touch(play, 1, TouchPhase.UP, (start[0], start[1] - 2 * row))
+    assert 0 <= play.chat.scroll < back
+    play.chat.close()
+
+
+def test_the_sign_box_has_buttons_for_enter_and_escape(
+    play: PlayScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without those keys a touch screen saves or cancels with a button."""
+    tile = (0, 0)
+    written: list[tuple[int, int, str]] = []
+    monkeypatch.setattr(
+        play.session, "write_sign", lambda *args: written.append(args)
+    )
+    play.sign_box.start(tile, "hi")
+    play.render()
+    play.app.batch.flush()
+    names = {label: rect for rect, label, _key in play.sign_box.buttons}
+    assert set(names) == {tr("Cancel"), tr("Save")}
+    tap(play, names[tr("Cancel")].center)
+    assert not play.sign_box.open
+    play.sign_box.start(tile, "hi")
+    play.render()
+    play.app.batch.flush()
+    names = {label: rect for rect, label, _key in play.sign_box.buttons}
+    tap(play, names[tr("Save")].center)
+    assert not play.sign_box.open
+    assert written == [(0, 0, "hi")]
+
+
+def test_the_chat_has_a_button_that_sends_or_closes(play: PlayScene) -> None:
+    """It closes an empty box, as Enter does, and sends what is typed."""
+    play.chat.start()
+    play.render()
+    play.app.batch.flush()
+    rect = play.chat.button_rect
+    assert rect is not None
+    field = play.chat.field_rect
+    assert field is not None
+    assert field.right <= rect.x
+    tap(play, rect.center)
+    assert not play.chat.open
+    play.chat.start()
+    play.chat.type("hello there")
+    play.render()
+    play.app.batch.flush()
+    rect = play.chat.button_rect
+    assert rect is not None
+    tap(play, rect.center)
+    assert not play.chat.open
+    assert play.chat.sent[-1] == "hello there"
+
+
+def test_the_controls_page_says_keys_are_not_set_on_a_touch_screen(
+    play: PlayScene,
+) -> None:
+    """With no key to press there is a note, and nothing to reset."""
+    scene = SettingsScene(
+        play.app, back=play, in_game=True, page=Page.CONTROLS
+    )
+    assert not scene.rows
+    assert scene.message == tr(TOUCH_CONTROLS_NOTE)
+    ids = [button.id for button in scene.buttons]
+    assert "reset" not in ids
+    assert "back" in ids

@@ -56,12 +56,8 @@ VARIANTS: dict[str, str] = {
     "T, Enter or / opens the chat, Esc closes it.": (
         "Tap Chat to open the chat."
     ),
-    "Write on the sign (Enter to save, Esc to cancel)": (
-        "Write on the sign (Enter to save)"
-    ),
-    "Name the waypoint (Enter to save, Esc to cancel)": (
-        "Name the waypoint (Enter to save)"
-    ),
+    "Write on the sign (Enter to save, Esc to cancel)": ("Write on the sign"),
+    "Name the waypoint (Enter to save, Esc to cancel)": ("Name the waypoint"),
     "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
     "Left click or {ping}: ping   "
     "Right click: waypoint (on one: remove)   "
@@ -101,13 +97,13 @@ RULES: dict[str, list[Rule]] = {
         # A tap on the map is a ping; a waypoint goes with a long press.
         (r"\bright click it on the map", "hold it on the map"),
         # A key to press, on a screen that has none.
-        (r" \(F5\)", ""),
+        (r" \((?:F5|PgDn)\)", ""),
         (r"\b(?:[Rr]ight|[Ll]eft) click\b", "tap"),
         (r"\b[Cc]lick\b", "tap"),
     ),
     "hu": _rules(
         (r" \(shift \+ kattintás\)", ""),
-        (r" \(F5\)", ""),
+        (r" \((?:F5|PgDn)\)", ""),
         (
             r"kattints rá jobb gombbal a térképen",
             "tartsd rajta az ujjad a térképen",

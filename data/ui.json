@@ -143,7 +143,8 @@
             {"action": "inventory", "label": "Items", "column": 2},
             {"action": "drop_item", "label": "Drop", "column": 2, "row": 1},
             {"action": "world_map", "label": "Map", "row": 2},
-            {"action": "chat", "label": "Chat", "column": 1, "row": 2}
+            {"action": "chat", "label": "Chat", "column": 1, "row": 2},
+            {"action": "settings", "label": "Menu", "column": 2, "row": 2}
         ]
     }
 }

@@ -46,6 +46,9 @@ class Controls:
     """`None` without one, like on touch screens: no tip about it."""
     sprint: str | None = "Shift"
     """`None` without a key for it: touch screens sprint with the stick."""
+    split: str | None = None
+    """What takes half a stack, where it is not the usual right click: the
+    touch screens' long press. `None` for no tip about it."""
 
 
 def readable(label: str) -> str:
@@ -96,6 +99,8 @@ class Situation:
     """Whether the inventory is open with many stacks in the backpack."""
     sprinted: bool = False
     """Whether the player has sprinted already in this game."""
+    bag_open: bool = False
+    """Whether the inventory is open."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +152,11 @@ SORT = _Tip(
     "sort",
     "{sort} over the backpack or a chest sorts it.",
 )
+SPLIT = _Tip(
+    "split",
+    "{split} on a stack lifts half of it. With a stack in hand, it puts one"
+    " down.",
+)
 SPRINT = _Tip(
     "sprint",
     "Hold {sprint} while you walk to sprint.",
@@ -196,6 +206,7 @@ def pick(
         ),
         (situation.survival and situation.browsing, RECIPES),
         (situation.crowded and situation.controls.sort is not None, SORT),
+        (situation.bag_open and situation.controls.split is not None, SPLIT),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
         (
