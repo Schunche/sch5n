@@ -4448,7 +4448,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""
         player = self.player
-        if player is None or not self.world.signs:
+        # The world map is over the whole screen, and the signs are not on it.
+        if player is None or not self.world.signs or self.world_map.open:
             return
         size, zoom = self.tile_size, self.camera.zoom
         left, top = self.camera.offset(self.app.screen)
