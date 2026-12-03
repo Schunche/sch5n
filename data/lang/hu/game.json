@@ -317,7 +317,7 @@
  "Could not find {host}. Check the address.": "Nem található: {host}. Ellenőrizd a címet.",
  "{target} did not answer. Check that the address is right, that the game is open to the network there, and that no firewall blocks it.": "{target} nem válaszolt. Ellenőrizd, hogy jó-e a cím, hogy meg van-e nyitva ott a játék a hálózatra, és hogy nem blokkolja-e tűzfal.",
  "Nobody is hosting at {target} (connection refused). Check the address and the port.": "Nincs senki, aki {target} címen játékot üzemeltetne (a kapcsolat elutasítva). Ellenőrizd a címet és a portot.",
- "Cannot reach {host} from this network.": "Ebből a hálózatból nem érhető el: {host}.",
+ "Could not reach {host} from this network.": "Ebből a hálózatból nem érhető el: {host}.",
  "Could not connect to {target}: {detail}": "Nem sikerült csatlakozni ide: {target}: {detail}",
  "{target} accepted the connection but did not let you in within {seconds} seconds.": "{target} elfogadta a kapcsolatot, de {seconds} másodpercen belül nem engedett be.",
  "{target} did not answer within {seconds} seconds.": "{target} nem válaszolt {seconds} másodpercen belül.",

@@ -356,7 +356,7 @@ def test_delete_failure_is_reported(
     monkeypatch.setattr("sch5n.client.scenes.worlds.delete_world", refuse)
     screen.delete(0)
     screen.delete(0)
-    assert screen.message.startswith("Cannot delete")
+    assert screen.message.startswith("Could not delete")
     assert "locked" in screen.message
 
 

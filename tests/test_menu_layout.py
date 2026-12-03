@@ -506,7 +506,7 @@ def test_a_long_worlds_message_wraps_instead_of_being_cut(
         worlds, "_text", lambda text, _pos, _style: drawn.append(text)
     )
     message = (
-        "Cannot open Short: Short.world.json is not a world, or from "
+        "Could not open Short: Short.world.json is not a world, or from "
         "another game version"
     )
     worlds.message = message

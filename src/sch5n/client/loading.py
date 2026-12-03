@@ -138,19 +138,19 @@ def describe_load_error(error: BaseException, what: str) -> str:
     if isinstance(error, DamagedWorldError):
         # The file's name and what the JSON parser said help nobody here.
         return tr(
-            "Cannot {what}: its file is damaged. Restore a backup of it, or"
+            "Could not {what}: its file is damaged. Restore a backup of it, or"
             " delete the world.",
             what=translate_line(what),
         )
     if isinstance(error, NewerWorldError):
         return tr(
-            "Cannot {what}: it was saved by a newer version of the game."
+            "Could not {what}: it was saved by a newer version of the game."
             " Update the game to open it.",
             what=translate_line(what),
         )
     if isinstance(error, ParseError):
         return tr(
-            "Cannot {what}: {error}", what=translate_line(what), error=error
+            "Could not {what}: {error}", what=translate_line(what), error=error
         )
     if isinstance(error, OSError) and error.strerror:
         # The system's words ("No space left on device"), not the path.
@@ -158,13 +158,13 @@ def describe_load_error(error: BaseException, what: str) -> str:
             "{problem}. Check the free disk space and the worlds folder, "
             "then try again.",
             problem=tr(
-                "Cannot {what}: {error}",
+                "Could not {what}: {error}",
                 what=translate_line(what),
                 error=error.strerror,
             ),
         )
     return tr(
-        "Cannot {what}: {kind}: {error}",
+        "Could not {what}: {kind}: {error}",
         what=translate_line(what),
         kind=type(error).__name__,
         error=error,
