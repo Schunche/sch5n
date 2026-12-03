@@ -2409,7 +2409,12 @@ class WorldRenderer:
             floor=floor,
         )
         draw_fog(app.batch, app.screen, weather.fog, world.clock)
-        flash *= FLASH_SCALE[app.settings.screen_shake]
+        # Lightning says nothing about being hurt: with the effects off it is
+        # left out, unlike the red flash of a hit.
+        if app.settings.screen_shake is not ShakeLevel.OFF:
+            flash *= FLASH_SCALE[app.settings.screen_shake]
+        else:
+            flash = 0.0
         draw_flash(app.batch, app.screen, flash * self.rain_cover)
 
     def _night_tiles(self, camera: Camera) -> tuple[int, int, int, int]:
