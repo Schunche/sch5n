@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from string import Formatter
 from typing import TYPE_CHECKING
 
 from sch5n.i18n import tr
@@ -36,7 +37,11 @@ MOUSE_BUTTONS = frozenset({"Left", "Right", "Middle"})
 
 @dataclass(frozen=True, slots=True)
 class Controls:
-    """What the keys and buttons the tips talk about are called now."""
+    """What the keys and buttons the tips talk about are called now.
+
+    An empty name or `None` is an action with no key: a tip that needs it
+    is not shown, rather than naming a key that does nothing.
+    """
 
     left: str = "A"
     right: str = "D"
@@ -197,6 +202,21 @@ URGENT = frozenset({RESPAWN, NIGHT, HUNGRY})
 """Tips about something that hurts now; they skip the quiet."""
 
 
+def _speakable(tip: _Tip, controls: Controls) -> bool:
+    """Tell whether every key a tip names has one.
+
+    Returns:
+        bool: False if the tip names an action the player left without a key.
+
+    """
+    names = asdict(controls)
+    return all(
+        names.get(field, "x")
+        for _, field, _, _ in Formatter().parse(tip.text)
+        if field
+    )
+
+
 def pick(
     situation: Situation,
     shown: Collection[str] = (),
@@ -258,6 +278,7 @@ def pick(
             if when
             and tip.key not in shown
             and (tip in URGENT or not urgent_only)
+            and _speakable(tip, situation.controls)
         ),
         None,
     )

@@ -3150,27 +3150,27 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Name the keys the player has set, for the tips.
 
         Returns:
-            Controls: The first binding of each action, or its usual name.
+            Controls: The first binding of each action; empty for one with
+            no key.
 
         """
         if self._touch_on:
             return TOUCH_CONTROLS
         binds = self.app.keybinds[Context.GAME]
-        usual = Controls()
 
-        def name(action: Action, fallback: str) -> str:
+        def name(action: Action) -> str:
             first = next((b for b in binds.slots(action) if b), None)
-            return readable(first.label) if first else fallback
+            return readable(first.label) if first else ""
 
         return Controls(
-            left=name(Action.MOVE_LEFT, usual.left),
-            right=name(Action.MOVE_RIGHT, usual.right),
-            jump=name(Action.JUMP, usual.jump),
-            use=name(Action.USE_ITEM, usual.use),
-            place=name(Action.PLACE_BLOCK, usual.place),
-            inventory=name(Action.INVENTORY, usual.inventory),
-            sort=name(Action.SORT, "") or None,
-            sprint=name(Action.SPRINT, "") or None,
+            left=name(Action.MOVE_LEFT),
+            right=name(Action.MOVE_RIGHT),
+            jump=name(Action.JUMP),
+            use=name(Action.USE_ITEM),
+            place=name(Action.PLACE_BLOCK),
+            inventory=name(Action.INVENTORY),
+            sort=name(Action.SORT) or None,
+            sprint=name(Action.SPRINT) or None,
         )
 
     def panels(self) -> list[Rect]:

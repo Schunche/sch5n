@@ -138,6 +138,16 @@ def test_the_controls_tip_names_the_keys_that_are_set() -> None:
     assert hints.text == ("Left and Right move, W jumps. Z mines, X places.")
 
 
+def test_a_tip_never_names_an_action_that_has_no_key() -> None:
+    """With jump unbound, the controls tip waits and the next one fits."""
+    bare = Controls(jump="")
+    early = situation(seconds_played=1.0, controls=bare)
+    assert pick(early) is AIM
+    assert pick(early, {AIM.key}) is None
+    eating = situation(hungry=True, controls=Controls(use=""))
+    assert pick(eating) is None
+
+
 def test_quiet_follows_a_tip_but_danger_does_not_wait() -> None:
     """After a tip, the next calm one waits; one about danger comes now."""
     hints = Hints(RATE)

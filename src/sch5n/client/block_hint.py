@@ -32,12 +32,22 @@ def block_hint(
 
     Returns:
         str | None: A short sentence, or `None` for a block a click does
-        nothing to.
+        nothing to, or when the key it needs is not set.
 
     """
     if block is None:
         return None
     spec = block.spec
+    clicks = (
+        spec.door is not None
+        or spec.container is not None
+        or spec.bed
+        or spec.sign
+        or spec.rally
+        or spec.cooks
+    )
+    if not key and clicks:
+        return None  # an unbound button names nothing
     if spec.door is not None and block.name.endswith(OPEN_SUFFIX):
         return tr("{key}: close", key=key)
     if spec.door is not None or spec.container is not None:
@@ -61,8 +71,8 @@ def _keyboard_hint(spec: BlockSpec, controls: Controls) -> str | None:
         str | None: A short sentence, or `None` for any other block.
 
     """
-    if spec.station is not None:
+    if spec.station is not None and controls.inventory:
         return tr("{key}: craft here", key=tr(controls.inventory))
-    if spec.climbable:
+    if spec.climbable and controls.jump:
         return tr("Hold {key}: climb", key=tr(controls.jump))
     return None
