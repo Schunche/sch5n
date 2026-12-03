@@ -102,6 +102,22 @@ def draw_menu_background(app: App, scene: Scene, dim: float) -> None:
         app.draw_background()
 
 
+def join_sentences(*parts: str) -> str:
+    """Put texts in a row, each ended with a full stop if it has none.
+
+    Returns:
+        str: The texts of `parts` that are not empty, with spaces between.
+
+    """
+    kept = [part.strip() for part in parts if part.strip()]
+    return " ".join(
+        part
+        if part.endswith((".", "!", "?")) or n == len(kept) - 1
+        else part + "."
+        for n, part in enumerate(kept)
+    )
+
+
 class MenuWorld:
     """A game session shown behind the menus, with a drifting camera."""
 
@@ -232,6 +248,9 @@ class MainMenu(Scene):
 
     def on_button(self, button_id: str | None) -> None:
         """Start the game, open settings or quit."""
+        if button_id is not None:
+            # Read by now: coming back later would show it as news.
+            self.notice = self.problems = ""
         match button_id:
             case "singleplayer":
                 self.app.switch(WorldsScene(self.app, back=self))
@@ -293,33 +312,54 @@ class MainMenu(Scene):
             )
         self._draw_trophy(mouse, focused=focused == self.trophy.id)
 
-        shown = " ".join(
-            filter(None, (translate_line(self.notice), self.problems))
-        )
-        if shown:
-            size = style.font(NOTICE_SIZE)
-            lines = wrap_to_width(
-                app.text,
-                shown,
-                size,
-                min(w, px(NOTICE_WIDTH)),
-            )
-            for index, line in enumerate(lines):
-                app.text.draw(
-                    app.batch,
-                    line,
-                    (
-                        w / 2,
-                        self.panel.bottom
-                        + px(PANEL_PADDING)
-                        + index * (size + px(NOTICE_LINE_GAP)),
-                    ),
-                    TextStyle(
-                        size, rgba(style.color("accent")), Anchor.CENTER
-                    ),
-                )
+        self._draw_notice()
         self._draw_version()
         app.draw_cursor()
+
+    def notice_lines(self) -> tuple[list[str], float, float]:
+        """Break the notice and the problems into the lines drawn.
+
+        In a low window the lines that do not fit are cut with an ellipsis,
+        so none is drawn off the screen.
+
+        Returns:
+            tuple[list[str], float, float]: The lines (none without a
+            notice), the top of the first and the distance between lines.
+
+        """
+        app = self.app
+        style = app.ui
+        px = style.px
+        shown = join_sentences(translate_line(self.notice), self.problems)
+        top = self.panel.bottom + px(PANEL_PADDING)
+        size = style.font(NOTICE_SIZE)
+        step = size + px(NOTICE_LINE_GAP)
+        if not shown:
+            return [], top, step
+        room = min(app.screen[0], px(NOTICE_WIDTH))
+        lines = wrap_to_width(app.text, shown, size, room)
+        fit = max(
+            1, int((app.screen[1] - px(style.outer_padding) - top) // step)
+        )
+        if len(lines) > fit:
+            rest = " ".join(lines[fit - 1 :])
+            lines = [*lines[: fit - 1], app.text.fit(rest, size, room)]
+        return lines, top, step
+
+    def _draw_notice(self) -> None:
+        """Write the notice and the problems under the buttons."""
+        app = self.app
+        style = app.ui
+        lines, top, step = self.notice_lines()
+        color = rgba(style.color("accent"))
+        size = style.font(NOTICE_SIZE)
+        for index, line in enumerate(lines):
+            app.text.draw(
+                app.batch,
+                line,
+                (app.screen[0] / 2, top + index * step),
+                TextStyle(size, color, Anchor.CENTER),
+            )
 
     def _draw_trophy(
         self, mouse: tuple[float, float], *, focused: bool = False

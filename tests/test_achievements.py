@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import glfw
 import moderngl
@@ -16,6 +16,7 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.achievements import (
+    BACKLOG_SECONDS,
     FADE_SECONDS,
     HIDDEN_HINT,
     HIDDEN_TITLE,
@@ -917,6 +918,52 @@ def test_the_toast_queue_shows_one_at_a_time() -> None:
     for _ in range(int(TOAST_SECONDS * rate)):
         toasts.tick()
     assert toasts.current is None
+
+
+def test_toasts_hurry_when_others_wait_and_never_repeat() -> None:
+    """Five at once do not take 25 s; a queued one is not queued again."""
+    rate = 10
+    toasts = ToastQueue(rate)
+    assert toasts.push("a")
+    for name in "bcdea":
+        assert not toasts.push(name)
+    for _ in range(int(BACKLOG_SECONDS * rate)):
+        toasts.tick()
+    shown = toasts.current
+    assert shown is not None
+    assert shown[0] == "b"
+    total = 0
+    while toasts.current is not None:
+        toasts.tick()
+        total += 1
+    assert total < 4 * BACKLOG_SECONDS * rate + TOAST_SECONDS * rate + rate
+
+
+def test_the_toast_names_the_achievement_in_the_language(
+    content: Content,
+) -> None:
+    """The title in the toast is translated like the one in the list."""
+    from sch5n.client.achievements import draw_toast  # ruff: ignore[import-outside-top-level]
+
+    achievement = content.achievements[0]
+    set_language("hu")
+    text = MagicMock()
+    with (
+        patch("sch5n.client.achievements.draw_icon"),
+        patch("sch5n.client.achievements.rgba"),
+    ):
+        draw_toast(
+            MagicMock(),
+            text,
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            achievement,
+            (400.0, 0.0),
+            1.0,
+        )
+    fitted = [call.args[0] for call in text.fit.call_args_list]
+    assert tr(achievement.title) in fitted
 
 
 def test_the_queue_tells_when_a_toast_comes_on() -> None:

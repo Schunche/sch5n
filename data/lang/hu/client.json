@@ -26,5 +26,9 @@
   "open the world": "a világ megnyitása",
   "from Steam: change it in Steam": "a Steamből: ott változtasd meg",
   "Your name comes {note}": "A neved {note}",
- "Trait: {title}": "Tulajdonság: {title}"
+ "Trait: {title}": "Tulajdonság: {title}",
+  "This is not a valid picture": "Ez nem érvényes kép",
+  "The picture is {width} x {height} pixels, which is too big": "A kép {width} x {height} képpontos, ami túl nagy",
+  "Unsupported image format": "Nem támogatott képformátum",
+  "Error reading the PNG file.": "Hiba a PNG fájl olvasásakor"
 }

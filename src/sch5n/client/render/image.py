@@ -20,6 +20,10 @@ RGBA = 4
 """Bytes of a pixel."""
 HEADER_BYTES = 24
 """Bytes of a PNG that hold its signature and its size."""
+IHDR_BYTES = 13
+"""Bytes of the header chunk that follows a PNG's signature."""
+NOT_A_PICTURE = "This is not a valid picture"
+"""Said of a file that starts like a PNG and is not one."""
 MAX_SIDE = 4096
 MAX_PIXELS = 4096 * 2048
 """Most a picture may be across, and in all. A resource pack can hold a PNG
@@ -31,16 +35,20 @@ def check_size(header: bytes) -> None:
     """Refuse a PNG whose header claims an absurd size, before unpacking it.
 
     Other formats, and headers that are not PNG, pass: the decoder deals
-    with those.
+    with those. A file that starts like a PNG but has no size where a PNG
+    keeps it is not a picture, and is said to be that, not "too big".
 
     Raises:
-        ValueError: The picture is wider or taller than `MAX_SIDE`, or has
-            more than `MAX_PIXELS` pixels.
+        ValueError: The header is not a PNG's, or the picture is wider or
+            taller than `MAX_SIDE`, or has more than `MAX_PIXELS` pixels.
 
     """
     if len(header) < HEADER_BYTES or not header.startswith(PNG_SIGNATURE):
         return
+    length, kind = struct.unpack(">I4s", header[8:16])
     width, height = struct.unpack(">II", header[16:HEADER_BYTES])
+    if length != IHDR_BYTES or kind != b"IHDR" or 0 in {width, height}:
+        raise ValueError(NOT_A_PICTURE)
     if max(width, height) > MAX_SIDE or width * height > MAX_PIXELS:
         msg = f"The picture is {width} x {height} pixels, which is too big"
         raise ValueError(msg)
