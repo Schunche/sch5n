@@ -2966,6 +2966,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 rod=held is not None
                 and held.item.spec.fishes
                 and not self._touch_on,
+                creative=self.world.mode.creative,
             )
         )
         if shown is not None:
@@ -4893,6 +4894,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.armor_layout.slot_rect(slot),
         )
 
+    def trash_tooltip(
+        self, mouse: tuple[float, float]
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Name the trash slot under the mouse; one has no label.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: Its name, what it does
+            and where it is; `None` when the mouse is not on a trash slot.
+
+        """
+        rect = self.trash.rect_at(mouse) if self.inventory_open else None
+        if rect is None:
+            return None
+        holding = self.world.inventory.cursor is not None
+        return (
+            [
+                TooltipLine(tr("Trash"), LineKind.TITLE),
+                TooltipLine(
+                    tr("Click to destroy the stack in hand for good.")
+                    if holding
+                    else tr("Put a stack here to destroy it for good.")
+                ),
+            ],
+            rect,
+        )
+
     def _draw_tooltip(self, mouse: tuple[float, float], *, late: bool) -> None:
         """Describe what the pointer is over in the open inventory.
 
@@ -4903,8 +4930,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         stack = self.hovered_stack(mouse)
         if stack is None:
-            arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(
-                mouse
+            arrow = (
+                self.arrow_tooltip(mouse)
+                or self.empty_armor_tooltip(mouse)
+                or self.trash_tooltip(mouse)
             )
             if arrow is not None:
                 lines, area = arrow
@@ -4912,14 +4941,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     self.app.batch, lines, mouse, self.app.screen, area
                 )
         if stack is not None:
+            lines = item_tooltip(
+                stack,
+                self.app.tick_rate,
+                self.app.content,
+                worn=self._worn(stack, mouse),
+            )
+            if self._palette_at(mouse):
+                lines.append(
+                    TooltipLine(
+                        tr("Click for a full stack. Shift click: backpack.")
+                    )
+                )
             self.hud.draw_tooltip(
                 self.app.batch,
-                item_tooltip(
-                    stack,
-                    self.app.tick_rate,
-                    self.app.content,
-                    worn=self._worn(stack, mouse),
-                ),
+                lines,
                 mouse,
                 self.app.screen,
                 self.hovered_slot_rect(mouse),
