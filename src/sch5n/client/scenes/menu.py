@@ -102,6 +102,22 @@ def draw_menu_background(app: App, scene: Scene, dim: float) -> None:
         app.draw_background()
 
 
+def join_sentences(*parts: str) -> str:
+    """Put texts in a row, each ended with a full stop if it has none.
+
+    Returns:
+        str: The texts of `parts` that are not empty, with spaces between.
+
+    """
+    kept = [part.strip() for part in parts if part.strip()]
+    return " ".join(
+        part
+        if part.endswith((".", "!", "?")) or n == len(kept) - 1
+        else part + "."
+        for n, part in enumerate(kept)
+    )
+
+
 class MenuWorld:
     """A game session shown behind the menus, with a drifting camera."""
 
@@ -232,6 +248,9 @@ class MainMenu(Scene):
 
     def on_button(self, button_id: str | None) -> None:
         """Start the game, open settings or quit."""
+        if button_id is not None:
+            # Read by now: coming back later would show it as news.
+            self.notice = self.problems = ""
         match button_id:
             case "singleplayer":
                 self.app.switch(WorldsScene(self.app, back=self))
@@ -293,9 +312,7 @@ class MainMenu(Scene):
             )
         self._draw_trophy(mouse, focused=focused == self.trophy.id)
 
-        shown = " ".join(
-            filter(None, (translate_line(self.notice), self.problems))
-        )
+        shown = join_sentences(translate_line(self.notice), self.problems)
         if shown:
             size = style.font(NOTICE_SIZE)
             lines = wrap_to_width(

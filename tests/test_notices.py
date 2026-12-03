@@ -10,6 +10,7 @@ import moderngl
 import pytest
 
 from sch5n.client.app import App, Options
+from sch5n.client.scenes.menu import MainMenu, join_sentences
 from sch5n.client.scenes.play import NOTICE_LINES, PlayScene
 from sch5n.client.window import WindowError
 from sch5n.i18n import set_language, tr
@@ -75,3 +76,23 @@ def test_a_short_notice_stays_on_one_line(app: App) -> None:
     play.show_notice(tr("Out of reach"))
     play.tick()
     assert play.hud_plan().flow_rows["notice"] == 1
+
+
+def test_sentences_in_a_row_are_each_ended() -> None:
+    """A notice before a problem line does not run into it."""
+    assert join_sentences("Saved Home", "Could not save the settings.") == (
+        "Saved Home. Could not save the settings."
+    )
+    assert join_sentences("", "One.") == "One."
+    assert join_sentences("Saved Home", "") == "Saved Home"
+
+
+def test_the_menu_notice_is_gone_after_leaving_the_menu(app: App) -> None:
+    """Back from another screen, last game's news is not shown again."""
+    menu = MainMenu(app, notice="Saved Home")
+    menu.problems = "Something."
+    menu.on_button(None)
+    assert menu.notice
+    menu.on_button("settings")
+    assert not menu.notice
+    assert not menu.problems
