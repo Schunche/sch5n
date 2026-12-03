@@ -764,6 +764,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._steam_listener = None
         self.app.steam.leave_lobby()
 
+    def notify(self, text: str) -> None:
+        """Show a message over the game for a while."""
+        self.show_notice(text)
+
     def show_notice(
         self, text: str, ticks: int = NOTICE_TICKS, *, error: bool = False
     ) -> None:

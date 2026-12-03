@@ -344,6 +344,17 @@ def test_the_resolution_steps_through_the_monitors_modes(
     assert app.settings.fullscreen_width == 0, "back to the desktop mode"
 
 
+def test_f5_reloads_the_packs_and_tells_the_scene(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A screen that cannot reload packs itself is told it was done."""
+    told: list[str] = []
+    scene = MainMenu(app)
+    monkeypatch.setattr(scene, "notify", told.append)
+    assert handle_function_key(app, press(keys.KEY_F5), scene)
+    assert told == [app.resource_notice or "Reloaded the resource packs"]
+
+
 def test_f11_switches_between_the_window_and_the_last_fullscreen_kind(
     app: App, display: FakeDisplay
 ) -> None:

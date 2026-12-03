@@ -691,6 +691,16 @@ def test_editor_asks_before_dropping_changes(
     assert not editor.prompting
     assert not app.window.should_close
 
+    # The keyboard walks the buttons: Tab to "Keep Editing", Enter picks it.
+    editor.on_event(press(keys.KEY_ESCAPE))
+    for _ in range(3):
+        editor.on_event(press(keys.KEY_TAB))
+    assert editor.focus.focused(editor.buttons) == "cancel"
+    assert draw(app, editor).any()
+    editor.on_event(press(keys.KEY_ENTER))
+    assert not editor.prompting
+    assert not app.window.should_close
+
     editor.on_event(press(keys.KEY_ESCAPE))
     answer(editor, "discard")
     assert app.close_confirmed()
@@ -765,6 +775,31 @@ def test_editor_says_how_saving_went(
     assert editor.toast is not None
     assert editor.toast.error
     app.close_guard = None
+
+
+def test_not_saved_keeps_the_system_text_after_a_lead_in_in_hungarian(
+    app: App,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The operating system's English words follow a Hungarian lead-in."""
+    editor = MapScene(
+        app, tmp_path_factory.mktemp("maps") / "m.json", editing=True
+    )
+
+    def fail(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(map_tools, "save_tilemap", fail)
+    set_language("hu")
+    try:
+        assert not editor.save()
+        assert editor.toast is not None
+        assert editor.toast.text == (
+            "Nincs mentve. A rendszer üzenete: No space left on device"
+        )
+    finally:
+        set_language("en")
 
 
 def test_editor_palette(

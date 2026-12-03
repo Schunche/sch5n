@@ -75,6 +75,10 @@ BACKUP_DIR = "backups"
 git."""
 
 
+READ_ONLY_REASON = "the default map is read-only"
+"""What a refused save of a protected map says."""
+
+
 class BackupError(OSError):
     """A protected map could not be backed up, so it was not saved."""
 
@@ -489,9 +493,7 @@ def save_tilemap(path: Path, tilemap: TileMap) -> None:
 
     """
     if is_protected(path) and not is_developing():
-        raise PermissionError(
-            errno.EACCES, "the default map is read-only", str(path)
-        )
+        raise PermissionError(errno.EACCES, READ_ONLY_REASON, str(path))
     text = json.dumps(
         {MAP_FORMAT_KEY: BLOCKS_FORMAT, **tilemap_to_json(tilemap)},
         separators=(",", ":"),

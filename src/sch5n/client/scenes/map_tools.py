@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.client.button_focus import ButtonFocus
 from sch5n.client.camera import Camera
 from sch5n.client.keybinds import Action, Context, ContextBinds
 from sch5n.client.render.batch import rgba
@@ -33,6 +34,7 @@ from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.world.io import (
+    READ_ONLY_REASON,
     BackupError,
     is_protected,
     load_tilemap,
@@ -148,6 +150,8 @@ class MapScene(Scene):
         self.prompting = False
         """Whether the unsaved changes question is shown."""
         self.buttons: list[Button] = []
+        self.focus = ButtonFocus()
+        """Where the keyboard is on the buttons of the question."""
         self.panel = Rect(0, 0, 0, 0)
         self.toast: Toast | None = None
         self._leaving = False
@@ -210,10 +214,7 @@ class MapScene(Scene):
             save_tilemap(self.map_path, self.tilemap)
         except OSError as error:
             LOGGER.exception("Cannot save %s", self.map_path)
-            reason = error.strerror or str(error)
-            if isinstance(error, BackupError):
-                reason = tr("backup failed: {reason}", reason=reason)
-            self._notify(tr("Not saved, {reason}", reason=reason), error=True)
+            self._notify(self._not_saved(error), error=True)
             return False
         self._saved = tilemap_to_json(self.tilemap)
         self.edited = False
@@ -221,6 +222,22 @@ class MapScene(Scene):
         self._notify(tr("Saved {name}", name=self.map_path.name))
         LOGGER.info("Saved %s tiles to %s", len(self.tilemap), self.map_path)
         return True
+
+    @staticmethod
+    def _not_saved(error: OSError) -> str:
+        """Say why a save failed, keeping the system's own words apart.
+
+        Returns:
+            str: The message; the operating system's text is quoted after a
+            lead-in in the player's language.
+
+        """
+        reason = error.strerror or str(error)
+        if reason == READ_ONLY_REASON:
+            return tr("Not saved, the default map is read-only")
+        if isinstance(error, BackupError):
+            return tr("Not saved, backup failed: {reason}", reason=reason)
+        return tr("Not saved, {reason}", reason=reason)
 
     def _notify(self, text: str, *, error: bool = False) -> None:
         seconds = TOAST_ERROR_SECONDS if error else TOAST_SECONDS
@@ -305,6 +322,7 @@ class MapScene(Scene):
         if self._leaving or not self.unsaved:
             return True
         self.prompting = True
+        self.focus.index = None
         # The window may be closed from the settings opened from here.
         self.app.switch(self)
         return False
@@ -398,17 +416,14 @@ class MapScene(Scene):
             return
         if self.prompting:
             if (
-                isinstance(event, KeyEvent)
-                and event.pressed
-                and event.key in {keys.KEY_ENTER, keys.KEY_KP_ENTER}
-            ):
-                self._answer("save")
-            elif (
                 isinstance(event, MouseButtonEvent)
                 and event.pressed
                 and event.button == keys.MOUSE_BUTTON_LEFT
             ):
                 self._answer(hit_button(self.buttons, event.pos))
+            else:
+                # Enter with nothing focused picks the first: save.
+                self._answer(self.focus.handle(event, self.buttons))
             return
         if self._on_palette_event(event):
             return
@@ -796,8 +811,15 @@ class MapScene(Scene):
             ),
         )
         mouse = app.window.mouse_pos
+        focused = self.focus.focused(self.buttons)
         for button in self.buttons:
-            button.draw(app.batch, app.text, app.ui, mouse)
+            button.draw(
+                app.batch,
+                app.text,
+                app.ui,
+                mouse,
+                focused=button.id == focused,
+            )
 
     def _draw_ghost(self) -> None:
         """Ghost of the selected tile under the cursor, in world space."""

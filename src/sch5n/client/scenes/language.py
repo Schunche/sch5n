@@ -85,10 +85,10 @@ class LanguageScene(Scene):
         )
 
     def on_event(self, event: Event) -> None:
-        """Pick a language by click or tap."""
+        """Pick a language by click, tap or key; Esc does nothing."""
         match event:
-            case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
-                self.app.quit()
+            case KeyEvent(key=keys.KEY_ESCAPE):
+                pass  # nothing to go back to, and no reason to quit yet
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):

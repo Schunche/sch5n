@@ -365,7 +365,9 @@ BUTTON_HINTS: dict[str, str] = {
 }
 """What the footer buttons do, for the same line."""
 BACK_HINT = "Back to the game. Esc does the same."
-NO_PACKS_NOTE = "No packs yet. Click Open Folder and put packs there."
+NO_PACKS_TITLE = "No resource packs yet"
+NO_PACKS_NOTE = "Use Open Folder to add packs, then Reload."
+"""Shown in the empty table of the Resource Packs page."""
 CONTROLS_NOTE = "Click a slot, press a key. Right click clears."
 TOUCH_CONTROLS_NOTE = (
     "The touch controls cannot be changed. Keys are set on a computer."
@@ -990,7 +992,7 @@ class SettingsScene(Scene):
             note = TOUCH_CONTROLS_NOTE
         self.message = tr(PAGE_NOTES.get(page, note))
         if page is Page.RESOURCES and not self.rows:
-            self.message = tr(NO_PACKS_NOTE)
+            self.message = ""  # the table says what to do; no pack to click
         self._passive = {"", self.message}
         if page is Page.RESOURCES and self.app.resource_notice:
             # What went wrong with the packs stands, hints do not cover it.
@@ -2828,6 +2830,8 @@ class SettingsScene(Scene):
         if self.table.max_scroll > 0:
             self._draw_scrollbar()
 
+        if self.page is Page.RESOURCES and not self.rows:
+            self._draw_no_packs()
         self._draw_message()
         for button in self.buttons:
             button.draw(
@@ -2836,6 +2840,27 @@ class SettingsScene(Scene):
         if self.page is Page.INTERFACE:
             self._draw_preview()
         app.draw_cursor()
+
+    def _draw_no_packs(self) -> None:
+        """Say in the middle of the empty table that there are no packs."""
+        app = self.app
+        ui = app.ui
+        area = self.table.area
+        size = ui.font(MESSAGE_SIZE + 2)
+        lines = wrap_to_width(app.text, tr(NO_PACKS_NOTE), size, area.w)
+        step = size * 1.5
+        x, y = area.x + area.w / 2, area.y + area.h * 0.35
+        self._text(
+            tr(NO_PACKS_TITLE),
+            (x, y),
+            TextStyle(ui.font(20), rgba(ui.color("text")), Anchor.CENTER),
+        )
+        for number, line in enumerate(lines, 1):
+            self._text(
+                line,
+                (x, y + number * step + ui.px(8)),
+                TextStyle(size, rgba(ui.color("text_dim")), Anchor.CENTER),
+            )
 
     def _draw_preview(self) -> None:
         """Show a hotbar with the health bars at the GUI scale now in use.
