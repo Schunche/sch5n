@@ -3528,6 +3528,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.death_ticks = DEATH_TICKS
             self._death_began = self.ticks
             self.mouse.cancel()
+            # The death text and the dimming would run over open panels.
+            if self.inventory_open:
+                self._toggle_inventory(sound=False)
             # The killing blow comes with full health again, so the drop in
             # health that makes the sound below is never seen.
             self.app.audio.play("hurt", self.app.settings)

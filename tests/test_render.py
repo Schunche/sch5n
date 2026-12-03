@@ -2513,6 +2513,25 @@ def test_creatures_and_the_death_screen_draw(app: App) -> None:
     play.leave()
 
 
+def test_dying_closes_the_open_inventory(app: App) -> None:
+    """The death text is not drawn over the bag and its panels."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    assert play.inventory_open
+    server = play.server
+    assert server is not None
+    server.game.hurt_player(
+        next(iter(server.game.players.values())), 99, "died"
+    )
+    for _ in range(3):
+        play.tick()
+    assert play.death_ticks > 0
+    assert not play.inventory_open
+    play.leave()
+
+
 def test_a_variant_bursts_into_its_own_colours(app: App) -> None:
     """A black cow dies into black motes, a plain one into the plain ones."""
     plain = Death("cow", 0, 0, 32, 32)
