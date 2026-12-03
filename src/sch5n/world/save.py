@@ -358,7 +358,8 @@ def _read_header(file: Path) -> _Header | None:
     if not isinstance(name, str):
         return _Header(None)
     return _Header(
-        name,
+        # Edited by hand it may be empty, huge or hold control characters.
+        clean_name(name),
         _mode_from_json(data.get("mode")),
         _difficulty_from_json(data.get("difficulty")),
         data.get("cheats") is True,
