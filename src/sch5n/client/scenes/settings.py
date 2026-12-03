@@ -1817,7 +1817,7 @@ class SettingsScene(Scene):
         return [
             Button(
                 f"page:{page}",
-                tr(page),
+                self._page_label(page),
                 Rect(
                     starts[i % columns],
                     top + (i // columns) * pitch,
@@ -1827,6 +1827,18 @@ class SettingsScene(Scene):
             )
             for i, page in enumerate(Page)
         ]
+
+    def _page_label(self, page: Page) -> str:
+        """Name a page on its button in the grid.
+
+        Returns:
+            str: The page's name; a short one for the longest, when the grid
+            has three columns and would cut it.
+
+        """
+        if page is Page.RESOURCES and self._grid_columns > PAGE_GRID_COLUMNS:
+            return tr("Packs")
+        return tr(page)
 
     def _grid_widths(self, room: float) -> list[float]:
         """Split the width of the page grid between its columns.
@@ -1845,7 +1857,10 @@ class SettingsScene(Scene):
         need = [
             group_width(
                 text,
-                specs((f"page:{p}", tr(p)) for p in list(Page)[c::columns]),
+                specs(
+                    (f"page:{p}", self._page_label(p))
+                    for p in list(Page)[c::columns]
+                ),
                 style,
                 0.0,
             )

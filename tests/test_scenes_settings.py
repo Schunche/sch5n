@@ -903,6 +903,36 @@ def test_the_table_has_room_for_a_row_in_the_smallest_windows(
         app._update_viewport()
 
 
+def test_no_page_name_is_cut_under_the_pause_menu_buttons(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The three-column page grid at 400x300 gives each name its room."""
+    monkeypatch.setattr(
+        SettingsScene,
+        "_game_entries",
+        lambda _: [
+            ("achievements", "Achievements"),
+            ("lan", "Open to LAN"),
+            ("difficulty", "Difficulty: Normal"),
+            ("menu", "Save & Quit"),
+            ("discard", "Quit Without Saving"),
+        ],
+    )
+    before = app.window.size
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    try:
+        scene = open_page(app, Page.VIDEO)
+        scene.update_layout()
+        assert scene.tight
+        assert len(scene.sidebar) == len(Page)
+        for button in scene.sidebar:
+            assert button.shown_label(app.text, app.ui) == button.label
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+
+
 @pytest.mark.parametrize("size", [(400, 300), (640, 360)], ids=str)
 def test_the_table_keeps_a_row_under_the_pause_menu_buttons(
     app: App, size: tuple[int, int], monkeypatch: pytest.MonkeyPatch
