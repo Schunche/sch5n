@@ -2203,7 +2203,10 @@ class SettingsScene(Scene):
                 if binding is not None:
                     self._assign(binding)
                 elif isinstance(event, KeyEvent) and event.pressed:
-                    self.message = tr("That key cannot be used")
+                    self.message = tr(
+                        "That key cannot be used. "
+                        "Press another, or Esc to cancel."
+                    )
 
     def _option_message(self, option: Option) -> str:
         """Tell an option's name and its value.

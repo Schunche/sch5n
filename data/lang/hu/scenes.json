@@ -11,7 +11,7 @@
  "On": "Be",
  "Off": "Ki",
  "Canceled": "Megszakítva",
- "That key cannot be used": "Ez a billentyű nem használható",
+ "That key cannot be used. Press another, or Esc to cancel.": "Ez a billentyű nem használható. Nyomj másikat, vagy Esc a megszakításhoz.",
  "Player": "Játékos",
  "Full": "Tele",
  "Broken": "Hibás",
