@@ -752,6 +752,27 @@ class TextField(TextEdit):
                 rgba(style.color("text")),
             )
 
+    def click(
+        self, pos: tuple[float, float], text: TextRenderer, style: Style
+    ) -> None:
+        """Put the caret between the characters nearest a click.
+
+        Does nothing to the text, and drops any selection.
+        """
+        size = style.font(style.button.font_size)
+        padding = style.px(FIELD_PADDING)
+        r = self.rect
+        first, shown = self.visible(text, size, r.w - 2 * padding)
+        x = pos[0] - (r.x + padding)
+        index = 0
+        edge = 0.0
+        for count in range(1, len(shown) + 1):
+            width = text.measure(shown[:count], size)[0]
+            if x < (edge + width) / 2:
+                break
+            index, edge = count, width
+        self.move(first + index, select=False)
+
     def visible(
         self, text: TextRenderer, size: int, room: float
     ) -> tuple[int, str]:

@@ -2376,6 +2376,29 @@ class SettingsScene(Scene):
             case _:
                 pass
 
+    def _click_editing(self, event: MouseButtonEvent) -> bool:
+        """Handle a click while a value is typed.
+
+        In its field it moves the caret; elsewhere it saves the value.
+
+        Returns:
+            bool: Whether the click was in the field, and nothing more.
+
+        """
+        if self.editing is None:
+            return False
+        row = self.row_index(OptionRow(self.editing))
+        if self.table.is_visible(row, self.scroll) and (
+            self.table.span_rect(row, self.scroll).contains_point(*event.pos)
+        ):
+            if event.button == keys.MOUSE_BUTTON_LEFT:
+                self.field.click(event.pos, self.app.text, self.app.ui)
+            return True
+        if not self._finish_editing():
+            # Clicking elsewhere drops a value that cannot be saved.
+            self.editing = None
+        return False
+
     def _on_click(self, event: MouseButtonEvent) -> None:
         self.focus.index = None
         if event.button not in {
@@ -2383,17 +2406,8 @@ class SettingsScene(Scene):
             keys.MOUSE_BUTTON_RIGHT,
         }:
             return
-        if self.editing is not None:
-            row = self.row_index(OptionRow(self.editing))
-            if self.table.is_visible(row, self.scroll) and (
-                self.table.span_rect(row, self.scroll).contains_point(
-                    *event.pos
-                )
-            ):
-                return
-            if not self._finish_editing():
-                # Clicking elsewhere drops a value that cannot be saved.
-                self.editing = None
+        if self.editing is not None and self._click_editing(event):
+            return
         index = self.table.row_at(event.pos, self.scroll)
         if index is not None:
             self._withdraw()  # working on the page takes a question back

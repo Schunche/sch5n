@@ -767,6 +767,7 @@ class MultiplayerScene(Scene):
             for field in (self.name, self.address):
                 if field.contains(pos):
                     self.focused = field
+                    field.click(pos, self.app.text, self.app.ui)
                     return
         rows = [] if self.joining else self.game_rows + self.recent_rows
         self._act(hit_button(self.buttons + [r.button for r in rows], pos))
