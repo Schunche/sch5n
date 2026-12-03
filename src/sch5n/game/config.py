@@ -901,7 +901,9 @@ class Settings(_Model):
             return value
         if any(isinstance(v, list | tuple) for v in value.values()):
             value = {"game": value}
-        upgraded = {k: v for k, v in value.items() if k != "editor"}
+        upgraded: dict[object, object] = {
+            k: v for k, v in value.items() if k != "editor"
+        }
         if isinstance(game := upgraded.get("game"), dict):
             upgraded["game"] = _move_minimap_off_world_map(game)
         return _well_formed_binds(upgraded)

@@ -200,25 +200,25 @@ def test_a_counter_shows_near_the_limit_and_flashes_at_it() -> None:
     """A count like 152/160 shows near the end; refused typing flashes it."""
     box = ChatBox()
     box.start()
+    counter, flashing = box._counter, box._flashing  # ruff: ignore[private-member-access]
     type_text(box, "x" * (MAX_CHAT_LENGTH - COUNTER_ROOM - 1))
-    assert not box._counter()  # ruff: ignore[private-member-access]
+    assert not counter()
     type_text(box, "x")
-    assert (
-        box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH - COUNTER_ROOM}/{MAX_CHAT_LENGTH}"
-    )
+    assert counter() == f"{MAX_CHAT_LENGTH - COUNTER_ROOM}/{MAX_CHAT_LENGTH}"
     type_text(box, "x" * (COUNTER_ROOM - 1))
-    assert box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH - 1}/{MAX_CHAT_LENGTH}"
-    assert not box._flashing()  # ruff: ignore[private-member-access]
+    assert counter() == f"{MAX_CHAT_LENGTH - 1}/{MAX_CHAT_LENGTH}"
+    assert not flashing()
     type_text(box, "x")  # fits exactly: not refused yet
-    assert box._counter()  # ruff: ignore[private-member-access] == f"{MAX_CHAT_LENGTH}/{MAX_CHAT_LENGTH}"
-    assert not box._flashing()  # ruff: ignore[private-member-access]
+    assert counter() == f"{MAX_CHAT_LENGTH}/{MAX_CHAT_LENGTH}"
+    assert not flashing()
     type_text(box, "y")
-    assert box._flashing()  # ruff: ignore[private-member-access]
+    assert flashing()
     assert box.text == "x" * MAX_CHAT_LENGTH
-    box.refused_at -= 10  # pyright: ignore[reportOptionalOperand]
-    assert not box._flashing()  # ruff: ignore[private-member-access]
+    assert box.refused_at is not None
+    box.refused_at -= 10
+    assert not flashing()
     box.close()
-    assert not box._counter()  # ruff: ignore[private-member-access]
+    assert not counter()
 
 
 def test_earlier_messages_can_be_recalled() -> None:
