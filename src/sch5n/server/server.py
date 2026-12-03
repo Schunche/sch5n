@@ -335,8 +335,6 @@ class _Client:
     """The client left, or the server sent it away."""
     ping: int | None = None
     """Round trip the client last reported, in milliseconds."""
-    record: Callable[[str], None] | None = None
-    """Writes what the server tells this client to the chat log."""
 
 
 def _reject(client: _Client, reason: str, name: str = "") -> None:
@@ -432,8 +430,6 @@ def _loggable(text: str) -> str:
 
 
 def _tell(client: _Client, text: str) -> None:
-    if client.record is not None:
-        client.record(text)
     client.connection.send(ChatMessage(kind=ChatKind.SYSTEM, text=text))
 
 
@@ -929,14 +925,7 @@ class Server:
             LocalConnection[ServerMessage, ClientMessage],
         ] = local_pair()
         client_end, server_end = ends
-        self.clients.append(
-            _Client(
-                server_end,
-                self.game.ticks,
-                local=True,
-                record=self._record_reply,
-            )
-        )
+        self.clients.append(_Client(server_end, self.game.ticks, local=True))
         return client_end
 
     def _handshakes(self) -> int:
@@ -961,16 +950,10 @@ class Server:
                 sock, decode_client_message, MAX_CLIENT_FRAME
             )
             LOGGER.info("Connection from %s", connection.address)
-            self.clients.append(
-                _Client(connection, self.game.ticks, record=self._record_reply)
-            )
+            self.clients.append(_Client(connection, self.game.ticks))
         for acceptor in self.acceptors:
             for connection in acceptor.accept():
-                self.clients.append(
-                    _Client(
-                        connection, self.game.ticks, record=self._record_reply
-                    )
-                )
+                self.clients.append(_Client(connection, self.game.ticks))
 
     def _unique_name(self, wanted: str) -> str:
         name = sanitize(wanted, MAX_NAME_LENGTH) or "Player"
@@ -1130,9 +1113,10 @@ class Server:
         that is never saved leaves no log. A log without its world file is
         stale, from a world that was deleted or never saved, and goes.
 
-        Commands and what the server told players come back as system
-        lines, so history shows what happened without repeating it. Tips
-        belong to one player's own game and never come back.
+        Commands come back as system lines, so history shows what happened
+        without repeating it. What the server told one player in private (a
+        position, an error, a tip) is not kept: it is the business of that
+        player's own game and is not replayed to everyone who joins.
         """
         self.chat_path = path
         if not world_file.exists():
@@ -1162,9 +1146,6 @@ class Server:
     def _record(self, kind: str, sender: str, text: str) -> None:
         if self.chat_path is not None and kind != ChatKind.TIP:
             self._unsaved_chat.append((kind, sender, text))
-
-    def _record_reply(self, text: str) -> None:
-        self._record(ChatKind.SYSTEM.value, "", text)
 
     def broadcast(self, message: ChatMessage) -> None:
         """Show a line of chat to every joined player, and remember it."""
@@ -1909,7 +1890,6 @@ class Server:
             cheats=self.game.setup.cheats,
         )
         for line in result.private:
-            self._record_reply(line)
             client.connection.send(
                 ChatMessage(kind=ChatKind.SYSTEM, text=line)
             )

@@ -49,22 +49,50 @@ def _talk(server: Server, content: Content) -> None:
 def test_chat_is_logged_when_saved_and_restored(
     content: Content, tmp_path: Path
 ) -> None:
-    """Chat, commands and replies reach the log on saving, and come back."""
+    """Chat, commands and announcements reach the log on saving, and come back.
+
+    What a command told only its sender (here the `/help` text) does not.
+    """
     world = tmp_path / "w.world.json"
     path = chat_log_path(world)
     server = Server(content, flat_world(content), name="t")
     server.attach_chat_log(path, world)
     _talk(server, content)
+    server.say("The sun rises.")
     assert not path.exists()  # nothing is written before the world is saved
     server.save(world)
-    kinds = [row[1] for row in read_recent(path, 50)]
-    assert {"join", "chat", "command", "system"} <= set(kinds)
+    rows = read_recent(path, 50)
+    assert {"join", "chat", "command", "system"} <= {row[1] for row in rows}
+    assert [row[3] for row in rows if row[1] == "system"] == ["The sun rises."]
 
     again = Server(content, flat_world(content), name="t")
     again.attach_chat_log(path, world)
     texts = [(m.kind, m.text) for m in again.chat_log]
     assert (ChatKind.CHAT, "hello") in texts
     assert any("used /help" in text for _kind, text in texts)
+    assert [t for k, t in texts if k is ChatKind.SYSTEM][
+        -1
+    ] == "The sun rises."
+
+
+def test_a_private_reply_is_not_kept_in_the_log(
+    content: Content, tmp_path: Path
+) -> None:
+    """`/pos` answers one player; the log shown to joiners must not."""
+    world = tmp_path / "w.world.json"
+    path = chat_log_path(world)
+    server = Server(content, flat_world(content), name="t")
+    server.attach_chat_log(path, world)
+    session = ClientSession(server.connect_local(), content, "alice")
+    server.step()
+    session.poll()
+    session.connection.send(ChatSend(text="/pos"))
+    for _ in range(3):
+        server.step()
+        session.poll()
+    assert any("You are at" in m.text for m in session.chat)
+    server.save(world)
+    assert "You are at" not in path.read_text(encoding="utf-8")
 
 
 def test_an_unsaved_world_leaves_no_log_and_stale_logs_go(
