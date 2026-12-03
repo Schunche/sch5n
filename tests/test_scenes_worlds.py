@@ -382,6 +382,21 @@ def test_the_seed_label_says_random_only_while_it_is_empty(
     assert form.seed_field.label == "Seed"
 
 
+def test_the_seed_label_says_the_start_map_ignores_the_seed(
+    app: App, screen: WorldsScene
+) -> None:
+    """A seed does nothing for the start map: the label says so."""
+    form = NewWorldScene(app, screen, MainMenu(app))
+    form._act("terrain")
+    assert not form.generated
+    form.seed_field.text = "42"
+    form.render()
+    assert "start map" in form.seed_field.label
+    form._act("terrain")
+    form.render()
+    assert form.seed_field.label == "Seed"
+
+
 def test_every_choice_of_the_new_world_form_explains_itself(
     app: App, screen: WorldsScene
 ) -> None:

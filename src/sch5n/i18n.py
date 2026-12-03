@@ -48,6 +48,11 @@ ITEM_VALUES = frozenset({"made", "source", "needs", "item"})
 amount ("2 Oak Planks") or names joined by "/", ", " and " = ", or the
 one item of a line like "Gave 3 Stick"."""
 _ITEM_SEPARATORS = re.compile(r"(, |/| = )")
+USAGE_VALUES = frozenset({"usage"})
+"""Placeholders that hold how a command is used, `/kick <player> [reason]`:
+its argument names in brackets are translated, the command and the words
+the player types are not."""
+_ARGUMENT = re.compile(r"[<\[][^<>\[\]]*[>\]]")
 
 
 def language() -> str:
@@ -157,6 +162,19 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     return result.format(**values) if values else result
 
 
+def translate_usage(usage: str) -> str:
+    """Translate the argument names of a command's usage.
+
+    Only the names the catalog has, whole with their brackets, change:
+    `<player>` but not the words in `[clear|cloudy|rain]`, which are typed.
+
+    Returns:
+        str: The usage with the argument names in the language in use.
+
+    """
+    return _ARGUMENT.sub(lambda m: _catalog.get(m.group(0), m.group(0)), usage)
+
+
 def _item_key(name: str) -> str:
     """Find the catalog's name of an item given in the singular or plural.
 
@@ -177,6 +195,8 @@ def _translated_value(name: str, value: str) -> str:
     """
     if name in NAMED_VALUES:
         return _catalog.get(value, value)
+    if name in USAGE_VALUES:
+        return translate_usage(value)
     if name not in ITEM_VALUES:
         return value
     parts = _ITEM_SEPARATORS.split(value)

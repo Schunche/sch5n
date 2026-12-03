@@ -17,9 +17,10 @@ from sch5n.game.commands import (
     help_lines,
     suggestion_note,
     usage,
+    usage_line,
 )
 from sch5n.game.session import GameSetup
-from sch5n.i18n import set_language, translate_line
+from sch5n.i18n import set_language, translate_line, translate_usage
 from sch5n.net.notices import describe_connect_error, describe_end
 from sch5n.utility import path
 from tests.test_cheats import hosted, said, type_lines
@@ -242,6 +243,22 @@ def test_every_use_line_is_translated() -> None:
         if command == "tp":
             line = line.removesuffix(".") + ", with players who are here."
         assert translate_line(line) != line, command
+
+
+def test_usage_lines_name_their_arguments_in_hungarian() -> None:
+    """The words in brackets are translated; the ones typed are not."""
+    assert translate_usage("/kick <player> [reason]") == (
+        "/kick <játékos> [indok]"
+    )
+    assert translate_usage("/weather [clear|cloudy|rain]") == (
+        "/weather [clear|cloudy|rain]"
+    )
+    assert usage_line("/ban") == "/ban <játékos> [indok]"
+    assert suggestion_note("", "unban").startswith("<játékos>")
+    # A usage given to a template is translated too.
+    assert translate_line("Name an item first. Use /give <item> [n].") == (
+        "Add meg előbb a tárgyat. Használat: /give <tárgy> [n]."
+    )
 
 
 @pytest.mark.parametrize("cheats", [True, False])

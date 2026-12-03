@@ -242,6 +242,20 @@ class NewWorldScene(Scene):
 
         return ButtonSpec(id_, text(value), tuple(map(text, values)))
 
+    def _seed_label(self) -> str:
+        """Say what the seed field does now.
+
+        The start map is a fixed world, so a seed does nothing for it.
+        "(random)" is what an empty field means, not what a typed seed is.
+
+        Returns:
+            str: The label above the field, in the language in use.
+
+        """
+        if not self.generated:
+            return tr("Seed (not used by the start map)")
+        return tr("Seed" if self.seed_field.text.strip() else "Seed (random)")
+
     def _hint(self, button_id: str | None) -> str:
         """Explain a choice, for the line under the choices.
 
@@ -690,10 +704,7 @@ class NewWorldScene(Scene):
         draw_panel(app.batch, self.panel, style)
         caret = (self.ticks // CARET_BLINK_TICKS) % 2 == 0
         active = self.focus.focused(self._stops())
-        # "(random)" is what an empty field means, not what a typed seed is.
-        self.seed_field.label = tr(
-            "Seed" if self.seed_field.text.strip() else "Seed (random)"
-        )
+        self.seed_field.label = self._seed_label()
         for field in (self.world_name, self.seed_field):
             field.track_mouse(mouse)
             field.draw(
