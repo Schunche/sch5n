@@ -281,8 +281,7 @@ class NewWorldScene(Scene):
                 return tr(DIFFICULTY_HINTS[self.difficulty])
             case "cheats":
                 return tr(
-                    "Cheats on: the host can use commands like /give, /tp and"
-                    " /time set."
+                    "Cheats on: the host can use /give, /tp and /time set."
                     if self.cheats
                     else "Cheats off: commands like /give, /tp and /time set"
                     " do nothing."
