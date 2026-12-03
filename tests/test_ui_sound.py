@@ -26,6 +26,7 @@ from sch5n.client.ui_sound import (
     note_hover,
     take_focused,
     take_hovered,
+    take_picked,
 )
 from sch5n.client.window import KeyEvent, MouseMoveEvent, WindowError
 from sch5n.game.config import Settings
@@ -290,3 +291,23 @@ def test_button_focus_notes_each_move_but_not_a_pick() -> None:
     assert take_focused() == frozenset({"a"})
     focus.handle(KeyEvent(keys.KEY_UP, keys.PRESS, 0), [buttons[0]])
     assert not take_focused()
+
+
+def test_enter_on_a_focused_button_clicks_like_the_mouse(audio: Audio) -> None:
+    """A pick by key is noted and clicks, even after a finger; held, once."""
+    take_picked()
+    buttons = [Button("a", "A", Rect(0, 0, 100, 30))]
+    focus = ButtonFocus()
+    focus.handle(KeyEvent(keys.KEY_DOWN, keys.PRESS, 0), buttons)
+    assert not take_picked()
+    sounds = UiSounds(audio, Clock())
+    hear(sounds, audio)
+    sounds.pointer(finger=True)
+    audio.played.clear()
+    focus.handle(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0), buttons)
+    sounds.picked(Settings())
+    assert list(audio.played) == [CLICK_SOUND]
+    audio.played.clear()
+    focus.handle(KeyEvent(keys.KEY_ENTER, keys.REPEAT, 0), buttons)
+    sounds.picked(Settings())
+    assert not audio.played
