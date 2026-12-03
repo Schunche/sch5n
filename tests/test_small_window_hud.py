@@ -315,11 +315,12 @@ def test_the_creative_palette_fits_a_phone_sized_window(
     assert play.inventory_open
     wrong = hud_flaws(play, app.screen)
     assert wrong == []
-    if app.touch.enabled:
-        # The touch controls lie over the corner it would need.
-        return
     assert play.palette.usable
     assert not any(play.palette.frame.collides(r) for r in play._occupied())  # ruff: ignore[private-member-access]
+    # Over the touch controls, which hide, but not over the Items button.
+    way_out = play._touch_way_out()  # ruff: ignore[private-member-access]
+    assert not any(play.palette.frame.collides(r) for r in way_out)
+    assert bool(way_out) is app.touch.enabled
 
 
 def test_the_wheel_scrolls_a_bag_that_does_not_fit(

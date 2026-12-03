@@ -1582,6 +1582,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         inventory = self.inventory_layout.bounds(hotbar_only=False)
         beside = max(rect.right for rect in taken)
         below = max(rect.bottom for rect in taken)
+        keep_clear = self._touch_way_out()
         for left, top in (
             (beside + gap, inventory.y),
             # Under the bars and effects: where the column cuts the first
@@ -1591,12 +1592,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             right: float = self._right_limit(top, reserved, gap)
             bottom: float = height - gap
-            for rect in self.buttons:
-                if rect.rect.right > left and rect.rect.bottom > top:
-                    if rect.rect.x > left + MIN_BOOK_WIDTH:
-                        right = min(right, rect.rect.x - gap)
+            for box in (*(b.rect for b in self.buttons), *keep_clear):
+                if box.right > left and box.bottom > top:
+                    if box.x > left + MIN_BOOK_WIDTH:
+                        right = min(right, box.x - gap)
                     else:
-                        bottom = min(bottom, rect.rect.y - gap)
+                        bottom = min(bottom, box.y - gap)
             area = (left, top, right, bottom)
             for book in (self.book, self.furnace_book):
                 book.place(self.inventory_layout, area, level=below)
@@ -1605,7 +1606,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             shown = self.palette if creative else self.book
             frame = self.palette.frame if creative else self.book.rect
             if shown.usable and not any(
-                frame.collides(rect) for rect in self._touch_rects()
+                frame.collides(rect) for rect in keep_clear
             ):
                 break
         self.trash.place_beside(
@@ -3470,6 +3471,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return []
         self._show_touch()
         return self.touch.shown_rects()
+
+    def _touch_way_out(self) -> list[Rect]:
+        """Find the touch button that closes the bag, which nothing may cover.
+
+        The other controls hide under an open panel, so the book and the
+        palette may lie over them: in a phone's window there is no room
+        beside the bag otherwise.
+
+        Returns:
+            list[Rect]: The Items button; none without touch controls.
+
+        """
+        if not self._touch_on:
+            return []
+        return [
+            b.rect
+            for b in self.touch.layout.buttons
+            if b.action is Action.INVENTORY and self.touch.usable(b)
+        ]
 
     def _death_size(self) -> tuple[float, float]:
         """Size of the death message.
