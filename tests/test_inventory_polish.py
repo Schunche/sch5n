@@ -15,6 +15,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     craft_refusal,
+    furnace_click_refusal,
     quick_move_refusal,
 )
 from sch5n.client.scenes.play import PlayScene
@@ -254,3 +255,22 @@ def test_the_death_screen_names_the_cause(app: App) -> None:
     assert texts[1] == f"{play.player_name} fell from a high place"
     assert len(set(texts)) == len(texts)
     play.leave()
+
+
+def test_a_furnace_slot_says_why_a_click_with_a_stack_does_nothing(
+    content: Content,
+) -> None:
+    """The fuel slot takes only fuel, and the result slot only gives."""
+    ore = ItemStack(content.items["iron_ore"], 1)
+    log = ItemStack(content.items["oak_log"], 1)
+    ingot = ItemStack(content.items["iron_ingot"], 1)
+    assert furnace_click_refusal(None, 1, None) is None
+    assert furnace_click_refusal(ore, 0, None) is None
+    assert furnace_click_refusal(ore, 1, None) == (
+        "The fuel slot takes only fuel"
+    )
+    assert furnace_click_refusal(log, 1, None) is None
+    assert furnace_click_refusal(log, 2, None) == (
+        "The result slot only gives: take it out"
+    )
+    assert furnace_click_refusal(ingot, 2, ingot) is None

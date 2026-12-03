@@ -81,6 +81,7 @@ from sch5n.client.inventory_mouse import (
     SpotKind,
     acts_on_world,
     craft_refusal,
+    furnace_click_refusal,
     quick_move_outcome,
 )
 from sch5n.client.item_palette import ItemPalette
@@ -2184,6 +2185,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             inventory, chest = self.world.inventory, self.world.chest
             if self._chest_voids() and inventory.cursor is not None:
                 self.app.audio.play("crumple", self.app.settings)
+            self._explain_furnace_click(slot)
             self.session.click_chest(slot, right=right)
             if (
                 not right
@@ -2194,6 +2196,18 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             ):
                 self.mouse.lift_chest(slot)
         return True
+
+    def _explain_furnace_click(self, slot: int) -> None:
+        """Say why a stack in hand does nothing on a furnace slot."""
+        chest = self.world.chest
+        if chest is None or not self._is_furnace() or slot >= len(chest):
+            return
+        reason = furnace_click_refusal(
+            self.world.inventory.cursor, slot, chest[slot]
+        )
+        if reason is not None:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
 
     def _chest_voids(self) -> bool:
         """Whether the open chest is a trash can.
