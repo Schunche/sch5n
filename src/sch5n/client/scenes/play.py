@@ -7,6 +7,7 @@ it to the local network makes that server listen for other players too.
 
 from __future__ import annotations
 
+import errno
 import math
 import time
 from dataclasses import replace
@@ -628,7 +629,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.lan_note = ""
             try:
                 self.server.listen("", port, announce=announce)
-            except OSError:
+            except OSError as first:
                 LOGGER.info("Cannot use port %s, using another", port)
                 try:
                     self.server.listen("", 0, announce=announce)
@@ -641,11 +642,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                         )
                     )
                     return None
-                self.lan_note = tr(
-                    "Port {port} is in use, so this game uses port {actual}.",
-                    port=port,
-                    actual=self.server.port,
-                )
+                # Another program holds the port, or the system does not
+                # let this one have it (ports below 1024, for one).
+                actual = self.server.port
+                if first.errno == errno.EADDRINUSE:
+                    self.lan_note = tr(
+                        "Port {port} is in use, so this game uses port "
+                        "{actual}.",
+                        port=port,
+                        actual=actual,
+                    )
+                else:
+                    self.lan_note = tr(
+                        "Port {port} cannot be used, so this game uses port "
+                        "{actual}.",
+                        port=port,
+                        actual=actual,
+                    )
             if not announce:
                 self.lan_note += " " + tr(
                     "It is not listed for others (LAN announce is off): "

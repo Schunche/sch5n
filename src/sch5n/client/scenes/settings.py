@@ -33,6 +33,7 @@ from sch5n.client.resourcepacks import (
     pack_icon,
 )
 from sch5n.client.scenes.base import Scene
+from sch5n.client.steam import TURNED_OFF
 from sch5n.client.ui import (
     FOOTER_MARGIN,
     GAP,
@@ -1484,7 +1485,11 @@ class SettingsScene(Scene):
         """
         match self.rows[index] if index < len(self.rows) else None:
             case OptionRow(Option.STEAM) if (
-                self.app.settings.steam and not self.app.steam.available
+                self.app.settings.steam
+                and not self.app.steam.available
+                # Switched on since the game started: the hint already says
+                # it applies after a restart, "turned off" would contradict.
+                and self.app.steam.unavailable != tr(TURNED_OFF)
             ):
                 return (
                     tr(OPTION_HINTS[Option.STEAM])

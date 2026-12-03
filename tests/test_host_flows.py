@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import errno
 import socket
 from typing import TYPE_CHECKING
 
@@ -214,6 +215,43 @@ def test_a_busy_port_is_said_and_the_address_can_be_copied(
         )
 
 
+def test_a_port_the_system_refuses_is_not_called_busy(
+    app: App, monkeypatch: pytest.MonkeyPatch, language: str
+) -> None:
+    """Without the right to use a port, "in use" would send the host off."""
+    app.update_settings(multiplayer_port=80, language=language)
+    play = PlayScene.singleplayer(app)
+    try:
+        assert play.server is not None
+        listen = play.server.listen
+        calls: list[int] = []
+
+        def refuse_once(host: str, port: int, **options: bool) -> None:
+            calls.append(port)
+            if len(calls) == 1:
+                raise PermissionError(errno.EACCES, "Permission denied")
+            listen(host, port, **options)
+
+        monkeypatch.setattr(play.server, "listen", refuse_once)
+        play.open_to_lan()
+        assert calls == [80, 0]
+        assert play.lan_note.startswith(
+            tr(
+                "Port {port} cannot be used, so this game uses port {actual}.",
+                port=80,
+                actual=play.server.port,
+            )
+        )
+        assert ("in use" if language == "en" else "foglalt") not in (
+            play.lan_note
+        )
+    finally:
+        play.leave()
+        app.update_settings(
+            multiplayer_port=Settings().multiplayer_port, language="en"
+        )
+
+
 @pytest.mark.parametrize("button", ["menu", "discard"])
 def test_the_menu_warns_that_leaving_disconnects_guests(
     app: App, monkeypatch: pytest.MonkeyPatch, button: str, language: str
@@ -292,6 +330,7 @@ def test_the_steam_setting_says_when_steam_is_not_there(
 ) -> None:
     """With Steam switched on but missing, its row says why."""
     app.update_settings(steam=True, language=language)
+    app.steam = Steam(None)
     play = PlayScene.singleplayer(app)
     try:
         menu = open_menu(app, play)
@@ -304,6 +343,27 @@ def test_the_steam_setting_says_when_steam_is_not_there(
         play.leave()
         app.update_settings(steam=False, language="en")
         assert not app.steam.available
+
+
+def test_switching_steam_on_does_not_say_it_is_switched_off(
+    app: App, language: str
+) -> None:
+    """Steam was off at the start and is on now: the row says to restart."""
+    app.update_settings(steam=True, language=language)
+    app.steam = Steam.start(enabled=False)
+    play = PlayScene.singleplayer(app)
+    try:
+        menu = open_menu(app, play)
+        menu.show_page(Page.MULTIPLAYER)
+        hint = menu._row_hint(menu.row_index(OptionRow(Option.STEAM)))
+        assert app.steam.unavailable not in hint
+        assert hint == tr(
+            "Shares your Steam name and status with friends. Applies after a "
+            "restart."
+        )
+    finally:
+        play.leave()
+        app.update_settings(steam=False, language="en")
 
 
 @pytest.mark.parametrize("size", [(1280, 720), (640, 360)], ids=str)

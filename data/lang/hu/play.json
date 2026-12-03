@@ -136,6 +136,7 @@
   "Badlands": "Sziklavidék",
   "Could not open to LAN: {error}. A firewall or security program may be blocking the game.": "Nem sikerült megnyitni a LAN-on: {error}. Lehet, hogy tűzfal vagy biztonsági program blokkolja a játékot.",
   "Port {port} is in use, so this game uses port {actual}.": "A port ({port}) foglalt, ezért a játék ezt használja: {actual}.",
+  "Port {port} cannot be used, so this game uses port {actual}.": "A port ({port}) nem használható, ezért a játék ezt használja: {actual}.",
   "It is not listed for others (LAN announce is off): they type the address.": "Mások listáján nem jelenik meg (a LAN-hirdetés ki van kapcsolva): nekik kell beírniuk a címet.",
   "No network was found, so only this computer can join.": "Nem található hálózat, ezért csak ez a gép csatlakozhat.",
   "Open to LAN at {address}": "Megnyitva a LAN-on: {address}",
