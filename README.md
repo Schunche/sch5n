@@ -104,11 +104,16 @@ that many milliseconds, to try this out.
 
       sch5n server --port 47315 --map map1 --name "My server"
       sch5n server --no-lan   # do not announce it on the local network
+      sch5n server --host 127.0.0.1 --game-mode creative --seed 7
 
   Ctrl+C (or SIGTERM, as a service manager sends) stops and saves it. The world is saved under the server's name
   and continued on the next start; `--map` only seeds a new one, and
-  `--worlds-dir` saves elsewhere. Port 47315 is the default; players on
-  other networks need it forwarded on the server's router.
+  `--worlds-dir` saves elsewhere. `--host` limits which address it listens on
+  (every interface by default), `--game-mode` is the mode of a new world (a
+  saved one keeps its own unless this names another) and `--seed` repeats a
+  run's random events. Port 47315 is the default (`--port 0` picks a free
+  one); players on other networks need it forwarded on the server's router.
+  `sch5n server --help` lists every option.
 
   Options go in `server.json` in the worlds directory (or `--config
   FILE`): `{"max_players": 8, "motd": "Welcome!", "whitelist": ["alice",
@@ -156,7 +161,7 @@ Default game controls:
 | Right mouse | Place the held block; on a chest, open it; on a bed, set your spawn point. Food in hand: hold the left mouse button to eat |
 | T / Enter | Chat (Enter sends, Esc cancels, Up/Down recall your messages, PageUp/PageDown scroll). `/help` lists the commands (see Chat); `/sort` tidies your backpack |
 | Wheel, 1-0 | Select hotbar slot |
-| = / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with screen shake off it jumps) |
+| = / - (or Ctrl + wheel) | Zoom the world in or out: 0.5x, 1x, 2x or 3x (the picture glides between them; with shake and flashes off it jumps) |
 | Middle mouse | With the inventory open, sort the backpack or the open chest under the mouse |
 | Q | Throw one item of the held stack (Ctrl + Q throws the whole stack); it flies out in front of you and cannot be picked up at once. With the inventory open, it throws from the inventory, chest or furnace slot under the mouse instead |
 | N | Show or hide the minimap (the surface around you; the underground stays hidden, creatures in red, other players in green) |
@@ -248,9 +253,9 @@ per topic:
   their side (stereo).
 - **Interface**: language (English or Magyar; the game asks on the first
   start), theme, menu background, GUI scale, font, cursor, block preview,
-  screen shake (Off, Low, Normal or High: how hard the picture shakes when
-  you are hurt or a boss lands or lets go of an attack near you; Off also
-  makes the zoom steps jump instead of glide),
+  shake and flashes (Off, Low, Normal or High: how hard the picture shakes
+  and flashes when you are hurt or a boss lands or lets go of an attack near
+  you; Off also makes the zoom steps jump instead of glide),
   pausing when unfocused and the short tips for new players. The menu background is either the
   game world (a live world behind the main menu, the paused game behind the
   in-game settings) or the theme's background. Fonts are listed under
