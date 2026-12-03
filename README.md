@@ -314,7 +314,10 @@ Resource Packs**. Changes apply at once, no restart needed.
 
 Packs can be stacked. The one on top of the list wins; whatever it does not
 have comes from the next one down, and finally from the game itself. A pack
-that cannot be loaded is turned off with a note in the log.
+that cannot be loaded is turned off, and the settings page says why. A file of a
+pack that cannot be used (a damaged picture, a sound the game cannot play, an
+animation with the wrong number of frames) is named there too, and the game's
+own is used in its place; the log has the same notes.
 
 Edited a pack while the game runs? Press **F5** (anywhere, or **Reload** on
 the settings page) to load the packs again.

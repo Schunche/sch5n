@@ -33,7 +33,6 @@ class TextureSource:
         self.stack = stack
         self.prefix = prefix
         self._pinned: dict[str, Source] = {}
-        self._warned: set[str] = set()
 
     @classmethod
     def of(cls, source: TextureSource | Path) -> TextureSource:
@@ -111,11 +110,12 @@ class TextureSource:
             raise FileNotFoundError(msg)
         try:
             return load_rgba(data, colorkey, size)
-        except Exception:
+        except Exception as error:
             origin = self.stack.origin(self._path(key)) or "the game"
-            LOGGER.warning("Cannot decode %r from %s", key, origin)
             if origin == "the game":
+                LOGGER.warning("Cannot decode %r from the game", key)
                 raise
+            self.stack.report(origin, self._path(key), error)
             # A broken picture in a pack: use the game's own.
             fallback = self.stack.base.read(self._path(key))
             if fallback is None:
@@ -145,15 +145,11 @@ class TextureSource:
             if not have:
                 continue
             if wanted and have != wanted:
-                if directory not in self._warned:
-                    self._warned.add(directory)
-                    LOGGER.warning(
-                        "%s: %s has %s frames, not %s; ignored",
-                        pack_id or "game",
-                        directory,
-                        len(have),
-                        len(wanted),
-                    )
+                self.stack.report(
+                    pack_id,
+                    folder,
+                    f"it has {len(have)} of the {len(wanted)} frames",
+                )
                 continue
             keys = [f"{directory}/{stem}" for stem in have]
             for key in keys:

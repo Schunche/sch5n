@@ -103,6 +103,8 @@
  "{binding} cannot be rebound": "{binding} nem köthető át",
  "Cannot open: {error}": "Nem nyitható meg: {error}",
  "Nothing to replace inside": "Nincs benne cserélhető elem",
+ "Cannot read pack.json: {error}": "A pack.json nem olvasható: {error}",
+ "Made for a newer version of the game": "A játék újabb verziójához készült",
  "Fav": "Kedv.",
  "Unfav": "Levesz",
  "Sure?": "Biztos?",

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import struct
 import wave
 import zipfile
@@ -239,6 +240,33 @@ def test_a_pack_json_that_cannot_be_read_keeps_the_pack_usable(
     assert info.name
 
 
+def test_metadata_of_the_wrong_kind_costs_only_that_key(
+    tmp_path: Path,
+) -> None:
+    """A bad `format` or `description` leaves the name; a bad file warns."""
+    meta = b'{"name": "  Fancy\\n pack ", "format": "x", "description": ["a"]}'
+    folder = make_folder(
+        tmp_path / "p", {"pack.json": meta, "textures/a.png": b"x"}
+    )
+    info = open_pack(folder)[1]
+    assert (info.name, info.description, info.warning) == (
+        "Fancy pack",
+        "",
+        "",
+    )
+    folder = make_folder(
+        tmp_path / "q", {"pack.json": b"{nope", "textures/a.png": b"x"}
+    )
+    info = open_pack(folder)[1]
+    assert info.usable
+    assert info.warning.startswith("Cannot read pack.json: ")
+    folder = make_folder(
+        tmp_path / "r",
+        {"pack.json": b'{"format": 99}', "textures/a.png": b"x"},
+    )
+    assert "newer version" in open_pack(folder)[1].warning
+
+
 def test_a_name_with_a_null_character_is_not_a_file(tmp_path: Path) -> None:
     """The file system would refuse it with an error; it is just missing."""
     folder = make_folder(tmp_path / "p", {"textures/a.png": b"x"})
@@ -325,6 +353,19 @@ def test_a_broken_picture_in_a_pack_uses_the_games(
     assert tuple(textures.load("tile/stone")[0, 0]) == RED
 
 
+def test_a_broken_picture_is_reported_with_its_pack_and_file(
+    tmp_path: Path, base: Path
+) -> None:
+    """The stack remembers which file of which pack was not used."""
+    pack = make_folder(tmp_path / "p", {"textures/tile/stone.png": b"junk"})
+    stack = ResourceStack(base, [open_stack_entry(pack)])
+    textures = TextureSource(stack)
+    textures.load("tile/stone")
+    textures.load("tile/stone")
+    assert list(stack.faults) == [("p", "textures/tile/stone.png")]
+    assert stack.faults["p", "textures/tile/stone.png"]
+
+
 def png_claiming(width: int, height: int) -> bytes:
     """Make the start of a PNG that says it is `width` by `height`.
 
@@ -381,6 +422,9 @@ def test_animations_come_whole_from_one_pack(
     textures = TextureSource(stack)
     keys = textures.frames("clip")
     assert keys == ["clip/0", "clip/1"]
+    assert stack.faults == {
+        ("short", "textures/clip"): "it has 1 of the 2 frames"
+    }
     assert all(tuple(textures.load(k)[0, 0]) == BLUE for k in keys)
     only_short = TextureSource(ResourceStack(base, [open_stack_entry(short)]))
     assert all(
@@ -567,3 +611,69 @@ def test_a_pack_zipped_by_a_file_manager_is_found(tmp_path: Path) -> None:
         source, info = open_pack(pack)
         assert info.usable, info.problem
         assert source.read("textures/a.png") == b"x"
+
+
+def test_the_settings_say_which_file_of_which_pack_is_no_good(
+    app: App,
+) -> None:
+    """Reloading names the pack and file; a failed pack is named, with why."""
+    key = next(
+        p.relative_to(path.TEXTURES_DIR).with_suffix("").as_posix()
+        for p in sorted((path.TEXTURES_DIR / "tile").rglob("*.png"))
+    )
+    (app.packs_dir / "red" / "pack.json").write_text('{"name": "Reddish"}')
+    file = app.packs_dir / "red" / "textures" / f"{key}.png"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"junk")
+    toggle_pack(app, "red")
+    assert app.resource_notice.startswith("Reddish: ")
+    assert f"{key}.png" in app.resource_notice
+    assert app.pack_faults()
+    toggle_pack(app, "bad")
+    assert app.resource_notice.startswith("Could not use bad: Rig: ")
+    assert app.settings.resource_packs == ["red"]
+    toggle_pack(app, "red")
+    assert not app.resource_notice
+
+
+def test_a_pack_deleted_while_on_does_not_block_moving_the_others(
+    app: App,
+) -> None:
+    """The list the player sees is the one `move_pack` changes."""
+    make_folder(app.packs_dir / "green", {"textures/tile/a.png": b"x"})
+    app.update_settings(resource_packs=["red", "blue", "green"])
+    shutil.rmtree(app.packs_dir / "blue")
+    move_pack(app, "green", -1)
+    assert app.settings.resource_packs == ["green", "red"]
+    assert [r.pack.id for r in pack_rows(app)][:2] == ["green", "red"]
+
+
+def test_a_long_pack_name_is_cut_in_the_list_and_whole_in_the_hint(
+    app: App,
+) -> None:
+    """The settings page fits the name in its column, with the hint whole."""
+    from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.settings import Page, SettingsScene  # ruff: ignore[import-outside-top-level]
+
+    name = "A very long pack name " * 4
+    (app.packs_dir / "red" / "pack.json").write_text(
+        json.dumps({"name": name, "description": "Mine"})
+    )
+    scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if getattr(row, "pack", None) and row.pack.id == "red"
+    )
+    shown = scene._pack_label(scene.rows[index].pack)  # ruff: ignore[private-member-access]
+    assert shown.endswith(("\u2026", "..."))
+    whole = scene.rows[index].pack.name
+    assert len(shown) < len(whole)
+    assert scene._row_hint(index) == f"{whole}: Mine"  # ruff: ignore[private-member-access]
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if getattr(row, "pack", None) and row.pack.id == "blue"
+    )
+    assert not scene._row_hint(index)  # ruff: ignore[private-member-access]
+    scene.on_exit()
