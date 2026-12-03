@@ -56,19 +56,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="name of the map, saved in the maps folder (default: procedural)",
     )
     parser.add_argument(
-        "--seed", type=int, default=None, help="default: a random one"
+        "--seed",
+        type=int,
+        default=None,
+        help="seed of the terrain, to make the same map again (default: a "
+        "random one)",
     )
     parser.add_argument(
         "--width",
         type=_size,
         default=defaults.right,
-        help=f"columns (default: {defaults.right})",
+        help=f"width in tiles (default: {defaults.right})",
     )
     parser.add_argument(
         "--height",
         type=_size,
         default=defaults.bottom,
-        help=f"rows (default: {defaults.bottom})",
+        help=f"height in tiles (default: {defaults.bottom})",
     )
     developing = path.is_developing()
     if developing:
