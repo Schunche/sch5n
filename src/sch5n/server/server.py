@@ -207,6 +207,25 @@ without a goodbye, as when a laptop loses its network."""
 WORLD_GRACE_TICKS = 180
 """Ticks a joined player may go without a single input before the body is
 kept safe, for a client that is still getting a big world."""
+CONSOLE_USAGE = {
+    **{
+        name: usage(name).removeprefix("/")
+        for name in (
+            "kick",
+            "ban",
+            "unban",
+            "banlist",
+            "mute",
+            "unmute",
+        )
+    },
+    "say": "say <text>",
+    "players": "players",
+    "difficulty": usage("difficulty").removeprefix("/"),
+}
+"""The commands of the dedicated server's console and how they are typed."""
+CONSOLE_HELP = "Commands (Ctrl+C stops the server and saves the world):"
+CONSOLE_HINT = "Type help for the commands; Ctrl+C stops the server and saves."
 MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 PLACE_EVERY = 30
@@ -1315,7 +1334,7 @@ class Server:
                     f"The difficulty is {self.game.difficulty.label}."
                 )
             case "say" if not argument.strip():
-                lines.append("Use say <text>.")
+                lines.append(f"Use {CONSOLE_USAGE["say"]}.")
             case "say":
                 self.say(argument)
             case "players":
@@ -1330,13 +1349,11 @@ class Server:
                 )
             case "":
                 pass
+            case "help" | "?":
+                lines.append(CONSOLE_HELP)
+                lines.extend(f"  {line}" for line in CONSOLE_USAGE.values())
             case _:
-                if command not in {"help", "?"}:
-                    lines.append(f"Unknown command '{command}'.")
-                lines.append(
-                    "Commands: kick, ban, unban, banlist, mute, unmute, say, "
-                    "players, difficulty."
-                )
+                lines.extend((f"Unknown command '{command}'.", CONSOLE_HINT))
 
     def _whisper(self, client: _Client, argument: str) -> None:
         """Tell one player something in private: `/msg <player> <text>`."""

@@ -272,7 +272,11 @@ def test_the_console_moderates(server: Server, content: Content) -> None:
     assert server.run_console("kick ghost") == ["Nobody is called 'ghost'."]
     assert server.run_console("dance")[0] == "Unknown command 'dance'."
     assert server.run_console("say") == ["Use say <text>."]
-    assert server.run_console("help")[0].startswith("Commands:")
+    commands = server.run_console("help")
+    assert commands[0].startswith("Commands (")
+    assert "  kick <player> [reason]" in commands
+    assert "  say <text>" in commands
+    assert "help" in server.run_console("dance")[1]
     assert server.run_console("   ") == []
 
 
