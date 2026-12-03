@@ -338,7 +338,8 @@ OPTION_HINTS: dict[Option, str] = {
         "you ill."
     ),
     Option.PAUSE_UNFOCUSED: (
-        "Opens this menu when the window loses focus. Single player stops."
+        "Opens this menu when the window loses focus. Single player stops; a "
+        "game on a network goes on."
     ),
     Option.HINTS: "Short tips for new players, shown once each.",
     Option.PLAYER_NAME: "What other players see you called.",
