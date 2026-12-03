@@ -23,7 +23,7 @@ import numpy as np
 import pygame
 from pygame import mixer
 
-from sch5n.client.music import compose
+from sch5n.client.music import TRACKS, compose
 from sch5n.client.synth import (
     BEDS,
     NAMES,
@@ -373,6 +373,11 @@ class Audio:
         self.paused = False
         """Whether everything holds, while the app is in the background."""
         self._pieces: dict[str, mixer.Sound] = {}
+        self._composed: dict[str, mixer.Sound] = {}
+        """The tracks the game makes itself, by name. They do not depend on
+        the resource packs, so they are kept when those change."""
+        self._compose_lock = threading.Lock()
+        self._composer: threading.Thread | None = None
         self._channels: list[mixer.Channel] = []
         self._bed_channels: dict[str, mixer.Channel] = {}
         self._turn = 0
@@ -393,6 +398,45 @@ class Audio:
             self.sounds.clear()
         else:
             self._ready = bool(self._channels)
+            if self._ready:
+                # A track takes a tenth to a fifth of a second to compose: a
+                # hitch in the game, if made when the music first changes.
+                own = [
+                    name
+                    for name in TRACKS
+                    if find_audio(resources, MUSIC_FOLDER, name) is None
+                ]
+                self._composer = threading.Thread(
+                    target=self._compose_ahead,
+                    args=(own,),
+                    name="sch5n-music",
+                    daemon=True,
+                )
+                self._composer.start()
+
+    def _composed_track(self, name: str) -> mixer.Sound:
+        """Give the game's own track of a name, composing it if not yet.
+
+        Returns:
+            mixer.Sound: The track.
+
+        """
+        with self._compose_lock:
+            piece = self._composed.get(name)
+            if piece is None:
+                piece = mixer.Sound(buffer=_stereo(compose(name)))
+                self._composed[name] = piece
+            return piece
+
+    def _compose_ahead(self, names: list[str]) -> None:
+        """Compose tracks nobody has asked for yet, one after another."""
+        for name in names:
+            try:
+                self._composed_track(name)
+            except (pygame.error, RuntimeError) as error:
+                # The mixer closed meanwhile; asked for, it is made again.
+                LOGGER.info("Could not compose %s ahead: %s", name, error)
+                return
 
     @staticmethod
     def _synthesize(name: str) -> list[mixer.Sound]:
@@ -663,7 +707,7 @@ class Audio:
             if piece is not None:
                 self.replaced.add(f"music/{name}")
             else:
-                piece = mixer.Sound(buffer=_stereo(compose(name)))
+                piece = self._composed_track(name)
             self._pieces[name] = piece
         self._turn = 1 - self._turn
         channel = self._channels[self._turn]

@@ -581,3 +581,29 @@ def test_a_sound_asked_for_early_is_made_once() -> None:
     sounds.clear()
     assert not sounds.warm()
     assert sounds.get("a") is None
+
+
+def test_the_music_is_composed_ahead_not_at_the_first_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A thread composes the tracks, so starting one does not hold the game."""
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    audio = Audio()
+    composer = audio._composer  # ruff: ignore[private-member-access]
+    if composer is None:
+        pytest.skip("No audio device, not even a dummy one")
+    try:
+        composer.join(timeout=60)
+        assert not composer.is_alive()
+        made = audio._composed  # ruff: ignore[private-member-access]
+        assert set(made) == set(TRACKS)
+
+        def refuse(name: str) -> None:
+            raise AssertionError(name)
+
+        monkeypatch.setattr("sch5n.client.audio.compose", refuse)
+        audio.music("day", Settings())
+        assert audio.track == "day"
+        assert audio._pieces["day"] is made["day"]  # ruff: ignore[private-member-access]
+    finally:
+        pygame.mixer.quit()
