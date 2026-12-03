@@ -153,6 +153,10 @@ HELP = (
     "Commands (type / to browse them, Tab to complete):",
     HELP_CHAT,
 )
+HELP_SCROLL = (
+    "Open the chat and scroll up (PgUp) to read the list from the top."
+)
+"""The last line of the whole list: the closed chat shows only its end."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,6 +511,7 @@ def help_lines(topic: str, *, cheats: bool = True) -> tuple[str, ...]:
     return (
         *HELP,
         *(_help_line(name, cheats=cheats) for name in shown),
+        HELP_SCROLL,
     )
 
 

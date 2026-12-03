@@ -3475,13 +3475,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         room = app.screen[0] - 2 * app.ui.px(app.ui.outer_padding)
         # The second line wraps in a window narrower than it is.
+        if self.world.inventory.home is not None:
+            back = tr("Back at your bed, fed and well")
+        elif self.world.rally is not None:
+            back = tr("Back at the rally point, fed and well")
+        else:
+            back = tr("Back at the start, fed and well")
         rest = wrap_to_width(
-            app.text,
-            tr("Back at your bed, fed and well")
-            if self.world.inventory.home is not None
-            else tr("Back at the start, fed and well"),
-            self._notice_size,
-            room,
+            app.text, back, self._notice_size, room
         ) + wrap_to_width(
             app.text,
             tr("You keep everything you carried"),
@@ -3835,10 +3836,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen
-        width = self.app.ui.px(LEAVE_BED_W)
+        label = tr("Leave bed")
+        # Wide enough for the label, which is long in Hungarian.
+        width = min(
+            fitted_width(
+                self.app.text,
+                [label],
+                self.app.ui,
+                self.app.ui.px(LEAVE_BED_W),
+            ),
+            w,
+        )
         return Button(
             "leave_bed",
-            tr("Leave bed"),
+            label,
             Rect(
                 w / 2 - width / 2,
                 h * LEAVE_BED_SHARE,
@@ -3887,20 +3898,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         players = self.world.players.values()
         asleep = sum(player.sleeping for player in players)
+        total = len(self.world.players)
+        size = app.ui.font(NOTICE_SIZE)
+        style = TextStyle(
+            size=size,
+            color=rgba(app.ui.color("text"), self.sleep_fade),
+            anchor=Anchor.CENTER,
+        )
+        top = h * SLEEP_TEXT_SHARE
         app.text.draw_shadowed(
             app.batch,
-            tr(
-                "Sleeping... {asleep}/{total}",
-                asleep=asleep,
-                total=len(self.world.players),
-            ),
-            (w / 2, h * SLEEP_TEXT_SHARE),
-            TextStyle(
-                size=app.ui.font(NOTICE_SIZE),
-                color=rgba(app.ui.color("text"), self.sleep_fade),
-                anchor=Anchor.CENTER,
-            ),
+            tr("Sleeping... {asleep}/{total}", asleep=asleep, total=total),
+            (w / 2, top),
+            style,
         )
+        if asleep < total:
+            # The night only runs on once nobody is left up.
+            line = tr("The night passes once everyone is in bed")
+            app.text.draw_shadowed(
+                app.batch,
+                app.text.fit(line, size, w - 2 * app.ui.px(PANEL_PAD)),
+                (w / 2, top + 1.5 * self._line_height(size)),
+                replace(
+                    style,
+                    color=rgba(app.ui.color("text_dim"), self.sleep_fade),
+                ),
+            )
         self._leave_bed_button().draw(
             app.batch, app.text, app.ui, self._pointer()
         )

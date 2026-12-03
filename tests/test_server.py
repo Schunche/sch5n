@@ -1202,6 +1202,18 @@ def test_whispers_reach_only_their_target(
     assert "You cannot whisper to yourself." in mine
 
 
+def test_a_server_without_a_host_does_not_say_the_host_can(
+    server: Server, content: Content
+) -> None:
+    """A dedicated server has no host: a guest is sent to its console."""
+    alice = join(server, content, "alice")
+    step(server, [alice])
+    alice.say("/mute alice")
+    step(server, [alice], 2)
+    assert any("Nobody here is the host" in m.text for m in alice.chat)
+    assert not any("Only the host" in m.text for m in alice.chat)
+
+
 def test_the_host_can_mute_and_kick(server: Server, content: Content) -> None:
     """Only the host moderates; muted players cannot speak."""
     server.host = "alice"

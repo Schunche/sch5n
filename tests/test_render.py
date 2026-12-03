@@ -1465,6 +1465,10 @@ def test_guests_save_a_copy(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
         type(app.window), "mouse_pos", property(lambda _: center)
     )
     assert settings._hint() == "Leaves the server and goes to the main menu."  # ruff: ignore[private-member-access]
+    # The game goes on behind the menu, which the Resume hint says.
+    back = footer_button(settings, "back")
+    center = back.rect.center
+    assert "does not pause" in settings._hint()  # ruff: ignore[private-member-access]
     settings.on_event(click(footer_button(settings, "copy").rect.center))
     assert "Host's world" in settings.message
 
@@ -3717,6 +3721,19 @@ def test_going_to_bed_fades_the_screen_and_opens_chat(app: App) -> None:
         assert not play.sleep_fade
         assert not play.chat.open
     finally:
+        play.leave()
+
+
+def test_the_leave_bed_button_shows_its_whole_label(app: App) -> None:
+    """A long label (Hungarian) widens the button instead of being cut."""
+    play = PlayScene.singleplayer(app)
+    try:
+        for language in ("en", "hu"):
+            set_language(language)
+            button = play._leave_bed_button()  # ruff: ignore[private-member-access]
+            assert button.shown_label(app.text, app.ui) == button.label
+    finally:
+        set_language("en")
         play.leave()
 
 

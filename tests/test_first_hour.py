@@ -202,6 +202,21 @@ def test_a_torch_in_the_bag_keeps_the_tip_about_the_dark_away(
     assert not _told(app, play, tip_text(DARK))
 
 
+def test_the_death_screen_names_the_rally_point_without_a_bed(
+    rig: Rig,
+) -> None:
+    """Dying where a rally banner stands says so, not "the start"."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    assert play.world.inventory.home is None
+    lines = " ".join(text for text, _ in play._death_lines())  # ruff: ignore[private-member-access]
+    assert "start" in lines
+    play.world.rally = (1, 1)
+    lines = " ".join(text for text, _ in play._death_lines())  # ruff: ignore[private-member-access]
+    assert "rally point" in lines
+    assert "start" not in lines
+
+
 def test_hunger_that_stops_healing_brings_a_tip_about_food(
     app: App, rig: Rig
 ) -> None:

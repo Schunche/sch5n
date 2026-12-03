@@ -1221,7 +1221,6 @@ class Server:
             return
         if command == "kick":
             _kick(target, _sent_away("Kicked", actor, rest))
-            reply(f"Kicked {target.name}.")
             self.say(f"{target.name} was kicked")
         else:
             target.muted = command == "mute"
@@ -1483,7 +1482,13 @@ class Server:
         """
         if self.host and fold(client.name) == fold(self.host):
             return True
-        _tell(client, "Only the host can do that.")
+        _tell(
+            client,
+            "Only the host can do that."
+            if self.host
+            else "Nobody here is the host: only the server's console can"
+            " do that.",
+        )
         return False
 
     def _cheating(self, client: _Client) -> bool:
