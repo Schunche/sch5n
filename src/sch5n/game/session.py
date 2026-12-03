@@ -1405,6 +1405,16 @@ class Game:  # ruff: ignore[too-many-public-methods]
         self._lie_down(player, tile, block)
         return True
 
+    def is_night(self) -> bool:
+        """Whether it is dark enough to sleep.
+
+        Returns:
+            bool: True from dusk until the light is back.
+
+        """
+        rate = self.config.tick_rate
+        return daylight(phase(self.clock, rate)) < NIGHT_LIGHT
+
     def _can_sleep(self, player: Player) -> bool:
         """Whether it is night and no hostile creature is near.
 
@@ -1412,8 +1422,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             bool: True when the player may lie down.
 
         """
-        rate = self.config.tick_rate
-        if daylight(phase(self.clock, rate)) >= NIGHT_LIGHT:
+        if not self.is_night():
             return False
         reach = SLEEP_SAFE_TILES * self.config.tile_size
         # Only a creature that would hurt the sleeper keeps them up: not
