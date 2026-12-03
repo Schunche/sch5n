@@ -54,6 +54,8 @@ ENTRIES = (
 NOTICE_SIZE = 16
 NOTICE_WIDTH = 640
 """Widest line of the notice under the buttons, in pixels."""
+QUIT_NOTICE = "Press Esc again to quit."
+"""Said after the first Escape on the main menu."""
 NOTICE_LINE_GAP = 4
 VERSION_SIZE = 14
 VERSION_ICON_GAP = 6
@@ -181,6 +183,8 @@ class MainMenu(Scene):
         """
         super().__init__(app)
         self.notice = notice
+        self.quit_armed = False
+        """Whether Escape was pressed once and a second press quits."""
         self.problems = app.take_notices()
         """Problems with the settings and the like, already translated."""
         self.world = MenuWorld(app)
@@ -233,7 +237,13 @@ class MainMenu(Scene):
         """Handle clicks and escape."""
         match event:
             case KeyEvent(key=keys.KEY_ESCAPE) if event.pressed:
-                self.app.quit()
+                if self.quit_armed:
+                    self.app.quit()
+                else:
+                    # Escape leaves every other screen: asking first keeps
+                    # a stray press from closing the game.
+                    self.quit_armed = True
+                    self.notice = QUIT_NOTICE
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
                 event.pressed
             ):
@@ -254,6 +264,7 @@ class MainMenu(Scene):
         if button_id is not None:
             # Read by now: coming back later would show it as news.
             self.notice = self.problems = ""
+            self.quit_armed = False
         match button_id:
             case "singleplayer":
                 self.app.switch(WorldsScene(self.app, back=self))
