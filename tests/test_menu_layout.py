@@ -44,6 +44,7 @@ from sch5n.client.ui import (
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
 from sch5n.game.config import Difficulty, DisplayMode, Settings, ShakeLevel
+from sch5n.i18n import tr
 from sch5n.world.save import WorldInfo
 from tests.test_display import DESKTOP_MODE, MODES, FakeDisplay
 
@@ -239,7 +240,27 @@ def test_settings_buttons_fit_their_labels(
                 page=page,
             )
             assert_sized_to_labels(app, settings.sidebar)
-            assert_sized_to_labels(app, settings.buttons)
+            # A button that changes its label is sized for all of them.
+            changing = {
+                "reset": [tr("Sure?")],
+                "discard": [tr("Sure?")],
+                "lan": [tr("Copy LAN Address")],
+                "friends": [tr("Close to Friends")],
+                "difficulty": [
+                    tr("Difficulty: {value}", value=tr(d.label))
+                    for d in Difficulty
+                ],
+            }
+            extra = [
+                label
+                for b in settings.buttons
+                for label in changing.get(b.id, [])
+            ]
+            assert_sized_to_labels(
+                app,
+                settings.buttons,
+                labels=[*(b.label for b in settings.buttons), *extra],
+            )
             values = [
                 settings.value_rect(i)
                 for i, row in enumerate(settings.rows)
