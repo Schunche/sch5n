@@ -1175,7 +1175,10 @@ class Server:
                 client.connection.send(
                     ChatMessage(
                         kind=ChatKind.SYSTEM,
-                        text="You are sending messages too fast.",
+                        text=(
+                            "Slow down: messages sent too fast are not"
+                            " delivered."
+                        ),
                     )
                 )
             return

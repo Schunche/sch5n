@@ -1107,7 +1107,9 @@ def test_chat_is_rate_limited(server: Server, content: Content) -> None:
     said = [m for m in alice.chat if m.kind is ChatKind.CHAT]
     assert len(said) == CHAT_BURST
     warnings = [
-        m for m in alice.chat if m.text == "You are sending messages too fast."
+        m
+        for m in alice.chat
+        if m.text == "Slow down: messages sent too fast are not delivered."
     ]
     # Three dropped messages, one warning: more would fill the chat.
     assert len(warnings) == 1
