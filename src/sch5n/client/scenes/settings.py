@@ -385,6 +385,15 @@ STEAM_GONE = (
     "the game."
 )
 """Told when a button for Steam friends is used after Steam went away."""
+HOSTING_OPTIONS = frozenset({
+    Option.PORT,
+    Option.LAN_ANNOUNCE,
+    Option.MAX_PLAYERS,
+})
+HOSTING_NOW_HINT = (
+    "This game is open already: a change applies to the next game you open."
+)
+"""Added to the hint of a hosting option in a game that is already open."""
 BACK_HINT = "Back to the game. Esc does the same."
 FOCUS_LOST_NOTE = (
     "The window lost focus, so the menu opened. Click Resume to play on."
@@ -1579,6 +1588,21 @@ class SettingsScene(Scene):
             and back.server is None
         )
 
+    def _hosting_now(self) -> bool:
+        """Whether the game behind is already open to the network or friends.
+
+        Returns:
+            bool: True once it listens, or Steam friends may join.
+
+        """
+        back = self.back
+        return (
+            self.in_game
+            and isinstance(back, PlayScene)
+            and back.server is not None
+            and (back.server.port is not None or back.friends_open)
+        )
+
     def _row_hint(self, index: int) -> str:
         """Explain a row.
 
@@ -1603,7 +1627,10 @@ class SettingsScene(Scene):
                     )
                 )
             case OptionRow(option) if option in OPTION_HINTS:
-                return tr(OPTION_HINTS[option])
+                hint = tr(OPTION_HINTS[option])
+                if option in HOSTING_OPTIONS and self._hosting_now():
+                    hint += " " + tr(HOSTING_NOW_HINT)
+                return hint
             case PackRow() as pack_row:
                 info = pack_row.pack
                 note = pack_note(info)

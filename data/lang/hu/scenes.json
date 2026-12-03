@@ -171,6 +171,7 @@
  "{players} playing": "{players} játékos",
  "{name} runs v{theirs} of the game and you run v{yours}. Everyone needs the same version.": "{name} a játék v{theirs} verzióját futtatja, te a v{yours} verziót. Mindenkinek ugyanaz a verzió kell.",
  "{name} runs another version of the game and you run v{yours}. Everyone needs the same version.": "{name} a játék másik verzióját futtatja, te a v{yours} verziót. Mindenkinek ugyanaz a verzió kell.",
+ "This game is open already: a change applies to the next game you open.": "Ez a játék már nyitva van: a változtatás a következő megnyitott játékra érvényes.",
  "Ask the host to update.": "Kérd meg a házigazdát, hogy frissítsen.",
  "Update your game to join.": "Frissítsd a játékodat a csatlakozáshoz.",
  "{name} is full ({players}/{max}).": "{name} megtelt ({players}/{max}).",
