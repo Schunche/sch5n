@@ -12,7 +12,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.ui import PANEL_PAD, PANEL_TITLE, wrap_to_width
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.inventory import ItemStack
-from sch5n.i18n import tr
+from sch5n.i18n import counted_name, tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -288,14 +288,15 @@ MISSING_SHOWN = 3
 """Most missing ingredients a refusal names; the rest are left out."""
 
 
-def _name_of(need: Need) -> str:
-    """Name an ingredient; one that takes several items says so.
+def _name_of(need: Need, amount: int) -> str:
+    """Name an amount of an ingredient; one that takes several items says so.
 
     Returns:
-        str: The first choice's name, with a hint that others do as well.
+        str: The amount and the first choice's name, with a hint that
+        others do as well.
 
     """
-    name = tr(need.choices[0].spec.name)
+    name = counted_name(amount, need.choices[0].spec.name)
     if len(need.choices) > 1:
         return tr("{item} or similar", item=name)
     return name
@@ -322,8 +323,7 @@ def fill_refusal(
     lacking = [(short, need) for short, need in lacking if short > 0]
     if lacking:
         names = [
-            f"{short} {_name_of(need)}"
-            for short, need in lacking[:MISSING_SHOWN]
+            _name_of(need, short) for short, need in lacking[:MISSING_SHOWN]
         ]
         if len(lacking) > MISSING_SHOWN:
             names.append("...")

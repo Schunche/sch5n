@@ -21,7 +21,7 @@ import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from sch5n.log.logger import LOGGER
-from sch5n.plural import singular_names
+from sch5n.plural import counted, singular_names
 from sch5n.touch_words import VARIANTS, for_touch
 from sch5n.utility import path
 
@@ -160,6 +160,21 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     if _touch:
         result = for_touch(result, _language)
     return result.format(**values) if values else result
+
+
+def counted_name(amount: int, name: str) -> str:
+    """Write an amount of an item: `3 Iron Ingots`, or `3 Vasrúd`.
+
+    Returns:
+        str: The number and the name; in the plural in English, while
+        Hungarian keeps the singular after a number.
+
+    """
+    return (
+        f"{amount} {_catalog[name]}"
+        if name in _catalog
+        else counted(amount, name)
+    )
 
 
 def translate_usage(usage: str) -> str:

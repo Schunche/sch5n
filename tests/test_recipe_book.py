@@ -24,6 +24,7 @@ from sch5n.client.ui import InventoryLayout
 from sch5n.game.config import GUI_PIXELS_AT_ONE
 from sch5n.game.content import load_ui
 from sch5n.game.inventory import Inventory, ItemStack
+from sch5n.i18n import set_language
 from sch5n.utility import path
 
 if TYPE_CHECKING:
@@ -127,6 +128,22 @@ def test_an_ingredient_with_several_choices_says_so(content: Content) -> None:
     refusal = fill_refusal(entry, inventory)
     assert refusal is not None
     assert "or similar" in refusal
+
+
+def test_the_missing_amounts_are_counted_in_the_language(
+    content: Content,
+) -> None:
+    """Several of a missing item are in the plural; Hungarian keeps one."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.stations = frozenset({"bench"})
+    entry = entry_for(content, "wooden_pickaxe")
+    assert fill_refusal(entry, inventory) == (
+        "Missing: 3 Oak Planks or similar, 2 Sticks"
+    )
+    set_language("hu")
+    assert fill_refusal(entry, inventory) == (
+        "Hiányzik: 3 Tölgy deszka vagy hasonló, 2 Bot"
+    )
 
 
 def test_a_smelting_recipe_needs_the_ore_but_no_station(
