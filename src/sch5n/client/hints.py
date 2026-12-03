@@ -101,6 +101,9 @@ class Situation:
     """Whether the player has sprinted already in this game."""
     bag_open: bool = False
     """Whether the inventory is open."""
+    rod: bool = False
+    """Whether a fishing rod is in hand, and the place button is a key to
+    hold (not on a touch screen)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +150,10 @@ AIM = _Tip(
     "aim",
     "Hold {smart_cursor} for the smart cursor: it picks what your item works"
     " on.",
+)
+FISH = _Tip(
+    "fish",
+    "Aim the rod at water and hold {place}: a fish bites after a few seconds.",
 )
 SORT = _Tip(
     "sort",
@@ -207,6 +214,7 @@ def pick(
         (situation.survival and situation.browsing, RECIPES),
         (situation.crowded and situation.controls.sort is not None, SORT),
         (situation.bag_open and situation.controls.split is not None, SPLIT),
+        (situation.rod, FISH),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
         (

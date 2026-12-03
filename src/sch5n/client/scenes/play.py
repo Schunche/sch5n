@@ -2896,6 +2896,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             stack is not None and stack.item.name.endswith("_sword")
             for stack in self.world.inventory.slots
         )
+        held = self.world.inventory.held
         shown = self.hints.tick(
             Situation(
                 seconds_played=self.ticks / rate,
@@ -2916,6 +2917,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 >= CROWDED_STACKS,
                 sprinted=self._sprinted,
                 bag_open=self.inventory_open,
+                rod=held is not None
+                and held.item.spec.fishes
+                and not self._touch_on,
             )
         )
         if shown is not None:

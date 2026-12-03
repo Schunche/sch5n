@@ -11,6 +11,7 @@ from sch5n.client.hints import (
     BASICS,
     BASICS_SECONDS,
     DARK,
+    FISH,
     NIGHT,
     PECKISH,
     QUIET_SECONDS,
@@ -274,3 +275,10 @@ def test_a_player_who_never_sprints_is_told_how_once_the_start_is_over() -> (
         tip_text(SPRINT, Controls(sprint="Z"))
         == "Hold Z while you walk to sprint."
     )
+
+
+def test_a_player_with_a_rod_in_hand_is_told_how_fishing_goes() -> None:
+    """The line is only cast by holding the button over water."""
+    assert pick(situation(rod=True, seconds_played=1.0)) is FISH
+    assert pick(situation(rod=False, seconds_played=1000.0)) is None
+    assert "hold Right click" in tip_text(FISH)
