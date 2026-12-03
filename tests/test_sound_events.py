@@ -197,7 +197,7 @@ def test_of_a_crowd_struck_at_once_the_nearest_is_heard(
 def test_a_creature_struck_down_is_heard_too(
     server: Server, content: Content
 ) -> None:
-    """A creature that vanishes while a player swings nearby was killed."""
+    """A creature the server reports dead is heard going down."""
     alice = join(server, content)
     audio = Audio(enabled=False)
     ears = Soundscape(audio)
@@ -211,7 +211,7 @@ def test_a_creature_struck_down_is_heard_too(
     audio.cues.clear()
     swinger = server.game.players[world_of(alice).local_id]
     swinger.start_swing(None, me.body.center[0] + SIZE, punch=True)
-    del server.game.mobs[900]
+    server.game._mob_died(900)  # ruff: ignore[private-member-access]
     listen(server, [alice], ears, 2)
     assert "thump" in audio.played
 
@@ -239,7 +239,7 @@ def test_a_client_hears_the_voice_of_a_creature_the_server_hurt(
     assert hurt[0].variant is not None
     swinger = server.game.players[world_of(alice).local_id]
     swinger.start_swing(None, me.body.center[0] + SIZE, punch=True)
-    del server.game.mobs[900]
+    server.game._mob_died(900)  # ruff: ignore[private-member-access]
     audio.cues.clear()
     listen(server, [alice], ears, 2)
     dying = [c for c in audio.cues if c.name == "voice_squeak_death"]

@@ -29,7 +29,7 @@ from sch5n.client.render import rain
 from sch5n.client.render.atlas import Region
 from sch5n.client.render.batch import WHITE, Transform
 from sch5n.client.render.program import is_gles
-from sch5n.client.render.text import MAX_MEASURED
+from sch5n.client.render.text import MAX_MEASURED, anchored
 from sch5n.client.scenes import map_tools
 from sch5n.client.scenes.achievements import AchievementsScene
 from sch5n.client.scenes.loading import LoadingScene
@@ -5012,7 +5012,9 @@ def test_achievement_text_stays_inside_its_row(
             pos: tuple[float, float],
             style: TextStyle,
         ) -> None:
-            drawn.append((text, pos[0], style.size))
+            box = app.text.measure(text, style.size)
+            left = anchored(pos, box, style.anchor)[0]
+            drawn.append((text, left, style.size))
             real(batch, text, pos, style)
 
         with patch.object(app.text, "draw", record):
