@@ -659,6 +659,19 @@ def test_a_bed_sets_the_spawn_point(game: Game, content: Content) -> None:
     assert player.inventory.home is None
 
 
+def test_breaking_the_bed_that_is_home_clears_the_home(
+    game: Game, content: Content
+) -> None:
+    """The map and the death screen stop pointing at a bed that is gone."""
+    spot = (2, 9)
+    bed = content.blocks.by_name("bed")
+    game.tilemap.set(*spot, bed.id)
+    player = game.player
+    assert game.sleep_in(player, spot)
+    game._broken(bed, spot)  # ruff: ignore[private-member-access]
+    assert player.inventory.home is None
+
+
 BEDS = 2
 
 

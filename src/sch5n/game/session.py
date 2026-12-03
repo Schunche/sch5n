@@ -2789,6 +2789,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if block.spec.tree is not TreePart.TRUNK:
             self._ungrounded.add(above)
 
+    def _broken_bed(self, block: BlockDef, tile: tuple[int, int]) -> None:
+        """Take the other half of a broken bed with it, and the homes on it.
+
+        A broken bed is no home: the map should not keep marking it.
+        """
+        partner = block.spec.bed_partner
+        if partner is None:
+            return
+        other = (tile[0] + block.spec.bed_side, tile[1])
+        if self.tilemap.get(*other) == self.content.blocks.id_of(partner):
+            self.tilemap.set(*other, AIR)
+        for who in self.players.values():
+            if who.inventory.home in {tile, other}:
+                who.inventory.home = None
+
     def _broken(  # ruff: ignore[complex-structure]
         self,
         block: BlockDef,
@@ -2823,11 +2838,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if stack is not None:
                     self.drop(stack, tile)
         self._drop_extras(block, tile)
-        partner = block.spec.bed_partner
-        if partner is not None:
-            other = (tile[0] + block.spec.bed_side, tile[1])
-            if self.tilemap.get(*other) == self.content.blocks.id_of(partner):
-                self.tilemap.set(*other, AIR)
+        self._broken_bed(block, tile)
         if (
             self.tilemap.get(*tile) != AIR
             or block.spec.tree is not TreePart.TRUNK
@@ -3062,12 +3073,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)
         if player.body.y > self.void_y:
-            if not self.setup.mode.invulnerable:
+            # Nobody dies in a game without harm, but the player is still
+            # put back somewhere else and should be told why.
+            hurt = not self.setup.mode.invulnerable
+            if hurt:
                 self._note_death(player)
-                self._announce(
-                    f"{player.name or "A player"} fell out of the world",
-                    ChatKind.DEATH,
-                )
+            self._announce(
+                f"{player.name or "A player"} fell out of the world",
+                ChatKind.DEATH if hurt else ChatKind.SYSTEM,
+            )
             self._respawn(player)
         elif player.landed_from > SAFE_FALL:
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
