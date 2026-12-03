@@ -124,3 +124,9 @@ def test_other_screens_follow_the_language(app: App) -> None:
     app.update_settings(language="en")
     assert Action.JUMP.label == "Jump"
     assert last_played(0, 90) == "1 minute ago"
+
+
+def test_favorite_buttons_say_what_they_do_in_hungarian() -> None:
+    """The button that takes a world out of the favorites is not "Levesz"."""
+    set_language("hu")
+    assert (tr("Fav"), tr("Unfav")) == ("Kedv.", "Kivesz")
