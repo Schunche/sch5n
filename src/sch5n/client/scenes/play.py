@@ -31,6 +31,7 @@ from sch5n.client.chat import (
 )
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
+from sch5n.client.block_hint import block_hint
 from sch5n.client.furnace_view import arrow_rect, draw_furnace, stall
 from sch5n.client.hints import (
     CROWDED_STACKS,
@@ -3978,6 +3979,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         self._draw_link_tooltip()
         self._draw_hud_tooltip(plan)
+        if plan.death is None:
+            self._draw_block_hint()
         if plan.debug is not None:
             self._draw_debug(plan.debug, plan.debug_lines)
         app.draw_cursor()
@@ -4327,6 +4330,34 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             if area.contains_point(*mouse):
                 return effect_tooltip(effect, self.app.tick_rate), area
         return None
+
+    def _draw_block_hint(self) -> None:
+        """Say what a right click does to the block under the mouse.
+
+        Only for a block in reach that a click does something to, with the
+        outlines on, and not while a panel takes the mouse.
+        """
+        if self._touch_on or not self.block_preview_shown:
+            return
+        tile = self.interact_tile
+        mouse = self._pointer()
+        if tile is None:
+            under = self._tile_under_mouse()
+            if under is None or not under[1]:
+                return
+            tile = under[0]
+        tilemap = self.world.tilemap
+        text = block_hint(
+            tilemap.blocks.get(tilemap.get(*tile)),
+            tr(self._controls().place),
+        )
+        if text is not None:
+            self.hud.draw_tooltip(
+                self.app.batch,
+                [TooltipLine(text)],
+                mouse,
+                self.app.screen,
+            )
 
     def _draw_hud_tooltip(self, plan: HudPlan) -> None:
         """Name the bar or the status effect the mouse rests on."""
