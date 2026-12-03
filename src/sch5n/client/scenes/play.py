@@ -77,7 +77,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     acts_on_world,
-    quick_move_refusal,
+    quick_move_outcome,
 )
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import DEFAULTS, Action, Context
@@ -2078,7 +2078,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.mouse.sweep_over(pos, self._spot_at, shift=shift)
 
     def _explain_refusal(self, spot: Spot) -> None:
-        """Say why a shift click moves nothing, if that is so."""
+        """Say why a shift click moves nothing, if that is so.
+
+        Only the first slot of a sweep is tried: the moves already asked for
+        are not in the client's inventory yet, so for later slots it could
+        refuse what the server will move. A sweep gives one notice.
+        """
+        sweep = self.mouse.sweep
+        if sweep.explained:
+            return
         inventory, chest = self.world.inventory, self.world.chest
         furnace = chest is not None and self._is_furnace()
         stack = (
@@ -2088,7 +2096,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             and 0 <= spot.key < len(inventory)
             else None
         )
-        reason = quick_move_refusal(
+        moves, reason = quick_move_outcome(
             inventory,
             spot,
             chest,
@@ -2098,6 +2106,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if reason is not None:
             self.show_notice(reason, UNUSED_NOTICE_TICKS)
             self.app.audio.play("deny", self.app.settings)
+            sweep.explained = True
+        elif moves:
+            sweep.explained = True
 
     def _furnace_span(self, stack: ItemStack | None) -> tuple[int, int] | None:
         """Choose the furnace slots a stack may be shift clicked into.
