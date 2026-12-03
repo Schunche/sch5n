@@ -14,9 +14,11 @@ from sch5n.client.scenes.menu import MainMenu, join_sentences
 from sch5n.client.scenes.play import NOTICE_LINES, PlayScene
 from sch5n.client.window import WindowError
 from sch5n.i18n import set_language, tr
+from tests.ui_rig import EXTREME_SIZES, Rig, open_app
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 LONG = (
     "Could not open to LAN: Address already in use. A firewall or "
@@ -96,3 +98,30 @@ def test_the_menu_notice_is_gone_after_leaving_the_menu(app: App) -> None:
     menu.on_button("settings")
     assert not menu.notice
     assert not menu.problems
+
+
+def test_the_menu_notice_stays_on_the_screen_in_a_low_window(
+    tmp_path: Path,
+) -> None:
+    """Lines that do not fit under the buttons are cut, not drawn off."""
+    try:
+        small = open_app(tmp_path)
+    except (WindowError, moderngl.Error, glfw.GLFWError) as e:
+        pytest.skip(f"No OpenGL 3.3 window available: {e}")
+    try:
+        menu = MainMenu(small, notice="Saved Home")
+        menu.problems = (
+            "Pack: stone.png and 12 more cannot be used (Unsupported image "
+            "format); the game's own are used. Could not save the settings "
+            "to settings.json: they are lost when the game closes."
+        )
+        small.scene = menu
+        rig = Rig(small)
+        for size in (*EXTREME_SIZES, (640, 360), (800, 480)):
+            rig.resize(size)
+            rig.frames(2)
+            lines, top, step = menu.notice_lines()
+            assert lines
+            assert top + (len(lines) - 1) * step <= small.screen[1], size
+    finally:
+        small.release()
