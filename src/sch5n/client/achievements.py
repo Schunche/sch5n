@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 TOAST_SECONDS = 5.0
 """How long a toast stays on screen."""
+BACKLOG_SECONDS = 3.0
+"""How long each toast stays while others wait behind it, so five at once
+do not keep the corner busy for half a minute."""
 FADE_SECONDS = 0.4
 """How long a toast takes to fade in, and again to fade out."""
 TOAST_WIDTH = 320
@@ -49,10 +52,14 @@ class ToastQueue:
     def push(self, achievement_id: str) -> bool:
         """Queue a toast for an achievement.
 
+        One already waiting or on show is not queued again.
+
         Returns:
             bool: Whether it shows right away, rather than after others.
 
         """
+        if achievement_id in self._waiting:
+            return False
         self._waiting.append(achievement_id)
         return len(self._waiting) == 1
 
@@ -66,11 +73,20 @@ class ToastQueue:
         if not self._waiting:
             return False
         self._age += 1
-        if self._age >= TOAST_SECONDS * self._rate:
+        if self._age >= self._seconds() * self._rate:
             self._waiting.popleft()
             self._age = 0
             return bool(self._waiting)
         return False
+
+    def _seconds(self) -> float:
+        """Tell how long the toast on show stays: less with others waiting.
+
+        Returns:
+            float: Seconds.
+
+        """
+        return BACKLOG_SECONDS if len(self._waiting) > 1 else TOAST_SECONDS
 
     @property
     def current(self) -> tuple[str, float] | None:
@@ -81,7 +97,7 @@ class ToastQueue:
         opacity = min(
             1.0,
             seconds / FADE_SECONDS,
-            (TOAST_SECONDS - seconds) / FADE_SECONDS,
+            (self._seconds() - seconds) / FADE_SECONDS,
         )
         return self._waiting[0], max(0.0, opacity)
 
@@ -165,7 +181,7 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     text.draw(
         batch,
         text.fit(
-            achievement.title,
+            tr(achievement.title),
             TOAST_TITLE_SIZE,
             corner[0] - PANEL_PAD - text_x,
         ),
