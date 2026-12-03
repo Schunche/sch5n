@@ -9,6 +9,7 @@ import pytest
 
 from sch5n.client.feedback import Feedback
 from sch5n.client.use_hint import unused_hint
+from sch5n.game.content import AIR
 from sch5n.game.effects import POTION_SECONDS, EffectKind
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
@@ -270,4 +271,58 @@ def test_the_dig_hints_are_translated(
     assert (
         unused_hint(world, player, use=True, place=False, target=target)
         == "Túl kemény: erősebb csákány kell hozzá"
+    )
+
+
+FAR = 12
+"""Columns away: past the reach."""
+
+
+@pytest.mark.parametrize(
+    ("click", "said"),
+    [
+        (("wooden_pickaxe", "stone", "use"), "Out of reach"),
+        (("dirt_block", "air", "place"), "Out of reach"),
+        (("wooden_hoe", "chest", "place"), "Out of reach"),
+        (("wooden_pickaxe", "air", "use"), None),
+        (("wooden_hoe", "air", "place"), None),
+        (("wooden_sword", "stone", "use"), None),
+    ],
+)
+def test_a_click_beyond_reach_says_so_only_when_it_would_do_something(
+    server: Server,
+    content: Content,
+    click: tuple[str, str, str],
+    said: str | None,
+) -> None:
+    """A far block, a far build or a far chest are told; the sky is not."""
+    item, block, button = click
+    _, world, player, column = settled(server, content, item)
+    target = (column + FAR, FLOOR - 1)
+    world.tilemap.set(
+        *target, AIR if block == "air" else world.tilemap.blocks.id_of(block)
+    )
+    assert not player.can_reach(target, world.tilemap)
+    assert (
+        unused_hint(
+            world,
+            player,
+            use=button == "use",
+            place=button == "place",
+            target=target,
+        )
+        == said
+    )
+
+
+def test_using_a_chest_is_not_judged_by_the_held_item(
+    server: Server, content: Content
+) -> None:
+    """A hoe in hand does not turn a click on a chest into a tilling hint."""
+    _, world, player, column = settled(server, content, "wooden_hoe")
+    target = (column + 1, FLOOR - 1)
+    world.tilemap.set(*target, world.tilemap.blocks.id_of("chest"))
+    assert (
+        unused_hint(world, player, use=False, place=True, target=target)
+        is None
     )
