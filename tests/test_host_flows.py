@@ -273,7 +273,7 @@ def test_the_menu_warns_that_leaving_disconnects_guests(
         warned = menu._hint()
         assert warned.startswith(alone)
         assert warned != alone
-        assert ("disconnected" if language == "en" else "lekapcsolódik") in (
+        assert ("disconnected" if language == "en" else "megszakad") in (
             warned
         )
     finally:

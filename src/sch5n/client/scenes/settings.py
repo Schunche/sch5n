@@ -2063,17 +2063,12 @@ class SettingsScene(Scene):
             self.complain(game.notice)
             self.layout()
             return
-        self.message = " ".join(
-            filter(
-                None,
-                [
-                    tr(
-                        "Others on your network can join at {address}",
-                        address=address,
-                    ),
-                    game.lan_note,
-                ],
-            )
+        joined = tr(
+            "Others on your network can join at {address}", address=address
+        )
+        # The note is a sentence of its own: close the one before it.
+        self.message = (
+            f"{joined}. {game.lan_note}" if game.lan_note else joined
         )
         self.layout()
 

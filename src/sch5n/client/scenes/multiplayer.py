@@ -730,10 +730,16 @@ class MultiplayerScene(Scene):
             case keys.KEY_ENTER | keys.KEY_KP_ENTER:
                 self.join()
             case _:
-                self.message = ""
+                before = self.focused.text
                 self.focused.handle_window_key(
                     event.key, event.mods, self.app.window
                 )
+                self._edited(before)
+
+    def _edited(self, before: str) -> None:
+        """Drop the message about the last try once a field is changed."""
+        if self.focused.text != before:
+            self.message = ""
 
     def _on_focus_key(self, event: KeyEvent) -> bool:
         """Move or use the keyboard focus.
@@ -927,8 +933,9 @@ class MultiplayerScene(Scene):
                     self._stops(), self._field_ids()
                 )
             ):
-                self.message = ""
+                before = self.focused.text
                 self.focused.type(char)
+                self._edited(before)
             case KeyEvent():
                 self._on_key(event)
             case MouseButtonEvent():

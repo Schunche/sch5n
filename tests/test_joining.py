@@ -488,6 +488,20 @@ def test_an_unknown_host_is_explained(screen: MultiplayerScene) -> None:
     assert screen.message.startswith("Could not find no-such-host.invalid")
 
 
+def test_changing_a_field_clears_the_message_of_the_last_try(
+    screen: MultiplayerScene,
+) -> None:
+    """The old refusal does not stay up beside an address being retyped."""
+    screen.message = "Nobody is hosting at 127.0.0.1:1"
+    screen.on_event(KeyEvent(keys.KEY_LEFT, keys.PRESS, 0))
+    assert screen.message
+    screen.on_event(CharEvent("1"))
+    assert not screen.message
+    screen.message = "again"
+    screen.on_event(KeyEvent(keys.KEY_BACKSPACE, keys.PRESS, 0))
+    assert not screen.message
+
+
 def test_a_silent_server_times_out(
     screen: MultiplayerScene, monkeypatch: pytest.MonkeyPatch
 ) -> None:
