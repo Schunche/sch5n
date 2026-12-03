@@ -279,7 +279,11 @@ class Dialer:
             sock = socket.create_connection(
                 (self.host, self.port), timeout=CONNECT_TIMEOUT
             )
-        except OSError as error:
+        except (OSError, UnicodeError) as error:
+            if isinstance(error, UnicodeError):
+                # A host like "." or an empty label is no name at all; the
+                # resolver's own error for that is not an OSError.
+                error = socket.gaierror(socket.EAI_NONAME, str(error))
             LOGGER.info(
                 "Could not connect to %s:%s: %s", self.host, self.port, error
             )

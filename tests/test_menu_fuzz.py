@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import glfw
 import moderngl
@@ -168,3 +169,29 @@ def test_random_input_on_the_menus_breaks_nothing(app: App) -> None:
         scene = rig.scene
         scene.leave(save=False)
     assert wrong == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_field_label_stays_over_its_field(app: App, language: str) -> None:
+    """A label longer than a phone's field is cut, not drawn off the window."""
+    app.update_settings(language=language, gui_scale=1.0)
+    rig = Rig(app)
+    rig.resize((360, 640))
+    scene = MultiplayerScene(app, MainMenu(app))
+    app.scene = scene
+    scene.on_enter()
+    scene.update_layout()
+    try:
+        with mock.patch.object(app.text, "draw", wraps=app.text.draw) as draw:
+            scene.render()
+    finally:
+        app.update_settings(language="en")
+        rig.resize(SIZES[0])
+    field = scene.address
+    widths = [
+        app.text.measure(call.args[1], call.args[3].size)[0]
+        for call in draw.call_args_list
+        if call.args[1].startswith(field.label[:8])
+    ]
+    assert widths
+    assert max(widths) <= field.rect.w

@@ -3,11 +3,13 @@
 
 import errno
 import socket
+import time
 from typing import TYPE_CHECKING
 
 import pytest
 
 from sch5n.net import connection
+from sch5n.net.client import Dialer
 from sch5n.net.connection import (
     Connection,
     Listener,
@@ -290,3 +292,17 @@ def test_listener_accept_errors(
     finally:
         # The fixture only closes what is in place, which is the fake now.
         real.close()
+
+
+@pytest.mark.parametrize("host", [".", "a..b", "x" * 300])
+def test_a_host_that_is_no_name_fails_the_dialer(host: str) -> None:
+    """The resolver rejects some names with a `UnicodeError`, not an `OSError`.
+
+    The connecting thread died of it and the screen waited for ever.
+    """
+    dialer = Dialer(host, 1)
+    deadline = time.monotonic() + 5
+    while dialer.error is None:
+        assert time.monotonic() < deadline, "the dialer never gave up"
+        time.sleep(0.01)
+    assert dialer.take() is None

@@ -290,6 +290,8 @@ class LoadingScene[T](Scene):
         """Draw the previous screen at first, then the progress."""
         self._poll()
         if self._over or not self.shown:
+            # The window may have changed since it was last drawn.
+            self.behind.update_layout()
             self.behind.render()
             # Its buttons do nothing while the job runs: no ticks for them.
             take_hovered()

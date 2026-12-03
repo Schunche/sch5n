@@ -790,18 +790,30 @@ class TextField(TextEdit):
             text shown from there.
 
         """
-        if text.measure(self.text, size)[0] <= room:
-            return 0, self.text
-        first = 0
-        while (
-            first < self.caret
-            and text.measure(self.text[first : self.caret], size)[0] > room
-        ):
-            first += 1
-        shown = self.text[first:]
-        while shown and text.measure(shown, size)[0] > room:
-            shown = shown[:-1]
-        return first, shown
+        return visible_part(text, self.text, self.caret, size, room)
+
+
+def visible_part(
+    renderer: TextRenderer, text: str, caret: int, size: int, room: float
+) -> tuple[int, str]:
+    """Find the part of a line that fits `room` pixels, with the caret in it.
+
+    Returns:
+        tuple[int, str]: Index of the first shown character, and the
+        text shown from there.
+
+    """
+    if renderer.measure(text, size)[0] <= room:
+        return 0, text
+    first = 0
+    while (
+        first < caret and renderer.measure(text[first:caret], size)[0] > room
+    ):
+        first += 1
+    shown = text[first:]
+    while shown and renderer.measure(shown, size)[0] > room:
+        shown = shown[:-1]
+    return first, shown
 
 
 SLOT_PIXELS = 12
