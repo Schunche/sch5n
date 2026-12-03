@@ -98,13 +98,13 @@ RULES: dict[str, list[Rule]] = {
         # A tap on the map is a ping; a waypoint goes with a long press.
         (r"\bright click it on the map", "hold it on the map"),
         # A key to press, on a screen that has none.
-        (r" \((?:F5|PgDn)\)", ""),
+        (r" \((?:F5|PgDn|PgUp)\)", ""),
         (r"\b(?:[Rr]ight|[Ll]eft) click\b", "tap"),
         (r"\b[Cc]lick\b", "tap"),
     ),
     "hu": _rules(
         (r" \(shift \+ kattintás\)", ""),
-        (r" \((?:F5|PgDn)\)", ""),
+        (r" \((?:F5|PgDn|PgUp)\)", ""),
         (
             r"kattints rá jobb gombbal a térképen",
             "tartsd rajta az ujjad a térképen",

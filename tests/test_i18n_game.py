@@ -12,6 +12,7 @@ import pytest
 from sch5n.game.chat import ChatKind
 from sch5n.game.commands import (
     COMMANDS,
+    HELP_SCROLL,
     NOTES,
     PLAIN_NOTES,
     help_lines,
@@ -250,6 +251,14 @@ def test_help_for_one_command_is_translated(*, cheats: bool) -> None:
     for command in COMMANDS:
         for line in help_lines(command, cheats=cheats):
             assert translate_line(line) != line, line
+
+
+def test_the_whole_help_ends_by_saying_how_to_read_it_all() -> None:
+    """The closed chat shows only the end of the list, so that says how."""
+    lines = help_lines("")
+    assert lines[-1] == HELP_SCROLL
+    assert all(translate_line(line) != line for line in lines)
+    assert HELP_SCROLL not in help_lines("give")
 
 
 def test_no_translation_hedges_its_article() -> None:
