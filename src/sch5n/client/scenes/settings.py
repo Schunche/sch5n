@@ -328,6 +328,8 @@ OPTION_HINTS: dict[Option, str] = {
     Option.SMOOTH_MOTION: (
         "Evens out motion on screens that do not refresh at 60 Hz."
     ),
+    Option.MUSIC_VOLUME: "Plays only inside a world.",
+    Option.EFFECTS_VOLUME: "Digging, footsteps, fights and menu clicks.",
     Option.AMBIENCE_VOLUME: "Wind, water and the sounds of caves.",
     Option.MENU_BACKGROUND: (
         "What shows behind the menus: the game world or a plain color."

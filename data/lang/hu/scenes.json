@@ -349,6 +349,8 @@
  "Windowed, borderless fullscreen or exclusive fullscreen. F11 switches.": "Ablakban, keret nélküli vagy kizárólagos teljes képernyő. Az F11 vált.",
  "Size of the window when it is not fullscreen.": "Az ablak mérete, ha nem teljes képernyős.",
  "Screen resolution and refresh rate in exclusive fullscreen.": "Képernyőfelbontás és frissítési ráta kizárólagos teljes képernyőn.",
+ "Plays only inside a world.": "Csak a világban szól.",
+ "Digging, footsteps, fights and menu clicks.": "Ásás, lépések, harc és menükattintások.",
  "Wind, water and the sounds of caves.": "Szél, víz és a barlangok hangjai.",
  "What shows behind the menus: the game world or a plain color.": "Ami a menük mögött látszik: a játékvilág vagy egyszínű háttér.",
  "Game draws its own mouse cursor; System keeps your system's.": "Játék: a játék rajzolja a kurzort. Rendszer: az operációs rendszer kurzora marad.",
