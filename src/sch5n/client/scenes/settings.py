@@ -2493,7 +2493,7 @@ class SettingsScene(Scene):
                 name = self.back.save_copy()
                 self.message = tr(
                     "Saved a copy as {name}, under Singleplayer",
-                    name=repr(name),
+                    name=name,
                 )
             case _:
                 pass
