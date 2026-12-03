@@ -34,6 +34,7 @@ from sch5n.client.resourcepacks import (
 )
 from sch5n.client.scenes.base import Scene
 from sch5n.client.steam import TURNED_OFF
+from sch5n.client.textedit import CTRL
 from sch5n.client.ui import (
     FOOTER_MARGIN,
     GAP,
@@ -2176,7 +2177,7 @@ class SettingsScene(Scene):
                 self._edit_key(event)
 
     def _edit_key(self, event: KeyEvent) -> None:
-        if event.key == keys.KEY_V and event.mods & keys.MOD_CONTROL:
+        if event.key == keys.KEY_V and event.mods & CTRL:
             self._type(self.app.window.clipboard)
         else:
             self.field.handle_window_key(

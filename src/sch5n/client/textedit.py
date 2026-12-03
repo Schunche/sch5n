@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 CTRL = keys.MOD_CONTROL | keys.MOD_SUPER
 
 _BREAKS = re.compile(r"[\r\n\t]+")
-"""What pasting turns into one space: a line break (of any kind) or a tab."""
+"""What typing or pasting turns into one space: a line break or a tab."""
 
 
 def _is_word(char: str) -> bool:
@@ -78,11 +78,12 @@ class TextEdit:
     def type(self, chars: str) -> None:
         """Insert printable characters at the caret, up to `max_length`.
 
-        A selection is replaced. Nothing changes while `locked`.
+        A line break or tab becomes a space. A selection is replaced, unless
+        nothing is left to insert. Nothing changes while `locked`.
         """
         if self.locked:
             return
-        clean = "".join(c for c in chars if c.isprintable())
+        clean = "".join(c for c in _BREAKS.sub(" ", chars) if c.isprintable())
         if not clean:
             return
         self._delete_selection()
@@ -208,7 +209,7 @@ class TextEdit:
                     set_clipboard(self.selected_text())
                     self._delete_selection()
             case keys.KEY_V if ctrl:
-                self.type(_BREAKS.sub(" ", clipboard()))
+                self.type(clipboard())
             case _:
                 return False
         return True
