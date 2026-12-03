@@ -3437,13 +3437,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         app = self.app
         room = app.screen[0] - 2 * app.ui.px(app.ui.outer_padding)
         # The second line wraps in a window narrower than it is.
+        if self.world.inventory.home is not None:
+            back = tr("Back at your bed, fed and well")
+        elif self.world.rally is not None:
+            back = tr("Back at the rally point, fed and well")
+        else:
+            back = tr("Back at the start, fed and well")
         rest = wrap_to_width(
-            app.text,
-            tr("Back at your bed, fed and well")
-            if self.world.inventory.home is not None
-            else tr("Back at the start, fed and well"),
-            self._notice_size,
-            room,
+            app.text, back, self._notice_size, room
         ) + wrap_to_width(
             app.text,
             tr("You keep everything you carried"),
