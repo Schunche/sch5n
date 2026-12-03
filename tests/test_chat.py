@@ -249,6 +249,13 @@ def test_paste_and_scrollback() -> None:
         KeyEvent(keys.KEY_V, keys.PRESS, keys.MOD_CONTROL), lambda: "a\nb"
     )
     assert box.text == "a b"
+    assert not box._flashing()  # ruff: ignore[private-member-access]
+    box.handle(
+        KeyEvent(keys.KEY_V, keys.PRESS, keys.MOD_CONTROL),
+        lambda: "x" * (MAX_CHAT_LENGTH * 2),
+    )
+    assert len(box.text) == MAX_CHAT_LENGTH
+    assert box._flashing()  # ruff: ignore[private-member-access]
     for number in range(30):
         box.add(ChatMessage(sender="x", text=str(number)), 0)
     total = box.total_lines()

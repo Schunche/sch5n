@@ -21,7 +21,7 @@ from sch5n.client.chat_style import (
 from sch5n.client.nicknames import Nicknames
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
-from sch5n.client.textedit import TextEdit
+from sch5n.client.textedit import CTRL, TextEdit
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -763,7 +763,7 @@ class ChatBox:
         limit = max(0, total - SHOWN_LINES)
         self.scroll = max(0, min(limit, self.scroll + lines))
 
-    def handle(  # ruff: ignore[complex-structure]
+    def handle(  # ruff: ignore[complex-structure, too-many-branches]
         self,
         event: Event,
         clipboard: Callable[[], str],
@@ -803,6 +803,10 @@ class ChatBox:
                 return self.submit()
             case KeyEvent(key=keys.KEY_TAB, mods=mods):
                 self.tab(back=bool(mods & keys.MOD_SHIFT))
+            case KeyEvent(key=keys.KEY_V, mods=mods) if mods & CTRL:
+                # Through `type`, so a paste cut at the longest message
+                # flashes the counter like typing does.
+                self.type(clipboard())
             case KeyEvent(key=key, mods=mods):
                 if not self.edit.handle_key(
                     key, mods, clipboard, set_clipboard
