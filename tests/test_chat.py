@@ -299,3 +299,51 @@ def test_scrolling_counts_lines_as_they_were_wrapped() -> None:
     assert box.total_lines() > box.total_lines(60)
     box.handle(ScrollEvent(0, 1000), lambda: "")
     assert box.scroll == box.total_lines() - SHOWN_LINES
+
+
+class Drawn(Mono):
+    """A font that notes what is drawn, and cuts nothing."""
+
+    def __init__(self) -> None:
+        """Start with nothing drawn."""
+        self.said: list[str] = []
+
+    def draw(self, _batch: object, text: str, *_rest: object) -> None:
+        """Note a text."""
+        self.said.append(text)
+
+    def fit(self, text: str, size: int, width: float) -> str:
+        """Cut a text that is wider than the room.
+
+        Returns:
+            str: The text, or its start.
+
+        """
+        return text if self.measure(text, size)[0] <= width else text[:1]
+
+
+class Palette:
+    """A style whose every colour is white."""
+
+    def color(self, *_name: str) -> tuple[int, int, int]:  # ruff: ignore[no-self-use]
+        """Give a colour.
+
+        Returns:
+            tuple[int, int, int]: White.
+
+        """
+        return (255, 255, 255)
+
+
+def test_the_empty_box_says_what_it_takes() -> None:
+    """A placeholder fills the empty field, and goes with the first letter."""
+    box = ChatBox()
+    box.start()
+    font = Drawn()
+    draw = box._draw_field  # ruff: ignore[private-member-access]
+    draw(None, font, Palette(), (0, 0), 1000, caret=False)  # type: ignore[arg-type]
+    assert font.said == ["Type a message, or / for commands"]
+    type_text(box, "h")
+    font.said.clear()
+    draw(None, font, Palette(), (0, 0), 1000, caret=False)  # type: ignore[arg-type]
+    assert font.said == ["h"]

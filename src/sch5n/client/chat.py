@@ -78,6 +78,8 @@ PAGE_LINES = 4
 STRIPE = 3
 """Width in pixels of the bar before lines the game wrote."""
 TIP_PREFIX = "Tip: "
+PLACEHOLDER = "Type a message, or / for commands"
+"""Shown dim in the empty box, so it says what it takes."""
 """Before the text of a tip, so it reads as one."""
 
 
@@ -1377,11 +1379,11 @@ class ChatBox:
             )
         text.draw(
             batch,
-            shown,
+            shown or text.fit(tr(PLACEHOLDER), TEXT_SIZE, room),
             (x, y),
             TextStyle(
                 size=TEXT_SIZE,
-                color=rgba(style.color("text")),
+                color=rgba(style.color("text" if shown else "text_dim")),
                 anchor=Anchor.MIDDLE_LEFT,
             ),
         )
