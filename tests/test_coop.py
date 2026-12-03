@@ -592,6 +592,7 @@ def test_the_player_list_has_pings_places_and_the_host(
     assert all(row.place.lower().endswith("surface") for row in rows)
     assert all(row.ping == NO_PING or row.ping.endswith(" ms") for row in rows)
     assert HOST_MARK
+    assert [row.you for row in rows] == [True, False]
 
 
 def test_players_are_placed_in_biomes_and_caves(content: Content) -> None:
