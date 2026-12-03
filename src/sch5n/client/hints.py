@@ -80,12 +80,15 @@ def readable(label: str) -> str:
     modifiers, plus, name = label.rpartition("+")
     # A binding's label is already in the language in use ("Egér Bal"),
     # so the translated device name counts too.
-    button = name.removeprefix("Mouse ").removeprefix(f"{tr("Mouse")} ")
-    if button == name or button not in MOUSE_BUTTONS | {
-        tr(b) for b in MOUSE_BUTTONS
-    }:
-        return label
-    return f"{modifiers}{plus}{tr("{button} click", button=tr(button))}"
+    for button in MOUSE_BUTTONS:
+        if name in {
+            f"Mouse {button}",
+            tr(f"Mouse {button}"),
+            f"{tr("Mouse")} {tr(button)}",
+        }:
+            click = tr("{button} click", button=tr(button))
+            return f"{modifiers}{plus}{click}"
+    return label
 
 
 @dataclass(frozen=True, slots=True)

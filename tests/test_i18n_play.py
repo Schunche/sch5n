@@ -49,6 +49,12 @@ def test_tips_and_key_names_translate() -> None:
     set_language("hu")
     assert tip_text(hints.BASICS).startswith("A és D: mozgás. Szóköz: ugrás.")
     assert readable("Mouse Left") == "Bal kattintás"
+    left = Binding.mouse(keys.MOUSE_BUTTON_LEFT).label
+    assert left == "Bal egérgomb"
+    assert readable(left) == "Bal kattintás"
+    assert readable(f"Ctrl+{left}") == "Ctrl+Bal kattintás"
+    assert Binding.mouse(keys.MOUSE_BUTTON_MIDDLE).label == "Középső egérgomb"
+    assert Binding.mouse(keys.MOUSE_BUTTON_4).label == "Egér 4"
     assert tip_text(hints.BASICS, Controls(use="Holding")).count(
         "Nyomva tartás"
     )

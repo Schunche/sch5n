@@ -41,6 +41,9 @@ ASKS_FOR_A_KEYBOARD = {
     "{button} click",
     "Left click",
     "Right click",
+    "Mouse Left",
+    "Mouse Right",
+    "Mouse Middle",
 }
 """Texts left as they are: they come up only for a keyboard and a mouse."""
 
