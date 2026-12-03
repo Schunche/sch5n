@@ -33,6 +33,7 @@ from sch5n.i18n import tr
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.world.io import (
+    READ_ONLY_REASON,
     BackupError,
     is_protected,
     load_tilemap,
@@ -210,10 +211,7 @@ class MapScene(Scene):
             save_tilemap(self.map_path, self.tilemap)
         except OSError as error:
             LOGGER.exception("Cannot save %s", self.map_path)
-            reason = error.strerror or str(error)
-            if isinstance(error, BackupError):
-                reason = tr("backup failed: {reason}", reason=reason)
-            self._notify(tr("Not saved, {reason}", reason=reason), error=True)
+            self._notify(self._not_saved(error), error=True)
             return False
         self._saved = tilemap_to_json(self.tilemap)
         self.edited = False
@@ -221,6 +219,22 @@ class MapScene(Scene):
         self._notify(tr("Saved {name}", name=self.map_path.name))
         LOGGER.info("Saved %s tiles to %s", len(self.tilemap), self.map_path)
         return True
+
+    @staticmethod
+    def _not_saved(error: OSError) -> str:
+        """Say why a save failed, keeping the system's own words apart.
+
+        Returns:
+            str: The message; the operating system's text is quoted after a
+            lead-in in the player's language.
+
+        """
+        reason = error.strerror or str(error)
+        if reason == READ_ONLY_REASON:
+            return tr("Not saved, the default map is read-only")
+        if isinstance(error, BackupError):
+            return tr("Not saved, backup failed: {reason}", reason=reason)
+        return tr("Not saved, {reason}", reason=reason)
 
     def _notify(self, text: str, *, error: bool = False) -> None:
         seconds = TOAST_ERROR_SECONDS if error else TOAST_SECONDS

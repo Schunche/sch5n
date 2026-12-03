@@ -767,6 +767,31 @@ def test_editor_says_how_saving_went(
     app.close_guard = None
 
 
+def test_not_saved_keeps_the_system_text_after_a_lead_in_in_hungarian(
+    app: App,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The operating system's English words follow a Hungarian lead-in."""
+    editor = MapScene(
+        app, tmp_path_factory.mktemp("maps") / "m.json", editing=True
+    )
+
+    def fail(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(map_tools, "save_tilemap", fail)
+    set_language("hu")
+    try:
+        assert not editor.save()
+        assert editor.toast is not None
+        assert editor.toast.text == (
+            "Nincs mentve. A rendszer üzenete: No space left on device"
+        )
+    finally:
+        set_language("en")
+
+
 def test_editor_palette(
     app: App,
     tmp_path_factory: pytest.TempPathFactory,
