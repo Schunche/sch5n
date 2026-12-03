@@ -173,3 +173,16 @@ def test_blocks_are_named_in_words(app: App, tmp_path: Path) -> None:
     names = {editor._block_name(i) for i in range(len(editor.palette))}  # ruff: ignore[private-member-access]
     assert "Dirt 1" in names
     assert not any("_" in name for name in names)
+
+
+def test_the_status_counts_one_tile_in_the_singular(
+    app: App, tmp_path: Path
+) -> None:
+    """`1 tile`, not `1 tiles`."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    assert "0 tiles" in " ".join(editor.status_lines())
+    block, variant = editor.palette[editor.selected]
+    editor._edit(0, 0, block, variant)  # ruff: ignore[private-member-access]
+    assert "1 tile " in " ".join(editor.status_lines()) + " "
+    assert "1 tiles" not in " ".join(editor.status_lines())

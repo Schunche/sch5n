@@ -207,6 +207,7 @@
  "Could not save {name}: backup failed: {reason}": "{name} mentése nem sikerült, a biztonsági mentés sikertelen. A rendszer üzenete: {reason}",
  "Could not save {name}: {reason}": "{name} mentése nem sikerült. A rendszer üzenete: {reason}",
  "{x}, {y}  zoom {zoom}  {tiles} tiles": "{x}, {y}  nagyítás {zoom}  {tiles} mező",
+ "{x}, {y}  zoom {zoom}  {tiles} tile": "{x}, {y}  nagyítás {zoom}  {tiles} mező",
  "{key}: save": "{key}: mentés",
  "{key}: controls": "{key}: irányítás",
  "Esc: quit": "Esc: kilépés",

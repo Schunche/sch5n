@@ -551,13 +551,16 @@ class MapScene(Scene):
         """
         x, y = self.mouse_tile()
         settings = self.keys.slots(Action.SETTINGS)[0]
+        tiles = len(self.tilemap)
         parts = [
             tr(
-                "{x}, {y}  zoom {zoom}  {tiles} tiles",
+                "{x}, {y}  zoom {zoom}  {tiles} tile"
+                if tiles == 1
+                else "{x}, {y}  zoom {zoom}  {tiles} tiles",
                 x=x,
                 y=y,
                 zoom=f"{self.camera.zoom:.2f}",
-                tiles=len(self.tilemap),
+                tiles=tiles,
             )
         ]
         if self.editing:
