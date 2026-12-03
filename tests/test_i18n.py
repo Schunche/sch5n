@@ -4,6 +4,7 @@
 import json
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 
 from sch5n import i18n
@@ -74,6 +75,8 @@ def test_hungarian_writes_a_decimal_comma() -> None:
     assert tr("{seconds:.2f} s", seconds=0.5) == "0,50 mp"
     assert tr("Reaches {tiles:g} tiles", tiles=5.5) == "Hatótáv: 5,5 mező"
     assert tr("Damage {damage}", damage=7) == "Sebzés 7"
+    # A number from numpy is a float too.
+    assert tr("{seconds:.2f} s", seconds=np.float64(0.5)) == "0,50 mp"
 
 
 def test_the_download_and_map_status_use_the_decimal_comma() -> None:

@@ -181,7 +181,7 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
         result = for_touch(result, _language)
     if _language in DECIMAL_COMMA:
         values = {
-            key: _Decimal(value) if type(value) is float else value
+            key: _Decimal(value) if isinstance(value, float) else value
             for key, value in values.items()
         }
     return result.format(**values) if values else result
