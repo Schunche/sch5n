@@ -238,6 +238,10 @@ class InventoryMouse:
     _drag: _Drag | None = field(default=None, init=False)
     _last: tuple[int, float] | None = field(default=None, init=False)
     """Slot and time of the last left click."""
+    _picked: int | None = field(default=None, init=False)
+    """Slot a left click lifted a stack from, until the button is let go."""
+    _picked_chest: int | None = field(default=None, init=False)
+    """The same for a slot of the open chest."""
 
     def __post_init__(self) -> None:
         """Tie the sweep to `quick`."""
@@ -303,6 +307,46 @@ class InventoryMouse:
             self._drag = _Drag(event.button, [slot])
         else:
             self._click(event.button, slot, size)
+            stack = (
+                inventory[slot]
+                if slot < size
+                else inventory.crafting[slot - size]
+            )
+            lifts = left and cursor is None and stack is not None
+            self._picked = slot if lifts else None
+
+    def lift_chest(self, slot: int) -> None:
+        """Note that a left click lifted the stack of a chest slot."""
+        self._picked_chest = slot
+
+    def hold_chest(self, slot: int) -> bool:
+        """Turn a left press on a chest slot, held in place, into a right one.
+
+        Returns:
+            bool: Whether the stack it lifted is to be put back and half of
+            it lifted instead.
+
+        """
+        lifted, self._picked_chest = self._picked_chest == slot, None
+        return lifted
+
+    def hold(self, slot: int, inventory: Inventory) -> None:
+        """Turn a left press held in place into the right click.
+
+        A touch screen has no right button, so a finger resting on a stack
+        does what one does: lifts half of the stack it came down on, or,
+        with a stack in hand, puts one of it down. The left press has
+        started either already, so it is taken back first.
+        """
+        size = len(inventory)
+        drag, self._drag = self._drag, None
+        if drag is not None:
+            if drag.slots == [slot]:
+                self._click(keys.MOUSE_BUTTON_RIGHT, slot, size)
+        elif self._picked == slot:
+            self._click(keys.MOUSE_BUTTON_LEFT, slot, size)
+            self._click(keys.MOUSE_BUTTON_RIGHT, slot, size)
+        self._picked = None
 
     def move(self, slot: int | None) -> None:
         """Note the slot under the mouse while dragging."""
@@ -315,6 +359,7 @@ class InventoryMouse:
         """Finish a drag: spread over its slots, or just click the one."""
         if button == keys.MOUSE_BUTTON_LEFT:
             self.sweep.stop()
+            self._picked = self._picked_chest = None
         drag = self._drag
         if drag is None or drag.button != button:
             return
@@ -350,7 +395,7 @@ class InventoryMouse:
 
     def cancel(self) -> None:
         """Forget any gesture, like when the inventory closes."""
-        self._drag = self._last = None
+        self._drag = self._last = self._picked = self._picked_chest = None
         self.sweep.stop()
 
     def preview(self, inventory: Inventory) -> Inventory:

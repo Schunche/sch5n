@@ -17,6 +17,7 @@ from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action
 from sch5n.client.scenes.play import PlayScene
+from sch5n.client.scenes.settings import SettingsScene
 from sch5n.client.window import (
     AppPauseEvent,
     AppResumeEvent,
@@ -44,6 +45,9 @@ SETTLE_TICKS = 5
 TWO_ROWS = 2
 DIRT_SLOT = 4
 OTHER_SLOT = 2
+EMPTY_SLOT = 25
+STACK = 9
+HALF = 4
 
 
 @pytest.fixture(scope="module")
@@ -383,3 +387,71 @@ def test_a_tooltip_is_drawn_above_the_buttons(
     play.touch.pointer = play.inventory_layout.slot_rect(DIRT_SLOT).center
     play.render()
     assert drawn == ["buttons", "tooltip"]
+
+
+def hold_finger(play: PlayScene, pos: tuple[float, float]) -> None:
+    """Rest a finger on the screen for a while, then lift it."""
+    touch(play, 1, TouchPhase.DOWN, pos)
+    for _ in range(play.touch.long_ticks + SETTLE_TICKS):
+        play.tick()
+    touch(play, 1, TouchPhase.UP, pos)
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+
+
+def test_holding_a_finger_on_a_stack_lifts_half(play: PlayScene) -> None:
+    """The long press is the right click: half the stack comes to the hand.
+
+    A tap still lifts all of it.
+    """
+    log = play.app.content.items["dirt_block"]
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(log, STACK)
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    spot = play.inventory_layout.slot_rect(DIRT_SLOT).center
+    tap(play, spot)
+    cursor = play.world.inventory.cursor
+    assert cursor is not None
+    assert cursor.amount == STACK
+    tap(play, spot)
+    assert play.world.inventory.cursor is None
+    hold_finger(play, spot)
+    inventory = play.world.inventory
+    assert inventory.cursor is not None
+    assert inventory.cursor.amount == HALF
+    stack = inventory[DIRT_SLOT]
+    assert stack is not None
+    assert stack.amount == STACK - HALF
+
+
+def test_holding_a_finger_with_a_stack_in_hand_puts_one_down(
+    play: PlayScene,
+) -> None:
+    """With a stack on the cursor, the long press drops a single item."""
+    dirt = play.app.content.items["dirt_block"]
+    me(play).inventory.slots[DIRT_SLOT] = ItemStack(dirt, STACK)
+    play._toggle_inventory()  # ruff: ignore[private-member-access]
+    for _ in range(SETTLE_TICKS):
+        play.tick()
+    spot = play.inventory_layout.slot_rect(DIRT_SLOT).center
+    other = play.inventory_layout.slot_rect(EMPTY_SLOT).center
+    tap(play, spot)
+    hold_finger(play, other)
+    inventory = play.world.inventory
+    assert inventory.cursor is not None
+    assert inventory.cursor.amount == STACK - 1
+    stack = inventory[EMPTY_SLOT]
+    assert stack is not None
+    assert stack.amount == 1
+
+
+def test_the_menu_button_opens_the_pause_menu(play: PlayScene) -> None:
+    """Touch screens have no Escape key: a button opens the menu."""
+    rect = next(
+        b.rect
+        for b in play.touch.layout.buttons
+        if b.action is Action.SETTINGS
+    )
+    tap(play, rect.center)
+    assert isinstance(play.app.pending_scene, SettingsScene)
