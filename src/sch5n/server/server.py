@@ -1572,12 +1572,12 @@ class Server:
                 else f"{target.name} has no room for {item.spec.name}.",
             )
             return
-        if target is client:
-            _tell(client, f"Gave {counted(given, item.spec.name)}.")
-            return
         stack = counted(given, item.spec.name)
-        _tell(client, f"Gave {stack} to {target.name}.")
-        _tell(target, f"You were given {stack}.")
+        if target is client:
+            _tell(client, f"Gave {stack}.")
+        else:
+            _tell(client, f"Gave {stack} to {target.name}.")
+            _tell(target, f"You were given {stack}.")
 
     def _effect(self, client: _Client, argument: str) -> None:
         """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
