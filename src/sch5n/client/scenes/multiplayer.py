@@ -17,6 +17,7 @@ from sch5n.client.button_focus import (
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
+from sch5n.client.scenes.language import LanguageScene
 from sch5n.client.ui import (
     Button,
     ButtonSpec,
@@ -1099,7 +1100,8 @@ def follow_steam(app: App, scene: Scene) -> None:
     """Act on what the player did in Steam, once per frame.
 
     Accepting an invite, or "Join Game" in the friends list, leaves the
-    current game, saving it, and joins the friend's.
+    current game, saving it, and joins the friend's. On the language
+    question that comes first.
     """
     steam = app.steam
     game = _game_behind(scene)
@@ -1110,7 +1112,14 @@ def follow_steam(app: App, scene: Scene) -> None:
         if game is not scene and hasattr(scene, "message"):
             # The pause menu covers the game, so its notice is not seen.
             scene.message = notice
+            if hasattr(scene, "complain"):
+                scene.complain(notice)
+                scene.layout()  # its friends button may read differently now
         LOGGER.info("%s", notice)
+    if isinstance(scene, LanguageScene):
+        # The invite waits (Steam keeps it): the pick comes first, so the
+        # game that follows is in the language the player chose.
+        return
     lobby = steam.take_join_request()
     if lobby is None or lobby == steam.lobby:
         return

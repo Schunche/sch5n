@@ -104,6 +104,8 @@ class Situation:
     rod: bool = False
     """Whether a fishing rod is in hand, and the place button is a key to
     hold (not on a touch screen)."""
+    creative: bool = False
+    """Whether the game is creative, where blocks come from the palette."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +170,11 @@ SPRINT = _Tip(
     "sprint",
     "Hold {sprint} while you walk to sprint.",
 )
+PALETTE = _Tip(
+    "palette",
+    "{inventory} opens the Items list: click an item for a full stack."
+    " In mid-air, {jump} jumps again.",
+)
 RESPAWN = _Tip(
     "respawn",
     "You came back at spawn. Sleep in a bed to set a new home.",
@@ -215,6 +222,7 @@ def pick(
         (situation.crowded and situation.controls.sort is not None, SORT),
         (situation.bag_open and situation.controls.split is not None, SPLIT),
         (situation.rod, FISH),
+        (situation.creative and situation.empty, PALETTE),
         (early, BASICS),
         (aiming and situation.controls.smart_cursor is not None, AIM),
         (

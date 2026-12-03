@@ -17,6 +17,7 @@ from sch5n.client.placement import placement_refusal
 from sch5n.client.use_hint import unused_hint
 
 if TYPE_CHECKING:
+    from sch5n.game.content import ItemDef
     from sch5n.game.player import Player
     from sch5n.game.session import TickInput
     from sch5n.net.client import ClientWorld
@@ -43,6 +44,28 @@ def _nearly_gone(uses: int, wear: int) -> bool:
     return 0 < uses - wear <= max(1.0, uses * TOOL_WARN)
 
 
+def _builds(
+    world: ClientWorld, player: Player, item: ItemDef, target: tuple[int, int]
+) -> bool:
+    """Tell whether the click puts a block or wall where it is judged.
+
+    Beds are not judged (they need room for two halves), and nothing is
+    built out of reach.
+
+    Returns:
+        bool: True for a block or wall in reach that placement allows.
+
+    """
+    spec = item.spec
+    if not player.can_reach(target, world.tilemap):
+        return False
+    if spec.places_wall is not None:
+        return True
+    if spec.places is None:
+        return False
+    return world.tilemap.blocks.by_name(spec.places).spec.bed_partner is None
+
+
 @dataclass(frozen=True, slots=True)
 class HeldTool:
     """The tool in hand, as of a tick ago."""
@@ -61,6 +84,10 @@ class Feedback:
         self.refused: tuple[tuple[int, int], int] | None = None
         """The tile a block was refused at, and ticks of glow left."""
         self._placing = False
+        self._told = False
+        self.accepted = False
+        """Whether a block or wall was just asked for where it may go, after
+        a refusal was told: what ends the sign of that refusal."""
         self._hint_use = False
         self._hint_place = False
         self._near_full = 0
@@ -92,7 +119,10 @@ class Feedback:
     ) -> str | None:
         """Notice a click to build where building is turned down.
 
-        Only the press counts, not holding the button down.
+        Only the press counts, not holding the button down. Once a refusal
+        has been told, the first tick a build is asked for where it may go
+        (a press, or the button held while the mouse moves on) sets
+        `accepted`, so the notice of the refusal can be taken down.
 
         Returns:
             str | None: The reason the tick a refused build is asked for.
@@ -100,13 +130,23 @@ class Feedback:
         """
         pressed = inp.place and not self._placing
         self._placing = inp.place
+        self.accepted = False
         item = world.inventory.held
-        if not pressed or inp.target is None or item is None:
+        if not inp.place or inp.target is None or item is None:
+            return None
+        if not pressed and not self._told:
             return None
         reason = placement_refusal(world, player, item.item, inp.target)
         if reason is not None:
-            self.refused = (inp.target, REFUSED_TICKS)
-        return reason
+            if pressed:
+                self.refused = (inp.target, REFUSED_TICKS)
+                self._told = True
+                return reason
+            return None
+        if self._told and _builds(world, player, item.item, inp.target):
+            self._told = False
+            self.accepted = True
+        return None
 
     def unused(
         self, world: ClientWorld, player: Player, inp: TickInput

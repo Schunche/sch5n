@@ -13,6 +13,7 @@ from sch5n.client.hints import (
     DARK,
     FISH,
     NIGHT,
+    PALETTE,
     PECKISH,
     QUIET_SECONDS,
     RECIPES,
@@ -86,6 +87,18 @@ def test_an_empty_handed_player_is_told_where_to_start() -> None:
     assert pick(situation(empty=False)) is None
     # A creative player has every item: nothing to punch leaves for.
     assert pick(situation(empty=True, survival=False)) is None
+
+
+def test_a_creative_player_is_pointed_at_the_item_list() -> None:
+    """With nothing yet, a creative player hears where the blocks are."""
+    assert pick(situation(empty=True, survival=False, creative=True)) is (
+        PALETTE
+    )
+    assert pick(situation(empty=False, survival=False, creative=True)) is None
+    assert pick(situation(empty=True, survival=False)) is None
+    text = tip_text(PALETTE, Controls(inventory="Tab", jump="Space"))
+    assert text.startswith("Tab opens the Items list")
+    assert "Space jumps again" in text
 
 
 def test_a_hungry_player_is_told_to_eat() -> None:

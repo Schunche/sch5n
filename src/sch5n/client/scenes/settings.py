@@ -33,6 +33,7 @@ from sch5n.client.resourcepacks import (
     pack_icon,
 )
 from sch5n.client.scenes.base import Scene
+from sch5n.client.steam import TURNED_OFF
 from sch5n.client.ui import (
     FOOTER_MARGIN,
     GAP,
@@ -938,8 +939,14 @@ class SettingsScene(Scene):
         """Modifier key pressed while capturing, bound if released alone."""
         self.message = ""
         self._passive = {""}
-        """Messages a hint may replace: the page's note and the last value
-        shown. Others (errors, what a click did) stay until changed."""
+        """Messages a hint always replaces: the page's note and the last
+        value shown."""
+        self._errors: set[str] = set()
+        """Messages no hint replaces: what went wrong stays until changed."""
+        self._owned: tuple[str, str | None] = ("", None)
+        """The message last seen and the button or row the mouse or keyboard
+        was on when it changed: what that control's click said stays while
+        it is there, but hovering another one shows its hint."""
         self.discarding = False
         """Whether Quit Without Saving awaits a second click."""
         self.resetting = False
@@ -1021,9 +1028,10 @@ class SettingsScene(Scene):
         """Load the packs again, to see changes made to their files."""
         self.app.reload_resources()
         self.show_page(self.page)
-        self.message = self.app.resource_notice or tr(
-            "Reloaded the resource packs"
-        )
+        if self.app.resource_notice:
+            self.complain(self.app.resource_notice)
+        else:
+            self.message = tr("Reloaded the resource packs")
 
     def layout(self) -> None:
         """Place the panel, sidebar, table and footer for the window size.
@@ -1409,15 +1417,7 @@ class SettingsScene(Scene):
         """
         if self.tight or self.editing is not None or self.capturing:
             return ""
-        active = self.focus.focused(self._stops())
-        if active is None:
-            mouse = self.app.window.mouse_pos
-            row = self.table.row_at(mouse, self.scroll)
-            active = (
-                hit_button(self.buttons, mouse)
-                if row is None
-                else f"row:{row}"
-            )
+        active = self._hover_id()
         if active is None:
             return ""
         if active.startswith("row:"):
@@ -1485,7 +1485,11 @@ class SettingsScene(Scene):
         """
         match self.rows[index] if index < len(self.rows) else None:
             case OptionRow(Option.STEAM) if (
-                self.app.settings.steam and not self.app.steam.available
+                self.app.settings.steam
+                and not self.app.steam.available
+                # Switched on since the game started: the hint already says
+                # it applies after a restart, "turned off" would contradict.
+                and self.app.steam.unavailable != tr(TURNED_OFF)
             ):
                 return (
                     tr(OPTION_HINTS[Option.STEAM])
@@ -1507,17 +1511,52 @@ class SettingsScene(Scene):
             case _:
                 return ""
 
+    def complain(self, text: str) -> None:
+        """Show what went wrong. No hint replaces it until it changes."""
+        self.message = text
+        self._errors.add(text)
+
+    def _hover_id(self) -> str | None:
+        """Find what the keyboard focus or the mouse is on.
+
+        Returns:
+            str | None: Its id, `None` where there is nothing.
+
+        """
+        active = self.focus.focused(self._stops())
+        if active is None:
+            mouse = self.app.window.mouse_pos
+            row = self.table.row_at(mouse, self.scroll)
+            active = (
+                hit_button(self.buttons, mouse)
+                if row is None
+                else f"row:{row}"
+            )
+        return active
+
     def _shown_message(self) -> str:
         """Pick the line under the table: a hint, unless a message stands.
 
+        A hint replaces the page's note and the value just set. It also
+        replaces what a click said (but not an error), once another
+        control than the one clicked is under the mouse or the keyboard;
+        the message comes back when that ends.
+
         Returns:
-            str: The hint when the message is only the page's note or the
-            value just set, else the message.
+            str: The hint, or the message.
 
         """
-        if self.message not in self._passive:
-            return self.message
-        return self._hint() or self.message
+        message = self.message
+        if message in self._errors:
+            return message
+        active = self._hover_id()
+        if message != self._owned[0]:
+            self._owned = (message, active)
+        if message not in self._passive:
+            if active is None or active == self._owned[1]:
+                return message
+            self._owned = (message, None)
+        return self._hint() or message
 
     def _draw_message(self) -> None:
         """Write the message under the table, wrapped to the panel.
@@ -1901,20 +1940,20 @@ class SettingsScene(Scene):
         if game is None:
             return
         address = game.open_to_lan()
-        self.message = (
-            game.notice
-            if address is None
-            else " ".join(
-                filter(
-                    None,
-                    [
-                        tr(
-                            "Others on your network can join at {address}",
-                            address=address,
-                        ),
-                        game.lan_note,
-                    ],
-                )
+        if address is None:
+            self.complain(game.notice)
+            self.layout()
+            return
+        self.message = " ".join(
+            filter(
+                None,
+                [
+                    tr(
+                        "Others on your network can join at {address}",
+                        address=address,
+                    ),
+                    game.lan_note,
+                ],
             )
         )
         self.layout()
@@ -1935,7 +1974,7 @@ class SettingsScene(Scene):
         server = game.server
         server.set_difficulty(
             server.game.difficulty.next.value,
-            lambda text: setattr(self, "message", text),
+            self.complain,
         )
         self.message = tr(
             "The difficulty is now {value}",
@@ -1979,7 +2018,7 @@ class SettingsScene(Scene):
                 row.action, slot, binding
             )
         except ValueError as e:
-            self.message = str(e)
+            self.complain(str(e))
             return
         action = row.action
         if binding is None:
@@ -2117,7 +2156,7 @@ class SettingsScene(Scene):
         try:
             set_text_option(self.app, option, self.field.text)
         except ValueError as error:
-            self.message = str(error)
+            self.complain(str(error))
             return False
         self.editing = None
         self.message = self._option_message(option)
@@ -2212,14 +2251,15 @@ class SettingsScene(Scene):
             toggle_pack(self.app, info.id)
             # What is wrong with the pack itself comes before what is wrong
             # with some of its files.
-            self.message = (
-                pack_note(info)
-                if info.warning
-                else self.app.resource_notice or pack_note(info)
-            )
+            if info.warning:
+                self.message = pack_note(info)
+            elif self.app.resource_notice:
+                self.complain(self.app.resource_notice)
+            else:
+                self.message = pack_note(info)
         elif row.position is not None:
             move_pack(self.app, info.id, move)
-            self.message = self.app.resource_notice
+            self.complain(self.app.resource_notice)
         scroll, message = self.scroll, self.message
         self.show_page(self.page)
         self.scroll, self.message = self.table.clamp_scroll(scroll), message
@@ -2291,7 +2331,7 @@ class SettingsScene(Scene):
         if isinstance(game, PlayScene):
             problem = game.save_before_leaving()
             if problem is not None:
-                self.message = problem
+                self.complain(problem)
                 return
             saved = game.server is not None and game.save_path is not None
             if saved:
@@ -2508,7 +2548,7 @@ class SettingsScene(Scene):
         if self.app.notices:
             # Settings that cannot be saved are lost on closing: say so here,
             # where the player changes them, not on the next main menu.
-            self.message = self.app.take_notices()
+            self.complain(self.app.take_notices())
             self.layout()
         if self.page is Page.VIDEO and self.rows != page_rows(
             self.app, self.page, self.controls

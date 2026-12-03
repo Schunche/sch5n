@@ -106,6 +106,18 @@ class TrashSlots:
             m.slot_at(pos, hotbar_only=False) is not None for m in self.layouts
         )
 
+    def rect_at(self, pos: tuple[float, float]) -> Rect | None:
+        """Find the trash slot under a screen position.
+
+        Returns:
+            Rect | None: Where the slot is, `None` if `pos` is on none.
+
+        """
+        return next(
+            (m.slot_rect(0) for m in self.layouts if self.at_layout(m, pos)),
+            None,
+        )
+
     def draw(
         self, hud: Hud, batch: SpriteBatch, mouse: tuple[float, float]
     ) -> None:

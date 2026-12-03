@@ -15,6 +15,7 @@ import json
 import logging
 import lzma
 import os
+import stat
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import threading
@@ -99,6 +100,16 @@ class Source(Protocol):
         ...
 
 
+def _nonblocking(path: str, flags: int) -> int:
+    """Open a file without waiting for a writer, if the system can.
+
+    Returns:
+        int: The file descriptor.
+
+    """
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
 class FolderSource:
     """Files of a folder on disk."""
 
@@ -127,11 +138,17 @@ class FolderSource:
         try:
             # One open for the size and the contents; the game reads
             # thousands of small textures at launch.
-            with file.open("rb") as handle:
-                if os.fstat(handle.fileno()).st_size > MAX_FILE_BYTES:
+            # Not blocking, so that a pipe linked in as a file cannot hold
+            # up the game; and only files of the disk count: a link to
+            # `/dev/zero` has no size and never ends.
+            with open(file, "rb", opener=_nonblocking) as handle:
+                found = os.fstat(handle.fileno())
+                if not stat.S_ISREG(found.st_mode):
+                    return None
+                if found.st_size > MAX_FILE_BYTES:
                     LOGGER.warning("%s is too large; ignored", file.name)
                     return None
-                return handle.read()
+                return handle.read(MAX_FILE_BYTES + 1)[:MAX_FILE_BYTES]
         except FileNotFoundError, NotADirectoryError, IsADirectoryError:
             return None
         except OSError as error:

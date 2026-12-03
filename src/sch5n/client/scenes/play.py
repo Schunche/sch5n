@@ -7,6 +7,7 @@ it to the local network makes that server listen for other players too.
 
 from __future__ import annotations
 
+import errno
 import math
 import time
 from dataclasses import replace
@@ -512,6 +513,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.ticks = 0
         self.notice = ""
         self.notice_ticks = 0
+        self._clicks: tuple[str | None, str | None] = (None, None)
+        """What was wrong with this tick's clicks, by `_judge_clicks`."""
+        self._refusal_notice = ""
+        """The notice of the last refused build, to take down once a build
+        after it works."""
         self._debug_text: list[str] = []
         """The F3 lines of this frame."""
         self._jump_requested = False
@@ -631,7 +637,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.lan_note = ""
             try:
                 self.server.listen("", port, announce=announce)
-            except OSError:
+            except OSError as first:
                 LOGGER.info("Cannot use port %s, using another", port)
                 try:
                     self.server.listen("", 0, announce=announce)
@@ -644,11 +650,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                         )
                     )
                     return None
-                self.lan_note = tr(
-                    "Port {port} is in use, so this game uses port {actual}.",
-                    port=port,
-                    actual=self.server.port,
-                )
+                # Another program holds the port, or the system does not
+                # let this one have it (ports below 1024, for one).
+                actual = self.server.port
+                if first.errno == errno.EADDRINUSE:
+                    self.lan_note = tr(
+                        "Port {port} is in use, so this game uses port "
+                        "{actual}.",
+                        port=port,
+                        actual=actual,
+                    )
+                else:
+                    self.lan_note = tr(
+                        "Port {port} cannot be used, so this game uses port "
+                        "{actual}.",
+                        port=port,
+                        actual=actual,
+                    )
             if not announce:
                 self.lan_note += " " + tr(
                     "It is not listed for others (LAN announce is off): "
@@ -670,8 +688,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     @property
     def friends_open(self) -> bool:
-        """Whether Steam friends may join this hosted game."""
-        return self.server is not None and self.server.friends_open
+        """Whether Steam friends may join this hosted game now.
+
+        Not when Steam could not make the lobby: the world stays set to
+        open (it tries again next time), but the pause menu offers to open.
+        """
+        return (
+            self.server is not None
+            and self.server.friends_open
+            and not self.app.steam.lobby_failed
+        )
 
     def invite_friends(self) -> str:
         """Open the Steam overlay to invite friends into this game.
@@ -2840,11 +2866,33 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             view=self.camera.view(self.app.screen),
         )
 
+    def _judge_clicks(self, inp: TickInput) -> tuple[str | None, str | None]:
+        """Say what is wrong with the clicks of a tick, before they are sent.
+
+        The world is judged as the player saw it when clicking: once the
+        server has answered, a hosted game's world already holds the block
+        that was just built, and the click would be told the spot is taken.
+
+        Returns:
+            tuple[str | None, str | None]: The reason a build is refused and
+            the reason an item does nothing, if either.
+
+        """
+        player = self.player
+        if player is None:
+            return None, None
+        feedback, world = self.feedback, self.world
+        return (
+            feedback.placement(world, player, inp),
+            feedback.unused(world, player, inp),
+        )
+
     def _advance(self, inp: TickInput) -> None:
         """Send input, run the hosted server, and take in what changed."""
         typing = self._typing.step(typing=self.chat.open)
         if typing is not None:
             self.session.set_typing(typing=typing)
+        self._clicks = self._judge_clicks(inp)
         self.session.send_input(inp)
         if self.server is not None:
             self.server.step()
@@ -2964,6 +3012,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 rod=held is not None
                 and held.item.spec.fishes
                 and not self._touch_on,
+                creative=self.world.mode.creative,
             )
         )
         if shown is not None:
@@ -3465,7 +3514,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.soundscape.blow_on_the_unbreakable(
                 self.world, inp.target, settings
             )
-        self._give_signs(player, inp)
+        self._give_signs(player)
         if (
             player.in_water != self._was_wet
             and self.ticks - self._splashed >= SPLASH_GAP
@@ -3524,15 +3573,19 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             for message in list(session.chat)[len(session.chat) - new :]
         )
 
-    def _give_signs(self, player: Player, inp: TickInput) -> None:
+    def _give_signs(self, player: Player) -> None:
         """Tell the player of a refused build, a full pack, a broken tool."""
         audio, settings = self.app.audio, self.app.settings
         feedback, world = self.feedback, self.world
         feedback.tick()
-        if (refusal := feedback.placement(world, player, inp)) is not None:
+        refusal, idle = self._clicks
+        if refusal is not None:
             self.show_notice(refusal, UNUSED_NOTICE_TICKS)
+            self._refusal_notice = refusal
             audio.play("deny", settings)
-        if (idle := feedback.unused(world, player, inp)) is not None:
+        elif feedback.accepted and self.notice == self._refusal_notice:
+            self.notice_ticks = 0
+        if idle is not None:
             self.show_notice(idle, UNUSED_NOTICE_TICKS)
             audio.play("deny", settings)
         reach = self.app.content.game.floating_item.pickup_reach
@@ -4424,9 +4477,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return
             tile = under[0]
         tilemap = self.world.tilemap
+        controls = self._controls()
         text = block_hint(
             tilemap.blocks.get(tilemap.get(*tile)),
-            tr(self._controls().place),
+            tr(controls.place),
+            controls,
         )
         if text is not None:
             self.hud.draw_tooltip(
@@ -4891,6 +4946,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.armor_layout.slot_rect(slot),
         )
 
+    def trash_tooltip(
+        self, mouse: tuple[float, float]
+    ) -> tuple[list[TooltipLine], Rect] | None:
+        """Name the trash slot under the mouse; one has no label.
+
+        Returns:
+            tuple[list[TooltipLine], Rect] | None: Its name, what it does
+            and where it is; `None` when the mouse is not on a trash slot.
+
+        """
+        rect = self.trash.rect_at(mouse) if self.inventory_open else None
+        if rect is None:
+            return None
+        holding = self.world.inventory.cursor is not None
+        return (
+            [
+                TooltipLine(tr("Trash"), LineKind.TITLE),
+                TooltipLine(
+                    tr("Click to destroy the stack in hand for good.")
+                    if holding
+                    else tr("Put a stack here to destroy it for good.")
+                ),
+            ],
+            rect,
+        )
+
     def _draw_tooltip(self, mouse: tuple[float, float], *, late: bool) -> None:
         """Describe what the pointer is over in the open inventory.
 
@@ -4901,8 +4982,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         stack = self.hovered_stack(mouse)
         if stack is None:
-            arrow = self.arrow_tooltip(mouse) or self.empty_armor_tooltip(
-                mouse
+            arrow = (
+                self.arrow_tooltip(mouse)
+                or self.empty_armor_tooltip(mouse)
+                or self.trash_tooltip(mouse)
             )
             if arrow is not None:
                 lines, area = arrow
@@ -4910,14 +4993,21 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     self.app.batch, lines, mouse, self.app.screen, area
                 )
         if stack is not None:
+            lines = item_tooltip(
+                stack,
+                self.app.tick_rate,
+                self.app.content,
+                worn=self._worn(stack, mouse),
+            )
+            if self._palette_at(mouse):
+                lines.append(
+                    TooltipLine(
+                        tr("Click for a full stack. Shift click: backpack.")
+                    )
+                )
             self.hud.draw_tooltip(
                 self.app.batch,
-                item_tooltip(
-                    stack,
-                    self.app.tick_rate,
-                    self.app.content,
-                    worn=self._worn(stack, mouse),
-                ),
+                lines,
                 mouse,
                 self.app.screen,
                 self.hovered_slot_rect(mouse),

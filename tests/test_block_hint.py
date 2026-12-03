@@ -9,6 +9,7 @@ import pytest
 
 from sch5n.client.aim import is_interactive
 from sch5n.client.block_hint import block_hint
+from sch5n.client.hints import Controls
 from sch5n.i18n import set_language
 
 if TYPE_CHECKING:
@@ -29,7 +30,10 @@ KEY = "Right click"
         ("bed", "Right click: set home, sleep at night"),
         ("sign", "Right click: read or write"),
         ("stone", None),
-        ("ladder", None),
+        ("ladder", "Hold Space: climb"),
+        ("crafting_bench", "Tab: craft here"),
+        ("smithy", "Tab: craft here"),
+        ("campfire", "Right click with raw food: cook it"),
         ("dirt", None),
     ],
 )
@@ -43,15 +47,13 @@ def test_each_usable_block_says_what_a_click_does(
 def test_every_block_a_click_uses_has_a_hint(content: Content) -> None:
     """No chest, door, bed, sign or banner is left without a line.
 
-    Crafting stations are used only with the smart cursor, or by opening
-    the inventory, so they have none.
+    Crafting stations are used with the smart cursor, or by opening the
+    inventory: their hint names the inventory key.
     """
     lonely = [
         block.name
         for block in content.blocks
-        if is_interactive(block.spec)
-        and block.spec.station is None
-        and block_hint(block, KEY) is None
+        if is_interactive(block.spec) and block_hint(block, KEY) is None
     ]
     assert lonely == []
 
@@ -63,3 +65,30 @@ def test_the_hint_is_translated(content: Content) -> None:
         block_hint(content.blocks.by_name("wooden_door"), "Jobb kattintás")
         == "Jobb kattintás: nyitás"
     )
+
+
+def test_a_ladder_and_a_station_name_the_key_the_player_has_set(
+    content: Content,
+) -> None:
+    """The jump and inventory keys come from the player's own bindings."""
+    set_language("hu")
+    keys = Controls(jump="W", inventory="E")
+    assert (
+        block_hint(content.blocks.by_name("ladder"), KEY, keys)
+        == "W nyomva tartva: mászás"
+    )
+    assert (
+        block_hint(content.blocks.by_name("loom"), KEY, keys)
+        == "E: barkácsolás itt"
+    )
+
+
+def test_every_climbable_block_has_a_hint(content: Content) -> None:
+    """A block that is climbed says which key climbs it."""
+    set_language("en")
+    lonely = [
+        block.name
+        for block in content.blocks
+        if block.spec.climbable and block_hint(block, KEY) is None
+    ]
+    assert lonely == []

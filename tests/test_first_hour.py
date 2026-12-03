@@ -121,6 +121,30 @@ def test_an_empty_armor_slot_is_named_under_the_mouse(rig: Rig) -> None:
     rig.frames(2)
 
 
+def test_the_trash_slots_are_named_under_the_mouse(rig: Rig) -> None:
+    """In creative, a trash slot says what it does, with or without a stack."""
+    play = rig.scene
+    assert isinstance(play, PlayScene)
+    play.world.mode = GameMode.CREATIVE
+    rig.tap_key(keys.KEY_TAB)
+    rig.frames(2)
+    main = play.trash.main
+    assert main is not None
+    centre = main.slot_rect(0).center
+    tip = play.trash_tooltip(centre)
+    assert tip is not None
+    assert tip[0][0].text == "Trash"
+    assert "Put a stack" in tip[0][1].text
+    assert tip[1] == main.slot_rect(0)
+    play.world.inventory.cursor = ItemStack(play.app.content.items["stick"], 1)
+    tip = play.trash_tooltip(centre)
+    assert tip is not None
+    assert "Click to destroy" in tip[0][1].text
+    assert play.trash_tooltip((0.0, 0.0)) is None
+    rig.move(centre)
+    rig.frames(2)
+
+
 def _told(app: App, play: PlayScene, text: str) -> bool:
     """Run the game for a while; tell whether a tip with `text` showed.
 
