@@ -113,7 +113,7 @@
  "...and {count} more. Be specific.": "...és még {count}. Légy pontosabb.",
  "{made}: {shape} grid, {needs}": "{made}: {shape} rács, {needs}",
  "You are muted.": "Némítva vagy.",
- "You are sending messages too fast.": "Túl gyorsan küldesz üzeneteket.",
+ "Slow down: messages sent too fast are not delivered.": "Lassíts: a túl gyorsan küldött üzenetek nem érkeznek meg.",
  "You cannot whisper to yourself.": "Magadnak nem suttoghatsz.",
  "Only the host can do that.": "Ezt csak a házigazda teheti meg.",
  "Nobody here is the host: only the server's console can do that.": "Itt nincs házigazda: ezt csak a szerver konzolja teheti meg.",

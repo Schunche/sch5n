@@ -327,7 +327,15 @@ class Binding:
                 text = f"Numpad {_KEYPAD.get(rest, rest.title())}"
             text = _SPELLED.get(self.name, text)
         if self.device is not Device.KEY:
-            text = f"{tr(self.device.title())} {tr(text)}"
+            # A language may name the whole thing ("Bal egérgomb"); else
+            # the device and the button are translated one by one.
+            whole = f"{self.device.title()} {text}"
+            named = tr(whole)
+            text = (
+                f"{tr(self.device.title())} {tr(text)}"
+                if named == whole
+                else named
+            )
         else:
             text = tr(text)
         mods = [
