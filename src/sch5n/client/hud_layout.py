@@ -48,7 +48,7 @@ MIN_COLUMN = 100
 """Narrowest the right column gets beside the player's figure."""
 EFFECT_ROWS = 2
 """Rows of effect icons the column keeps room for: one per three kinds."""
-BAR_HEIGHT = 14
+BAR_HEIGHT = 16
 BUBBLE_SIZE = 12
 BUBBLE_GAP = 4
 BUBBLES = 10
