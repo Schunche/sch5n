@@ -438,11 +438,14 @@ def test_falling_out_of_the_world_is_a_death_too(content: Content) -> None:
     game = make_game(content)
     player = game.players[game.add_player("ann")]
     player.body.y = game.void_y + TILE
+    player.vitals.health = 2
     game.tick(TickInput())
     assert (
         game.announcement_kinds["ann fell out of the world"] is ChatKind.DEATH
     )
     assert player.deaths == 1
+    assert player.vitals.health == MAX_HEALTH, "back fed and well, as told"
+    assert "oops" in player.inventory.achievements
 
 
 def test_falling_out_of_a_harmless_world_is_told_but_not_a_death(
