@@ -627,6 +627,18 @@ def test_server_main_bad_config_exits(tmp_path: Path) -> None:
     assert raised.value.code == 1
 
 
+def test_server_main_missing_named_config_exits(tmp_path: Path) -> None:
+    """A --config that is not there is refused, not silently ignored."""
+    with pytest.raises(SystemExit) as raised:
+        server_entry.main([
+            "--worlds-dir",
+            str(tmp_path),
+            "--config",
+            str(tmp_path / "typo.json"),
+        ])
+    assert raised.value.code == 1
+
+
 def test_server_main_listen_failure_exits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

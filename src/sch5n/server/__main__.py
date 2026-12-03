@@ -371,6 +371,31 @@ def apply_options(
             break
 
 
+def read_options(args: argparse.Namespace, worlds_dir: Path) -> ServerConfig:
+    """Read the options file, ending the server if it cannot be used.
+
+    Returns:
+        ServerConfig: The options; the defaults if the file is not there.
+
+    """
+    config_file = args.config or worlds_dir / SERVER_CONFIG_FILE
+    if args.config is not None and not args.config.is_file():
+        # The default file may be missing, but one named on the command line
+        # that is not there is a typo; carrying on would ignore its options.
+        LOGGER.error(
+            "The options file %s does not exist. Check the name given to "
+            "--config, or leave it out to use %s in the worlds directory.",
+            args.config,
+            SERVER_CONFIG_FILE,
+        )
+        sys.exit(1)
+    try:
+        return load_server_config(config_file)
+    except ParseError as error:
+        LOGGER.error("%s", error)
+        sys.exit(1)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the dedicated server until Ctrl+C."""
     args = parse_arguments(argv)
@@ -381,12 +406,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     content = Content.load(path.DATA_DIR)
     worlds_dir = args.worlds_dir or user_worlds_dir()
-    config_file = args.config or worlds_dir / SERVER_CONFIG_FILE
-    try:
-        options = load_server_config(config_file)
-    except ParseError as error:
-        LOGGER.error("%s", error)
-        sys.exit(1)
+    options = read_options(args, worlds_dir)
     check_writable(worlds_dir)
     save_path = world_path(worlds_dir, args.name)
     world = open_world(args, content, save_path)
