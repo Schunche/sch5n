@@ -275,6 +275,23 @@ class TextRenderer:
             return (w * k, h * k)
         return self.font(size).size(text)
 
+    def ink_top(self, text: str, size: int) -> float:
+        """How far below the top of the text's box its highest ink starts.
+
+        A capital with an accent (the Hungarian "\u00c9") reaches the very top
+        of the box; plain capitals start lower. Only a pixel font knows.
+
+        Returns:
+            float: Pixels; 0 for a font that does not say.
+
+        """
+        font = self._pixel_font
+        if font is None:
+            return 0.0
+        grid = self.pixel_grid
+        rise = font.get_rect(printable(text), size=grid).y
+        return max(0, font.get_sized_ascender(grid) - rise) * self.scale(size)
+
     def _render(self, text: str, size: int) -> pygame.Surface:
         font = self._pixel_font
         if font is None:

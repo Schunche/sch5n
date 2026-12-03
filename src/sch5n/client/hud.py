@@ -559,6 +559,8 @@ the two bars differ only by a red and an orange fill."""
 BAR_NUMBER_SIZE = 12
 """Font size of the number on a bar, at the 100% scale."""
 BAR_RADIUS = 3
+BAR_INK_MARGIN = 1.0
+"""Pixels a bar keeps free above its text, for the border."""
 LOW_SHARE = 0.3
 """Share of a bar under which it warns: health and hunger, like the point
 below which the player can no longer sprint."""
@@ -629,6 +631,22 @@ def effect_tooltip(effect: Effect, tick_rate: int) -> list[TooltipLine]:
     ]
 
 
+def name_fits(text: TextRenderer, shown: str, bar: Rect, size: int) -> bool:
+    """Whether a bar's text fits inside it, across and up.
+
+    A pixel font cannot shrink below one screen pixel per font pixel, so on
+    a small bar a tall accented capital would stick out over the edge: the
+    bar then shows its number only (the tooltip still names it).
+
+    Returns:
+        bool: True if the text is narrow enough and its top is inside.
+
+    """
+    width, height = text.measure(shown, size)
+    top = (bar.h - height) / 2 + text.ink_top(shown, size)
+    return width + 2 * BAR_RADIUS <= bar.w and top >= BAR_INK_MARGIN
+
+
 def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     batch: SpriteBatch,
     text: TextRenderer,
@@ -650,9 +668,7 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
     size = scaled(BAR_NUMBER_SIZE, unit)
     # Both bars say their name or neither does, by the fullest they get.
     named = all(
-        text.measure(f"{tr(VITAL_NAMES[name])} {top}", size)[0]
-        + 2 * BAR_RADIUS
-        <= bar.w
+        name_fits(text, f"{tr(VITAL_NAMES[name])} {top}", bar, size)
         for bar, (name, (_value, top)) in zip(
             boxes,
             (("health", health), ("hunger", hunger)),

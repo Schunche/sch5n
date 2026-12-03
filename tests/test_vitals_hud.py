@@ -12,6 +12,7 @@ from sch5n.client.hud import (
     LineKind,
     draw_vitals,
     effect_tooltip,
+    name_fits,
     vital_boxes,
     vital_tooltip,
 )
@@ -60,6 +61,17 @@ class Recorder:
 
         """
         return len(text) * 7.0, 12.0
+
+    def ink_top(  # ruff: ignore[no-self-use]
+        self, text: str, _size: float
+    ) -> float:
+        """Start a text's ink at its top if it opens with an accented capital.
+
+        Returns:
+            float: Pixels from the top of a 12 pixel high text.
+
+        """
+        return 0.0 if text[0] == "É" else 3.0
 
     def draw_shadowed(
         self,
@@ -149,6 +161,15 @@ def test_a_bar_too_narrow_for_its_name_shows_the_number_only() -> None:
     """A small window or GUI scale keeps the number readable."""
     shown = [text for text, _color in drawn(7, 9, 0.0, NARROW).numbers]
     assert shown == ["7", "9"]
+
+
+def test_a_name_with_an_accented_capital_is_left_off_a_low_bar() -> None:
+    """On a low bar, "Élet" would stick out above it: the number alone."""
+    recorder = cast("TextRenderer", Recorder())
+    low, tall = Rect(0, 0, 200, 12), Rect(0, 0, 200, 20)
+    assert not name_fits(recorder, "Élet 20", low, 12)
+    assert name_fits(recorder, "Life 20", low, 12)
+    assert name_fits(recorder, "Élet 20", tall, 12)
 
 
 def test_the_bars_tooltips_name_the_bar_and_its_value() -> None:
