@@ -13,6 +13,7 @@ from sch5n.client.hud import (
     LineKind,
     draw_breath,
     draw_vitals,
+    duration_text,
     effect_tooltip,
     name_fits,
     vital_boxes,
@@ -22,6 +23,7 @@ from sch5n.client.render.batch import rgba
 from sch5n.client.style import Style
 from sch5n.game.content import load_ui
 from sch5n.game.effects import Effect, EffectKind
+from sch5n.i18n import set_language
 from sch5n.math.rect import Rect
 from sch5n.utility import path
 
@@ -189,6 +191,19 @@ def test_an_effect_tooltip_names_it_with_strength_and_time() -> None:
     strong = effect_tooltip(Effect(EffectKind.SWIFTNESS, 30 * rate, 2), rate)
     assert strong[0].text == "Swiftness 2"
     assert strong[1].text == "30s left"
+
+
+def test_a_time_under_a_minute_takes_the_language_s_unit() -> None:
+    """Hungarian writes seconds as "mp" here, as in the stat lines."""
+    rate = 60
+    short = Effect(EffectKind.SWIFTNESS, 45 * rate)
+    set_language("hu")
+    try:
+        assert effect_tooltip(short, rate)[1].text == "45 mp van hátra"
+        assert duration_text(150) == "2:30"
+    finally:
+        set_language("en")
+    assert duration_text(45) == "45s"
 
 
 def test_the_bar_boxes_sit_side_by_side_inside_the_area() -> None:

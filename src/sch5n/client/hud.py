@@ -29,7 +29,7 @@ from sch5n.client.ui import (
     wrap_to_width,
 )
 from sch5n.game.content import SWORD
-from sch5n.game.effects import format_duration
+from sch5n.game.effects import SECONDS_PER_MINUTE, format_duration
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
@@ -109,6 +109,19 @@ class TooltipLine:
     kind: LineKind = LineKind.TEXT
     color: Color | None = None
     """Drawn in this colour instead of the one of its kind (tiers)."""
+
+
+def duration_text(seconds: int) -> str:
+    """Write a time for an effect's chip and tooltip.
+
+    Returns:
+        str: `45s` (`45 mp` in Hungarian, as every other time of the game)
+        below a minute, else `m:ss`.
+
+    """
+    if seconds < SECONDS_PER_MINUTE:
+        return tr("{seconds}s", seconds=seconds)
+    return format_duration(seconds)
 
 
 WORN_ON = {
@@ -270,7 +283,7 @@ def _wear_stats(spec: ItemSpec) -> list[str]:
             tr(
                 "{effect} for {time}",
                 effect=f"{tr(spec.effect.label)}{strength}",
-                time=format_duration(spec.effect_seconds),
+                time=duration_text(spec.effect_seconds),
             )
         )
     return stats
@@ -628,7 +641,7 @@ def effect_tooltip(effect: Effect, tick_rate: int) -> list[TooltipLine]:
     return [
         TooltipLine(tr(effect.kind.label) + strength, LineKind.TITLE),
         TooltipLine(
-            tr("{time} left", time=format_duration(seconds)), LineKind.STAT
+            tr("{time} left", time=duration_text(seconds)), LineKind.STAT
         ),
     ]
 
@@ -888,7 +901,7 @@ class Hud:
             )
             self.text.draw(
                 batch,
-                format_duration(seconds),
+                duration_text(seconds),
                 (
                     area.x + area.h + scaled(EFFECT_SPACE, unit),
                     area.y + area.h / 2,
