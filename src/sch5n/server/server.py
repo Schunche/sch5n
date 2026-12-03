@@ -1483,7 +1483,13 @@ class Server:
         """
         if self.host and fold(client.name) == fold(self.host):
             return True
-        _tell(client, "Only the host can do that.")
+        _tell(
+            client,
+            "Only the host can do that."
+            if self.host
+            else "Nobody here is the host: only the server's console can"
+            " do that.",
+        )
         return False
 
     def _cheating(self, client: _Client) -> bool:

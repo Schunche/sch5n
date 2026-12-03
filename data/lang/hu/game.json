@@ -98,6 +98,7 @@
  "You are sending messages too fast.": "Túl gyorsan küldesz üzeneteket.",
  "You cannot whisper to yourself.": "Magadnak nem suttoghatsz.",
  "Only the host can do that.": "Ezt csak a házigazda teheti meg.",
+ "Nobody here is the host: only the server's console can do that.": "Itt nincs házigazda: ezt csak a szerver konzolja teheti meg.",
  "Cheats are off in this world. They are chosen when a world is created.": "A csalások ki vannak kapcsolva ebben a világban. Ezt a világ létrehozásakor lehet megválasztani.",
  "{player} used {command}": "{player} ezt használta: {command}",
  "{name} is not banned.": "{name} nincs kitiltva.",
