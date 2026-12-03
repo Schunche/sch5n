@@ -4322,9 +4322,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.chat.open:
             return False
         sign = self.sign_box.frame
-        if sign is not None and plan.chat is not None:
-            if sign.collides(plan.chat):
-                return True
+        if (
+            sign is not None
+            and plan.chat is not None
+            and sign.collides(plan.chat)
+        ):
+            return True
         return self.world_map.open and self.world_map.chat_in_the_way(
             plan.chat
         )

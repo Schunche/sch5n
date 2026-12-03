@@ -4669,7 +4669,7 @@ def test_large_chest_scrolls_in_a_small_window(
     area = play._chest_area()  # ruff: ignore[private-member-access]
     assert area.bottom <= app.screen[1] - app.ui.outer_padding
     shown = layout.shown(hotbar_only=False)
-    assert shown.start == 0
+    assert shown[0] == 0
     assert len(shown) == layout.rows_shown * layout.columns
     hidden = len(shown)
     assert layout.slot_at(layout.slot_rect(0).center, hotbar_only=False) == 0
@@ -4681,7 +4681,7 @@ def test_large_chest_scrolls_in_a_small_window(
     play.on_event(ScrollEvent(0, -1))
     scrolled = play.chest_layout
     assert scrolled.scroll == 1
-    assert scrolled.shown(hotbar_only=False).start == layout.columns
+    assert scrolled.shown(hotbar_only=False)[0] == layout.columns
     # The first slot of the new top row is where the first one was.
     assert scrolled.slot_rect(layout.columns) == layout.slot_rect(0)
     assert (
