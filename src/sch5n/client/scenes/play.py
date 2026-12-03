@@ -1636,16 +1636,22 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         )
         # Wide enough for its name, which is longer in some languages.
         wide = fitted_width(self.app.text, [label], self.app.ui)
-        self.buttons = [
-            replace(
-                button,
-                rect=aligned_rect(
-                    (w - pad, h - pad),
-                    (wide, button.rect.h),
-                    Align.BOTTOM_RIGHT,
-                ),
-            )
-        ]
+        # The touch controls have a Menu button for it, and the Items button
+        # always closes the bag that may cover that one.
+        self.buttons = (
+            []
+            if self._touch_on
+            else [
+                replace(
+                    button,
+                    rect=aligned_rect(
+                        (w - pad, h - pad),
+                        (wide, button.rect.h),
+                        Align.BOTTOM_RIGHT,
+                    ),
+                )
+            ]
+        )
         # The slots sit on whole UI pixels, whose size follows the height.
         self._build_hud()
         self.touch.lay_out(

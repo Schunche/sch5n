@@ -243,6 +243,15 @@ def test_the_inventory_button_and_made_up_clicks(play: PlayScene) -> None:
     assert play.world.inventory.selected != OTHER_SLOT
 
 
+def test_touch_has_the_menu_button_but_not_a_second_settings_one(
+    play: PlayScene,
+) -> None:
+    """The Menu control opens the settings, so the mouse button is gone."""
+    assert any(b.action is Action.SETTINGS for b in play.touch.layout.buttons)
+    play.layout()
+    assert play.buttons == []
+
+
 def test_the_controls_are_drawn_and_kept_clear_of(play: PlayScene) -> None:
     """The HUD keeps clear of the controls, which are drawn on top."""
     plan = play.hud_plan()
