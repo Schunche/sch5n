@@ -655,7 +655,7 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     scene._open_to_lan()
     assert scene.message == "Others on your network can join at 1.2.3.4:5"
     scene._click_world_button("copy")
-    assert "Saved a copy as 'Copy'" in scene.message
+    assert "Saved a copy as Copy," in scene.message
     scene._click_world_button("invite")
     assert scene.message == "Invited"
     scene._click_world_button("friends")

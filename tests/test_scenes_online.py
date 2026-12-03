@@ -657,3 +657,73 @@ def test_game_behind_finds_a_play_scene(
     over = SimpleNamespace(back=game)
     assert multiplayer._game_behind(over) is game  # pyright: ignore[reportArgumentType]
     assert multiplayer._game_behind(MainMenu(app)) is None
+
+
+def test_recent_servers_can_be_forgotten(
+    app: App, screen: MultiplayerScene
+) -> None:
+    """Delete or a right click drops a recent server and keeps the focus."""
+    app.update_settings(
+        recent_servers=[
+            RecentServer(address="10.0.0.1:1", name="A"),
+            RecentServer(address="10.0.0.2:2", name="B"),
+            RecentServer(address="10.0.0.3:3", name="C"),
+        ]
+    )
+    screen.layout()
+    screen.focus.follow("recent:1", screen._stops())
+    screen.on_event(press(keys.KEY_DELETE))
+    assert [e.name for e in app.settings.recent_servers] == ["A", "C"]
+    assert screen.focus.focused(screen._stops()) == "recent:1"
+    screen.render()
+    app.batch.flush()
+    right = MouseButtonEvent(
+        keys.MOUSE_BUTTON_RIGHT,
+        keys.PRESS,
+        0,
+        screen.recent_rows[0].button.rect.center,
+    )
+    screen.on_event(right)
+    assert [e.name for e in app.settings.recent_servers] == ["C"]
+    screen.forget(5)
+    assert len(app.settings.recent_servers) == 1
+
+
+def test_recent_server_listed_on_the_network_is_hidden(
+    app: App, screen: MultiplayerScene
+) -> None:
+    """A game found on the network is not also listed as recent."""
+    app.update_settings(
+        recent_servers=[
+            RecentServer(address="10.0.0.1:1", name="A"),
+            RecentServer(address="10.0.0.2:2", name="B"),
+        ]
+    )
+    screen.layout()
+    assert len(screen.recent_rows) == len(app.settings.recent_servers)
+    screen.games = [LanGame("A", "10.0.0.1", 1, players=1)]
+    screen.layout()
+    assert [r.label for r in screen.recent_rows] == ["B"]
+    screen.render()
+    app.batch.flush()
+    screen.games = []
+    screen.layout()
+    assert len(screen.recent_rows) == len(app.settings.recent_servers)
+
+
+def test_typing_clears_a_complaint_about_the_fields(
+    app: App, screen: MultiplayerScene
+) -> None:
+    """A message about a bad field goes away when the field is edited."""
+    del app
+    screen.name.text = ""
+    screen.join()
+    assert screen.message
+    assert screen.focused is screen.name
+    screen.on_event(CharEvent("G"))
+    assert not screen.message
+    screen.address.text = "a:b:c"
+    screen.join()
+    assert screen.message
+    screen.on_event(press(keys.KEY_BACKSPACE))
+    assert not screen.message
