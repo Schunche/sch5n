@@ -90,27 +90,29 @@ def _bag_full(key: int, chest: Inventory | None, *, furnace: bool) -> str:
     )
 
 
-def quick_move_refusal(
+def quick_move_outcome(
     inventory: Inventory,
     spot: Spot,
     chest: Inventory | None = None,
     *,
     span: tuple[int, int] | None = None,
     furnace: bool = False,
-) -> str | None:
-    """Say why a shift click on a slot moves nothing.
+) -> tuple[bool, str | None]:
+    """Try a shift click on a slot, as the server will do it.
 
-    The move is tried on copies, as the server will do it. `span` is where a
-    furnace takes the slot's stack, `None` if it takes it nowhere.
+    The move is tried on copies. `span` is where a furnace takes the slot's
+    stack, `None` if it takes it nowhere.
 
     Returns:
-        str | None: The reason; `None` when something moves, or the slot is
-        empty and has nothing to say.
+        tuple[bool, str | None]: Whether the click would change anything
+        (a spot not known to be empty counts, as does one this cannot
+        judge) and the reason it moves nothing, `None` when something moves
+        or the slot is empty and has nothing to say.
 
     """
     key = spot.key
     if not isinstance(key, int):
-        return None
+        return True, None
     size = len(inventory)
     mine = inventory.copy(share_land=True)
     theirs = None if chest is None else chest.copy(share_land=True)
@@ -119,7 +121,7 @@ def quick_move_refusal(
         case SpotKind.BAG if 0 <= key < size:
             held = inventory[key] is not None
             if held and furnace and span is None:
-                return tr("The furnace takes only ore and fuel")
+                return False, tr("The furnace takes only ore and fuel")
             mine.quick_move(key, theirs, span)
             full = _bag_full(key, chest, furnace=furnace)
         case SpotKind.BAG if 0 <= key - size < len(inventory.crafting):
@@ -132,9 +134,31 @@ def quick_move_refusal(
             held = inventory.armor[key] is not None
             mine.armor_quick(key)
         case _:
-            return None
+            return True, None
     unmoved = _contents(mine, theirs) == _contents(inventory, chest)
-    return full if held and unmoved else None
+    if held and unmoved:
+        return False, full
+    return held, None
+
+
+def quick_move_refusal(
+    inventory: Inventory,
+    spot: Spot,
+    chest: Inventory | None = None,
+    *,
+    span: tuple[int, int] | None = None,
+    furnace: bool = False,
+) -> str | None:
+    """Say why a shift click on a slot moves nothing.
+
+    Returns:
+        str | None: The reason; `None` when something moves, or the slot is
+        empty and has nothing to say.
+
+    """
+    return quick_move_outcome(
+        inventory, spot, chest, span=span, furnace=furnace
+    )[1]
 
 
 @dataclass(slots=True)
@@ -150,6 +174,10 @@ class QuickSweep:
     """Spots already moved in the sweep going on, `None` when there is none."""
     _pos: tuple[float, float] = field(default=(0.0, 0.0), init=False)
     """Where the mouse was last seen in the sweep."""
+    explained: bool = field(default=False, init=False)
+    """Whether the sweep has said why a slot would not move, or has already
+    moved a slot. Either way the client's inventory is no longer what the
+    server will act on, and one notice is all a gesture gets."""
 
     @property
     def active(self) -> bool:
@@ -160,6 +188,7 @@ class QuickSweep:
         """Begin a sweep on the slot that was pressed at `pos`."""
         self._seen = set()
         self._pos = pos
+        self.explained = False
         self.visit(spot)
 
     def trail(self, pos: tuple[float, float]) -> list[tuple[float, float]]:

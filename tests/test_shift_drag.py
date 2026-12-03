@@ -389,3 +389,68 @@ def test_armor_quick_takes_a_piece_off_through_the_server(
     step(server, [session], 2)
     assert inventory.armor[HEAD] is not None
     assert session.state is SessionState.PLAYING
+
+
+def fill_with_stone(app: App, inventory: Inventory, start: int) -> None:
+    """Fill the slots from `start` on with full stacks of cobblestone."""
+    stone = app.content.items["cobblestone"]
+    for index in range(start, len(inventory)):
+        inventory.slots[index] = ItemStack(stone, stone.spec.max_stack)
+
+
+def test_a_sweep_over_refused_slots_says_so_once(app: App) -> None:
+    """Three stacks that cannot move give one notice and one deny sound."""
+    play, inventory = open_play(app)
+    fill_with_stone(app, inventory, FIRST)
+    for index, name in enumerate(("stick", "dirt_block", "oak_log")):
+        inventory.slots[index] = stack(app.content, name, 3)
+    play.tick()
+    layout = play.inventory_layout
+    notices: list[str] = []
+    sounds: list[str] = []
+    with (
+        patch.object(
+            play,
+            "show_notice",
+            side_effect=lambda text, _t=0: notices.append(text),
+        ),
+        patch.object(
+            play.app.audio,
+            "play",
+            side_effect=lambda name, _s=None: sounds.append(name),
+        ),
+    ):
+        sweep(play, [layout.slot_rect(i).center for i in range(3)])
+    assert notices == ["The backpack is full"]
+    assert sounds.count("deny") == 1
+    play.leave()
+
+
+def test_a_sweep_does_not_refuse_what_an_earlier_move_made_room_for(
+    app: App,
+) -> None:
+    """The client has not heard of the first move yet; it says nothing then."""
+    play, inventory = open_play(app)
+    fill_with_stone(app, inventory, 0)
+    inventory.slots[FIRST] = None
+    inventory.slots[0] = stack(app.content, "oak_log", 3)
+    inventory.slots[FIRST + 1] = stack(app.content, "stick", 3)
+    play.tick()
+    notices: list[str] = []
+    with patch.object(
+        play,
+        "show_notice",
+        side_effect=lambda text, _t=0: notices.append(text),
+    ):
+        play.mouse.begin_sweep(Spot(SpotKind.BAG, 0), (0.0, 0.0))
+        play.mouse.sweep.visit(Spot(SpotKind.BAG, FIRST + 1))
+        play.mouse.sweep.stop()
+    settle(play)
+    assert notices == []
+    log, sticks = inventory.slots[FIRST], inventory.slots[0]
+    assert log is not None
+    assert log.item.name == "oak_log"
+    assert sticks is not None
+    assert sticks.item.name == "stick"
+    assert inventory.slots[FIRST + 1] is None
+    play.leave()
