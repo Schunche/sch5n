@@ -400,6 +400,18 @@ DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
     },
 }
 
+OLD_DEFAULTS: dict[Context, dict[Action, tuple[str, ...]]] = {
+    Context.GAME: {
+        # What a settings file written before Ctrl+wheel zoomed holds: the
+        # third binding of each was cut off at `SLOTS`.
+        Action.ZOOM_IN: ("key:EQUAL", "key:KP_ADD"),
+        Action.ZOOM_OUT: ("key:MINUS", "key:KP_SUBTRACT"),
+    }
+}
+"""Earlier defaults that were saved as if the player had chosen them. A file
+that still holds one exactly gets the current default; any other list is the
+player's own choice and stays."""
+
 GROUPS: dict[Context, tuple[tuple[str, tuple[Action, ...]], ...]] = {
     Context.GAME: (
         (
@@ -513,6 +525,9 @@ def _context_slots(
     its default bindings except those the file already gives to another
     action, so an update never makes two actions share a key.
 
+    An action whose list is exactly an earlier default (`OLD_DEFAULTS`) is
+    treated like one the file does not mention.
+
     A hand edited file may give one input to two actions, or to both slots
     of one. The action that comes later in the settings list is put back
     to its defaults (less any the file gave away) and the repair is logged.
@@ -522,10 +537,15 @@ def _context_slots(
 
     """
     defaults = DEFAULTS[context]
+    outdated = OLD_DEFAULTS.get(context, {})
     given = {
         action: _slots(config[action.value])
         for action in defaults
         if action.value in config
+        and not (
+            action in outdated
+            and _slots(config[action.value]) == _slots(outdated[action])
+        )
     }
     taken: set[Binding] = set()
     repaired: set[Action] = set()

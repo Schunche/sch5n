@@ -530,3 +530,59 @@ def test_a_settings_file_from_before_sprint_got_the_default() -> None:
     assert old.slots(Action.SPRINT)[0] == Binding.key(keys.KEY_LEFT_SHIFT)
     taken = ContextBinds(Context.GAME, {"inventory": ["key:LEFT_SHIFT"]})
     assert taken.slots(Action.SPRINT) == (None, None)
+
+
+def test_a_file_from_before_ctrl_wheel_zoom_gets_the_new_zoom_keys() -> None:
+    """Saved with the old default (numpad, no wheel): it is updated."""
+    ctrl_up = Binding.wheel(1, Mod.CTRL)
+    ctrl_down = Binding.wheel(-1, Mod.CTRL)
+    old = ContextBinds(
+        Context.GAME,
+        {
+            "zoom_in": ["key:EQUAL", "key:KP_ADD"],
+            "zoom_out": ["key:MINUS", "key:KP_SUBTRACT"],
+            "jump": ["key:SPACE"],
+        },
+    )
+    assert old.slots(Action.ZOOM_IN) == (Binding.key(keys.KEY_EQUAL), ctrl_up)
+    assert old.slots(Action.ZOOM_OUT) == (
+        Binding.key(keys.KEY_MINUS),
+        ctrl_down,
+    )
+    assert old.slots(Action.JUMP) == (Binding.key(keys.KEY_SPACE), None)
+    assert old.to_config()["zoom_in"] == ["key:EQUAL", "ctrl+wheel:UP"]
+
+
+@pytest.mark.parametrize(
+    "mine",
+    [
+        ["key:EQUAL"],
+        ["key:KP_ADD", "key:EQUAL"],
+        ["key:EQUAL", "key:Z"],
+        ["key:EQUAL", "ctrl+wheel:UP"],
+        [],
+    ],
+)
+def test_a_players_own_zoom_keys_are_never_replaced(mine: list[str]) -> None:
+    """Only the old default exactly is updated; any other list stays."""
+    binds = ContextBinds(Context.GAME, {"zoom_in": mine})
+    kept = ContextBinds(Context.GAME, {"zoom_in": mine}).to_config()
+    assert binds.to_config()["zoom_in"] == kept["zoom_in"]
+    assert binds.to_config()["zoom_in"] == [
+        str(Binding.parse(text)) for text in mine
+    ]
+
+
+def test_the_updated_zoom_keys_keep_clear_of_the_players_other_choices() -> (
+    None
+):
+    """If the wheel zoom is taken by another action in the file, it is not."""
+    binds = ContextBinds(
+        Context.GAME,
+        {
+            "zoom_in": ["key:EQUAL", "key:KP_ADD"],
+            "hotbar_next": ["ctrl+wheel:UP"],
+        },
+    )
+    assert binds.slots(Action.ZOOM_IN) == (Binding.key(keys.KEY_EQUAL), None)
+    assert binds.slots(Action.HOTBAR_NEXT)[0] == Binding.wheel(1, Mod.CTRL)
