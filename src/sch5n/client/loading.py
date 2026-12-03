@@ -138,11 +138,14 @@ def describe_load_error(error: BaseException, what: str) -> str:
     if isinstance(error, DamagedWorldError):
         # The file's name and what the JSON parser said help nobody here.
         return tr(
-            "Cannot {what}: its file is damaged", what=translate_line(what)
+            "Cannot {what}: its file is damaged. Restore a backup of it, or"
+            " delete the world.",
+            what=translate_line(what),
         )
     if isinstance(error, NewerWorldError):
         return tr(
-            "Cannot {what}: it was saved by a newer version of the game",
+            "Cannot {what}: it was saved by a newer version of the game."
+            " Update the game to open it.",
             what=translate_line(what),
         )
     if isinstance(error, ParseError):

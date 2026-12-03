@@ -195,12 +195,16 @@ def test_errors_are_worded_for_the_player() -> None:
     damaged = DamagedWorldError("Home.world.json is damaged: Expecting value")
     assert (
         describe_load_error(damaged, "open Home")
-        == "Cannot open Home: its file is damaged"
+        == "Cannot open Home: its file is damaged. Restore a backup of it, or"
+        " delete the world."
     )
     assert describe_load_error(
         NewerWorldError("Home.world.json was saved by a newer version"),
         "open Home",
-    ) == ("Cannot open Home: it was saved by a newer version of the game")
+    ) == (
+        "Cannot open Home: it was saved by a newer version of the game."
+        " Update the game to open it."
+    )
     assert (
         describe_load_error(MemoryError("no room"), "open Home")
         == "Cannot open Home: MemoryError: no room"

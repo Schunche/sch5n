@@ -735,6 +735,10 @@ def player_state(  # ruff: ignore[too-many-arguments]
 class Server:
     """Runs a game for any number of clients. Call `step` every tick."""
 
+    _echo: Callable[[str], None] | None = None
+    """Hears what the server announces while the console runs a command, so
+    the operator sees it too."""
+
     def __init__(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
         content: Content,
@@ -1032,7 +1036,7 @@ class Server:
                 "Ask the host to add your name."
             )
         if self.player_count >= self.max_players:
-            return "The server is full."
+            return "The server is full. Try again later."
         return ""
 
     def _achievement_state(
@@ -1132,6 +1136,8 @@ class Server:
         text = sanitize(text)
         if text:
             self.broadcast(ChatMessage(kind=kind, text=text))
+            if self._echo is not None:
+                self._echo(text)
 
     def _chat(self, client: _Client, message: ChatSend) -> None:
         text = sanitize(message.text)
@@ -1259,6 +1265,11 @@ class Server:
             reply(f"{name} is banned already.")
         elif target is None:
             reply(f"{name} is banned. They are not online.")
+            if " " in name:
+                reply(
+                    "All of that was taken as the name: a reason can only be"
+                    " given for a player who is here."
+                )
         else:
             _kick(target, _sent_away("Banned", actor, reason))
             self.say(f"{name} was banned")
@@ -1285,6 +1296,14 @@ class Server:
 
         """
         lines: list[str] = []
+        self._echo = lines.append
+        try:
+            self._run_console(text, lines)
+        finally:
+            self._echo = None
+        return lines
+
+    def _run_console(self, text: str, lines: list[str]) -> None:
         command, _, argument = text.strip().removeprefix("/").partition(" ")
         command = ALIASES.get(command.lower(), command.lower())
         match command:
@@ -1319,7 +1338,6 @@ class Server:
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
                     "players, difficulty."
                 )
-        return lines
 
     def _whisper(self, client: _Client, argument: str) -> None:
         """Tell one player something in private: `/msg <player> <text>`."""

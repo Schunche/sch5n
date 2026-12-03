@@ -109,6 +109,20 @@ def test_a_ban_works_for_players_who_are_not_here(
     assert late.error == "You are banned from this server."
 
 
+def test_a_reason_for_a_player_who_is_not_here_is_explained(
+    server: Server, content: Content
+) -> None:
+    """The text after the name is part of the name, and the host is told."""
+    alice = join(server, content, "alice")
+    alice.say("/ban dave griefing")
+    step(server, [alice], 2)
+    lines = said(alice)
+    assert "dave griefing is banned. They are not online." in lines
+    assert any(
+        "can only be given for a player who is here" in x for x in lines
+    )
+
+
 def test_only_the_host_bans_and_not_themselves(
     server: Server, content: Content
 ) -> None:
@@ -239,12 +253,16 @@ def test_the_console_moderates(server: Server, content: Content) -> None:
     server.host = ""
     bob = join(server, content, "bob")
     assert server.run_console("players") == ["1/16 players: bob"]
-    assert server.run_console("/kick bob calm down") == ["Kicked bob."]
+    assert server.run_console("/kick bob calm down") == [
+        "Kicked bob.",
+        "bob was kicked",
+    ]
     step(server, [bob])
     assert bob.error == "Kicked by the server: calm down"
 
     again = join(server, content, "bob")
-    assert server.run_console("ban bob cheating") == []
+    assert server.run_console("ban bob cheating") == ["bob was banned"]
+    assert server.run_console("say hello all") == ["hello all"]
     step(server, [again], 2)
     assert again.error == "Banned by the server: cheating"
     assert server.run_console("banlist") == ["Banned: bob (cheating)"]
@@ -324,7 +342,10 @@ def test_a_full_server_says_so_and_players_are_counted(
     server.max_players = 2
     first = join(server, content, "alice")
     join(server, content, "bob")
-    assert try_join(server, content, "carl").error == "The server is full."
+    assert (
+        try_join(server, content, "carl").error
+        == "The server is full. Try again later."
+    )
     first.close()
     server.step()
     assert try_join(server, content, "carl").state is SessionState.PLAYING

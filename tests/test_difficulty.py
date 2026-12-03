@@ -396,17 +396,25 @@ def test_changing_the_difficulty_is_no_cheat(content: Content) -> None:
     alice.say("/difficulty impossible")
     step(server, [alice, bob], 3)
     assert server.game.difficulty is Difficulty.EASY
-    assert "Use /difficulty [peaceful|easy|normal|hard]." in said(alice)
+    assert (
+        "'impossible' is not a difficulty."
+        " Use /difficulty [peaceful|easy|normal|hard]."
+    ) in said(alice)
 
 
 def test_the_console_changes_the_difficulty(content: Content) -> None:
     """The dedicated server has no host in the game, so the console does."""
     server = Server(content, flat_world(content), GameSetup(seed=1), name="w")
     assert server.run_console("difficulty") == ["The difficulty is Normal."]
-    assert not server.run_console("difficulty hard")
+    assert server.run_console("difficulty hard") == [
+        "The difficulty is now Hard"
+    ]
     assert server.game.difficulty is Difficulty.HARD
     assert server.run_console("difficulty nope") == [
-        "Use /difficulty [peaceful|easy|normal|hard]."
+        (
+            "'nope' is not a difficulty."
+            " Use /difficulty [peaceful|easy|normal|hard]."
+        )
     ]
     assert server.game.difficulty is Difficulty.HARD
 

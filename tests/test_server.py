@@ -461,7 +461,7 @@ def test_server_has_room_for_a_limited_number(
     server.step()
     late.poll()
     assert late.state is SessionState.CLOSED
-    assert late.error == "The server is full."
+    assert late.error == "The server is full. Try again later."
 
 
 def test_hosts_may_admit_fewer_players(
@@ -473,7 +473,7 @@ def test_hosts_may_admit_fewer_players(
     late = ClientSession(server.connect_local(), content, "late")
     server.step()
     late.poll()
-    assert late.error == "The server is full."
+    assert late.error == "The server is full. Try again later."
 
 
 # Over TCP.
