@@ -136,6 +136,7 @@
  "World name": "Világ neve",
  "Seed": "Mag",
  "Seed (random)": "Mag (véletlen)",
+ "Seed (not used by the start map)": "Mag (a kezdőtérkép nem használja)",
  "A world called {name} already exists": "Már van {name} nevű világ",
  "Too similar to the world {name}: change the name": "Túl hasonló egy meglévő világ nevéhez ({name}): változtasd meg a nevet",
  "{player}'s world": "{player} világa",
