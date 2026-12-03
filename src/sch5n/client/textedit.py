@@ -8,6 +8,7 @@ paste.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
@@ -18,6 +19,9 @@ if TYPE_CHECKING:
     from sch5n.client.window import Window
 
 CTRL = keys.MOD_CONTROL | keys.MOD_SUPER
+
+_BREAKS = re.compile(r"[\r\n\t]+")
+"""What pasting turns into one space: a line break (of any kind) or a tab."""
 
 
 def _is_word(char: str) -> bool:
@@ -79,6 +83,8 @@ class TextEdit:
         if self.locked:
             return
         clean = "".join(c for c in chars if c.isprintable())
+        if not clean:
+            return
         self._delete_selection()
         room = self.max_length - len(self._text)
         clean = clean[: max(0, room)]
@@ -202,7 +208,7 @@ class TextEdit:
                     set_clipboard(self.selected_text())
                     self._delete_selection()
             case keys.KEY_V if ctrl:
-                self.type(clipboard().replace("\n", " "))
+                self.type(_BREAKS.sub(" ", clipboard()))
             case _:
                 return False
         return True

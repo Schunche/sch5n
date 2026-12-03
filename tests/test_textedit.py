@@ -249,3 +249,15 @@ def test_locked_text_can_be_selected_and_copied_but_not_changed() -> None:
     edit.type("new")
     key(edit, keys.KEY_BACKSPACE, CTRL, clip=clip)
     assert edit.text == "Gabe"
+
+
+def test_pasting_line_breaks_and_nothing() -> None:
+    """A paste turns line breaks and tabs into spaces; nothing keeps the text."""
+    clip = Clip("a\r\nb\tc\nd")
+    edit = TextEdit("", 20)
+    key(edit, keys.KEY_V, CTRL, clip=clip)
+    assert edit.text == "a b c d"
+    key(edit, keys.KEY_A, CTRL, clip=clip)
+    clip.text = ""
+    key(edit, keys.KEY_V, CTRL, clip=clip)
+    assert edit.text == "a b c d"
