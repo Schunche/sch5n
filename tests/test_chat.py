@@ -379,3 +379,14 @@ def test_the_empty_box_says_what_it_takes() -> None:
     font.said.clear()
     draw(None, font, Palette(), (0, 0), 1000, caret=False)  # type: ignore[arg-type]
     assert font.said == ["h"]
+
+
+def test_the_placeholder_gives_way_to_the_scrolled_note() -> None:
+    """Scrolled back, the empty field is left to the line count."""
+    box = ChatBox()
+    box.start()
+    box.scroll = 3
+    font = Drawn()
+    draw = box._draw_field  # ruff: ignore[private-member-access]
+    draw(None, font, Palette(), (0, 0), 1000, caret=False)  # type: ignore[arg-type]
+    assert font.said == [""]

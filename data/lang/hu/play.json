@@ -27,7 +27,7 @@
   "Walls give no grip. Climbing claws let you slide down and jump off.": "A falba nem tudsz kapaszkodni. A mászókarmokkal lecsúszhatsz, és elugorhatsz róla.",
   "Hold {smart_cursor} for the smart cursor: it picks what your item works on.": "Tartsd nyomva: {smart_cursor}. Az okos kurzor kiválasztja, mire használható a tárgyad.",
   "Hold {sprint} while you walk to sprint.": "Futáshoz járás közben tartsd nyomva: {sprint}.",
-  "{inventory} opens the Items list: click an item for a full stack. In mid-air, {jump} jumps again.": "{inventory}: megnyitja a Tárgyak listát: kattints egy tárgyra, és teljes kupacot kapsz. A levegőben {jump}: újra ugrasz.",
+  "{inventory} opens the Items list: click an item for a full stack. In mid-air, {jump} jumps again.": "{inventory}: megnyitja a Tárgyak listát. Kattints egy tárgyra, és teljes kupacot kapsz. A levegőben {jump}: újra ugrasz.",
   "Tap for a full stack.": "Koppints a teljes kupacért.",
   "Click for a full stack. Shift click: backpack.": "Kattints a teljes kupacért. Shift + kattintás: hátizsák.",
   "Click to destroy the stack in hand for good.": "Kattints, hogy a kézben lévő kupac végleg megsemmisüljön.",
