@@ -232,6 +232,73 @@ def test_browser_collects_and_forgets(fake: type[FakeZeroconf]) -> None:
     browser.close()
 
 
+def test_a_game_that_stops_answering_leaves_the_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Games not heard from are asked again; silent ones drop off."""
+    now = [100.0]
+    monkeypatch.setattr(discovery, "monotonic", lambda: now[0])
+    tasks: list[Callable[[], None]] = []
+    monkeypatch.setattr(
+        discovery, "_in_background", lambda task, _name: tasks.append(task)
+    )
+    browser = Browser()
+    tasks.clear()
+    browser.found("a", LanGame("a", "h", PORT))
+    assert [g.name for g in browser.games] == ["a"]
+    assert not tasks  # just heard: nothing to ask
+    now[0] += discovery.CHECK_SECONDS + 1
+    assert [g.name for g in browser.games] == ["a"]
+    assert len(tasks) == 1  # due: asked in the background
+    assert [g.name for g in browser.games] == ["a"]
+    assert len(tasks) == 1  # not twice at once
+    for _ in range(discovery.CHECKS_MISSED):
+        browser.checked("a", answered=False)
+    assert not browser.games
+    # Still asked, so a slow one is back when it answers.
+    browser.checked("a", answered=True)
+    assert [g.name for g in browser.games] == ["a"]
+    # What has said goodbye is not asked, and nothing else is remembered.
+    browser.lost("a")
+    browser.checked("a", answered=False)
+    assert not browser.games
+
+
+def test_checking_the_games_asks_each_stale_one(
+    fake: type[FakeZeroconf], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check opens its own socket, asks the old games and closes it."""
+    now = [100.0]
+    monkeypatch.setattr(discovery, "monotonic", lambda: now[0])
+    asked: list[str] = []
+
+    class Asked(FakeInfo):
+        port = None
+
+        def __init__(self, _type: str, name: str) -> None:
+            super().__init__()
+            self.name = name
+
+        def request(self, *_: object) -> bool:
+            asked.append(self.name)
+            return self.name in {"up", "fresh"}
+
+    monkeypatch.setattr(discovery, "ServiceInfo", Asked)
+    browser = Browser()
+    browser.found("up", LanGame("up", "h", PORT))
+    browser.found("down", LanGame("down", "h", PORT))
+    now[0] += discovery.CHECK_SECONDS + 1
+    browser.found("fresh", LanGame("fresh", "h", PORT))
+    assert len(browser.games) == 3  # ruff: ignore[magic-value-comparison]
+    assert sorted(asked) == ["down", "up"]
+    assert fake.instances[-1].closed
+    for _ in range(discovery.CHECKS_MISSED):
+        now[0] += discovery.CHECK_SECONDS + 1
+        browser._check()  # ruff: ignore[private-member-access]
+    assert [g.name for g in browser.games] == ["fresh", "up"]
+    browser.close()
+
+
 def test_browser_failure_and_early_close(
     fake: type[FakeZeroconf], monkeypatch: pytest.MonkeyPatch
 ) -> None:
