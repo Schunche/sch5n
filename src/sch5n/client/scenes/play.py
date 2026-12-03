@@ -3277,6 +3277,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             else tr("Back at the start, fed and well"),
             self._notice_size,
             room,
+        ) + wrap_to_width(
+            app.text,
+            tr("You keep everything you carried"),
+            self._notice_size,
+            room,
         )
         cause = self._death_cause
         # The announcement comes in the tick of the death, or just around it.
