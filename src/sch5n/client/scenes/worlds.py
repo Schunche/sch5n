@@ -262,7 +262,7 @@ class WorldsScene(Scene):
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
 
-    def _draw_message(self, size: float, pad: float) -> None:
+    def _draw_message(self, size: int, pad: float) -> None:
         """Draw the message at the bottom of the panel, wrapped to its width.
 
         What does not fit in the lines allowed is cut with dots.

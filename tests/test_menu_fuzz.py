@@ -92,7 +92,7 @@ def test_menu_buttons_stay_apart_in_every_window(
         "multiplayer": lambda: MultiplayerScene(app, menu),
         "main menu": lambda: MainMenu(app),
         "achievements": lambda: AchievementsScene(app, menu),
-        "language": lambda: LanguageScene(app, menu),
+        "language": lambda: LanguageScene(app, lambda: menu),
         **{
             f"settings {page.name.lower()}": lambda page=page: SettingsScene(
                 app, back=menu, page=page
