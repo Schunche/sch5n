@@ -948,6 +948,7 @@ def test_the_toast_names_the_achievement_in_the_language(
     achievement = content.achievements[0]
     set_language("hu")
     text = MagicMock()
+    text.measure.return_value = (10.0, 10.0)
     with (
         patch("sch5n.client.achievements.draw_icon"),
         patch("sch5n.client.achievements.rgba"),
@@ -964,6 +965,33 @@ def test_the_toast_names_the_achievement_in_the_language(
         )
     fitted = [call.args[0] for call in text.fit.call_args_list]
     assert tr(achievement.title) in fitted
+
+
+def test_a_narrow_toast_uses_the_short_heading(content: Content) -> None:
+    """The heading never runs out of the toast: a short one replaces it."""
+    from sch5n.client.achievements import draw_toast  # ruff: ignore[import-outside-top-level]
+
+    set_language("en")
+    text = MagicMock()
+    text.measure.return_value = (500.0, 10.0)
+    text.fit.side_effect = lambda string, *_: string
+    with (
+        patch("sch5n.client.achievements.draw_icon"),
+        patch("sch5n.client.achievements.rgba"),
+    ):
+        draw_toast(
+            MagicMock(),
+            text,
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            content.achievements[0],
+            (400.0, 0.0),
+            1.0,
+        )
+    drawn = [call.args[1] for call in text.draw.call_args_list]
+    assert "Unlocked" in drawn
+    assert "Achievement unlocked" not in drawn
 
 
 def test_the_queue_tells_when_a_toast_comes_on() -> None:
