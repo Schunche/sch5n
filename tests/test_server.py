@@ -1230,6 +1230,9 @@ def test_the_host_can_mute_and_kick(server: Server, content: Content) -> None:
     step(server, [alice, bob], 2)
     assert any(m.text == "You are muted." for m in bob.chat)
     assert not [m for m in alice.chat if m.kind is ChatKind.CHAT]
+    bob.say("/me waves")
+    step(server, [alice, bob], 2)
+    assert not any("waves" in m.text for m in alice.chat)
     alice.say("/unmute bob")
     bob.say("hi")
     step(server, [alice, bob], 2)

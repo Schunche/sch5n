@@ -1896,6 +1896,9 @@ class Server:
         if handler is not None:
             handler()
             return
+        if command == "me" and client.muted:
+            _tell(client, "You are muted.")
+            return
         names = [c.name for c in self.clients if c.player_id is not None]
         result = run_command(
             text,
