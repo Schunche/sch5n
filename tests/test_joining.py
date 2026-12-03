@@ -166,6 +166,9 @@ def test_timeouts_say_where_it_stopped() -> None:
     assert "accepted the connection" in describe_timeout(
         "pc", 10, connected=True
     )
+    assert describe_timeout("pc", 1, connected=False) == (
+        "pc did not answer within 1 second."
+    )
 
 
 # The list of games.

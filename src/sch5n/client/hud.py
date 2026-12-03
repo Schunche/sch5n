@@ -30,7 +30,7 @@ from sch5n.client.ui import (
 )
 from sch5n.game.content import SWORD
 from sch5n.game.effects import format_duration
-from sch5n.i18n import tr
+from sch5n.i18n import localized_duration, tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -270,7 +270,7 @@ def _wear_stats(spec: ItemSpec) -> list[str]:
             tr(
                 "{effect} for {time}",
                 effect=f"{tr(spec.effect.label)}{strength}",
-                time=format_duration(spec.effect_seconds),
+                time=localized_duration(format_duration(spec.effect_seconds)),
             )
         )
     return stats
@@ -628,7 +628,11 @@ def effect_tooltip(effect: Effect, tick_rate: int) -> list[TooltipLine]:
     return [
         TooltipLine(tr(effect.kind.label) + strength, LineKind.TITLE),
         TooltipLine(
-            tr("{time} left", time=format_duration(seconds)), LineKind.STAT
+            tr(
+                "{time} left",
+                time=localized_duration(format_duration(seconds)),
+            ),
+            LineKind.STAT,
         ),
     ]
 
@@ -888,7 +892,7 @@ class Hud:
             )
             self.text.draw(
                 batch,
-                format_duration(seconds),
+                localized_duration(format_duration(seconds)),
                 (
                     area.x + area.h + scaled(EFFECT_SPACE, unit),
                     area.y + area.h / 2,

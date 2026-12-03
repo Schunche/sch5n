@@ -49,6 +49,12 @@ ITEM_VALUES = frozenset({"made", "source", "needs", "item"})
 """Placeholders that hold item names: of a recipe line, a name with an
 amount ("2 Oak Planks") or names joined by "/", ", " and " = ", or the
 one item of a line like "Gave 3 Stick"."""
+DURATION_VALUES = frozenset({"duration"})
+"""Placeholders that hold a time the server wrote in English ("45s"), which
+a screen writes with its own unit word ("45 mp")."""
+SECONDS_UNIT = "seconds, short"
+"""The catalog's key for the short unit after a number of seconds."""
+_SECONDS = re.compile(r"(\d+)s")
 DECIMAL_VALUES = frozenset({"speed"})
 """Placeholders that hold a number the server wrote with a point ("0.5"),
 which a language with a decimal comma writes with its comma."""
@@ -187,6 +193,20 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     return result.format(**values) if values else result
 
 
+def localized_duration(text: str) -> str:
+    """Put the unit of a time like `45s` in the language in use.
+
+    Returns:
+        str: `45 mp` in Hungarian; a time with minutes (`2:30`) and any
+        other text as it is.
+
+    """
+    unit = tr(SECONDS_UNIT)
+    if (found := _SECONDS.fullmatch(text)) and unit != SECONDS_UNIT:
+        return f"{found[1]} {unit}"
+    return text
+
+
 def counted_name(amount: int, name: str) -> str:
     """Write an amount of an item: `3 Iron Ingots`, or `3 Vasrúd`.
 
@@ -237,6 +257,8 @@ def _translated_value(name: str, value: str) -> str:
         return _catalog.get(value, value)
     if name in USAGE_VALUES:
         return translate_usage(value)
+    if name in DURATION_VALUES:
+        return localized_duration(value)
     if name in DECIMAL_VALUES and _language in DECIMAL_COMMA:
         return value.replace(".", ",")
     if name not in ITEM_VALUES:

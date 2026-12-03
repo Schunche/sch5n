@@ -87,12 +87,13 @@ def _describe_timeout_english(
         str: A sentence for the player.
 
     """
+    unit = "second" if seconds == 1 else "seconds"
     if connected:
         return (
             f"{target} accepted the connection but did not let you in within"
-            f" {seconds} seconds."
+            f" {seconds} {unit}."
         )
-    return f"{target} did not answer within {seconds} seconds."
+    return f"{target} did not answer within {seconds} {unit}."
 
 
 def _describe_stalled(reason: str, *, joined: bool) -> str:
