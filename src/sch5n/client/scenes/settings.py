@@ -1028,7 +1028,7 @@ class SettingsScene(Scene):
         """Load the packs again, to see changes made to their files."""
         self.app.reload_resources()
         self.show_page(self.page)
-        if failed:
+        if self.app.resource_notice:
             self.complain(self.app.resource_notice)
         else:
             self.message = tr("Reloaded the resource packs")
