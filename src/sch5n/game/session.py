@@ -3775,7 +3775,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             self.mobs[self._next_mob] = child
             self._next_mob += 1
         self.announcements.append(
-            f"The {boss.kind.display_name} splits in two!"
+            f"The {boss.kind.display_name} splits in two"
         )
 
     def _count_kill(self, kind: str) -> None:
@@ -3989,7 +3989,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
             name = (
                 KINDS[BOSS] if mob.kind.name == "slime_baronet" else mob.kind
             )
-            self.announcements.append(f"The {name.display_name} fell!")
+            self.announcements.append(f"The {name.display_name} fell")
         if mob.tamed:
             self.announcements.append("A tamed wolf has died")
         if not mob.baby and self.rng.random() < mob.kind.drop_chance:

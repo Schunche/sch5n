@@ -212,7 +212,7 @@ def test_a_later_boss_stays_for_the_day_and_its_fall_is_told(
         f.stack.item.name == kind.drop and f.stack.amount == kind.drop_amount
         for f in game.floating_items
     )
-    assert "The Dune Pharaoh fell!" in game.announcements
+    assert "The Dune Pharaoh fell" in game.announcements
 
 
 @pytest.mark.parametrize("name", ["slime_baron", "slime_baronet", *NAMES])

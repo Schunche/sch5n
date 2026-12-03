@@ -205,8 +205,8 @@ def test_the_names_of_creatures_in_a_line_are_translated() -> None:
     Only creature names are translated, never the values around them, so a
     player called like an item keeps their name.
     """
-    assert translate_line("The Slime Baron fell!") == (
-        "A Nyálkabáró elbukott!"
+    assert translate_line("The Slime Baron fell") == (
+        "A Nyálkabáró elbukott"
     )
     assert translate_line("Torch was slain by a zombie") == (
         "Torch elesett: egy zombi megölte"
