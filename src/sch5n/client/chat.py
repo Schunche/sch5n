@@ -34,13 +34,14 @@ from sch5n.i18n import tr, translate_line
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from sch5n.client.render.batch import SpriteBatch
     from sch5n.client.render.text import TextRenderer
     from sch5n.client.style import Style
     from sch5n.client.ui import Measures
     from sch5n.client.window import Event
+    from sch5n.game.achievements import AchievementDef
     from sch5n.net.protocol import ChatMessage
 
 TEXT_SIZE = 16
@@ -242,6 +243,18 @@ def show_links(
         return title_label(ids.index(name), titles[name])
 
     return ACHIEVEMENT_LINK.sub(title, ITEM_LINK.sub(label, text))
+
+
+def achievement_titles(
+    achievements: Iterable[AchievementDef],
+) -> dict[str, str]:
+    """Name the achievements chat links can show, in the language in use.
+
+    Returns:
+        dict[str, str]: Each title, translated, by achievement id.
+
+    """
+    return {a.id: tr(a.title) for a in achievements}
 
 
 def cell_positions(

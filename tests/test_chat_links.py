@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from sch5n.client.chat import (
     LINK_CELLS,
     ChatBox,
+    achievement_titles,
     carry_titles,
     item_token,
     link_label,
@@ -13,6 +16,7 @@ from sch5n.client.chat import (
     split_titles,
     wrap,
 )
+from sch5n.i18n import set_language
 
 LABELS = {"oak_log": "Oak Log"}
 
@@ -57,3 +61,11 @@ def test_a_wrapped_title_stays_a_link_on_both_lines() -> None:
     second = split_titles(second_line, list(TITLES))
     assert first[1] == [(0, "First", "first_log")]
     assert second[1] == [(0, "Log", "first_log")]
+
+
+def test_achievement_titles_follow_the_language() -> None:
+    """A chat link shows the title in Hungarian, like the achievements list."""
+    achievement = SimpleNamespace(id="first_log", title="First Log")
+    assert achievement_titles([achievement]) == {"first_log": "First Log"}  # type: ignore[list-item]
+    set_language("hu")
+    assert achievement_titles([achievement]) == {"first_log": "Első rönk"}  # type: ignore[list-item]

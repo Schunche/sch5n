@@ -26,6 +26,7 @@ from sch5n.client.chat import (
     ChatFrame,
     ChatLink,
     LinkKind,
+    achievement_titles,
     chat_width,
     format_line,
     wrap,
@@ -418,10 +419,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             item.name: ItemStack(item, 1).display_name
             for item in app.content.items
         }
-        self.chat.titles = {
-            achievement.id: achievement.title
-            for achievement in app.content.achievements
-        }
+        self.chat.titles = achievement_titles(app.content.achievements)
         self._deaths_seen = 0
         self.death_ticks = 0
         self._death_cause: tuple[int, str] | None = None
