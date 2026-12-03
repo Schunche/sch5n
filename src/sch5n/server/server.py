@@ -1534,7 +1534,13 @@ class Server:
         amount = 1
         if words and (count := _count(words[-1])) is not None:
             words.pop()
-            amount = max(1, min(count, MAX_GIVE))
+            if count < 1:
+                _tell(
+                    client,
+                    f"The amount must be at least 1. Use {usage("give")}.",
+                )
+                return
+            amount = min(count, MAX_GIVE)
         name = "_".join(words).lower()
         items = self.game.content.items
         if target.player_id is None or not words:
@@ -1566,12 +1572,12 @@ class Server:
                 else f"{target.name} has no room for {item.spec.name}.",
             )
             return
-        if target is client:
-            _tell(client, f"Gave {counted(given, item.spec.name)}.")
-            return
         stack = counted(given, item.spec.name)
-        _tell(client, f"Gave {stack} to {target.name}.")
-        _tell(target, f"You were given {stack}.")
+        if target is client:
+            _tell(client, f"Gave {stack}.")
+        else:
+            _tell(client, f"Gave {stack} to {target.name}.")
+            _tell(target, f"You were given {stack}.")
 
     def _effect(self, client: _Client, argument: str) -> None:
         """Give an effect: `/effect [player] <name> [seconds]`, or `clear`."""
@@ -1583,7 +1589,14 @@ class Server:
         seconds = POTION_SECONDS
         if len(words) > 1 and (count := _count(words[-1])) is not None:
             words.pop()
-            seconds = max(1, min(count, MAX_EFFECT_SECONDS))
+            if count < 1:
+                _tell(
+                    client,
+                    "The time must be at least 1 second. "
+                    f"Use {usage("effect")}.",
+                )
+                return
+            seconds = min(count, MAX_EFFECT_SECONDS)
         name = "_".join(words).lower()
         kinds = {kind.value: kind for kind in EffectKind}
         if target.player_id is None or not words:

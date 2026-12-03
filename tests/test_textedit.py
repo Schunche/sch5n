@@ -3,11 +3,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from sch5n.client import keys
 from sch5n.client.chat import ChatBox
 from sch5n.client.textedit import TextEdit
+from sch5n.client.ui import TextField
 from sch5n.client.window import CharEvent, KeyEvent
 from sch5n.game.commands import completions, usage_line
+from sch5n.math.rect import Rect
 
 CTRL = keys.MOD_CONTROL
 SHIFT = keys.MOD_SHIFT
@@ -249,3 +253,54 @@ def test_locked_text_can_be_selected_and_copied_but_not_changed() -> None:
     edit.type("new")
     key(edit, keys.KEY_BACKSPACE, CTRL, clip=clip)
     assert edit.text == "Gabe"
+
+
+def test_pasting_line_breaks_and_nothing() -> None:
+    """Line breaks and tabs paste as spaces; an empty paste changes nothing."""
+    clip = Clip("a\r\nb\tc\nd")
+    edit = TextEdit("", 20)
+    key(edit, keys.KEY_V, CTRL, clip=clip)
+    assert edit.text == "a b c d"
+    key(edit, keys.KEY_A, CTRL, clip=clip)
+    clip.text = ""
+    key(edit, keys.KEY_V, CTRL, clip=clip)
+    assert edit.text == "a b c d"
+
+
+def test_a_field_counts_near_its_limit_and_notes_refused_typing() -> None:
+    """A count like 8/10 shows near the end; refused typing lights it."""
+    field = TextField("name", "Name", Rect(0, 0, 100, 30), "", 10)
+    field.type("abcdefg")
+    assert not field.counter()
+    field.type("h")
+    assert field.counter() == "8/10"
+    assert field.refused_at is None
+    field.type("ijk")
+    assert field.text == "abcdefghij"
+    assert field.counter() == "10/10"
+    assert field.refused_at is not None
+    field.locked = True
+    assert not field.counter()
+
+
+def test_a_click_puts_the_caret_between_the_nearest_letters() -> None:
+    """A click left of a letter's middle is before it, right of it after."""
+    field = TextField("name", "Name", Rect(100, 0, 200, 30), "hello", 20)
+    # Ten pixels to a letter and no padding.
+    ruler = SimpleNamespace(measure=lambda text, _size: (10 * len(text), 10))
+    style = SimpleNamespace(
+        button=SimpleNamespace(font_size=10),
+        font=lambda size: size,
+        px=lambda _size: 0,
+    )
+    for x, caret in (
+        (90, 0),
+        (104, 0),
+        (106, 1),
+        (124, 2),
+        (149, 5),
+        (290, 5),
+    ):
+        field.click((x, 10), ruler, style)  # pyright: ignore[reportArgumentType]
+        assert field.caret == caret
+        assert field.selection == (caret, caret)

@@ -535,6 +535,8 @@ class NewWorldScene(Scene):
         taken = world_path(directory, name)
         if taken.exists():
             self.message = taken_message(name, taken)
+            self.focused = self.world_name
+            self.focus.follow(self.world_name.id, self._stops())
             return
         app = self.app
         if self.generated:
@@ -611,6 +613,7 @@ class NewWorldScene(Scene):
         for field in (self.world_name, self.seed_field):
             if field.contains(pos):
                 self.focused = field
+                field.click(pos, self.app.text, self.app.ui)
                 return
         self._act(hit_button(self.buttons, pos))
 

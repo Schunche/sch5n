@@ -247,6 +247,10 @@ MISUSE = {
     "/give bob": "Name an item first. Use /give [player] <item> [amount].",
     "/give stick lots": "'lots' is not a number. Use "
     "/give [player] <item> [amount].",
+    "/give stick 0": "The amount must be at least 1. Use "
+    "/give [player] <item> [amount].",
+    "/effect swiftness 0": "The time must be at least 1 second. Use "
+    "/effect [player] <name|clear> [seconds].",
     "/effect": "Name an effect first. Use /effect [player] <name|clear> "
     "[seconds].",
     "/effect swiftness soon": "'soon' is not a number of seconds. Use "

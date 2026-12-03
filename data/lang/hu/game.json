@@ -70,6 +70,8 @@
  "Name an effect first. Use {usage}.": "Add meg előbb a hatást. Használat: {usage}.",
  "No effect called {name}. Try {effects}.": "Nincs ilyen nevű hatás: {name}. Próbáld ezeket: {effects}.",
  "{name} is not a number. Use {usage}.": "Ez nem szám: {name}. Használat: {usage}.",
+ "The amount must be at least 1. Use {usage}.": "A mennyiség legalább 1 legyen. Használat: {usage}.",
+ "The time must be at least 1 second. Use {usage}.": "Az időnek legalább 1 másodpercnek kell lennie. Használat: {usage}.",
  "Add a number. Use {usage}.": "Adj meg egy számot. Használat: {usage}.",
  "{name} is out of range. Use {usage}.": "Tartományon kívül esik: {name}. Használat: {usage}.",
  "{name} is out of range. Use /time add <ticks>. A day is 24000 ticks.": "Tartományon kívül esik: {name}. Használat: /time add <ticks>. Egy nap 24000 tick.",

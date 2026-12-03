@@ -762,6 +762,7 @@ class WorldsScene(Scene):
     def _on_click(self, pos: tuple[float, float]) -> None:
         self.focus.index = None
         if self.player_name.contains(pos):
+            self.player_name.click(pos, self.app.text, self.app.ui)
             return
         self._act(
             hit_button(
