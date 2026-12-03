@@ -2767,18 +2767,22 @@ class WorldRenderer:
             if tip is not None and view.inflated(reach).contains_point(*tip):
                 world.ambience.flame(kinds, tip)
 
-    def _draw_numbers(self, ambience: Ambience) -> None:
-        """Draw the damage figures floating up."""
+    def _draw_numbers(self, ambience: Ambience, zoom: float = 1.0) -> None:
+        """Draw the damage figures floating up.
+
+        Zoomed out they are drawn larger, so they stay as big on the screen.
+        """
+        size = round(NUMBER_SIZE / min(1.0, zoom))
         for number in ambience.numbers:
             pos = (round(number.x), round(number.y))
             shadow = TextStyle(
-                NUMBER_SIZE,
+                size,
                 (*NUMBER_SHADOW, number.fade * NUMBER_SHADOW_ALPHA),
                 Anchor.BOTTOM_CENTER,
             )
             color = PLAYER_NUMBER_COLOR if number.of_player else NUMBER_COLOR
             style = TextStyle(
-                NUMBER_SIZE, (*color, number.fade), Anchor.BOTTOM_CENTER
+                size, (*color, number.fade), Anchor.BOTTOM_CENTER
             )
             text, batch = self.app.text, self.app.batch
             text.draw(batch, number.text, (pos[0] + 1, pos[1] + 1), shadow)
@@ -2856,7 +2860,7 @@ class WorldRenderer:
                 )
         sunk.append(batch.rows_since(mark))
         draw_particles(batch, app.assets, world.ambience, game.tile_size)
-        self._draw_numbers(world.ambience)
+        self._draw_numbers(world.ambience, camera.zoom)
         draw_wind_streaks(batch, world.ambience)
         mark = batch.mark()
         draw_floating_items(batch, app.assets, world.floating_items)
@@ -2868,8 +2872,10 @@ class WorldRenderer:
             self.crowd,
         )
         bars = self.mob_bars.bars(world.mobs)
-        draw_mob_bars(batch, bars)
-        draw_pet_marks(batch, world.mobs, (mob for mob, _, _ in bars))
+        draw_mob_bars(batch, bars, camera.zoom)
+        draw_pet_marks(
+            batch, world.mobs, (mob for mob, _, _ in bars), camera.zoom
+        )
         self.deaths.draw(
             batch,
             app.assets.atlas,

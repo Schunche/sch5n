@@ -5,7 +5,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from sch5n.client.mob_bar import SHOW_SECONDS, MobBars, draw_pet_marks
+from sch5n.client.mob_bar import (
+    BAR_HEIGHT,
+    SHOW_SECONDS,
+    MobBars,
+    draw_mob_bars,
+    draw_pet_marks,
+)
 from sch5n.game.mobs import KINDS, Mob
 
 RATE = 20
@@ -85,3 +91,16 @@ def test_a_pet_gets_a_dot_unless_it_has_a_bar() -> None:
     mobs = {1: pet, 2: wild, 3: pup, 4: barred}
     draw_pet_marks(batch, mobs, [barred])  # type: ignore[arg-type]
     assert len(drawn) == DOT_SHAPES
+
+
+def test_bars_grow_when_zoomed_out_to_stay_readable() -> None:
+    """At half zoom a bar is twice as tall in the world: as big on screen."""
+    heights: list[float] = []
+    batch = SimpleNamespace(
+        shape=lambda rect, *_args, **_: heights.append(rect[3])
+    )
+    zombie = make("zombie")
+    draw_mob_bars(batch, [(zombie, 1.0, 1.0)], 1.0)  # type: ignore[arg-type]
+    draw_mob_bars(batch, [(zombie, 1.0, 1.0)], 2.0)  # type: ignore[arg-type]
+    draw_mob_bars(batch, [(zombie, 1.0, 1.0)], 0.5)  # type: ignore[arg-type]
+    assert heights == [BAR_HEIGHT] * 4 + [BAR_HEIGHT * 2] * 2
