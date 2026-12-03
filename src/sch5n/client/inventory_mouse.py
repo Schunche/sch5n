@@ -14,6 +14,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 from sch5n.client import keys
+from sch5n.game.crafting import crafted
 from sch5n.game.inventory import HOTBAR_SIZE
 from sch5n.i18n import tr
 from sch5n.net.protocol import InventoryAction
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sch5n.client.window import MouseButtonEvent
+    from sch5n.game.content import Content
     from sch5n.game.inventory import Inventory
     from sch5n.net.client import ClientSession
 
@@ -159,6 +161,35 @@ def quick_move_refusal(
     return quick_move_outcome(
         inventory, spot, chest, span=span, furnace=furnace
     )[1]
+
+
+def craft_refusal(
+    inventory: Inventory, content: Content, *, everything: bool = False
+) -> str | None:
+    """Say why a click on the result slot of the crafting grid takes nothing.
+
+    A plain click puts the whole result on the cursor, so a different stack
+    in hand (or a full one) refuses it; a shift click, which crafts as many
+    as fit, needs room in the inventory for one.
+
+    Returns:
+        str | None: The reason; `None` when something is made, or the grid
+        makes nothing and there is nothing to say.
+
+    """
+    result = crafted(inventory, content)
+    if result is None:
+        return None
+    if everything:
+        if inventory.room_for(result.item) < result.amount:
+            return tr("Your inventory is full")
+        return None
+    cursor = inventory.cursor
+    if cursor is not None and not (
+        cursor.can_merge(result) and cursor.room >= result.amount
+    ):
+        return tr("Put down the stack in hand first")
+    return None
 
 
 @dataclass(slots=True)

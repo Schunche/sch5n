@@ -80,6 +80,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     acts_on_world,
+    craft_refusal,
     quick_move_outcome,
 )
 from sch5n.client.item_palette import ItemPalette
@@ -1843,20 +1844,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is not None:
             self.mouse.press(event, slot, self.world.inventory)
         elif self.crafting_layout.on_result(event.pos):
-            if event.button in BUTTONS:
-                shift = event.mods & keys.MOD_SHIFT
-                if crafted(self.world.inventory, self.app.content):
-                    self._play_craft()
-                self.session.inventory(
-                    InventoryAction.CRAFT_ALL
-                    if shift
-                    else InventoryAction.CRAFT
-                )
+            self._click_result(event)
         else:
             return self._click_button_or_book(
                 event.pos, shift=bool(event.mods & keys.MOD_SHIFT)
             )
         return True
+
+    def _click_result(self, event: MouseButtonEvent) -> None:
+        """Take the result of the crafting grid; shift takes as many as fit.
+
+        A click the server must refuse says why and plays no craft sound.
+        """
+        if event.button not in BUTTONS:
+            return
+        shift = bool(event.mods & keys.MOD_SHIFT)
+        reason = craft_refusal(
+            self.world.inventory, self.app.content, everything=shift
+        )
+        if reason is not None:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+        elif crafted(self.world.inventory, self.app.content):
+            self._play_craft()
+        self.session.inventory(
+            InventoryAction.CRAFT_ALL if shift else InventoryAction.CRAFT
+        )
 
     def _palette_at(self, pos: tuple[float, float]) -> bool:
         """Whether the creative palette is open and drawn at a position.
