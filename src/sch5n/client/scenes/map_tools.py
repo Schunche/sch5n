@@ -591,8 +591,9 @@ class MapScene(Scene):
     def _wrapped(self, parts: list[str]) -> list[str]:
         """Put the parts of the status text on as few lines as fit.
 
-        The text stays clear of the palette; a part wider than the room
-        left is cut with an ellipsis.
+        The text stays clear of the palette. A part wider than the room
+        left is first split where it has a double space (the position, zoom
+        and tile count), and only then cut with an ellipsis.
 
         Returns:
             list[str]: Lines of text.
@@ -606,7 +607,7 @@ class MapScene(Scene):
             room = self.palette_panel().x - margin
         room = max(room - margin, 1)
         lines: list[str] = []
-        for part in parts:
+        for part in (p for text in parts for p in text.split("  ")):
             joined = f"{lines[-1]}  {part}" if lines else part
             if lines and app.text.measure(joined, size)[0] <= room:
                 lines[-1] = joined

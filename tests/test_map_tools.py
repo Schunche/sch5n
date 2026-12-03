@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-SCREENS = [(360, 640), (640, 480), (800, 600), (1280, 720)]
+SCREENS = [(400, 300), (360, 640), (640, 480), (800, 600), (1280, 720)]
 """Window sizes the editor is laid out for."""
 
 
@@ -147,3 +147,20 @@ def test_undo_after_saving_marks_the_map_edited(
     assert editor.unsaved
     assert editor.edited
     assert "Unsaved changes" in " ".join(editor.status_lines())
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_the_status_line_wraps_rather_than_cutting_the_position(
+    app: App,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    language: str,
+) -> None:
+    """In a small window the position, zoom and tile count take lines."""
+    app.update_settings(language=language)
+    monkeypatch.setattr(app, "screen", (400, 300))
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    editor.layout()
+    lines = editor.status_lines()
+    assert len(lines) > 1
+    assert "..." not in lines[0], lines
