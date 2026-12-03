@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.game.content import AIR
 from sch5n.game.effects import MIN_POTION_GAIN
+from sch5n.game.mining import tool_power
 from sch5n.game.vitals import MAX_HUNGER
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -33,6 +34,8 @@ TILLABLE = ("dirt", "grass")
 """Blocks a hoe turns into farmland, as on the server."""
 MILKERS = ("cow", "goat")
 """Animals a bucket takes milk from."""
+HAMMER = "hammer"
+"""The tool kind that hits the wall behind, so it is never judged here."""
 
 
 def _mob_at(
@@ -81,6 +84,22 @@ def _tile_hint(
     if takes and name not in takes and not milkers:
         return tr("Nothing there to fill it with")
     return None
+
+
+def _in_reach(
+    world: ClientWorld, player: Player, target: tuple[int, int]
+) -> bool:
+    """Tell whether the player can hit a tile's block from here.
+
+    No creature may stand in it, as a blow would then be at the creature.
+
+    Returns:
+        bool: True when a blow at the tile is a blow on its block.
+
+    """
+    return player.can_reach(target, world.tilemap) and not _mob_at(
+        world, target
+    )
 
 
 def _fishing_hint(
@@ -154,6 +173,42 @@ def _potion_hint(
     return tr("A stronger or longer lasting effect is already running")
 
 
+def _dig_hint(
+    world: ClientWorld, item: ItemDef | None, target: tuple[int, int]
+) -> str | None:
+    """Tell why a blow at a block leaves it whole.
+
+    A hand or tool that cannot dent the block does nothing: the server
+    stays silent, so a stone that stays whole looks like a lag.
+
+    Returns:
+        str | None: A sentence, or `None` when the blow works, may work, or
+        is not a blow on a block.
+
+    """
+    tilemap = world.tilemap
+    block = tilemap.blocks.get(tilemap.get(*target))
+    if block is None or world.inventory.endless:
+        return None
+    spec = block.spec
+    if item is not None and (item.is_weapon or HAMMER in item.spec.tool_power):
+        return None
+    if spec.unbreakable:
+        return tr("Nothing can break this block")
+    if (
+        spec.tool is None
+        or spec.hand_pickup
+        or spec.trim is not None
+        or spec.hand_power > 0
+        or tool_power(item, block) > 0
+    ):
+        return None
+    kind = tr(spec.tool.title()).lower()
+    if item is not None and spec.tool in item.spec.tool_power:
+        return tr("Too hard: needs a stronger {tool}", tool=kind)
+    return tr("This needs another tool: {tool}", tool=kind)
+
+
 def unused_hint(
     world: ClientWorld,
     player: Player,
@@ -173,6 +228,8 @@ def unused_hint(
     """
     held = world.inventory.held
     if held is None:
+        if use and target is not None and _in_reach(world, player, target):
+            return _dig_hint(world, None, target)
         return None
     item = held.item
     spec = item.spec
@@ -192,4 +249,6 @@ def unused_hint(
             hint = _food_hint(player, item) or _potion_hint(
                 world, player, item
             )
+        elif use and not _mob_at(world, target):
+            hint = _dig_hint(world, item, target)
     return hint

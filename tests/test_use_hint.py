@@ -206,3 +206,68 @@ def test_a_notice_stays_long_enough_to_be_read() -> None:
     assert words > 8, words  # ruff: ignore[magic-value-comparison]
     steady = (UNUSED_NOTICE_TICKS - RATE) / RATE  # the last second fades
     assert steady >= 0.3 * words + 0.5
+
+
+@pytest.mark.parametrize(
+    ("item", "block", "said"),
+    [
+        ("wooden_pickaxe", "iron", "Too hard: needs a stronger pickaxe"),
+        ("wooden_axe", "stone", "This needs another tool: pickaxe"),
+        ("stick", "stone", "This needs another tool: pickaxe"),
+        ("wooden_pickaxe", "stone", None),
+        ("iron_pickaxe", "iron", None),
+        ("stick", "dirt", None),
+        ("wooden_hoe", "oak_log", None),
+        ("wooden_pickaxe", "deep_basalt", "Nothing can break this block"),
+    ],
+)
+def test_a_blow_that_dents_nothing_says_why(
+    server: Server,
+    content: Content,
+    item: str,
+    block: str,
+    said: str | None,
+) -> None:
+    """Too weak a tool, the wrong kind or bare hands on hard rock explain."""
+    _, world, player, column = settled(server, content, item)
+    target = (column + 1, FLOOR - 1)
+    world.tilemap.set(*target, world.tilemap.blocks.id_of(block))
+    assert player.can_reach(target, world.tilemap)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        == said
+    )
+
+
+def test_bare_hands_and_creative_hit_hard_rock(
+    server: Server, content: Content
+) -> None:
+    """A fist on stone is told; a creative player breaks anything."""
+    alice, world, player, column = settled(server, content, "stick")
+    target = (column + 1, FLOOR - 1)
+    world.tilemap.set(*target, world.tilemap.blocks.id_of("stone"))
+    server.game.players[world.local_id].inventory.slots[0] = None  # type: ignore[index]
+    step(server, [alice], 2)
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        == "This needs another tool: pickaxe"
+    )
+    world.inventory.endless = True
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        is None
+    )
+
+
+def test_the_dig_hints_are_translated(
+    server: Server, content: Content
+) -> None:
+    """The tool is named in Hungarian, in lower case."""
+    _, world, player, column = settled(server, content, "wooden_pickaxe")
+    target = (column + 1, FLOOR - 1)
+    world.tilemap.set(*target, world.tilemap.blocks.id_of("iron"))
+    set_language("hu")
+    assert (
+        unused_hint(world, player, use=True, place=False, target=target)
+        == "Túl kemény: erősebb csákány kell hozzá"
+    )
