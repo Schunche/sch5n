@@ -382,9 +382,9 @@ class WorldsScene(Scene):
             kind, _, number = active.partition(":")
             return int(number) if kind in {"world", "fav", "del"} else None
         mouse = self.app.window.mouse_pos
-        for button in self.world_buttons:
+        for button in self.world_buttons + self.side_buttons:
             if button.contains(mouse):
-                return int(button.id.removeprefix("world:"))
+                return int(button.id.partition(":")[2])
         return None
 
     def _hint(self) -> str:

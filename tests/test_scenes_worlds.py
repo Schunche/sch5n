@@ -250,6 +250,20 @@ def test_the_line_under_the_list_describes_the_world_pointed_at(
     screen.render()
 
 
+def test_the_line_under_the_list_stays_while_the_pointer_is_on_its_buttons(
+    screen: WorldsScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Moving from a world onto its Fav or Delete keeps its details."""
+    window = type(screen.app.window)
+    for button_id in ("fav:1", "del:1"):
+        at = button(screen, button_id)
+        monkeypatch.setattr(
+            window, "mouse_pos", property(lambda _, here=at: here)
+        )
+        assert screen._pointed_world() == 1
+        assert "Cheats" in screen._hint()  # Beta
+
+
 def test_the_line_under_the_list_names_a_world_the_row_cut(
     screen: WorldsScene,
 ) -> None:
