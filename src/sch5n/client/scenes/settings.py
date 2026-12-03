@@ -1543,17 +1543,17 @@ class SettingsScene(Scene):
         height = self._message_height()
         step = height / count
         top = self._message_top()
+        # What a click did or what went wrong stands out from a hint, as it
+        # does on the worlds and new world screens.
+        told = self.message not in self._passive
+        color = rgba(style.color("accent" if told else "text_dim"))
         # A single line sits in the middle of the room, as it always did.
         top += (count - len(lines)) * step / 2
         for number, line in enumerate(lines):
             self._text(
                 line,
                 (self.panel.x + self.gutter, top + (number + 0.5) * step),
-                TextStyle(
-                    size,
-                    rgba(style.color("text_dim")),
-                    Anchor.MIDDLE_LEFT,
-                ),
+                TextStyle(size, color, Anchor.MIDDLE_LEFT),
             )
 
     def _place_panel(self, bottom_margin: float) -> None:
