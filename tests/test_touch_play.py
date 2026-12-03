@@ -17,7 +17,11 @@ from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action
 from sch5n.client.scenes.play import PlayScene
-from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.scenes.settings import (
+    TOUCH_CONTROLS_NOTE,
+    Page,
+    SettingsScene,
+)
 from sch5n.client.window import (
     AppPauseEvent,
     AppResumeEvent,
@@ -29,6 +33,7 @@ from sch5n.client.window import (
 from sch5n.game.chat import ChatKind
 from sch5n.game.content import AIR
 from sch5n.game.inventory import ItemStack
+from sch5n.i18n import tr
 from sch5n.net.protocol import ChatMessage
 
 if TYPE_CHECKING:
@@ -492,3 +497,65 @@ def test_dragging_a_finger_along_the_chat_scrolls_it(play: PlayScene) -> None:
     touch(play, 1, TouchPhase.UP, (start[0], start[1] - 2 * row))
     assert 0 <= play.chat.scroll < back
     play.chat.close()
+
+
+def test_the_sign_box_has_buttons_for_enter_and_escape(
+    play: PlayScene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without those keys a touch screen saves or cancels with a button."""
+    tile = (0, 0)
+    written: list[tuple[int, int, str]] = []
+    monkeypatch.setattr(
+        play.session, "write_sign", lambda *args: written.append(args)
+    )
+    play.sign_box.start(tile, "hi")
+    play.render()
+    play.app.batch.flush()
+    names = {label: rect for rect, label, _key in play.sign_box.buttons}
+    assert set(names) == {tr("Cancel"), tr("Save")}
+    tap(play, names[tr("Cancel")].center)
+    assert not play.sign_box.open
+    play.sign_box.start(tile, "hi")
+    play.render()
+    play.app.batch.flush()
+    names = {label: rect for rect, label, _key in play.sign_box.buttons}
+    tap(play, names[tr("Save")].center)
+    assert not play.sign_box.open
+    assert written == [(0, 0, "hi")]
+
+
+def test_the_chat_has_a_button_that_sends_or_closes(play: PlayScene) -> None:
+    """It closes an empty box, as Enter does, and sends what is typed."""
+    play.chat.start()
+    play.render()
+    play.app.batch.flush()
+    rect = play.chat.button_rect
+    assert rect is not None
+    field = play.chat.field_rect
+    assert field is not None
+    assert field.right <= rect.x
+    tap(play, rect.center)
+    assert not play.chat.open
+    play.chat.start()
+    play.chat.type("hello there")
+    play.render()
+    play.app.batch.flush()
+    rect = play.chat.button_rect
+    assert rect is not None
+    tap(play, rect.center)
+    assert not play.chat.open
+    assert play.chat.sent[-1] == "hello there"
+
+
+def test_the_controls_page_says_keys_are_not_set_on_a_touch_screen(
+    play: PlayScene,
+) -> None:
+    """With no key to press there is a note, and nothing to reset."""
+    scene = SettingsScene(
+        play.app, back=play, in_game=True, page=Page.CONTROLS
+    )
+    assert not scene.rows
+    assert scene.message == tr(TOUCH_CONTROLS_NOTE)
+    ids = [button.id for button in scene.buttons]
+    assert "reset" not in ids
+    assert "back" in ids

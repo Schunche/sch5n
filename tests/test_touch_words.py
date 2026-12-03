@@ -179,10 +179,10 @@ def test_the_recipe_book_tip_says_tap_on_a_touch_screen(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
+def test_the_sign_box_names_no_keys_on_a_touch_screen(
     language: str,
 ) -> None:
-    """Writing on a sign says how to save, and names no Esc key to press."""
+    """Writing on a sign names no Esc or Enter key: it has buttons."""
     set_language(language)
     set_touch(on=True)
     for title in (
@@ -190,7 +190,7 @@ def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
         "Name the waypoint (Enter to save, Esc to cancel)",
     ):
         assert "Esc" not in tr(title)
-        assert "Enter" in tr(title)
+        assert "Enter" not in tr(title)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

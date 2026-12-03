@@ -22,7 +22,12 @@ from sch5n.client.nicknames import Nicknames
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
-from sch5n.client.window import CharEvent, KeyEvent, ScrollEvent
+from sch5n.client.window import (
+    CharEvent,
+    KeyEvent,
+    MouseButtonEvent,
+    ScrollEvent,
+)
 from sch5n.game.chat import MAX_CHAT_LENGTH, ChatKind, sanitize
 from sch5n.game.commands import HELP_CHAT, suggestion_note, usage_line
 from sch5n.i18n import tr, translate_line
@@ -112,6 +117,9 @@ class ChatFrame:
     hang: bool = False
     """Whether the chat hangs from the top of `area`, as under the hotbar:
     the suggestions then go under the box instead of above it."""
+    touch: bool = False
+    """Whether it is on a touch screen, which has no Enter or Escape of its
+    own: the box gets a button for them."""
 
 
 def chat_width(screen_width: float) -> int:
@@ -599,6 +607,9 @@ class ChatBox:
         self.field_rect: Rect | None = None
         """Where the typing field was drawn last, for the on-screen
         keyboard."""
+        self.button_rect: Rect | None = None
+        """Where the Send (Close, with nothing typed) button of a touch
+        screen was drawn last, beside the field; it presses Enter."""
         self.log_rect: Rect | None = None
         """Where the open box showed its lines last, for a finger to drag
         along and scroll them."""
@@ -938,7 +949,7 @@ class ChatBox:
         instead, and the suggestions go under the box.
         """
         self.link_rects = []
-        self.log_rect = None
+        self.log_rect = self.button_rect = None
         area = frame.area
         shape = self.shape(text, area.w, (frame.tick, frame.tick_rate), area.h)
         if shape is None:
@@ -982,12 +993,21 @@ class ChatBox:
                 (shape, Rect(margin, panel, width, panel_h), frame.hang),
             )
             field_y = panel + panel_h - PADDING - field_h
+            field_w = width - PADDING
+            if frame.touch:
+                # A touch screen has no Enter or Escape of its own.
+                field_w -= self._draw_button(
+                    batch,
+                    text,
+                    style,
+                    Rect(margin + PADDING // 2, field_y, field_w, field_h),
+                )
             self.field_rect = Rect(
-                margin + PADDING // 2, field_y, width - PADDING, field_h
+                margin + PADDING // 2, field_y, field_w, field_h
             )
             self.log_rect = Rect(margin, panel, width, field_y - panel)
             batch.shape(
-                (margin + PADDING // 2, field_y, width - PADDING, field_h),
+                (margin + PADDING // 2, field_y, field_w, field_h),
                 rgba(style.color("accent")),
                 radius=4,
                 border=1.5,
@@ -997,10 +1017,69 @@ class ChatBox:
                 text,
                 style,
                 (margin + 2 * PADDING, field_y + field_h / 2),
-                width - 4 * PADDING,
+                field_w - 3 * PADDING,
                 caret=caret,
             )
             self._draw_scrolled(batch, text, style, self.field_rect)
+
+    def _draw_button(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+    ) -> float:
+        """Queue the button at the right end of the field's row.
+
+        It says Send while something is typed and Close while not, and
+        presses Enter either way. The field gives it room.
+
+        Returns:
+            float: The width the field gives up for it.
+
+        """
+        label = tr("Send") if self.text.strip() else tr("Close")
+        wide = max(
+            text.measure(word, TEXT_SIZE)[0]
+            for word in (tr("Send"), tr("Close"))
+        )
+        taken = wide + 3 * PADDING
+        rect = Rect(field.right - taken, field.y, taken, field.h)
+        self.button_rect = rect
+        box = (rect.x, rect.y, rect.w, rect.h)
+        batch.shape(box, rgba(style.color("button_inner")), radius=4)
+        batch.shape(
+            box, rgba(style.color("button_border")), radius=4, border=1.5
+        )
+        text.draw(
+            batch,
+            label,
+            rect.center,
+            TextStyle(
+                size=TEXT_SIZE,
+                color=rgba(style.color("text")),
+                anchor=Anchor.CENTER,
+            ),
+        )
+        return taken + PADDING // 2
+
+    def keyed(self, event: Event) -> Event:
+        """Turn a press on the touch button into the Enter it stands in for.
+
+        Returns:
+            Event: The Enter press, or the event as it is.
+
+        """
+        rect = self.button_rect
+        if (
+            rect is not None
+            and isinstance(event, MouseButtonEvent)
+            and event.pressed
+            and event.button == keys.MOUSE_BUTTON_LEFT
+            and rect.contains_point(*event.pos)
+        ):
+            return KeyEvent(keys.KEY_ENTER, keys.PRESS, 0)
+        return event
 
     def _draw_suggestions(
         self,

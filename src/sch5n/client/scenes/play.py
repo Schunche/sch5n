@@ -2255,7 +2255,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Type into the box of the sign being written on."""
         window = self.app.window
         done = self.sign_box.handle(
-            event,
+            self.sign_box.keyed(event),
             lambda: window.clipboard,
             lambda value: setattr(window, "clipboard", value),
         )
@@ -2268,6 +2268,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if isinstance(event, CharEvent) and self._skip_char:
             self._skip_char = False
             return
+        event = self.chat.keyed(event)
         if (
             isinstance(event, MouseButtonEvent)
             and event.pressed
@@ -3897,6 +3898,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             app.ui,
             app.screen,
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
+            touch=self._touch_on,
         )
         self._draw_link_tooltip()
         if plan.debug is not None:
@@ -3931,6 +3933,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 app.tick_rate,
                 self._pointer(),
                 hang=self._touch_on,
+                touch=self._touch_on,
             ),
             caret=(self.ticks // CARET_TICKS) % 2 == 0,
         )

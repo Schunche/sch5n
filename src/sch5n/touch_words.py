@@ -56,12 +56,8 @@ VARIANTS: dict[str, str] = {
     "T, Enter or / opens the chat, Esc closes it.": (
         "Tap Chat to open the chat."
     ),
-    "Write on the sign (Enter to save, Esc to cancel)": (
-        "Write on the sign (Enter to save)"
-    ),
-    "Name the waypoint (Enter to save, Esc to cancel)": (
-        "Name the waypoint (Enter to save)"
-    ),
+    "Write on the sign (Enter to save, Esc to cancel)": ("Write on the sign"),
+    "Name the waypoint (Enter to save, Esc to cancel)": ("Name the waypoint"),
     "Drag: move   Wheel, {zoom_in} or {zoom_out}: zoom   "
     "Left click or {ping}: ping   "
     "Right click: waypoint (on one: remove)   "
