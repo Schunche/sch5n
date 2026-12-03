@@ -2381,6 +2381,9 @@ class SettingsScene(Scene):
         game = self.back
         notice = ""
         if isinstance(game, PlayScene):
+            if game.server is not None and game.save_path is not None:
+                # A big world takes a while to write, with the loop held up.
+                self.app.show_busy(tr("Saving the world"))
             problem = game.save_before_leaving()
             if problem is not None:
                 self.complain(problem)
@@ -2419,6 +2422,7 @@ class SettingsScene(Scene):
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
             case "copy" if isinstance(self.back, PlayScene):
+                self.app.show_busy(tr("Saving a copy of the world"))
                 name = self.back.save_copy()
                 self.message = tr(
                     "Saved a copy as {name}, under Singleplayer",
