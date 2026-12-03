@@ -3888,6 +3888,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 1.0, self.sleep_fade + 1 / (SLEEP_FADE_IN * rate)
             )
             return
+        self._in_bed = False
         self.sleep_fade = max(
             0.0, self.sleep_fade - 1 / (SLEEP_FADE_OUT * rate)
         )
