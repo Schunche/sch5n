@@ -210,6 +210,9 @@ WARNING_SECONDS = 1.0
 """Seconds a low bar takes to glow and fade once."""
 NOTICE_TICKS = 600
 """How long a notice, like the LAN address, stays on screen."""
+ERROR_HOLD_TICKS = 240
+"""How long a notice of something that went wrong (a failed save) keeps the
+screen to itself: a newer notice waits for it instead of hiding it."""
 QUIET_SECONDS = 3.0
 """Seconds without a word from the server after which the game says it is
 waiting for it, instead of just standing still."""
@@ -513,6 +516,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.ticks = 0
         self.notice = ""
         self.notice_ticks = 0
+        self._error_hold = 0
+        """Ticks left in which the notice is an error that nothing replaces."""
+        self._deferred: tuple[str, int] | None = None
+        """A notice that came during the hold, shown once it is over."""
         self._clicks: tuple[str | None, str | None] = (None, None)
         """What was wrong with this tick's clicks, by `_judge_clicks`."""
         self._refusal_notice = ""
@@ -647,7 +654,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                             "Could not open to LAN: {error}. A firewall or "
                             "security program may be blocking the game.",
                             error=error.strerror or error,
-                        )
+                        ),
+                        error=True,
                     )
                     return None
                 # Another program holds the port, or the system does not
@@ -756,10 +764,31 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._steam_listener = None
         self.app.steam.leave_lobby()
 
-    def show_notice(self, text: str, ticks: int = NOTICE_TICKS) -> None:
-        """Show a message over the game for a while."""
+    def show_notice(
+        self, text: str, ticks: int = NOTICE_TICKS, *, error: bool = False
+    ) -> None:
+        """Show a message over the game for a while.
+
+        An `error` (something failed, and the player has to do something
+        about it) is not replaced for a short time: a notice that comes
+        meanwhile is shown after it, the latest one only.
+        """
+        if self._error_hold and not error:
+            self._deferred = (text, ticks)
+            return
+        self._deferred = None
         self.notice = text
         self.notice_ticks = ticks
+        self._error_hold = min(ERROR_HOLD_TICKS, ticks) if error else 0
+
+    def _tick_notice(self) -> None:
+        """Let the notice run down, and show the one an error held back."""
+        if self.notice_ticks:
+            self.notice_ticks -= 1
+        if self._error_hold:
+            self._error_hold -= 1
+            if not self._error_hold and self._deferred is not None:
+                self.show_notice(*self._deferred)
 
     def leave(self, *, save: bool = True) -> None:
         """Disconnect, and stop the server if this game hosts one.
@@ -836,25 +865,35 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             log_failed_save(
                 f"Saving the world to {self.save_path} failed", error
             )
-            return tr(
-                "{problem}. Check the free disk space and the worlds folder, "
-                "then try again.",
-                problem=translate_line(
-                    f"Could not save {self.server_name}: "
-                    f"{describe_save_error(error)}"
-                ),
-            )
+            return self._save_advice(error)
         self._save_failed = False
         return None
 
+    def _save_advice(self, error: Exception) -> str:
+        """Say why the world could not be saved, and what to check.
+
+        Returns:
+            str: A sentence for the player.
+
+        """
+        return tr(
+            "{problem}. Check the free disk space and the worlds folder, "
+            "then try again.",
+            problem=translate_line(
+                f"Could not save {self.server_name}: "
+                f"{describe_save_error(error)}"
+            ),
+        )
+
     def _tell_save_failure(self, error: Exception, *, leaving: bool) -> None:
         """Say the world could not be saved; once while it keeps failing."""
-        reason = describe_save_error(error)
-        line = f"Could not save {self.server_name}: {reason}"
         if leaving:
-            self.app.notices.append(line)
+            reason = describe_save_error(error)
+            self.app.notices.append(
+                f"Could not save {self.server_name}: {reason}"
+            )
         elif not self._save_failed:
-            self.show_notice(translate_line(line))
+            self.show_notice(self._save_advice(error), error=True)
         self._save_failed = True
 
     def _tell_background_failure(self) -> None:
@@ -2930,8 +2969,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.world, self.world.take_deaths(), self.camera.view(app.screen)
         )
         self.renderer.tiles.lid.tick(self.world.tilemap, self.world.chest_tile)
-        if self.notice_ticks:
-            self.notice_ticks -= 1
+        self._tick_notice()
         self._watch_deaths()
         self._tick_hints()
         if self.death_ticks:

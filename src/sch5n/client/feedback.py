@@ -94,6 +94,7 @@ class Feedback:
         self._warned = False
         self._tool: HeldTool | None = None
         self._chest: tuple[int, int] | None = None
+        self._deaths = 0
         self.tool_name = ""
         """The item that `tool_broke` last saw go, or that has just worn so
         far that it is about to."""
@@ -198,7 +199,8 @@ class Feedback:
         """Notice an open chest or furnace closing because the player left.
 
         The server shuts a container its player has moved out of reach of;
-        one shut by a click, or broken, is not that.
+        one shut by a click, or broken, is not that. Nor is one left by a
+        death: the respawn is the walk away, and has its own screen.
 
         Returns:
             bool: True the tick the container goes while its block still
@@ -206,7 +208,8 @@ class Feedback:
 
         """
         before, self._chest = self._chest, world.chest_tile
-        if before is None or world.chest_tile is not None:
+        died, self._deaths = self._deaths != player.deaths, player.deaths
+        if died or before is None or world.chest_tile is not None:
             return False
         tilemap = world.tilemap
         block = tilemap.blocks.get(tilemap.get(*before))

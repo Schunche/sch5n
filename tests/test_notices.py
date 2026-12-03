@@ -11,7 +11,7 @@ import pytest
 
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.menu import MainMenu, join_sentences
-from sch5n.client.scenes.play import NOTICE_LINES, PlayScene
+from sch5n.client.scenes.play import ERROR_HOLD_TICKS, NOTICE_LINES, PlayScene
 from sch5n.client.window import WindowError
 from sch5n.i18n import set_language, tr
 from tests.ui_rig import EXTREME_SIZES, Rig, open_app
@@ -69,6 +69,21 @@ def test_a_long_notice_wraps_instead_of_being_cut(
     assert " ".join(lines) == play.notice
     size = play._notice_size  # ruff: ignore[private-member-access]
     assert all(app.text.measure(line, size)[0] <= area.w for line in lines)
+
+
+def test_an_error_is_not_hidden_by_a_newer_notice(app: App) -> None:
+    """A failed save stays up a while; a notice meanwhile follows it."""
+    set_language("en")
+    play = PlayScene.singleplayer(app)
+    app.switch(play)
+    play.show_notice("Could not save Home", error=True)
+    play.show_notice("Your inventory is full")
+    assert play.notice == "Could not save Home"
+    for _ in range(ERROR_HOLD_TICKS):
+        play.tick()
+    assert play.notice == "Your inventory is full"
+    play.show_notice("Out of reach")
+    assert play.notice == "Out of reach"
 
 
 def test_a_short_notice_stays_on_one_line(app: App) -> None:
