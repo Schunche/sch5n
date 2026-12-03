@@ -30,7 +30,7 @@ from sch5n.game.config import (
 from sch5n.game.effects import MAX_STRENGTH, POTION_SECONDS, EffectKind
 from sch5n.game.inventory import CRAFTING_SIDE, MAX_CRAFTING_SIDE
 from sch5n.log.logger import LOGGER
-from sch5n.utility.files import set_aside, write_atomic
+from sch5n.utility.files import keep_copy, set_aside, write_atomic
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1065,8 +1065,10 @@ def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
 
     A key this version does not know (one a newer or older version wrote, or
     a typo) or a value that is out of range costs only that entry, which goes
-    back to its default, never the whole file. The names of the dropped
-    entries are added to `problems`.
+    back to its default, never the whole file. The names of the settings with
+    a bad value are added to `problems`, and the file as it was is copied
+    (the unknown keys are not told: a newer version wrote them, and they are
+    saved back).
 
     Returns:
         Settings: The settings, with the default for every dropped entry.
@@ -1075,7 +1077,7 @@ def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
         ValidationError: The file is not a JSON object.
 
     """
-    data = json.loads(user_file.read_text(encoding="utf-8"))
+    data = json.loads(user_file.read_text(encoding="utf-8-sig"))
     dropped: list[str] = []
     while True:
         try:
@@ -1091,14 +1093,19 @@ def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
             LOGGER.warning(
                 "Ignoring settings %s in %s", sorted(bad), user_file.name
             )
-            dropped += sorted(bad)
+            dropped += sorted(bad & Settings.model_fields.keys())
             data = {key: v for key, v in data.items() if key not in bad}
         else:
             if dropped:
                 problems.append(
                     f"These settings in {user_file.name} were not valid and "
-                    f"went back to their defaults: {", ".join(dropped)}"
+                    f"went back to their defaults: {", ".join(dropped)}."
                 )
+                # The next save writes the defaults over the bad values.
+                if (kept := keep_copy(user_file)) is not None:
+                    problems.append(
+                        f"The file as it was is kept as {kept.name}."
+                    )
             return settings
 
 
@@ -1141,7 +1148,7 @@ def _unknown_settings(user_file: Path) -> dict[str, object]:
 
     """
     try:
-        data = json.loads(user_file.read_text(encoding="utf-8"))
+        data = json.loads(user_file.read_text(encoding="utf-8-sig"))
     except FileNotFoundError, ValueError, RecursionError:
         return {}
     if not isinstance(data, dict):

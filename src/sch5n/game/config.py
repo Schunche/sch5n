@@ -13,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -743,6 +744,41 @@ class Settings(_Model):
             return value
         return sanitize(value, MAX_NAME_LENGTH) or DEFAULT_PLAYER_NAME
 
+    @field_validator("recent_servers", mode="before")
+    @classmethod
+    def _usable_servers(cls, value: object) -> object:
+        """Leave out the entries of a hand edited list that are no servers.
+
+        Returns:
+            object: The entries that fit; anything but a list is left for
+            the validation to refuse.
+
+        """
+        if not isinstance(value, list):
+            return value
+        kept: list[object] = []
+        for entry in value:
+            try:
+                RecentServer.model_validate(entry)
+            except ValidationError:
+                continue
+            kept.append(entry)
+        return kept
+
+    @field_validator("resource_packs", mode="before")
+    @classmethod
+    def _named_packs(cls, value: object) -> object:
+        """Leave out the entries of a hand edited list that are no names.
+
+        Returns:
+            object: The strings of the list; anything but a list is left
+            for the validation to refuse.
+
+        """
+        if not isinstance(value, list):
+            return value
+        return [entry for entry in value if isinstance(entry, str)]
+
     @field_validator("recent_servers", mode="after")
     @classmethod
     def _few_servers(cls, value: list[RecentServer]) -> list[RecentServer]:
@@ -868,7 +904,33 @@ class Settings(_Model):
         upgraded = {k: v for k, v in value.items() if k != "editor"}
         if isinstance(game := upgraded.get("game"), dict):
             upgraded["game"] = _move_minimap_off_world_map(game)
-        return upgraded
+        return _well_formed_binds(upgraded)
+
+
+def _well_formed_binds(contexts: dict[object, object]) -> dict[object, object]:
+    """Drop the keybinds that have the wrong shape, keep the others.
+
+    A hand edit that puts a number or a list where the bindings of one
+    action go costs that action its binding (it keeps the default), not all
+    the keybinds. A single binding written without the list is accepted.
+
+    Returns:
+        dict[object, object]: Context to action to a list of binding names.
+
+    """
+    kept: dict[object, object] = {}
+    for context, actions in contexts.items():
+        if not isinstance(actions, dict):
+            continue
+        binds: dict[object, object] = {}
+        for action, texts in actions.items():
+            names = [texts] if isinstance(texts, str) else texts
+            if isinstance(names, list | tuple) and all(
+                isinstance(name, str) for name in names
+            ):
+                binds[action] = names
+        kept[context] = binds
+    return kept
 
 
 def _clamped(value: object, low: int, high: int) -> object:

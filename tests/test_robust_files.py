@@ -448,9 +448,76 @@ def test_dropped_entries_are_told_and_the_rest_is_kept(tmp_path: Path) -> None:
     assert problems == [
         (
             "These settings in settings.json were not valid and went back to "
-            "their defaults: master_volume, zzz"
-        )
+            "their defaults: master_volume."
+        ),
+        "The file as it was is kept as settings.json.bad.",
     ]
+    assert json.loads(file.with_name("settings.json.bad").read_text()) == {
+        "vsync": False,
+        "master_volume": "loud",
+        "zzz": 1,
+    }
+    # A second start does not pile up copies of the same file.
+    load_settings(DATA_DIR, file, [])
+    assert not file.with_name("settings.json.bad2").exists()
+
+
+def test_a_key_of_a_newer_version_is_not_told(tmp_path: Path) -> None:
+    """Unknown keys are kept when saving, so they are no problem."""
+    file = tmp_path / "settings.json"
+    file.write_text(json.dumps({"vsync": False, "from_the_future": 1}))
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert settings.vsync is False
+    assert not problems
+    assert not file.with_name("settings.json.bad").exists()
+
+
+def test_a_byte_order_mark_does_not_lose_the_settings(tmp_path: Path) -> None:
+    """Windows editors add one when the file is saved by hand."""
+    file = tmp_path / "settings.json"
+    file.write_bytes(b"\xef\xbb\xbf" + json.dumps({"vsync": False}).encode())
+    problems: list[str] = []
+    assert load_settings(DATA_DIR, file, problems).vsync is False
+    assert not problems
+
+
+def test_a_bad_server_or_pack_entry_costs_only_itself(tmp_path: Path) -> None:
+    """The rest of a hand edited list is kept."""
+    file = tmp_path / "settings.json"
+    file.write_text(
+        json.dumps({
+            "recent_servers": [
+                {"address": "a:1"},
+                "x",
+                {"address": 5},
+                {"address": "b:2", "name": "B"},
+            ],
+            "resource_packs": ["one.zip", 3, None, "two"],
+        })
+    )
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert not problems
+    assert [s.address for s in settings.recent_servers] == ["a:1", "b:2"]
+    assert settings.resource_packs == ["one.zip", "two"]
+
+
+def test_one_bad_keybind_costs_only_itself(tmp_path: Path) -> None:
+    """A wrong shape in one action keeps the other binds."""
+    file = tmp_path / "settings.json"
+    file.write_text(
+        json.dumps({
+            "keybinds": {
+                "game": {"jump": "key:SPACE", "left": 5, "right": ["key:D"]},
+                "viewer": 3,
+            }
+        })
+    )
+    problems: list[str] = []
+    binds = load_settings(DATA_DIR, file, problems).keybinds
+    assert not problems
+    assert binds == {"game": {"jump": ("key:SPACE",), "right": ("key:D",)}}
 
 
 def test_a_missing_settings_file_is_not_a_problem(tmp_path: Path) -> None:
@@ -592,11 +659,13 @@ def test_the_notices_have_hungarian_texts() -> None:
             ),
             (
                 "These settings in settings.json were not valid and went back "
-                "to their defaults: vsync"
+                "to their defaults: vsync."
             ),
+            "The file as it was is kept as settings.json.bad.",
             (
                 "Could not save the settings to settings.json: they are lost "
-                "when the game closes."
+                "when the game closes. Check the free disk space and that its "
+                "folder can be written to."
             ),
         ]
         for line in lines:

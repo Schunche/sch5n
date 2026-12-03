@@ -205,6 +205,12 @@ def test_errors_are_worded_for_the_player() -> None:
         "Cannot open Home: it was saved by a newer version of the game."
         " Update the game to open it."
     )
+    assert describe_load_error(
+        OSError(28, "No space left on device", "/some/long/path"), "open Home"
+    ) == (
+        "Cannot open Home: No space left on device. Check the free disk"
+        " space and the worlds folder, then try again."
+    )
     assert (
         describe_load_error(MemoryError("no room"), "open Home")
         == "Cannot open Home: MemoryError: no room"

@@ -185,7 +185,7 @@ def _configure(
     if override is None:
         override = {"version": 1}
 
-    with config_path.open(encoding="utf-8") as f:
+    with config_path.open(encoding="utf-8-sig") as f:
         config: _DictConfigArgs = json.load(f)
 
     config.update(deepcopy(override))

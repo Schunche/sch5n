@@ -355,3 +355,17 @@ def test_a_file_that_cannot_be_opened_now_is_read_again_later(
     assert [(w.name, w.damaged) for w in list_worlds(tmp_path)] == [
         ("Second", False)
     ]
+
+
+def test_a_hand_edited_world_name_is_cleaned_in_the_list(
+    tmp_path: Path,
+) -> None:
+    """An empty, control-laden or huge name still makes a readable row."""
+    (tmp_path / "a.world.json").write_text(json.dumps({"name": ""}))
+    (tmp_path / "b.world.json").write_text(
+        json.dumps({"name": "x\x00y\n" + "z" * 500})
+    )
+    names = {w.path.name: w.name for w in list_worlds(tmp_path)}
+    assert names["a.world.json"] == "World"
+    assert names["b.world.json"].startswith("xy z")
+    assert len(names["b.world.json"]) <= save_module.MAX_NAME_LENGTH

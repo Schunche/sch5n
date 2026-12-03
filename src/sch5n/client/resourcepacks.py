@@ -326,6 +326,19 @@ def _single_folder(names: Iterable[str]) -> str | None:
     return None
 
 
+def _fallback_name(path: Path, kind: PackKind) -> str:
+    """Name a pack that gives none: its file name without `.zip`.
+
+    A folder keeps its whole name: the part after a dot ("Faithful 1.5")
+    is no extension.
+
+    Returns:
+        str: The name to list it under.
+
+    """
+    return path.stem if kind is PackKind.ZIP else path.name
+
+
 def open_pack(path: Path) -> tuple[Source, PackInfo]:
     """Open a folder or zip file as a pack.
 
@@ -343,7 +356,11 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
         source = _open_source(path, kind)
     except BAD_ARCHIVE as error:
         info = PackInfo(
-            pack_id, path, kind, path.stem, problem=f"Cannot open: {error}"
+            pack_id,
+            path,
+            kind,
+            _fallback_name(path, kind),
+            problem=f"Cannot open: {error}",
         )
         return FolderSource(path), info
     if not _has_content(source):
@@ -351,8 +368,8 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
             pack_id,
             path,
             kind,
-            path.stem,
-            problem="Nothing to replace inside",
+            _fallback_name(path, kind),
+            problem="No textures, sounds, music or fonts folder inside",
         )
         return source, info
     return source, _read_info(path, kind, source)
@@ -409,7 +426,12 @@ def _parse_meta(raw: bytes) -> tuple[str, str, int]:
 
 
 def _read_info(path: Path, kind: PackKind, source: Source) -> PackInfo:
-    name, description, version, warning = path.stem, "", FORMAT, ""
+    name, description, version, warning = (
+        _fallback_name(path, kind),
+        "",
+        FORMAT,
+        "",
+    )
     raw = source.read(META_FILE)
     if raw is not None:
         try:
