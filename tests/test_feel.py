@@ -203,6 +203,7 @@ def test_the_damage_a_creature_takes_floats_up(
     step(server, [alice])
     numbers = alice.world.ambience.numbers
     assert [n.text for n in numbers] == [str(health - slime.health)]
+    assert not numbers[0].of_player
 
 
 def test_the_damage_a_player_takes_floats_up_too(
@@ -218,7 +219,10 @@ def test_the_damage_a_player_takes_floats_up_too(
     step(server, [alice, bob])
     for session in (alice, bob):
         assert session.world is not None
-        assert [n.text for n in session.world.ambience.numbers] == ["4"]
+        numbers = session.world.ambience.numbers
+        assert [n.text for n in numbers] == ["4"]
+        # Red, to tell it from the blows that land on creatures.
+        assert numbers[0].of_player
 
 
 def test_a_hurt_player_blinks_and_flashes() -> None:

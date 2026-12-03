@@ -143,6 +143,8 @@ class Number:
     x: float
     y: float
     age: int = 0
+    of_player: bool = False
+    """Whether a player took it (shown red), not a creature."""
 
     @property
     def fade(self) -> float:
@@ -437,10 +439,14 @@ class Ambience:
                 ),
             )
 
-    def float_number(self, text: str, pos: tuple[float, float]) -> None:
+    def float_number(
+        self, text: str, pos: tuple[float, float], *, of_player: bool = False
+    ) -> None:
         """Let a figure rise from a world position."""
         if len(self.numbers) < MAX_NUMBERS:
-            self.numbers.append(Number(text, pos[0], pos[1]))
+            self.numbers.append(
+                Number(text, pos[0], pos[1], of_player=of_player)
+            )
 
     def _tick_chips(self, tilemap: TileMap, tile_size: int) -> None:
         alive: list[Chip] = []

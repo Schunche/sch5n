@@ -1461,6 +1461,9 @@ STEADY_BLINK_TINT = (1.0, 1.0, 1.0, 0.75)
 """Tint held for the whole protection when the setting is off."""
 NUMBER_SIZE = 16
 NUMBER_COLOR = (1.0, 0.92, 0.55)
+PLAYER_NUMBER_COLOR = (1.0, 0.4, 0.38)
+"""Colour of the figure of damage a player took: red, not the yellow of a
+blow that landed on a creature."""
 NUMBER_SHADOW = (0.0, 0.0, 0.0)
 LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
 """Colour of the sparks over a creature in the mood to breed."""
@@ -2773,8 +2776,9 @@ class WorldRenderer:
                 (*NUMBER_SHADOW, number.fade * NUMBER_SHADOW_ALPHA),
                 Anchor.BOTTOM_CENTER,
             )
+            color = PLAYER_NUMBER_COLOR if number.of_player else NUMBER_COLOR
             style = TextStyle(
-                NUMBER_SIZE, (*NUMBER_COLOR, number.fade), Anchor.BOTTOM_CENTER
+                NUMBER_SIZE, (*color, number.fade), Anchor.BOTTOM_CENTER
             )
             text, batch = self.app.text, self.app.batch
             text.draw(batch, number.text, (pos[0] + 1, pos[1] + 1), shadow)
