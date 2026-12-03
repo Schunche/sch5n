@@ -621,7 +621,6 @@ def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     assert scene.discarding
     assert game.calls[-1] == ("leave", False)
     left = len(game.calls)
-    assert len(game.calls) == left
     scene._click_world_button("discard")
     assert game.calls[-1] == ("leave", False)
     assert len(game.calls) == left + 1
@@ -639,16 +638,10 @@ def test_save_and_quit_says_what_was_saved(
     hosted = SimpleNamespace(game=None)
     scene = open_page(app, Page.VIDEO)
 
-    def quit_with(game: SimpleNamespace, *, fail: bool = False) -> MainMenu:
-        if fail:
-            game.problem = "Could not save"
+    def quit_with(game: SimpleNamespace) -> MainMenu:
         scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
         scene._click_world_button("menu")
         menu = app.pending_scene
-        if fail:
-            # A world that cannot be saved is not left: the problem shows here
-            assert scene.message == "Could not save"
-            return menu
         assert isinstance(menu, MainMenu)
         return menu
 
@@ -656,7 +649,12 @@ def test_save_and_quit_says_what_was_saved(
     assert saved.notice == "Saved Hills"
     assert not quit_with(fake_game(server=hosted)).notice  # saves nowhere
     assert not quit_with(fake_game()).notice  # a guest saves nothing
-    quit_with(fake_game(server=hosted, save_path="a"), fail=True)
+    # A world that cannot be saved is not left: the problem shows here.
+    failing = fake_game(server=hosted, save_path="a")
+    failing.problem = "Could not save"
+    scene.back = failing  # pyright: ignore[reportAttributeAccessIssue]
+    scene._click_world_button("menu")
+    assert scene.message == "Could not save"
     app.update_settings(language="hu")
     try:
         hungarian = quit_with(fake_game(server=hosted, save_path="a.json"))

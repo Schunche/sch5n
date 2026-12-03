@@ -108,7 +108,7 @@ def test_a_launch_without_a_console_still_ends_cleanly(
 class FailingApp:
     """An application that fails in the way set in `fail`."""
 
-    fail: dict[str, Exception] = {}  # ruff: ignore[mutable-class-default]
+    fail: dict[str, BaseException] = {}  # ruff: ignore[mutable-class-default]
 
     def __init__(self, options: Any) -> None:  # ruff: ignore[any-type]
         """Fail to start, if told to."""

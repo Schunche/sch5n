@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -137,7 +137,7 @@ def test_the_old_minimap_key_moves_to_n() -> None:
 def test_the_hint_names_the_zoom_keys_by_their_signs() -> None:
     """Besides the wheel, the hint says + and - zoom, not Equal and Minus."""
     app = SimpleNamespace(keybinds=game_keys({}))
-    hint = WorldMap._hint_line(SimpleNamespace(app=app))  # ruff: ignore[private-member-access]
+    hint = WorldMap._hint_line(SimpleNamespace(app=app))  # ruff: ignore[private-member-access]  # pyright: ignore[reportArgumentType]
     assert "Wheel, + or -: zoom" in hint
 
 
@@ -742,8 +742,9 @@ class _Ruler:
 def test_the_key_hint_breaks_between_items_and_keeps_their_gaps() -> None:
     """Narrow windows wrap the hint between items, not inside them."""
     hint = "Drag: move   Wheel: zoom   Click: ping"
-    assert wrap_hint(_Ruler(), hint, 16, 100) == [hint]
-    assert wrap_hint(_Ruler(), hint, 16, 30) == [
+    ruler: Any = _Ruler()
+    assert wrap_hint(ruler, hint, 16, 100) == [hint]
+    assert wrap_hint(ruler, hint, 16, 30) == [
         "Drag: move   Wheel: zoom",
         "Click: ping",
     ]

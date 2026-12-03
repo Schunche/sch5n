@@ -311,20 +311,33 @@ OPTION_HINTS: dict[Option, str] = {
     Option.RESOLUTION: (
         "Screen resolution and refresh rate in exclusive fullscreen."
     ),
-    Option.VSYNC: "Syncs frames to the screen: no tearing, and the rate follows it.",
-    Option.FPS_LIMIT: "Most frames a second when VSync is off. Lower saves power.",
-    Option.SMOOTH_MOTION: "Evens out motion on screens that do not refresh at 60 Hz.",
+    Option.VSYNC: (
+        "Syncs frames to the screen: no tearing, and the rate follows it."
+    ),
+    Option.FPS_LIMIT: (
+        "Most frames a second when VSync is off. Lower saves power."
+    ),
+    Option.SMOOTH_MOTION: (
+        "Evens out motion on screens that do not refresh at 60 Hz."
+    ),
     Option.AMBIENCE_VOLUME: "Wind, water and the sounds of caves.",
     Option.MENU_BACKGROUND: (
         "What shows behind the menus: the game world or a plain color."
     ),
-    Option.GUI_SCALE: "Size of menus and the HUD. Auto takes the largest that fits.",
+    Option.GUI_SCALE: (
+        "Size of menus and the HUD. Auto takes the largest that fits."
+    ),
     Option.CURSOR: (
         "Game draws its own mouse cursor; System keeps your system's."
     ),
     Option.BLOCK_PREVIEW: "Outlines the block the mouse or cursor aims at.",
-    Option.SCREEN_SHAKE: "How hard the picture shakes when hurt. Off if it makes you ill.",
-    Option.PAUSE_UNFOCUSED: "Opens this menu when the window loses focus. Single player stops.",
+    Option.SCREEN_SHAKE: (
+        "How hard the picture shakes and flashes when hurt. Off if it makes "
+        "you ill."
+    ),
+    Option.PAUSE_UNFOCUSED: (
+        "Opens this menu when the window loses focus. Single player stops."
+    ),
     Option.HINTS: "Short tips for new players, shown once each.",
     Option.PLAYER_NAME: "What other players see you called.",
     Option.PORT: "The port other players join on when you host a game.",
@@ -332,7 +345,10 @@ OPTION_HINTS: dict[Option, str] = {
         "Lets others on your network see your hosted game in their list."
     ),
     Option.MAX_PLAYERS: "Most players in a hosted game, you included.",
-    Option.STEAM: "Shares your Steam name and status with friends. Applies after a restart.",
+    Option.STEAM: (
+        "Shares your Steam name and status with friends. Applies after a "
+        "restart."
+    ),
 }
 """What each option does, for the line under the table, where its name does
 not say. Volumes and the like are left out."""
@@ -1473,6 +1489,7 @@ class SettingsScene(Scene):
         narrow = inner - sidebar_width - self.gutter < px(NARROW_TABLE)
         # Beside the sidebar first, then the labels above their buttons, then
         # the pages in a grid so the table gets the whole width.
+        table_left, top = 0.0, 0.0
         tries = [(narrow, False), (narrow, True)]
         if not narrow:
             tries.append((True, True))

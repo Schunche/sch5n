@@ -192,6 +192,7 @@ def test_a_notice_stays_long_enough_to_be_read() -> None:
 
     words = 0
     for module in (placement, use_hint):
+        assert module.__file__ is not None
         for node in ast.walk(
             ast.parse(Path(module.__file__).read_text("utf-8"))
         ):
