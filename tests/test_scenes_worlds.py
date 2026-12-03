@@ -181,6 +181,19 @@ def test_a_narrow_row_keeps_the_name_before_the_details(
     assert "(" not in narrow
 
 
+def test_the_usual_difficulty_goes_before_a_name_is_cut(
+    screen: WorldsScene,
+) -> None:
+    """A name that fits without "Normal" is shown whole, cheats kept."""
+    now = time.time()
+    info = WorldInfo("Seaside world", screen.worlds[0].path, now, cheats=True)
+    ui = screen.app.ui
+    font = ui.font(ui.button.font_size)
+    text = f"{info.name}  (Cheats)"
+    row = screen.app.text.measure(text, font)[0] + 2 * ui.button_padding()
+    assert screen.world_label(info, now, row + 1) == text
+
+
 def test_a_long_name_is_cut_before_the_mode_and_cheats(
     screen: WorldsScene,
 ) -> None:
