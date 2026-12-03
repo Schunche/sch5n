@@ -1125,3 +1125,32 @@ def test_every_hint_is_translated() -> None:
         "Resume",
     ]
     assert all(text in catalog for text in texts)
+
+
+def _finger(action: int, pos: tuple[float, float]) -> MouseButtonEvent:
+    return MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, action, 0, pos, touch=True)
+
+
+def test_a_finger_dragging_the_settings_does_not_press_what_it_lands_on(
+    app: App,
+) -> None:
+    """The press waits for the lift, and a scroll drops it; a tap acts."""
+    scene = SettingsScene(app, back=MainMenu(app), page=Page.INTERFACE)
+    app.switch(scene)
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if isinstance(row, OptionRow) and row.option is Option.HINTS
+    )
+    assert scene.table.is_visible(index, scene.scroll)
+    spot = scene.value_rect(index).center
+    before = app.settings.show_hints
+    scene.on_event(_finger(keys.PRESS, spot))
+    assert app.settings.show_hints is before
+    scene.on_event(ScrollEvent(0.0, -1.0))
+    scene.on_event(_finger(keys.RELEASE, spot))
+    assert app.settings.show_hints is before
+    scene.on_event(_finger(keys.PRESS, spot))
+    scene.on_event(_finger(keys.RELEASE, spot))
+    assert app.settings.show_hints is not before
+    app.update_settings(show_hints=before)

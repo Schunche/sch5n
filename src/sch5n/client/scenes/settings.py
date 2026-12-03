@@ -910,6 +910,8 @@ class SettingsScene(Scene):
 
     reloads_packs = True
     drag_scrolls = True
+    _tap: MouseButtonEvent | None = None
+    """A finger's press, acted on when it lifts, unless it scrolled."""
 
     def __init__(
         self,
@@ -2582,20 +2584,48 @@ class SettingsScene(Scene):
             case KeyEvent():
                 self._on_key(event)
             case MouseButtonEvent() if event.pressed:
-                self._on_click(event)
+                if not self._defer_tap(event):
+                    self._on_click(event)
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
-                if self.dragging is not None:
-                    self._preview(self.dragging)
-                self.dragging = None
+                self._release(event)
             case MouseMoveEvent(pos=(x, _)):
                 self.focus.index = None
                 self._drag_to(x)
             case ScrollEvent(dy=dy) if dy:
+                self._tap = None
                 self.scroll = self.table.clamp_scroll(
                     self.scroll - dy * self.table.row_height
                 )
             case _:
                 pass
+
+    def _defer_tap(self, event: MouseButtonEvent) -> bool:
+        """Hold a finger's press until it lifts, as a drag may scroll.
+
+        Otherwise a finger that starts a scroll on a button would also press
+        it. A slider takes the finger at once, to be dragged.
+
+        Returns:
+            bool: Whether the press was held back.
+
+        """
+        if not event.touch or event.button != keys.MOUSE_BUTTON_LEFT:
+            return False
+        index = self.table.row_at(event.pos, self.scroll)
+        row = None if index is None else self.rows[index]
+        if isinstance(row, OptionRow) and row.option in VOLUMES:
+            return False
+        self._tap = event
+        return True
+
+    def _release(self, event: MouseButtonEvent) -> None:
+        """Let go of a slider, or press what a finger held back."""
+        if self.dragging is not None:
+            self._preview(self.dragging)
+        self.dragging = None
+        tap, self._tap = self._tap, None
+        if tap is not None and event.touch:
+            self._on_click(tap)
 
     def tick(self) -> None:
         """Let the scene behind the settings keep moving, if it wants to."""
