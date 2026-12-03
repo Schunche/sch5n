@@ -554,12 +554,12 @@ class MapScene(Scene):
         tiles = len(self.tilemap)
         parts = [
             tr(
-                "{x}, {y}  zoom {zoom}  {tiles} tile"
+                "{x}, {y}  zoom {zoom:.2f}  {tiles} tile"
                 if tiles == 1
-                else "{x}, {y}  zoom {zoom}  {tiles} tiles",
+                else "{x}, {y}  zoom {zoom:.2f}  {tiles} tiles",
                 x=x,
                 y=y,
-                zoom=f"{self.camera.zoom:.2f}",
+                zoom=self.camera.zoom,
                 tiles=tiles,
             )
         ]

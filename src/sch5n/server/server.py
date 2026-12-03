@@ -1770,11 +1770,12 @@ class Server:
             step, DAY_SECONDS * rate * MAX_RAIN_LOOKAHEAD, step
         ):
             if rain_amount(clock + ahead, rate) > 0:
-                hours = ahead / (DAY_SECONDS * rate) * 24
+                hours = max(1, round(ahead / (DAY_SECONDS * rate) * 24))
                 _tell(
                     client,
                     f"It is {parts[0] if parts else "clear"}. "
-                    f"The next rain is in about {hours:.0f} hours.",
+                    f"The next rain is in about {hours} "
+                    f"hour{"" if hours == 1 else "s"}.",
                 )
                 return
         _tell(

@@ -287,3 +287,12 @@ def test_no_translation_hedges_its_article() -> None:
         texts = json.loads(file.read_text(encoding="utf-8"))
         hedged = [k for k, v in texts.items() if "a(z)" in v.lower()]
         assert hedged == [], (file.name, hedged)
+
+
+def test_the_time_speed_has_a_decimal_comma_in_hungarian() -> None:
+    """The server writes "0.5"; a Hungarian screen reads "0,5"."""
+    line = "It is 100 ticks into day 2; speed 0.5."
+    assert translate_line(line) == "2. nap, 100. tick; sebesség: 0,5."
+    assert translate_line("Time now passes at speed 2") == (
+        "Az idő mostantól 2 sebességgel telik"
+    )

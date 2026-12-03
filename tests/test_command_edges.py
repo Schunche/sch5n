@@ -14,9 +14,11 @@ from sch5n.game.commands import (
     craftable,
     recipes_for,
 )
+from sch5n.game.daylight import DAY_SECONDS
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup
 from sch5n.i18n import set_language, translate_line
+from sch5n.server import server as server_module
 from tests.test_cheats import alone, held, hosted, said, type_lines
 
 if TYPE_CHECKING:
@@ -306,6 +308,34 @@ def test_a_misused_command_says_what_was_wrong(
     assert any(hint in said(alice)[-1] for hint in ("Use /", "Did you", "Try"))
     set_language("hu")
     assert translate_line(said(alice)[-1]) != said(alice)[-1]
+
+
+@pytest.mark.parametrize(
+    ("hours", "ending"), [(0.5, "1 hour."), (1, "1 hour."), (3, "3 hours.")]
+)
+def test_the_next_rain_is_counted_in_whole_hours(
+    content: Content,
+    monkeypatch: pytest.MonkeyPatch,
+    hours: float,
+    ending: str,
+) -> None:
+    """One hour is "1 hour", and a rain in half an hour is not "0 hours"."""
+    server, alice = alone(content, CHEATY)
+    rate = server.game.config.tick_rate
+    start = server.game.clock
+    monkeypatch.setattr(
+        server_module,
+        "rain_amount",
+        lambda clock, _rate: float(
+            clock - start >= hours * DAY_SECONDS * rate / 24
+        ),
+    )
+    server.game.sky.set("", server.game.clock, rate)
+    type_lines(server, [alice], alice, ["/weather"])
+    line = said(alice)[-1]
+    assert line.endswith(f"The next rain is in about {ending}"), line
+    set_language("hu")
+    assert translate_line(line) != line
 
 
 def test_the_weather_is_told_in_adjectives(content: Content) -> None:
