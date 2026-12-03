@@ -490,7 +490,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         # Shutting down takes a moment; another Ctrl+C must not cut it.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        LOGGER.info("Stopping")
+        LOGGER.info(
+            "Stopping and saving the world. Wait for this to finish; "
+            "pressing Ctrl+C again does nothing."
+        )
     finally:
         # However the run ended, a SIGTERM must not cut the closing save.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
