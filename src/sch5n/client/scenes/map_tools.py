@@ -494,6 +494,10 @@ class MapScene(Scene):
         stroke = self._undo.pop()
         for x, y, block, variant in reversed(stroke):
             self.tilemap.set(x, y, block, variant)
+        if not self.edited:
+            # Undoing a saved stroke changes the map from what is on disk.
+            self.edited = True
+            self._set_title()
         self._notify(tr("Undone"))
 
     def _edit(self, x: int, y: int, block: int, variant: int) -> None:

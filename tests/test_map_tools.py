@@ -129,3 +129,19 @@ def test_undo_takes_back_the_last_stroke(app: App, tmp_path: Path) -> None:
     editor._undo_stroke()  # ruff: ignore[private-member-access]
     assert len(editor.tilemap) == 0
     assert editor.toast.text == "Undone"
+
+
+def test_undo_after_saving_marks_the_map_edited(
+    app: App, tmp_path: Path
+) -> None:
+    """Undoing a saved stroke leaves the map unsaved, and says so."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    block, variant = editor.palette[editor.selected]
+    editor._edit(0, 0, block, variant)  # ruff: ignore[private-member-access]
+    editor.save()
+    assert not editor.edited
+    editor._undo_stroke()  # ruff: ignore[private-member-access]
+    assert editor.unsaved
+    assert editor.edited
+    assert "Unsaved changes" in " ".join(editor.status_lines())
