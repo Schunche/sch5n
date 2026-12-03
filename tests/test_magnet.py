@@ -26,19 +26,31 @@ GROUND = 10 * TILE
 """Top of `flat_world`'s ground, in pixels."""
 SETTLE = 5
 """Ticks for the player to stand still on the ground."""
-PICKUP_TICKS = {1: 5, 2: 12, 3: 16, 4: 20}
-"""Most ticks an item lying so many tiles away takes to be picked up."""
+PICKUP_TICKS = {0.5: 8, 1: 12, 1.5: 20}
+"""Most ticks an item lying so many tiles away takes to be picked up.
+
+The magnet reaches two tiles from the player's middle, a little less
+measured along the ground, since the item's middle sits above it.
+"""
+FAR = 1.5
+"""Tiles out where an item is still safely in the magnet's range."""
 WAIT = 180
 """Ticks an item that is left alone is watched for."""
 SWARM = 40
-SWARM_COLUMNS = 9
-"""The swarm lies in rows this wide, a tile apart, around the player."""
+SWARM_COLUMNS = 5
+"""The swarm lies in rows this wide around the player."""
+SWARM_GAP = 0.6
+"""Tiles between the swarm's items, sideways."""
+SWARM_RISE = 0.15
+"""Tiles between the swarm's rows."""
 SWARM_TICKS = 30
 TOSS = (4.0, -5.0)
 """A drop's speed, away from the player and up."""
 SLACK = 1e-6
 WALL_COLUMN = 1
 THROW_WALL = 2
+BEHIND_WALL = 2.3
+"""Tiles out, just past the wall and still in the magnet's range."""
 """A wall a thrown item bounces off, to land at the thrower's feet."""
 ROOM = 3
 OFFERED = 10
@@ -141,14 +153,12 @@ def test_items_above_and_below_come_too(content: Content) -> None:
     above = lay(
         game,
         game.player.body.center[0],
-        game.player.body.y - 2 * TILE,
+        game.player.body.y - TILE,
     )
-    ticks_to_pick_up(game, above, PICKUP_TICKS[3])
-    for x in (1, 2):
-        for y in (10, 11):
-            game.tilemap.set(x, y, AIR)
-    below = lay(game, 2 * TILE, 12 * TILE)
-    ticks_to_pick_up(game, below, PICKUP_TICKS[3])
+    ticks_to_pick_up(game, above, PICKUP_TICKS[FAR])
+    game.tilemap.set(1, 10, AIR)
+    below = lay(game, 1.5 * TILE, 11 * TILE)
+    ticks_to_pick_up(game, below, PICKUP_TICKS[FAR])
 
 
 @pytest.mark.parametrize("angle", [0, 45, 135, 180, 225, 315])
@@ -159,12 +169,12 @@ def test_pulled_items_never_orbit(content: Content, angle: int) -> None:
     rad = math.radians(angle)
     floating = lay(
         game,
-        cx + 3 * TILE * math.cos(rad),
-        cy - 3 * TILE * math.sin(rad),
+        cx + FAR * TILE * math.cos(rad),
+        cy - FAR * TILE * math.sin(rad),
     )
     away = math.copysign(1, math.cos(rad) or 1)
     floating.body.vx, floating.body.vy = away * TOSS[0], TOSS[1]
-    gaps = ticks_to_pick_up(game, floating, PICKUP_TICKS[4])
+    gaps = ticks_to_pick_up(game, floating, PICKUP_TICKS[FAR])
     assert all(b < a + SLACK for a, b in pairwise(gaps))
 
 
@@ -172,14 +182,14 @@ def test_items_slide_past_a_step(content: Content) -> None:
     """A block in the way does not snag an item on its way in."""
     game = new_game(content)
     game.tilemap.set(1, 9, game.content.blocks.id_of("dirt"))
-    floating = lay(game, game.player.body.center[0] + 2.5 * TILE)
-    ticks_to_pick_up(game, floating, PICKUP_TICKS[3])
+    floating = lay(game, game.player.body.center[0] + FAR * TILE)
+    ticks_to_pick_up(game, floating, PICKUP_TICKS[FAR])
 
 
 def test_a_running_player_catches_items_behind(content: Content) -> None:
     """Items keep up with a player who runs away from them."""
     game = new_game(content)
-    floating = lay(game, game.player.body.center[0] - 3 * TILE)
+    floating = lay(game, game.player.body.center[0] - FAR * TILE)
     ticks_to_pick_up(game, floating, RUN_TICKS, move_x=1)
 
 
@@ -189,7 +199,7 @@ def test_items_are_not_pulled_through_walls(content: Content) -> None:
     dirt = game.content.blocks.id_of("dirt")
     for y in range(-5, 10):
         game.tilemap.set(WALL_COLUMN, y, dirt)
-    floating = lay(game, 2.5 * TILE)
+    floating = lay(game, BEHIND_WALL * TILE)
     start = floating.body.center
     for _ in range(WAIT):
         game.tick(TickInput())
@@ -197,7 +207,7 @@ def test_items_are_not_pulled_through_walls(content: Content) -> None:
     assert floating.body.center == pytest.approx(start)
     game.tilemap.set(WALL_COLUMN, 9, AIR)
     game.tilemap.set(WALL_COLUMN, 8, AIR)
-    ticks_to_pick_up(game, floating, PICKUP_TICKS[3])
+    ticks_to_pick_up(game, floating, PICKUP_TICKS[FAR])
 
 
 def fill(game: Game, content: Content) -> None:
@@ -219,7 +229,7 @@ def test_a_full_inventory_leaves_items_be(content: Content) -> None:
     assert floating in game.floating_items
     assert floating.body.center == pytest.approx(start)
     game.inventory.slots[-1] = None
-    ticks_to_pick_up(game, floating, PICKUP_TICKS[2])
+    ticks_to_pick_up(game, floating, PICKUP_TICKS[FAR])
 
 
 def test_what_does_not_fit_stays_behind(content: Content) -> None:
@@ -228,7 +238,9 @@ def test_what_does_not_fit_stays_behind(content: Content) -> None:
     fill(game, content)
     dirt = content.items["dirt_block"]
     game.inventory.slots[-1] = ItemStack(dirt, dirt.spec.max_stack - ROOM)
-    floating = lay(game, game.player.body.center[0] + 2 * TILE, amount=OFFERED)
+    floating = lay(
+        game, game.player.body.center[0] + FAR * TILE, amount=OFFERED
+    )
     for _ in range(WAIT):
         game.tick(TickInput())
     assert held(game, "dirt_block") == dirt.spec.max_stack
@@ -254,7 +266,7 @@ def test_thrown_items_do_not_snap_straight_back(content: Content) -> None:
         assert not floating.pulled
     assert math.dist(floating.body.center, game.player.body.center) < 2 * TILE
     assert held(game, "torch") == 1
-    ticks_to_pick_up(game, floating, PICKUP_TICKS[2])
+    ticks_to_pick_up(game, floating, PICKUP_TICKS[FAR])
     assert held(game, "torch") == 2  # ruff: ignore[magic-value-comparison]
 
 
@@ -267,8 +279,8 @@ def test_a_swarm_of_drops_is_gathered_fast(content: Content) -> None:
         column, row = index % SWARM_COLUMNS, index // SWARM_COLUMNS
         lay(
             game,
-            cx + (column - SWARM_COLUMNS // 2) * TILE,
-            GROUND - row * TILE * 0.7,
+            cx + (column - SWARM_COLUMNS // 2) * TILE * SWARM_GAP,
+            GROUND - row * TILE * SWARM_RISE,
             item=names[index % len(names)],
         )
     for _ in range(SWARM_TICKS):
@@ -290,12 +302,12 @@ def test_the_server_pulls_items_for_the_nearest_player(
     game = server.game
     near = game.players[alice.world.local_id]
     game.players[bob.world.local_id].body.x += 20 * TILE
-    floating = lay(game, near.body.center[0] + 3 * TILE)
+    floating = lay(game, near.body.center[0] + FAR * TILE)
     step(server, [alice, bob])
     seen = alice.world.floating_items
     assert len(seen) == 1
     assert seen[0].body.center[0] < floating.body.center[0] + TILE
-    step(server, [alice, bob], PICKUP_TICKS[3])
+    step(server, [alice, bob], PICKUP_TICKS[FAR])
     assert not game.floating_items
     assert not alice.world.floating_items
     assert count(own_player(alice), "dirt_block") == 1

@@ -41,6 +41,8 @@ MAGNET_TICKS = 45
 """Half a second or so."""
 ARRIVED = 12
 """Pixels from the player at which an item counts as arrived."""
+EDGE_OF_RANGE = 0.75
+"""Share of the magnet range at which a far item starts."""
 SURFACE_ROW = 10
 WALK_TICKS = 160
 EARLY_JUMPS = (5, 45, 70, 71, 95)
@@ -282,7 +284,7 @@ def test_a_dropped_item_far_in_range_comes_soon(content: Content) -> None:
     player = (0.0, SURFACE_ROW * 32 - 23.0)
     item = FloatingItem(
         ItemStack(content.items["dirt_block"], 1),
-        (2.5 * 32, SURFACE_ROW * 32 - 16),
+        (EDGE_OF_RANGE * config.magnet_range * 32, SURFACE_ROW * 32 - 16),
     )
     ticks = 0
     while abs(item.body.center[0] - player[0]) >= ARRIVED:
