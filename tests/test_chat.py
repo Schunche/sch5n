@@ -6,6 +6,7 @@ from __future__ import annotations
 from sch5n.client import keys
 from sch5n.client.chat import (
     COUNTER_ROOM,
+    MAX_ENTRIES,
     RECENT_LINES,
     SHOW_SECONDS,
     SHOWN_LINES,
@@ -85,6 +86,16 @@ def test_a_tip_reads_as_one_and_fades_like_any_line() -> None:
     assert not box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
     box.start()
     assert box._wrapped(late, TICK_RATE, 60)  # ruff: ignore[private-member-access]
+
+
+def test_the_log_keeps_only_the_latest_lines() -> None:
+    """A long session does not grow what the open box wraps each frame."""
+    box = ChatBox()
+    for number in range(MAX_ENTRIES + 20):
+        box.add(ChatMessage(sender="a", text=f"line {number}"), 0)
+    assert len(box.entries) == MAX_ENTRIES
+    assert box.entries[-1].message.text == f"line {MAX_ENTRIES + 19}"
+    assert box.entries[0].message.text == "line 20"
 
 
 def test_a_long_tip_is_not_cut_short_in_a_narrow_box() -> None:
