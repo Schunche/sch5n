@@ -2055,6 +2055,41 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
+def test_an_ingredient_in_the_details_is_described(app: App) -> None:
+    """The icon names its item, and says what else would do."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    book = play.book
+    book.open = True
+    assert book.usable
+    book.know({item.name for item in app.content.items})
+    index = next(
+        i
+        for i in book.shown
+        if any(len(n.choices) > 1 for n in book.entries[i].needs)
+    )
+    book.pointed = index
+    entry = book.entries[index]
+    rects = book._need_rects(entry)  # ruff: ignore[private-member-access]
+    assert rects
+    for need, rect in zip(entry.needs, rects, strict=False):
+        mouse = rect.center
+        stack = play.hovered_stack(mouse)
+        assert stack is not None
+        assert stack.item is need.choices[0]
+        assert play.hovered_slot_rect(mouse) == rect
+        said = play._alternatives(mouse)  # ruff: ignore[private-member-access]
+        assert bool(said) is (len(need.choices) > 1)
+        for line, other in zip(said, need.choices[1:], strict=False):
+            assert tr(other.spec.name) in line.text
+    assert not play._alternatives(  # ruff: ignore[private-member-access]
+        play.inventory_layout.slot_rect(0).center
+    )
+    play.leave()
+
+
 def test_recipe_book_title_lights_up_under_the_mouse(app: App) -> None:
     """The title that filters by station is underlined when pointed at."""
     play = PlayScene.singleplayer(app)

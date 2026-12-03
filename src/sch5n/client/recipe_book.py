@@ -595,15 +595,20 @@ class RecipeBook:
         return None if slot is None else self.shown[slot]
 
     def stack_at(self, pos: tuple[float, float]) -> ItemStack | None:
-        """Find what the recipe at a screen position makes.
+        """Find what the recipe or ingredient at a screen position is.
 
         Returns:
-            ItemStack | None: Its result, for the tooltip, or `None`.
+            ItemStack | None: A recipe's result, or the first item an
+            ingredient of the details takes, for the tooltip; else `None`.
 
         """
         index = self.entry_at(pos)
         if index is None:
-            return None
+            found = self.need_at(pos)
+            if found is None:
+                return None
+            need = found[0]
+            return ItemStack(need.choices[0], need.amount)
         entry = self.entries[index]
         return ItemStack(entry.result, entry.amount)
 
@@ -715,6 +720,51 @@ class RecipeBook:
                 TextStyle(size=small, color=dim, anchor=Anchor.MIDDLE_LEFT),
             )
 
+    def _need_rects(self, entry: Entry) -> list[Rect]:
+        """Place the ingredient icons of the details, as far as they fit.
+
+        Returns:
+            list[Rect]: A square for each ingredient, in order; the last
+            ones are left out when the strip is too narrow.
+
+        """
+        grid = self.grid
+        if grid is None:
+            return []
+        size = grid.slot_size
+        step = size + grid.padding
+        after = grid.snap(grid.origin[0] + step * (1 + ARROW_STEPS))
+        rects: list[Rect] = []
+        for number in range(len(entry.needs)):
+            left = after + number * size
+            if left + size > self.detail.right:
+                break
+            rects.append(Rect(left, self.detail.y, size, size))
+        return rects
+
+    def need_at(self, pos: tuple[float, float]) -> tuple[Need, Rect] | None:
+        """Find the ingredient drawn in the details at a screen position.
+
+        Returns:
+            tuple[Need, Rect] | None: What it takes and where its icon is;
+            `None` over no ingredient.
+
+        """
+        if (
+            not self.open
+            or self.grid is None
+            or self.pointed is None
+            or not self.shown
+        ):
+            return None
+        entry = self.entries[self.pointed]
+        for need, rect in zip(
+            entry.needs, self._need_rects(entry), strict=False
+        ):
+            if rect.contains_point(*pos):
+                return need, rect
+        return None
+
     def _draw_needs(self, batch: SpriteBatch, hud: Hud, entry: Entry) -> None:
         """Draw a recipe's result, an arrow and what it uses, in a row."""
         grid = self.grid
@@ -739,14 +789,13 @@ class RecipeBook:
             ),
         )
         # Ingredients sit a slot apart, not a step: four columns hold three.
-        for number, need in enumerate(entry.needs):
-            left = after + number * size
-            if left + size > self.detail.right:
-                break
+        for need, rect in zip(
+            entry.needs, self._need_rects(entry), strict=False
+        ):
             hud.draw_stack(
                 batch,
                 ItemStack(need.choices[0], need.amount),
-                (left + size / 2, cy),
+                (rect.x + size / 2, cy),
             )
 
     def _draw_scrollbar(self, batch: SpriteBatch, hud: Hud) -> None:

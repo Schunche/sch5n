@@ -35,6 +35,8 @@ AREA = (96.0, 48.0, 892.0, 1000.0)
 """Left, top, right and bottom of a roomy free area, on every UI pixel."""
 PIXELS = (2, 3, 4, 6)
 """UI pixel sizes to try: 67% to 200%."""
+SEVERAL = 2
+"""Ingredients that make a row worth pointing along."""
 
 
 @pytest.fixture(scope="module")
@@ -307,6 +309,40 @@ def test_clicks_find_the_recipe_drawn_there(
         assert inner is not None
         assert book.entry_at(inner.center) == index
         assert book.entries[index].station == book.filter
+
+
+def test_an_ingredient_of_the_details_names_itself(
+    content: Content, ui: Style
+) -> None:
+    """Pointing at an ingredient icon gives its item, with its amount."""
+    book = RecipeBook(content)
+    book.open = True
+    book.place(slots(ui, 3), (100, 50, 892, 600))
+    grid = book.grid
+    assert grid is not None
+    row = book.detail.y + grid.slot_size / 2
+    assert book.need_at((book.detail.right - 1, row)) is None
+    index = next(
+        i for i in book.shown if len(book.entries[i].needs) >= SEVERAL
+    )
+    book.pointed = index
+    found: list[tuple[str, int]] = []
+    for x in range(int(book.detail.x), int(book.detail.right)):
+        hit = book.need_at((x, row))
+        if hit is not None:
+            need, rect = hit
+            assert rect.contains_point(x, row)
+            stack = book.stack_at((x, row))
+            assert stack is not None
+            assert (stack.item, stack.amount) == (need.choices[0], need.amount)
+            if not found or found[-1][0] != stack.item.name:
+                found.append((stack.item.name, stack.amount))
+    needs = book.entries[index].needs
+    assert found == [
+        (n.choices[0].name, n.amount) for n in needs[: len(found)]
+    ]
+    assert len(found) >= SEVERAL
+    assert book.need_at((book.rect.x + 1, book.rect.y + 1)) is None
 
 
 def test_the_title_cycles_the_filter(content: Content, ui: Style) -> None:

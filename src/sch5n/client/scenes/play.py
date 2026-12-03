@@ -5239,6 +5239,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                         tr("Click for a full stack. Shift click: backpack.")
                     )
                 )
+            lines.extend(self._alternatives(mouse))
             self.hud.draw_tooltip(
                 self.app.batch,
                 lines,
@@ -5246,6 +5247,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 self.app.screen,
                 self.hovered_slot_rect(mouse),
             )
+
+    def _alternatives(self, mouse: tuple[float, float]) -> list[TooltipLine]:
+        """Name the other items that fill the ingredient under the mouse.
+
+        The details show the first of them only.
+
+        Returns:
+            list[TooltipLine]: One line, or none for an ingredient that
+            takes a single item or when the mouse is not on one.
+
+        """
+        for book in (self.book, self.furnace_book):
+            found = book.need_at(mouse)
+            if found is not None and len(found[0].choices) > 1:
+                names = ", ".join(
+                    tr(c.spec.name) for c in found[0].choices[1:]
+                )
+                return [TooltipLine(tr("Or: {items}", items=names))]
+        return []
 
     def _worn(self, stack: ItemStack, mouse: tuple[float, float]) -> bool:
         """Whether a stack hovered at `mouse` is a piece of armor on the body.
@@ -5262,9 +5282,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         Returns:
             Rect | None: The inside of the slot of the open inventory, the
-            chest, the crafting grid, the armor, the recipe book or the
-            palette that `hovered_stack` describes; the result slot's
-            rectangle over it; `None` elsewhere.
+            chest, the crafting grid, the armor, the recipe book (or an
+            ingredient of its details) or the palette that `hovered_stack`
+            describes; the result slot's rectangle over it; `None`
+            elsewhere.
 
         """
         if not self.inventory_open:
@@ -5285,6 +5306,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             )
             if layout is not None and slot is not None:
                 return layout.slot_rect(slot)
+        for book in (self.book, self.furnace_book):
+            need = book.need_at(mouse)
+            if need is not None:
+                return need[1]
         crafting = self.crafting_layout
         slot = crafting.slot_at(mouse)
         if slot is not None:
