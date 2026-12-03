@@ -547,7 +547,8 @@ class App:  # ruff: ignore[too-many-public-methods]
             self._settings_unsaved = True
             self.notices.append(
                 f"Could not save the settings to {self.settings_file.name}: "
-                "they are lost when the game closes."
+                "they are lost when the game closes. Check the free disk space and "
+                "that its folder can be written to."
             )
 
     def take_notices(self) -> str:

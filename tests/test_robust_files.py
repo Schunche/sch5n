@@ -643,7 +643,8 @@ def test_the_notices_have_hungarian_texts() -> None:
             "The file as it was is kept as settings.json.bad.",
             (
                 "Could not save the settings to settings.json: they are lost "
-                "when the game closes."
+                "when the game closes. Check the free disk space and that its "
+                "folder can be written to."
             ),
         ]
         for line in lines:

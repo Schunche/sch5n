@@ -316,7 +316,7 @@
  "Could not read {file}, so the defaults are used.": "Nem sikerült beolvasni a fájlt: {file}. Az alapértékek lépnek életbe.",
  "These settings in {file} were not valid and went back to their defaults: {names}.": "Érvénytelen beállítások a fájlban ({file}), visszaálltak az alapértékre: {names}.",
  "The file as it was is kept as {kept}.": "A fájlt eredeti állapotában {kept} néven megtartottuk.",
- "Could not save the settings to {file}: they are lost when the game closes.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek.",
+ "Could not save the settings to {file}: they are lost when the game closes. Check the free disk space and that its folder can be written to.": "A beállítások nem menthetők ide: {file}. A játék bezárásakor elvesznek. Ellenőrizd a szabad lemezterületet, és hogy a mappába lehet-e írni.",
  "(takes effect on the next start)": "(a következő indításkor lép életbe)",
  "Damaged": "Sérült",
  "{name} was damaged, so the save before it was opened": "{name}: sérült volt, ezért az előző mentést nyitottuk meg",
