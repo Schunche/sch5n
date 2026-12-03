@@ -394,6 +394,23 @@ def container_title(block: str) -> str:
     return tr(name.replace("_", " ").title())
 
 
+def with_palette_hint(lines: list[TooltipLine]) -> list[TooltipLine]:
+    """Add how to take an item from the creative palette to its tooltip.
+
+    The line goes with the description, the other how-to line, before the
+    stats; the flavour stays last.
+
+    Returns:
+        list[TooltipLine]: A new list of the lines with the hint.
+
+    """
+    at = 1
+    while at < len(lines) and lines[at].kind is LineKind.TEXT:
+        at += 1
+    hint = TooltipLine(tr("Click for a full stack. Shift click: backpack."))
+    return [*lines[:at], hint, *lines[at:]]
+
+
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     """Plays a game served by a server, local or remote."""
 
@@ -5234,11 +5251,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 worn=self._worn(stack, mouse),
             )
             if self._palette_at(mouse):
-                lines.append(
-                    TooltipLine(
-                        tr("Click for a full stack. Shift click: backpack.")
-                    )
-                )
+                lines = with_palette_hint(lines)
             lines.extend(self._alternatives(mouse))
             self.hud.draw_tooltip(
                 self.app.batch,

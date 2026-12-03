@@ -15,6 +15,7 @@ from sch5n.client.hud import (
     item_tooltip,
     lay_out_tooltip,
 )
+from sch5n.client.scenes.play import with_palette_hint
 from sch5n.client.style import Style
 from sch5n.game.content import load_ui
 from sch5n.game.inventory import ItemStack
@@ -307,3 +308,13 @@ def test_a_worn_piece_does_not_say_where_to_wear_it(content: Content) -> None:
     assert "Wear it in an armor slot" in bag[1].text
     assert worn[1].text == "Worn. Click to take it off."
     assert [line.text for line in worn[2:]] == [line.text for line in bag[2:]]
+
+
+def test_the_palette_hint_sits_with_the_description(content: Content) -> None:
+    """It comes before the stats and the flavour, which stays last."""
+    lines = with_palette_hint(tooltip(content, "iron_pickaxe"))
+    assert lines[1].text == content.items["iron_pickaxe"].spec.description
+    assert lines[2].text.startswith("Click for a full stack")
+    assert lines[2].kind is LineKind.TEXT
+    assert lines[-1].kind is LineKind.FLAVOUR
+    assert len(lines) == len(tooltip(content, "iron_pickaxe")) + 1
