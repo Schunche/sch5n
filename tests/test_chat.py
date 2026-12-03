@@ -263,6 +263,10 @@ def test_paste_and_scrollback() -> None:
     assert 0 < box.scroll <= total
     box.handle(ScrollEvent(0, -1000), lambda: "")
     assert box.scroll == 0
+    box.handle(ScrollEvent(0, 0.1), lambda: "")  # a smooth wheel's notch
+    assert box.scroll == 1
+    box.handle(ScrollEvent(0, -0.1), lambda: "")
+    assert box.scroll == 0
 
 
 class NarrowSpaces:

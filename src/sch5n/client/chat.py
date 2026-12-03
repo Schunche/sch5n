@@ -813,7 +813,9 @@ class ChatBox:
                 ):
                     self._on_key(key)
             case ScrollEvent(dy=dy) if dy:
-                self.scroll_by(round(dy) * 3, self.total_lines())
+                # A smooth wheel sends fractions: each still moves a line.
+                step = round(dy * 3) or (1 if dy > 0 else -1)
+                self.scroll_by(step, self.total_lines())
             case _:
                 pass
         return ""
