@@ -368,7 +368,7 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
             pack_id,
             path,
             kind,
-            path.stem,
+            _fallback_name(path, kind),
             problem="No textures, sounds, music or fonts folder inside",
         )
         return source, info

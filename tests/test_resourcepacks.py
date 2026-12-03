@@ -340,7 +340,7 @@ def test_discover_lists_folders_and_zips(tmp_path: Path) -> None:
 
 
 def test_a_folder_with_a_dot_keeps_its_whole_name(tmp_path: Path) -> None:
-    """ "Faithful 1.5" is not a file called "Faithful 1" with an extension."""
+    """A folder called "Faithful 1.5" is not "Faithful 1" plus an extension."""
     make_folder(tmp_path / "Faithful 1.5", {"textures/a.png": b"1"})
     make_zip(tmp_path / "Pack v2.1.zip", {"textures/a.png": b"1"})
     (tmp_path / "Bare.v2").mkdir()
