@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import gc
 import io
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import glfw
 import moderngl
@@ -211,7 +211,7 @@ def test_changing_the_settings_that_rebuild_things_leaks_nothing(
     # The start of an ES context leaves an error that the first read clears.
     _ = app.ctx.error
     dropped_objects(app)
-    changes: list[dict[str, object]] = [
+    changes: list[dict[str, Any]] = [
         {"language": "hu"},
         {"font": "pixelify"},
         {"theme": "forest"},

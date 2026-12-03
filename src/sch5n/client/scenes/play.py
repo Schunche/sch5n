@@ -471,9 +471,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Tick of the last splash sound, so bobbing at the surface does not
         splash again and again."""
         self._hotbar_seen = 0
+        """The hotbar slot that was selected a tick ago."""
         self._furnace_said: str | None = None
         """What the open furnace was last told to be stuck on."""
-        """The hotbar slot that was selected a tick ago."""
         self._hotbar_asked = -HOTBAR_ECHO - 1
         """Tick at which the player last asked to move the selection."""
         self._hotbar_ticked = -HOTBAR_GAP
@@ -900,7 +900,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.save()
         except Exception as error:  # ruff: ignore[blind-except]
             log_failed_save(
-                f"Saving the world to {self.save_path} failed", error
+                "Saving the world to %s failed", error, self.save_path
             )
             return self._save_advice(error)
         self._save_failed = False
