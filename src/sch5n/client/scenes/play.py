@@ -3870,7 +3870,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.sleeping:
             if not self._in_bed:
                 self._in_bed = True
-                if not self.chat.open:
+                # Not with touch: it would bring up the on-screen keyboard.
+                if not self.chat.open and not self._touch_on:
                     self.chat.start()
                     self._sleep_chat = True
             self.sleep_fade = min(
