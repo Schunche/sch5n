@@ -48,8 +48,19 @@ VARIANTS: dict[str, str] = {
     ),
     "Type, then press Enter. Esc cancels.": "Type, then press Enter.",
     "{left} and {right} move, {jump} jumps. {use} mines, {place} places.": (
-        "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
-        " it, tap to place."
+        "The joystick moves you, {jump} jumps. Hold a finger on a block to"
+        " mine it, tap to place."
+    ),
+    "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
+    " {use} eats what you hold.": (
+        "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
+        " hold a finger on the world to eat what you hold."
+    ),
+    "Your stomach rumbles, and health no longer comes back by itself. Fruit,"
+    " mushrooms, bread or meat fill it. {use} eats what you hold.": (
+        "Your stomach rumbles, and health no longer comes back by itself."
+        " Fruit, mushrooms, bread or meat fill it. Hold a finger on the"
+        " world to eat what you hold."
     ),
     "Back to the game. Esc does the same.": "Back to the game.",
     "Commands (type / to browse them, Tab to complete):": (

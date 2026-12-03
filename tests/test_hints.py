@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import pairwise
 
 from sch5n.client.hints import (
@@ -129,10 +130,22 @@ def test_the_controls_tip_names_the_keys_that_are_set() -> None:
     )
     assert readable("Mouse Left") == "Left click"
     assert readable("Space") == "Space"
+    assert readable("Ctrl+Mouse Left") == "Ctrl+Left click"
+    assert readable("Mouse 4") == "Mouse 4"
     keys = Controls(left="Left", right="Right", jump="W", use="Z", place="X")
     hints = Hints(RATE)
     hints.tick(situation(seconds_played=1.0, controls=keys))
     assert hints.text == ("Left and Right move, W jumps. Z mines, X places.")
+
+
+def test_a_tip_never_names_an_action_that_has_no_key() -> None:
+    """With jump unbound, the controls tip waits and the next one fits."""
+    bare = Controls(jump="")
+    early = situation(seconds_played=1.0, controls=bare)
+    assert pick(early) is AIM
+    assert pick(early, {AIM.key}) is None
+    eating = situation(hungry=True, controls=Controls(use=""))
+    assert pick(eating) is None
 
 
 def test_quiet_follows_a_tip_but_danger_does_not_wait() -> None:
@@ -184,6 +197,13 @@ def test_no_smart_cursor_tip_without_one() -> None:
         pick(situation(seconds_played=30.0, controls=touch), {BASICS.key})
         is None
     )
+
+
+def test_no_smart_cursor_tip_for_a_player_who_already_used_it() -> None:
+    """Holding Ctrl over the world is the thing the tip would teach."""
+    early = situation(seconds_played=30.0)
+    assert pick(early, {BASICS.key}) is AIM
+    assert pick(replace(early, aimed=True), {BASICS.key}) is None
 
 
 def test_a_player_who_opened_the_bag_is_told_about_the_recipe_book() -> None:
