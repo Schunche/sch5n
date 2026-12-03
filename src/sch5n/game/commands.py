@@ -43,7 +43,7 @@ DAY_TICKS = 24000
 """Ticks in a day as `/time` counts them, whatever the real tick rate."""
 MAX_TIME_SPEED = 100.0
 COMMANDS = {
-    "help": "",
+    "help": "[command]",
     "players": "",
     "seed": "",
     "pos": "",
