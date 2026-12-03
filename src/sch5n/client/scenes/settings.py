@@ -17,6 +17,7 @@ from sch5n.client.hud_layout import BAR_HEIGHT, scaled
 from sch5n.client.hud_layout import GAP as HUD_GAP
 from sch5n.client.keybinds import (
     MODIFIER_KEYS,
+    SLOTS,
     Action,
     Binding,
     Context,
@@ -2166,12 +2167,6 @@ class SettingsScene(Scene):
 
     # Input
 
-    @property
-    @override
-    def capturing_key(self) -> bool:
-        """Whether a control slot waits for the key to give it."""
-        return self.capturing is not None
-
     def _leave(self) -> None:
         self.app.switch(self.back)
 
@@ -2212,6 +2207,23 @@ class SettingsScene(Scene):
         self.capturing, self.capture_slot = row, slot
         self._capture_began = Window.time()
 
+    def _other_slot(self, pos: tuple[float, float]) -> BindRow | None:
+        """Find the key slot under a position, other than the one waited on.
+
+        Returns:
+            BindRow | None: Its row; `None` where there is no such slot.
+
+        """
+        cell = self.table.cell_at(pos, self.scroll)
+        if cell is None or cell[1] >= SLOTS:
+            return None
+        row = self.rows[cell[0]]
+        if not isinstance(row, BindRow):
+            return None
+        if row == self.capturing and cell[1] == self.capture_slot:
+            return None
+        return row
+
     def _on_capture(self, event: Event) -> None:
         match event:
             case ScrollEvent() if (
@@ -2233,6 +2245,12 @@ class SettingsScene(Scene):
                 self._pending_modifier = None
                 self.message = tr("Canceled")
                 self._click_button(event.pos)
+            case MouseButtonEvent(
+                button=keys.MOUSE_BUTTON_LEFT | keys.MOUSE_BUTTON_RIGHT
+            ) if event.pressed and (row := self._other_slot(event.pos)):
+                # A click on another slot moves there; it does not bind the
+                # mouse button to this one (taking Mouse Left from Use item).
+                self._click_binding(row, event)
             case KeyEvent(key=key) if event.pressed and key in {
                 keys.KEY_BACKSPACE,
                 keys.KEY_DELETE,
@@ -2250,7 +2268,10 @@ class SettingsScene(Scene):
                 if binding is not None:
                     self._assign(binding)
                 elif isinstance(event, KeyEvent) and event.pressed:
-                    self.message = tr("That key cannot be used")
+                    self.message = tr(
+                        "That key cannot be used. "
+                        "Press another, or Esc to cancel."
+                    )
 
     def _option_message(self, option: Option) -> str:
         """Tell an option's name and its value.
@@ -2713,6 +2734,11 @@ class SettingsScene(Scene):
         if self.editing is None or not self.field.rect.w:
             return None
         return self.field.rect
+
+    @property
+    def takes_function_keys(self) -> bool:
+        """Whether a key is being waited for: F5 and F11 are refused here."""
+        return self.capturing is not None
 
     def on_event(self, event: Event) -> None:
         """Handle input."""

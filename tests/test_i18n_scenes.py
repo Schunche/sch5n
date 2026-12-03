@@ -10,6 +10,7 @@ import glfw
 import moderngl
 import pytest
 
+from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.keybinds import Action, Binding, Context
 from sch5n.client.scenes.achievements import AchievementsScene
@@ -119,6 +120,7 @@ def test_other_screens_follow_the_language(app: App) -> None:
     assert Action.JUMP.label == "Ugrás"
     assert Context.GAME.label == "Játék"
     assert Binding.key(32).label == "Szóköz"
+    assert Binding.key(keys.KEY_LEFT).label == "Bal nyíl"
     assert last_played(0, 90) == "1 perce"
     assert last_played(0, 5) == "épp most"
     app.update_settings(language="en")

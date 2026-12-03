@@ -278,7 +278,10 @@ def test_an_unnamed_key_is_not_bound_in_the_settings(
     rig.tap_key(keys.KEY_UNKNOWN)
     rig.frames(2)
     assert settings.capturing is row
-    assert settings.message == "That key cannot be used"
+    assert (
+        settings.message
+        == "That key cannot be used. Press another, or Esc to cancel."
+    )
     assert app.keybinds.to_config() == before
     rig.tap_key(keys.KEY_ESCAPE)
     rig.frames(2)

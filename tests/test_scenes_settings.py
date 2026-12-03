@@ -154,12 +154,12 @@ def test_f11_is_not_bound_and_says_so(app: App) -> None:
     """F11 always switches the display mode; capturing it says it cannot."""
     scene = open_page(app, Page.CONTROLS)
     start_capture(scene)
-    assert scene.capturing_key
+    assert scene.takes_function_keys
     assert not handle_function_key(app, press(keys.KEY_F11), scene)
     scene.on_event(press(keys.KEY_F11))
     assert scene.capturing is None
     assert "F11 cannot be rebound" in scene.message
-    assert not scene.capturing_key
+    assert not scene.takes_function_keys
     mode = app.settings.display_mode
     assert handle_function_key(app, press(keys.KEY_F11), scene)
     assert app.settings.display_mode != mode
@@ -213,6 +213,20 @@ def test_capture_cancel_delete_and_modifiers(app: App) -> None:
     assert app.pending_scene is scene.back
 
 
+def test_f5_and_f11_are_refused_while_capturing(app: App) -> None:
+    """The app does not take F11 or F5 away from a slot waiting for a key."""
+    scene = open_page(app, Page.CONTROLS)
+    for key, name in ((keys.KEY_F11, "F11"), (keys.KEY_F5, "F5")):
+        row = start_capture(scene)
+        before = app.keybinds[row.context].slots(row.action)
+        assert scene.takes_function_keys
+        assert not handle_function_key(app, press(key), scene)
+        scene.on_event(press(key))
+        assert scene.message == f"{name} cannot be rebound"
+        assert app.keybinds[row.context].slots(row.action) == before
+    assert not scene.takes_function_keys
+
+
 def test_clicking_a_page_button_while_capturing_cancels_the_capture(
     app: App,
 ) -> None:
@@ -238,6 +252,23 @@ def test_the_tail_of_a_scroll_does_not_bind_the_wheel(app: App) -> None:
     assert scene.capturing is None
     app.keybinds[Context.GAME].reset()
     app.update_settings()
+
+
+def test_clicking_another_slot_while_capturing_moves_there(app: App) -> None:
+    """Mouse Left is not bound to the first slot, and stolen from Use item."""
+    scene = open_page(app, Page.CONTROLS)
+    rows = [r for r in scene.rows if isinstance(r, BindRow)]
+    before = app.keybinds[Context.GAME].to_config()
+    start_capture(scene)
+    first = scene.capturing
+    other = scene.rows.index(rows[1])
+    scene.on_event(click(scene.table.cell_rect(other, 1, scene.scroll).center))
+    assert scene.capturing == rows[1]
+    assert scene.capture_slot == 1
+    assert scene.capturing != first
+    assert app.keybinds[Context.GAME].to_config() == before
+    scene.on_event(press(keys.KEY_ESCAPE))
+    assert scene.capturing is None
 
 
 def test_capture_reports_a_moved_binding(app: App) -> None:

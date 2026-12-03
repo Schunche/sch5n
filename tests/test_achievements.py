@@ -942,6 +942,29 @@ def test_toasts_hurry_when_others_wait_and_never_repeat() -> None:
     assert total < 4 * BACKLOG_SECONDS * rate + TOAST_SECONDS * rate + rate
 
 
+def test_a_toast_that_has_been_up_a_while_fades_when_another_comes() -> None:
+    """The one on show is not cut off the moment a second one unlocks."""
+    rate = 10
+    toasts = ToastQueue(rate)
+    toasts.push("a")
+    for _ in range(int((BACKLOG_SECONDS + 0.5) * rate)):
+        toasts.tick()
+    assert toasts.current == ("a", pytest.approx(1.0))
+    toasts.push("b")
+    shown = toasts.current
+    assert shown is not None
+    assert shown[0] == "a"
+    assert shown[1] == pytest.approx(1.0), "fully shown, then it fades"
+    fading = []
+    while toasts.current is not None and toasts.current[0] == "a":
+        fading.append(toasts.current[1])
+        toasts.tick()
+    assert len(fading) >= int(FADE_SECONDS * rate)
+    assert fading == sorted(fading, reverse=True)
+    assert toasts.current is not None
+    assert toasts.current[0] == "b"
+
+
 def test_the_toast_names_the_achievement_in_the_language(
     content: Content,
 ) -> None:
@@ -1168,6 +1191,24 @@ def test_clear_does_nothing_with_nothing_unlocked(app: App) -> None:
     assert not screen.confirming
     steam_clear.assert_not_called()
     assert draw(app, screen).std() > 0
+
+
+def test_tab_skips_a_dim_clear_and_the_keyboard_can_ask(app: App) -> None:
+    """Tab lands on Back when Clear is dim, else on Clear."""
+    app.trophies.clear()
+    screen = AchievementsScene(app, MainMenu(app))
+    screen.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    assert screen.focus.focused(screen.stops) == "back"
+    app.trophies.add(["first_log"])
+    screen = AchievementsScene(app, MainMenu(app))
+    screen.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    assert screen.focus.focused(screen.stops) == "clear"
+    screen.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
+    assert screen.confirming
+    with patch.object(app.steam, "clear_achievements"):
+        screen.on_event(KeyEvent(keys.KEY_ENTER, keys.PRESS, 0))
+    assert not app.trophies.earned
+    assert screen.focus.focused(screen.stops) is None
 
 
 def test_escape_withdraws_the_clear_question_before_leaving(app: App) -> None:

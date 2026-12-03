@@ -3086,12 +3086,16 @@ class Game:  # ruff: ignore[too-many-public-methods]
             # put back somewhere else and should be told why.
             hurt = not self.setup.mode.invulnerable
             if hurt:
+                # Like any death: the death screen says "fed and well".
+                player.vitals.restore()
                 self._note_death(player)
             self._announce(
                 f"{player.name or "A player"} fell out of the world",
                 ChatKind.DEATH if hurt else ChatKind.SYSTEM,
             )
             self._respawn(player)
+            if hurt:
+                self.achieve(player, TriggerKind.DIE)
         elif player.landed_from > SAFE_FALL:
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
             if self._cushioned(player):

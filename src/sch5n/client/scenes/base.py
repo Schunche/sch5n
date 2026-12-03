@@ -33,6 +33,19 @@ class Scene:
     """Whether the scene reloads resource packs on F5 itself; otherwise the
     app does."""
 
+    @property
+    def takes_function_keys(self) -> bool:
+        """Tell whether the scene wants F5 and F11 itself right now.
+
+        A controls page waiting for a key to bind does; otherwise the app
+        takes them.
+
+        Returns:
+            bool: True to leave F5 and F11 to the scene.
+
+        """
+        return False
+
     drag_scrolls: ClassVar[bool] = False
     """Whether a finger dragging up or down scrolls, like the mouse wheel:
     for scenes with lists."""
@@ -88,15 +101,6 @@ class Scene:
 
     def on_event(self, event: Event) -> None:
         """Handle an input event."""
-
-    @property
-    def capturing_key(self) -> bool:
-        """Whether the next key pressed is taken as a binding to assign.
-
-        Keys that work on every screen (F11) are then left to the scene, so
-        it can say why they cannot be bound.
-        """
-        return False
 
     @property
     def text_field(self) -> Rect | None:

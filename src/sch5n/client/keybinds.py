@@ -181,6 +181,25 @@ _NAMES: dict[Device, dict[int, str]] = {
     Device.MOUSE: _names("MOUSE_BUTTON_", ("LEFT", "RIGHT", "MIDDLE")),
     Device.WHEEL: {WHEEL_UP: "UP", WHEEL_DOWN: "DOWN"},
 }
+_KEYPAD = {
+    "ADD": "+",
+    "SUBTRACT": "-",
+    "MULTIPLY": "*",
+    "DIVIDE": "/",
+    "DECIMAL": "Decimal",
+    "EQUAL": "=",
+}
+"""How the keypad's symbol keys are written."""
+_SPELLED = {
+    "LEFT": "Left Arrow",
+    "RIGHT": "Right Arrow",
+    "UP": "Up Arrow",
+    "DOWN": "Down Arrow",
+    "LEFT_CONTROL": "Left Ctrl",
+    "RIGHT_CONTROL": "Right Ctrl",
+}
+"""Keys whose name in `keys` is not what is printed on them or is short for
+something else: "Left" alone could be a mouse button or the left Shift."""
 _CODES: dict[Device, dict[str, int]] = {
     device: {name: code for code, name in names.items()}
     for device, names in _NAMES.items()
@@ -300,8 +319,13 @@ class Binding:
 
     @property
     def label(self) -> str:
-        """Readable name, e.g. `Ctrl+S` or `Mouse Left`."""
+        """Readable name, e.g. `Ctrl+S`, `Left Arrow` or `Mouse Left`."""
         text = self.name.replace("_", " ").title()
+        if self.device is Device.KEY:
+            if self.name.startswith("KP_"):
+                rest = self.name.removeprefix("KP_")
+                text = f"Numpad {_KEYPAD.get(rest, rest.title())}"
+            text = _SPELLED.get(self.name, text)
         if self.device is not Device.KEY:
             text = f"{tr(self.device.title())} {tr(text)}"
         else:
@@ -500,10 +524,13 @@ def grouped(
 
 RESERVED = frozenset({
     Binding.key(keys.KEY_ESCAPE),
+    Binding.key(keys.KEY_F5),
     Binding.key(keys.KEY_F11),
 })
-"""Bindings that cannot be assigned: Escape always means "back" and F11
-always switches between the window and fullscreen."""
+"""Bindings that cannot be assigned: Escape always means "back", and the app
+itself takes F5 (reload the packs) and F11 (fullscreen) on every screen, so
+an action bound to either would never be reached."""
+RESERVED_INPUTS = frozenset(b.input for b in RESERVED)
 
 
 def _slots(texts: Iterable[str]) -> Slots:
@@ -514,7 +541,7 @@ def _slots(texts: Iterable[str]) -> Slots:
         except ValueError:
             LOGGER.warning("Ignoring invalid key binding %r", text)
             continue
-        if binding.input != Binding.key(keys.KEY_ESCAPE).input:
+        if binding.input not in RESERVED_INPUTS:
             bindings.append(binding)
     bindings = bindings[:SLOTS]
     return tuple(bindings + [None] * (SLOTS - len(bindings)))
@@ -692,9 +719,7 @@ class ContextBinds:
             ValueError: The binding is reserved.
 
         """
-        if binding is not None and binding.input in {
-            b.input for b in RESERVED
-        }:
+        if binding is not None and binding.input in RESERVED_INPUTS:
             msg = tr("{binding} cannot be rebound", binding=binding.label)
             raise ValueError(msg)
         stolen_from: Action | None = None
