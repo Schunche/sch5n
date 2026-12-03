@@ -1391,9 +1391,13 @@ class ChatBox:
                 (left, y - height / 2, right - left, height),
                 rgba(style.color("accent"), 0.4),
             )
+        # Scrolled back, the box says how far; the hint would run under that.
+        hint = (
+            "" if self.scroll else text.fit(tr(PLACEHOLDER), TEXT_SIZE, room)
+        )
         text.draw(
             batch,
-            shown or text.fit(tr(PLACEHOLDER), TEXT_SIZE, room),
+            shown or hint,
             (x, y),
             TextStyle(
                 size=TEXT_SIZE,
