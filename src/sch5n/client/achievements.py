@@ -170,7 +170,11 @@ def draw_toast(  # ruff: ignore[too-many-arguments, too-many-positional-argument
     middle = top + height / 2
     text.draw(
         batch,
-        tr("Achievement unlocked"),
+        text.fit(
+            tr("Achievement unlocked"),
+            TOAST_HEADING_SIZE,
+            corner[0] - PANEL_PAD - text_x,
+        ),
         (text_x, middle - TOAST_HEADING_SIZE),
         TextStyle(
             TOAST_HEADING_SIZE,

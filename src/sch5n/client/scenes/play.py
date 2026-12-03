@@ -420,7 +420,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             for item in app.content.items
         }
         self.chat.titles = {
-            achievement.id: achievement.title
+            achievement.id: tr(achievement.title)
             for achievement in app.content.achievements
         }
         self._deaths_seen = 0
