@@ -867,25 +867,35 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             log_failed_save(
                 f"Saving the world to {self.save_path} failed", error
             )
-            return tr(
-                "{problem}. Check the free disk space and the worlds folder, "
-                "then try again.",
-                problem=translate_line(
-                    f"Could not save {self.server_name}: "
-                    f"{describe_save_error(error)}"
-                ),
-            )
+            return self._save_advice(error)
         self._save_failed = False
         return None
 
+    def _save_advice(self, error: Exception) -> str:
+        """Say why the world could not be saved, and what to check.
+
+        Returns:
+            str: A sentence for the player.
+
+        """
+        return tr(
+            "{problem}. Check the free disk space and the worlds folder, "
+            "then try again.",
+            problem=translate_line(
+                f"Could not save {self.server_name}: "
+                f"{describe_save_error(error)}"
+            ),
+        )
+
     def _tell_save_failure(self, error: Exception, *, leaving: bool) -> None:
         """Say the world could not be saved; once while it keeps failing."""
-        reason = describe_save_error(error)
-        line = f"Could not save {self.server_name}: {reason}"
         if leaving:
-            self.app.notices.append(line)
+            reason = describe_save_error(error)
+            self.app.notices.append(
+                f"Could not save {self.server_name}: {reason}"
+            )
         elif not self._save_failed:
-            self.show_notice(translate_line(line), error=True)
+            self.show_notice(self._save_advice(error), error=True)
         self._save_failed = True
 
     def _tell_background_failure(self) -> None:

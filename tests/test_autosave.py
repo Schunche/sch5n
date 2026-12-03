@@ -11,6 +11,11 @@ from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
 from sch5n.world.save import describe_save_error
 from sch5n.world.saver import BackgroundSaver
 
+DISK_FULL = (
+    "Could not save Home: disk full. Check the free disk space and the "
+    "worlds folder, then try again."
+)
+
 
 class _Server:
     """Remembers the saves asked of it."""
@@ -53,6 +58,8 @@ def _scene(server: _Server | None) -> PlayScene:
     scene = object.__new__(PlayScene)
     scene._left = False
     scene._save_failed = False
+    scene.notice_ticks = scene._error_hold = 0
+    scene._deferred = None
     scene.world = SimpleNamespace(server_name="Home")  # type: ignore[assignment]
     scene.server = server  # type: ignore[assignment]
     scene.save_path = Path("world.json")
@@ -86,7 +93,7 @@ def test_autosave_skips_guests_and_survives_a_full_disk() -> None:
     bad = _Server(fail=True)
     failing = _scene(bad)
     failing._save_telling()  # ruff: ignore[private-member-access]
-    assert failing.notice == "Could not save Home: disk full"
+    assert failing.notice == DISK_FULL
 
 
 def test_a_background_save_that_fails_is_told_once_it_is_known() -> None:
@@ -96,7 +103,7 @@ def test_a_background_save_that_fails_is_told_once_it_is_known() -> None:
     scene._autosave()  # ruff: ignore[private-member-access]
     server.saver.wait()
     scene._tell_background_failure()  # ruff: ignore[private-member-access]
-    assert scene.notice == "Could not save Home: disk full"
+    assert scene.notice == DISK_FULL
     scene.notice = ""
     # The next one fails too, which is not told again.
     scene._autosave()  # ruff: ignore[private-member-access]
@@ -112,7 +119,7 @@ def test_a_background_save_that_fails_is_told_once_it_is_known() -> None:
     scene._autosave()  # ruff: ignore[private-member-access]
     server.saver.wait()
     scene._tell_background_failure()  # ruff: ignore[private-member-access]
-    assert scene.notice == "Could not save Home: disk full"
+    assert scene.notice == DISK_FULL
 
 
 def test_the_ambient_beds_are_silent_while_a_single_player_game_waits() -> (
