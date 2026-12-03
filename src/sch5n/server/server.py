@@ -338,8 +338,10 @@ class _Client:
     """Writes what the server tells this client to the chat log."""
 
 
-def _reject(client: _Client, reason: str) -> None:
-    LOGGER.info("Rejected %s: %s", client.connection.address, reason)
+def _reject(client: _Client, reason: str, name: str = "") -> None:
+    address = client.connection.address
+    who = f"{name} ({address})" if name else address
+    LOGGER.info("Rejected %s: %s", who, reason)
     client.ended = True
     client.connection.send(Reject(reason=reason))
     client.connection.close(reason)
@@ -988,7 +990,7 @@ class Server:
         wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"
         refusal = self._refusal(wanted)
         if refusal:
-            _reject(client, refusal)
+            _reject(client, refusal, wanted)
             return
         client.name = self._unique_name(wanted)
         client.steam_id = client.connection.steam_peer or (
