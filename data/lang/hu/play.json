@@ -23,6 +23,7 @@
   "Hold {smart_cursor} for the smart cursor: it picks what your item works on.": "Okos kurzorhoz tartsd nyomva: {smart_cursor}. Kiválasztja, min működik a tárgyad.",
   "Hold {sprint} while you walk to sprint.": "Futáshoz járás közben tartsd nyomva: {sprint}.",
   "{inventory} opens the Items list: click an item for a full stack. In mid-air, {jump} jumps again.": "{inventory}: megnyitja a Tárgyak listát: kattints egy tárgyra, és teljes kupacot kapsz. A levegőben {jump}: újra ugrasz.",
+  "Tap for a full stack.": "Koppints a teljes kupacért.",
   "Click for a full stack. Shift click: backpack.": "Kattints a teljes kupacért. Shift + kattintás: hátizsák.",
   "Click to destroy the stack in hand for good.": "Kattints, hogy a kézben lévő kupac végleg megsemmisüljön.",
   "Put a stack here to destroy it for good.": "Tegyél ide egy kupacot, hogy végleg megsemmisüljön.",

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 import time
 from typing import TYPE_CHECKING
 
@@ -460,6 +461,24 @@ def test_a_long_worlds_message_wraps_instead_of_being_cut(
     drawn.clear()
     worlds._draw_message(size, 0)  # ruff: ignore[private-member-access]
     assert not drawn
+
+
+def test_the_join_message_lines_do_not_overlap(
+    app: App, screen: tuple[int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A small GUI scale shrinks the line spacing, never below the font."""
+    assert screen == app.screen
+    online = MultiplayerScene(app, back=MainMenu(app))
+    online.message = "Could not join: " + "a long reason " * 12
+    online.layout()
+    rows: list[float] = []
+    monkeypatch.setattr(
+        online, "_text", lambda _text, pos, _style: rows.append(pos[1])
+    )
+    online._draw_message(0, 200)  # ruff: ignore[private-member-access]
+    font = app.text.measure("Mg", app.ui.font(14))[1]
+    assert len(rows) > 1
+    assert all(b - a >= font for a, b in itertools.pairwise(rows))
 
 
 @pytest.mark.parametrize("size", [(400, 300), (640, 360), (1280, 720)])

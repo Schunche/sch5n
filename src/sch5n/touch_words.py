@@ -36,6 +36,7 @@ VARIANTS: dict[str, str] = {
         "Touch the world to shoot a hook there. It latches onto solid"
         " blocks in reach and pulls you in. Jump or touch again to let go."
     ),
+    "Click for a full stack. Shift click: backpack.": "Tap for a full stack.",
     "Left click: next value. Right click: previous.": "Tap: next value.",
     "Click a pack to turn it on. Higher packs win; use Up and Down (or right"
     " click) to reorder.": (

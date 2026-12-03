@@ -20,8 +20,10 @@ from sch5n.client.achievements import (
     FADE_SECONDS,
     HIDDEN_HINT,
     HIDDEN_TITLE,
+    TOAST_ICON,
     TOAST_SECONDS,
     ToastQueue,
+    draw_toast,
 )
 from sch5n.client.app import App, Options
 from sch5n.client.scenes.achievements import (
@@ -33,6 +35,7 @@ from sch5n.client.scenes.achievements import (
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import SettingsScene
+from sch5n.client.ui import PANEL_PAD
 from sch5n.client.window import (
     KeyEvent,
     MouseButtonEvent,
@@ -1001,6 +1004,34 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
         pytest.skip(f"No OpenGL 3.3 window available: {e}")
     yield application
     application.release()
+
+
+def test_the_toast_heading_stays_in_a_narrow_toast(app: App) -> None:
+    """A long heading is cut short, not drawn past the toast."""
+    set_language("hu")
+    try:
+        text = app.text
+        shown: list[str] = []
+        text.draw = lambda _b, line, *_a, **_k: shown.append(line) or (0, 0)  # ty: ignore[invalid-assignment]
+        achievement = app.content.achievements[0]
+        with patch("sch5n.client.achievements.draw_icon"):
+            draw_toast(
+                MagicMock(),
+                text,
+                app.ui,
+                app.assets,
+                app.content.items,
+                achievement,
+                (200.0, 0.0),
+                1.0,
+                width=200,
+            )
+        left = max(float(app.ui.outer_padding), 200.0 - 200)
+        room = 200.0 - PANEL_PAD - (left + 2 * PANEL_PAD + TOAST_ICON)
+        assert all(text.measure(line, 12)[0] <= room for line in shown[:1])
+    finally:
+        set_language("en")
+        del app.text.draw
 
 
 def draw(

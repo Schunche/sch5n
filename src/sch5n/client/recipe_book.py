@@ -639,10 +639,18 @@ class RecipeBook:
         if self.pointed is None or not listed:
             # A long hint (in another language) wraps instead of running out.
             hint = HINT_FILTER if self.stations and not self.smelting else HINT
+            height = text.measure("Mg", small)[1]
             lines = wrap_to_width(
                 text, tr(hint if listed else EMPTY), small, strip.w
             )
-            height = text.measure("Mg", small)[1]
+            if (
+                listed
+                and hint is HINT_FILTER
+                and len(lines) * height > strip.h
+            ):
+                # Too long for the strip even wrapped: keep the short one.
+                lines = wrap_to_width(text, tr(HINT), small, strip.w)
+            lines = lines[: max(1, int(strip.h // height))]
             top = strip.center[1] - len(lines) * height / 2
             for index, part in enumerate(lines):
                 text.draw(
