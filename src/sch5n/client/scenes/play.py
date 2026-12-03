@@ -212,6 +212,11 @@ QUIET_SECONDS = 3.0
 """Seconds without a word from the server after which the game says it is
 waiting for it, instead of just standing still."""
 NOTICE_SIZE = 16
+NOTICE_WRAP = 560
+"""Widest a line of a notice gets, at 100%: longer ones go on a second line
+instead of being cut off at the end."""
+NOTICE_LINES = 3
+"""Most lines of a notice."""
 MIN_STACK_WIDTH = 100
 """Narrowest the stack at the top left gets beside the player, at 100%."""
 SLEEP_FADE_IN = 2.5
@@ -3108,8 +3113,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self._player_list_shown():
             items.append(self._player_list_flow())
         if self.notice_ticks:
-            w, h = app.text.measure(self.notice, size)
-            items.append(FlowItem("notice", min(w, width), 0, 1, h))
+            lines = self._notice_lines(width)
+            h = app.text.measure("Mg", size)[1]
+            w = max(app.text.measure(line, size)[0] for line in lines)
+            items.append(FlowItem("notice", min(w, width), 0, len(lines), h))
         if self.pickups.popups:
             icon = scaled(PICKUP_ICON, unit)
             label = scaled(PICKUP_SIZE, unit)
@@ -3261,6 +3268,25 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _notice_size(self) -> int:
         """Font size of notices, tips and pickups."""
         return scaled(NOTICE_SIZE, self._unit)
+
+    def _notice_lines(
+        self, width: float, rows: int = NOTICE_LINES
+    ) -> list[str]:
+        """Break the notice into lines of at most `width` pixels.
+
+        What does not fit in `rows` lines is cut with an ellipsis.
+
+        Returns:
+            list[str]: One to `rows` lines.
+
+        """
+        text, size = self.app.text, self._notice_size
+        room = max(1.0, min(width, scaled(NOTICE_WRAP, self._unit)))
+        lines = wrap_to_width(text, self.notice, size, room)
+        if len(lines) > rows:
+            rest = " ".join(lines[rows - 1 :])
+            lines = [*lines[: rows - 1], text.fit(rest, size, room)]
+        return lines
 
     def _line_height(self, size: int) -> int:
         """Height of one line of text.
@@ -4048,7 +4074,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._draw_boss(plan.boss)
         for key, area in plan.flow.items():
             if key == "notice":
-                self._draw_notice(area)
+                self._draw_notice(area, plan.flow_rows[key])
             elif key == "pickups":
                 self._draw_pickups(area, plan.flow_rows[key])
         self._draw_maps(plan)
@@ -4943,21 +4969,26 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return crafting.slot_rect(slot)
         return crafting.result_rect if crafting.on_result(mouse) else None
 
-    def _draw_notice(self, area: Rect) -> None:
+    def _draw_notice(self, area: Rect, rows: int = 1) -> None:
+        """Draw the notice in `area`, on up to `rows` lines."""
         app = self.app
         fade = min(1.0, self.notice_ticks / app.tick_rate)
-        shown = app.text.fit(self.notice, self._notice_size, area.w)
-        style = TextStyle(
-            size=self._notice_size, color=rgba(app.ui.color("accent"), fade)
-        )
+        size = self._notice_size
+        shown = self._notice_lines(area.w, rows)
+        style = TextStyle(size=size, color=rgba(app.ui.color("accent"), fade))
+        step = app.text.measure("Mg", size)[1]
         # A dark plate keeps the accent colour readable over a bright sky.
-        plate = plate_rect(app.text, shown, (area.x, area.y), style, app.ui)
+        widest = max(shown, key=lambda line: app.text.measure(line, size)[0])
+        plate = plate_rect(app.text, widest, (area.x, area.y), style, app.ui)
         app.batch.shape(
-            (plate.x, plate.y, plate.w, plate.h),
+            (plate.x, plate.y, plate.w, plate.h + step * (len(shown) - 1)),
             (0.0, 0.0, 0.0, PLATE_ALPHA * fade),
             radius=app.ui.px(PANEL_RADIUS) / 2,
         )
-        app.text.draw_shadowed(app.batch, shown, (area.x, area.y), style)
+        for number, line in enumerate(shown):
+            app.text.draw_shadowed(
+                app.batch, line, (area.x, area.y + number * step), style
+            )
 
     def _clock_line(self) -> str:
         rate = self.app.tick_rate
