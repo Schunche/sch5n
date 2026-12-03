@@ -334,8 +334,8 @@ OPTION_HINTS: dict[Option, str] = {
     ),
     Option.BLOCK_PREVIEW: "Outlines the block the mouse or cursor aims at.",
     Option.SCREEN_SHAKE: (
-        "How hard the picture shakes and flashes when hurt. Off if it makes "
-        "you ill."
+        "How hard the picture shakes and flashes: when hurt, in a quake or in "
+        "a storm. Off if it makes you ill."
     ),
     Option.PAUSE_UNFOCUSED: (
         "Opens this menu when the window loses focus. Single player stops; a "
