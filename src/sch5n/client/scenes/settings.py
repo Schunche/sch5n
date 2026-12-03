@@ -825,14 +825,15 @@ def change_option(app: App, option: Option, step: int) -> None:
 def set_volume(app: App, option: Option, fraction: float) -> None:
     """Set a volume from a mouse position along its slider.
 
-    Settings are only saved when the volume changes, as dragging calls this
-    for every mouse movement.
+    Settings are only applied when the volume changes, as dragging calls this
+    for every mouse movement, and saved when the drag ends:
+    every write waits for the disk.
     """
     steps = round(min(max(fraction, 0.0), 1.0) * MAX_VOLUME / VOLUME_STEP)
     value = steps * VOLUME_STEP
     field = VOLUMES[option]
     if value != getattr(app.settings, field):
-        app.update_settings(**{field: value})
+        app.update_settings(save=False, **{field: value})
 
 
 def set_text_option(app: App, option: Option, text: str) -> None:
@@ -1038,7 +1039,10 @@ class SettingsScene(Scene):
         self.icons.clear()
 
     def on_exit(self) -> None:
-        """Free what the page holds on the GPU."""
+        """Free what the page holds on the GPU, and save a slider's value."""
+        if self.dragging is not None:
+            self.dragging = None
+            self.app.update_settings()
         self.release_icons()
 
     def reload_packs(self) -> None:
@@ -2381,6 +2385,9 @@ class SettingsScene(Scene):
         game = self.back
         notice = ""
         if isinstance(game, PlayScene):
+            if game.server is not None and game.save_path is not None:
+                # A big world takes a while to write, with the loop held up.
+                self.app.show_busy(tr("Saving the world"))
             problem = game.save_before_leaving()
             if problem is not None:
                 self.complain(problem)
@@ -2419,6 +2426,7 @@ class SettingsScene(Scene):
                 self.back.leave(save=False)
                 self.app.switch(MainMenu(self.app))
             case "copy" if isinstance(self.back, PlayScene):
+                self.app.show_busy(tr("Saving a copy of the world"))
                 name = self.back.save_copy()
                 self.message = tr(
                     "Saved a copy as {name}, under Singleplayer",
@@ -2597,6 +2605,7 @@ class SettingsScene(Scene):
             case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT):
                 if self.dragging is not None:
                     self._preview(self.dragging)
+                    self.app.update_settings()
                 self.dragging = None
             case MouseMoveEvent(pos=(x, _)):
                 self.focus.index = None

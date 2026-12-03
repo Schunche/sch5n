@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Schunche
 """LAN discovery against a fake zeroconf, without any network."""
 
+import threading
 from typing import TYPE_CHECKING, Self
 
 import pytest
@@ -157,6 +158,19 @@ def test_announcer_registers_and_updates(fake: type[FakeZeroconf]) -> None:
     announcer.close()
     announcer.update(0, 0)
     assert len(zeroconf.updates) == 1
+
+
+def test_announcer_can_say_goodbye_on_another_thread(
+    fake: type[FakeZeroconf],
+) -> None:
+    """With `wait` off, close returns while the goodbyes are still sent."""
+    announcer = Announcer("w", PORT)
+    zeroconf = fake.instances[0]
+    announcer.close(wait=False)
+    for thread in threading.enumerate():
+        if thread.name == "sch5n-announce-close":
+            thread.join()
+    assert zeroconf.closed
 
 
 def test_announcer_without_network(
