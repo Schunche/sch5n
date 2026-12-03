@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import struct
 import wave
 import zipfile
@@ -630,3 +631,46 @@ def test_the_settings_say_which_file_of_which_pack_is_no_good(
     assert app.settings.resource_packs == ["red"]
     toggle_pack(app, "red")
     assert not app.resource_notice
+
+
+def test_a_pack_deleted_while_on_does_not_block_moving_the_others(
+    app: App,
+) -> None:
+    """The list the player sees is the one `move_pack` changes."""
+    make_folder(app.packs_dir / "green", {"textures/tile/a.png": b"x"})
+    app.update_settings(resource_packs=["red", "blue", "green"])
+    shutil.rmtree(app.packs_dir / "blue")
+    move_pack(app, "green", -1)
+    assert app.settings.resource_packs == ["green", "red"]
+    assert [r.pack.id for r in pack_rows(app)][:2] == ["green", "red"]
+
+
+def test_a_long_pack_name_is_cut_in_the_list_and_whole_in_the_hint(
+    app: App,
+) -> None:
+    """The settings page fits the name in its column, with the hint whole."""
+    from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.settings import Page, SettingsScene  # ruff: ignore[import-outside-top-level]
+
+    name = "A very long pack name " * 4
+    (app.packs_dir / "red" / "pack.json").write_text(
+        json.dumps({"name": name, "description": "Mine"})
+    )
+    scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if getattr(row, "pack", None) and row.pack.id == "red"
+    )
+    shown = scene._pack_label(scene.rows[index].pack)  # ruff: ignore[private-member-access]
+    assert shown.endswith(("\u2026", "..."))
+    whole = scene.rows[index].pack.name
+    assert len(shown) < len(whole)
+    assert scene._row_hint(index) == f"{whole}: Mine"  # ruff: ignore[private-member-access]
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if getattr(row, "pack", None) and row.pack.id == "blue"
+    )
+    assert not scene._row_hint(index)  # ruff: ignore[private-member-access]
+    scene.on_exit()

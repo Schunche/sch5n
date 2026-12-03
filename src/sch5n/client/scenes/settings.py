@@ -443,9 +443,24 @@ def pack_note(info: PackInfo) -> str:
     )
 
 
+def packs_in_use(app: App) -> list[str]:
+    """List the packs turned on that are still in the packs folder.
+
+    A pack deleted while on would otherwise stay in the list unseen, and
+    moving a pack past it would seem to do nothing.
+
+    Returns:
+        list[str]: Their ids, most important first.
+
+    """
+    return [
+        i for i in app.settings.resource_packs if (app.packs_dir / i).exists()
+    ]
+
+
 def toggle_pack(app: App, pack_id: str) -> None:
     """Turn a pack on, above the others, or off, and apply it."""
-    ids = list(app.settings.resource_packs)
+    ids = packs_in_use(app)
     if pack_id in ids:
         ids.remove(pack_id)
     else:
@@ -455,7 +470,7 @@ def toggle_pack(app: App, pack_id: str) -> None:
 
 def move_pack(app: App, pack_id: str, step: int) -> None:
     """Move a pack in use up (`-1`) or down (`1`) the list and apply it."""
-    ids = list(app.settings.resource_packs)
+    ids = packs_in_use(app)
     if pack_id not in ids:
         return
     old = ids.index(pack_id)
@@ -1437,7 +1452,12 @@ class SettingsScene(Scene):
             case OptionRow(option) if option in OPTION_HINTS:
                 return tr(OPTION_HINTS[option])
             case PackRow() as pack_row:
-                return pack_note(pack_row.pack)
+                info = pack_row.pack
+                note = pack_note(info)
+                if self._pack_label(info) == info.name:
+                    return note
+                # A long name is cut in the list; the hint has it whole.
+                return f"{info.name}: {note}" if note else info.name
             case _:
                 return ""
 
@@ -2571,6 +2591,18 @@ class SettingsScene(Scene):
                 rgba(ui.color("accent"), 0.5),
             )
 
+    def _pack_label(self, info: PackInfo) -> str:
+        """Shorten a pack's name so it stays beside its picture.
+
+        Returns:
+            str: The name that fits in the label column.
+
+        """
+        ui = self.app.ui
+        shift = self.table.row_height if info.id in self.icons else 0
+        room = self.table.label_room - ui.px(8) - shift
+        return self.app.text.fit(info.name, ui.font(16), room)
+
     def _draw_pack(
         self,
         index: int,
@@ -2592,14 +2624,8 @@ class SettingsScene(Scene):
                 icon, (anchor[0], anchor[1] - side / 2, side, side)
             )
         anchor = (anchor[0] + shift, anchor[1])
-        name = info.name
+        name = self._pack_label(info)
         size = app.ui.font(16)
-        while len(name) > 1 and app.text.measure(name, size)[0] > (
-            table.label_room - px(8) - shift
-        ):
-            name = name[:-2]
-        if name != info.name:
-            name = f"{name}..."
         self._text(name, anchor, TextStyle(size, text, Anchor.MIDDLE_LEFT))
         if not info.usable:
             rect = table.cell_rect(index, 0, self.scroll)
