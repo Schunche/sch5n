@@ -524,6 +524,22 @@ def test_packs_replace_sounds_music_and_variants(
     assert audio.track is None
 
 
+def test_reloading_shows_a_frame_before_it_holds_the_window_up(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window says what it waits for, not stuck on the last frame."""
+    events: list[str] = []
+    monkeypatch.setattr(app.window, "swap", lambda: events.append("frame"))
+    reload = app.assets.reload
+    monkeypatch.setattr(
+        app.assets,
+        "reload",
+        lambda tex: (events.append("reload"), reload(tex)),
+    )
+    app.reload_resources()
+    assert events == ["frame", "reload"]
+
+
 def test_reloading_sees_edited_files_and_icons_show(app: App) -> None:
     """Editing a pack and reloading changes the textures; icons load."""
     from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]

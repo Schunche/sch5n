@@ -21,7 +21,12 @@ from sch5n.client.render.batch import SpriteBatch, rgba
 from sch5n.client.render.gles import create_gles_context
 from sch5n.client.render.scenery import SceneryRenderer
 from sch5n.client.render.sky import SkyRenderer
-from sch5n.client.render.text import TextRenderer, system_font
+from sch5n.client.render.text import (
+    Anchor,
+    TextRenderer,
+    TextStyle,
+    system_font,
+)
 from sch5n.client.resourcepacks import ResourceStack, open_stack
 from sch5n.client.soft_keyboard import SoftKeyboard
 from sch5n.client.steam import Steam
@@ -88,6 +93,8 @@ SCREEN_SHARE = 0.95
 """Share of the screen a window that was too big for it is given, leaving
 room for its title bar and the taskbar."""
 WINDOW_ICON_SIZE = 64
+BUSY_TEXT_SIZE = 24
+"""Font size, at the 100% GUI scale, of the line `App.show_busy` draws."""
 
 
 def _display(settings: Settings) -> tuple[object, ...]:
@@ -186,6 +193,10 @@ class App:  # ruff: ignore[too-many-public-methods]
 
         self._open_window()
         self._build_renderers()
+        # Reading the textures takes about a second: say so, not a blank
+        # window.
+        self._update_viewport()
+        self.show_busy(tr("Loading the game"))
         self.assets = self._first_assets()
         self.window.set_icon(
             self.assets.load_image(
@@ -285,6 +296,32 @@ class App:  # ruff: ignore[too-many-public-methods]
             )
         return texture
 
+    def show_busy(self, text: str) -> None:
+        """Show a frame that says `text`, ahead of work that holds the loop up.
+
+        The loop draws nothing while the work runs, so the window would be
+        blank (before the first frame) or stuck on the last one. Needs only
+        the renderers, no textures.
+        """
+        if self._window_is_flat():
+            return
+        style = self.ui
+        self.clear(style.theme.colors.background)
+        self.batch.begin(self.window.size)
+        width, height = self.window.size
+        self.text.draw(
+            self.batch,
+            text,
+            (width / 2, height / 2),
+            TextStyle(
+                style.font(BUSY_TEXT_SIZE),
+                rgba(style.color("text")),
+                Anchor.CENTER,
+            ),
+        )
+        self.batch.flush()
+        self.window.swap()
+
     def _new_assets(self, stack: ResourceStack) -> ClientAssets:
         return ClientAssets(
             self.ctx, TextureSource(stack), self.content, self.animations
@@ -346,6 +383,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             list[str]: Packs that could not be loaded and were turned off.
 
         """
+        self.show_busy(tr("Reloading the resource packs"))
         ids = self.settings.resource_packs
         self.resource_notice = ""
         previous = self.resources
