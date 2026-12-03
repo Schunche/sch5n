@@ -417,8 +417,9 @@ def _unexpected(words: str, wanted: str) -> str:
 def _loggable(text: str) -> str:
     """Take what is private out of a command line before it is kept.
 
-    The chat log is read back to everyone who joins, so a whisper is kept as
-    the bare command, without who it went to or what it said.
+    The chat log is read back to everyone who joins, and the server log is
+    read by whoever runs the server, so a whisper is kept as the bare
+    command, without who it went to or what it said.
 
     Returns:
         str: The line to keep.
@@ -1200,7 +1201,7 @@ class Server:
         client.chat_warned = False
         if text.startswith("/"):
             self._record(COMMAND, client.name, _loggable(text))
-            LOGGER.info("%s used %s", client.name, text)
+            LOGGER.info("%s used %s", client.name, _loggable(text))
             self._command(client, text)
             return
         if client.muted:
@@ -1413,7 +1414,7 @@ class Server:
         elif target is client:
             _tell(client, "You cannot whisper to yourself.")
         else:
-            LOGGER.info("<%s> to %s: %s", client.name, target.name, text)
+            LOGGER.info("%s whispered to %s", client.name, target.name)
             line = ChatMessage(
                 kind=ChatKind.WHISPER,
                 sender=client.name,

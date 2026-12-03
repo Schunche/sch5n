@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from sch5n.game.chat import ChatKind
@@ -14,6 +15,8 @@ from tests.test_session import flat_world
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from sch5n.game.content import Content
 
@@ -100,7 +103,7 @@ def test_tips_are_never_kept_in_the_log(
 
 
 def test_a_whisper_is_not_kept_in_the_log(
-    content: Content, tmp_path: Path
+    content: Content, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The log is shown to whoever joins, so private text stays out of it."""
     world = tmp_path / "w.world.json"
@@ -114,10 +117,13 @@ def test_a_whisper_is_not_kept_in_the_log(
         alice.poll()
         bob.poll()
     alice.connection.send(ChatSend(text="/w bob the code is 1234"))
-    for _ in range(3):
-        server.step()
-        alice.poll()
-        bob.poll()
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        for _ in range(3):
+            server.step()
+            alice.poll()
+            bob.poll()
+    assert "alice whispered to bob" in caplog.text
+    assert "1234" not in caplog.text
     assert any(m.kind is ChatKind.WHISPER for m in bob.chat)
     server.save(world)
     assert "1234" not in path.read_text(encoding="utf-8")
