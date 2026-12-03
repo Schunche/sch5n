@@ -57,6 +57,13 @@ def test_a_superscript_is_not_an_amount(content: Content) -> None:
     assert "stick" not in held(server, "alice")
 
 
+def test_what_was_typed_is_quoted_as_typed(content: Content) -> None:
+    """An apostrophe does not turn the quotes into double ones."""
+    server, alice = alone(content, CHEATY)
+    type_lines(server, [alice], alice, ["/give o'brien"])
+    assert said(alice)[-1] == "No item called 'o'brien'."
+
+
 def test_an_unknown_item_is_named_and_translated(content: Content) -> None:
     """`/give wood` says no item has that name; no words show the use."""
     server, alice = alone(content, CHEATY)

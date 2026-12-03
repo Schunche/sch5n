@@ -242,7 +242,7 @@ def recipes_for(query: str, content: Content) -> tuple[str, ...]:
         if query and called(smelt.result.item)
     ]
     if not found:
-        return (f"No recipe makes {query!r}.",)
+        return (f"No recipe makes {quoted(query)}.",)
     shown = found[:MAX_RECIPE_LINES]
     if len(found) > len(shown):
         shown.append(f"...and {len(found) - len(shown)} more. Be specific.")
@@ -294,6 +294,17 @@ def note(command: str, *, cheats: bool = True) -> str:
     if not cheats and command in PLAIN_NOTES:
         return PLAIN_NOTES[command]
     return NOTES[command]
+
+
+def quoted(text: str) -> str:
+    """Put what a player typed in single quotes, as it was typed.
+
+    Returns:
+        str: The text in quotes, never the escaped form `repr` gives a
+        word with an apostrophe or a backslash.
+
+    """
+    return f"'{text}'"
 
 
 def usage(command: str, *, cheats: bool = True) -> str:
