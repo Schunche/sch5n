@@ -676,15 +676,16 @@ class MapScene(Scene):
         """Name of a block, numbered if it has variants.
 
         Returns:
-            str: The name.
+            str: The name, as words: `Oak Log` for the block `oak_log`.
 
         """
         block = self.app.content.blocks.get(block_id)
         if block is None:
             return "?"
+        name = tr(block.name.replace("_", " ").title())
         if len(block.spec.textures) > 1:
-            return f"{tr(block.name)} {variant + 1}"
-        return tr(block.name)
+            return f"{name} {variant + 1}"
+        return name
 
     def _draw_palette(self) -> None:
         """Draw the grid of blocks, naming the hovered or selected one."""

@@ -164,3 +164,12 @@ def test_the_status_line_wraps_rather_than_cutting_the_position(
     lines = editor.status_lines()
     assert len(lines) > 1
     assert "..." not in lines[0], lines
+
+
+def test_blocks_are_named_in_words(app: App, tmp_path: Path) -> None:
+    """The palette shows `Oak Log`, not the block's id `oak_log`."""
+    app.update_settings(language="en")
+    editor = MapScene(app, tmp_path / "m.json", editing=True)
+    names = {editor._block_name(i) for i in range(len(editor.palette))}  # ruff: ignore[private-member-access]
+    assert "Dirt 1" in names
+    assert not any("_" in name for name in names)
