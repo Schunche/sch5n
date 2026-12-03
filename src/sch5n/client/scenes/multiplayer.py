@@ -1165,9 +1165,9 @@ class MultiplayerScene(Scene):
             if self.arrived is not None and self.arrived[1] >= SHOW_PROGRESS:
                 have, size = self.arrived
                 return tr(
-                    "Getting the world: {have} of {size} MB",
-                    have=f"{have / MEGABYTE:.1f}",
-                    size=f"{size / MEGABYTE:.1f}",
+                    "Getting the world: {have:.1f} of {size:.1f} MB",
+                    have=have / MEGABYTE,
+                    size=size / MEGABYTE,
                 )
             return tr("Connected. Getting the world...")
         return tr("Waiting for the server to answer")

@@ -74,3 +74,19 @@ def test_hungarian_writes_a_decimal_comma() -> None:
     assert tr("{seconds:.2f} s", seconds=0.5) == "0,50 mp"
     assert tr("Reaches {tiles:g} tiles", tiles=5.5) == "Hatótáv: 5,5 mező"
     assert tr("Damage {damage}", damage=7) == "Sebzés 7"
+
+
+def test_the_download_and_map_status_use_the_decimal_comma() -> None:
+    """Numbers made into text before `tr` would keep their point."""
+    download = "Getting the world: {have:.1f} of {size:.1f} MB"
+    assert tr(download, have=1.25, size=12.0) == (
+        "Getting the world: 1.2 of 12.0 MB"
+    )
+    set_language("hu")
+    assert tr(download, have=1.25, size=12.0) == (
+        "A világ letöltése: 1,2 / 12,0 MB"
+    )
+    where = "{x}, {y}  zoom {zoom:.2f}  {tiles} tiles"
+    assert tr(where, x=1, y=2, zoom=1.5, tiles=3) == (
+        "1, 2  nagyítás 1,50  3 mező"
+    )
