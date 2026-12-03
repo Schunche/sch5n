@@ -498,8 +498,12 @@ def grouped(
     return [(name, members) for name, members in sorted_groups if members]
 
 
-RESERVED = frozenset({Binding.key(keys.KEY_ESCAPE)})
-"""Bindings that always mean "back" and cannot be assigned."""
+RESERVED = frozenset({
+    Binding.key(keys.KEY_ESCAPE),
+    Binding.key(keys.KEY_F11),
+})
+"""Bindings that cannot be assigned: Escape always means "back" and F11
+always switches between the window and fullscreen."""
 
 
 def _slots(texts: Iterable[str]) -> Slots:

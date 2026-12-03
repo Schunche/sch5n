@@ -90,6 +90,15 @@ class Scene:
         """Handle an input event."""
 
     @property
+    def capturing_key(self) -> bool:
+        """Whether the next key pressed is taken as a binding to assign.
+
+        Keys that work on every screen (F11) are then left to the scene, so
+        it can say why they cannot be bound.
+        """
+        return False
+
+    @property
     def text_field(self) -> Rect | None:
         """Where the field is that typed characters go to, if any.
 

@@ -13,7 +13,7 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
-from sch5n.client.app import App, Options
+from sch5n.client.app import App, Options, handle_function_key
 from sch5n.client.hud_layout import factor
 from sch5n.client.keybinds import Action, Binding, Context
 from sch5n.client.scenes import settings as settings_module
@@ -147,6 +147,22 @@ def test_every_page_draws(app: App) -> None:
         app.batch.flush()
         scene.tick()
         scene.on_exit()
+
+
+def test_f11_is_not_bound_and_says_so(app: App) -> None:
+    """F11 always switches the display mode; capturing it says it cannot."""
+    scene = open_page(app, Page.CONTROLS)
+    start_capture(scene)
+    assert scene.capturing_key
+    assert not handle_function_key(app, press(keys.KEY_F11), scene)
+    scene.on_event(press(keys.KEY_F11))
+    assert scene.capturing is None
+    assert "F11 cannot be rebound" in scene.message
+    assert not scene.capturing_key
+    mode = app.settings.display_mode
+    assert handle_function_key(app, press(keys.KEY_F11), scene)
+    assert app.settings.display_mode != mode
+    app.update_settings(display_mode=mode)
 
 
 def test_capture_assigns_and_clears_a_key(app: App) -> None:

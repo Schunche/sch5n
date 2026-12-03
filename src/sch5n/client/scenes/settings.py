@@ -6,7 +6,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pygame
 
@@ -2125,6 +2125,12 @@ class SettingsScene(Scene):
         return self.rows.index(row)
 
     # Input
+
+    @property
+    @override
+    def capturing_key(self) -> bool:
+        """Whether a control slot waits for the key to give it."""
+        return self.capturing is not None
 
     def _leave(self) -> None:
         self.app.switch(self.back)

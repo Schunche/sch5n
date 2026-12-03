@@ -1130,7 +1130,8 @@ def handle_function_key(app: App, event: Event, scene: Scene) -> bool:
     """Handle the keys that work on every screen.
 
     F11 switches between the window and fullscreen, F5 reloads the
-    resource packs, unless the screen does that itself.
+    resource packs, unless the screen does that itself. F11 waits while a
+    key is being given to a control: that screen says it cannot be bound.
 
     Returns:
         bool: True if the key was used.
@@ -1138,7 +1139,7 @@ def handle_function_key(app: App, event: Event, scene: Scene) -> bool:
     """
     if not isinstance(event, KeyEvent) or not event.pressed:
         return False
-    if event.key == keys.KEY_F11:
+    if event.key == keys.KEY_F11 and not scene.capturing_key:
         app.toggle_fullscreen()
         return True
     if event.key == keys.KEY_F5 and not scene.reloads_packs:
