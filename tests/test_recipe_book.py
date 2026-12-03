@@ -15,7 +15,9 @@ from sch5n.client.recipe_book import (
     RecipeBook,
     can_make,
     entries,
+    fill_refusal,
     have,
+    smelting_entries,
 )
 from sch5n.client.style import Style
 from sch5n.client.ui import InventoryLayout
@@ -88,6 +90,67 @@ def test_what_can_be_made(content: Content) -> None:
     assert not can_make(entry, have(inventory))
     inventory.slots[2] = ItemStack(content.items["stick"], 1)
     assert can_make(entry, have(inventory))
+
+
+def test_a_refused_recipe_says_what_is_missing(content: Content) -> None:
+    """Clicking a recipe that cannot be laid out names the shortfall."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.stations = frozenset({"bench"})
+    entry = entry_for(content, "wooden_pickaxe")
+    inventory.slots[0] = ItemStack(content.items["oak_planks"], 3)
+    inventory.slots[1] = ItemStack(content.items["stick"], 1)
+    assert fill_refusal(entry, inventory) == "Missing: 1 Stick"
+    inventory.slots[2] = ItemStack(content.items["stick"], 1)
+    assert fill_refusal(entry, inventory) is None
+
+
+def test_a_recipe_of_a_station_out_of_reach_names_it(
+    content: Content,
+) -> None:
+    """With the ingredients in hand, the missing station is named."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = next(e for e in entries(content) if e.station == "smithy")
+    for slot, need in enumerate(entry.needs):
+        inventory.slots[slot] = ItemStack(need.choices[0], need.amount)
+    assert fill_refusal(entry, inventory) == (
+        "Needs a workstation nearby: Smithy"
+    )
+    inventory.stations = frozenset({"smithy"})
+    assert fill_refusal(entry, inventory) is None
+
+
+def test_an_ingredient_with_several_choices_says_so(content: Content) -> None:
+    """Any plank will do, so the refusal does not insist on one kind."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = entry_for(content, "chest")
+    inventory.stations = frozenset({"bench"})
+    refusal = fill_refusal(entry, inventory)
+    assert refusal is not None
+    assert "or similar" in refusal
+
+
+def test_a_smelting_recipe_needs_the_ore_but_no_station(
+    content: Content,
+) -> None:
+    """The open furnace is the station: only a missing ore is refused."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = next(
+        e
+        for e in smelting_entries(content)
+        if e.needs[0].choices[0].name == "iron_ore"
+    )
+    assert fill_refusal(entry, inventory, station=False) == (
+        "Missing: 1 Iron Ore"
+    )
+    inventory.slots[0] = ItemStack(content.items["iron_ore"], 1)
+    assert fill_refusal(entry, inventory, station=False) is None
+
+
+def test_items_in_the_crafting_grid_count_as_held(content: Content) -> None:
+    """A recipe is laid out after the grid is cleared, so the grid counts."""
+    inventory = Inventory(content.game.inventory.size)
+    inventory.crafting[0] = ItemStack(content.items["oak_planks"], 3)
+    assert have(inventory) == {"oak_planks": 3}
 
 
 def test_scrolling_stays_in_bounds(content: Content, ui: Style) -> None:

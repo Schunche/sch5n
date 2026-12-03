@@ -11,7 +11,12 @@ import pytest
 
 from sch5n.client import keys
 from sch5n.client.app import App, Options
-from sch5n.client.inventory_mouse import Spot, SpotKind, quick_move_refusal
+from sch5n.client.inventory_mouse import (
+    Spot,
+    SpotKind,
+    craft_refusal,
+    quick_move_refusal,
+)
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import KeyEvent, WindowError
 from sch5n.game.inventory import HOTBAR_SIZE, Inventory, ItemStack
@@ -189,6 +194,27 @@ def test_a_full_chest_or_inventory_is_named(content: Content) -> None:
         == "Your inventory is full"
     )
     assert quick_move_refusal(inventory, Spot(SpotKind.ARMOR, 0)) is None
+
+
+def test_a_craft_that_cannot_be_taken_says_why(content: Content) -> None:
+    """A stack in hand refuses the result; a full pack the shift click."""
+    inventory = Inventory(SIZE)
+    assert craft_refusal(inventory, content) is None
+    inventory.crafting[0] = ItemStack(content.items["oak_log"], 1)
+    assert craft_refusal(inventory, content) is None
+    inventory.cursor = ItemStack(content.items["cobblestone"], 1)
+    assert craft_refusal(inventory, content) == (
+        "Put down the stack in hand first"
+    )
+    inventory.cursor = ItemStack(content.items["oak_planks"], 1)
+    assert craft_refusal(inventory, content) is None
+    inventory.cursor = None
+    full = packed(content, 0)
+    full.crafting[0] = ItemStack(content.items["oak_log"], 1)
+    assert craft_refusal(full, content, everything=True) == (
+        "Your inventory is full"
+    )
+    assert craft_refusal(inventory, content, everything=True) is None
 
 
 def test_a_furnace_says_what_it_does_not_take(content: Content) -> None:

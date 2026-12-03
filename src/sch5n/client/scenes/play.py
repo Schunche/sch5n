@@ -80,6 +80,7 @@ from sch5n.client.inventory_mouse import (
     Spot,
     SpotKind,
     acts_on_world,
+    craft_refusal,
     quick_move_outcome,
 )
 from sch5n.client.item_palette import ItemPalette
@@ -91,7 +92,7 @@ from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
 from sch5n.client.player_colors import player_color
 from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
-from sch5n.client.recipe_book import RecipeBook, can_fill
+from sch5n.client.recipe_book import RecipeBook, fill_refusal
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
 from sch5n.client.render.minimap import (
@@ -1849,20 +1850,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if slot is not None:
             self.mouse.press(event, slot, self.world.inventory)
         elif self.crafting_layout.on_result(event.pos):
-            if event.button in BUTTONS:
-                shift = event.mods & keys.MOD_SHIFT
-                if crafted(self.world.inventory, self.app.content):
-                    self._play_craft()
-                self.session.inventory(
-                    InventoryAction.CRAFT_ALL
-                    if shift
-                    else InventoryAction.CRAFT
-                )
+            self._click_result(event)
         else:
             return self._click_button_or_book(
                 event.pos, shift=bool(event.mods & keys.MOD_SHIFT)
             )
         return True
+
+    def _click_result(self, event: MouseButtonEvent) -> None:
+        """Take the result of the crafting grid; shift takes as many as fit.
+
+        A click the server must refuse says why and plays no craft sound.
+        """
+        if event.button not in BUTTONS:
+            return
+        shift = bool(event.mods & keys.MOD_SHIFT)
+        reason = craft_refusal(
+            self.world.inventory, self.app.content, everything=shift
+        )
+        if reason is not None:
+            self.show_notice(reason, UNUSED_NOTICE_TICKS)
+            self.app.audio.play("deny", self.app.settings)
+        elif crafted(self.world.inventory, self.app.content):
+            self._play_craft()
+        self.session.inventory(
+            InventoryAction.CRAFT_ALL if shift else InventoryAction.CRAFT
+        )
 
     def _palette_at(self, pos: tuple[float, float]) -> bool:
         """Whether the creative palette is open and drawn at a position.
@@ -1984,13 +1997,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 smelt = self.furnace_book.entry_at(pos)
                 if smelt is not None:
                     ore = self.furnace_book.entries[smelt].needs[0].choices[0]
+                    reason = fill_refusal(
+                        self.furnace_book.entries[smelt],
+                        self.world.inventory,
+                        station=False,
+                    )
+                    if reason is not None:
+                        self.show_notice(reason, UNUSED_NOTICE_TICKS)
+                        self.app.audio.play("deny", self.app.settings)
                     self.session.fill_furnace(ore.name, maximum=shift)
                     return True
                 index = self.book.entry_at(pos)
                 if index is not None:
-                    if not can_fill(
+                    reason = fill_refusal(
                         self.book.entries[index], self.world.inventory
-                    ):
+                    )
+                    if reason is not None:
+                        self.show_notice(reason, UNUSED_NOTICE_TICKS)
                         self.app.audio.play("deny", self.app.settings)
                     self.session.inventory(
                         InventoryAction.FILL_RECIPE_ALL
@@ -2110,6 +2133,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             self.mouse.begin_sweep(Spot(SpotKind.ARMOR, slot), event.pos)
         else:
+            cursor = self.world.inventory.cursor
+            if (
+                cursor is not None
+                and cursor.item.spec.armor != ARMOR_PARTS[slot]
+            ):
+                self.show_notice(
+                    tr("That cannot be worn here"), UNUSED_NOTICE_TICKS
+                )
+                self.app.audio.play("deny", self.app.settings)
             self.session.inventory(InventoryAction.ARMOR_CLICK, slot)
         return True
 
@@ -4118,6 +4150,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 batch,
                 inventory,
                 (plan.name, scaled(app.ui.button.font_size, self._unit)),
+                app.content.items.tiers,
             )
         if self.inventory_open:
             for button in self.buttons:
