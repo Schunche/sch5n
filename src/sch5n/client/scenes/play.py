@@ -3343,9 +3343,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         # Not the shaken picture: the HUD must not re-wrap its text with
         # every tremor of the screen.
         left, top = self.camera.offset(self.app.screen, shaken=False)
+        # While the camera watches a death, the figure is where it fell, not
+        # at the spawn the player is already back at.
+        held = self.renderer.deaths.held(self.world.local_id)
+        x, y = (body.x, body.y) if held is None else held
+        if held is not None:
+            x, y = x - body.w / 2, y - body.h / 2
         return Rect(
-            (body.x - left) * zoom,
-            (body.y - top) * zoom,
+            (x - left) * zoom,
+            (y - top) * zoom,
             body.w * zoom,
             body.h * zoom,
         )
@@ -4636,7 +4642,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_breath(self, area: Rect, share: float) -> None:
         """Show a row of bubbles while the air runs out under water."""
-        draw_breath(self.app.batch, area, share, self._unit)
+        draw_breath(
+            self.app.batch, area, share, self._unit, self._warning_pulse()
+        )
 
     def _draw_armor(self, mouse: tuple[float, float]) -> None:
         """Draw the worn armor, and what is defended."""

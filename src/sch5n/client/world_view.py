@@ -1461,6 +1461,9 @@ STEADY_BLINK_TINT = (1.0, 1.0, 1.0, 0.75)
 """Tint held for the whole protection when the setting is off."""
 NUMBER_SIZE = 16
 NUMBER_COLOR = (1.0, 0.92, 0.55)
+PLAYER_NUMBER_COLOR = (1.0, 0.4, 0.38)
+"""Colour of the figure of damage a player took: red, not the yellow of a
+blow that landed on a creature."""
 NUMBER_SHADOW = (0.0, 0.0, 0.0)
 LOVE_TINT = (1.0, 0.55, 0.75, 1.0)
 """Colour of the sparks over a creature in the mood to breed."""
@@ -2769,17 +2772,22 @@ class WorldRenderer:
             if tip is not None and view.inflated(reach).contains_point(*tip):
                 world.ambience.flame(kinds, tip)
 
-    def _draw_numbers(self, ambience: Ambience) -> None:
-        """Draw the damage figures floating up."""
+    def _draw_numbers(self, ambience: Ambience, zoom: float = 1.0) -> None:
+        """Draw the damage figures floating up.
+
+        Zoomed out they are drawn larger, so they stay as big on the screen.
+        """
+        size = round(NUMBER_SIZE / min(1.0, zoom))
         for number in ambience.numbers:
             pos = (round(number.x), round(number.y))
             shadow = TextStyle(
-                NUMBER_SIZE,
+                size,
                 (*NUMBER_SHADOW, number.fade * NUMBER_SHADOW_ALPHA),
                 Anchor.BOTTOM_CENTER,
             )
+            color = PLAYER_NUMBER_COLOR if number.of_player else NUMBER_COLOR
             style = TextStyle(
-                NUMBER_SIZE, (*NUMBER_COLOR, number.fade), Anchor.BOTTOM_CENTER
+                size, (*color, number.fade), Anchor.BOTTOM_CENTER
             )
             text, batch = self.app.text, self.app.batch
             text.draw(batch, number.text, (pos[0] + 1, pos[1] + 1), shadow)
@@ -2857,7 +2865,7 @@ class WorldRenderer:
                 )
         sunk.append(batch.rows_since(mark))
         draw_particles(batch, app.assets, world.ambience, game.tile_size)
-        self._draw_numbers(world.ambience)
+        self._draw_numbers(world.ambience, camera.zoom)
         draw_wind_streaks(batch, world.ambience)
         mark = batch.mark()
         draw_floating_items(batch, app.assets, world.floating_items)
@@ -2869,8 +2877,10 @@ class WorldRenderer:
             self.crowd,
         )
         bars = self.mob_bars.bars(world.mobs)
-        draw_mob_bars(batch, bars)
-        draw_pet_marks(batch, world.mobs, (mob for mob, _, _ in bars))
+        draw_mob_bars(batch, bars, camera.zoom)
+        draw_pet_marks(
+            batch, world.mobs, (mob for mob, _, _ in bars), camera.zoom
+        )
         self.deaths.draw(
             batch,
             app.assets.atlas,

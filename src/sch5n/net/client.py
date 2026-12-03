@@ -760,7 +760,9 @@ class ClientWorld:
             lost = old[0] - player.vitals.health
             if lost > 0:
                 self.ambience.float_number(
-                    str(lost), (player.body.center[0], player.body.y)
+                    str(lost),
+                    (player.body.center[0], player.body.y),
+                    of_player=True,
                 )
 
     def _note_mob_hits(

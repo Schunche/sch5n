@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Schunche
-"""The health and hunger bars warn while they are low."""
+"""The health, hunger and air meters warn while they are low."""
 
 from __future__ import annotations
 
@@ -7,9 +7,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
 from sch5n.client.hud import (
+    BREATH_COLOR,
     LOW_SHARE,
     WARNING_COLOR,
     LineKind,
+    draw_breath,
     draw_vitals,
     effect_tooltip,
     name_fits,
@@ -195,3 +197,34 @@ def test_the_bar_boxes_sit_side_by_side_inside_the_area() -> None:
     assert health.x == AREA.x
     assert hunger.right == AREA.right
     assert health.right < hunger.x
+
+
+def breath_colors(share: float, pulse: float) -> list[tuple[float, ...]]:
+    """Draw the bubbles and see the colours they are given.
+
+    Returns:
+        list[tuple[float, ...]]: One colour for each bubble.
+
+    """
+    seen: list[tuple[float, ...]] = []
+
+    class Batch:
+        def shape(  # ruff: ignore[no-self-use]
+            self,
+            _rect: tuple[float, float, float, float],
+            color: tuple[float, ...],
+            **_other: float,
+        ) -> None:
+            seen.append(color)
+
+    draw_breath(cast("SpriteBatch", Batch()), AREA, share, 1.0, pulse)
+    return seen
+
+
+def test_the_air_meter_glows_red_only_when_the_air_is_low() -> None:
+    """Plenty of air stays blue; the last bubbles pulse towards red."""
+    assert breath_colors(0.8, 0.0) == breath_colors(0.8, 1.0)
+    assert breath_colors(0.8, 0.0)[0][:3] == rgba(BREATH_COLOR)[:3]
+    low = breath_colors(LOW_SHARE, 1.0)
+    assert low[0][:3] == rgba(WARNING_COLOR)[:3]
+    assert low[0] != breath_colors(LOW_SHARE, 0.0)[0]

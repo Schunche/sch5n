@@ -40,6 +40,16 @@ PET_MARK_SIZE = 5
 """World pixels across of the dot over a tamed creature."""
 
 
+def _grown(zoom: float) -> float:
+    """Tell how much to scale a bar or dot so it stays readable zoomed out.
+
+    Returns:
+        float: 1 from the 100% zoom up, else the inverse of the zoom.
+
+    """
+    return 1.0 / min(1.0, zoom)
+
+
 class MobBars:
     """Remembers which creatures were hit lately and how much they had."""
 
@@ -101,30 +111,40 @@ class MobBars:
 
 
 def draw_mob_bars(
-    batch: SpriteBatch, bars: list[tuple[Mob, float, float]]
+    batch: SpriteBatch,
+    bars: list[tuple[Mob, float, float]],
+    zoom: float = 1.0,
 ) -> None:
-    """Queue the health bars, each above its creature."""
+    """Queue the health bars, each above its creature.
+
+    Zoomed out (`zoom` below 1) they grow, to stay as big on the screen.
+    """
+    grow = _grown(zoom)
+    height = BAR_HEIGHT * grow
     for mob, share, alpha in bars:
         body = mob.body
-        width = max(BAR_WIDTH, body.w)
+        width = max(BAR_WIDTH * grow, body.w)
         x = body.x + (body.w - width) / 2
-        y = body.y - GAP - BAR_HEIGHT
+        y = body.y - GAP * grow - height
         batch.shape(
-            (x, y, width, BAR_HEIGHT),
+            (x, y, width, height),
             rgba(TRACK, TRACK_ALPHA * alpha),
-            radius=BAR_HEIGHT / 2,
+            radius=height / 2,
             pixel=0,
         )
         batch.shape(
-            (x, y, max(BAR_HEIGHT, width * share), BAR_HEIGHT),
+            (x, y, max(height, width * share), height),
             rgba(health_color(share), alpha),
-            radius=BAR_HEIGHT / 2,
+            radius=height / 2,
             pixel=0,
         )
 
 
 def draw_pet_marks(
-    batch: SpriteBatch, mobs: Mapping[int, Mob], hidden: Iterable[Mob] = ()
+    batch: SpriteBatch,
+    mobs: Mapping[int, Mob],
+    hidden: Iterable[Mob] = (),
+    zoom: float = 1.0,
 ) -> None:
     """Queue a small blue dot over each tamed creature.
 
@@ -132,13 +152,14 @@ def draw_pet_marks(
     bar shows no dot.
     """
     skip = {id(mob) for mob in hidden}
+    grow = _grown(zoom)
     for mob in mobs.values():
         if not mob.tamed or mob.baby or id(mob) in skip:
             continue
         body = mob.body
-        size = PET_MARK_SIZE
+        size = PET_MARK_SIZE * grow
         x = body.x + (body.w - size) / 2
-        y = body.y - GAP - size
+        y = body.y - GAP * grow - size
         batch.shape(
             (x - 1, y - 1, size + 2, size + 2),
             rgba(PET_RING, TRACK_ALPHA + 0.2),
