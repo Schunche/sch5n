@@ -382,7 +382,7 @@ class MultiplayerScene(Scene):
             below = pad + style.button_height() + px(FOOTER_ROOM)
             space = self.app.screen[1] - px(PANEL_TOP) - fixed - below
             lines = MESSAGE_LINES
-            while lines > 1 and (space - lines * line) // row < least:
+            while lines > 0 and (space - lines * line) // row < least:
                 lines -= 1
             if (space - lines * line) // row >= least:
                 break
@@ -920,7 +920,7 @@ class MultiplayerScene(Scene):
             - self._vertical_padding()
             - self.message_lines * line_height
         )
-        if len(lines) > self.message_lines:
+        if self.message_lines and len(lines) > self.message_lines:
             # The last line shows that the message goes on.
             last = self.message_lines - 1
             lines[last] = self.app.text.fit(
