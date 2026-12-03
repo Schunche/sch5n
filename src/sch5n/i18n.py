@@ -49,6 +49,9 @@ ITEM_VALUES = frozenset({"made", "source", "needs", "item"})
 """Placeholders that hold item names: of a recipe line, a name with an
 amount ("2 Oak Planks") or names joined by "/", ", " and " = ", or the
 one item of a line like "Gave 3 Stick"."""
+DECIMAL_VALUES = frozenset({"speed"})
+"""Placeholders that hold a number the server wrote with a point ("0.5"),
+which a language with a decimal comma writes with its comma."""
 _ITEM_SEPARATORS = re.compile(r"(, |/| = )")
 USAGE_VALUES = frozenset({"usage"})
 """Placeholders that hold how a command is used, `/kick <player> [reason]`:
@@ -226,14 +229,16 @@ def _translated_value(name: str, value: str) -> str:
     """Translate what a line's placeholder holds, if it holds names.
 
     Returns:
-        str: The value with its creature or item names translated; any
-        other value as it is.
+        str: The value with its creature or item names translated, or its
+        decimal point made a comma; any other value as it is.
 
     """
     if name in NAMED_VALUES:
         return _catalog.get(value, value)
     if name in USAGE_VALUES:
         return translate_usage(value)
+    if name in DECIMAL_VALUES and _language in DECIMAL_COMMA:
+        return value.replace(".", ",")
     if name not in ITEM_VALUES:
         return value
     parts = _ITEM_SEPARATORS.split(value)
