@@ -684,9 +684,25 @@ def fake_game(**extra: Any) -> SimpleNamespace:
     game.save_copy = lambda: "Copy"
     game.invite_friends = lambda: "Invited"
     game.close_to_friends = lambda: game.calls.append("close")
-    game.open_to_friends = lambda: game.calls.append("open")
+    game.open_to_friends = lambda: bool(game.calls.append("open") or True)
     game.__dict__.update(extra)
     return game
+
+
+def test_friends_button_says_when_steam_went_away(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Opening to friends does not claim success after Steam stopped."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    game = fake_game()
+    scene = open_page(app, Page.VIDEO)
+    scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
+    scene._click_world_button("friends")
+    assert "Steam friends can join" in scene.message
+    game.open_to_friends = lambda: False
+    scene._click_world_button("friends")
+    assert "restart the game" in scene.message
+    scene.on_exit()
 
 
 def test_game_buttons(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1226,6 +1242,29 @@ def test_no_hint_in_a_window_with_a_single_message_line(app: App) -> None:
     assert not scene._hint()
 
 
+def test_a_hosting_option_says_it_waits_for_the_next_game(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a game already open to the network, the change is not instant."""
+    monkeypatch.setattr(settings_module, "PlayScene", SimpleNamespace)
+    game = fake_game(server=SimpleNamespace(port=None))
+    scene = open_page(app, Page.MULTIPLAYER)
+    scene.in_game = True
+    scene.back = game  # pyright: ignore[reportAttributeAccessIssue]
+    index = option_index(scene, Option.MAX_PLAYERS)
+    plain = tr(settings_module.OPTION_HINTS[Option.MAX_PLAYERS])
+    assert scene._row_hint(index) == plain
+    game.server.port = 25565
+    assert scene._row_hint(index) == f"{plain} " + tr(
+        settings_module.HOSTING_NOW_HINT
+    )
+    other = option_index(scene, Option.PLAYER_NAME)
+    assert scene._row_hint(other) == tr(
+        settings_module.OPTION_HINTS[Option.PLAYER_NAME]
+    )
+    scene.on_exit()
+
+
 def test_every_hint_is_translated() -> None:
     """The hints have a Hungarian text, with the same placeholders."""
     from sch5n.i18n import load_catalog  # ruff: ignore[import-outside-top-level]
@@ -1236,6 +1275,7 @@ def test_every_hint_is_translated() -> None:
         *settings_module.BUTTON_HINTS.values(),
         settings_module.BACK_HINT,
         settings_module.GOES_ON_HINT,
+        settings_module.HOSTING_NOW_HINT,
         "Game Menu",
         "Resume",
     ]
