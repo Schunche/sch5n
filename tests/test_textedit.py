@@ -252,7 +252,7 @@ def test_locked_text_can_be_selected_and_copied_but_not_changed() -> None:
 
 
 def test_pasting_line_breaks_and_nothing() -> None:
-    """A paste turns line breaks and tabs into spaces; nothing keeps the text."""
+    """Line breaks and tabs paste as spaces; an empty paste changes nothing."""
     clip = Clip("a\r\nb\tc\nd")
     edit = TextEdit("", 20)
     key(edit, keys.KEY_V, CTRL, clip=clip)
