@@ -1465,6 +1465,10 @@ def test_guests_save_a_copy(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
         type(app.window), "mouse_pos", property(lambda _: center)
     )
     assert settings._hint() == "Leaves the server and goes to the main menu."  # ruff: ignore[private-member-access]
+    # The game goes on behind the menu, which the Resume hint says.
+    back = footer_button(settings, "back")
+    center = back.rect.center
+    assert "does not pause" in settings._hint()  # ruff: ignore[private-member-access]
     settings.on_event(click(footer_button(settings, "copy").rect.center))
     assert "Host's world" in settings.message
 

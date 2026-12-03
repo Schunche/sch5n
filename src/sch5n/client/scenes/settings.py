@@ -366,6 +366,8 @@ BUTTON_HINTS: dict[str, str] = {
 }
 """What the footer buttons do, for the same line."""
 BACK_HINT = "Back to the game. Esc does the same."
+GOES_ON_HINT = "The game does not pause while this menu is open."
+"""Added to the Resume hint in a game on a network, where others play on."""
 NO_PACKS_TITLE = "No resource packs yet"
 NO_PACKS_NOTE = "Use Open Folder to add packs, then Reload."
 """Shown in the empty table of the Resource Packs page."""
@@ -1426,7 +1428,7 @@ class SettingsScene(Scene):
         if active.startswith("row:"):
             return self._row_hint(int(active.removeprefix("row:")))
         if active == "back":
-            return tr(BACK_HINT) if self.in_game else ""
+            return self._resume_hint()
         if active == "menu" and self._is_guest():
             return tr("Leaves the server and goes to the main menu.")
         return self._button_hint(active)
@@ -1449,6 +1451,35 @@ class SettingsScene(Scene):
         if button_id in {"menu", "discard"} and self._others_playing():
             hint += " " + tr("The other players are disconnected.")
         return hint
+
+    def _resume_hint(self) -> str:
+        """Explain the Resume button.
+
+        Returns:
+            str: Where it goes, and that the game did not wait if so; empty
+            outside the pause menu.
+
+        """
+        if not self.in_game:
+            return ""
+        if self._runs_on():
+            return f"{tr(BACK_HINT)} {tr(GOES_ON_HINT)}"
+        return tr(BACK_HINT)
+
+    def _runs_on(self) -> bool:
+        """Whether the game behind goes on while this menu is open.
+
+        Returns:
+            bool: True in a game joined or hosted to the network; a single
+            player game waits.
+
+        """
+        back = self.back
+        return (
+            self.in_game
+            and isinstance(back, PlayScene)
+            and (back.server is None or back.server.port is not None)
+        )
 
     def _others_playing(self) -> bool:
         """Whether the hosted game behind has players besides the host.

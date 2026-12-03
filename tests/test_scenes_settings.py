@@ -1120,6 +1120,7 @@ def test_every_hint_is_translated() -> None:
         *settings_module.OPTION_HINTS.values(),
         *settings_module.BUTTON_HINTS.values(),
         settings_module.BACK_HINT,
+        settings_module.GOES_ON_HINT,
         "Game Menu",
         "Resume",
     ]
