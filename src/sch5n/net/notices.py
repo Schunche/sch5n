@@ -63,8 +63,9 @@ def _describe_connect_error_english(
         return f"Could not find {host}. Check the address."
     if isinstance(error, TimeoutError):
         return (
-            f"{target} did not answer. Check the address, that the game is"
-            " open to the network there, and that no firewall blocks it."
+            f"{target} did not answer. Check that the address is right, that"
+            " the game is open to the network there, and that no firewall"
+            " blocks it."
         )
     if isinstance(error, ConnectionRefusedError):
         return (
