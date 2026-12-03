@@ -669,7 +669,7 @@ _VALUE_TEXT: dict[Option, Callable[[App], str]] = {
     Option.MAX_PLAYERS: lambda app: str(app.settings.max_players),
     Option.STEAM: lambda app: _on_off(app.settings.steam),
 } | {
-    option: lambda app, field=field: f"{getattr(app.settings, field)} %"
+    option: lambda app, field=field: f"{getattr(app.settings, field)}%"
     for option, field in VOLUMES.items()
 }
 
@@ -1331,7 +1331,7 @@ class SettingsScene(Scene):
         """
         ui = self.app.ui
         widest = self.app.text.measure(
-            f"{MAX_VOLUME} %", ui.font(SLIDER_VALUE_SIZE)
+            f"{MAX_VOLUME}%", ui.font(SLIDER_VALUE_SIZE)
         )[0]
         return max(
             ui.px(SLIDER_LABEL_WIDTH), widest + ui.px(SLIDER_HEIGHT * 2)
