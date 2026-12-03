@@ -3452,6 +3452,28 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             audio.play("deny", settings)
         if feedback.tool_broke(world, moving=self.inventory_open):
             audio.play("tool_break", settings)
+            self.show_notice(
+                tr("{tool} broke", tool=self._item_name(feedback.tool_name)),
+                UNUSED_NOTICE_TICKS,
+            )
+        elif feedback.tool_worn:
+            audio.play("deny", settings)
+            self.show_notice(
+                tr(
+                    "{tool} is about to break",
+                    tool=self._item_name(feedback.tool_name),
+                ),
+                UNUSED_NOTICE_TICKS,
+            )
+
+    def _item_name(self, name: str) -> str:
+        """Give an item's name in the language in use.
+
+        Returns:
+            str: Its display name.
+
+        """
+        return tr(self.app.content.items[name].spec.name)
 
     def _tick_pickups(self) -> None:
         """Note what the player gained, as popups."""

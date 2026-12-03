@@ -152,6 +152,8 @@
   "You have no {ammo} to shoot": "Nincs lövedéked: {ammo}",
   "You are not hungry": "Nem vagy éhes",
   "Out of reach": "Nem éred el",
+  "{tool} broke": "{tool} eltört",
+  "{tool} is about to break": "{tool} mindjárt eltörik",
   "Too hard: needs a stronger {tool}": "Túl kemény: erősebb {tool} kell hozzá",
   "This needs another tool: {tool}": "Ehhez más szerszám kell: {tool}",
   "Nothing can break this block": "Ezt a blokkot semmi sem töri szét",
