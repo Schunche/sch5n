@@ -64,3 +64,13 @@ def test_finished_lines_match_templates(data: Path) -> None:
     assert translate_line("Bo joined") == "Bo csatlakozott"
     assert translate_line("Exit") == "Kilépés"
     assert translate_line("something else") == "something else"
+
+
+def test_hungarian_writes_a_decimal_comma() -> None:
+    """A fraction has a comma in Hungarian, a point in English."""
+    assert tr("{seconds:.2f} s", seconds=0.5) == "0.50 s"
+    assert tr("Reaches {tiles:g} tiles", tiles=5.5) == "Reaches 5.5 tiles"
+    set_language("hu")
+    assert tr("{seconds:.2f} s", seconds=0.5) == "0,50 mp"
+    assert tr("Reaches {tiles:g} tiles", tiles=5.5) == "Hatótáv: 5,5 mező"
+    assert tr("Damage {damage}", damage=7) == "Sebzés 7"

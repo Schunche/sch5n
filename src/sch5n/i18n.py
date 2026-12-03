@@ -32,6 +32,8 @@ LANGUAGES: dict[str, str] = {"en": "English", "hu": "Magyar"}
 """Language codes and their names in their own language."""
 DEFAULT_LANGUAGE = "en"
 CATALOG_DIR = "lang"
+DECIMAL_COMMA = frozenset({"hu"})
+"""Languages that write 0,5 where English writes 0.5."""
 
 _language = DEFAULT_LANGUAGE
 _touch = False
@@ -53,6 +55,21 @@ USAGE_VALUES = frozenset({"usage"})
 its argument names in brackets are translated, the command and the words
 the player types are not."""
 _ARGUMENT = re.compile(r"[<\[][^<>\[\]]*[>\]]")
+
+
+class _Decimal(float):
+    """A number that is written with a decimal comma."""
+
+    __slots__ = ()
+
+    def __format__(self, spec: str) -> str:
+        """Format like a float, with a comma for the point.
+
+        Returns:
+            str: The number as the format spec writes it.
+
+        """
+        return super().__format__(spec).replace(".", ",")
 
 
 def language() -> str:
@@ -159,6 +176,11 @@ def tr(text: str, /, **values: Any) -> str:  # ruff: ignore[any-type]
     result = _catalog.get(text, text)
     if _touch:
         result = for_touch(result, _language)
+    if _language in DECIMAL_COMMA:
+        values = {
+            key: _Decimal(value) if type(value) is float else value
+            for key, value in values.items()
+        }
     return result.format(**values) if values else result
 
 
