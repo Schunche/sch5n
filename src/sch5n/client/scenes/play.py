@@ -3860,20 +3860,32 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             return
         players = self.world.players.values()
         asleep = sum(player.sleeping for player in players)
+        total = len(self.world.players)
+        size = app.ui.font(NOTICE_SIZE)
+        style = TextStyle(
+            size=size,
+            color=rgba(app.ui.color("text"), self.sleep_fade),
+            anchor=Anchor.CENTER,
+        )
+        top = h * SLEEP_TEXT_SHARE
         app.text.draw_shadowed(
             app.batch,
-            tr(
-                "Sleeping... {asleep}/{total}",
-                asleep=asleep,
-                total=len(self.world.players),
-            ),
-            (w / 2, h * SLEEP_TEXT_SHARE),
-            TextStyle(
-                size=app.ui.font(NOTICE_SIZE),
-                color=rgba(app.ui.color("text"), self.sleep_fade),
-                anchor=Anchor.CENTER,
-            ),
+            tr("Sleeping... {asleep}/{total}", asleep=asleep, total=total),
+            (w / 2, top),
+            style,
         )
+        if asleep < total:
+            # The night only runs on once nobody is left up.
+            line = tr("The night passes once everyone is in bed")
+            app.text.draw_shadowed(
+                app.batch,
+                app.text.fit(line, size, w - 2 * app.ui.px(PANEL_PAD)),
+                (w / 2, top + 1.5 * self._line_height(size)),
+                replace(
+                    style,
+                    color=rgba(app.ui.color("text_dim"), self.sleep_fade),
+                ),
+            )
         self._leave_bed_button().draw(
             app.batch, app.text, app.ui, self._pointer()
         )
