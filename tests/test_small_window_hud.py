@@ -23,7 +23,7 @@ from sch5n.client.scenes.settings import Page, SettingsScene
 from sch5n.client.window import ScrollEvent, WindowError
 from sch5n.game.config import GameMode
 from sch5n.game.inventory import HOTBAR_SIZE
-from sch5n.i18n import set_language
+from sch5n.i18n import set_language, tr
 from tests.ui_rig import EXTREME_SIZES, Rig, flaws, hud_flaws, open_app
 
 if TYPE_CHECKING:
@@ -31,6 +31,10 @@ if TYPE_CHECKING:
 
     from sch5n.client.app import App
 
+LONG_NOTICE = (
+    "Could not open to LAN: {error}. A firewall or security program may be "
+    "blocking the game."
+)
 WARMUP = 20
 SETTLE = 4
 BENCH_SIDE = 3
@@ -71,6 +75,8 @@ def rig(app: App) -> Iterator[Rig]:
     play = PlayScene.singleplayer(app)
     app.scene = play
     play.on_enter()
+    # A long notice is up all the while: it wraps and must keep clear too.
+    play.show_notice(tr(LONG_NOTICE, error="Address already in use"), 1 << 30)
     rigging = Rig(app)
     play.mouse.clock = lambda: rigging.now
     rigging.frames(WARMUP)
