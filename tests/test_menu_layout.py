@@ -514,3 +514,34 @@ def test_field_labels_have_room_and_the_empty_list_text_stays_inside(
         app.update_settings(language="en")
         app.batch.ui_pixel = app.gui_pixel()
         app.ui.scale = factor(app.batch.ui_pixel)
+
+
+@pytest.mark.parametrize("language", ["en", "hu"])
+def test_every_new_world_hint_fits_the_one_line_of_a_low_window(
+    app: App, language: str
+) -> None:
+    """At 800x360 the hint under the choices is not cut with dots."""
+    real = app.screen
+    app.update_settings(language=language)
+    app.screen = (800, 360)
+    app.batch.ui_pixel = app.gui_pixel()
+    app.ui.scale = factor(app.batch.ui_pixel)
+    try:
+        menu = MainMenu(app)
+        new = NewWorldScene(app, WorldsScene(app, back=menu), menu)
+        new.layout()
+        inner = new.panel.w - 2 * app.ui.px(PANEL_PADDING)
+        size = app.ui.font(TEXT_SIZE)
+        too_long = []
+        for choice in ("terrain", "mode", "difficulty", "cheats"):
+            for _ in range(len(Difficulty) * 2):
+                hint = new._hint(choice)  # ruff: ignore[private-member-access]
+                if app.text.measure(hint, size)[0] > inner:
+                    too_long.append(hint)
+                new._act(choice)  # ruff: ignore[private-member-access]
+        assert not too_long
+    finally:
+        app.screen = real
+        app.update_settings(language="en")
+        app.batch.ui_pixel = app.gui_pixel()
+        app.ui.scale = factor(app.batch.ui_pixel)

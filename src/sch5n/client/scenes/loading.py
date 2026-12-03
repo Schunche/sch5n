@@ -46,10 +46,7 @@ if TYPE_CHECKING:
 
 SHOW_AFTER = 0.15
 """Seconds a job may take before this screen replaces the previous one."""
-TITLE_Y = 60
-TITLE_SIZE = 32
 DIM = 0.55
-PANEL_TOP = 100
 HEADING_SIZE = 22
 STAGE_SIZE = 16
 HINT_SIZE = 14
@@ -120,8 +117,13 @@ class LoadingScene[T](Scene):
         px = style.px
         height = style.button_height()
         width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
+        panel_height = self._panel_height()
+        # Panel and button are centered in the window as one block, not
+        # left up under where the previous screen's title was.
+        block = panel_height + px(PANEL_PADDING) + height
+        top = max(px(GAP), (h - block) / 2)
         self.panel = aligned_rect(
-            ((w - width) / 2, px(PANEL_TOP)), (width, self._panel_height())
+            ((w - width) / 2, top), (width, panel_height)
         )
         footer_y = min(
             self.panel.bottom + px(PANEL_PADDING), h - height - px(GAP)

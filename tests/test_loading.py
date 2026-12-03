@@ -449,6 +449,25 @@ def test_the_panel_fits_its_lines_with_or_without_the_hint(
         release.set()
 
 
+def test_the_panel_and_cancel_button_are_centered_in_the_window(
+    app: App,
+) -> None:
+    """Not left up at the top: the block of both sits in the middle."""
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    try:
+        scene.layout()
+        _, h = app.screen
+        top = scene.panel.y
+        bottom = max(b.rect.bottom for b in scene.buttons)
+        assert top > 0
+        assert top == pytest.approx(h - bottom, abs=2)
+    finally:
+        scene.job.task.cancel()
+        release.set()
+
+
 def test_the_screen_behind_a_quick_job_makes_no_button_sounds(
     app: App,
 ) -> None:

@@ -355,6 +355,9 @@ class NewWorldScene(Scene):
                 # A window as narrow as the toggles: less padding at the
                 # sides leaves them more room.
                 pad = min(pad, px(GAP))
+        if self.app.screen[1] < LOW_WINDOW:
+            # The hint has a single line there: all the width there is.
+            width = room
         return width, (w - width) / 2 + pad, width - 2 * pad
 
     def _panel_height(self, *, two_columns: bool, label: float) -> float:
