@@ -880,7 +880,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.save()
         except Exception as error:  # ruff: ignore[blind-except]
             log_failed_save(
-                f"Saving the world to {self.save_path} failed", error
+                "Saving the world to %s failed", error, self.save_path
             )
             return self._save_advice(error)
         self._save_failed = False

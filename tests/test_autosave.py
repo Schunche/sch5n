@@ -7,6 +7,8 @@ import errno
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
 from sch5n.world.save import describe_save_error
 from sch5n.world.saver import BackgroundSaver
@@ -151,6 +153,17 @@ def test_save_and_quit_stays_in_the_game_when_the_save_fails() -> None:
     assert not scene._left  # ruff: ignore[private-member-access]
     scene.server = _Server()  # type: ignore[assignment]
     assert scene.save_before_leaving() is None
+
+
+def test_a_failed_save_is_logged_even_if_its_path_holds_a_percent_sign(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The path is a logging argument, not part of the format."""
+    scene = _scene(_Server(fail=True))
+    scene.save_path = Path("100%s of worlds") / "Home.sch5n"
+    scene.save_before_leaving()
+    (record,) = [r for r in caplog.records if "Saving the world" in r.msg]
+    assert "100%s of worlds" in record.getMessage()
 
 
 def test_a_guest_has_nothing_to_save_before_leaving() -> None:
