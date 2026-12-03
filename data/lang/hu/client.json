@@ -15,7 +15,7 @@
   "This copy of the game has no Steam support": "A játék ez a példánya nem támogatja a Steamet",
   "Could not use: {names}": "Nem használható: {names}",
  "it has {have} of the {wanted} frames": "{have} képkockája van a szükséges {wanted} helyett",
- "Could not use {name}: {reason}": "Nem használható: {name}: {reason}",
+ "Could not use {name}: {reason}": "{name} nem használható. A hibaüzenet: {reason}",
  "{pack}: {file} cannot be used ({reason}); the game's own is used": "{pack}: {file} nem használható ({reason}); a játék saját fájlja marad",
  "{pack}: {file} and {count} more cannot be used ({reason}); the game's own are used": "{pack}: {file} és még {count} fájl nem használható ({reason}); a játék saját fájljai maradnak",
   "Cannot {what}: {error}": "Nem sikerült: {what}. Részletek: {error}",
