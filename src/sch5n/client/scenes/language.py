@@ -22,7 +22,8 @@ from sch5n.client.ui import (
     specs,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent
-from sch5n.i18n import LANGUAGES
+from sch5n.game.config import DEFAULT_PLAYER_NAME
+from sch5n.i18n import LANGUAGES, tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
@@ -99,7 +100,16 @@ class LanguageScene(Scene):
         """Save the language and go on."""
         if code in LANGUAGES:
             self.app.update_settings(language=code)
+            self._translate_default_name()
             self.app.switch(self.then())
+
+    def _translate_default_name(self) -> None:
+        """Give a player who has no name yet the language's word for one."""
+        if self.app.settings.player_name != DEFAULT_PLAYER_NAME:
+            return
+        name = tr(DEFAULT_PLAYER_NAME)
+        if name != DEFAULT_PLAYER_NAME:
+            self.app.update_settings(player_name=name)
 
     def render(self) -> None:
         """Draw the screen."""

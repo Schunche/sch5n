@@ -25,6 +25,9 @@ MAX_NAME_LENGTH = 24
 MIN_PLAYERS = 2
 MAX_PLAYERS = 16
 """Most players one server takes, the host included."""
+DEFAULT_PLAYER_NAME = "Player"
+"""The name of a player who has not picked one; the language question
+changes it to the language's word for a player."""
 MAX_RECENT_SERVERS = 5
 """Addresses remembered on the multiplayer screen."""
 
@@ -636,7 +639,9 @@ class Settings(_Model):
     effects_volume: int = Field(default=80, ge=0, le=100)
     ambience_volume: int = Field(default=70, ge=0, le=100)
     player_name: str = Field(
-        default="Player", min_length=1, max_length=MAX_NAME_LENGTH
+        default=DEFAULT_PLAYER_NAME,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH,
     )
     """Shown to other players in multiplayer."""
     multiplayer_port: int = Field(default=DEFAULT_PORT, ge=1, le=MAX_PORT)
@@ -710,7 +715,7 @@ class Settings(_Model):
         """
         if not isinstance(value, str):
             return value
-        return sanitize(value, MAX_NAME_LENGTH) or "Player"
+        return sanitize(value, MAX_NAME_LENGTH) or DEFAULT_PLAYER_NAME
 
     @field_validator("recent_servers", mode="after")
     @classmethod

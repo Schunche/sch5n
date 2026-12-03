@@ -568,6 +568,21 @@ def test_follow_steam_waits_for_the_language_pick(
     scene.on_exit()
 
 
+def test_the_language_pick_names_a_new_player_in_that_language(
+    app: App,
+) -> None:
+    """The default name becomes the language's word; a chosen one stays."""
+    app.update_settings(player_name="Player")
+    picker = LanguageScene(app, lambda: MainMenu(app))
+    picker.on_button("en")
+    assert app.settings.player_name == "Player"
+    picker.on_button("hu")
+    assert app.settings.player_name == "Játékos"
+    app.update_settings(player_name="Bob")
+    picker.on_button("hu")
+    assert app.settings.player_name == "Bob"
+
+
 def test_follow_steam_notices_reach_the_game(
     app: App, steam: FakeSteam, monkeypatch: pytest.MonkeyPatch
 ) -> None:
