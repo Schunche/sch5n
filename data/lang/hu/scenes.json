@@ -367,6 +367,7 @@
  "Leaves the server and goes to the main menu.": "Elhagyja a szervert, és a főmenübe lép.",
  "Goes to the main menu and gives up what was not saved.": "A főmenübe lép, és eldobja, ami nincs elmentve.",
  "Back to the game. Esc does the same.": "Vissza a játékba. Az Esc ugyanezt teszi.",
+ "Back to the game.": "Vissza a játékba.",
  "The game does not pause while this menu is open.": "A játék nem áll meg, amíg ez a menü nyitva van.",
  "Syncs frames to the screen: no tearing, and the rate follows it.": "Együtt frissül a képernyővel: nincs szakadás, a ráta követi.",
  "Most frames a second when VSync is off. Lower saves power.": "Legfeljebb ennyi képkocka másodpercenként VSync nélkül. Kevesebb energiát fogyaszt.",

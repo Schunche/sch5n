@@ -51,6 +51,10 @@ VARIANTS: dict[str, str] = {
         "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
         " it, tap to place."
     ),
+    "Back to the game. Esc does the same.": "Back to the game.",
+    "Commands (type / to browse them, Tab to complete):": (
+        "Commands (type / to browse them):"
+    ),
     "No saved worlds yet. Press New world.": (
         "No saved worlds yet. Tap New world."
     ),

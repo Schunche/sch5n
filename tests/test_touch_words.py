@@ -218,3 +218,19 @@ def test_the_first_tip_names_the_stick_and_the_finger(language: str) -> None:
     assert "{" not in tip
     assert tip != tip_text(BASICS)
     assert ("Hold a finger" if language == "en" else "Tartsd az ujjad") in tip
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_hints_name_no_esc_or_tab_key_on_a_touch_screen(
+    language: str,
+) -> None:
+    """The Resume hint and the command list: no Esc and no Tab to press."""
+    set_language(language)
+    set_touch(on=True)
+    for text in (
+        "Back to the game. Esc does the same.",
+        "Commands (type / to browse them, Tab to complete):",
+    ):
+        shown = tr(text)
+        assert translate_line(text) == shown
+        assert not re.search(r"Esc|Tab", shown), shown

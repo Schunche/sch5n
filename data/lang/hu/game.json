@@ -1,6 +1,7 @@
 {
  "Open the chat and scroll up (PgUp) to read the list from the top.": "Nyisd meg a csevegést, és görgess fel (PgUp), hogy a lista elejétől olvashasd.",
  "Commands (type / to browse them, Tab to complete):": "Parancsok (a / beírásával böngészheted őket, Tabbal egészítheted ki):",
+ "Commands (type / to browse them):": "Parancsok (a / beírásával böngészheted őket):",
  "T, Enter or / opens the chat, Esc closes it.": "A T, az Enter vagy a / megnyitja a csevegést, az Esc bezárja.",
  "Tap Chat to open the chat.": "Koppints az Üzenet gombra a csevegés megnyitásához.",
  "Open the chat with {keys} or /, close it with Esc.": "Csevegés megnyitása: {keys} vagy /, bezárás: Esc.",
