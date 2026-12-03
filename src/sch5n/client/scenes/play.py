@@ -4400,9 +4400,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 return
             tile = under[0]
         tilemap = self.world.tilemap
+        controls = self._controls()
         text = block_hint(
             tilemap.blocks.get(tilemap.get(*tile)),
-            tr(self._controls().place),
+            tr(controls.place),
+            controls,
         )
         if text is not None:
             self.hud.draw_tooltip(

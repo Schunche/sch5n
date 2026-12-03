@@ -166,6 +166,8 @@
   "{key}: read or write": "{key}: olvasás vagy írás",
   "{key}: set the rally point": "{key}: gyülekezőpont kijelölése",
   "{key} with raw food: cook it": "{key} nyers étellel: megsütés",
+  "{key}: craft here": "{key}: barkácsolás itt",
+  "Hold {key}: climb": "{key} nyomva tartva: mászás",
   "This cannot be smelted": "Ez nem olvasztható meg",
   "Take the result out first": "Előbb vedd ki az eredményt",
   "Add fuel to start smelting": "Tegyél be tüzelőt az olvasztáshoz",
