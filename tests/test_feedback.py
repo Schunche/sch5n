@@ -308,6 +308,19 @@ def test_a_chest_that_closes_because_the_player_left_is_told(
     assert world.chest_tile is None
     assert feedback.chest_left(world, player)
     assert not feedback.chest_left(world, player)
+    # Back at the chest and opened, then lost by dying and respawning
+    # elsewhere: no word.
+    body.x -= 20 * SIZE
+    step(server, [alice], 3)
+    alice.open_chest(*chest)
+    step(server, [alice], 3)
+    assert world.chest_tile == chest
+    assert not feedback.chest_left(world, player)
+    server.game.players[world.local_id].deaths += 1  # type: ignore[index]
+    body.x += 20 * SIZE
+    step(server, [alice], 3)
+    assert world.chest_tile is None
+    assert not feedback.chest_left(world, player)
 
 
 def test_a_build_that_works_after_a_refusal_ends_its_sign(
