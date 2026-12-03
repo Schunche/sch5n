@@ -13,6 +13,7 @@ import threading
 from dataclasses import dataclass
 from importlib.util import find_spec
 from itertools import chain
+from time import monotonic
 from typing import TYPE_CHECKING, override
 
 import ifaddr
@@ -38,6 +39,15 @@ if TYPE_CHECKING:
 
 SERVICE_TYPE = "_sch5n._tcp.local."
 RESOLVE_TIMEOUT_MS = 3000
+CHECK_SECONDS = 20.0
+"""How long a listed game may go unheard before the list asks it again.
+Listeners are only told when a game appears, changes or says goodbye, and
+the records they keep outlive a crash by 75 minutes (and by at least 19 on
+python-zeroconf, which raises a short lifetime)."""
+CHECK_TIMEOUT_MS = 1500
+"""How long a game gets to answer a check."""
+CHECKS_MISSED = 2
+"""Unanswered checks after which a game leaves the list."""
 _SERVICE_NAME_LIMIT = 60
 """mDNS instance names may be 63 bytes long."""
 HAS_PSUTIL = find_spec("psutil") is not None
@@ -324,6 +334,13 @@ class Browser:
         """Start browsing in the background."""
         self._lock = threading.Lock()
         self._games: dict[str, LanGame] = {}
+        self._heard: dict[str, float] = {}
+        """When each listed game was last announced or answered a check."""
+        self._missed: dict[str, int] = {}
+        """Checks each game did not answer in a row. Games over
+        `CHECKS_MISSED` are off the list but still asked, so one that was
+        only slow comes back."""
+        self._checking = False
         self._zeroconf: Zeroconf | None = None
         self._browser: ServiceBrowser | None = None
         self._closed = False
@@ -349,17 +366,91 @@ class Browser:
         """Remember an announced game."""
         with self._lock:
             self._games[key] = game
+            self._heard[key] = monotonic()
+            self._missed.pop(key, None)
 
     def lost(self, key: str) -> None:
         """Forget a game that is no longer announced."""
         with self._lock:
             self._games.pop(key, None)
+            self._heard.pop(key, None)
+            self._missed.pop(key, None)
 
     @property
     def games(self) -> list[LanGame]:
-        """Games found so far, by name."""
+        """Games found so far, by name, except those that stopped answering.
+
+        Asking the games again happens in the background, now and then.
+        """
         with self._lock:
-            return sorted(self._games.values(), key=lambda g: g.name)
+            listed = sorted(
+                (
+                    game
+                    for key, game in self._games.items()
+                    if self._missed.get(key, 0) < CHECKS_MISSED
+                ),
+                key=lambda g: g.name,
+            )
+            due = not self._checking and any(
+                monotonic() - heard > CHECK_SECONDS
+                for heard in self._heard.values()
+            )
+            self._checking = self._checking or due
+        if due:
+            _in_background(self._check, "sch5n-check")
+        return listed
+
+    def _check(self) -> None:
+        """Ask the games not heard from lately whether they are still there.
+
+        A game that crashed, or lost its network, says no goodbye, so
+        nothing else takes it off the list. The question goes out on a
+        socket of its own: one with no memory of the answers it heard.
+        """
+        try:
+            with self._lock:
+                stale = [
+                    key
+                    for key, heard in self._heard.items()
+                    if monotonic() - heard > CHECK_SECONDS
+                ]
+            try:
+                zeroconf = Zeroconf(ip_version=IPVersion.V4Only)
+            except (OSError, ZeroconfError) as error:
+                LOGGER.debug("Could not check the games: %s", error)
+                return
+            try:
+                for key in stale:
+                    with self._lock:
+                        if self._closed:
+                            return
+                    info = ServiceInfo(SERVICE_TYPE, key)
+                    # Any answer shows the game is there, even a partial one.
+                    answered = (
+                        info.request(zeroconf, CHECK_TIMEOUT_MS)
+                        or info.port is not None
+                    )
+                    self.checked(key, answered=answered)
+            finally:
+                zeroconf.close()
+        finally:
+            with self._lock:
+                self._checking = False
+
+    def checked(self, key: str, *, answered: bool) -> None:
+        """Note whether a game answered the question whether it is there."""
+        with self._lock:
+            if key not in self._games:
+                return
+            if answered:
+                self._heard[key] = monotonic()
+                self._missed.pop(key, None)
+                return
+            self._heard[key] = monotonic()
+            missed = self._missed.get(key, 0) + 1
+            self._missed[key] = missed
+            if missed == CHECKS_MISSED:
+                LOGGER.info("%r does not answer, so it left the list", key)
 
     def close(self) -> None:
         """Stop browsing."""

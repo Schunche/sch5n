@@ -14,6 +14,7 @@ import pytest
 from sch5n.client import keys
 from sch5n.client.app import App, Options
 from sch5n.client.scenes import multiplayer
+from sch5n.client.scenes.language import LanguageScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.multiplayer import (
     MultiplayerScene,
@@ -540,6 +541,27 @@ def test_follow_steam_opens_the_screen_elsewhere(
     """From the menu, a join screen opens for the lobby."""
     steam.request = LOBBY
     follow_steam(app, MainMenu(app))
+    scene = app.pending_scene
+    assert isinstance(scene, MultiplayerScene)
+    assert scene.steam_lobby == LOBBY
+    scene.on_exit()
+
+
+def test_follow_steam_waits_for_the_language_pick(
+    app: App, steam: FakeSteam
+) -> None:
+    """An invite accepted on the language question is joined after it."""
+    steam.request = LOBBY
+    picker = LanguageScene(app, lambda: MainMenu(app))
+    before = app.pending_scene
+    follow_steam(app, picker)
+    assert app.pending_scene is before
+    assert steam.request == LOBBY  # still waiting
+    picker.on_button("en")
+    menu = app.pending_scene
+    assert menu is not None
+    assert menu is not before
+    follow_steam(app, menu)
     scene = app.pending_scene
     assert isinstance(scene, MultiplayerScene)
     assert scene.steam_lobby == LOBBY

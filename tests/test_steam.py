@@ -479,6 +479,14 @@ def test_failed_lobby_tells_the_player() -> None:
     assert fake.invited == []
     assert steam.take_notice()
     assert not steam.take_notice()
+    # The menu must not keep offering to close what never opened.
+    assert steam.lobby_failed
+    fake.no_lobby = False
+    steam.host_lobby("My world", 4)  # asked again: Open to Friends
+    assert not steam.lobby_failed
+    fake.finish()
+    assert steam.hosting
+    assert not steam.lobby_failed
 
 
 def test_joining_a_friends_lobby_finds_the_host() -> None:

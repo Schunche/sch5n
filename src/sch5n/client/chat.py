@@ -53,6 +53,10 @@ ROW_SHADE = 0.5
 rest is black, so the colours of the lines read over a bright noon sky."""
 LINE_GAP = 2
 PADDING = 8
+COUNTER_ROOM = 20
+"""The counter of typed characters shows when this few are left."""
+COUNTER_FLASH = 0.5
+"""Seconds the counter flashes after typing was refused."""
 SHOWN_LINES = 8
 """Lines visible at once while typing."""
 RECENT_LINES = 6
@@ -571,6 +575,9 @@ class ChatBox:
         self.entries: list[Entry] = []
         self.open = False
         self.edit = TextEdit("", MAX_CHAT_LENGTH)
+        self.refused_at: float | None = None
+        """When typing last hit the longest message (`time.monotonic`), for
+        the counter to flash."""
         self.scroll = 0
         """Lines scrolled back from the newest."""
         self.complete: Callable[[str], list[str]] = lambda _text: []
@@ -646,8 +653,40 @@ class ChatBox:
         self._recall = None
 
     def type(self, chars: str) -> None:
-        """Add printable characters, up to the longest message."""
+        """Add printable characters, up to the longest message.
+
+        What does not fit is dropped, and the counter flashes.
+        """
+        before = len(self.edit.text)
+        selected = len(self.edit.selected_text())
         self.edit.type(chars)
+        wanted = sum(c.isprintable() for c in chars)
+        if len(self.edit.text) - before + selected < wanted:
+            self.refused_at = time.monotonic()
+
+    def _counter(self) -> str:
+        """Tell how much of the longest message is typed, near the limit.
+
+        Returns:
+            str: Like "152/160"; empty while there is plenty of room.
+
+        """
+        used = len(self.edit.text)
+        if used + COUNTER_ROOM < MAX_CHAT_LENGTH:
+            return ""
+        return f"{used}/{MAX_CHAT_LENGTH}"
+
+    def _flashing(self) -> bool:
+        """Whether typing was just refused for being too long.
+
+        Returns:
+            bool: True for a moment after the limit was hit.
+
+        """
+        return (
+            self.refused_at is not None
+            and time.monotonic() - self.refused_at < COUNTER_FLASH
+        )
 
     def insert_item(self, name: str) -> None:
         """Put a link to an item at the caret, opening the box if needed."""
@@ -1012,15 +1051,18 @@ class ChatBox:
                 radius=4,
                 border=1.5,
             )
+            count_w = self._draw_counter(
+                batch, text, style, Rect(margin, field_y, field_w, field_h)
+            )
             self._draw_field(
                 batch,
                 text,
                 style,
                 (margin + 2 * PADDING, field_y + field_h / 2),
-                field_w - 3 * PADDING,
+                field_w - 3 * PADDING - count_w,
                 caret=caret,
             )
-            self._draw_scrolled(batch, text, style, self.field_rect)
+            self._draw_scrolled(batch, text, style, self.field_rect, count_w)
 
     def _draw_button(
         self,
@@ -1348,16 +1390,48 @@ class ChatBox:
                 rgba(style.color("text")),
             )
 
+    def _draw_counter(
+        self, batch: SpriteBatch, text: TextRenderer, style: Style, field: Rect
+    ) -> float:
+        """Queue the count of typed characters, at the end of the field.
+
+        Returns:
+            float: The width it takes, for the typed text to keep clear.
+
+        """
+        label = self._counter()
+        if not label:
+            return 0
+        width = text.measure(label, TEXT_SIZE)[0] + PADDING
+        if self._flashing():
+            color = style.color("accent")
+        elif len(self.edit.text) >= MAX_CHAT_LENGTH:
+            color = style.color("text")
+        else:
+            color = style.color("text_dim")
+        height = text.measure(label, TEXT_SIZE)[1]
+        text.draw(
+            batch,
+            label,
+            (field.right - PADDING, field.y + (field.h - height) / 2),
+            TextStyle(
+                size=TEXT_SIZE, color=rgba(color), anchor=Anchor.TOP_RIGHT
+            ),
+        )
+        return width
+
     def _draw_scrolled(
         self,
         batch: SpriteBatch,
         text: TextRenderer,
         style: Style,
         field: Rect,
+        keep_clear: float,
     ) -> None:
         """Say at the end of the box how far back the lines are scrolled.
 
-        Nothing is said when the typed text would run under it.
+        Nothing is said when the typed text would run under it. `keep_clear`
+        is the width at the end that the counter takes.
         """
         if not self.scroll:
             return
@@ -1366,7 +1440,7 @@ class ChatBox:
             if self.scroll > 1
             else tr("1 newer line (PgDn)")
         )
-        room = field.w - 2 * PADDING
+        room = field.w - 2 * PADDING - keep_clear
         taken = text.measure(self.edit.text, TEXT_SIZE)[0]
         width, height = text.measure(label, TEXT_SIZE)
         if taken + width + 2 * PADDING > room:
@@ -1374,7 +1448,10 @@ class ChatBox:
         text.draw(
             batch,
             label,
-            (field.right - PADDING, field.y + (field.h - height) / 2),
+            (
+                field.right - PADDING - keep_clear,
+                field.y + (field.h - height) / 2,
+            ),
             TextStyle(
                 size=TEXT_SIZE,
                 color=rgba(style.color("text_dim")),
