@@ -184,6 +184,10 @@ def test_games_say_how_full_and_how_old_they_are() -> None:
     assert not old.compatible
     assert game_note(old) == "Needs v0.0.1"
     assert "Everyone needs the same version" in refusal(old)
+    # The host is behind: they update, not the player.
+    assert refusal(old).endswith("Ask the host to update.")
+    newer = LanGame("F", "h", 1, protocol=PROTOCOL_VERSION + 1, version="9.9")
+    assert refusal(newer).endswith("Update your game to join.")
     nameless = LanGame("E", "h", 1, protocol=0)
     assert game_note(nameless) == "Other version"
     assert "another version" in refusal(nameless)

@@ -171,6 +171,8 @@
  "{players} playing": "{players} játékos",
  "{name} runs v{theirs} of the game and you run v{yours}. Everyone needs the same version.": "{name} a játék v{theirs} verzióját futtatja, te a v{yours} verziót. Mindenkinek ugyanaz a verzió kell.",
  "{name} runs another version of the game and you run v{yours}. Everyone needs the same version.": "{name} a játék másik verzióját futtatja, te a v{yours} verziót. Mindenkinek ugyanaz a verzió kell.",
+ "Ask the host to update.": "Kérd meg a házigazdát, hogy frissítsen.",
+ "Update your game to join.": "Frissítsd a játékodat a csatlakozáshoz.",
  "{name} is full ({players}/{max}).": "{name} megtelt ({players}/{max}).",
  "your friend's game": "a barátod játéka",
  "Entering the game through Steam": "Belépés a játékba Steamen át",

@@ -44,6 +44,7 @@ from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
 from sch5n.net.client import ClientSession, Dialer, SessionState, parse_address
 from sch5n.net.notices import describe_end, describe_timeout
+from sch5n.net.protocol import PROTOCOL_VERSION
 lazy from sch5n.client.scenes.menu import MainMenu, draw_menu_background
 lazy from sch5n.client.scenes.play import PlayScene
 lazy from sch5n.net.discovery import Browser
@@ -151,19 +152,26 @@ def refusal(game: LanGame) -> str:
     """
     if not game.compatible:
         if game.version:
-            return tr(
+            text = tr(
                 "{name} runs v{theirs} of the game and you run v{yours}."
                 " Everyone needs the same version.",
                 name=game.name,
                 theirs=game.version,
                 yours=__version__,
             )
-        return tr(
-            "{name} runs another version of the game and you run"
-            " v{yours}. Everyone needs the same version.",
-            name=game.name,
-            yours=__version__,
-        )
+        else:
+            text = tr(
+                "{name} runs another version of the game and you run"
+                " v{yours}. Everyone needs the same version.",
+                name=game.name,
+                yours=__version__,
+            )
+        # The protocol is what tells which side is behind.
+        if 0 < game.protocol < PROTOCOL_VERSION:
+            return f"{text} {tr("Ask the host to update.")}"
+        if game.protocol > PROTOCOL_VERSION:
+            return f"{text} {tr("Update your game to join.")}"
+        return text
     if game.full:
         return tr(
             "{name} is full ({players}/{max}).",
