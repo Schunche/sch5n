@@ -492,6 +492,8 @@ class Steam:  # ruff: ignore[too-many-public-methods]
         """The lobby this player is in, for playing with friends."""
         self.hosting = False
         """Whether `lobby` is for this player's own game."""
+        self.lobby_failed = False
+        """Whether the last lobby asked for could not be made."""
         self._creating = False
         self._wanted = False
         """Whether a lobby being made is still wanted."""
@@ -639,6 +641,7 @@ class Steam:  # ruff: ignore[too-many-public-methods]
         if self._backend is None:
             return
         self._wanted = True
+        self.lobby_failed = False
         if self._creating or self.hosting:
             return
         if self.lobby is not None:
@@ -660,6 +663,7 @@ class Steam:  # ruff: ignore[too-many-public-methods]
             return
         if lobby is None:
             self._invite_when_ready = False
+            self.lobby_failed = True
             self.notice = tr("Steam could not make a lobby for friends")
             return
         own = self.own_id()
@@ -754,6 +758,7 @@ class Steam:  # ruff: ignore[too-many-public-methods]
         """Leave the lobby, if in one. Friends can no longer join."""
         self._invite_when_ready = False
         self._wanted = False
+        self.lobby_failed = False
         lobby, self.lobby = self.lobby, None
         if lobby is None:
             return

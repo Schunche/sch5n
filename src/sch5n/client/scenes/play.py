@@ -657,8 +657,16 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     @property
     def friends_open(self) -> bool:
-        """Whether Steam friends may join this hosted game."""
-        return self.server is not None and self.server.friends_open
+        """Whether Steam friends may join this hosted game now.
+
+        Not when Steam could not make the lobby: the world stays set to
+        open (it tries again next time), but the pause menu offers to open.
+        """
+        return (
+            self.server is not None
+            and self.server.friends_open
+            and not self.app.steam.lobby_failed
+        )
 
     def invite_friends(self) -> str:
         """Open the Steam overlay to invite friends into this game.

@@ -1110,6 +1110,9 @@ def follow_steam(app: App, scene: Scene) -> None:
         if game is not scene and hasattr(scene, "message"):
             # The pause menu covers the game, so its notice is not seen.
             scene.message = notice
+            if hasattr(scene, "complain"):
+                scene.complain(notice)
+                scene.layout()  # its friends button may read differently now
         LOGGER.info("%s", notice)
     lobby = steam.take_join_request()
     if lobby is None or lobby == steam.lobby:

@@ -1043,6 +1043,53 @@ def test_the_hint_follows_the_mouse_and_the_footer(
     assert scene._hint() == settings_module.BACK_HINT
 
 
+def test_friends_button_reverts_when_the_lobby_failed() -> None:
+    """A lobby Steam could not make is not "open": offer to open again."""
+    from sch5n.client.scenes.play import PlayScene  # ruff: ignore[import-outside-top-level]
+
+    steam = SimpleNamespace(lobby_failed=False)
+    game = SimpleNamespace(
+        server=SimpleNamespace(friends_open=True),
+        app=SimpleNamespace(steam=steam),
+    )
+    assert PlayScene.friends_open.fget(game)  # pyright: ignore[reportOptionalCall]
+    steam.lobby_failed = True
+    assert not PlayScene.friends_open.fget(game)  # pyright: ignore[reportOptionalCall]
+
+
+def test_a_hint_wins_over_a_stale_message_but_not_an_error(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a click said stays under its own control, not under others."""
+    mouse = [(0.0, 0.0)]
+    monkeypatch.setattr(
+        type(app.window), "mouse_pos", property(lambda _: mouse[0])
+    )
+    scene = SettingsScene(app, back=MainMenu(app), in_game=True)
+    app.switch(scene)
+    scene.show_page(Page.VIDEO)
+    scene.focus.index = None
+    back = next(b for b in scene.buttons if b.id == "back")
+    index = option_index(scene, Option.FPS_LIMIT)
+    row = scene.table.span_rect(index, scene.scroll).center
+    mouse[0] = back.rect.center
+    scene.message = "Others on your network can join at 1.2.3.4:5"
+    # The control that was clicked leaves its message alone ...
+    assert scene._shown_message() == scene.message
+    # ... another one shows its hint, and the message comes back after.
+    mouse[0] = row
+    assert (
+        scene._shown_message()
+        == settings_module.OPTION_HINTS[Option.FPS_LIMIT]
+    )
+    mouse[0] = (-1.0, -1.0)
+    assert scene._shown_message() == scene.message
+    # An error is never replaced.
+    scene.complain("Could not save")
+    mouse[0] = row
+    assert scene._shown_message() == "Could not save"
+
+
 def test_no_hint_in_a_window_with_a_single_message_line(app: App) -> None:
     """The tight layout keeps the page's note instead."""
     scene = open_page(app, Page.VIDEO)
