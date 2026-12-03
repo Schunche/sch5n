@@ -687,6 +687,23 @@ def test_reloading_sees_edited_files_and_icons_show(app: App) -> None:
     toggle_pack(app, "red")
 
 
+def test_reloading_packs_keeps_the_keyboard_focus(app: App) -> None:
+    """F5 and the Reload button leave the focus on the button it was on."""
+    from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.settings import Page, SettingsScene  # ruff: ignore[import-outside-top-level]
+
+    scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
+    stops = scene._stops()  # ruff: ignore[private-member-access]
+    ids = [stop.id for stop in stops]
+    assert {"reload", "row:0"} <= set(ids)
+    for focused in ("reload", "row:0"):
+        scene.focus.index = ids.index(focused)
+        scene.reload_packs()
+        stops = scene._stops()  # ruff: ignore[private-member-access]
+        assert scene.focus.focused(stops) == focused
+    scene.on_exit()
+
+
 def test_a_garbage_pack_icon_is_left_out(
     app: App,
 ) -> None:
