@@ -638,7 +638,9 @@ class RecipeBook:
         if not self.open or grid is None:
             return
         style = hud.style
-        hud.draw_panel(batch, self.rect, self.heading)
+        hud.draw_panel(
+            batch, self.rect, self.heading, title_lit=self.on_title(mouse)
+        )
         totals = have(inventory)
         shown = self.shown
         hovered = self.entry_at(mouse)

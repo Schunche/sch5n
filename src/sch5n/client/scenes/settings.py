@@ -1054,8 +1054,15 @@ class SettingsScene(Scene):
 
     def reload_packs(self) -> None:
         """Load the packs again, to see changes made to their files."""
+        focused = self.focus.focused(self._stops())
         self.app.reload_resources()
         self.show_page(self.page)
+        if focused is not None:
+            # Showing the page again lets go of a row; the keyboard stays
+            # where it was while the row is still there.
+            self.focus.follow(focused, self._stops())
+            if focused.startswith("row:") and self.focus.index is not None:
+                self._reveal(int(focused.removeprefix("row:")))
         if self.app.resource_notice:
             self.complain(self.app.resource_notice)
         else:

@@ -63,6 +63,7 @@ from sch5n.client.scenes.worlds import WorldsScene
 from sch5n.client.soundscape import tile_sound
 from sch5n.client.style import BUTTON_PADDING
 from sch5n.client.ui import (
+    FIELD_LABEL_SIZE,
     FOOTER_MARGIN,
     GAP,
     PLATE_PAD,
@@ -2051,6 +2052,36 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     assert (opened != closed).any()
     play.on_event(MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.PRESS, 0, pos))
     assert not play.book.open
+    play.leave()
+
+
+def test_recipe_book_title_lights_up_under_the_mouse(app: App) -> None:
+    """The title that filters by station is underlined when pointed at."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    play.book.open = True
+    book = play.book
+    assert book.usable
+    on_title = (book.rect.x + 8.0, book.rect.y + 8.0)
+    assert book.on_title(on_title)
+    assert not book.on_title((0.0, 0.0))
+
+    def frame(mouse: tuple[float, float]) -> np.ndarray:
+        """Draw the book with the mouse at a place.
+
+        Returns:
+            np.ndarray: The rendered pixels.
+
+        """
+        app.clear((0, 0, 0))
+        app.batch.begin(app.screen)
+        book.draw(app.batch, play.hud, play.world.inventory, mouse)
+        app.batch.flush()
+        return read_pixels(app)
+
+    assert (frame(on_title) != frame((0.0, 0.0))).any()
     play.leave()
 
 
@@ -4836,6 +4867,34 @@ def test_text_fields_light_up_under_the_mouse(app: App) -> None:
     over = inside_color(centre)
     assert not field.contains((0, 0))
     assert over.sum() > away.sum()
+
+
+def test_a_full_field_keeps_its_count_clear_of_its_label(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long label is cut short rather than run into the "64/64" count."""
+    field = TextField(
+        "f", "Server address (host or host:port)", Rect(100, 100, 200, 36)
+    )
+    field.text = "a" * 64
+    drawn: list[str] = []
+    real = app.text.draw
+
+    def spy(batch: SpriteBatch, text: str, *args: object) -> None:
+        drawn.append(text)
+        real(batch, text, *args)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(app.text, "draw", spy)
+    app.batch.begin(app.screen)
+    field.draw(app.batch, app.text, app.ui, focused=True, caret=False)
+    app.batch.flush()
+    label, count = drawn[0], drawn[1]
+    assert count == "64/64"
+    assert label != field.label
+    assert label.endswith(("...", "\u2026"))
+    size = app.ui.font(FIELD_LABEL_SIZE)
+    used = app.text.measure(label, size)[0] + app.text.measure(count, size)[0]
+    assert used < field.rect.w
 
 
 def test_worlds_panel_fits_its_content(app: App, tmp_path: Path) -> None:

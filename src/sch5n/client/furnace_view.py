@@ -48,6 +48,8 @@ ARROW = (
 """The arrow, drawn like the crafting one."""
 COLD = (60, 52, 70)
 """What an empty flame or an unfilled arrow looks like."""
+COLD_LIT = (105, 95, 120)
+"""The unfilled part of the arrow while the mouse is on it."""
 HOT = (255, 170, 50)
 EMBERS = 4
 EMBER_RISE = 3.0
@@ -120,8 +122,13 @@ def draw_arrow(
     center: tuple[float, float],
     cell: float,
     percent: int,
+    *,
+    lit: bool = False,
 ) -> None:
-    """Draw the arrow, filled from the left as much as is smelted."""
+    """Draw the arrow, filled from the left as much as is smelted.
+
+    `lit` brightens the unfilled part, for the mouse being on it.
+    """
     width, height = len(ARROW[0]), len(ARROW)
     left = center[0] - width * cell / 2
     top = center[1] - height * cell / 2
@@ -130,7 +137,7 @@ def draw_arrow(
         for column, mark in enumerate(line):
             if mark != "#":
                 continue
-            color = HOT if column < filled else COLD
+            color = HOT if column < filled else COLD_LIT if lit else COLD
             batch.shape(
                 (left + column * cell, top + row * cell, cell, cell),
                 rgba(color),
@@ -155,12 +162,14 @@ def arrow_rect(slots: tuple[Rect, Rect, Rect], cell: float) -> Rect:
     )
 
 
-def draw_furnace(
+def draw_furnace(  # ruff: ignore[too-many-arguments]
     batch: SpriteBatch,
     slots: tuple[Rect, Rect, Rect],
     cell: float,
     state: tuple[int, int],
     now: float,
+    *,
+    arrow_lit: bool = False,
 ) -> None:
     """Draw the flame between ore and fuel and the arrow to the result."""
     ore, fuel, result = slots
@@ -177,6 +186,7 @@ def draw_furnace(
         ((ore.right + result.x) / 2, result.y + result.h / 2),
         cell,
         progress,
+        lit=arrow_lit,
     )
 
 

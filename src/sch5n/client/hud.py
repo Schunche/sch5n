@@ -1027,10 +1027,18 @@ class Hud:
             rgba(self.style.color("text"), HINT_ALPHA),
         )
 
-    def draw_panel(self, batch: SpriteBatch, rect: Rect, title: str) -> None:
+    def draw_panel(
+        self,
+        batch: SpriteBatch,
+        rect: Rect,
+        title: str,
+        *,
+        title_lit: bool = False,
+    ) -> None:
         """Frame an area on its own, with a title strip on top.
 
-        The frame and title follow the GUI scale (`Style.px`).
+        The frame and title follow the GUI scale (`Style.px`). A title that
+        can be clicked is underlined while `title_lit` is set.
         """
         style = self.style
         px = style.px
@@ -1052,16 +1060,24 @@ class Hud:
             radius=px(6),
             border=px(2),
         )
+        size = style.font(style.button.font_size)
+        middle = rect.y + strip / 2 + px(2)
         self.text.draw(
             batch,
             title,
-            (rect.x + pad, rect.y + strip / 2 + px(2)),
+            (rect.x + pad, middle),
             TextStyle(
-                size=style.font(style.button.font_size),
+                size=size,
                 color=rgba(style.color("accent")),
                 anchor=Anchor.MIDDLE_LEFT,
             ),
         )
+        if title_lit:
+            width, height = self.text.measure(title, size)
+            batch.shape(
+                (rect.x + pad, middle + height / 2, width, px(1)),
+                rgba(style.color("accent")),
+            )
 
     def draw_crafting(  # ruff: ignore[too-many-arguments]
         self,

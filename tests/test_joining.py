@@ -202,6 +202,25 @@ def test_recent_servers_are_newest_first_without_repeats() -> None:
     assert len({entry.address for entry in again}) == MAX_RECENT_SERVERS
 
 
+def test_a_restarted_server_replaces_its_old_port() -> None:
+    """The same world on the same host under a new port is listed once."""
+    recent = [
+        RecentServer(address="192.168.0.4:5000", name="Pond"),
+        RecentServer(address="192.168.0.4:5001", name="Other"),
+        RecentServer(address="192.168.0.9:5002", name="Pond"),
+        RecentServer(address="[::1]:5003", name="Pond"),
+    ]
+    recent = remember_server(recent, "192.168.0.4:6000", "Pond")
+    assert [entry.address for entry in recent] == [
+        "192.168.0.4:6000",
+        "192.168.0.4:5001",
+        "192.168.0.9:5002",
+        "[::1]:5003",
+    ]
+    unnamed = remember_server(recent, "192.168.0.4:7000", "")
+    assert len(unnamed) == len(recent) + 1
+
+
 def test_lan_addresses_without_psutil(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

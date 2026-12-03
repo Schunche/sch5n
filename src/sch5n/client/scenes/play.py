@@ -4897,7 +4897,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         layout = self.chest_layout
         hovered = layout.slot_at(mouse, hotbar_only=False)
         if self._is_furnace():
-            self._draw_furnace(layout)
+            self._draw_furnace(layout, mouse)
         else:
             self.hud.draw_panel(
                 self.app.batch, self._chest_area(), self._chest_title()
@@ -4944,19 +4944,23 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             radius=width / 2,
         )
 
-    def _draw_furnace(self, layout: InventoryLayout) -> None:
+    def _draw_furnace(
+        self, layout: InventoryLayout, mouse: tuple[float, float]
+    ) -> None:
         """Frame the furnace and show its fuel and progress."""
         app = self.app
         area = self._chest_area()
         self.hud.draw_panel(app.batch, area, tr("Furnace"))
         rects = [layout.slot_rect(index) for index in range(3)]
         cell = max(1, round(app.batch.ui_pixel))
+        arrow = arrow_rect((rects[0], rects[1], rects[2]), cell).inflated(4)
         draw_furnace(
             app.batch,
             (rects[0], rects[1], rects[2]),
             cell,
             self.world.furnace,
             time.monotonic(),
+            arrow_lit=self.furnace_book.open or arrow.contains_point(*mouse),
         )
         gap = layout.padding + layout.border
         size = app.ui.font(FURNACE_LABEL_SIZE)

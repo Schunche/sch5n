@@ -188,6 +188,9 @@ def parse_address(
         if not closed:
             msg = tr("The address is missing a closing ]")
             raise ValueError(msg)
+        if rest and not rest.startswith(":"):
+            msg = tr("The port must be a number from 1 to {max}", max=MAX_PORT)
+            raise ValueError(msg)
         port_text = rest.removeprefix(":")
     elif text.count(":") == 1:
         host, _, port_text = text.partition(":")

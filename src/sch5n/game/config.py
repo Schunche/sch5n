@@ -553,17 +553,43 @@ class RecentServer(_Model):
         return value
 
 
+def _address_host(address: str) -> str:
+    """Cut the host from a `host:port` address; empty if it has no port.
+
+    Returns:
+        str: The host, in brackets for IPv6, as it was typed.
+
+    """
+    host, colon, port = address.rpartition(":")
+    return host if colon and port.isdigit() else ""
+
+
 def remember_server(
     recent: list[RecentServer], address: str, name: str
 ) -> list[RecentServer]:
     """Put a joined server first in the list of recent ones.
+
+    A server of the same name on the same host under another port is the
+    same world after a restart (a game hosted on the LAN takes a new port
+    each run), so it is replaced rather than listed again.
 
     Returns:
         list[RecentServer]: The new list, newest first, without repeats
         and at most `MAX_RECENT_SERVERS` long.
 
     """
-    others = [entry for entry in recent if entry.address != address]
+    host = _address_host(address)
+    others = [
+        entry
+        for entry in recent
+        if entry.address != address
+        and not (
+            name
+            and entry.name == name
+            and host
+            and _address_host(entry.address) == host
+        )
+    ]
     return [RecentServer(address=address, name=name), *others][
         :MAX_RECENT_SERVERS
     ]
