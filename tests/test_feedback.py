@@ -292,3 +292,49 @@ def test_a_chest_that_closes_because_the_player_left_is_told(
     assert world.chest_tile is None
     assert feedback.chest_left(world, player)
     assert not feedback.chest_left(world, player)
+
+
+def test_a_build_that_works_after_a_refusal_ends_its_sign(
+    server: Server, content: Content
+) -> None:
+    """Told "no" once, the next press that may build says so; before not."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    air = (column, FLOOR - HIGH + 1)
+    ground = (column + 1, FLOOR - 1)
+    feedback = Feedback()
+    feedback.placement(world, player, press(ground))
+    assert not feedback.accepted
+    feedback.placement(world, player, TickInput())
+    assert feedback.placement(world, player, press(air))
+    assert not feedback.accepted
+    feedback.placement(world, player, TickInput())
+    assert not feedback.placement(world, player, press(ground))
+    assert feedback.accepted
+    feedback.placement(world, player, TickInput())
+    feedback.placement(world, player, press(ground))
+    assert not feedback.accepted
+
+
+def test_sliding_the_held_button_to_a_good_tile_ends_the_sign(
+    server: Server, content: Content
+) -> None:
+    """The button held from a refused tile onto one that works counts."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    air = (column, FLOOR - HIGH + 1)
+    feedback = Feedback()
+    assert feedback.placement(world, player, press(air))
+    assert not feedback.placement(world, player, press(air))
+    assert not feedback.accepted
+    far = (column + 40, FLOOR - 9)
+    feedback.placement(world, player, press(far))
+    assert not feedback.accepted
+    feedback.placement(world, player, press((column + 1, FLOOR - 1)))
+    assert feedback.accepted

@@ -509,6 +509,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self.ticks = 0
         self.notice = ""
         self.notice_ticks = 0
+        self._refusal_notice = ""
+        """The notice of the last refused build, to take down once a build
+        after it works."""
         self._debug_text: list[str] = []
         """The F3 lines of this frame."""
         self._jump_requested = False
@@ -3507,7 +3510,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         feedback.tick()
         if (refusal := feedback.placement(world, player, inp)) is not None:
             self.show_notice(refusal, UNUSED_NOTICE_TICKS)
+            self._refusal_notice = refusal
             audio.play("deny", settings)
+        elif feedback.accepted and self.notice == self._refusal_notice:
+            self.notice_ticks = 0
         if (idle := feedback.unused(world, player, inp)) is not None:
             self.show_notice(idle, UNUSED_NOTICE_TICKS)
             audio.play("deny", settings)
