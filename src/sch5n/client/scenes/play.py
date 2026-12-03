@@ -4496,9 +4496,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Make the glow of a low health or hunger bar rise and fall.
 
         Returns:
-            float: 0 to 1, a slow wave.
+            float: 0 to 1, a slow wave; steady with the shake and flashes
+            off.
 
         """
+        if self.app.settings.screen_shake is ShakeLevel.OFF:
+            return 1.0
         wave = math.sin(
             2 * math.pi * self.ticks / (WARNING_SECONDS * self.app.tick_rate)
         )

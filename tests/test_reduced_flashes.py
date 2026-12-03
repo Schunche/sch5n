@@ -107,6 +107,26 @@ def test_the_red_flash_of_a_hit_follows_the_setting(app: App) -> None:
     assert 0 < off < normal
 
 
+def test_the_warning_of_a_low_bar_stops_pulsing_when_off(app: App) -> None:
+    """Off keeps the glow steady; normal lets it rise and fall."""
+    pulses: dict[ShakeLevel, set[float]] = {}
+    for level in (ShakeLevel.OFF, ShakeLevel.NORMAL):
+        app.update_settings(screen_shake=level)
+        play = PlayScene.singleplayer(app)
+        app.scene = play
+        play.on_enter()
+        try:
+            seen = set()
+            for ticks in range(0, 2 * TICK_RATE, 7):
+                play.ticks = ticks
+                seen.add(play._warning_pulse())  # ruff: ignore[private-member-access]
+            pulses[level] = seen
+        finally:
+            play.leave(save=False)
+    assert len(pulses[ShakeLevel.OFF]) == 1
+    assert len(pulses[ShakeLevel.NORMAL]) > 1
+
+
 def _changes(colors: list[tuple[float, ...]]) -> int:
     """Count how often a colour differs from the one before it.
 

@@ -44,7 +44,8 @@ FLASH_SCALE = {
     ShakeLevel.HIGH: 1.0,
 }
 """How much of a flash over the whole screen (lightning, a hit) the same
-setting lets through: never none, as the flash also says "you are hurt"."""
+setting lets through: never none for a hit, as the flash also says "you are
+hurt". Lightning, which says nothing, is left out when off."""
 ZOOM_EASE = 0.3
 """Share of the way, in the ratio of the zooms, a zoom covers each tick
 towards the step it was sent to."""
