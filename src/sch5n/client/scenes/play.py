@@ -161,7 +161,7 @@ from sch5n.game.session import (
     MIN_SPRINT_HUNGER,
     TickInput,
 )
-from sch5n.game.smelting import FUEL, INPUT
+from sch5n.game.smelting import FUEL, FURNACE, INPUT, LIT_FURNACE
 from sch5n.game.vitals import MAX_HEALTH, MAX_HUNGER, WELL_FED
 from sch5n.game.worldmap import view_area
 from sch5n.i18n import tr, translate_line
@@ -373,6 +373,20 @@ def _count(number: int, noun: str) -> str:
 
     """
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def container_title(block: str) -> str:
+    """Name an open container for its frame.
+
+    Returns:
+        str: Like `Large Chest` or `Furnace`, in the language in use; a
+        burning furnace is just a furnace.
+
+    """
+    name = block.removeprefix("treasure_")
+    if name == LIT_FURNACE:
+        name = FURNACE
+    return tr(name.replace("_", " ").title())
 
 
 class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
@@ -1360,8 +1374,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         info = self.app.content.blocks.get(block) if block else None
         if info is None:
             return tr("Chest")
-        name = info.name.removeprefix("treasure_")
-        return tr(name.replace("_", " ").title())
+        return container_title(info.name)
 
     def _title_width(self) -> float:
         """Width of the open container's title, which its frame must hold.

@@ -9,7 +9,8 @@ from sch5n.client.hints import Controls, readable, tip_text
 from sch5n.client.hud import _tags  # ruff: ignore[import-private-name]
 from sch5n.client.keybinds import Binding
 from sch5n.client.player_list import place_text
-from sch5n.i18n import set_language, tr
+from sch5n.client.scenes.play import container_title
+from sch5n.i18n import load_catalog, set_language, tr
 from sch5n.utility import path
 
 
@@ -72,3 +73,17 @@ def test_a_mouse_binding_reads_as_a_click_in_hungarian() -> None:
         readable(Binding.mouse(keys.MOUSE_BUTTON_RIGHT).label)
         == "Jobb kattintás"
     )
+
+
+def test_every_container_has_a_translated_title() -> None:
+    """An open chest or furnace is named in Hungarian, lit or not."""
+    data = json.loads((path.DATA_DIR / "blocks.json").read_text("utf-8"))
+    containers = [
+        name for name, spec in data["blocks"].items() if spec.get("container")
+    ]
+    assert "furnace_lit" in containers
+    set_language("hu")
+    translated = set(load_catalog("hu").values())
+    titles = {name: container_title(name) for name in containers}
+    assert titles["furnace_lit"] == titles["furnace"] == "Kemence"
+    assert set(titles.values()) <= translated
