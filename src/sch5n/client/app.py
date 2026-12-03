@@ -1082,5 +1082,6 @@ def handle_function_key(app: App, event: Event, scene: Scene) -> bool:
     if event.key == keys.KEY_F5 and not scene.reloads_packs:
         app.reload_resources()
         scene.layout()
+        scene.notify(app.resource_notice or tr("Reloaded the resource packs"))
         return True
     return False
