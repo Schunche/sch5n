@@ -19,7 +19,6 @@ from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     GAP,
     PANEL_PADDING,
-    PANEL_WIDTH,
     SIDE_BUTTON_WIDTH,
     Button,
     ButtonSpec,
@@ -44,7 +43,7 @@ from sch5n.client.window import (
 )
 from sch5n.client.world_start import plan_for, read_source
 from sch5n.game.config import MAX_NAME_LENGTH as MAX_PLAYER_NAME_LENGTH
-from sch5n.game.config import GameMode
+from sch5n.game.config import Difficulty, GameMode
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 from sch5n.world.save import (
@@ -76,6 +75,9 @@ def side_specs() -> list[ButtonSpec]:
 
 
 TITLE_Y = 60
+WORLDS_PANEL_WIDTH = 720
+"""Width of the panel at the 100% GUI scale: wider than the other menus', so
+a row has room for the mode, difficulty, cheats and time of its world."""
 MAX_LISTED_WORLDS = 6
 DIM = 0.55
 TEXT_SIZE = 14
@@ -87,6 +89,13 @@ LOW_WINDOW = 480
 """Height under which the message has a single line, to keep rows."""
 MESSAGE_GAPS = 2 * GAP
 """Room for the message at the bottom of the panel: its lines and this."""
+JUMP_KEYS = frozenset({
+    keys.KEY_HOME,
+    keys.KEY_END,
+    keys.KEY_PAGE_UP,
+    keys.KEY_PAGE_DOWN,
+})
+"""Keys that move the focus a page or to an end of the list of worlds."""
 CARET_BLINK_TICKS = 30
 HEART_ROWS = (
     ".##.##.",
@@ -103,7 +112,7 @@ HEART_COLORS = {"#": (255, 82, 122), "o": (255, 214, 224)}
 MIN_NAME = "WWWWWW"
 """The least of a world's name worth showing beside its details."""
 MIN_NAME_WITH_MODE = "WWW"
-"""The least of it beside a mode or cheats: those are cut after the name."""
+"""The least of it beside the mode or Damaged, which are cut last."""
 MESSAGE_NAME = 22
 """Most characters of a world's name in a message, which has one line."""
 HEART_GAP = 8
@@ -128,6 +137,60 @@ def last_played(modified: float, now: float) -> str:
         if count:
             return tr(many if count > 1 else one, count=count)
     return tr("just now")
+
+
+def label_suffixes(world: WorldInfo, now: float) -> list[str]:
+    """Word what follows a world's name in its row, from most to least.
+
+    The usual difficulty is the first to go, then what is left of the rest
+    but the mode (or "Damaged"), which is the last to give way.
+
+    Returns:
+        list[str]: Each shorter than the one before; the last is empty.
+
+    """
+    difficulty = tr(world.difficulty.label)
+    parts = [difficulty]
+    if world.damaged:
+        parts = [tr("Damaged")]
+    elif world.mode is not GameMode.SURVIVAL:
+        parts.insert(0, tr(world.mode.label))
+    if world.cheats:
+        parts.append(tr("Cheats"))
+    extras = [part for part in parts if part != difficulty]
+    usual = tr(Difficulty.NORMAL.label)
+    plain = [part for part in parts if part != usual]
+    return [
+        f"  ({", ".join([*parts, last_played(world.modified, now)])})",
+        f"  ({", ".join(parts)})",
+        f"  ({", ".join(plain)})" if plain else "",
+        f"  ({", ".join(extras)})" if extras else "",
+        f"  ({extras[0]})" if extras else "",
+        "",
+    ]
+
+
+def world_details(world: WorldInfo, now: float) -> str:
+    """List everything the list knows of a world, in full.
+
+    The row drops what does not fit; this is what the line under the list
+    shows for the world under the pointer or the keyboard.
+
+    Returns:
+        str: Like "Creative, Easy, Cheats, 3 days ago".
+
+    """
+    parts = (
+        [tr("Damaged")]
+        if world.damaged
+        else [
+            tr(world.mode.label),
+            tr(world.difficulty.label),
+        ]
+    )
+    if world.cheats:
+        parts.append(tr("Cheats"))
+    return ", ".join([*parts, last_played(world.modified, now)])
 
 
 class WorldsScene(Scene):
@@ -237,6 +300,19 @@ class WorldsScene(Scene):
             + self._message_lines * style.font(TEXT_SIZE)
         )
 
+    def _panel_width(self) -> float:
+        """Width of the panel: as wide as the window allows, up to a limit.
+
+        Returns:
+            float: Pixels.
+
+        """
+        style = self.app.ui
+        return min(
+            style.px(WORLDS_PANEL_WIDTH),
+            self.app.screen[0] - 2 * style.px(style.outer_padding),
+        )
+
     def _place_panel(self) -> None:
         """Size the panel for the worlds listed, and center it."""
         w = self.app.screen[0]
@@ -259,7 +335,7 @@ class WorldsScene(Scene):
             + list_height
             + self._message_room()
         )
-        width = min(px(PANEL_WIDTH), w - 2 * px(style.outer_padding))
+        width = self._panel_width()
         self.panel = Rect((w - width) / 2, px(TITLE_Y) + px(40), width, height)
 
     def _draw_message(self, size: int, pad: float) -> None:
@@ -267,11 +343,12 @@ class WorldsScene(Scene):
 
         What does not fit in the lines allowed is cut with dots.
         """
-        if not self.message:
+        text = self.message or self._hint()
+        if not text:
             return
         app, style = self.app, self.app.ui
         width = self.panel.w - 2 * pad
-        lines = wrap_to_width(app.text, self.message, size, width)
+        lines = wrap_to_width(app.text, text, size, width)
         if len(lines) > self._message_lines:
             rest = " ".join(lines[self._message_lines - 1 :])
             lines = [
@@ -284,9 +361,53 @@ class WorldsScene(Scene):
                 line,
                 (self.panel.x + pad, bottom - number * size),
                 TextStyle(
-                    size, rgba(style.color("accent")), Anchor.MIDDLE_LEFT
+                    size,
+                    rgba(
+                        style.color("accent" if self.message else "text_dim")
+                    ),
+                    Anchor.MIDDLE_LEFT,
                 ),
             )
+
+    def _pointed_world(self) -> int | None:
+        """Find the world the pointer or the keyboard is on.
+
+        Returns:
+            int | None: Its index in the list; `None` if neither is on one.
+
+        """
+        active = self.focus.focused(self._stops())
+        if active is not None:
+            kind, _, number = active.partition(":")
+            return int(number) if kind in {"world", "fav", "del"} else None
+        mouse = self.app.window.mouse_pos
+        for button in self.world_buttons:
+            if button.contains(mouse):
+                return int(button.id.removeprefix("world:"))
+        return None
+
+    def _hint(self) -> str:
+        """Tell all about the world the pointer is on.
+
+        The row drops what does not fit; this line has the rest.
+
+        Returns:
+            str: The details, with the name if the row cut it; empty if
+            the pointer is on no world.
+
+        """
+        index = self._pointed_world()
+        if index is None or not self.first <= index < self.first + len(
+            self.world_buttons
+        ):
+            return ""
+        world = self.worlds[index]
+        details = world_details(world, time.time())
+        label = self.world_buttons[index - self.first].label
+        # A low window has one line, which the details need more.
+        if label.startswith(world.name) or self._message_lines < MESSAGE_LINES:
+            return details
+        return f"{short(world.name, MESSAGE_NAME)}: {details}"
 
     def _room_for_worlds(self) -> int:
         """Count the worlds that fit between the title and the Back button.
@@ -317,14 +438,11 @@ class WorldsScene(Scene):
 
         """
         style = self.app.ui
-        width = min(
-            style.px(PANEL_WIDTH), self.app.screen[0] - 2 * style.outer_padding
-        )
         return wrap_to_width(
             self.app.text,
             tr("No saved worlds yet. Press New world."),
             style.font(EMPTY_SIZE),
-            width - 2 * style.px(PANEL_PADDING),
+            self._panel_width() - 2 * style.px(PANEL_PADDING),
         )
 
     def _empty_line_height(self) -> int:
@@ -410,8 +528,9 @@ class WorldsScene(Scene):
     ) -> str:
         """Name, difficulty, mode, cheats and last played time, name shortened.
 
-        The mode is left out for survival and cheats when off. The time goes
-        first when the row is too narrow for the whole name.
+        The mode is left out for survival and cheats when off. What does not
+        fit goes in the order of `label_suffixes`, the time first; the line
+        under the list (`world_details`) always has all of it.
 
         A favorite keeps room for its heart on either side, so the label
         stays centered. A long name is cut before the mode and cheats are.
@@ -420,13 +539,7 @@ class WorldsScene(Scene):
             str: The label.
 
         """
-        parts = [tr(world.difficulty.label)]
-        if world.damaged:
-            parts = [tr("Damaged")]
-        elif world.mode is not GameMode.SURVIVAL:
-            parts.insert(0, tr(world.mode.label))
-        if world.cheats:
-            parts.append(tr("Cheats"))
+        suffixes = label_suffixes(world, now)
         px = self.app.ui.px
         font = self.app.ui.font(self.app.ui.button.font_size)
         cell = max(HEART_PIXEL, round(self.app.batch.ui_pixel))
@@ -436,23 +549,13 @@ class WorldsScene(Scene):
             room -= 2 * (px(HEART_GAP) + heart)
         measure = self.app.text.measure
         name = measure(world.name, font)[0]
-        # What follows the name, most first; the name matters most, so what
-        # follows goes before the name is cut much.
-        difficulty = tr(world.difficulty.label)
-        extras = [part for part in parts if part != difficulty]
-        suffixes = [
-            f"  ({", ".join([*parts, last_played(world.modified, now)])})",
-            f"  ({", ".join(parts)})",
-            f"  ({", ".join(extras)})" if extras else "",
-            "",
-        ]
         enough = measure(MIN_NAME + ELLIPSIS, font)[0]
         least = measure(MIN_NAME_WITH_MODE + ELLIPSIS, font)[0]
         left, suffix = room, ""
-        for suffix in suffixes:
+        for number, suffix in enumerate(suffixes):
             left = room - measure(suffix, font)[0]
-            floor = least if suffix == suffixes[2] and extras else enough
-            if name <= left or (suffix != suffixes[0] and left >= floor):
+            floor = least if number == len(suffixes) - 2 else enough
+            if name <= left or (number and left >= floor):
                 break
         return self.app.text.fit(world.name, font, left) + suffix
 
@@ -511,6 +614,10 @@ class WorldsScene(Scene):
             return
         if self.confirming != index:
             self.confirming = index
+            self.message = tr(
+                "Delete {name} for good?",
+                name=short(world.name, MESSAGE_NAME),
+            )
             self.layout()
             return
         try:
@@ -527,6 +634,12 @@ class WorldsScene(Scene):
             )
         self._refresh(keep_message=True)
 
+    def _cancel_deleting(self) -> None:
+        """Drop a deletion that awaited its second click, and its question."""
+        self.confirming = None
+        self.message = ""
+        self.layout()
+
     def _refresh(self, *, keep_message: bool = False) -> None:
         self.worlds = list_worlds(self.app.worlds_dir)
         self.confirming = None
@@ -541,8 +654,7 @@ class WorldsScene(Scene):
             return
         match event.key:
             case keys.KEY_ESCAPE if self.confirming is not None:
-                self.confirming = None
-                self.layout()
+                self._cancel_deleting()
             case keys.KEY_ESCAPE:
                 self.app.switch(self.back)
             case _ if self._on_focus_key(event):
@@ -561,6 +673,8 @@ class WorldsScene(Scene):
             bool: Whether the key was the focus's.
 
         """
+        if self._jump_for(event):
+            return True
         self._scroll_for(event)
         used, picked = self.focus.press(
             event,
@@ -582,6 +696,38 @@ class WorldsScene(Scene):
         )
         self.layout()
         self.focus.follow(active, self._stops())
+
+    def _jump_for(self, event: KeyEvent) -> bool:
+        """Move the focus a page, or to either end, of a long list.
+
+        Returns:
+            bool: Whether the key was Home, End, Page Up or Page Down with
+            the focus on a world.
+
+        """
+        active = self.focus.focused(self._stops()) or ""
+        kind, _, number = active.partition(":")
+        if (
+            kind not in {"world", "fav", "del"}
+            or event.action not in HELD
+            or event.key not in JUMP_KEYS
+        ):
+            return False
+        last = len(self.worlds) - 1
+        target = {
+            keys.KEY_HOME: 0,
+            keys.KEY_END: last,
+            keys.KEY_PAGE_UP: int(number) - self.capacity,
+            keys.KEY_PAGE_DOWN: int(number) + self.capacity,
+        }[event.key]
+        target = max(0, min(target, last))
+        if target < self.first:
+            self.first = target
+        elif target >= self.first + self.capacity:
+            self.first = target - self.capacity + 1
+        self.layout()
+        self.focus.follow(f"{kind}:{target}", self._stops())
+        return True
 
     def _scroll_for(self, event: KeyEvent) -> None:
         """Scroll a row when the focus is about to leave the list's edge."""
@@ -617,8 +763,7 @@ class WorldsScene(Scene):
         if self.confirming is not None and button_id != (
             f"del:{self.confirming}"
         ):
-            self.confirming = None
-            self.layout()
+            self._cancel_deleting()
         match button_id:
             case "new":
                 self.new_world()

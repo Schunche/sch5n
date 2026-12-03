@@ -18,6 +18,7 @@ from sch5n.client.hints import (
     RESPAWN,
     SHOW_SECONDS,
     SORT,
+    SPLIT,
     SPRINT,
     SPRINT_FROM_SECONDS,
     SPRINT_UNTIL_SECONDS,
@@ -234,6 +235,17 @@ def test_a_crowded_open_inventory_is_told_how_to_sort() -> None:
         tip_text(SORT) == "Middle click over the backpack or a chest sorts it."
     )
     assert tip_text(SORT, Controls(sort="Q")).startswith("Q over")
+
+
+def test_a_touch_player_in_the_inventory_is_told_to_hold_a_stack() -> None:
+    """Only touch screens get a tip about splitting, and in the inventory."""
+    touch = Controls(split="Long press")
+    assert (
+        pick(situation(bag_open=True, controls=touch), {RECIPES.key}) is SPLIT
+    )
+    assert pick(situation(bag_open=False, controls=touch)) is not SPLIT
+    assert pick(situation(bag_open=True)) is not SPLIT
+    assert tip_text(SPLIT, touch).startswith("Long press on a stack")
 
 
 def test_a_player_who_never_sprints_is_told_how_once_the_start_is_over() -> (

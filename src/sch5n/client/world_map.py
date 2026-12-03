@@ -624,7 +624,7 @@ class WorldMap:
     def _on_name_event(self, event: Event) -> None:
         window = self.app.window
         done = self.box.handle(
-            event,
+            self.box.keyed(event),
             lambda: window.clipboard,
             lambda value: setattr(window, "clipboard", value),
         )
@@ -976,7 +976,12 @@ class WorldMap:
         if self._touch:
             self._draw_buttons()
         self.box.draw(
-            batch, app.text, app.ui, app.screen, caret=(ticks // 30) % 2 == 0
+            batch,
+            app.text,
+            app.ui,
+            app.screen,
+            caret=(ticks // 30) % 2 == 0,
+            touch=self._touch,
         )
 
     def draw_world_pings(

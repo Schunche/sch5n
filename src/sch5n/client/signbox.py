@@ -9,7 +9,7 @@ from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
-from sch5n.client.window import CharEvent, KeyEvent
+from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.game.session import MAX_SIGN
 from sch5n.i18n import tr
 from sch5n.math.rect import Rect
@@ -45,6 +45,9 @@ class SignBox:
         self.edit = TextEdit("", max_length)
         self.field_rect: Rect | None = None
         """Where the field was drawn last, for the on-screen keyboard."""
+        self.buttons: list[tuple[Rect, str, int]] = []
+        """The Save and Cancel buttons of a touch screen as drawn last:
+        where each is, its label and the key it stands in for."""
 
     @property
     def open(self) -> bool:
@@ -55,6 +58,24 @@ class SignBox:
         """Open the box for the sign at `tile`, with its current text."""
         self.tile = tile
         self.edit.text = text
+
+    def keyed(self, event: Event) -> Event:
+        """Turn a press on a button into the key it stands in for.
+
+        Returns:
+            Event: The Enter or Escape press of a button the event pressed;
+            any other event as it is.
+
+        """
+        if (
+            isinstance(event, MouseButtonEvent)
+            and event.pressed
+            and event.button == keys.MOUSE_BUTTON_LEFT
+        ):
+            for rect, _label, key in self.buttons:
+                if rect.contains_point(*event.pos):
+                    return KeyEvent(key, keys.PRESS, 0)
+        return event
 
     def handle(
         self,
@@ -93,7 +114,7 @@ class SignBox:
                 pass
         return None
 
-    def draw(
+    def draw(  # ruff: ignore[too-many-arguments]
         self,
         batch: SpriteBatch,
         text: TextRenderer,
@@ -101,18 +122,25 @@ class SignBox:
         screen: tuple[int, int],
         *,
         caret: bool,
+        touch: bool = False,
     ) -> None:
         """Queue the box in the upper middle of the screen.
 
-        Its sizes follow the GUI scale (`style.px`).
+        Its sizes follow the GUI scale (`style.px`). With `touch`, which
+        has no Enter or Escape of its own to press, a row of buttons
+        saves or cancels.
         """
+        self.buttons = []
         if self.tile is None:
             return
         px = style.px
         size, padding = style.font(TEXT_SIZE), px(PADDING)
         width = min(px(WIDTH), screen[0] - 2 * padding)
         line_h = text.measure("Mg", size)[1]
+        row_h = line_h + px(8)
         height = 3 * padding + 2 * line_h + px(8)
+        if touch:
+            height += padding + row_h
         left = (screen[0] - width) / 2
         top = screen[1] * 0.3
         batch.shape(
@@ -134,6 +162,46 @@ class SignBox:
         )
         self.field_rect = field
         self._draw_field(batch, text, style, field, caret=caret)
+        if touch:
+            self._draw_buttons(batch, text, style, field)
+
+    def _draw_buttons(
+        self,
+        batch: SpriteBatch,
+        text: TextRenderer,
+        style: Style,
+        field: Rect,
+    ) -> None:
+        """Queue the Cancel and Save buttons under the field, side by side."""
+        px = style.px
+        gap = px(PADDING)
+        each = (field.w - gap) / 2
+        top = field.bottom + gap
+        size = style.font(TEXT_SIZE)
+        for i, (label, key) in enumerate((
+            (tr("Cancel"), keys.KEY_ESCAPE),
+            (tr("Save"), keys.KEY_ENTER),
+        )):
+            rect = Rect(field.x + i * (each + gap), top, each, field.h)
+            self.buttons.append((rect, label, key))
+            box = (rect.x, rect.y, rect.w, rect.h)
+            batch.shape(box, rgba(style.color("button_inner")), radius=px(4))
+            batch.shape(
+                box,
+                rgba(style.color("button_border")),
+                radius=px(4),
+                border=1.5 * style.scale,
+            )
+            text.draw(
+                batch,
+                text.fit(label, size, rect.w - gap),
+                rect.center,
+                TextStyle(
+                    size=size,
+                    color=rgba(style.color("text")),
+                    anchor=Anchor.CENTER,
+                ),
+            )
 
     def _draw_field(
         self,

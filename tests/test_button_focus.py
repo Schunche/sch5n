@@ -403,7 +403,7 @@ def test_achievements_scroll_and_pick_from_the_keyboard(app: App) -> None:
     if scene.max_scroll <= 0:
         pytest.skip("the list fits the window")
     scene.on_event(press(keys.KEY_DOWN))
-    assert scene.scroll == scene.row_height
+    assert scene.scroll == scene.row_pitch(0)
     scene.on_event(press(keys.KEY_END))
     assert scene.scroll == scene.max_scroll
     scene.on_event(press(keys.KEY_PAGE_UP))

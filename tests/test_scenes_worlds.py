@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import glfw
@@ -18,7 +19,12 @@ from sch5n.client.app import App, Options
 from sch5n.client.scenes.loading import LoadingScene
 from sch5n.client.scenes.menu import MainMenu
 from sch5n.client.scenes.newworld import NewWorldScene
-from sch5n.client.scenes.worlds import WorldsScene, last_played
+from sch5n.client.scenes.worlds import (
+    WorldsScene,
+    label_suffixes,
+    last_played,
+    world_details,
+)
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -30,7 +36,6 @@ from sch5n.world.save import SUFFIX, WorldInfo
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 MINUTE = 60
 HOUR = 3600
@@ -191,6 +196,89 @@ def test_a_long_name_is_cut_before_the_mode_and_cheats(
     assert label.startswith("WW")
     assert "..." in label or "\u2026" in label
     assert label.endswith("(Creative, Cheats)")
+
+
+def test_a_tight_row_still_shows_the_mode_and_damage(
+    screen: WorldsScene,
+) -> None:
+    """The time and the usual difficulty go first; mode and Damaged last."""
+    now = time.time()
+    path = screen.worlds[0].path
+    creative = WorldInfo(
+        "Playground", path, now, mode=GameMode.CREATIVE, cheats=True
+    )
+    damaged = WorldInfo("Broken", path, now, damaged=True)
+    plain = WorldInfo("Plain", path, now)
+    assert not label_suffixes(plain, now)[2]
+    assert label_suffixes(creative, now)[2] == "  (Creative, Cheats)"
+    assert label_suffixes(damaged, now)[4] == "  (Damaged)"
+    for row in range(200, 400, 10):
+        label = screen.world_label(damaged, now, row)
+        assert "(Damaged" in label, (row, label)
+        label = screen.world_label(creative, now, row)
+        assert "(Creative" in label, (row, label)
+
+
+def test_details_have_everything_the_row_drops() -> None:
+    """The line under the list names mode, difficulty, cheats and time."""
+    now = time.time()
+    world = WorldInfo(
+        "W",
+        Path("w.world.json"),
+        now - 3 * DAY,
+        mode=GameMode.CREATIVE,
+        cheats=True,
+    )
+    assert world_details(world, now) == "Creative, Normal, Cheats, 3 days ago"
+    broken = WorldInfo("B", Path("b.world.json"), now, damaged=True)
+    assert world_details(broken, now) == "Damaged, just now"
+
+
+def test_the_line_under_the_list_describes_the_world_pointed_at(
+    screen: WorldsScene,
+) -> None:
+    """Moving the focus onto a world shows its details until a message."""
+    assert not screen._hint()
+    screen.on_event(press(keys.KEY_DOWN))
+    active = screen.focus.focused(screen._stops())
+    assert active == "world:0"
+    assert "Normal" in screen._hint()
+    screen.on_event(press(keys.KEY_RIGHT))
+    assert screen.focus.focused(screen._stops()) == "fav:0"
+    assert "Normal" in screen._hint()
+    screen.message = "Deleted X"
+    screen.render()
+
+
+def test_deleting_asks_for_the_world_by_name(screen: WorldsScene) -> None:
+    """The first click on Delete asks, naming the world; Escape drops it."""
+    name = screen.worlds[0].name
+    screen.on_event(click(button(screen, "del:0")))
+    assert screen.message == f"Delete {name} for good?"
+    screen.on_event(press(keys.KEY_ESCAPE))
+    assert not screen.message
+
+
+def test_home_end_and_pages_move_through_a_long_list(
+    screen: WorldsScene,
+) -> None:
+    """With the focus on a world, the keys jump and the list follows."""
+    for number in range(30):
+        add_world(screen.app.worlds_dir, f"Filler {number:02d}")
+    screen._refresh()
+    total = len(screen.worlds)
+    screen.on_event(press(keys.KEY_DOWN))
+    assert screen.focus.focused(screen._stops()) == "world:0"
+    screen.on_event(press(keys.KEY_END))
+    assert screen.focus.focused(screen._stops()) == f"world:{total - 1}"
+    assert screen.first == total - screen.capacity
+    screen.on_event(press(keys.KEY_HOME))
+    assert screen.focus.focused(screen._stops()) == "world:0"
+    assert screen.first == 0
+    screen.on_event(press(keys.KEY_PAGE_DOWN))
+    assert screen.focus.focused(screen._stops()) == f"world:{screen.capacity}"
+    screen.on_event(press(keys.KEY_PAGE_UP))
+    assert screen.focus.focused(screen._stops()) == "world:0"
 
 
 def test_favorite_toggles_and_blocks_deleting(screen: WorldsScene) -> None:

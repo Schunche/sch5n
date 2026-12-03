@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 MOUSE_WORDS = re.compile(
-    r"click|mouse button|shift \+|kattint|egérgomb|jobb gomb|\(F5\)",
+    r"click|mouse button|shift \+|kattint|egérgomb|jobb gomb|\(F5\)|PgDn",
     re.IGNORECASE,
 )
 """What no text on a touch screen says."""
@@ -123,6 +123,7 @@ def test_the_mouse_wording_stays_with_a_mouse() -> None:
         ),
         ("Click Again to Clear", "Tap Again to Clear"),
         ("Reload (F5)", "Reload"),
+        ("{count} newer lines (PgDn)", "{count} newer lines"),
     ],
 )
 def test_clicks_become_taps_in_english(text: str, tapped: str) -> None:
@@ -147,6 +148,7 @@ def test_clicks_become_taps_in_english(text: str, tapped: str) -> None:
             "Viseld az eszköztár páncélhelyén.",
         ),
         ("Kattints újra a törléshez", "Koppints újra a törléshez"),
+        ("{count} újabb sor (PgDn)", "{count} újabb sor"),
     ],
 )
 def test_clicks_become_taps_in_hungarian(text: str, tapped: str) -> None:
@@ -177,10 +179,10 @@ def test_the_recipe_book_tip_says_tap_on_a_touch_screen(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
+def test_the_sign_box_names_no_keys_on_a_touch_screen(
     language: str,
 ) -> None:
-    """Writing on a sign says how to save, and names no Esc key to press."""
+    """Writing on a sign names no Esc or Enter key: it has buttons."""
     set_language(language)
     set_touch(on=True)
     for title in (
@@ -188,7 +190,7 @@ def test_the_sign_box_names_no_escape_key_on_a_touch_screen(
         "Name the waypoint (Enter to save, Esc to cancel)",
     ):
         assert "Esc" not in tr(title)
-        assert "Enter" in tr(title)
+        assert "Enter" not in tr(title)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
