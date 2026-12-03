@@ -1273,6 +1273,28 @@ def test_the_buttons_stay_on_a_narrow_tall_window(app: App) -> None:
         app._update_viewport()
 
 
+def test_the_list_shows_its_tallest_row_whole_in_a_small_window(
+    app: App,
+) -> None:
+    """At 400x300 in Hungarian a long description does not outgrow the list."""
+    app.window.set_size((400, 300))
+    app._update_viewport()
+    try:
+        for language in ("en", "hu"):
+            for scale in (1.0, 1.33, 2.0):
+                app.update_settings(language=language, gui_scale=scale)
+                screen = AchievementsScene(app, MainMenu(app))
+                screen.update_layout()
+                tallest = max(
+                    screen.row_rect(i).h for i in range(screen._rows)
+                )
+                assert tallest <= screen.area.h, (language, scale)
+    finally:
+        app.update_settings(language="en", gui_scale=1.0)
+        app.window.set_size((1280, 720))
+        app._update_viewport()
+
+
 def test_the_screen_counts_and_greys_out(app: App) -> None:
     """The count follows the player; locked rows look different."""
     play = PlayScene.singleplayer(app)

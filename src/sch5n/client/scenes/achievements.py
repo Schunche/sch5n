@@ -196,6 +196,11 @@ class AchievementsScene(Scene):
         while shown < total and self._tops[shown + 1] - gap <= room - chrome:
             shown += 1
         list_height = self._tops[shown] - gap
+        # A later row can be taller than those first shown (a long
+        # description): the list is never shorter than the tallest row, or
+        # that row could not be seen whole.
+        tallest = max((self.row_pitch(i) for i in range(total)), default=0.0)
+        list_height = max(list_height, min(tallest - gap, room - chrome))
         self.panel = Rect((w - width) / 2, top, width, chrome + list_height)
         self.area = Rect(
             self.panel.x + pad,
