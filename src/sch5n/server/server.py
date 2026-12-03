@@ -207,6 +207,25 @@ without a goodbye, as when a laptop loses its network."""
 WORLD_GRACE_TICKS = 180
 """Ticks a joined player may go without a single input before the body is
 kept safe, for a client that is still getting a big world."""
+CONSOLE_USAGE = {
+    **{
+        name: usage(name).removeprefix("/")
+        for name in (
+            "kick",
+            "ban",
+            "unban",
+            "banlist",
+            "mute",
+            "unmute",
+        )
+    },
+    "say": "say <text>",
+    "players": "players",
+    "difficulty": usage("difficulty").removeprefix("/"),
+}
+"""The commands of the dedicated server's console and how they are typed."""
+CONSOLE_HELP = "Commands (Ctrl+C stops the server and saves the world):"
+CONSOLE_HINT = "Type help for the commands; Ctrl+C stops the server and saves."
 MAX_REASON_LENGTH = 80
 """Longest reason given for a kick or a ban, in characters."""
 PLACE_EVERY = 30
@@ -319,8 +338,10 @@ class _Client:
     """Writes what the server tells this client to the chat log."""
 
 
-def _reject(client: _Client, reason: str) -> None:
-    LOGGER.info("Rejected %s: %s", client.connection.address, reason)
+def _reject(client: _Client, reason: str, name: str = "") -> None:
+    address = client.connection.address
+    who = f"{name} ({address})" if name else address
+    LOGGER.info("Rejected %s: %s", who, reason)
     client.ended = True
     client.connection.send(Reject(reason=reason))
     client.connection.close(reason)
@@ -969,7 +990,7 @@ class Server:
         wanted = sanitize(hello.name, MAX_NAME_LENGTH) or "Player"
         refusal = self._refusal(wanted)
         if refusal:
-            _reject(client, refusal)
+            _reject(client, refusal, wanted)
             return
         client.name = self._unique_name(wanted)
         client.steam_id = client.connection.steam_peer or (
@@ -996,7 +1017,11 @@ class Server:
             )
         )
         LOGGER.info(
-            "%s joined from %s", client.name, client.connection.address
+            "%s joined from %s (%d/%d online)",
+            client.name,
+            client.connection.address,
+            self.player_count,
+            self.max_players,
         )
         client.connection.send(self._achievement_state(client))
         self._send_seen(client)
@@ -1156,6 +1181,7 @@ class Server:
         client.chat_warned = False
         if text.startswith("/"):
             self._record(COMMAND, client.name, text)
+            LOGGER.info("%s used %s", client.name, text)
             self._command(client, text)
             return
         if client.muted:
@@ -1315,7 +1341,7 @@ class Server:
                     f"The difficulty is {self.game.difficulty.label}."
                 )
             case "say" if not argument.strip():
-                lines.append("Use say <text>.")
+                lines.append(f"Use {CONSOLE_USAGE["say"]}.")
             case "say":
                 self.say(argument)
             case "players":
@@ -1330,13 +1356,11 @@ class Server:
                 )
             case "":
                 pass
+            case "help" | "?":
+                lines.append(CONSOLE_HELP)
+                lines.extend(f"  {line}" for line in CONSOLE_USAGE.values())
             case _:
-                if command not in {"help", "?"}:
-                    lines.append(f"Unknown command '{command}'.")
-                lines.append(
-                    "Commands: kick, ban, unban, banlist, mute, unmute, say, "
-                    "players, difficulty."
-                )
+                lines.extend((f"Unknown command '{command}'.", CONSOLE_HINT))
 
     def _whisper(self, client: _Client, argument: str) -> None:
         """Tell one player something in private: `/msg <player> <text>`."""

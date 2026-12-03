@@ -272,7 +272,11 @@ def test_the_console_moderates(server: Server, content: Content) -> None:
     assert server.run_console("kick ghost") == ["Nobody is called 'ghost'."]
     assert server.run_console("dance")[0] == "Unknown command 'dance'."
     assert server.run_console("say") == ["Use say <text>."]
-    assert server.run_console("help")[0].startswith("Commands:")
+    commands = server.run_console("help")
+    assert commands[0].startswith("Commands (")
+    assert "  kick <player> [reason]" in commands
+    assert "  say <text>" in commands
+    assert "help" in server.run_console("dance")[1]
     assert server.run_console("   ") == []
 
 
@@ -417,6 +421,23 @@ def test_no_message_of_the_day_by_default(
     assert not [m for m in session.chat if m.kind is ChatKind.SYSTEM]
 
 
+def test_the_log_shows_who_joined_and_what_commands_they_ran(
+    server: Server, content: Content, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The operator can tell who is online and who ran a command."""
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        bob = join(server, content, "bob")
+        bob.say("/kick alice")
+        step(server, [bob])
+    assert "bob joined from" in caplog.text
+    assert "(1/16 online)" in caplog.text
+    assert "bob used /kick alice" in caplog.text
+    server.bans.ban("carol", "")
+    with caplog.at_level(logging.INFO, logger="sch5n"):
+        try_join(server, content, "carol")
+    assert "Rejected carol (" in caplog.text
+
+
 # The options file and command line.
 
 
@@ -458,7 +479,7 @@ def test_bad_options_name_the_key_not_pydantic(tmp_path: Path) -> None:
     with pytest.raises(ParseError) as caught:
         load_server_config(path)
     text = str(caught.value)
-    assert "maxplayers: Extra inputs are not permitted" in text
+    assert "maxplayers: not an option (the options are max_players, " in text
     assert "max_players: Input should be greater than or equal to 1" in text
     assert "errors.pydantic.dev" not in text
     assert "remove the file to use the defaults" in text

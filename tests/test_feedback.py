@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.client.feedback import FULL_TICKS, REFUSED_TICKS, Feedback
+from sch5n.client.placement import door_blocked
 from sch5n.game.inventory import ItemStack
 from sch5n.game.session import GameSetup, TickInput
 from sch5n.server.server import Server
@@ -276,6 +277,67 @@ def test_a_plant_in_the_way_is_told_to_be_broken(
     assert Feedback().placement(world, player, press(tile)) == (
         "Break what is there first"
     )
+
+
+def test_a_bed_without_room_or_ground_says_what_it_needs(
+    server: Server, content: Content
+) -> None:
+    """A bed is two tiles on solid ground, and the sign says so."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "bed")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    need = "A bed needs two free tiles with solid ground below"
+    player.facing_left = False
+    assert (
+        Feedback().placement(
+            world, player, press((column + 1, FLOOR - HIGH + 1))
+        )
+        == need
+    )
+    assert not Feedback().placement(
+        world, player, press((column + 2, FLOOR - 1))
+    )
+    world.tilemap.set(column + 3, FLOOR - 1, content.blocks.id_of("torch"))
+    assert (
+        Feedback().placement(world, player, press((column + 2, FLOOR - 1)))
+        == need
+    )
+
+
+def test_using_a_door_or_bed_with_a_block_in_hand_is_not_a_refusal(
+    server: Server, content: Content
+) -> None:
+    """A right click on a door opens it; the held block is not "refused"."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    tile = (column + 1, FLOOR - 1)
+    world.tilemap.set(*tile, content.blocks.id_of("wooden_door"))
+    assert not Feedback().placement(world, player, press(tile))
+    world.tilemap.set(*tile, content.blocks.id_of("torch"))
+    assert Feedback().placement(world, player, press(tile))
+
+
+def test_a_door_cannot_shut_on_someone_standing_in_it(
+    server: Server, content: Content
+) -> None:
+    """The click on an open door is told why nothing happens."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    row = int(player.body.center[1] // SIZE)
+    open_door = content.blocks.id_of("wooden_door_open")
+    world.tilemap.set(column, row, open_door)
+    assert door_blocked(world, (column, row))
+    world.tilemap.set(column + 3, row, open_door)
+    assert not door_blocked(world, (column + 3, row))
+    world.tilemap.set(column, row, content.blocks.id_of("wooden_door"))
+    assert not door_blocked(world, (column, row))
 
 
 def test_a_chest_that_closes_because_the_player_left_is_told(

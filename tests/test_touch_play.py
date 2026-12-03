@@ -559,3 +559,11 @@ def test_the_controls_page_says_keys_are_not_set_on_a_touch_screen(
     ids = [button.id for button in scene.buttons]
     assert "reset" not in ids
     assert "back" in ids
+
+
+def test_going_to_bed_does_not_bring_up_the_keyboard(play: PlayScene) -> None:
+    """The chat that opens in bed on a desktop stays shut on a touch screen."""
+    play.world.players[play.world.local_id].sleeping = True
+    play._watch_sleep()  # ruff: ignore[private-member-access]
+    assert play.sleeping
+    assert not play.chat.open

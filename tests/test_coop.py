@@ -40,6 +40,7 @@ from sch5n.game.chat import (
     ChatKind,
     TypingGate,
 )
+from sch5n.game.config import GameMode
 from sch5n.game.content import AIR
 from sch5n.game.mobs import KINDS, Mob
 from sch5n.game.session import (
@@ -444,6 +445,29 @@ def test_falling_out_of_the_world_is_a_death_too(content: Content) -> None:
     assert player.deaths == 1
 
 
+def test_falling_out_of_a_harmless_world_is_told_but_not_a_death(
+    content: Content,
+) -> None:
+    """In creative mode the player is put back and told why, uncounted."""
+    game = Game(
+        content,
+        flat_world(content),
+        GameSetup(
+            seed=1,
+            spawn=(0, 0),
+            host_player=False,
+            mode=GameMode.CREATIVE,
+        ),
+    )
+    player = game.players[game.add_player("ann")]
+    player.body.y = game.void_y + TILE
+    game.tick(TickInput())
+    assert "ann fell out of the world" in game.announcements
+    assert game.announcement_kinds.get("ann fell out of the world") is None
+    assert player.deaths == 0
+    assert player.body.y < game.void_y
+
+
 def test_a_player_who_just_respawned_cannot_be_hurt(content: Content) -> None:
     """For a couple of seconds nothing hurts; then things do again."""
     game = make_game(content)
@@ -592,6 +616,7 @@ def test_the_player_list_has_pings_places_and_the_host(
     assert all(row.place.lower().endswith("surface") for row in rows)
     assert all(row.ping == NO_PING or row.ping.endswith(" ms") for row in rows)
     assert HOST_MARK
+    assert [row.you for row in rows] == [True, False]
 
 
 def test_players_are_placed_in_biomes_and_caves(content: Content) -> None:

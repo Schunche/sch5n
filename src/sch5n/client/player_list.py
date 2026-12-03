@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 
 HOST_MARK = "host"
 """Shown next to the name of the player who hosts the game."""
+YOU_MARK = "you"
+"""Shown next to the name of the player who is looking at the list."""
 NO_PING = "..."
 """Shown until a player's round trip is known."""
 
@@ -34,6 +36,8 @@ class PlayerRow:
     real_name: str = ""
     """The player's own name, which gives their colour; empty when it is
     `name`."""
+    you: bool = False
+    """Whether this player is the one looking at the list."""
 
     @property
     def color_name(self) -> str:
@@ -82,6 +86,7 @@ def player_rows(
                 place_text(biome, cave=cave),
                 NO_PING if ping is None else tr("{ping} ms", ping=ping),
                 player.name,
+                player_id == world.local_id,
             )
         )
     return rows

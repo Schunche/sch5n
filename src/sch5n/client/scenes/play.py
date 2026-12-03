@@ -90,8 +90,14 @@ from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
 from sch5n.client.pickups import PickupFeed
+from sch5n.client.placement import door_blocked
 from sch5n.client.player_colors import player_color
-from sch5n.client.player_list import HOST_MARK, PlayerRow, player_rows
+from sch5n.client.player_list import (
+    HOST_MARK,
+    YOU_MARK,
+    PlayerRow,
+    player_rows,
+)
 from sch5n.client.recipe_book import RecipeBook, fill_refusal
 from sch5n.client.render.batch import RGBA, rgba
 from sch5n.client.render.biome_sky import dryness
@@ -507,6 +513,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the recipe book was opened in this game."""
         self._sprinted = False
         """Whether the player ever ran with the sprint key held."""
+        self._aimed = False
+        """Whether the player ever held Ctrl over the world for the smart
+        cursor."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -2355,6 +2364,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             or spec.rally
             or spec.door is not None
         ):
+            if door_blocked(self.world, tile):
+                self.show_notice(tr("Something is in the way"))
             self.session.open_chest(*tile)
             # A door or bed leaves the panel as it is: shutting it here
             # would skip the close that returns the cursor stack and
@@ -2864,6 +2875,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if target is None or player is None or not self._ctrl_held():
             self.smart.reset()
             return
+        self._aimed = True
         using = self._held(Action.USE_ITEM)
         placing = self._held(Action.PLACE_BLOCK) or not using
         held = self.world.inventory.held
@@ -3065,6 +3077,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         player = self.player
         if player is None or not self.app.settings.show_hints:
             return
+        if self.world_map.open or self.sign_box.open:
+            return  # the chat gives way to these, so a tip would be missed
         rate = self.app.tick_rate
         self._bag_seen = self._bag_seen or self.inventory_open
         self._book_seen = self._book_seen or self.book.open
@@ -3092,6 +3106,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 and sum(s is not None for s in self.world.inventory.slots)
                 >= CROWDED_STACKS,
                 sprinted=self._sprinted,
+                aimed=self._aimed,
                 bag_open=self.inventory_open,
                 rod=held is not None
                 and held.item.spec.fishes
@@ -3145,27 +3160,27 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Name the keys the player has set, for the tips.
 
         Returns:
-            Controls: The first binding of each action, or its usual name.
+            Controls: The first binding of each action; empty for one with
+            no key.
 
         """
         if self._touch_on:
             return TOUCH_CONTROLS
         binds = self.app.keybinds[Context.GAME]
-        usual = Controls()
 
-        def name(action: Action, fallback: str) -> str:
+        def name(action: Action) -> str:
             first = next((b for b in binds.slots(action) if b), None)
-            return readable(first.label) if first else fallback
+            return readable(first.label) if first else ""
 
         return Controls(
-            left=name(Action.MOVE_LEFT, usual.left),
-            right=name(Action.MOVE_RIGHT, usual.right),
-            jump=name(Action.JUMP, usual.jump),
-            use=name(Action.USE_ITEM, usual.use),
-            place=name(Action.PLACE_BLOCK, usual.place),
-            inventory=name(Action.INVENTORY, usual.inventory),
-            sort=name(Action.SORT, "") or None,
-            sprint=name(Action.SPRINT, "") or None,
+            left=name(Action.MOVE_LEFT),
+            right=name(Action.MOVE_RIGHT),
+            jump=name(Action.JUMP),
+            use=name(Action.USE_ITEM),
+            place=name(Action.PLACE_BLOCK),
+            inventory=name(Action.INVENTORY),
+            sort=name(Action.SORT) or None,
+            sprint=name(Action.SPRINT) or None,
         )
 
     def panels(self) -> list[Rect]:
@@ -3880,13 +3895,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self.sleeping:
             if not self._in_bed:
                 self._in_bed = True
-                if not self.chat.open:
+                # Not with touch: it would bring up the on-screen keyboard.
+                if not self.chat.open and not self._touch_on:
                     self.chat.start()
                     self._sleep_chat = True
             self.sleep_fade = min(
                 1.0, self.sleep_fade + 1 / (SLEEP_FADE_IN * rate)
             )
             return
+        self._in_bed = False
         self.sleep_fade = max(
             0.0, self.sleep_fade - 1 / (SLEEP_FADE_OUT * rate)
         )
@@ -4318,14 +4335,33 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         app = self.app
         size = app.ui.font(app.ui.button.font_size)
-        mark = app.text.measure(f" {tr(HOST_MARK)}", size)[0]
         names = max(
-            app.text.measure(row.name, size)[0] + (mark if row.host else 0)
+            app.text.measure(row.name, size)[0]
+            + sum(
+                app.text.measure(f" {text}", size)[0]
+                for text, _color in self._player_marks(row)
+            )
             for row in lines
         )
         places = max(app.text.measure(row.place, size)[0] for row in lines)
         pings = max(app.text.measure(row.ping, size)[0] for row in lines)
         return (names, places, pings)
+
+    @staticmethod
+    def _player_marks(row: PlayerRow) -> list[tuple[str, str]]:
+        """Name what to write after a player's name in the list.
+
+        Returns:
+            list[tuple[str, str]]: Each mark's text and theme color; the
+            host's, then "you" for the player looking at the list.
+
+        """
+        marks = []
+        if row.host:
+            marks.append((tr(HOST_MARK), "accent"))
+        if row.you:
+            marks.append((f"({tr(YOU_MARK)})", "text_dim"))
+        return marks
 
     def _player_list_flow(self) -> FlowItem:
         """Measure the player list, which lists who is playing.
@@ -4382,7 +4418,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         names, _places, _pings = self._player_list_columns(lines)
         text = rgba(app.ui.color("text"))
         dim = rgba(app.ui.color("text_dim"))
-        accent = rgba(app.ui.color("accent"))
         place_x = area.x + 2 * pad + names
         y = area.y + app.ui.px(PANEL_TITLE) + pad
         # Players that do not fit are counted in the last row, not dropped.
@@ -4396,13 +4431,13 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     size=size, color=rgba(player_color(line.color_name))
                 ),
             )[0]
-            if line.host:
-                app.text.draw(
+            for mark, color in self._player_marks(line):
+                drawn += app.text.draw(
                     app.batch,
-                    f" {tr(HOST_MARK)}",
+                    f" {mark}",
                     (area.x + pad + drawn, y),
-                    TextStyle(size=size, color=accent),
-                )
+                    TextStyle(size=size, color=rgba(app.ui.color(color))),
+                )[0]
             app.text.draw(
                 app.batch,
                 line.place,
@@ -4458,7 +4493,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
     def _draw_signs(self) -> None:
         """Write the text of the signs near the player above them."""
         player = self.player
-        if player is None or not self.world.signs:
+        # The world map is over the whole screen, and the signs are not on it.
+        if player is None or not self.world.signs or self.world_map.open:
             return
         size, zoom = self.tile_size, self.camera.zoom
         left, top = self.camera.offset(self.app.screen)

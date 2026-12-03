@@ -552,7 +552,9 @@ def lay_out_tooltip(  # ruff: ignore[too-many-arguments, too-many-positional-arg
     )
 
 
-VITAL_COLORS = {"health": (214, 64, 64), "hunger": (222, 148, 56)}
+VITAL_COLORS = {"health": (214, 64, 64), "hunger": (184, 104, 24)}
+"""Fills of the bars; the orange is dark enough for the white number on it
+(about 4:1; the lighter orange it was gave 2.5:1)."""
 VITAL_NAMES = {"health": "Health", "hunger": "Hunger"}
 """What each bar is called: its name goes before the number if it fits, as
 the two bars differ only by a red and an orange fill."""

@@ -82,9 +82,9 @@ PAGE_LINES = 4
 STRIPE = 3
 """Width in pixels of the bar before lines the game wrote."""
 TIP_PREFIX = "Tip: "
+"""Before the text of a tip, so it reads as one."""
 PLACEHOLDER = "Type a message, or / for commands"
 """Shown dim in the empty box, so it says what it takes."""
-"""Before the text of a tip, so it reads as one."""
 
 
 @dataclass(frozen=True, slots=True)

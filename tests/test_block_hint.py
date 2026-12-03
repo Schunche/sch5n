@@ -83,6 +83,18 @@ def test_a_ladder_and_a_station_name_the_key_the_player_has_set(
     )
 
 
+def test_a_button_or_key_with_no_binding_is_not_named(
+    content: Content,
+) -> None:
+    """Nothing is said of a use that has no key to do it with."""
+    set_language("en")
+    assert block_hint(content.blocks.by_name("wooden_door"), "") is None
+    bare = Controls(jump="", inventory="")
+    assert block_hint(content.blocks.by_name("ladder"), KEY, bare) is None
+    assert block_hint(content.blocks.by_name("loom"), KEY, bare) is None
+    assert block_hint(content.blocks.by_name("loom"), "", Controls())
+
+
 def test_every_climbable_block_has_a_hint(content: Content) -> None:
     """A block that is climbed says which key climbs it."""
     set_language("en")
