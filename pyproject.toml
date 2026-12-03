@@ -125,6 +125,8 @@ script = "uv"
     "T201", "C901", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "FBT003",
     "SLF001", "B007", "PERF102",
 ]
+# The text audit prints its findings.
+"tests/text_audit.py" = ["T201", "PLC0415", "PLR2004", "ISC004"]
 # Stubs of other packages keep those packages' names.
 "typings/**" = ["N801", "N816", "N802", "N803", "N815", "PYI021"]
 # The Android build: an app folder and build scripts, not packages.
