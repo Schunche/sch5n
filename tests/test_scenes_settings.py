@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -1230,3 +1231,18 @@ def test_a_finger_dragging_the_settings_does_not_press_what_it_lands_on(
     scene.on_event(_finger(keys.RELEASE, spot))
     assert app.settings.show_hints is not before
     app.update_settings(show_hints=before)
+
+
+def test_binding_buttons_widen_for_a_long_key_name(app: App) -> None:
+    """A cell too narrow for "Wheel Down" grows into the label column."""
+    scene = open_page(app, Page.CONTROLS)
+    table = scene.table
+    narrow = replace(table, cell_width=20.0, label_width=table.area.w - 2 * 26)
+    wide = scene._with_room_for_bindings(narrow)
+    assert wide.cell_width > narrow.cell_width
+    assert wide.label_width >= scene._label_need([
+        row.action.label for row in scene.rows if isinstance(row, BindRow)
+    ])
+    assert wide.label_width + wide.columns * (wide.cell_width + wide.gap) == (
+        pytest.approx(wide.area.w)
+    )

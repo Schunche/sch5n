@@ -58,7 +58,7 @@
  "{text} (VSync on)": "{text} (VSync be)",
  "Auto ({now}%)": "Auto ({now}%)",
  "{wanted}% ({now}% fits)": "{wanted}% ({now}% fér el)",
- "No sound device could be opened, so the game is silent. Check your speakers or headphones, then restart the game.": "Nem sikerült megnyitni a hangeszközt, ezért a játék néma. Ellenőrizd a hangszórót vagy a fejhallgatót, aztán indítsd újra a játékot.",
+ "No sound device could be opened, so the game is silent. Check your speakers or headphones, then restart the game.": "Nem nyílt meg hangeszköz, ezért a játék néma. Ellenőrizd a hangszórót vagy a fejhallgatót, majd indítsd újra a játékot.",
  "Music, effects and ambience mix under the master volume.": "A főhangerő alatt keverednek: zene, effektek, környezet.",
  "Left click: next value. Right click: previous.": "Bal kattintás: következő érték. Jobb kattintás: előző.",
  "Used the next time you host or join a game.": "Akkor lép életbe, amikor legközelebb játékot üzemeltetsz vagy csatlakozol.",

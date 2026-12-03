@@ -114,6 +114,9 @@ MIN_NAME = "WWWWWW"
 """The least of a world's name worth showing beside its details."""
 MIN_NAME_WITH_MODE = "WWW"
 """The least of it beside the mode or Damaged, which are cut last."""
+USUAL_LAST = 3
+"""How many of a row's `label_suffixes`, the ones that only drop the time
+and the usual difficulty, give way before a name is cut."""
 MESSAGE_NAME = 22
 """Most characters of a world's name in a message, which has one line."""
 HEART_GAP = 8
@@ -553,6 +556,10 @@ class WorldsScene(Scene):
         enough = measure(MIN_NAME + ELLIPSIS, font)[0]
         least = measure(MIN_NAME_WITH_MODE + ELLIPSIS, font)[0]
         left, suffix = room, ""
+        for suffix in suffixes[:USUAL_LAST]:
+            # The time and the usual difficulty give way to the whole name.
+            if name <= room - measure(suffix, font)[0]:
+                return world.name + suffix
         for number, suffix in enumerate(suffixes):
             left = room - measure(suffix, font)[0]
             floor = least if number == len(suffixes) - 2 else enough

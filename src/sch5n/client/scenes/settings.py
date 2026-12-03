@@ -1893,7 +1893,7 @@ class SettingsScene(Scene):
         """
         labels = self._option_labels()
         if not labels:
-            return table
+            return self._with_room_for_bindings(table)
         wanted = self._label_need(labels)
         span = table.cell_width * table.columns + table.gap
         keep = max(self.value_width, self._least_values())
@@ -1901,6 +1901,39 @@ class SettingsScene(Scene):
         if extra <= 0:
             return table
         cell = (span - extra - table.gap) / table.columns
+        return replace(
+            table,
+            cell_width=cell,
+            label_width=table.area.w - table.columns * (cell + table.gap),
+        )
+
+    def _with_room_for_bindings(self, table: TableLayout) -> TableLayout:
+        """Widen the binding buttons so no key name is cut, if labels allow.
+
+        A name like "Mouse Middle" does not fit the standard cell in a small
+        window. The label column gives up what its own longest label does
+        not need.
+
+        Returns:
+            TableLayout: `table`, with wider cells if needed and possible.
+
+        """
+        binds = [row for row in self.rows if isinstance(row, BindRow)]
+        names = [
+            binding.label
+            for row in binds
+            for binding in self.app.keybinds[row.context].slots(row.action)
+            if binding
+        ]
+        if not names:
+            return table
+        wanted = fitted_width(self.app.text, names, self.app.ui)
+        most = (
+            table.area.w - self._label_need([r.action.label for r in binds])
+        ) / table.columns - table.gap
+        cell = min(wanted, most)
+        if cell <= table.cell_width:
+            return table
         return replace(
             table,
             cell_width=cell,
