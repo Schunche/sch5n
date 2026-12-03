@@ -189,6 +189,10 @@ REFUSED_COLOR = (235, 60, 50)
 OUT_OF_REACH_COLOR = (150, 156, 178)
 OUT_OF_REACH_ALPHA = 0.3
 """Outline of a tile under the mouse that is beyond the player's reach."""
+HALO_WIDTH = 1.5
+"""Pixels of the dark line outside a tile's outline."""
+HALO_ALPHA = 0.55
+"""How dark that line is: enough to read on a birch trunk or snow."""
 FULL_NOTICE_TICKS = 180
 """How long "Your inventory is full" stays up."""
 UNUSED_NOTICE_TICKS = 300
@@ -2511,12 +2515,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                     # refusal, says the hand cannot get there.
                     color, alpha = OUT_OF_REACH_COLOR, OUT_OF_REACH_ALPHA
         if tile is not None:
-            self._outline(tile, rgba(color, alpha))
+            self._outline(tile, rgba(color, alpha), halo=True)
         if self.interact_tile is not None:
-            self._outline(self.interact_tile, rgba(INTERACT_OUTLINE, 0.9))
+            self._outline(
+                self.interact_tile, rgba(INTERACT_OUTLINE, 0.9), halo=True
+            )
 
-    def _outline(self, tile: tuple[int, int], color: RGBA) -> None:
-        """Draw a border around a tile of the world."""
+    def _outline(
+        self, tile: tuple[int, int], color: RGBA, *, halo: bool = False
+    ) -> None:
+        """Draw a border around a tile of the world.
+
+        With `halo` a dark line runs just outside it, so the border shows on
+        pale blocks and a bright sky too, not only on dark ones.
+        """
         app = self.app
         size, zoom = self.tile_size, self.camera.zoom
         # The world is drawn from the snapped, shaken offset: use the same,
@@ -2528,6 +2540,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             size * zoom,
             size * zoom,
         )
+        if halo:
+            x, y, w, h = rect
+            grow = HALO_WIDTH
+            app.batch.shape(
+                (x - grow, y - grow, w + 2 * grow, h + 2 * grow),
+                rgba((0, 0, 0), HALO_ALPHA),
+                border=grow,
+                pixel=0,
+            )
         app.batch.shape(rect, color, border=2, pixel=0)
 
     @property
