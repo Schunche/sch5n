@@ -3724,6 +3724,19 @@ def test_going_to_bed_fades_the_screen_and_opens_chat(app: App) -> None:
         play.leave()
 
 
+def test_the_leave_bed_button_shows_its_whole_label(app: App) -> None:
+    """A long label (Hungarian) widens the button instead of being cut."""
+    play = PlayScene.singleplayer(app)
+    try:
+        for language in ("en", "hu"):
+            set_language(language)
+            button = play._leave_bed_button()  # ruff: ignore[private-member-access]
+            assert button.shown_label(app.text, app.ui) == button.label
+    finally:
+        set_language("en")
+        play.leave()
+
+
 def test_typed_seed_makes_the_same_world(app: App) -> None:
     """The seed field turns text into a fixed seed; blank is random."""
     from sch5n.client.scenes.newworld import seed_from_text  # ruff: ignore[import-outside-top-level]

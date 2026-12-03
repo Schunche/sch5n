@@ -3798,10 +3798,20 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _leave_bed_button(self) -> Button:
         w, h = self.app.screen
-        width = self.app.ui.px(LEAVE_BED_W)
+        label = tr("Leave bed")
+        # Wide enough for the label, which is long in Hungarian.
+        width = min(
+            fitted_width(
+                self.app.text,
+                [label],
+                self.app.ui,
+                self.app.ui.px(LEAVE_BED_W),
+            ),
+            w,
+        )
         return Button(
             "leave_bed",
-            tr("Leave bed"),
+            label,
             Rect(
                 w / 2 - width / 2,
                 h * LEAVE_BED_SHARE,
