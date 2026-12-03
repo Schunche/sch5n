@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sch5n.client.chat import format_line
-from sch5n.client.hints import BASICS, RECIPES, tip_text
+from sch5n.client.hints import BASICS, HUNGRY, PECKISH, RECIPES, tip_text
 from sch5n.client.scenes.play import TOUCH_CONTROLS
 from sch5n.game.chat import ChatKind
 from sch5n.game.commands import HELP_CHAT
@@ -218,3 +218,16 @@ def test_the_first_tip_names_the_stick_and_the_finger(language: str) -> None:
     assert "{" not in tip
     assert tip != tip_text(BASICS)
     assert ("Hold a finger" if language == "en" else "Tartsd az ujjad") in tip
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_tips_about_food_tell_a_touch_player_how_to_eat(
+    language: str,
+) -> None:
+    """Not `Holding eats what you hold`: the touch wording is a sentence."""
+    set_language(language)
+    set_touch(on=True)
+    for tip in (HUNGRY, PECKISH):
+        text = tip_text(tip, TOUCH_CONTROLS)
+        assert "Holding" not in text
+        assert "Nyomva tartás" not in text

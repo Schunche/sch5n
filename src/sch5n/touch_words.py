@@ -51,6 +51,17 @@ VARIANTS: dict[str, str] = {
         "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
         " it, tap to place."
     ),
+    "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
+    " {use} eats what you hold.": (
+        "You are hungry and cannot sprint. Eat bread, meat, fish or fruit:"
+        " hold a finger on the world to eat what you hold."
+    ),
+    "Your stomach rumbles, and health no longer comes back by itself. Fruit,"
+    " mushrooms, bread or meat fill it. {use} eats what you hold.": (
+        "Your stomach rumbles, and health no longer comes back by itself."
+        " Fruit, mushrooms, bread or meat fill it. Hold a finger on the"
+        " world to eat what you hold."
+    ),
     "No saved worlds yet. Press New World.": (
         "No saved worlds yet. Tap New World."
     ),
