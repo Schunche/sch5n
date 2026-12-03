@@ -40,7 +40,7 @@ UNMADE_VEIL = 0.55
 """Opacity of the shade over recipes the inventory cannot make yet."""
 SCROLLBAR_WIDTH = 4
 HINT = "Point at a recipe"
-HINT_FILTER = "Point at a recipe, or click the title to filter by station"
+HINT_FILTER = "Point at a recipe, or click the title to filter by workstation"
 """The hint of the book whose title narrows the list to a station."""
 EMPTY = "No recipes yet. Pick up items to find out what they make."
 """Shown in place of the hint while no recipe is listed."""
