@@ -115,3 +115,19 @@ def test_a_translation_formats_like_its_text() -> None:
         if fields(english) != fields(hungarian)
     ]
     assert not bad, bad
+
+
+def test_an_item_description_has_as_many_sentences_as_its_text() -> None:
+    """A Hungarian description does not drop or add a sentence."""
+    catalog = i18n.load_catalog("hu")
+    data = json.loads((path.DATA_DIR / "items.json").read_text("utf-8"))
+    bad = []
+    for item, spec in data["items"].items():
+        for field in ("description", "flavour"):
+            english = spec.get(field, "")
+            hungarian = catalog.get(english, "")
+            if len(re.findall(r"[.!?](?: |$)", english)) != len(
+                re.findall(r"[.!?](?: |$)", hungarian)
+            ):
+                bad.append(f"{item}.{field}")
+    assert not bad, bad
