@@ -85,7 +85,7 @@ class LanguageScene(Scene):
         )
 
     def on_event(self, event: Event) -> None:
-        """Pick a language by click, tap, key or gamepad; Esc does nothing."""
+        """Pick a language by click, tap or key; Esc does nothing."""
         match event:
             case KeyEvent(key=keys.KEY_ESCAPE):
                 pass  # nothing to go back to, and no reason to quit yet
