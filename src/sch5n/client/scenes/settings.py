@@ -381,7 +381,9 @@ BUTTON_HINTS: dict[str, str] = {
 }
 """What the footer buttons do, for the same line."""
 BACK_HINT = "Back to the game. Esc does the same."
-FOCUS_LOST_NOTE = "The window lost focus, so the menu opened. Click Resume to play on."
+FOCUS_LOST_NOTE = (
+    "The window lost focus, so the menu opened. Click Resume to play on."
+)
 GOES_ON_HINT = "The game does not pause while this menu is open."
 """Added to the Resume hint in a game on a network, where others play on."""
 NO_PACKS_TITLE = "No resource packs yet"
