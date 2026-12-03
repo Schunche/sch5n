@@ -81,6 +81,7 @@ from sch5n.client.inventory_mouse import (
 )
 from sch5n.client.item_palette import ItemPalette
 from sch5n.client.keybinds import DEFAULTS, Action, Context
+from sch5n.client.mob_notes import PetNotes
 from sch5n.client.motion import Motion
 from sch5n.client.music import pick_track
 from sch5n.client.name_tags import Look, NameTags, TagView, draw_tags
@@ -476,6 +477,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the chat lines coming in are the log from before this
         player joined, which stays in the history but is not popped up or
         beeped at; it ends with the player's own join line."""
+        self.pet_notes = PetNotes()
+        """Tells when a tamed wolf is told to stay or to follow."""
         self.name_tags = NameTags()
         """Which tags the other players have over their heads."""
         self._typing = TypingGate()
@@ -3442,6 +3445,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             audio.play("deny", settings)
         if feedback.tool_broke(world, moving=self.inventory_open):
             audio.play("tool_break", settings)
+        if (
+            pet := self.pet_notes.tick(
+                world.mobs, player.body.center, self.tile_size
+            )
+        ) is not None:
+            self.show_notice(pet)
 
     def _tick_pickups(self) -> None:
         """Note what the player gained, as popups."""
