@@ -17,6 +17,7 @@ from sch5n.client.chest_lid import ChestLid
 from sch5n.client.death_fx import Deaths, Fall
 from sch5n.client.door_swing import DoorSwings
 from sch5n.client.liquid_tint import sunk_rows
+from sch5n.client.mob_bar import MobBars, draw_mob_bars
 from sch5n.client.mob_look import WALK_SPEED, Look, MobLooks
 from sch5n.client.render.batch import (
     INSTANCE_FLOATS,
@@ -2144,6 +2145,8 @@ class WorldRenderer:
         """Creatures and players being shown dying."""
         self.crowd = Crowd()
         """Creatures that came or went in plain view, fading."""
+        self.mob_bars = MobBars()
+        """Which creatures were hit lately, for their health bars."""
         self.looks = MobLooks(
             app.animations.variants, app.content.game.tile_size
         )
@@ -2676,6 +2679,7 @@ class WorldRenderer:
         """
         deaths = list(deaths)
         self.crowd.tick(world.mobs, {death.mob for death in deaths}, view)
+        self.mob_bars.tick(world.mobs, self.app.content.game.tick_rate)
         self.looks.tick(
             world.mobs,
             world.tilemap,
@@ -2859,6 +2863,7 @@ class WorldRenderer:
             lambda mob_id, mob: self._look(world, mob_id, mob),
             self.crowd,
         )
+        draw_mob_bars(batch, self.mob_bars.bars(world.mobs))
         self.deaths.draw(
             batch,
             app.assets.atlas,

@@ -1,0 +1,118 @@
+# Copyright (c) 2026 Schunche
+"""A small health bar over a creature that was just hit.
+
+Bosses have the boss bar; every other creature shows how much it has left
+for a few seconds after it is struck, so a player can tell a nearly dead
+zombie from a fresh one. The host sends each creature's health; the most
+seen of it stands for the full health, which also holds for the difficulty's
+share of it.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sch5n.client.boss_bar import family_of
+from sch5n.client.name_tags import TRACK, health_color
+from sch5n.client.render.batch import rgba
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from sch5n.client.render.batch import SpriteBatch
+    from sch5n.game.mobs import Mob
+
+SHOW_SECONDS = 3
+"""Seconds the bar stays after the last hit."""
+BAR_HEIGHT = 3
+"""World pixels."""
+BAR_WIDTH = 16
+"""Narrowest a bar is, in world pixels; wider creatures get a wider one."""
+GAP = 4
+"""World pixels between the top of the creature and the bar."""
+TRACK_ALPHA = 0.55
+FADE_TICKS = 10
+"""Ticks the bar fades over at the end."""
+
+
+class MobBars:
+    """Remembers which creatures were hit lately and how much they had."""
+
+    def __init__(self) -> None:
+        """Start with no creature seen."""
+        self._full: dict[int, int] = {}
+        """Most health seen of each creature."""
+        self._left: dict[int, int] = {}
+        """Ticks each bar still shows."""
+
+    def tick(self, mobs: Mapping[int, Mob], tick_rate: int) -> None:
+        """Age the bars, and start one for each creature just hit."""
+        self._full = {
+            mob_id: max(self._full.get(mob_id, 0), mob.health)
+            for mob_id, mob in mobs.items()
+        }
+        self._left = {
+            mob_id: left - 1
+            for mob_id, left in self._left.items()
+            if mob_id in mobs and left > 1
+        }
+        for mob_id, mob in mobs.items():
+            if mob.hurt and self._shows(mob):
+                self._left[mob_id] = SHOW_SECONDS * tick_rate
+
+    @staticmethod
+    def _shows(mob: Mob) -> bool:
+        """Whether a creature gets a bar: not a boss, and still alive.
+
+        Returns:
+            bool: True for a creature with health left that is no boss.
+
+        """
+        kind = mob.kind
+        return (
+            mob.health > 0
+            and not kind.boss
+            and family_of(kind.name) == kind.name
+        )
+
+    def bars(self, mobs: Mapping[int, Mob]) -> list[tuple[Mob, float, float]]:
+        """List the bars to draw.
+
+        Returns:
+            list[tuple[Mob, float, float]]: Each creature, the share of its
+            health left and how strongly its bar shows, 0 to 1.
+
+        """
+        found = []
+        for mob_id, left in self._left.items():
+            mob = mobs[mob_id]
+            full = max(1, self._full.get(mob_id, 0))
+            found.append((
+                mob,
+                max(0.0, min(1.0, mob.health / full)),
+                min(1.0, left / FADE_TICKS),
+            ))
+        return found
+
+
+def draw_mob_bars(
+    batch: SpriteBatch, bars: list[tuple[Mob, float, float]]
+) -> None:
+    """Queue the health bars, each above its creature."""
+    for mob, share, alpha in bars:
+        body = mob.body
+        width = max(BAR_WIDTH, body.w)
+        x = body.x + (body.w - width) / 2
+        y = body.y - GAP - BAR_HEIGHT
+        batch.shape(
+            (x, y, width, BAR_HEIGHT),
+            rgba(TRACK, TRACK_ALPHA * alpha),
+            radius=BAR_HEIGHT / 2,
+            pixel=0,
+        )
+        batch.shape(
+            (x, y, max(BAR_HEIGHT, width * share), BAR_HEIGHT),
+            rgba(health_color(share), alpha),
+            radius=BAR_HEIGHT / 2,
+            pixel=0,
+        )
