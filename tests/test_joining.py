@@ -557,7 +557,7 @@ def test_a_silent_server_times_out(
         type_address(screen, f"127.0.0.1:{silent.getsockname()[1]}")
         run_until(screen, None)
     assert "accepted the connection but did not let you in" in screen.message
-    assert f"within {SHORT_TIMEOUT} seconds" in screen.message
+    assert f"within {SHORT_TIMEOUT} second" in screen.message
 
 
 def test_no_answer_at_all_times_out(
@@ -571,7 +571,7 @@ def test_no_answer_at_all_times_out(
     run_until(screen, None)
     assert (
         screen.message
-        == f"pc:1 did not answer within {SHORT_TIMEOUT} seconds."
+        == f"pc:1 did not answer within {SHORT_TIMEOUT} second."
     )
 
 
