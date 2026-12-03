@@ -2789,6 +2789,21 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if block.spec.tree is not TreePart.TRUNK:
             self._ungrounded.add(above)
 
+    def _broken_bed(self, block: BlockDef, tile: tuple[int, int]) -> None:
+        """Take the other half of a broken bed with it, and the homes on it.
+
+        A broken bed is no home: the map should not keep marking it.
+        """
+        partner = block.spec.bed_partner
+        if partner is None:
+            return
+        other = (tile[0] + block.spec.bed_side, tile[1])
+        if self.tilemap.get(*other) == self.content.blocks.id_of(partner):
+            self.tilemap.set(*other, AIR)
+        for who in self.players.values():
+            if who.inventory.home in {tile, other}:
+                who.inventory.home = None
+
     def _broken(  # ruff: ignore[complex-structure]
         self,
         block: BlockDef,
@@ -2823,11 +2838,7 @@ class Game:  # ruff: ignore[too-many-public-methods]
                 if stack is not None:
                     self.drop(stack, tile)
         self._drop_extras(block, tile)
-        partner = block.spec.bed_partner
-        if partner is not None:
-            other = (tile[0] + block.spec.bed_side, tile[1])
-            if self.tilemap.get(*other) == self.content.blocks.id_of(partner):
-                self.tilemap.set(*other, AIR)
+        self._broken_bed(block, tile)
         if (
             self.tilemap.get(*tile) != AIR
             or block.spec.tree is not TreePart.TRUNK
