@@ -743,7 +743,24 @@ def test_a_held_escape_does_not_quit_from_the_main_menu(
     menu.on_event(KeyEvent(keys.KEY_ESCAPE, keys.RELEASE, 0))
     assert not quits
     menu.on_event(press(keys.KEY_ESCAPE))
+    assert not quits
+    assert menu.notice
+    menu.on_event(press(keys.KEY_ESCAPE))
     assert quits == [True]
+
+
+def test_a_button_cancels_the_ask_to_quit_on_escape(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Escape asks first; using another button forgets it."""
+    quits: list[bool] = []
+    monkeypatch.setattr(app, "quit", lambda: quits.append(True))
+    menu = MainMenu(app)
+    menu.on_event(press(keys.KEY_ESCAPE))
+    menu.on_button("nothing")
+    assert not menu.notice
+    menu.on_event(press(keys.KEY_ESCAPE))
+    assert not quits
 
 
 def finger(pos: tuple[float, float], *, down: bool) -> MouseButtonEvent:
