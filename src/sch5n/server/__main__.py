@@ -26,6 +26,7 @@ from sch5n.game.session import GameSetup
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
 from sch5n.net.connection import finish_closing
+from sch5n.net.discovery import lan_addresses
 from sch5n.server.config import (
     SERVER_CONFIG_FILE,
     ServerConfig,
@@ -53,6 +54,10 @@ if TYPE_CHECKING:
 AUTOSAVE_SECONDS = 180.0
 """Seconds between the saves of a running dedicated server."""
 MAX_PORT = 65535
+ANY_ADDRESS = frozenset({"", "0" + ".0.0.0", "::"})
+"""Hosts that mean every interface, which is no address to join."""
+MAX_ADDRESSES_SHOWN = 3
+"""Most addresses of this computer named at start, with VPNs and bridges."""
 MAX_CATCH_UP_TICKS = 5
 """Ticks skipped instead of run late after a stall, like a slow disk."""
 
@@ -471,9 +476,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         previous = signal.SIG_DFL
     try:
         LOGGER.info(
-            "Players join with this computer's address and port %s. Press"
-            " Ctrl+C to stop and save.",
-            port,
+            "%s Press Ctrl+C to stop and save.",
+            join_hint(args.host, port),
         )
         run(
             server,
@@ -495,6 +499,27 @@ def main(argv: Sequence[str] | None = None) -> None:
         _save_at_close(server, save_path)
         signal.signal(signal.SIGTERM, previous)
     LOGGER.info("Stopped")
+
+
+def join_hint(host: str, port: int) -> str:
+    """Tell players where to join.
+
+    Returns:
+        str: The addresses to type, `host:port`, when this computer's are
+        known; else only the port.
+
+    """
+    if host in ANY_ADDRESS:
+        addresses = lan_addresses()[:MAX_ADDRESSES_SHOWN]
+    else:
+        addresses = [host]
+    if not addresses:
+        return f"Players join with this computer's address and port {port}."
+    return (
+        "Players join at "
+        + " or ".join(f"{a}:{port}" for a in addresses)
+        + "."
+    )
 
 
 def _save_at_close(server: Server, save_path: Path) -> None:

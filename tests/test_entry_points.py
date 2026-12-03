@@ -506,6 +506,18 @@ def test_run_console_drains_queue() -> None:
     assert server.lines == ["a\n", "b\n"]
 
 
+def test_the_start_message_names_the_address_to_join(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Players are told what to type, not just a port."""
+    monkeypatch.setattr(server_entry, "lan_addresses", lambda: ["10.0.0.5"])
+    assert "10.0.0.5:4000" in server_entry.join_hint("", 4000)
+    assert "10.0.0.5" not in server_entry.join_hint("example.org", 4000)
+    assert "example.org:4000" in server_entry.join_hint("example.org", 4000)
+    monkeypatch.setattr(server_entry, "lan_addresses", list)
+    assert "port 4000" in server_entry.join_hint("", 4000)
+
+
 def test_run_steps_and_autosaves(monkeypatch: pytest.MonkeyPatch) -> None:
     """The loop runs the ticks, console lines and periodic saves."""
     monkeypatch.setattr(server_entry, "AUTOSAVE_SECONDS", 2.0)
