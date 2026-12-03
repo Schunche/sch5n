@@ -71,9 +71,10 @@ WIDTH_SHARE = 0.45
 DEFAULT_FITS = 60
 """Characters per line assumed before the chat has been drawn."""
 MAX_SENT_HISTORY = 50
-MAX_ENTRIES = 500
-"""Lines kept to scroll back to. The open box wraps every one of them each
-frame, so a long session must not make it slower and slower."""
+MAX_ENTRIES = 200
+"""Lines kept to scroll back to, twice what the server sends on joining. The
+open box wraps every one of them each frame (a few milliseconds for 200), so
+a long session must not make it slower and slower."""
 HINT_WORDS = 8
 """Suggestions listed above the box."""
 PAGE_LINES = 4
