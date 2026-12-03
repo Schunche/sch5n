@@ -63,7 +63,7 @@ COUNT_SIZE = 16
 NAME_SIZE = 18
 DESCRIPTION_SIZE = 14
 NOTE_SIZE = 14
-DESCRIPTION_LINES = 3
+DESCRIPTION_LINES = 4
 """Most lines a description may take before it is cut."""
 LINE_SPACING = 0.8
 """Share of its height that a line of a description takes in a row."""
