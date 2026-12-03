@@ -578,6 +578,9 @@ def test_an_empty_packs_page_draws_its_empty_state(
     assert not scene.rows
     assert not scene.message
     scene.render()
+    ids = [b.id for b in scene.buttons]
+    assert "reset" not in ids
+    assert {"folder", "reload", "back"} <= set(ids)
 
 
 def test_packs_toggle_move_and_broken(
@@ -586,6 +589,7 @@ def test_packs_toggle_move_and_broken(
     """Packs turn on and off, broken ones explain themselves."""
     monkeypatch.setattr(settings_module, "open_folder", lambda _p: False)
     scene = open_page(app, Page.RESOURCES)
+    assert "reset" in [b.id for b in scene.buttons]
     packs = [r for r in scene.rows if isinstance(r, PackRow)]
     assert {p.pack.id for p in packs} == {"good", "bad.zip"}
     scene.render()

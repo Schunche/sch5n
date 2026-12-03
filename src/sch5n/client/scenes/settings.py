@@ -2078,7 +2078,9 @@ class SettingsScene(Scene):
         if self.page is Page.CONTROLS and self.app.touch.enabled:
             entries = [("back", back)]  # nothing there to reset
         if self.page is Page.RESOURCES:
-            entries[1:1] = [
+            if not self.rows:
+                entries = [("back", back)]  # no pack to switch off
+            entries[-1:-1] = [
                 ("folder", tr("Open Folder")),
                 ("reload", tr("Reload (F5)")),
             ]
