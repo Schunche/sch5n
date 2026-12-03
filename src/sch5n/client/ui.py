@@ -1248,6 +1248,9 @@ class TableLayout:
     stacked: bool = False
     """Each label sits above its buttons, in the top half of a row twice as
     tall as the buttons, instead of beside them."""
+    short_rows: frozenset[int] = frozenset()
+    """Rows only `short_height` tall (headings, which have no buttons)."""
+    short_height: float = 0.0
 
     @property
     def label_room(self) -> float:
@@ -1311,10 +1314,36 @@ class TableLayout:
             padding=round(GAP / 2 * scale),
         )
 
+    def extent(self, row: int) -> float:
+        """Height of a row.
+
+        Returns:
+            float: Pixels.
+
+        """
+        return self.short_height if row in self.short_rows else self.row_height
+
+    def offset(self, row: int) -> float:
+        """Distance of a row's top edge from the top of the whole table.
+
+        Returns:
+            float: Pixels, at scroll 0.
+
+        """
+        fewer = sum(1 for r in self.short_rows if r < row)
+        return row * self.row_height - fewer * (
+            self.row_height - self.short_height
+        )
+
+    @property
+    def content_height(self) -> float:
+        """Height of all the rows together."""
+        return self.offset(self.rows)
+
     @property
     def max_scroll(self) -> float:
         """Largest useful scroll offset."""
-        return max(0.0, self.rows * self.row_height - self.area.h)
+        return max(0.0, self.content_height - self.area.h)
 
     def clamp_scroll(self, scroll: float) -> float:
         """Limit a scroll offset to the content.
@@ -1332,7 +1361,7 @@ class TableLayout:
             float: Screen y.
 
         """
-        return self.area.y + row * self.row_height - scroll
+        return self.area.y + self.offset(row) - scroll
 
     def is_visible(self, row: int, scroll: float) -> bool:
         """Whether a row is completely inside the visible area.
@@ -1345,7 +1374,7 @@ class TableLayout:
         return (
             0 <= row < self.rows
             and top >= self.area.top
-            and top + self.row_height <= self.area.bottom + 1e-6
+            and top + self.extent(row) <= self.area.bottom + 1e-6
         )
 
     def label_anchor(self, row: int, scroll: float) -> tuple[float, float]:
@@ -1356,10 +1385,12 @@ class TableLayout:
 
         """
         shown = 4 if self.stacked else 2
-        return (
-            self.area.x,
-            self.row_top(row, scroll) + self.row_height / shown,
+        middle = (
+            self.short_height / 2
+            if row in self.short_rows
+            else self.row_height / shown
         )
+        return (self.area.x, self.row_top(row, scroll) + middle)
 
     def cell_rect(self, row: int, column: int, scroll: float) -> Rect:
         """Button rectangle of a cell.
@@ -1392,6 +1423,17 @@ class TableLayout:
         last = self.cell_rect(row, self.columns - 1, scroll)
         return Rect(first.x, first.y, last.right - first.x, first.h)
 
+    def _row_under(self, y: float) -> int:
+        """Row at a distance from the top of the whole table.
+
+        Returns:
+            int: Row index; past the last row if `y` is below them all.
+
+        """
+        if not self.short_rows:
+            return int(y // self.row_height)
+        return sum(1 for row in range(self.rows) if self.offset(row + 1) <= y)
+
     def row_at(self, pos: tuple[float, float], scroll: float) -> int | None:
         """Visible row under a screen position.
 
@@ -1401,7 +1443,7 @@ class TableLayout:
         """
         if not self.area.contains_point(*pos):
             return None
-        row = int((pos[1] - self.area.y + scroll) // self.row_height)
+        row = self._row_under(pos[1] - self.area.y + scroll)
         return row if self.is_visible(row, scroll) else None
 
     def cell_at(
@@ -1415,7 +1457,7 @@ class TableLayout:
         """
         if not self.area.contains_point(*pos):
             return None
-        row = int((pos[1] - self.area.y + scroll) // self.row_height)
+        row = self._row_under(pos[1] - self.area.y + scroll)
         if not self.is_visible(row, scroll):
             return None
         for column in range(self.columns):

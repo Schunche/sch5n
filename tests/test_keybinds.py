@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -494,6 +495,38 @@ def test_table_layout_scrolling() -> None:
     # Row 0 scrolled out of view cannot be clicked.
     assert not table.is_visible(0, scroll)
     assert table.cell_at(table.cell_rect(0, 0, scroll).center, scroll) is None
+
+
+def test_table_layout_short_rows() -> None:
+    """Heading rows are shorter; offsets, scrolling and hit tests follow."""
+    row, short, third = 64.0, 32.0, 2
+    table = TableLayout.centered(5, (1280, 720), 100, 300, row)
+    table = replace(
+        table,
+        stacked=True,
+        short_rows=frozenset({0, 3}),
+        short_height=short,
+    )
+    offsets = [table.offset(r) for r in range(6)]
+    assert offsets == [
+        0,
+        short,
+        short + row,
+        2 * row + short,
+        3 * row,
+        4 * row,
+    ]
+    assert table.content_height == offsets[-1]
+    assert table.max_scroll == offsets[-1] - table.area.h
+    assert table.label_anchor(0, 0)[1] == table.area.y + short / 2
+    # A heading is hit where it is drawn, and so is the row below it.
+    x, y = table.area.x + 5, table.area.y
+    assert table.row_at((x, y + short - 1), 0) == 0
+    assert table.row_at((x, y + short + 1), 0) == 1
+    assert table.row_at((x, y + offsets[third] + 1), 0) == third
+    # Rows are visible only whole.
+    assert table.is_visible(3, 0)
+    assert not table.is_visible(4, 0)
 
 
 def test_cmd_acts_as_ctrl_on_macos_only() -> None:
