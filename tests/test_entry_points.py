@@ -329,7 +329,18 @@ def test_opengl_es_with_glfw_is_refused_by_name(
     with pytest.raises(SystemExit) as stopped:
         client_entry.main(["--window", "glfw", "--gl", "es", "--hidden"])
     assert stopped.value.code == 2
-    assert "--gl es needs --window sdl" in capsys.readouterr().err
+    assert "needs the SDL window" in capsys.readouterr().err
+
+
+def test_opengl_es_with_the_default_window_is_refused_too(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Leaving out --window picks glfw, which cannot do ES: say so up front."""
+    monkeypatch.delenv("SCH5N_WINDOW", raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        client_entry.main(["--gl", "es", "--hidden"])
+    assert stopped.value.code == 2
+    assert "--window sdl" in capsys.readouterr().err
 
 
 def test_a_map_that_is_not_there_is_refused(

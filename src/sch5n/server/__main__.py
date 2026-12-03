@@ -14,7 +14,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import DEFAULT_PORT, MAX_PLAYERS, Difficulty, GameMode
+from sch5n.game.config import (
+    DEFAULT_PORT,
+    MAX_PLAYERS,
+    Difficulty,
+    GameMode,
+    option_of,
+)
 from sch5n.game.content import Content
 from sch5n.game.session import GameSetup
 from sch5n.log.logger import LOGGER
@@ -92,7 +98,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--game-mode",
-        type=GameMode,
+        type=option_of(GameMode, "game mode"),
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
         help="mode of a new world (creative and admin take no harm and jump"
@@ -101,7 +107,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--difficulty",
-        type=Difficulty,
+        type=option_of(Difficulty, "difficulty"),
         choices=list(Difficulty),
         default=None,
         help="how hard the world is (default: the world's own, normal for a"

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import math
 from enum import StrEnum
+from typing import TYPE_CHECKING
+lazy import argparse
 lazy from pathlib import Path
 
 from pydantic import (
@@ -16,6 +18,9 @@ from pydantic import (
 )
 
 from sch5n.game.chat import sanitize
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 DEFAULT_PORT = 47315
 """TCP port multiplayer games use unless another is chosen."""
@@ -126,6 +131,27 @@ class Difficulty(StrEnum):
         """The next harder difficulty, the easiest after the hardest."""
         order = list(Difficulty)
         return order[(order.index(self) + 1) % len(order)]
+
+
+def option_of[E: StrEnum](kind: type[E], what: str) -> Callable[[str], E]:
+    """Make a command line reader for a choice among the members of `kind`.
+
+    Returns:
+        Callable[[str], E]: A function taking the text typed, which says what
+        the choices are when it is none of them, unlike argparse's own
+        "invalid GameMode value".
+
+    """
+
+    def read(text: str) -> E:
+        try:
+            return kind(text.strip().lower())
+        except ValueError:
+            names = ", ".join(member.value for member in kind)
+            msg = f"{text!r} is not a {what} (choose from {names})"
+            raise argparse.ArgumentTypeError(msg) from None
+
+    return read
 
 
 class DifficultyRules(_Model):

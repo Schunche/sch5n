@@ -18,10 +18,13 @@ from sch5n.client.window import (
     BACKENDS,
     GL_APIS,
     GL_VARIABLE,
+    WindowError,
+    backend_name,
+    gl_api,
     request_window,
 )
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import GameMode, load_model
+from sch5n.game.config import GameMode, load_model, option_of
 from sch5n.game.content import BlockRegistry, BlocksFile
 from sch5n.log.logger import LOGGER
 from sch5n.log.logger import init as init_logging
@@ -118,8 +121,17 @@ def _apply_window_choice(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> None:
     """Pass the window options on, before the window opens."""
-    if args.gl == "es" and args.window == "glfw":
-        parser.error("--gl es needs --window sdl")
+    try:
+        # The defaults count too: glfw is the window unless asked otherwise
+        # (or $SCH5N_WINDOW says so), and it has no OpenGL ES.
+        backend = backend_name(args.window)
+        gl = gl_api(args.gl)
+    except WindowError as error:
+        parser.error(str(error))
+    if gl == "es" and backend == "glfw":
+        parser.error(
+            "OpenGL ES needs the SDL window: add --window sdl, or drop --gl es"
+        )
     request_window(args.window, args.gl)
 
 
@@ -195,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument(
         "--game-mode",
-        type=GameMode,
+        type=option_of(GameMode, "game mode"),
         choices=list(GameMode),
         default=GameMode.SURVIVAL,
         help=(
