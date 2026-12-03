@@ -19,6 +19,7 @@ from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.scenes.base import Scene
 from sch5n.client.scenes.language import LanguageScene
 from sch5n.client.ui import (
+    FIELD_PADDING,
     Button,
     ButtonSpec,
     TextField,
@@ -291,6 +292,23 @@ class MultiplayerScene(Scene):
     def _field_ids(self) -> set[str]:
         return {self.name.id, self.address.id}
 
+    def _name_width(self, inner: float) -> float:
+        """Width of the name field: half the panel, more for the longest name.
+
+        Too narrow and the first letters of a long name scroll out of sight.
+
+        Returns:
+            float: Pixels, at most `inner`.
+
+        """
+        style = self.app.ui
+        longest = self.app.text.measure(
+            "M" * MAX_NAME_LENGTH, style.font(style.button.font_size)
+        )[0]
+        return min(
+            inner, max(inner / 2, longest + 2 * style.px(FIELD_PADDING))
+        )
+
     def _place(self) -> None:
         style = self.app.ui
         px = style.px
@@ -304,7 +322,7 @@ class MultiplayerScene(Scene):
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
         y = self.panel.y + top_pad + gap
-        self.name.rect = Rect(left, y, inner / 2, field)
+        self.name.rect = Rect(left, y, self._name_width(inner), field)
         y += field + gap
         join_width = fitted_width(self.app.text, [tr("Join")], style)
         self.address.rect = Rect(left, y, inner - join_width - pad / 2, field)
