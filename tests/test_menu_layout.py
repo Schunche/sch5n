@@ -43,7 +43,7 @@ from sch5n.client.ui import (
     Button,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
-from sch5n.game.config import Difficulty, DisplayMode, Settings
+from sch5n.game.config import Difficulty, DisplayMode, Settings, ShakeLevel
 from sch5n.world.save import WorldInfo
 from tests.test_display import DESKTOP_MODE, MODES, FakeDisplay
 
@@ -390,6 +390,41 @@ def test_the_video_page_follows_f11(app: App) -> None:
     app.toggle_fullscreen()
     settings.tick()
     assert OptionRow(Option.WINDOW_SIZE) in settings.rows
+
+
+def test_the_menu_backdrop_stands_still_with_shake_and_flashes_off(
+    app: App,
+) -> None:
+    """The drifting camera of the menu world stops with the motion off."""
+    world = MainMenu(app).world
+    before = app.settings.screen_shake
+    try:
+        app.update_settings(screen_shake=ShakeLevel.OFF)
+        start = world.camera.center
+        for _ in range(600):
+            world.tick()
+        assert world.camera.center == pytest.approx(start)
+        app.update_settings(screen_shake=ShakeLevel.NORMAL)
+        for _ in range(600):
+            world.tick()
+        assert world.camera.center != pytest.approx(start)
+    finally:
+        app.update_settings(screen_shake=before)
+
+
+def test_the_settings_panel_keeps_its_width_between_pages(app: App) -> None:
+    """The page buttons do not jump sideways when the page changes."""
+    before = app.settings.gui_scale
+    try:
+        app.update_settings(gui_scale=0.75, save=False)
+        settings = SettingsScene(app, back=MainMenu(app))
+        spots = set()
+        for page in Page:
+            settings.show_page(page)
+            spots.add((settings.panel.w, settings.sidebar[0].rect.x))
+        assert len(spots) == 1
+    finally:
+        app.update_settings(gui_scale=before, save=False)
 
 
 def test_reset_page_restores_the_window(

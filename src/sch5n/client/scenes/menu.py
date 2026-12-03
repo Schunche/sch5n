@@ -28,7 +28,7 @@ from sch5n.client.ui import (
 from sch5n.client.window import KeyEvent, MouseButtonEvent
 from sch5n.client.world_view import WorldRenderer, load_start_map
 from sch5n.error.exceptions import ParseError
-from sch5n.game.config import MenuBackground
+from sch5n.game.config import MenuBackground, ShakeLevel
 from sch5n.game.session import Game, GameSetup, TickInput
 from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
@@ -143,6 +143,9 @@ class MenuWorld:
         self.renderer = WorldRenderer(app)
 
     def _target(self) -> tuple[float, float]:
+        if self.app.settings.screen_shake is ShakeLevel.OFF:
+            # Those who turned the motion down get a still backdrop.
+            return self.center
         ticks = self.game.ticks
         w, h = self.app.screen
         return (
