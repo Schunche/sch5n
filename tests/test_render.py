@@ -2053,6 +2053,36 @@ def test_recipe_book_opens_from_the_crafting_arrow(app: App) -> None:
     play.leave()
 
 
+def test_recipe_book_title_lights_up_under_the_mouse(app: App) -> None:
+    """The title that filters by station is underlined when pointed at."""
+    play = PlayScene.singleplayer(app)
+    for _ in range(WARMUP_TICKS):
+        play.tick()
+    play.on_event(KeyEvent(keys.KEY_TAB, keys.PRESS, 0))
+    play.book.open = True
+    book = play.book
+    assert book.usable
+    on_title = (book.rect.x + 8.0, book.rect.y + 8.0)
+    assert book.on_title(on_title)
+    assert not book.on_title((0.0, 0.0))
+
+    def frame(mouse: tuple[float, float]) -> np.ndarray:
+        """Draw the book with the mouse at a place.
+
+        Returns:
+            np.ndarray: The rendered pixels.
+
+        """
+        app.clear((0, 0, 0))
+        app.batch.begin(app.screen)
+        book.draw(app.batch, play.hud, play.world.inventory, mouse)
+        app.batch.flush()
+        return read_pixels(app)
+
+    assert (frame(on_title) != frame((0.0, 0.0))).any()
+    play.leave()
+
+
 @pytest.mark.parametrize("scale", ["100%", "largest"])
 @pytest.mark.parametrize("window", [(1280, 720), (1920, 1080)])
 def test_recipe_book_fits_beside_the_inventory(

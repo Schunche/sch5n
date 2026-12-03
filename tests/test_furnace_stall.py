@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
 
-from sch5n.client.furnace_view import stall
+from sch5n.client.furnace_view import draw_arrow, stall
 from sch5n.game.inventory import Inventory, ItemStack
 from sch5n.game.smelting import FUEL, INPUT, OUTPUT
 
@@ -69,3 +70,18 @@ def test_a_full_result_slot_blocks_the_furnace(content: Content) -> None:
         stall(slots.slots, content.smelting, burning=True)
         == "Take the result out first"
     )
+
+
+def test_the_arrow_brightens_under_the_mouse() -> None:
+    """Only the unfilled part of the arrow changes when it is lit."""
+
+    def colours(*, lit: bool) -> list[object]:
+        batch = MagicMock()
+        draw_arrow(batch, (0.0, 0.0), 2.0, 50, lit=lit)
+        return [call.args[1] for call in batch.shape.call_args_list]
+
+    plain, lit = colours(lit=False), colours(lit=True)
+    assert len(plain) == len(lit)
+    assert plain != lit
+    assert set(plain) - set(lit)
+    assert any(a == b for a, b in zip(plain, lit, strict=True))
