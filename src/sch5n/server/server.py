@@ -941,11 +941,18 @@ class Server:
 
     def _hello(self, client: _Client, hello: Hello) -> None:
         if hello.protocol != PROTOCOL_VERSION:
+            newer = hello.protocol < PROTOCOL_VERSION
             _reject(
                 client,
-                "This server runs another version of the game (network "
-                f"version {PROTOCOL_VERSION}, yours is {hello.protocol}). "
-                "Everyone needs the same version.",
+                "This server runs "
+                + ("a newer" if newer else "an older")
+                + " version of the game (network version "
+                f"{PROTOCOL_VERSION}, yours is {hello.protocol}). "
+                + (
+                    "Update your game to join."
+                    if newer
+                    else "Ask the host to update, or use the same version."
+                ),
             )
             return
         if hello.content != self.fingerprint:

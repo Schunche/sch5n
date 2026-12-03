@@ -363,7 +363,8 @@ def test_another_version_is_explained(
     server.step()
     reasons = [m.reason for m in connection.receive() if m.type == "reject"]
     assert len(reasons) == 1
-    assert "another version" in reasons[0]
+    assert "newer version" in reasons[0]
+    assert "Update your game" in reasons[0]
     assert f"yours is {PROTOCOL_VERSION - 1}" in reasons[0]
 
 
