@@ -181,6 +181,25 @@ _NAMES: dict[Device, dict[int, str]] = {
     Device.MOUSE: _names("MOUSE_BUTTON_", ("LEFT", "RIGHT", "MIDDLE")),
     Device.WHEEL: {WHEEL_UP: "UP", WHEEL_DOWN: "DOWN"},
 }
+_KEYPAD = {
+    "ADD": "+",
+    "SUBTRACT": "-",
+    "MULTIPLY": "*",
+    "DIVIDE": "/",
+    "DECIMAL": "Decimal",
+    "EQUAL": "=",
+}
+"""How the keypad's symbol keys are written."""
+_SPELLED = {
+    "LEFT": "Left Arrow",
+    "RIGHT": "Right Arrow",
+    "UP": "Up Arrow",
+    "DOWN": "Down Arrow",
+    "LEFT_CONTROL": "Left Ctrl",
+    "RIGHT_CONTROL": "Right Ctrl",
+}
+"""Keys whose name in `keys` is not what is printed on them or is short for
+something else: "Left" alone could be a mouse button or the left Shift."""
 _CODES: dict[Device, dict[str, int]] = {
     device: {name: code for code, name in names.items()}
     for device, names in _NAMES.items()
@@ -300,8 +319,13 @@ class Binding:
 
     @property
     def label(self) -> str:
-        """Readable name, e.g. `Ctrl+S` or `Mouse Left`."""
+        """Readable name, e.g. `Ctrl+S`, `Left Arrow` or `Mouse Left`."""
         text = self.name.replace("_", " ").title()
+        if self.device is Device.KEY:
+            if self.name.startswith("KP_"):
+                rest = self.name.removeprefix("KP_")
+                text = f"Numpad {_KEYPAD.get(rest, rest.title())}"
+            text = _SPELLED.get(self.name, text)
         if self.device is not Device.KEY:
             text = f"{tr(self.device.title())} {tr(text)}"
         else:
