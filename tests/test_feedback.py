@@ -262,6 +262,22 @@ def test_a_refused_block_says_why(server: Server, content: Content) -> None:
     )
 
 
+def test_a_plant_in_the_way_is_told_to_be_broken(
+    server: Server, content: Content
+) -> None:
+    """A block is not built over a flower; the sign says to break it first."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    hold(server, alice, content, "dirt_block")
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    tile = (column + 1, FLOOR - 1)
+    world.tilemap.set(*tile, content.blocks.id_of("torch"))
+    assert Feedback().placement(world, player, press(tile)) == (
+        "Break what is there first"
+    )
+
+
 def test_a_chest_that_closes_because_the_player_left_is_told(
     server: Server, content: Content
 ) -> None:
