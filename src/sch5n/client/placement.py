@@ -49,7 +49,12 @@ def _block_refusal(
         return tr("Something is in the way")
     if not can_place(tilemap, *target, block):
         if taken:
-            return tr("That spot is taken")
+            # A plant, torch or ladder can be broken, not built over.
+            return (
+                tr("That spot is taken")
+                if tilemap.is_solid(*target)
+                else tr("Break what is there first")
+            )
         if block.spec.plant_on:
             return tr("It needs the right ground to grow on")
         return tr("It needs a block or a wall next to it")
