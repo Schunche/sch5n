@@ -530,12 +530,15 @@ class MultiplayerScene(Scene):
                 g.address for g in self.games[:shown]
             ]:
                 self.settle_until = self.ticks + SETTLE_TICKS
+            # Rows come and go above the focus: it stays on its button.
+            active = self.focus.focused(self._stops())
             self.games = games
             self._fit_lists()
             if self.games_listed != before:
                 self.layout()
             else:
                 self._place_rows()
+            self.focus.follow(active, self._stops())
 
     def notify(self, text: str) -> None:
         """Show a message in the panel."""
