@@ -2226,7 +2226,13 @@ class Server:
             if self.game.toggle_door(player, (message.x, message.y)):
                 return
             if self.game.sleep_in(player, (message.x, message.y)):
-                _tell(client, "Your spawn point is set to this bed.")
+                _tell(
+                    client,
+                    "Your spawn point is set to this bed."
+                    if player.sleeping or self.game.is_night()
+                    else "Your spawn point is set to this bed. "
+                    "You can sleep in it at night.",
+                )
                 return
             if self.game.use_rally(player, (message.x, message.y)):
                 return

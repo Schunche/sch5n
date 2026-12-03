@@ -106,6 +106,25 @@ def test_an_item_that_does_nothing_says_why(
     assert feedback.unused(world, player, pressed) == said
 
 
+def test_a_press_that_may_work_ends_the_notice_of_an_idle_one(
+    server: Server, content: Content
+) -> None:
+    """`fine` is set by a press the held item may act on, and only by one."""
+    _, world, player, column = settled(server, content, "bucket")
+    feedback = Feedback()
+    idle = TickInput(target=(column + 1, FLOOR - 1), place=True)
+    assert feedback.unused(world, player, idle) is not None
+    assert not feedback.fine
+    assert feedback.unused(world, player, TickInput()) is None
+    assert not feedback.fine
+    water = world.tilemap.blocks.id_of("water")
+    world.tilemap.set(column + 1, FLOOR - 1, water)
+    assert feedback.unused(world, player, idle) is None
+    assert feedback.fine
+    assert feedback.unused(world, player, idle) is None
+    assert not feedback.fine
+
+
 def test_working_uses_stay_silent(server: Server, content: Content) -> None:
     """Hoe on dirt, bucket on water, food when hungry: nothing to say."""
     alice, world, player, column = settled(server, content, "wooden_hoe")

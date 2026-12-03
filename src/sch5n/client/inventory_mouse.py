@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from sch5n.client import keys
 from sch5n.game.crafting import crafted
 from sch5n.game.inventory import HOTBAR_SIZE
+from sch5n.game.smelting import FUEL, OUTPUT
 from sch5n.i18n import tr
 from sch5n.net.protocol import InventoryAction
 
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
     from sch5n.client.window import MouseButtonEvent
     from sch5n.game.content import Content
-    from sch5n.game.inventory import Inventory
+    from sch5n.game.inventory import Inventory, ItemStack
     from sch5n.net.client import ClientSession
 
 DOUBLE_CLICK_SECONDS = 0.35
@@ -161,6 +162,28 @@ def quick_move_refusal(
     return quick_move_outcome(
         inventory, spot, chest, span=span, furnace=furnace
     )[1]
+
+
+def furnace_click_refusal(
+    cursor: ItemStack | None, slot: int, stack: ItemStack | None
+) -> str | None:
+    """Say why a click on a furnace slot with a stack in hand does nothing.
+
+    The rules of `smelting.click_slot`: the fuel slot takes only fuel, and the
+    result slot only gives.
+
+    Returns:
+        str | None: The reason; `None` when the click works, or nothing is in
+        hand.
+
+    """
+    if cursor is None:
+        return None
+    if slot == FUEL and cursor.item.spec.fuel <= 0:
+        return tr("The fuel slot takes only fuel")
+    if slot == OUTPUT and not (stack is not None and cursor.can_merge(stack)):
+        return tr("The result slot only gives: take it out")
+    return None
 
 
 def craft_refusal(

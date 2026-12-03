@@ -83,6 +83,9 @@ class Feedback:
         self.accepted = False
         """Whether a block or wall was just asked for where it may go, after
         a refusal was told: what ends the sign of that refusal."""
+        self.fine = False
+        """Whether a click was just made that the held item may act on, after
+        one that did nothing: what ends the notice of that."""
         self._hint_use = False
         self._hint_place = False
         self._near_full = 0
@@ -157,11 +160,14 @@ class Feedback:
         use = inp.use and not self._hint_use
         place = inp.place and not self._hint_place
         self._hint_use, self._hint_place = inp.use, inp.place
+        self.fine = False
         if not use and not place:
             return None
-        return unused_hint(
+        reason = unused_hint(
             world, player, use=use, place=place, target=inp.target
         )
+        self.fine = reason is None
+        return reason
 
     def full(self, world: ClientWorld, player: Player, reach: float) -> bool:
         """Notice items lying at the feet of a player with no room for them.

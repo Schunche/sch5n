@@ -171,6 +171,8 @@
   "The chest is full": "Megtelt a láda",
   "The furnace slot is full": "Megtelt a kemence rekesze",
   "The furnace takes only ore and fuel": "A kemence csak ércet és tüzelőt fogad el",
+  "The fuel slot takes only fuel": "A tüzelő rekesze csak tüzelőt fogad el",
+  "The result slot only gives: take it out": "Az eredmény rekeszébe nem lehet tenni: csak kivenni",
   "There is no sheep there to shear": "Ott nincs birka, amit megnyírhatnál",
   "Only bare dirt or grass can be tilled": "Csak csupasz földet vagy füvet lehet felszántani",
   "Aim it at a growing plant or a young animal": "Növő növényre vagy kölyökállatra célozz vele",

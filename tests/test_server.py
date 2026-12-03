@@ -1674,6 +1674,26 @@ def test_a_player_can_leave_the_bed(content: Content, server: Server) -> None:
     assert not alice.world.players[alice.world.local_id].sleeping
 
 
+def test_a_bed_clicked_by_day_says_it_is_for_the_night(
+    content: Content, server: Server
+) -> None:
+    """The spawn point is set at once, and a day click says when to sleep."""
+    alice = join(server, content)
+    game = server.game
+    player = game.players[alice.world.local_id if alice.world else 0]
+    bed = (int(player.body.center[0] // 32) + 1, SURFACE - 1)
+    game.tilemap.set(*bed, content.blocks.id_of("bed"))
+    game.ticks = 0
+    assert not game.is_night()
+    alice.open_chest(*bed)
+    step(server, [alice], 2)
+    told = [m.text for m in alice.chat if m.kind is ChatKind.SYSTEM]
+    assert told[-1] == (
+        "Your spawn point is set to this bed. You can sleep in it at night."
+    )
+    assert not player.sleeping
+
+
 def test_a_dedicated_server_autosaves_while_it_runs(
     content: Content, monkeypatch: pytest.MonkeyPatch
 ) -> None:
