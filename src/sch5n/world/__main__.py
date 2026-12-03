@@ -20,6 +20,9 @@ from sch5n.world.io import DEFAULT_MAP, is_protected, save_tilemap
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+MAX_TILES = 4_000_000
+"""Most tiles a map may have: that takes about half a minute and 160 MB."""
+
 
 def _size(text: str) -> int:
     """Read a size in tiles for the command line.
@@ -87,7 +90,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.set_defaults(overwrite_default=False)
     args = parser.parse_args(argv)
 
-    if Path(args.name).name != args.name or not args.name:
+    if args.width * args.height > MAX_TILES:
+        parser.error(
+            f"{args.width} x {args.height} is too big: a map may have at "
+            f"most {MAX_TILES:,} tiles (for example 4000 x 1000)"
+        )
+    if not args.name:
+        parser.error("the map needs a name")
+    if Path(args.name).name != args.name:
         parser.error(
             f"{args.name!r} is a name, not a path: the map is saved in the "
             "maps folder"

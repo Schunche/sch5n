@@ -802,3 +802,25 @@ def test_a_map_name_that_is_not_there_lists_the_maps_there_are(
     with pytest.raises(SystemExit):
         client_entry.viewer_main(["--map", "nope", "--hidden"])
     assert "--edit starts a new one" in capsys.readouterr().err
+
+
+def test_generate_refuses_a_map_too_big_to_make(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A huge size is a usage error, not a run that never ends."""
+    monkeypatch.setattr(world_entry.path, "MAPS_DIR", tmp_path)
+    with pytest.raises(SystemExit) as raised:
+        world_entry.main(["big", "--width", "99999999", "--height", "99999"])
+    assert raised.value.code == 2
+    assert "is too big" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_generate_needs_a_name(capsys: pytest.CaptureFixture[str]) -> None:
+    """An empty name is said to be missing, not to be a path."""
+    with pytest.raises(SystemExit) as raised:
+        world_entry.main([""])
+    assert raised.value.code == 2
+    assert "needs a name" in capsys.readouterr().err
