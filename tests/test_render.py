@@ -746,13 +746,13 @@ def test_editor_says_how_saving_went(
     for error, text in (
         (
             PermissionError(errno.EACCES, "the default map is read-only"),
-            "Not saved, the default map is read-only",
+            "Could not save m.json: the default map is read-only",
         ),
         (
             BackupError(errno.ENOSPC, "No space left on device"),
-            "Not saved, backup failed: No space left on device",
+            "Could not save m.json: backup failed: No space left on device",
         ),
-        (OSError("disk gone"), "Not saved, disk gone"),
+        (OSError("disk gone"), "Could not save m.json: disk gone"),
     ):
 
         def fail(*_: object, error: OSError = error) -> None:
@@ -796,7 +796,8 @@ def test_not_saved_keeps_the_system_text_after_a_lead_in_in_hungarian(
         assert not editor.save()
         assert editor.toast is not None
         assert editor.toast.text == (
-            "Nincs mentve. A rendszer üzenete: No space left on device"
+            "m.json mentése nem sikerült. A rendszer üzenete: "
+            "No space left on device"
         )
     finally:
         set_language("en")

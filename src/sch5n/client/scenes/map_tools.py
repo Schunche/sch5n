@@ -214,7 +214,9 @@ class MapScene(Scene):
             save_tilemap(self.map_path, self.tilemap)
         except OSError as error:
             LOGGER.exception("Cannot save %s", self.map_path)
-            self._notify(self._not_saved(error), error=True)
+            self._notify(
+                self._not_saved(error, self.map_path.name), error=True
+            )
             return False
         self._saved = tilemap_to_json(self.tilemap)
         self.edited = False
@@ -224,7 +226,7 @@ class MapScene(Scene):
         return True
 
     @staticmethod
-    def _not_saved(error: OSError) -> str:
+    def _not_saved(error: OSError, name: str) -> str:
         """Say why a save failed, keeping the system's own words apart.
 
         Returns:
@@ -234,10 +236,17 @@ class MapScene(Scene):
         """
         reason = error.strerror or str(error)
         if reason == READ_ONLY_REASON:
-            return tr("Not saved, the default map is read-only")
+            return tr(
+                "Could not save {name}: the default map is read-only",
+                name=name,
+            )
         if isinstance(error, BackupError):
-            return tr("Not saved, backup failed: {reason}", reason=reason)
-        return tr("Not saved, {reason}", reason=reason)
+            return tr(
+                "Could not save {name}: backup failed: {reason}",
+                name=name,
+                reason=reason,
+            )
+        return tr("Could not save {name}: {reason}", name=name, reason=reason)
 
     def _notify(self, text: str, *, error: bool = False) -> None:
         seconds = TOAST_ERROR_SECONDS if error else TOAST_SECONDS
