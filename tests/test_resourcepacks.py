@@ -339,6 +339,18 @@ def test_discover_lists_folders_and_zips(tmp_path: Path) -> None:
     assert discover(tmp_path / "missing") == []
 
 
+def test_a_folder_with_a_dot_keeps_its_whole_name(tmp_path: Path) -> None:
+    """ "Faithful 1.5" is not a file called "Faithful 1" with an extension."""
+    make_folder(tmp_path / "Faithful 1.5", {"textures/a.png": b"1"})
+    make_zip(tmp_path / "Pack v2.1.zip", {"textures/a.png": b"1"})
+    (tmp_path / "Bare.v2").mkdir()
+    assert {i.id: i.name for i in discover(tmp_path)} == {
+        "Faithful 1.5": "Faithful 1.5",
+        "Pack v2.1.zip": "Pack v2.1",
+        "Bare.v2": "Bare.v2",
+    }
+
+
 def test_textures_of_any_size_load_unblurred(
     tmp_path: Path, base: Path
 ) -> None:
