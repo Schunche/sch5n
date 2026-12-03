@@ -422,7 +422,7 @@ def test_the_host_sets_and_clears_effects(
     assert players["bob"].vitals.effects.has(EffectKind.LEAPING)
     assert not players["bob"].vitals.effects.has(EffectKind.SWIFTNESS)
     assert any("Only the host" in m.text for m in bob.chat)
-    assert any("Use /effect" in m.text for m in alice.chat)
+    assert any("No effect called" in m.text for m in alice.chat)
     alice.say("/effect clear")
     step(server, [alice, bob], 2)
     assert not mine
