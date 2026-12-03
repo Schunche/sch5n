@@ -7,6 +7,9 @@ without a display.
 
 from __future__ import annotations
 
+import os
+import signal
+import sys
 from typing import TYPE_CHECKING, override
 
 import moderngl
@@ -42,6 +45,8 @@ BACKGROUND_TICKS = 3
 MAX_FRAMES = 100
 """Ends the main loop test should it not end itself."""
 FIELD = Rect(10, 20, 100, 30)
+SIGNAL_AT_RENDER = 2
+"""Render of the terminate signal test at which the signal comes."""
 
 
 def post(*kinds: int) -> None:
@@ -272,3 +277,28 @@ def test_the_app_pauses_in_the_background_and_ends_when_told(
         "render True",
         "render False",
     ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
+def test_a_terminate_signal_closes_the_game_past_the_close_guard(
+    phone_app: App,
+) -> None:
+    """Logging out must save and close, not cut the process short."""
+    before = signal.getsignal(signal.SIGTERM)
+    scenes: list[Script] = []
+
+    class Killed(Script):
+        @override
+        def render(self) -> None:
+            self.renders += 1
+            if self.renders == SIGNAL_AT_RENDER:
+                os.kill(os.getpid(), signal.SIGTERM)
+
+    def first(app: App) -> Script:
+        scenes.append(Killed(app))
+        return scenes[0]
+
+    phone_app.run(first)
+    assert scenes[0].log[-1][0] == "exit"
+    assert phone_app.frame < MAX_FRAMES
+    assert signal.getsignal(signal.SIGTERM) == before

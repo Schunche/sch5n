@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import signal
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -233,6 +234,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         """Set the run state that needs the window and the assets."""
         self._textures: dict[str, moderngl.Texture] = {}
         self._exit_callbacks: list[Callable[[], None]] = []
+        self._signal_handlers: dict[int, object] = {}
+        """What the terminate and hang-up signals did before the loop."""
         self._pause_callbacks: list[Callable[[], None]] = []
         self.ui_sounds = UiSounds(self.audio)
         """Ticks and clicks of the menu buttons."""
@@ -602,6 +605,40 @@ class App:  # ruff: ignore[too-many-public-methods]
         """Stop the main loop after the current frame."""
         self.window.close()
 
+    def end_now(self) -> None:
+        """Close the window whatever the close guard says.
+
+        For the system ending the app: nothing may ask a question then, and
+        the exit callbacks save on the way out.
+        """
+        self.close_guard = None
+        self.window.close()
+
+    def _end_on_signal(self) -> dict[int, object]:
+        """Have a terminate or hang-up signal close the game like its window.
+
+        Logging out or shutting down sends one; the default would end the
+        process on the spot, with the hosted world not saved since the last
+        autosave. Does nothing where the signal does not exist or the loop
+        is not on the main thread.
+
+        Returns:
+            dict[int, object]: The handlers that were replaced, to give back.
+
+        """
+        previous: dict[int, object] = {}
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)
+            if number is None:
+                continue
+            try:
+                previous[number] = signal.signal(
+                    number, lambda *_: self.end_now()
+                )
+            except ValueError:  # not the main thread
+                break
+        return previous
+
     def close_confirmed(self) -> bool:
         """Whether to stop now: closing was asked for and nothing objects.
 
@@ -792,8 +829,7 @@ class App:  # ruff: ignore[too-many-public-methods]
 
     def run(self, first: Callable[[App], Scene]) -> None:
         """Run the main loop until the window closes."""
-        scene = self.scene = first(self)
-        scene.on_enter()
+        scene = self._enter(first)
 
         tick = 1.0 / self.tick_rate
         previous = Window.time()
@@ -861,6 +897,18 @@ class App:  # ruff: ignore[too-many-public-methods]
                 self._wait_for_next_frame(now, shown=shown)
         finally:
             self._leave(scene)
+
+    def _enter(self, first: Callable[[App], Scene]) -> Scene:
+        """Start the first scene, and answer the system's ending signals.
+
+        Returns:
+            Scene: The scene that runs first.
+
+        """
+        scene = self.scene = first(self)
+        scene.on_enter()
+        self._signal_handlers = self._end_on_signal()
+        return scene
 
     def _leave(self, scene: Scene) -> None:
         """Let the scene go and free everything, even if it cannot leave."""
@@ -1005,7 +1053,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                 # Nothing may keep the app open now. The main loop ends,
                 # and the exit callbacks save.
                 LOGGER.info("The system ends the app")
-                self.close_guard = None
+                self.end_now()
             case _:
                 return False
         return True
@@ -1058,6 +1106,10 @@ class App:  # ruff: ignore[too-many-public-methods]
             except Exception:  # ruff: ignore[blind-except]
                 LOGGER.exception("A step of closing the game failed")
         self._exit_callbacks.clear()
+        for number, handler in self._signal_handlers.items():
+            if handler is not None:
+                signal.signal(number, handler)  # type: ignore[arg-type]
+        self._signal_handlers.clear()
         self._remember_window()
         self.steam.close()
         finish_closing()
