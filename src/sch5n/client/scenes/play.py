@@ -18,6 +18,7 @@ import numpy as np
 from sch5n.client import keys
 from sch5n.client.achievements import ToastQueue, draw_toast, toast_height
 from sch5n.client.aim import Aim, SmartAim, interactive_pick
+from sch5n.client.block_hint import block_hint
 from sch5n.client.boss_bar import boss_bar
 from sch5n.client.camera import FLASH_SCALE, SHAKE_SCALE, Camera, quake
 from sch5n.client.chat import (
@@ -31,7 +32,6 @@ from sch5n.client.chat import (
 )
 from sch5n.client.feedback import Feedback
 from sch5n.client.fishing_view import draw_fishing
-from sch5n.client.block_hint import block_hint
 from sch5n.client.furnace_view import arrow_rect, draw_furnace, stall
 from sch5n.client.hints import (
     CROWDED_STACKS,
@@ -3472,6 +3472,11 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         reach = self.app.content.game.floating_item.pickup_reach
         if feedback.full(world, player, reach * self.tile_size):
             self.show_notice(tr("Your inventory is full"), FULL_NOTICE_TICKS)
+            audio.play("deny", settings)
+        if feedback.chest_left(world, player):
+            self.show_notice(
+                tr("You walked out of reach: it closed"), UNUSED_NOTICE_TICKS
+            )
             audio.play("deny", settings)
         if feedback.tool_broke(world, moving=self.inventory_open):
             audio.play("tool_break", settings)

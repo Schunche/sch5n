@@ -153,6 +153,7 @@
   "You have no {ammo} to shoot": "Nincs lövedéked: {ammo}",
   "You are not hungry": "Nem vagy éhes",
   "Out of reach": "Nem éred el",
+  "You walked out of reach: it closed": "Kikerültél a hatótávból, ezért bezárult",
   "{key}: open": "{key}: nyitás",
   "{key}: close": "{key}: csukás",
   "{key}: set home, sleep at night": "{key}: otthon beállítása, éjjel alvás",

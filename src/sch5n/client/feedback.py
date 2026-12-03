@@ -66,6 +66,7 @@ class Feedback:
         self._near_full = 0
         self._warned = False
         self._tool: HeldTool | None = None
+        self._chest: tuple[int, int] | None = None
         self.tool_name = ""
         """The item that `tool_broke` last saw go, or that has just worn so
         far that it is about to."""
@@ -152,6 +153,28 @@ class Feedback:
             return False
         self._warned = True
         return True
+
+    def chest_left(self, world: ClientWorld, player: Player) -> bool:
+        """Notice an open chest or furnace closing because the player left.
+
+        The server shuts a container its player has moved out of reach of;
+        one shut by a click, or broken, is not that.
+
+        Returns:
+            bool: True the tick the container goes while its block still
+            stands out of reach.
+
+        """
+        before, self._chest = self._chest, world.chest_tile
+        if before is None or world.chest_tile is not None:
+            return False
+        tilemap = world.tilemap
+        block = tilemap.blocks.get(tilemap.get(*before))
+        return (
+            block is not None
+            and block.spec.container is not None
+            and not player.can_reach(before, tilemap)
+        )
 
     def tool_broke(self, world: ClientWorld, *, moving: bool) -> bool:
         """Notice the tool in hand wearing out and going.

@@ -260,3 +260,35 @@ def test_a_refused_block_says_why(server: Server, content: Content) -> None:
     assert feedback.placement(world, player, press((column, FLOOR))) == (
         "That spot is taken"
     )
+
+
+def test_a_chest_that_closes_because_the_player_left_is_told(
+    server: Server, content: Content
+) -> None:
+    """Walking away shuts the chest; closing it or breaking it says nothing."""
+    alice = join(server, content)
+    step(server, [alice], WARMUP)
+    world, player = me(alice)
+    column = int(player.body.center[0] // SIZE)
+    chest = (column + 1, FLOOR - 1)
+    server.game.tilemap.set(*chest, content.blocks.id_of("chest"))
+    feedback = Feedback()
+    assert not feedback.chest_left(world, player)
+    alice.open_chest(*chest)
+    step(server, [alice], 3)
+    assert world.chest_tile == chest
+    assert not feedback.chest_left(world, player)
+    # Closed by the player: nothing to say.
+    alice.close_chest()
+    step(server, [alice], 3)
+    assert feedback.chest_left(world, player) is False
+    # Opened again, then left behind.
+    alice.open_chest(*chest)
+    step(server, [alice], 3)
+    assert not feedback.chest_left(world, player)
+    body = server.game.players[world.local_id].body  # type: ignore[index]
+    body.x += 20 * SIZE
+    step(server, [alice], 3)
+    assert world.chest_tile is None
+    assert feedback.chest_left(world, player)
+    assert not feedback.chest_left(world, player)
