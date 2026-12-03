@@ -626,6 +626,9 @@ class ChatBox:
         self.suggest = Suggest(self)
         """The popup of words that could finish the typed one."""
         self._recall: int | None = None
+        self.draft = ""
+        """What was typed when Escape closed the box, given back when it
+        opens again to type a message (not a command prefix)."""
         self._pending = ""
         self._fits = DEFAULT_FITS
         """Characters per line as the chat was last drawn, so scrolling
@@ -660,9 +663,10 @@ class ChatBox:
             del self.entries[: len(self.entries) - MAX_ENTRIES]
 
     def start(self, prefix: str = "") -> None:
-        """Open the box to type."""
+        """Open the box to type: with `prefix`, or with the draft kept."""
         self.open = True
-        self.text = prefix
+        self.text = prefix or self.draft
+        self.draft = ""
         self.scroll = 0
         self._recall = None
 
@@ -788,7 +792,11 @@ class ChatBox:
                 pass
             case KeyEvent(key=keys.KEY_ESCAPE):
                 if not self.suggest.dismiss():
+                    # Not lost: the player may have wanted to look at the
+                    # world, or at the log, first. A lone "/" is no draft.
+                    draft = self.text if self.text.strip("/ ") else ""
                     self.close()
+                    self.draft = draft
             case KeyEvent(key=keys.KEY_ENTER | keys.KEY_KP_ENTER):
                 if self.suggest.moved and self.suggest.accept():
                     return ""

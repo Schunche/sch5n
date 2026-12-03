@@ -155,7 +155,7 @@ def test_typing_and_sending() -> None:
 
 
 def test_empty_and_cancelled_messages_send_nothing() -> None:
-    """Blank text sends nothing; Escape drops the text."""
+    """Blank text sends nothing; Escape closes without sending."""
     box = ChatBox()
     box.start()
     type_text(box, "   ")
@@ -165,6 +165,27 @@ def test_empty_and_cancelled_messages_send_nothing() -> None:
     assert not press(box, keys.KEY_ESCAPE)
     assert not box.open
     assert not box.sent
+
+
+def test_escape_keeps_the_draft_for_the_next_time() -> None:
+    """Typing resumes where it stopped; a prefix or a send starts clean."""
+    box = ChatBox()
+    box.start()
+    type_text(box, "half a thought")
+    press(box, keys.KEY_ESCAPE)
+    assert not box.text
+    box.start("/")
+    assert box.text == "/"
+    press(box, keys.KEY_ESCAPE)
+    box.start()
+    assert not box.text
+    type_text(box, "half a thought")
+    press(box, keys.KEY_ESCAPE)
+    box.start()
+    assert box.text == "half a thought"
+    assert press(box, keys.KEY_ENTER) == "half a thought"
+    box.start()
+    assert not box.text
 
 
 def test_typing_is_limited() -> None:

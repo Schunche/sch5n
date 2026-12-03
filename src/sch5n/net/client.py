@@ -828,6 +828,11 @@ class ClientWorld:
                 ),
             )
             if state.mob is not None and state.kind != PLAYER:
+                if seen is not None and seen.health > 0:
+                    # The killing blow took what health was left.
+                    self.ambience.float_number(
+                        str(seen.health), (state.x + state.w / 2, state.y)
+                    )
                 self.mob_hits.append(
                     MobHit(
                         state.x + state.w / 2,
