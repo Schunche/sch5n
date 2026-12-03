@@ -152,6 +152,17 @@ def describe_load_error(error: BaseException, what: str) -> str:
         return tr(
             "Cannot {what}: {error}", what=translate_line(what), error=error
         )
+    if isinstance(error, OSError) and error.strerror:
+        # The system's words ("No space left on device"), not the path.
+        return tr(
+            "{problem}. Check the free disk space and the worlds folder, "
+            "then try again.",
+            problem=tr(
+                "Cannot {what}: {error}",
+                what=translate_line(what),
+                error=error.strerror,
+            ),
+        )
     return tr(
         "Cannot {what}: {kind}: {error}",
         what=translate_line(what),
