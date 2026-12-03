@@ -489,6 +489,17 @@ def test_reset_page_asks_only_where_it_loses_typed_values(app: App) -> None:
     assert app.settings.player_name == defaults.player_name
 
 
+def test_an_empty_packs_page_draws_its_empty_state(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no packs the table says so; no hint about clicking a pack."""
+    monkeypatch.setattr(settings_module, "page_rows", lambda *_a, **_k: [])
+    scene = open_page(app, Page.RESOURCES)
+    assert not scene.rows
+    assert not scene.message
+    scene.render()
+
+
 def test_packs_toggle_move_and_broken(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
