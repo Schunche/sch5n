@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from sch5n.client import keys
 from sch5n.client.button_focus import ONCE_KEYS, ButtonFocus, field_stop
 from sch5n.client.render.batch import rgba
-from sch5n.client.render.text import Anchor, TextStyle, short
+from sch5n.client.render.text import ELLIPSIS, Anchor, TextStyle, short
 from sch5n.client.scenes.base import Scene
 from sch5n.client.ui import (
     GAP,
@@ -281,11 +281,9 @@ class NewWorldScene(Scene):
                 return tr(DIFFICULTY_HINTS[self.difficulty])
             case "cheats":
                 return tr(
-                    "Cheats on: the host can use commands like /give, /tp and"
-                    " /time set."
+                    "Cheats on: the host can use /give, /tp and /time set."
                     if self.cheats
-                    else "Cheats off: commands like /give, /tp and /time set"
-                    " do nothing."
+                    else "Cheats off: /give, /tp and /time set do nothing."
                 )
             case _:
                 return ""
@@ -429,10 +427,13 @@ class NewWorldScene(Scene):
         lines = wrap_to_width(app.text, text, size, room)
         if len(lines) > self._message_lines:
             rest = " ".join(lines[self._message_lines - 1 :])
-            lines = [
-                *lines[: self._message_lines - 1],
-                app.text.fit(rest, size, room),
-            ]
+            shown = app.text.fit(rest, size, room)
+            if shown.endswith(ELLIPSIS):
+                # Cut at a word, not in the middle of one ("/t...").
+                start = shown.removesuffix(ELLIPSIS)
+                if rest[len(start) : len(start) + 1].strip() and " " in start:
+                    shown = start[: start.rindex(" ")].rstrip() + ELLIPSIS
+            lines = [*lines[: self._message_lines - 1], shown]
         top = (
             self.panel.bottom
             - self.bottom_padding

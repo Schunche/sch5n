@@ -359,6 +359,8 @@ TOUCH_CONTROLS = Controls(
     sort=None,
     sprint=None,
     split="Long press",
+    world_map="Map",
+    minimap=None,
 )
 """The controls the tips name with the touch controls on."""
 
@@ -516,6 +518,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._aimed = False
         """Whether the player ever held Ctrl over the world for the smart
         cursor."""
+        self._map_used = False
+        """Whether the player ever opened the world map."""
+        self._minimap_used = False
+        """Whether the player ever showed the corner map."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -1712,7 +1718,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if action is Action.MINIMAP:
             self.minimap_open = not self.minimap_open
+            self._minimap_used = True
             return
+        self._map_used = True
         if self.inventory_open:
             self._toggle_inventory(sound=False)
         self.world_map.show()
@@ -3112,6 +3120,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 and held.item.spec.fishes
                 and not self._touch_on,
                 creative=self.world.mode.creative,
+                map_unused=not self._map_used,
+                minimap_unused=not self._minimap_used,
             )
         )
         if shown is not None:
@@ -3181,6 +3191,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             inventory=name(Action.INVENTORY),
             sort=name(Action.SORT) or None,
             sprint=name(Action.SPRINT) or None,
+            world_map=name(Action.WORLD_MAP) or None,
+            minimap=name(Action.MINIMAP) or None,
         )
 
     def panels(self) -> list[Rect]:

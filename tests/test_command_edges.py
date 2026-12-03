@@ -279,9 +279,9 @@ MISUSE = {
     "/difficulty brutal": "'brutal' is not a difficulty. Use /difficulty "
     "[peaceful|easy|normal|hard].",
     "/locate": "Name a place first. Use /locate "
-    "<vault|hut|mine|well|shrine|biome>.",
+    "<vault|hut|mine|well|shrine|biome-name>.",
     "/locate moon": "'moon' is not a place or a biome. Use /locate "
-    "<vault|hut|mine|well|shrine|biome>.",
+    "<vault|hut|mine|well|shrine|biome-name>.",
     "/sign": "Say what to write on the sign. Use /sign <text>.",
     "/me": "Say what you do. Use /me <action>.",
 }

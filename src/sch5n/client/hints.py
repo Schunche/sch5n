@@ -29,6 +29,10 @@ SPRINT_FROM_SECONDS = 240
 is a convenience, not something a new player is stuck without."""
 SPRINT_UNTIL_SECONDS = 900
 """After this long a player who never sprinted has found it not wanted."""
+MAP_FROM_SECONDS = 480
+"""The map tips wait until the player has seen what the world looks like and
+has had a chance to wander off; the corner map comes later still."""
+MINIMAP_FROM_SECONDS = 720
 
 
 MOUSE_BUTTONS = frozenset({"Left", "Right", "Middle"})
@@ -58,6 +62,10 @@ class Controls:
     split: str | None = None
     """What takes half a stack, where it is not the usual right click: the
     touch screens' long press. `None` for no tip about it."""
+    world_map: str | None = "M"
+    """`None` without a key for it: no tip about it."""
+    minimap: str | None = "N"
+    """`None` without one, like on touch screens: no tip about it."""
 
 
 def readable(label: str) -> str:
@@ -122,6 +130,10 @@ class Situation:
     hold (not on a touch screen)."""
     creative: bool = False
     """Whether the game is creative, where blocks come from the palette."""
+    map_unused: bool = False
+    """Whether the world map has not been opened yet in this game."""
+    minimap_unused: bool = False
+    """Whether the corner map has not been shown yet in this game."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,6 +203,14 @@ PALETTE = _Tip(
     "palette",
     "{inventory} opens the Items list: click an item for a full stack."
     " In mid-air, {jump} jumps again.",
+)
+WORLD_MAP = _Tip(
+    "world_map",
+    "{world_map} opens the map of where you have been.",
+)
+MINIMAP = _Tip(
+    "minimap",
+    "{minimap} shows or hides a small map in the corner.",
 )
 RESPAWN = _Tip(
     "respawn",
@@ -269,6 +289,16 @@ def pick(
             and situation.controls.sprint is not None
             and not situation.sprinted,
             SPRINT,
+        ),
+        (
+            situation.seconds_played >= MAP_FROM_SECONDS
+            and situation.map_unused,
+            WORLD_MAP,
+        ),
+        (
+            situation.seconds_played >= MINIMAP_FROM_SECONDS
+            and situation.minimap_unused,
+            MINIMAP,
         ),
     )
     return next(
