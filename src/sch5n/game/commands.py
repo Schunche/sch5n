@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from sch5n.game.config import Difficulty
 from sch5n.game.effects import EffectKind
 from sch5n.game.weather import KINDS
-from sch5n.i18n import plain, tr
+from sch5n.i18n import plain, tr, translate_usage
 from sch5n.plural import counted
 from sch5n.world.biomes import BIOMES
 
@@ -456,6 +456,7 @@ def suggestion_note(before: str, word: str, *, cheats: bool = True) -> str:
     if " " in before or word not in listed(cheats=cheats):
         return ""
     args = usage(word, cheats=cheats).removeprefix(f"/{word}").strip()
+    args = translate_usage(args)
     text = tr(note(word, cheats=cheats)) if word in NOTES else ""
     short = args if len(args) <= MAX_ARGS_SHOWN else ""
     return f"{short}  {text}".strip()
@@ -473,7 +474,9 @@ def usage_line(text: str, *, cheats: bool = True) -> str:
         return ""
     name = text[1:].split(" ", maxsplit=1)[0].lower()
     name = ALIASES.get(name, name)
-    return usage(name, cheats=cheats) if name in listed(cheats=cheats) else ""
+    if name not in listed(cheats=cheats):
+        return ""
+    return translate_usage(usage(name, cheats=cheats))
 
 
 def _help_line(command: str, *, cheats: bool) -> str:
