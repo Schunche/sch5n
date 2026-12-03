@@ -540,6 +540,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._clicks: tuple[str | None, str | None] = (None, None)
         """What was wrong with this tick's clicks, by `_judge_clicks`."""
         self._refusal_notice = ""
+        self._idle_notice = ""
         """The notice of the last refused build, to take down once a build
         after it works."""
         self._debug_text: list[str] = []
@@ -3719,7 +3720,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self.notice_ticks = 0
         if idle is not None:
             self.show_notice(idle, UNUSED_NOTICE_TICKS)
+            self._idle_notice = idle
             audio.play("deny", settings)
+        elif feedback.fine and self.notice == self._idle_notice:
+            self.notice_ticks = 0
         reach = self.app.content.game.floating_item.pickup_reach
         if feedback.full(world, player, reach * self.tile_size):
             self.show_notice(tr("Your inventory is full"), FULL_NOTICE_TICKS)
