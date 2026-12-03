@@ -206,6 +206,24 @@ def test_the_damage_a_creature_takes_floats_up(
     assert not numbers[0].of_player
 
 
+def test_the_killing_blow_shows_the_health_it_took(
+    server: Server, content: Content
+) -> None:
+    """A creature that dies shows the health it had left."""
+    alice = join(server, content)
+    assert alice.world is not None
+    slime = Mob(KINDS["slime"], (4 * 32, SURFACE_ROW * 32 - 40))
+    server.game.mobs[0] = slime
+    step(server, [alice], 2)
+    left = slime.health
+    slime.hit(left + 5, 0)
+    server.game._mob_died(0)  # ruff: ignore[private-member-access]
+    step(server, [alice])
+    numbers = alice.world.ambience.numbers
+    assert [n.text for n in numbers] == [str(left)]
+    assert not numbers[0].of_player
+
+
 def test_the_damage_a_player_takes_floats_up_too(
     server: Server, content: Content
 ) -> None:
