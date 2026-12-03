@@ -73,7 +73,7 @@ def _describe_connect_error_english(
             " address and the port."
         )
     if error.errno in NO_ROUTE:
-        return f"Cannot reach {host} from this network."
+        return f"Could not reach {host} from this network."
     detail = error.strerror or str(error) or type(error).__name__
     return f"Could not connect to {target}: {detail}"
 

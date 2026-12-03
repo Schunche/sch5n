@@ -82,7 +82,7 @@ def test_connection_errors_are_readable() -> None:
         socket.gaierror(socket.EAI_NONAME, "unknown"), "nowhere", 1
     )
     unreachable = OSError(errno.ENETUNREACH, "Network is unreachable")
-    assert "Cannot reach pc" in describe_connect_error(unreachable, "pc", 1)
+    assert "Could not reach pc" in describe_connect_error(unreachable, "pc", 1)
     other = OSError(errno.EPERM, "Operation not permitted")
     assert describe_connect_error(other, "pc", 7).endswith(
         "pc:7: Operation not permitted"

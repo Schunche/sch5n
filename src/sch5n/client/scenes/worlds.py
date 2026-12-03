@@ -635,7 +635,7 @@ class WorldsScene(Scene):
             delete_world(world.path)
         except OSError as error:
             self.message = tr(
-                "Cannot delete {name}: {error}",
+                "Could not delete {name}: {error}",
                 name=short(world.name, MESSAGE_NAME),
                 error=error.strerror or error,
             )

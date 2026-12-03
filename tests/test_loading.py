@@ -190,30 +190,30 @@ def test_errors_are_worded_for_the_player() -> None:
     """A broken file says why, other errors say what they were."""
     assert (
         describe_load_error(ParseError("not a world"), "open Home")
-        == "Cannot open Home: not a world"
+        == "Could not open Home: not a world"
     )
     damaged = DamagedWorldError("Home.world.json is damaged: Expecting value")
     assert (
         describe_load_error(damaged, "open Home")
-        == "Cannot open Home: its file is damaged. Restore a backup of it, or"
-        " delete the world."
+        == "Could not open Home: its file is damaged. Restore a backup of it,"
+        " or delete the world."
     )
     assert describe_load_error(
         NewerWorldError("Home.world.json was saved by a newer version"),
         "open Home",
     ) == (
-        "Cannot open Home: it was saved by a newer version of the game."
+        "Could not open Home: it was saved by a newer version of the game."
         " Update the game to open it."
     )
     assert describe_load_error(
         OSError(28, "No space left on device", "/some/long/path"), "open Home"
     ) == (
-        "Cannot open Home: No space left on device. Check the free disk"
+        "Could not open Home: No space left on device. Check the free disk"
         " space and the worlds folder, then try again."
     )
     assert (
         describe_load_error(MemoryError("no room"), "open Home")
-        == "Cannot open Home: MemoryError: no room"
+        == "Could not open Home: MemoryError: no room"
     )
 
 
@@ -304,7 +304,7 @@ def test_a_failure_comes_back_as_a_notice(app: App) -> None:
     assert job.task.wait(WAIT)
     scene.tick()
     assert app.pending_scene is menu
-    assert menu.notice == "Cannot open it: the file is broken"
+    assert menu.notice == "Could not open it: the file is broken"
 
 
 def test_a_broken_world_file_is_reported(app: App) -> None:
@@ -323,7 +323,7 @@ def test_a_broken_world_file_is_reported(app: App) -> None:
     assert screen.job.task.wait(WAIT)
     screen.tick()
     assert app.pending_scene is worlds
-    assert worlds.message.startswith("Cannot open Broken")
+    assert worlds.message.startswith("Could not open Broken")
 
 
 # The world itself.

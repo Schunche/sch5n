@@ -36,6 +36,7 @@ from sch5n.game.commands import (
     PLACES,
     TIMES,
     needs_cheats,
+    quoted,
     run_command,
     usage,
 )
@@ -386,7 +387,7 @@ def _not_a_number(text: str, wanted: str) -> str:
     """
     if not text:
         return f"Add a number. Use {wanted}."
-    return f"{text!r} is not a number. Use {wanted}."
+    return f"{quoted(text)} is not a number. Use {wanted}."
 
 
 def _unknown_player(words: str, wanted: str) -> str:
@@ -398,7 +399,9 @@ def _unknown_player(words: str, wanted: str) -> str:
     """
     if not words:
         return f"Name a player first. Use {wanted}."
-    return f"Nobody is called {words.split(maxsplit=1)[0]!r}. Use {wanted}."
+    return (
+        f"Nobody is called {quoted(words.split(maxsplit=1)[0])}. Use {wanted}."
+    )
 
 
 def _unexpected(words: str, wanted: str) -> str:
@@ -408,7 +411,7 @@ def _unexpected(words: str, wanted: str) -> str:
         str: The reply, ending with how to use the command.
 
     """
-    return f"Unexpected {words!r}. Use {wanted}."
+    return f"Unexpected {quoted(words)}. Use {wanted}."
 
 
 def _tell(client: _Client, text: str) -> None:
@@ -1032,7 +1035,7 @@ class Server:
         if client.name != wanted:
             _tell(
                 client,
-                f"{wanted!r} is taken, so you are called {client.name}.",
+                f"{quoted(wanted)} is taken, so you are called {client.name}.",
             )
         for line in self.motd.split("\n"):
             if text := sanitize(line):
@@ -1241,7 +1244,7 @@ class Server:
             self._ban(who if target is None else target, rest, actor, reply)
             return
         if target is None:
-            reply(f"Nobody is called {who!r}.")
+            reply(f"Nobody is called {quoted(who)}.")
             return
         if self._protected(target.name, actor, reply):
             return
@@ -1430,7 +1433,7 @@ class Server:
         elif action is None:
             _tell(
                 client,
-                f"Unknown time option {word!r}. Use {usage("time")}.",
+                f"Unknown time option {quoted(word)}. Use {usage("time")}.",
             )
         if action is None:
             return
@@ -1447,7 +1450,7 @@ class Server:
             wanted = f"/time set <{"|".join(TIMES)}|ticks>"
             _tell(
                 client,
-                f"{text!r} is not a time of day or a number of ticks. "
+                f"{quoted(text)} is not a time of day or a number of ticks. "
                 f"Use {wanted}."
                 if text
                 else f"Say what time to set. Use {wanted}.",
@@ -1465,7 +1468,7 @@ class Server:
         if abs(ticks) > MAX_TIME_SKIP:
             _tell(
                 client,
-                f"{text!r} is out of range. Use /time add <ticks>. "
+                f"{quoted(text)} is out of range. Use /time add <ticks>. "
                 f"A day is {DAY_TICKS} ticks.",
             )
             return
@@ -1482,7 +1485,7 @@ class Server:
             _tell(client, _not_a_number(text, wanted))
             return
         if not 0 <= speed <= MAX_TIME_SPEED:
-            _tell(client, f"{text!r} is out of range. Use {wanted}.")
+            _tell(client, f"{quoted(text)} is out of range. Use {wanted}.")
             return
         self.game.time_scale = speed
         self.say(f"Time now passes at speed {speed:g}")
@@ -1583,9 +1586,9 @@ class Server:
             close = difflib.get_close_matches(name, [i.name for i in items], 1)
             _tell(
                 client,
-                f"No item called {asked!r}. Did you mean {close[0]}?"
+                f"No item called {quoted(asked)}. Did you mean {close[0]}?"
                 if close
-                else f"No item called {asked!r}.",
+                else f"No item called {quoted(asked)}.",
             )
             return
         item = items[name]
@@ -1635,13 +1638,13 @@ class Server:
             if len(words) > 1 and "_".join(words[:-1]).lower() in kinds:
                 _tell(
                     client,
-                    f"{words[-1]!r} is not a number of seconds. "
+                    f"{quoted(words[-1])} is not a number of seconds. "
                     f"Use {usage("effect")}.",
                 )
                 return
             _tell(
                 client,
-                f"No effect called {" ".join(words)!r}. "
+                f"No effect called {quoted(" ".join(words))}. "
                 f"Try {", ".join((*kinds, "clear"))}.",
             )
             return
@@ -1740,7 +1743,7 @@ class Server:
             if word not in {*KINDS, "auto"}:
                 _tell(
                     client,
-                    f"{word!r} is not a kind of weather. "
+                    f"{quoted(word)} is not a kind of weather. "
                     f"Use {usage("weather")}.",
                 )
                 return
@@ -1805,7 +1808,10 @@ class Server:
         try:
             difficulty = Difficulty(word)
         except ValueError:
-            reply(f"{word!r} is not a difficulty. Use {usage("difficulty")}.")
+            reply(
+                f"{quoted(word)} is not a difficulty. "
+                f"Use {usage("difficulty")}."
+            )
             return
         self.game.difficulty = difficulty
         self.say(f"The difficulty is now {difficulty.label}")
@@ -1956,7 +1962,8 @@ class Server:
         if not (what in PLACES or what in BIOMES):
             _tell(
                 client,
-                f"{what!r} is not a place or a biome. Use {usage("locate")}."
+                f"{quoted(what)} is not a place or a biome. "
+                f"Use {usage("locate")}."
                 if what
                 else f"Name a place first. Use {usage("locate")}.",
             )
