@@ -386,3 +386,25 @@ def test_an_empty_list_points_at_the_address_field(
         app.window.set_size(before)
         app._update_viewport()
         app.update_settings(language="en")
+
+
+def test_the_pause_menu_buttons_stay_put_when_one_changes_its_label(
+    app: App,
+) -> None:
+    """Asking "Sure?" or cycling the difficulty does not move the footer."""
+    play = PlayScene.singleplayer(app)
+    try:
+        menu = open_menu(app, play)
+
+        def places() -> dict[str, tuple[float, float, float]]:
+            return {b.id: (b.rect.x, b.rect.y, b.rect.w) for b in menu.buttons}
+
+        before = places()
+        menu._click_world_button("discard")
+        assert menu.discarding
+        assert places() == before
+        menu._withdraw()
+        menu._click_world_button("difficulty")
+        assert places() == before
+    finally:
+        play.leave()

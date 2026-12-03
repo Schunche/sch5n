@@ -86,6 +86,7 @@ from sch5n.game.config import (
     MAX_PORT,
     MIN_PLAYERS,
     CursorStyle,
+    Difficulty,
     DisplayMode,
     MenuBackground,
     Settings,
@@ -1081,7 +1082,7 @@ class SettingsScene(Scene):
             self.rows = page_rows(
                 self.app, self.page, self.controls, headings=self.headings
             )
-        groups = [specs(self._footer_entries()), specs(self._game_entries())]
+        groups = self._footer_groups()
         width = self._panel_width()
         left = (self.app.screen[0] - width) / 2
         self.compact = self.tight = False
@@ -1915,6 +1916,35 @@ class SettingsScene(Scene):
         """
         span = self.table.span_rect(index, self.scroll)
         return Rect(span.x, span.y, min(self.value_width, span.w), span.h)
+
+    def _footer_groups(self) -> list[list[ButtonSpec]]:
+        """Make the footer's rows of buttons, sized for every label they show.
+
+        The buttons are all as wide as the widest, so one that changes its
+        label (to ask "Sure?", or to cycle the difficulty) must not make
+        the rest of the footer shift under the pointer.
+
+        Returns:
+            list[list[ButtonSpec]]: The page's row, then the game's.
+
+        """
+        other_labels = {
+            "reset": (tr("Reset Page"), tr("Sure?")),
+            "discard": (tr("Quit Without Saving"), tr("Sure?")),
+            "lan": (tr("Open to LAN"), tr("Copy LAN Address")),
+            "difficulty": tuple(
+                tr("Difficulty: {value}", value=tr(difficulty.label))
+                for difficulty in Difficulty
+            ),
+            "friends": (tr("Open to Friends"), tr("Close to Friends")),
+        }
+        return [
+            [
+                replace(spec, others=other_labels.get(spec.id, ()))
+                for spec in specs(entries)
+            ]
+            for entries in (self._footer_entries(), self._game_entries())
+        ]
 
     def _footer_entries(self) -> list[tuple[str, str]]:
         """Footer buttons of the page, left to right.
