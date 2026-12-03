@@ -29,6 +29,7 @@ Each finding is `(check, subject, message)`; the functions return them, so
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -243,10 +244,10 @@ def typos(content: Content) -> list[Finding]:
 
     """
     try:
-        from spellchecker import SpellChecker
+        spellchecker = importlib.import_module("spellchecker")
     except ImportError:
         return []
-    checker = SpellChecker()
+    checker = spellchecker.SpellChecker()
     names = {
         word.lower()
         for item in _items(content)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, cast
 
 import pygame
 
@@ -840,7 +840,12 @@ def change_option(app: App, option: Option, step: int) -> None:
             # An enum setting goes through its values.
             (field,) = OPTION_FIELDS[option]
             now: StrEnum = getattr(s, field)
-            app.update_settings(**{field: cycle(list(type(now)), now, step)})
+            # (`cast`: the `save` keyword of `update_settings` is a bool, and
+            # a dict of settings must not be taken for passing it.)
+            changes = cast(
+                "dict[str, Any]", {field: cycle(list(type(now)), now, step)}
+            )
+            app.update_settings(**changes)
         case _:
             _change_number(app, option, step)
 

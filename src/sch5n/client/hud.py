@@ -969,7 +969,7 @@ class Hud:
             tier = held.item.spec.tier
             color = (
                 tiers[tier]
-                if tiers is not None and tier in tiers
+                if tiers is not None and tier is not None and tier in tiers
                 else self.style.color("text")
             )
             text_style = TextStyle(size=size, color=rgba(color))

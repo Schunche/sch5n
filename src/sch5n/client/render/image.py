@@ -40,6 +40,9 @@ def _claimed_size(header: bytes) -> tuple[int, int] | None:
         tuple[int, int] | None: Width and height, `None` for anything else
         or a header too short to say.
 
+    Raises:
+        ValueError: A PNG header that is not a real one.
+
     """
     if len(header) < HEADER_BYTES:
         return None
