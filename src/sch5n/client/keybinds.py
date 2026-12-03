@@ -498,8 +498,15 @@ def grouped(
     return [(name, members) for name, members in sorted_groups if members]
 
 
-RESERVED = frozenset({Binding.key(keys.KEY_ESCAPE)})
-"""Bindings that always mean "back" and cannot be assigned."""
+RESERVED = frozenset({
+    Binding.key(keys.KEY_ESCAPE),
+    Binding.key(keys.KEY_F5),
+    Binding.key(keys.KEY_F11),
+})
+"""Bindings that cannot be assigned: Escape always means "back", and the app
+itself takes F5 (reload the packs) and F11 (fullscreen) on every screen, so
+an action bound to either would never be reached."""
+RESERVED_INPUTS = frozenset(b.input for b in RESERVED)
 
 
 def _slots(texts: Iterable[str]) -> Slots:
@@ -510,7 +517,7 @@ def _slots(texts: Iterable[str]) -> Slots:
         except ValueError:
             LOGGER.warning("Ignoring invalid key binding %r", text)
             continue
-        if binding.input != Binding.key(keys.KEY_ESCAPE).input:
+        if binding.input not in RESERVED_INPUTS:
             bindings.append(binding)
     bindings = bindings[:SLOTS]
     return tuple(bindings + [None] * (SLOTS - len(bindings)))
@@ -688,9 +695,7 @@ class ContextBinds:
             ValueError: The binding is reserved.
 
         """
-        if binding is not None and binding.input in {
-            b.input for b in RESERVED
-        }:
+        if binding is not None and binding.input in RESERVED_INPUTS:
             msg = tr("{binding} cannot be rebound", binding=binding.label)
             raise ValueError(msg)
         stolen_from: Action | None = None

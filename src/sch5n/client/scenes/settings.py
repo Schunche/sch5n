@@ -2667,6 +2667,11 @@ class SettingsScene(Scene):
             return None
         return self.field.rect
 
+    @property
+    def takes_function_keys(self) -> bool:
+        """Whether a key is being waited for: F5 and F11 are refused here."""
+        return self.capturing is not None
+
     def on_event(self, event: Event) -> None:
         """Handle input."""
         if self.capturing is not None:

@@ -333,6 +333,16 @@ def test_escape_is_reserved() -> None:
     assert loaded.slots(Action.JUMP) == (None, None)
 
 
+def test_f5_and_f11_are_reserved() -> None:
+    """The app takes F5 and F11 before any scene, so no action may use them."""
+    binds = game()
+    for key in (keys.KEY_F5, keys.KEY_F11):
+        with pytest.raises(ValueError, match="cannot be rebound"):
+            binds.bind(Action.JUMP, 0, Binding.key(key))
+    loaded = ContextBinds(Context.GAME, {"debug": ["key:F11", "key:F4"]})
+    assert loaded.slots(Action.DEBUG) == (Binding.key(keys.KEY_F4), None)
+
+
 def test_an_added_action_never_takes_a_key_the_file_gave_away() -> None:
     """A new version's default does not share a key with a custom binding."""
     # The file knows `jump` and gives it the minimap key; `minimap` is "new".
@@ -380,11 +390,11 @@ def test_config_roundtrip_keeps_cleared_and_ignores_unknown() -> None:
     keybinds = Keybinds()
     keybinds[Context.GAME].bind(Action.JUMP, 0, K)
     keybinds[Context.GAME].bind(Action.DEBUG, 0, None)
-    keybinds[Context.VIEWER].bind(Action.SAVE, 1, Binding.key(keys.KEY_F5))
+    keybinds[Context.VIEWER].bind(Action.SAVE, 1, Binding.key(keys.KEY_F6))
     config = keybinds.to_config()
     assert config["game"]["jump"] == ["key:K"]
     assert config["game"]["debug"] == []
-    assert config["viewer"]["save"] == ["ctrl+key:S", "key:F5"]
+    assert config["viewer"]["save"] == ["ctrl+key:S", "key:F6"]
 
     config["game"] |= {"fly": ["key:F"], "inventory": ["key:BAD"]}
     loaded = Keybinds({**config, "toaster": {}})

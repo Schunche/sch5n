@@ -13,7 +13,7 @@ import moderngl
 import pytest
 
 from sch5n.client import keys
-from sch5n.client.app import App, Options
+from sch5n.client.app import App, Options, handle_function_key
 from sch5n.client.hud_layout import factor
 from sch5n.client.keybinds import Action, Binding, Context
 from sch5n.client.scenes import settings as settings_module
@@ -194,6 +194,20 @@ def test_capture_cancel_delete_and_modifiers(app: App) -> None:
     scene.on_event(press(keys.KEY_F8))
     scene.on_event(press(keys.KEY_ESCAPE))
     assert app.pending_scene is scene.back
+
+
+def test_f5_and_f11_are_refused_while_capturing(app: App) -> None:
+    """The app does not take F11 or F5 away from a slot waiting for a key."""
+    scene = open_page(app, Page.CONTROLS)
+    for key, name in ((keys.KEY_F11, "F11"), (keys.KEY_F5, "F5")):
+        row = start_capture(scene)
+        before = app.keybinds[row.context].slots(row.action)
+        assert scene.takes_function_keys
+        assert not handle_function_key(app, press(key), scene)
+        scene.on_event(press(key))
+        assert scene.message == f"{name} cannot be rebound"
+        assert app.keybinds[row.context].slots(row.action) == before
+    assert not scene.takes_function_keys
 
 
 def test_clicking_a_page_button_while_capturing_cancels_the_capture(
