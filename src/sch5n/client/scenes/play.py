@@ -776,11 +776,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
         An `error` (something failed, and the player has to do something
         about it) is not replaced for a short time: a notice that comes
-        meanwhile is shown after it, the latest one only.
+        meanwhile is shown after it, the latest one only, and it is sounded
+        like any other refusal.
         """
         if self._error_hold and not error:
             self._deferred = (text, ticks)
             return
+        if error:
+            self.app.audio.play("deny", self.app.settings)
         self._deferred = None
         self.notice = text
         self.notice_ticks = ticks
