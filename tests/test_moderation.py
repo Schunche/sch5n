@@ -253,10 +253,7 @@ def test_the_console_moderates(server: Server, content: Content) -> None:
     server.host = ""
     bob = join(server, content, "bob")
     assert server.run_console("players") == ["1/16 players: bob"]
-    assert server.run_console("/kick bob calm down") == [
-        "Kicked bob.",
-        "bob was kicked",
-    ]
+    assert server.run_console("/kick bob calm down") == ["bob was kicked"]
     step(server, [bob])
     assert bob.error == "Kicked by the server: calm down"
 

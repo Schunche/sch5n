@@ -104,7 +104,6 @@
  "{name} is not banned.": "{name} nincs kitiltva.",
  "{name} may join again.": "{name} újra csatlakozhat.",
  "Nobody is called {name}.": "Nincs {name} nevű játékos.",
- "Kicked {name}.": "{name} kirúgva.",
  "{name} was muted": "{name} némítva lett",
  "{name} was unmuted": "{name} újra beszélhet",
  "You cannot do that to yourself.": "Ezt nem teheted meg magaddal.",

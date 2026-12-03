@@ -1221,7 +1221,6 @@ class Server:
             return
         if command == "kick":
             _kick(target, _sent_away("Kicked", actor, rest))
-            reply(f"Kicked {target.name}.")
             self.say(f"{target.name} was kicked")
         else:
             target.muted = command == "mute"
