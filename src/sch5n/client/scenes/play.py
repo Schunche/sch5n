@@ -2127,6 +2127,15 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         ):
             self.mouse.begin_sweep(Spot(SpotKind.ARMOR, slot), event.pos)
         else:
+            cursor = self.world.inventory.cursor
+            if (
+                cursor is not None
+                and cursor.item.spec.armor != ARMOR_PARTS[slot]
+            ):
+                self.show_notice(
+                    tr("That cannot be worn here"), UNUSED_NOTICE_TICKS
+                )
+                self.app.audio.play("deny", self.app.settings)
             self.session.inventory(InventoryAction.ARMOR_CLICK, slot)
         return True
 
