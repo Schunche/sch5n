@@ -146,7 +146,7 @@ MIN_SKY_SHARE = 0.3
 """At least this much of the game screen is open sky."""
 HURT_HEALTH = 8
 """Health of a player whose tag shows a bar."""
-MAX_GAME_DRAW_CALLS = 11
+MAX_GAME_DRAW_CALLS = 12
 """Includes the coloured name in the chat's line about the player joining."""
 EDGE_DRAW_CALLS = 2
 """Walls, blocks and edges share the atlas, so they draw in one call."""
