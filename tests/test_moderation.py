@@ -133,6 +133,7 @@ def test_kicks_can_give_a_reason(server: Server, content: Content) -> None:
     step(server, [alice, bob], 3)
     assert bob.error == "Kicked by the host: being loud"
     assert not server.bans.bans
+    assert "bob was kicked" in said(alice)
     assert try_join(server, content, "bob").state is SessionState.PLAYING
 
 

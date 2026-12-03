@@ -109,6 +109,7 @@
  "{name} is banned already.": "{name} már ki van tiltva.",
  "{name} is banned. They are not online.": "{name} ki van tiltva. Nincs online.",
  "{name} was banned": "{name} ki lett tiltva",
+ "{name} was kicked": "{name} ki lett rúgva",
  "Nobody is banned.": "Senki sincs kitiltva.",
  "Banned: {list}": "Kitiltva: {list}",
  "The time was set to sunrise": "Az idő beállítva: napkelte",
