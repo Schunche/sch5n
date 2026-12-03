@@ -3262,7 +3262,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """
         if not self.inventory_open:
             return []
-        panels = [*self._occupied(), *self._corner_rects()]
+        panels = [*self._occupied(), *(b.rect for b in self.buttons)]
         if self.trash.beside is not None:
             panels.append(self.trash.beside.bounds(hotbar_only=False))
         panels.extend(
