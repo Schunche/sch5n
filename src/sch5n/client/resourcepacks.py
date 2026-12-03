@@ -41,6 +41,8 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 cannot fill the memory."""
 
 
+MAX_FAULTS = 200
+"""Most unusable files a stack remembers."""
 JUNK = frozenset({"__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"})
 """Names the file managers add beside the files of a pack."""
 BAD_ARCHIVE = (
@@ -256,6 +258,9 @@ class PackInfo:
     format: int = FORMAT
     problem: str = ""
     """Why the pack cannot be used, empty when it can."""
+    warning: str = ""
+    """Something wrong that does not stop the pack from being used, like a
+    `pack.json` that cannot be read."""
 
     @property
     def usable(self) -> bool:
@@ -359,12 +364,12 @@ def _open_source(path: Path, kind: PackKind) -> Source:
     return archive
 
 
-def _parse_meta(raw: bytes, name: str) -> tuple[str, str, int]:
+def _parse_meta(raw: bytes) -> tuple[str, str, int]:
     """Read the name, description and format out of `pack.json`.
 
     Returns:
-        tuple[str, str, int]: Name (`name` if it has none), description and
-        format.
+        tuple[str, str, int]: Name (empty if it has none), description and
+        format. Anything of the wrong kind counts as missing.
 
     Raises:
         TypeError: The file is not a JSON object.
@@ -374,26 +379,37 @@ def _parse_meta(raw: bytes, name: str) -> tuple[str, str, int]:
     if not isinstance(meta, dict):
         msg = "pack.json is not an object"
         raise TypeError(msg)
+    # Keys of the wrong kind are skipped one by one: a bad `format` must not
+    # cost the pack its name.
+    found = meta.get("name")
+    text = meta.get("description")
+    version = meta.get("format", FORMAT)
     return (
-        str(meta.get("name") or name)[:64],
-        str(meta.get("description") or "")[:200],
-        int(meta.get("format", FORMAT)),
+        " ".join(found.split())[:64] if isinstance(found, str) else "",
+        " ".join(text.split())[:200] if isinstance(text, str) else "",
+        version if type(version) is int else FORMAT,
     )
 
 
 def _read_info(path: Path, kind: PackKind, source: Source) -> PackInfo:
-    name, description, version, problem = path.stem, "", FORMAT, ""
+    name, description, version, warning = path.stem, "", FORMAT, ""
     raw = source.read(META_FILE)
     if raw is not None:
         try:
-            name, description, version = _parse_meta(raw, name)
+            found, description, version = _parse_meta(raw)
         except (ValueError, TypeError, OverflowError, RecursionError) as error:
             LOGGER.warning("%s: bad %s: %s", path.name, META_FILE, error)
+            warning = f"Cannot read {META_FILE}: {error}"
+        else:
+            name = found or name
     if version > FORMAT:
         LOGGER.warning(
             "%s is made for a newer game (format %s)", path.name, version
         )
-    return PackInfo(path.name, path, kind, name, description, version, problem)
+        warning = "Made for a newer version of the game"
+    return PackInfo(
+        path.name, path, kind, name, description, version, "", warning
+    )
 
 
 def discover(folder: Path) -> list[PackInfo]:
@@ -418,6 +434,23 @@ def discover(folder: Path) -> list[PackInfo]:
                 close()
             found.append(info)
     return found
+
+
+def pack_name(folder: Path, pack_id: str) -> str:
+    """Find the name a pack goes by, for a message about it.
+
+    Returns:
+        str: The name in its `pack.json`, else the file or folder's name.
+
+    """
+    path = folder / pack_id
+    if clean(pack_id) != pack_id or "/" in pack_id or not path.exists():
+        return pack_id
+    source, info = open_pack(path)
+    close = getattr(source, "close", None)
+    if close is not None:
+        close()
+    return info.name
 
 
 def pack_icon(info: PackInfo) -> bytes | None:
@@ -455,6 +488,21 @@ class ResourceStack:
             *((info.id, source) for info, source in packs),
             ("", self.base),
         )
+        self.faults: dict[tuple[str, str], str] = {}
+        """Files of packs that could not be used, so the game's own were:
+        (pack id, file) to the reason."""
+
+    def report(self, pack_id: str, relative: str, error: object) -> None:
+        """Note that a pack's file could not be used.
+
+        The first reason for each file is kept, and the log gets it once.
+        """
+        key = (pack_id, relative)
+        if key in self.faults or len(self.faults) >= MAX_FAULTS:
+            return
+        reason = " ".join(str(error).split())[:120] or type(error).__name__
+        self.faults[key] = reason
+        LOGGER.warning("%s: cannot use %s: %s", pack_id, relative, reason)
 
     @classmethod
     def plain(cls, base: Path) -> ResourceStack:

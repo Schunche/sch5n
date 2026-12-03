@@ -424,6 +424,25 @@ def pack_rows(app: App) -> list[PackRow]:
     return rows
 
 
+def pack_note(info: PackInfo) -> str:
+    """Say what is worth knowing of a pack.
+
+    That is why it is no good, what is wrong with it, and what it says of
+    itself.
+
+    Returns:
+        str: One line, empty when there is nothing to say.
+
+    """
+    if info.problem:
+        return translate_line(info.problem)
+    return " ".join(
+        part
+        for part in (info.description, translate_line(info.warning))
+        if part
+    )
+
+
 def toggle_pack(app: App, pack_id: str) -> None:
     """Turn a pack on, above the others, or off, and apply it."""
     ids = list(app.settings.resource_packs)
@@ -951,6 +970,9 @@ class SettingsScene(Scene):
         if page is Page.RESOURCES and not self.rows:
             self.message = tr(NO_PACKS_NOTE)
         self._passive = {"", self.message}
+        if page is Page.RESOURCES and self.app.resource_notice:
+            # What went wrong with the packs stands, hints do not cover it.
+            self.message = self.app.resource_notice
         self._load_icons()
         self.layout()
 
@@ -981,12 +1003,10 @@ class SettingsScene(Scene):
 
     def reload_packs(self) -> None:
         """Load the packs again, to see changes made to their files."""
-        failed = self.app.reload_resources()
+        self.app.reload_resources()
         self.show_page(self.page)
-        self.message = (
-            self.app.resource_notice
-            if failed
-            else tr("Reloaded the resource packs")
+        self.message = self.app.resource_notice or tr(
+            "Reloaded the resource packs"
         )
 
     def layout(self) -> None:
@@ -1417,7 +1437,7 @@ class SettingsScene(Scene):
             case OptionRow(option) if option in OPTION_HINTS:
                 return tr(OPTION_HINTS[option])
             case PackRow() as pack_row:
-                return pack_row.pack.description
+                return pack_note(pack_row.pack)
             case _:
                 return ""
 
@@ -2104,7 +2124,13 @@ class SettingsScene(Scene):
         info = row.pack
         if move is None:
             toggle_pack(self.app, info.id)
-            self.message = self.app.resource_notice or info.description
+            # What is wrong with the pack itself comes before what is wrong
+            # with some of its files.
+            self.message = (
+                pack_note(info)
+                if info.warning
+                else self.app.resource_notice or pack_note(info)
+            )
         elif row.position is not None:
             move_pack(self.app, info.id, move)
             self.message = self.app.resource_notice

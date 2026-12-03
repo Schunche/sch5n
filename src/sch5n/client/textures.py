@@ -111,11 +111,12 @@ class TextureSource:
             raise FileNotFoundError(msg)
         try:
             return load_rgba(data, colorkey, size)
-        except Exception:
+        except Exception as error:
             origin = self.stack.origin(self._path(key)) or "the game"
-            LOGGER.warning("Cannot decode %r from %s", key, origin)
             if origin == "the game":
+                LOGGER.warning("Cannot decode %r from the game", key)
                 raise
+            self.stack.report(origin, self._path(key), error)
             # A broken picture in a pack: use the game's own.
             fallback = self.stack.base.read(self._path(key))
             if fallback is None:

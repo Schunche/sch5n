@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 import moderngl
+from pydantic import ValidationError
 
 from sch5n.client import keys
 from sch5n.client.assets import ClientAssets
@@ -22,7 +23,7 @@ from sch5n.client.render.gles import create_gles_context
 from sch5n.client.render.scenery import SceneryRenderer
 from sch5n.client.render.sky import SkyRenderer
 from sch5n.client.render.text import TextRenderer, system_font
-from sch5n.client.resourcepacks import ResourceStack, open_stack
+from sch5n.client.resourcepacks import ResourceStack, open_stack, pack_name
 from sch5n.client.soft_keyboard import SoftKeyboard
 from sch5n.client.steam import Steam
 from sch5n.client.style import Style
@@ -138,6 +139,21 @@ class Options:
     a desktop. Android always shows them."""
 
 
+def _reason(error: Exception) -> str:
+    """Say in a line why a pack could not be loaded.
+
+    Returns:
+        str: The first thing wrong, as short as it can be said.
+
+    """
+    if isinstance(error, ValidationError) and error.errors():
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        return f"{error.title}: {where}: {first["msg"]}"[:120]
+    lines = str(error).strip().splitlines()
+    return (lines[0] if lines else type(error).__name__)[:120]
+
+
 class App:  # ruff: ignore[too-many-public-methods]
     """Runs one scene at a time at a fixed tick rate."""
 
@@ -187,6 +203,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         self._open_window()
         self._build_renderers()
         self.assets = self._first_assets()
+        if not self.resource_notice:
+            self.resource_notice = self.pack_faults()
         self.window.set_icon(
             self.assets.load_image(
                 self.animations.window_icon,
@@ -305,39 +323,88 @@ class App:  # ruff: ignore[too-many-public-methods]
         self._drop_broken(self.settings.resource_packs)
         return self._new_assets(self.resources)
 
-    def _loads(self, pack_ids: list[str]) -> bool:
+    def _load_error(self, pack_ids: list[str]) -> str | None:
+        """Try the packs out on a texture atlas made and thrown away.
+
+        Returns:
+            str | None: Why they cannot be used, `None` when they can.
+
+        """
         stack = open_stack(path.ASSETS_DIR, self.packs_dir, pack_ids)
         try:
             self._new_assets(stack).release()
         except Exception as error:  # ruff: ignore[blind-except]
             LOGGER.warning("Resource packs %s failed: %s", pack_ids, error)
-            return False
+            return _reason(error)
         finally:
             stack.close()
-        return True
+        return None
 
     def _drop_broken(self, pack_ids: list[str]) -> list[str]:
         """Keep only the packs that load, in the order given.
 
-        The settings and the stack in use are changed to match.
+        The settings and the stack in use are changed to match, and
+        `resource_notice` says who was left out and why.
 
         Returns:
             list[str]: The packs that were left out.
 
         """
-        good = [i for i in pack_ids if self._loads([i])]
-        if good and not self._loads(good):
+        reasons = {i: self._load_error([i]) for i in pack_ids}
+        good = [i for i in pack_ids if reasons[i] is None]
+        together = self._load_error(good) if good else None
+        if together is not None:
             good = []
+            reasons = dict.fromkeys(pack_ids, together)
         failed = [i for i in pack_ids if i not in good]
         self.resources.close()
         self.resources = open_stack(path.ASSETS_DIR, self.packs_dir, good)
         self.settings = self.settings.model_copy(
             update={"resource_packs": good}
         )
-        self.resource_notice = tr(
-            "Could not use: {names}", names=", ".join(failed)
-        )
+        names = [pack_name(self.packs_dir, pack_id) for pack_id in failed]
+        if len(failed) == 1 and reasons[failed[0]]:
+            self.resource_notice = tr(
+                "Could not use {name}: {reason}",
+                name=names[0],
+                reason=reasons[failed[0]],
+            )
+        else:
+            self.resource_notice = tr(
+                "Could not use: {names}", names=", ".join(names)
+            )
         return failed
+
+    def pack_faults(self) -> str:
+        """Say which files of the packs in use could not be used.
+
+        Returns:
+            str: The first such file, with its pack and why, and how many
+            more there are; empty when every file was fine.
+
+        """
+        faults = self.resources.faults
+        if not faults:
+            return ""
+        (pack_id, file), reason = next(iter(faults.items()))
+        name = pack_name(self.packs_dir, pack_id)
+        file = file.removeprefix("textures/")
+        if len(faults) == 1:
+            return tr(
+                "{pack}: {file} cannot be used ({reason}); "
+                "the game's own is used",
+                pack=name,
+                file=file,
+                reason=reason,
+            )
+        return tr(
+            "{pack}: {file} and {count} more cannot be used ({reason}); "
+            "the game's own are used",
+            pack=name,
+            file=file,
+            count=len(faults) - 1,
+            reason=reason,
+        )
 
     def reload_resources(self) -> list[str]:
         """Use the packs the settings list, for pictures and sounds.
@@ -373,6 +440,8 @@ class App:  # ruff: ignore[too-many-public-methods]
         )
         self.audio.use_resources(self.resources)
         self.text.take_over(self._text_renderer())
+        if not failed:
+            self.resource_notice = self.pack_faults()
         return failed
 
     def _load_trophies(self) -> Trophies:

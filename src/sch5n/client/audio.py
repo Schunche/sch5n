@@ -414,14 +414,23 @@ class Audio:
         for name in NAMES:
             files = find_variants(self.resources, SOUNDS_FOLDER, name)
             plain = plain_of(name)
+            stem = name
             if not files and plain is not None:
                 # The pack's plain `break` serves every ground it has no
                 # sound of its own for.
                 files = find_variants(self.resources, SOUNDS_FOLDER, plain)
+                stem = plain
+            # The files are `hit`, `hit2`, `hit3`...
+            stems = [stem, *(f"{stem}{n}" for n in range(2, len(files) + 1))]
             decoded = [
                 sound
-                for data in files
-                if (sound := self._decode(data, f"sound {name}")) is not None
+                for data, file in zip(files, stems, strict=False)
+                if (
+                    sound := self._decode(
+                        data, f"sound {name}", f"{SOUNDS_FOLDER}/{file}"
+                    )
+                )
+                is not None
             ]
             if decoded:
                 self.replaced.add(f"sounds/{name}")
@@ -437,9 +446,13 @@ class Audio:
                 daemon=True,
             ).start()
 
-    @staticmethod
-    def _decode(data: bytes | None, what: str) -> mixer.Sound | None:
+    def _decode(
+        self, data: bytes | None, what: str, stem: str
+    ) -> mixer.Sound | None:
         """Make a sound of a file's bytes.
+
+        `stem` is the file's path inside the pack, without extension; a
+        file that cannot be played is reported to the packs by it.
 
         Returns:
             mixer.Sound | None: The sound, or `None` when there is no file
@@ -454,7 +467,18 @@ class Audio:
             LOGGER.warning(
                 "Cannot play %s of a resource pack: %s", what, error
             )
+            self._blame(stem, error)
             return None
+
+    def _blame(self, stem: str, error: object) -> None:
+        """Tell the packs which of their audio files cannot be played."""
+        if self.resources is None:
+            return
+        for suffix in AUDIO_SUFFIXES:
+            pack_id = self.resources.origin(f"{stem}{suffix}")
+            if pack_id:
+                self.resources.report(pack_id, f"{stem}{suffix}", error)
+                return
 
     def use_resources(self, resources: ResourceStack | None) -> None:
         """Switch to the sounds and music of other resource packs.
@@ -633,7 +657,9 @@ class Audio:
         piece = self._pieces.get(name)
         if piece is None:
             data = find_audio(self.resources, MUSIC_FOLDER, name)
-            piece = self._decode(data, f"track {name}")
+            piece = self._decode(
+                data, f"track {name}", f"{MUSIC_FOLDER}/{name}"
+            )
             if piece is not None:
                 self.replaced.add(f"music/{name}")
             else:
