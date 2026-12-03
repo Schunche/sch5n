@@ -241,8 +241,9 @@ class App:  # ruff: ignore[too-many-public-methods]
         self.paused = False
         """In the background (Android): nothing is drawn, the sound holds
         and a single player game waits, as behind the settings."""
-        self._size_unsaved = False
-        """The window was dragged to a size that is not saved yet."""
+        self._unsaved = False
+        """The window was dragged to a size, or a slider is being dragged,
+        and the settings are not saved yet; closing saves them."""
         self.unfocused = False
         """Another window has the focus, after this one had it. A window that
         never reported having it is not counted: it may simply not say."""
@@ -507,11 +508,15 @@ class App:  # ruff: ignore[too-many-public-methods]
                 update={"player_name": self.steam_name}
             )
 
-    def update_settings(self, **changes: object) -> None:
+    def update_settings(self, *, save: bool = True, **changes: object) -> None:
         """Change settings, apply them to the window and save them.
 
         The current keybinds are always included. With Steam signed in the
-        player name stays the Steam name.
+        player name stays the Steam name. A change that comes many times a
+        second, like a slider being dragged, passes `save=False` to leave
+        the disk (which waits for it to be written) alone, and has the
+        settings saved when it ends, with `update_settings()`, or else on
+        closing.
         """
         previous = self.settings
         if self.steam_name:
@@ -536,10 +541,14 @@ class App:  # ruff: ignore[too-many-public-methods]
             self.reload_resources()
         if previous.font != self.settings.font:
             self.text.take_over(self._text_renderer())
-        self._save_settings()
+        if save:
+            self._save_settings()
+        else:
+            self._unsaved = True
 
     def _save_settings(self) -> None:
         """Write the settings; tell the player once if that does not work."""
+        self._unsaved = False
         if save_settings(self.settings, self.settings_file):
             self._settings_unsaved = False
             LOGGER.info("Saved settings to %s", self.settings_file)
@@ -942,7 +951,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             "window_width": size[0],
             "window_height": size[1],
         })
-        self._size_unsaved = True
+        self._unsaved = True
 
     def at_exit(self, callback: Callable[[], None]) -> None:
         """Call `callback` when the app closes, like to stop a server."""
@@ -1035,9 +1044,8 @@ class App:  # ruff: ignore[too-many-public-methods]
             self.settings = s.model_copy(
                 update={"window_x": pos[0], "window_y": pos[1]}
             )
-        elif not self._size_unsaved:
+        elif not self._unsaved:
             return
-        self._size_unsaved = False
         self._save_settings()
 
     def release(self) -> None:

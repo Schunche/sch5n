@@ -408,6 +408,37 @@ def test_sliders_grab_drag_and_release(app: App) -> None:
     assert scene.dragging is None
 
 
+def test_a_slider_is_saved_when_let_go_not_at_every_step(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dragging does not wait for the disk once per step."""
+    scene = open_page(app, Page.AUDIO)
+    index = next(
+        i
+        for i, row in enumerate(scene.rows)
+        if isinstance(row, OptionRow) and row.option in settings_module.VOLUMES
+    )
+    track = scene.slider_rect(index)
+    writes: list[int] = []
+    real = app._save_settings
+    monkeypatch.setattr(
+        app, "_save_settings", lambda: (writes.append(1), real())
+    )
+    scene.on_event(click((track.x + track.w * 0.1, track.center[1])))
+    for share in (0.3, 0.5, 0.7):
+        scene.on_event(MouseMoveEvent((track.x + track.w * share, 0)))
+    assert not writes
+    scene.on_event(
+        MouseButtonEvent(keys.MOUSE_BUTTON_LEFT, keys.RELEASE, 0, track.center)
+    )
+    assert len(writes) == 1
+    saved = len(writes)
+    # Leaving the page with the button held saves too.
+    scene.on_event(click((track.x + track.w * 0.2, track.center[1])))
+    scene.on_exit()
+    assert len(writes) == saved + 1
+
+
 def test_scrolling_is_clamped(app: App) -> None:
     """The wheel moves the list within its limits."""
     scene = open_page(app, Page.CONTROLS)
