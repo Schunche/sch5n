@@ -822,6 +822,20 @@ def test_the_game_ends_behind_the_settings_too(app: App, host: Server) -> None:
     app.switch(scene)
 
 
+def test_leaving_on_purpose_leaves_no_notice(app: App, host: Server) -> None:
+    """The game behind the pause menu does not scold a player who left."""
+    game = guest_in(app, host)
+    host.step()
+    game.tick()
+    game.leave()
+    menu = MainMenu(app)
+    app.switch(menu)
+    host.step()
+    game.tick()
+    assert app.pending_scene is None or app.pending_scene is menu
+    assert menu.notice == ""
+
+
 def test_a_long_notice_fits_the_menu(app: App) -> None:
     """The notice under the buttons wraps instead of running off screen."""
     menu = MainMenu(app, notice="You were kicked by the host: " + "word " * 40)

@@ -2760,6 +2760,10 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             self._lay_out_chest()
         self._keep_book_clear()
         if self.session.state is SessionState.CLOSED:
+            if self._left:
+                # The player left on purpose, and whoever did it goes on to
+                # the menu; a notice here would say "Left the game" to them.
+                return
             reason = describe_end(
                 self.session.error or "Disconnected", joined=True
             )
