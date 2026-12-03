@@ -30,6 +30,7 @@ from sch5n.client.resourcepacks import (
     open_stack,
 )
 from sch5n.client.scenes.settings import (
+    PackRow,
     move_pack,
     pack_rows,
     toggle_pack,
@@ -774,20 +775,17 @@ def test_a_long_pack_name_is_cut_in_the_list_and_whole_in_the_hint(
         json.dumps({"name": name, "description": "Mine"})
     )
     scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
-    index = next(
-        i
+    packs = {
+        row.pack.id: (i, row.pack)
         for i, row in enumerate(scene.rows)
-        if getattr(row, "pack", None) and row.pack.id == "red"
-    )
-    shown = scene._pack_label(scene.rows[index].pack)  # ruff: ignore[private-member-access]
+        if isinstance(row, PackRow)
+    }
+    index, red = packs["red"]
+    shown = scene._pack_label(red)  # ruff: ignore[private-member-access]
     assert shown.endswith(("\u2026", "..."))
-    whole = scene.rows[index].pack.name
+    whole = red.name
     assert len(shown) < len(whole)
     assert scene._row_hint(index) == f"{whole}: Mine"  # ruff: ignore[private-member-access]
-    index = next(
-        i
-        for i, row in enumerate(scene.rows)
-        if getattr(row, "pack", None) and row.pack.id == "blue"
-    )
+    index, _blue = packs["blue"]
     assert not scene._row_hint(index)  # ruff: ignore[private-member-access]
     scene.on_exit()
