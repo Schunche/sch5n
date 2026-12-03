@@ -1152,9 +1152,13 @@ class MultiplayerScene(Scene):
             self._draw_row(row, mouse, active)
         if self.message:
             self._draw_message(left, self.panel.w - 2 * pad)
-        elif self.recent_rows and (
-            self._focused_recent() is not None
-            or self._recent_under(mouse) is not None
+        elif (
+            self.recent_rows
+            and not self.app.touch.enabled  # a finger has no right click
+            and (
+                self._focused_recent() is not None
+                or self._recent_under(mouse) is not None
+            )
         ):
             self._draw_message(
                 left,
