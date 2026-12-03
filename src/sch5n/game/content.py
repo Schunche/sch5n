@@ -1099,7 +1099,7 @@ def _lenient_settings(user_file: Path, problems: list[str]) -> Settings:
             if dropped:
                 problems.append(
                     f"These settings in {user_file.name} were not valid and "
-                    f"went back to their defaults: {", ".join(dropped)}"
+                    f"went back to their defaults: {", ".join(dropped)}."
                 )
                 # The next save writes the defaults over the bad values.
                 if (kept := keep_copy(user_file)) is not None:

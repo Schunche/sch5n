@@ -448,7 +448,7 @@ def test_dropped_entries_are_told_and_the_rest_is_kept(tmp_path: Path) -> None:
     assert problems == [
         (
             "These settings in settings.json were not valid and went back to "
-            "their defaults: master_volume"
+            "their defaults: master_volume."
         ),
         "The file as it was is kept as settings.json.bad.",
     ]
@@ -638,7 +638,7 @@ def test_the_notices_have_hungarian_texts() -> None:
             ),
             (
                 "These settings in settings.json were not valid and went back "
-                "to their defaults: vsync"
+                "to their defaults: vsync."
             ),
             "The file as it was is kept as settings.json.bad.",
             (

@@ -352,7 +352,7 @@ def open_pack(path: Path) -> tuple[Source, PackInfo]:
             path,
             kind,
             path.stem,
-            problem="Nothing to replace inside",
+            problem="No textures, sounds, music or fonts folder inside",
         )
         return source, info
     return source, _read_info(path, kind, source)
