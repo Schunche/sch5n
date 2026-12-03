@@ -30,5 +30,5 @@
   "This is not a valid picture": "Ez nem érvényes kép",
   "The picture is {width} x {height} pixels, which is too big": "A kép {width} x {height} képpontos, ami túl nagy",
   "Unsupported image format": "Nem támogatott képformátum",
-  "Error reading the PNG file.": "Hiba a PNG fájl olvasásakor"
+  "Error reading the PNG file.": "Hiba a PNG fájl olvasásakor."
 }
