@@ -268,5 +268,7 @@ def translate_line(line: str) -> str:
         str: The translation, or `line` when nothing matches.
 
     """
+    if _touch:
+        line = VARIANTS.get(line, line)
     result = _translate_line(line)
     return for_touch(result, _language) if _touch else result
