@@ -13,6 +13,12 @@ import pytest
 
 from sch5n.client import steam as steam_module
 from sch5n.client.app import App, Options
+from sch5n.client.scenes.menu import MainMenu
+from sch5n.client.scenes.multiplayer import (
+    HEADER_SIZE,
+    PADDING,
+    MultiplayerScene,
+)
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.scenes.settings import (
     Option,
@@ -298,3 +304,25 @@ def test_the_steam_setting_says_when_steam_is_not_there(
         play.leave()
         app.update_settings(steam=False, language="en")
         assert not app.steam.available
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (640, 360)], ids=str)
+def test_an_empty_list_points_at_the_address_field(
+    app: App, size: tuple[int, int], language: str
+) -> None:
+    """With no game found, the line says to type an address, and fits."""
+    app.update_settings(language=language)
+    before = app.window.size
+    app.window.set_size(size)
+    app._update_viewport()
+    try:
+        screen = MultiplayerScene(app, back=MainMenu(app))
+        text = tr("No games found. Type an address.")
+        assert ("address" if language == "en" else "címet") in text
+        width, _ = app.text.measure(text, app.ui.font(HEADER_SIZE))
+        assert width <= screen.panel.w - 2 * app.ui.px(PADDING)
+        screen.on_exit()
+    finally:
+        app.window.set_size(before)
+        app._update_viewport()
+        app.update_settings(language="en")

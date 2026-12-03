@@ -954,7 +954,7 @@ class MultiplayerScene(Scene):
             self._text(
                 tr("Looking for games...")
                 if self.ticks < SEARCH_SECONDS * self.app.tick_rate
-                else tr("No games found on your network."),
+                else tr("No games found. Type an address."),
                 (
                     left,
                     self.games_top + self.app.ui.fit_height(ROW_HEIGHT) / 2,

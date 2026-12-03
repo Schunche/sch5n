@@ -153,7 +153,7 @@
  "Server address (host or host:port)": "Szerver címe (gép vagy gép:port)",
  "Games on your network": "Játékok a hálózaton",
  "Looking for games...": "Játékok keresése...",
- "No games found on your network.": "Nem található játék a hálózaton.",
+ "No games found. Type an address.": "Nincs játék. Írj be egy címet.",
  "Recent servers": "Legutóbbi szerverek",
  "Needs v{version}": "v{version} kell",
  "Other version": "Más verzió",
