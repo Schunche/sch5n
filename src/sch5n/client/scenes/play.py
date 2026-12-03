@@ -1546,9 +1546,12 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
             for book in (self.book, self.furnace_book):
                 book.place(self.inventory_layout, area, level=below)
             self.palette.place(self.inventory_layout, area)
-            if (
-                self.palette if self.world.mode.creative else self.book
-            ).usable:
+            creative = self.world.mode.creative
+            shown = self.palette if creative else self.book
+            frame = self.palette.frame if creative else self.book.rect
+            if shown.usable and not any(
+                frame.collides(rect) for rect in self._touch_rects()
+            ):
                 break
         self.trash.place_beside(
             self.inventory_layout,
