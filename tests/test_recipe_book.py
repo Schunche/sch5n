@@ -17,6 +17,7 @@ from sch5n.client.recipe_book import (
     entries,
     fill_refusal,
     have,
+    smelting_entries,
 )
 from sch5n.client.style import Style
 from sch5n.client.ui import InventoryLayout
@@ -116,6 +117,23 @@ def test_a_recipe_of_a_station_out_of_reach_names_it(
     )
     inventory.stations = frozenset({"smithy"})
     assert fill_refusal(entry, inventory) is None
+
+
+def test_a_smelting_recipe_needs_the_ore_but_no_station(
+    content: Content,
+) -> None:
+    """The open furnace is the station: only a missing ore is refused."""
+    inventory = Inventory(content.game.inventory.size)
+    entry = next(
+        e
+        for e in smelting_entries(content)
+        if e.needs[0].choices[0].name == "iron_ore"
+    )
+    assert fill_refusal(entry, inventory, station=False) == (
+        "Missing: 1 Iron Ore"
+    )
+    inventory.slots[0] = ItemStack(content.items["iron_ore"], 1)
+    assert fill_refusal(entry, inventory, station=False) is None
 
 
 def test_items_in_the_crafting_grid_count_as_held(content: Content) -> None:

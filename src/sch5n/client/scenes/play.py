@@ -1991,6 +1991,14 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 smelt = self.furnace_book.entry_at(pos)
                 if smelt is not None:
                     ore = self.furnace_book.entries[smelt].needs[0].choices[0]
+                    reason = fill_refusal(
+                        self.furnace_book.entries[smelt],
+                        self.world.inventory,
+                        station=False,
+                    )
+                    if reason is not None:
+                        self.show_notice(reason, UNUSED_NOTICE_TICKS)
+                        self.app.audio.play("deny", self.app.settings)
                     self.session.fill_furnace(ore.name, maximum=shift)
                     return True
                 index = self.book.entry_at(pos)

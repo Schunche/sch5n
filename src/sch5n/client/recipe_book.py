@@ -288,8 +288,13 @@ MISSING_SHOWN = 3
 """Most missing ingredients a refusal names; the rest are left out."""
 
 
-def fill_refusal(entry: Entry, inventory: Inventory) -> str | None:
+def fill_refusal(
+    entry: Entry, inventory: Inventory, *, station: bool = True
+) -> str | None:
     """Say why laying a recipe out in the crafting grid does nothing.
+
+    A smelting recipe is laid out in the furnace that is open, so it needs
+    no `station` in reach.
 
     Returns:
         str | None: What is missing: the ingredients, else the station;
@@ -310,7 +315,11 @@ def fill_refusal(entry: Entry, inventory: Inventory) -> str | None:
         if len(lacking) > MISSING_SHOWN:
             names.append("...")
         return tr("Missing: {items}", items=", ".join(names))
-    if entry.station and entry.station not in inventory.stations:
+    if (
+        station
+        and entry.station
+        and entry.station not in inventory.stations
+    ):
         return tr(
             "Needs a workstation nearby: {station}",
             station=tr(station_label(entry.station)),
