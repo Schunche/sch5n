@@ -324,7 +324,10 @@ def test_a_full_server_says_so_and_players_are_counted(
     server.max_players = 2
     first = join(server, content, "alice")
     join(server, content, "bob")
-    assert try_join(server, content, "carl").error == "The server is full."
+    assert (
+        try_join(server, content, "carl").error
+        == "The server is full. Try again later."
+    )
     first.close()
     server.step()
     assert try_join(server, content, "carl").state is SessionState.PLAYING

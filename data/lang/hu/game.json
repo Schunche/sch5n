@@ -267,7 +267,7 @@
  "You are banned from this server.": "Ki vagy tiltva erről a szerverről.",
  "You are banned from this server: {reason}": "Ki vagy tiltva erről a szerverről: {reason}",
  "You are not on this server's whitelist. Ask the host to add your name.": "Nem szerepelsz a szerver fehérlistáján. Kérd meg a házigazdát, hogy vegye fel a neved.",
- "The server is full.": "A szerver megtelt.",
+ "The server is full. Try again later.": "A szerver megtelt. Próbáld újra később.",
  "You were kicked by the host.": "A házigazda kirúgott.",
  "You were kicked by the host: {reason}": "A házigazda kirúgott: {reason}",
  "You were kicked by the server.": "A szerver kirúgott.",

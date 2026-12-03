@@ -140,7 +140,9 @@ def test_chosen_server_lines() -> None:
     """Some lines the server sends come out as written."""
     cases = {
         "You are muted.": "Némítva vagy.",
-        "The server is full.": "A szerver megtelt.",
+        "The server is full. Try again later.": (
+            "A szerver megtelt. Próbáld újra később."
+        ),
         "Day 3 begins": "3. nap kezdődik",
         "Bob is in bed (1/2 sleeping)": "Bob ágyban van (1/2 alszik)",
         "Bob was slain by a slime": "Bob elesett: egy nyálka megölte",
@@ -176,9 +178,9 @@ def test_join_notices_translate() -> None:
     assert describe_end("The server closed", joined=True) == (
         "A szervert leállították."
     )
-    assert describe_end("The server is full.", joined=False) == (
-        "A szerver megtelt."
-    )
+    assert describe_end(
+        "The server is full. Try again later.", joined=False
+    ) == ("A szerver megtelt. Próbáld újra később.")
     error = ConnectionRefusedError()
     text = describe_connect_error(error, "example.test", 1234)
     assert "example.test:1234" in text

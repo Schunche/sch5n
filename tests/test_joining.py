@@ -112,9 +112,9 @@ def test_endings_are_readable() -> None:
     assert describe_end("Banned by the server: x", joined=True) == (
         "You were banned by the server: x"
     )
-    assert describe_end("The server is full.", joined=False) == (
-        "The server is full."
-    )
+    assert describe_end(
+        "The server is full. Try again later.", joined=False
+    ) == ("The server is full. Try again later.")
     assert describe_end("The host left the game", joined=True) == (
         "The host left the game."
     )
@@ -543,7 +543,7 @@ def fill_up(server: Server) -> None:
                 " Ask the host to add your name."
             ),
         ),
-        (fill_up, "The server is full."),
+        (fill_up, "The server is full. Try again later."),
     ],
 )
 def test_refusals_are_shown(

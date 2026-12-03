@@ -1032,7 +1032,7 @@ class Server:
                 "Ask the host to add your name."
             )
         if self.player_count >= self.max_players:
-            return "The server is full."
+            return "The server is full. Try again later."
         return ""
 
     def _achievement_state(
