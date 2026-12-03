@@ -92,6 +92,23 @@ def test_the_box_fits_a_narrow_screen(ui: Style) -> None:
     assert box.field_rect.w < 200  # ruff: ignore[magic-value-comparison]
 
 
+def test_a_long_title_wraps_inside_the_box(ui: Style) -> None:
+    """The title takes more lines instead of running past the frame."""
+    box = SignBox()
+    box.start((0, 0))
+    batch, text = MagicMock(), text_renderer()
+    box.draw(batch, text, ui, (300, 300), caret=False)
+    frame = batch.shape.call_args_list[0].args[0]
+    titles = [
+        call.args[1] for call in text.draw.call_args_list if call.args[1]
+    ]
+    assert len(titles) > 1
+    for line, call in zip(titles, text.draw.call_args_list, strict=False):
+        assert call.args[2][0] + len(line) * CHAR_WIDTH <= frame[0] + frame[2]
+    assert box.field_rect is not None
+    assert box.field_rect.bottom <= frame[1] + frame[3]
+
+
 def test_other_events_and_releases_are_ignored() -> None:
     """Releases and unrelated events change nothing; keypad Enter saves."""
     box = SignBox(title="Name", max_length=3)

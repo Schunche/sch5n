@@ -9,6 +9,7 @@ from sch5n.client import keys
 from sch5n.client.render.batch import rgba
 from sch5n.client.render.text import Anchor, TextStyle
 from sch5n.client.textedit import TextEdit
+from sch5n.client.ui import wrap_to_width
 from sch5n.client.window import CharEvent, KeyEvent, MouseButtonEvent
 from sch5n.game.session import MAX_SIGN
 from sch5n.i18n import tr
@@ -138,7 +139,8 @@ class SignBox:
         width = min(px(WIDTH), screen[0] - 2 * padding)
         line_h = text.measure("Mg", size)[1]
         row_h = line_h + px(8)
-        height = 3 * padding + 2 * line_h + px(8)
+        title = wrap_to_width(text, tr(self.title), size, width - 2 * padding)
+        height = 3 * padding + (1 + len(title)) * line_h + px(8)
         if touch:
             height += padding + row_h
         left = (screen[0] - width) / 2
@@ -148,15 +150,16 @@ class SignBox:
             rgba(style.color("button_inner"), 0.9),
             radius=px(6),
         )
-        text.draw(
-            batch,
-            tr(self.title),
-            (left + padding, top + padding),
-            TextStyle(size=size, color=rgba(style.color("text_dim"))),
-        )
+        for number, line in enumerate(title):
+            text.draw(
+                batch,
+                line,
+                (left + padding, top + padding + number * line_h),
+                TextStyle(size=size, color=rgba(style.color("text_dim"))),
+            )
         field = Rect(
             left + padding,
-            top + 2 * padding + line_h,
+            top + 2 * padding + len(title) * line_h,
             width - 2 * padding,
             line_h + px(8),
         )
