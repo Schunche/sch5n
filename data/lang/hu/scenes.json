@@ -366,6 +366,7 @@
  "What shows behind the menus: the game world or a plain color.": "Ami a menük mögött látszik: a játékvilág vagy egyszínű háttér.",
  "Game draws its own mouse cursor; System keeps your system's.": "Játék: a játék rajzolja a kurzort. Rendszer: az operációs rendszer kurzora marad.",
  "Outlines the block the mouse or cursor aims at.": "Körvonalazza a blokkot, amire az egér vagy a kurzor mutat.",
+ "Outlines the block a finger aims at.": "Körvonalazza a blokkot, amire az ujjad mutat.",
  "Short tips for new players, shown once each.": "Rövid tippek új játékosoknak, mindegyik csak egyszer.",
  "What other players see you called.": "Így látnak téged a többi játékosok.",
  "The port other players join on when you host a game.": "A port, amelyen a többiek csatlakoznak, ha te üzemeltetsz játékot.",

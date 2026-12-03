@@ -93,6 +93,21 @@ def test_lines_from_the_server_are_worded_for_touch_too(language: str) -> None:
         assert "tartsd rajta az ujjad a térképen" in translate_line(line)
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_block_preview_hint_names_a_finger_not_a_mouse(
+    language: str,
+) -> None:
+    """The setting's one line says what points at the block."""
+    set_language(language)
+    text = "Outlines the block the mouse or cursor aims at."
+    assert "mouse" in text
+    clicked = tr(text)
+    set_touch(on=True)
+    tapped = tr(text)
+    assert tapped != clicked
+    assert not re.search(r"mouse|egér", tapped, re.IGNORECASE)
+
+
 def test_the_mouse_wording_stays_with_a_mouse() -> None:
     """Without the touch controls the texts keep their clicks."""
     assert tr("Right click it to store things.") == (
