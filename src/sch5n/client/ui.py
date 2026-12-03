@@ -47,6 +47,8 @@ FIELD_PADDING = 10
 FIELD_LABEL_SIZE = 14
 FIELD_COUNTER_SHARE = 0.75
 """How full a text field must be for its count ("20/24") to show."""
+FIELD_COUNTER_GAP = 8
+"""Pixels kept between a field's label and its count."""
 FIELD_COUNTER_FLASH = 0.5
 """Seconds the count is lit after typing was refused for being too long."""
 PANEL_BORDER = 2
@@ -691,12 +693,17 @@ class TextField(TextEdit):
                 else style.button.border_width / 2
             ),
         )
+        size = style.font(FIELD_LABEL_SIZE)
+        room = r.w
+        if focused and (count := self.counter()):
+            # The label gives way (with an ellipsis) to the count.
+            room -= text.measure(count, size)[0] + px(FIELD_COUNTER_GAP)
         text.draw(
             batch,
-            self.label,
+            text.fit(self.label, size, room),
             (r.x, r.y - px(FIELD_LABEL_OFFSET)),
             TextStyle(
-                size=style.font(FIELD_LABEL_SIZE),
+                size=size,
                 color=rgba(style.color("text_dim")),
                 anchor=Anchor.BOTTOM_LEFT,
             ),
