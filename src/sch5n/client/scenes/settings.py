@@ -366,7 +366,7 @@ BUTTON_HINTS: dict[str, str] = {
 """What the footer buttons do, for the same line."""
 BACK_HINT = "Back to the game. Esc does the same."
 NO_PACKS_TITLE = "No resource packs yet"
-NO_PACKS_NOTE = "Click Open Folder, add packs, then click Reload."
+NO_PACKS_NOTE = "Use Open Folder to add packs, then Reload."
 """Shown in the empty table of the Resource Packs page."""
 CONTROLS_NOTE = "Click a slot, press a key. Right click clears."
 TOUCH_CONTROLS_NOTE = (
