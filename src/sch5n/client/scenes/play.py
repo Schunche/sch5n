@@ -3069,6 +3069,8 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         player = self.player
         if player is None or not self.app.settings.show_hints:
             return
+        if self.world_map.open or self.sign_box.open:
+            return  # the chat gives way to these, so a tip would be missed
         rate = self.app.tick_rate
         self._bag_seen = self._bag_seen or self.inventory_open
         self._book_seen = self._book_seen or self.book.open
