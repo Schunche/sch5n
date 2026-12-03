@@ -643,7 +643,17 @@ class WorldsScene(Scene):
             self.message = tr(
                 "Deleted {name}", name=short(world.name, MESSAGE_NAME)
             )
+        keyboard = self.focus.index is not None
         self._refresh(keep_message=True)
+        if keyboard:
+            # The Delete button now under the focus belongs to the next
+            # world, and past the last one the focus would be lost: land on
+            # a world, or on New World when none is left.
+            last = len(self.worlds) - 1
+            self.focus.follow(
+                f"world:{min(index, last)}" if last >= 0 else "new",
+                self._stops(),
+            )
 
     def _cancel_deleting(self) -> None:
         """Drop a deletion that awaited its second click, and its question."""

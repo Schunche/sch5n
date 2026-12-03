@@ -554,3 +554,22 @@ def test_favorite_that_cannot_be_saved_says_so(
     screen.toggle_favorite(screen.worlds[0])
     assert screen.message.startswith("Could not change the favorites")
     assert [w.name for w in screen.worlds] == before
+
+
+def test_delete_by_keyboard_keeps_the_focus_on_a_world(
+    screen: WorldsScene,
+) -> None:
+    """After a deletion the keyboard is on a world, not lost or on Delete."""
+    screen.focus.follow("del:2", screen._stops())
+    screen.on_event(press(keys.KEY_ENTER))
+    screen.on_event(press(keys.KEY_ENTER))
+    assert screen.focus.focused(screen._stops()) == "world:1"
+    screen.focus.follow("del:0", screen._stops())
+    screen.on_event(press(keys.KEY_ENTER))
+    screen.on_event(press(keys.KEY_ENTER))
+    assert screen.focus.focused(screen._stops()) == "world:0"
+    screen.focus.follow("del:0", screen._stops())
+    screen.on_event(press(keys.KEY_ENTER))
+    screen.on_event(press(keys.KEY_ENTER))
+    assert screen.worlds == []
+    assert screen.focus.focused(screen._stops()) == "new"
