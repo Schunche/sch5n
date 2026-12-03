@@ -482,6 +482,27 @@ def test_a_byte_order_mark_does_not_lose_the_settings(tmp_path: Path) -> None:
     assert not problems
 
 
+def test_a_bad_server_or_pack_entry_costs_only_itself(tmp_path: Path) -> None:
+    """The rest of a hand edited list is kept."""
+    file = tmp_path / "settings.json"
+    file.write_text(
+        json.dumps({
+            "recent_servers": [
+                {"address": "a:1"},
+                "x",
+                {"address": 5},
+                {"address": "b:2", "name": "B"},
+            ],
+            "resource_packs": ["one.zip", 3, None, "two"],
+        })
+    )
+    problems: list[str] = []
+    settings = load_settings(DATA_DIR, file, problems)
+    assert not problems
+    assert [s.address for s in settings.recent_servers] == ["a:1", "b:2"]
+    assert settings.resource_packs == ["one.zip", "two"]
+
+
 def test_one_bad_keybind_costs_only_itself(tmp_path: Path) -> None:
     """A wrong shape in one action keeps the other binds."""
     file = tmp_path / "settings.json"

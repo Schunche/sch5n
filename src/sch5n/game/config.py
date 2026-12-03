@@ -13,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -742,6 +743,41 @@ class Settings(_Model):
         if not isinstance(value, str):
             return value
         return sanitize(value, MAX_NAME_LENGTH) or DEFAULT_PLAYER_NAME
+
+    @field_validator("recent_servers", mode="before")
+    @classmethod
+    def _usable_servers(cls, value: object) -> object:
+        """Leave out the entries of a hand edited list that are no servers.
+
+        Returns:
+            object: The entries that fit; anything but a list is left for
+            the validation to refuse.
+
+        """
+        if not isinstance(value, list):
+            return value
+        kept: list[object] = []
+        for entry in value:
+            try:
+                RecentServer.model_validate(entry)
+            except ValidationError:
+                continue
+            kept.append(entry)
+        return kept
+
+    @field_validator("resource_packs", mode="before")
+    @classmethod
+    def _named_packs(cls, value: object) -> object:
+        """Leave out the entries of a hand edited list that are no names.
+
+        Returns:
+            object: The strings of the list; anything but a list is left
+            for the validation to refuse.
+
+        """
+        if not isinstance(value, list):
+            return value
+        return [entry for entry in value if isinstance(entry, str)]
 
     @field_validator("recent_servers", mode="after")
     @classmethod
