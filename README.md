@@ -295,8 +295,8 @@ per topic:
   viewer (also when editing) each have their own, and each can only be
   changed from inside it. Click a slot,
   then press a key, mouse button or wheel direction, with modifiers if you
-  like (Ctrl+S). Esc cancels, Backspace, Delete or right click clears. Esc itself
-  cannot be rebound.
+  like (Ctrl+S). Esc cancels, Backspace, Delete or right click clears. Esc and
+  F11 cannot be rebound.
 
 Click a value for the next option, right click for the previous one.
 **Reset Page** restores the defaults of the page you are on; where that would lose controls, a name and port or the packs in use, it asks "Sure?" first.
