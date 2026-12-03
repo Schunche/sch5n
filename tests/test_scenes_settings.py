@@ -27,6 +27,7 @@ from sch5n.client.scenes.settings import (
     Page,
     SettingsScene,
 )
+from sch5n.client.ui_sound import note_pick, take_picked
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -985,6 +986,15 @@ def test_letting_go_of_an_effects_slider_makes_a_click_to_hear_it(
     assert "ui_click" not in app.audio.played
 
 
+def test_enter_on_a_slider_row_does_not_click(app: App) -> None:
+    """A slider takes Left and Right; Enter on it does nothing, silently."""
+    scene = open_page(app, Page.AUDIO)
+    take_picked()
+    note_pick("row:0")
+    scene._press_row(0)
+    assert not take_picked()
+
+
 def test_the_pause_menu_reads_as_one(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1125,3 +1135,12 @@ def test_every_hint_is_translated() -> None:
         "Resume",
     ]
     assert all(text in catalog for text in texts)
+
+
+def test_the_audio_page_says_when_there_is_no_sound_device(app: App) -> None:
+    """Sliders that move nothing come with the reason."""
+    scene = open_page(app, Page.AUDIO)
+    assert scene._shown_message() == tr(settings_module.PAGE_NOTES[Page.AUDIO])
+    app.audio.failed = True
+    scene = open_page(app, Page.AUDIO)
+    assert scene._shown_message() == tr(settings_module.NO_SOUND_NOTE)

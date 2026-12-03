@@ -912,6 +912,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             ):
                 self.ui_sounds.pressed(self.settings)
             scene.on_event(event)
+            self.ui_sounds.picked(self.settings)
             if isinstance(event, MouseButtonEvent) and event.pressed:
                 self.keyboard.tapped(scene, event.pos)
         return was_paused and not self.paused

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from sch5n.client import keys
 from sch5n.client.ui import Button
-from sch5n.client.ui_sound import note_focus
+from sch5n.client.ui_sound import note_focus, note_pick
 from sch5n.client.window import KeyEvent, MouseMoveEvent
 
 if TYPE_CHECKING:
@@ -151,9 +151,12 @@ class ButtonFocus:
         key = event.key
         if key in PICK_KEYS:
             # Holding Enter must not pick again and again.
-            return (
+            picked = (
                 self._pick(buttons, typing, current) if event.pressed else None
             )
+            if picked is not None:
+                note_pick(picked)
+            return picked
         if key in NEXT_KEYS | PREVIOUS_KEYS | SIDEWAYS_KEYS:
             before = self.index
             self._move(event, buttons, typing, current)

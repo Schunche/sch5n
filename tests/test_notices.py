@@ -76,7 +76,9 @@ def test_an_error_is_not_hidden_by_a_newer_notice(app: App) -> None:
     set_language("en")
     play = PlayScene.singleplayer(app)
     app.switch(play)
+    app.audio.played.clear()
     play.show_notice("Could not save Home", error=True)
+    assert list(app.audio.played) == ["deny"]
     play.show_notice("Your inventory is full")
     assert play.notice == "Could not save Home"
     for _ in range(ERROR_HOLD_TICKS):

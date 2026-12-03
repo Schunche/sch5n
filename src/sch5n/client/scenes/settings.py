@@ -61,6 +61,7 @@ from sch5n.client.ui import (
     specs,
     wrap_to_width,
 )
+from sch5n.client.ui_sound import take_picked
 from sch5n.client.video import (
     DESKTOP,
     FPS_LIMITS,
@@ -294,6 +295,12 @@ TEXT_OPTIONS = {
 }
 """Options typed in, with the longest text each takes."""
 
+NO_SOUND_NOTE = (
+    "No sound device could be opened, so the game is silent. Check your "
+    "speakers or headphones, then restart the game."
+)
+"""Shown on the Audio page when the sliders have nothing to move."""
+
 PAGE_NOTES: dict[Page, str] = {
     Page.VIDEO: "Left click: next value. Right click: previous.",
     Page.AUDIO: "Music, effects and ambience mix under the master volume.",
@@ -322,6 +329,8 @@ OPTION_HINTS: dict[Option, str] = {
     Option.SMOOTH_MOTION: (
         "Evens out motion on screens that do not refresh at 60 Hz."
     ),
+    Option.MUSIC_VOLUME: "Plays only inside a world.",
+    Option.EFFECTS_VOLUME: "Digging, footsteps, fights and menu clicks.",
     Option.AMBIENCE_VOLUME: "Wind, water and the sounds of caves.",
     Option.MENU_BACKGROUND: (
         "What shows behind the menus: the game world or a plain color."
@@ -995,6 +1004,8 @@ class SettingsScene(Scene):
         if page is Page.CONTROLS and self.app.touch.enabled:
             note = TOUCH_CONTROLS_NOTE
         self.message = tr(PAGE_NOTES.get(page, note))
+        if page is Page.AUDIO and self.app.audio.failed:
+            self.message = tr(NO_SOUND_NOTE)
         if page is Page.RESOURCES and not self.rows:
             self.message = ""  # the table says what to do; no pack to click
         self._passive = {"", self.message}
@@ -2541,7 +2552,7 @@ class SettingsScene(Scene):
         """Do what a click on the row's first button does."""
         match self.rows[index]:
             case OptionRow(option) if option in VOLUMES:
-                pass
+                take_picked()  # a slider takes Left and Right, not a click
             case OptionRow(option) if option in TEXT_OPTIONS:
                 if option is Option.PLAYER_NAME and self.app.steam_name:
                     self.message = tr(

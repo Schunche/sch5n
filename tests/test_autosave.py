@@ -56,6 +56,9 @@ class _Server:
 
 def _scene(server: _Server | None) -> PlayScene:
     scene = object.__new__(PlayScene)
+    scene.app = SimpleNamespace(  # type: ignore[assignment]
+        audio=SimpleNamespace(play=lambda *_a, **_k: None), settings=None
+    )
     scene._left = False
     scene._save_failed = False
     scene.notice_ticks = scene._error_hold = 0

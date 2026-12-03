@@ -446,6 +446,26 @@ def test_the_inventory_clicks_open_and_shut(app: App) -> None:
     play.leave(save=False)
 
 
+def test_the_recipe_book_title_clicks_as_it_cycles_the_filter(
+    app: App,
+) -> None:
+    """The filter on the book's title answers a click like the arrow does."""
+    play = warmed(app)
+    settled(play)
+    play._on_action(Action.INVENTORY)  # ruff: ignore[private-member-access]
+    play.book.open = True
+    play.render()
+    rect = play.book.rect
+    heading = play.book.heading
+    app.audio.played.clear()
+    assert play._click_button_or_book(  # ruff: ignore[private-member-access]
+        (rect.x + 4, rect.y + 4)
+    )
+    assert list(app.audio.played) == ["ui_click"]
+    assert play.book.heading != heading
+    play.leave(save=False)
+
+
 def test_the_inventory_is_silent_at_zero_effects_volume(app: App) -> None:
     """The effects slider silences the inventory click."""
     play = warmed(app)

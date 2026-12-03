@@ -2,7 +2,8 @@
 """Soft sounds of the menus.
 
 A tick as the mouse comes onto a button, or the keyboard focus moves onto
-one (`ButtonFocus` notes that), and a click as it is pressed.
+one (`ButtonFocus` notes that), and a click as it is pressed, with the mouse
+or with Enter or Space on the focused one (`ButtonFocus` notes that too).
 Buttons note when the mouse is over them as they are drawn
 (`ui.Button.draw`), so every screen that draws buttons has the sounds without
 knowing of them. `UiSounds` looks at what was noted once a frame. It follows
@@ -29,6 +30,7 @@ HOVER_SOUND, CLICK_SOUND = "ui_hover", "ui_click"
 
 _HOVERED: set[str] = set()
 _FOCUSED: set[str] = set()
+_PICKED: set[str] = set()
 
 
 def note_hover(button_id: str) -> None:
@@ -65,6 +67,23 @@ def take_focused() -> frozenset[str]:
     return taken
 
 
+def note_pick(button_id: str) -> None:
+    """Note that the keyboard picked a button."""
+    _PICKED.add(button_id)
+
+
+def take_picked() -> bool:
+    """Hand over whether the keyboard picked a button since the last call.
+
+    Returns:
+        bool: True if it did.
+
+    """
+    picked = bool(_PICKED)
+    _PICKED.clear()
+    return picked
+
+
 class UiSounds:
     """Plays the ticks and clicks of the menu buttons."""
 
@@ -89,6 +108,7 @@ class UiSounds:
         self._over = frozenset()
         take_hovered()
         take_focused()
+        take_picked()
 
     def pointer(self, *, finger: bool) -> None:
         """Note whether the last pointer event came from a finger."""
@@ -116,4 +136,12 @@ class UiSounds:
     def pressed(self, settings: Settings) -> None:
         """Play the click of a press of the mouse button on a button."""
         if self._over and not self._quiet and not self._finger:
+            self.audio.play(CLICK_SOUND, settings)
+
+    def picked(self, settings: Settings) -> None:
+        """Play the click of Enter or Space on the focused button.
+
+        The same click as a mouse press, whatever the pointer last was.
+        """
+        if take_picked() and not self._quiet:
             self.audio.play(CLICK_SOUND, settings)
