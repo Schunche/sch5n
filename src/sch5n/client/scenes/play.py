@@ -4224,6 +4224,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         self._draw_underwater()
         self._draw_smart_cursor()
         self._draw_name_tags()
+        self._draw_signs()  # in the world: the panels are drawn over them
         mouse = self._pointer()
         plan = self.hud_plan()
         self.hud.draw_inventory(
@@ -4272,7 +4273,6 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if self._touch_on:
             self.touch.draw(batch, app.text, app.ui)
             self._draw_tooltip(mouse, late=True)
-        self._draw_signs()
         self.sign_box.draw(
             batch,
             app.text,
