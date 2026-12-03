@@ -942,6 +942,29 @@ def test_toasts_hurry_when_others_wait_and_never_repeat() -> None:
     assert total < 4 * BACKLOG_SECONDS * rate + TOAST_SECONDS * rate + rate
 
 
+def test_a_toast_that_has_been_up_a_while_fades_when_another_comes() -> None:
+    """The one on show is not cut off the moment a second one unlocks."""
+    rate = 10
+    toasts = ToastQueue(rate)
+    toasts.push("a")
+    for _ in range(int((BACKLOG_SECONDS + 0.5) * rate)):
+        toasts.tick()
+    assert toasts.current == ("a", pytest.approx(1.0))
+    toasts.push("b")
+    shown = toasts.current
+    assert shown is not None
+    assert shown[0] == "a"
+    assert shown[1] == pytest.approx(1.0), "fully shown, then it fades"
+    fading = []
+    while toasts.current is not None and toasts.current[0] == "a":
+        fading.append(toasts.current[1])
+        toasts.tick()
+    assert len(fading) >= int(FADE_SECONDS * rate)
+    assert fading == sorted(fading, reverse=True)
+    assert toasts.current is not None
+    assert toasts.current[0] == "b"
+
+
 def test_the_toast_names_the_achievement_in_the_language(
     content: Content,
 ) -> None:

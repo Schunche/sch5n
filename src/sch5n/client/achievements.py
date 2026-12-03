@@ -48,6 +48,9 @@ class ToastQueue:
         self._waiting: deque[str] = deque()
         self._age = 0
         """Ticks the toast on show has been there."""
+        self._shortened: float | None = None
+        """Seconds the toast on show stays, once others came to wait behind
+        it after it had been up a while; `None` before that."""
 
     def push(self, achievement_id: str) -> bool:
         """Queue a toast for an achievement.
@@ -60,7 +63,13 @@ class ToastQueue:
         """
         if achievement_id in self._waiting:
             return False
+        alone = len(self._waiting) == 1
         self._waiting.append(achievement_id)
+        if alone:
+            # The one on show hurries, but fades out instead of vanishing
+            # when it had been up for longer than the backlog's time.
+            on_show = self._age / self._rate + FADE_SECONDS
+            self._shortened = min(TOAST_SECONDS, max(BACKLOG_SECONDS, on_show))
         return len(self._waiting) == 1
 
     def tick(self) -> bool:
@@ -76,6 +85,7 @@ class ToastQueue:
         if self._age >= self._seconds() * self._rate:
             self._waiting.popleft()
             self._age = 0
+            self._shortened = None
             return bool(self._waiting)
         return False
 
@@ -86,7 +96,9 @@ class ToastQueue:
             float: Seconds.
 
         """
-        return BACKLOG_SECONDS if len(self._waiting) > 1 else TOAST_SECONDS
+        if len(self._waiting) > 1:
+            return self._shortened or BACKLOG_SECONDS
+        return TOAST_SECONDS
 
     @property
     def current(self) -> tuple[str, float] | None:
