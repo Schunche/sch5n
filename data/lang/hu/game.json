@@ -302,7 +302,6 @@
  "{target} accepted the connection but did not let you in within {seconds} seconds.": "{target} elfogadta a kapcsolatot, de {seconds} másodpercen belül nem engedett be.",
  "{target} did not answer within {seconds} seconds.": "{target} nem válaszolt {seconds} másodpercen belül.",
  "Type the address of a server": "Írd be egy szerver címét",
- "{port} is not a port (use 1 to {max})": "{port} nem érvényes port (1 és {max} között lehet)",
  "The address is missing a closing ]": "A címből hiányzik a záró ]",
  "Put an IPv6 address in brackets, like [::1]:47315": "Az IPv6-címet tedd szögletes zárójelbe, például [::1]:47315",
  "Type just the host and port, like example.org:47315": "Csak a gépet és a portot írd be, például example.org:47315",

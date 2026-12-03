@@ -91,7 +91,7 @@ def test_addresses_that_say_what_is_wrong(text: str, language: str) -> None:
     message = str(caught.value)
     assert "literal" not in message
     assert "{" not in message
-    english = ("is not a port", "missing a closing", "Put an IPv6", "Type ")
+    english = ("must be a number", "missing a closing", "Put an IPv6", "Type ")
     assert any(word in message for word in english) == (language == "en")
 
 
@@ -99,7 +99,7 @@ def test_a_port_error_names_the_range(language: str) -> None:
     """A port out of range tells what is allowed."""
     with pytest.raises(ValueError, match=r"65535") as caught:
         parse_address("host:70000")
-    expected = "use 1 to 65535" if language == "en" else "nem érvényes port"
+    expected = "from 1 to 65535" if language == "en" else "1 és 65535 közötti"
     assert expected in str(caught.value)
 
 

@@ -207,11 +207,7 @@ def parse_address(
         not (port_text.isdigit() and port_text.isascii())
         or not 0 < int(port_text) <= MAX_PORT
     ):
-        msg = tr(
-            "{port} is not a port (use 1 to {max})",
-            port=repr(port_text),
-            max=MAX_PORT,
-        )
+        msg = tr("The port must be a number from 1 to {max}", max=MAX_PORT)
         raise ValueError(msg)
     return host, int(port_text)
 
