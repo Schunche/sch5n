@@ -108,6 +108,7 @@
  "That is the host.": "Ő a házigazda.",
  "{name} is banned already.": "{name} már ki van tiltva.",
  "{name} is banned. They are not online.": "{name} ki van tiltva. Nincs online.",
+ "All of that was taken as the name: a reason can only be given for a player who is here.": "Az egész szöveg névnek számított: indoklást csak jelenlévő játékosnak lehet adni.",
  "{name} was banned": "{name} ki lett tiltva",
  "{name} was kicked": "{name} ki lett rúgva",
  "Nobody is banned.": "Senki sincs kitiltva.",

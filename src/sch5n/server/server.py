@@ -1265,6 +1265,11 @@ class Server:
             reply(f"{name} is banned already.")
         elif target is None:
             reply(f"{name} is banned. They are not online.")
+            if " " in name:
+                reply(
+                    "All of that was taken as the name: a reason can only be"
+                    " given for a player who is here."
+                )
         else:
             _kick(target, _sent_away("Banned", actor, reason))
             self.say(f"{name} was banned")

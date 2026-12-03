@@ -109,6 +109,20 @@ def test_a_ban_works_for_players_who_are_not_here(
     assert late.error == "You are banned from this server."
 
 
+def test_a_reason_for_a_player_who_is_not_here_is_explained(
+    server: Server, content: Content
+) -> None:
+    """The text after the name is part of the name, and the host is told."""
+    alice = join(server, content, "alice")
+    alice.say("/ban dave griefing")
+    step(server, [alice], 2)
+    lines = said(alice)
+    assert "dave griefing is banned. They are not online." in lines
+    assert any(
+        "can only be given for a player who is here" in x for x in lines
+    )
+
+
 def test_only_the_host_bans_and_not_themselves(
     server: Server, content: Content
 ) -> None:
