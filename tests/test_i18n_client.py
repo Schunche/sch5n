@@ -4,10 +4,11 @@
 import json
 from typing import TYPE_CHECKING
 
+from sch5n.client import steam
 from sch5n.client.chat import format_line
 from sch5n.game.chat import ChatKind
 from sch5n.game.commands import HELP_CHAT
-from sch5n.i18n import set_language
+from sch5n.i18n import set_language, tr
 from sch5n.net.protocol import ChatMessage
 
 if TYPE_CHECKING:
@@ -76,3 +77,9 @@ def test_help_line_names_the_keys_that_open_the_chat() -> None:
         )
     finally:
         set_language("en")
+
+
+def test_a_steam_reason_reads_as_a_hungarian_sentence() -> None:
+    """The reason of a build without Steam is said with the right order."""
+    set_language("hu")
+    assert tr(steam.NO_LIBRARY) == "Ez a játékpéldány nem támogatja a Steamet"
