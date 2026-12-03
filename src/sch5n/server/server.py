@@ -735,6 +735,10 @@ def player_state(  # ruff: ignore[too-many-arguments]
 class Server:
     """Runs a game for any number of clients. Call `step` every tick."""
 
+    _echo: Callable[[str], None] | None = None
+    """Hears what the server announces while the console runs a command, so
+    the operator sees it too."""
+
     def __init__(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
         content: Content,
@@ -1132,6 +1136,8 @@ class Server:
         text = sanitize(text)
         if text:
             self.broadcast(ChatMessage(kind=kind, text=text))
+            if self._echo is not None:
+                self._echo(text)
 
     def _chat(self, client: _Client, message: ChatSend) -> None:
         text = sanitize(message.text)
@@ -1285,6 +1291,14 @@ class Server:
 
         """
         lines: list[str] = []
+        self._echo = lines.append
+        try:
+            self._run_console(text, lines)
+        finally:
+            self._echo = None
+        return lines
+
+    def _run_console(self, text: str, lines: list[str]) -> None:
         command, _, argument = text.strip().removeprefix("/").partition(" ")
         command = ALIASES.get(command.lower(), command.lower())
         match command:
@@ -1319,7 +1333,6 @@ class Server:
                     "Commands: kick, ban, unban, banlist, mute, unmute, say, "
                     "players, difficulty."
                 )
-        return lines
 
     def _whisper(self, client: _Client, argument: str) -> None:
         """Tell one player something in private: `/msg <player> <text>`."""
