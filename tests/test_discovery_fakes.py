@@ -173,6 +173,22 @@ def test_announcer_can_say_goodbye_on_another_thread(
     assert zeroconf.closed
 
 
+def test_announcer_closes_zeroconf_when_the_goodbye_fails(
+    fake: type[FakeZeroconf], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unexpected error while withdrawing still closes zeroconf."""
+    announcer = Announcer("w", PORT)
+    zeroconf = fake.instances[0]
+
+    def boom(_: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(zeroconf, "unregister_service", boom)
+    with pytest.raises(RuntimeError):
+        announcer.close()
+    assert zeroconf.closed
+
+
 def test_announcer_without_network(
     fake: type[FakeZeroconf], monkeypatch: pytest.MonkeyPatch
 ) -> None:

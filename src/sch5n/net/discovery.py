@@ -292,7 +292,9 @@ class Announcer:
             zeroconf.unregister_service(info)
         except (OSError, ZeroconfError) as error:
             LOGGER.debug("Could not withdraw the announcement: %s", error)
-        zeroconf.close()
+        finally:
+            # Whatever went wrong above, the sockets and threads go.
+            zeroconf.close()
 
 
 class _Listener(ServiceListener):

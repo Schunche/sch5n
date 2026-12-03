@@ -16,7 +16,7 @@ from sch5n.client.inventory_mouse import (
     SpotKind,
     craft_refusal,
     furnace_click_refusal,
-    quick_move_refusal,
+    quick_move_outcome,
 )
 from sch5n.client.scenes.play import PlayScene
 from sch5n.client.window import KeyEvent, WindowError
@@ -35,6 +35,25 @@ BACKPACK = HOTBAR_SIZE + 2
 THIRD = 2
 """Hotbar index of the number key 3."""
 LOGS, STONES = 5, 9
+
+
+def quick_move_refusal(
+    inventory: Inventory,
+    spot: Spot,
+    chest: Inventory | None = None,
+    *,
+    span: tuple[int, int] | None = None,
+    furnace: bool = False,
+) -> str | None:
+    """Give the reason a shift click moves nothing, `None` if it does.
+
+    Returns:
+        str | None: The reason from `quick_move_outcome`.
+
+    """
+    return quick_move_outcome(
+        inventory, spot, chest, span=span, furnace=furnace
+    )[1]
 
 
 @pytest.fixture(scope="module")

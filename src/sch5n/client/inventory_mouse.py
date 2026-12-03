@@ -144,26 +144,6 @@ def quick_move_outcome(
     return held, None
 
 
-def quick_move_refusal(
-    inventory: Inventory,
-    spot: Spot,
-    chest: Inventory | None = None,
-    *,
-    span: tuple[int, int] | None = None,
-    furnace: bool = False,
-) -> str | None:
-    """Say why a shift click on a slot moves nothing.
-
-    Returns:
-        str | None: The reason; `None` when something moves, or the slot is
-        empty and has nothing to say.
-
-    """
-    return quick_move_outcome(
-        inventory, spot, chest, span=span, furnace=furnace
-    )[1]
-
-
 def furnace_click_refusal(
     cursor: ItemStack | None, slot: int, stack: ItemStack | None
 ) -> str | None:
