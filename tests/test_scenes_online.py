@@ -323,6 +323,20 @@ def test_join_checks_name_and_address(screen: MultiplayerScene) -> None:
     assert not screen.joining
 
 
+def test_a_refused_join_hands_typing_back_to_the_field(
+    screen: MultiplayerScene,
+) -> None:
+    """With Join the keyboard's stop, a refusal moves it to the field."""
+    screen.focus.follow("join", screen._stops())
+    screen.name.text = "  "
+    screen._act("join")
+    assert screen.focus.focused(screen._stops()) == "name"
+    assert screen.focus.types_into_field(
+        screen._stops(),
+        screen._field_ids(),
+    )
+
+
 def test_keys_switch_fields_and_leave(
     app: App, screen: MultiplayerScene
 ) -> None:

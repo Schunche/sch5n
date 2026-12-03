@@ -512,6 +512,11 @@ class MultiplayerScene(Scene):
 
     # Joining
 
+    def _focus_field(self, field: TextField) -> None:
+        """Send typing to a field, taking the keyboard focus off a button."""
+        self.focused = field
+        self.focus.follow(field.id, self._stops())
+
     def join(self, address: str | None = None, name: str = "") -> None:
         """Connect to `address`, or to the one typed in.
 
@@ -524,7 +529,7 @@ class MultiplayerScene(Scene):
         player = " ".join(self.name.text.split())
         if not player:
             self.message = tr("Type your name first")
-            self.focused = self.name
+            self._focus_field(self.name)
             return
         try:
             host, port = parse_address(
@@ -532,7 +537,7 @@ class MultiplayerScene(Scene):
             )
         except ValueError as error:
             self.message = str(error)
-            self.focused = self.address
+            self._focus_field(self.address)
             return
         self.app.update_settings(
             player_name=player, last_server=self.address.text.strip()

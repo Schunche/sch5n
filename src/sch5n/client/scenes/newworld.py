@@ -535,6 +535,8 @@ class NewWorldScene(Scene):
         taken = world_path(directory, name)
         if taken.exists():
             self.message = taken_message(name, taken)
+            self.focused = self.world_name
+            self.focus.follow(self.world_name.id, self._stops())
             return
         app = self.app
         if self.generated:
