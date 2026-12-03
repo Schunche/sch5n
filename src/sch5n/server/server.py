@@ -2902,7 +2902,8 @@ class Server:
     def stop_listening(self) -> None:
         """Stop accepting and announcing. Connected players stay."""
         if self.announcer is not None:
-            self.announcer.close()
+            # Its goodbyes take a moment: not on the thread that draws.
+            self.announcer.close(wait=False)
             self.announcer = None
         if self.listener is not None:
             self.listener.close()

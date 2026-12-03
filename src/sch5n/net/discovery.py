@@ -263,14 +263,31 @@ class Announcer:
                     self._updating = False
                 return
 
-    def close(self) -> None:
-        """Stop announcing."""
+    def close(self, *, wait: bool = True) -> None:
+        """Stop announcing.
+
+        Withdrawing the announcement sends its goodbyes over the network,
+        which takes a quarter of a second or so. With `wait` off that
+        happens on another thread, which the game stays open for when it
+        closes meanwhile, so the screen does not stop for it.
+        """
         with self._lock:
             self._closed = True
             zeroconf, info = self._zeroconf, self._info
             self._zeroconf = None
         if zeroconf is None or info is None:
             return
+        if wait:
+            self._withdraw(zeroconf, info)
+            return
+        threading.Thread(
+            target=self._withdraw,
+            args=(zeroconf, info),
+            name="sch5n-announce-close",
+        ).start()
+
+    @staticmethod
+    def _withdraw(zeroconf: Zeroconf, info: ServiceInfo) -> None:
         try:
             zeroconf.unregister_service(info)
         except (OSError, ZeroconfError) as error:
