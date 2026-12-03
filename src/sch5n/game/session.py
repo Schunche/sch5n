@@ -3062,12 +3062,15 @@ class Game:  # ruff: ignore[too-many-public-methods]
         if player.sprinting:
             player.vitals.exert(SPRINT_HUNGER)
         if player.body.y > self.void_y:
-            if not self.setup.mode.invulnerable:
+            # Nobody dies in a game without harm, but the player is still
+            # put back somewhere else and should be told why.
+            hurt = not self.setup.mode.invulnerable
+            if hurt:
                 self._note_death(player)
-                self._announce(
-                    f"{player.name or "A player"} fell out of the world",
-                    ChatKind.DEATH,
-                )
+            self._announce(
+                f"{player.name or "A player"} fell out of the world",
+                ChatKind.DEATH if hurt else ChatKind.SYSTEM,
+            )
             self._respawn(player)
         elif player.landed_from > SAFE_FALL:
             hurt = int(player.landed_from - SAFE_FALL) * FALL_DAMAGE
