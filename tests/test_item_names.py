@@ -59,3 +59,37 @@ def test_no_two_items_share_a_name() -> None:
     """Two items called the same cannot be told apart in a list."""
     found = list(names().values())
     assert sorted(found) == sorted(set(found))
+
+
+def texts(field: str) -> dict[str, str]:
+    """Read one line of text of every item.
+
+    Returns:
+        dict[str, str]: The text by item id.
+
+    """
+    data = json.loads((path.DATA_DIR / "items.json").read_text("utf-8"))
+    return {item: spec.get(field, "") for item, spec in data["items"].items()}
+
+
+def test_every_item_has_a_description_and_a_flavour() -> None:
+    """Nothing the player hovers is left without a line of explanation."""
+    for field in ("description", "flavour"):
+        empty = [
+            item for item, text in texts(field).items() if not text.strip()
+        ]
+        assert empty == [], field
+
+
+def test_descriptions_and_flavours_are_sentences() -> None:
+    """Each ends in a stop and starts in a capital, with no stray spaces."""
+    wrong = [
+        f"{item}: {text!r}"
+        for field in ("description", "flavour")
+        for item, text in texts(field).items()
+        if text[-1:] not in ".!?"
+        or text[:1].islower()
+        or "  " in text
+        or text != text.strip()
+    ]
+    assert wrong == []
