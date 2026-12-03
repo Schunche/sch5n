@@ -29,6 +29,8 @@
   "Hold {sprint} while you walk to sprint.": "Futáshoz járás közben tartsd nyomva: {sprint}.",
   "{inventory} opens the Items list: click an item for a full stack. In mid-air, {jump} jumps again.": "{inventory}: megnyitja a Tárgyak listát. Kattints egy tárgyra, és teljes kupacot kapsz. A levegőben {jump}: újra ugrasz.",
   "Tap for a full stack.": "Koppints a teljes kupacért.",
+  "Tap a recipe": "Koppints egy receptre",
+  "Tap a recipe, or tap the title to filter by workstation": "Koppints egy receptre, vagy a címre a műhely szerinti szűréshez",
   "Click for a full stack. Shift click: backpack.": "Kattints a teljes kupacért. Shift + kattintás: hátizsák.",
   "Click to destroy the stack in hand for good.": "Kattints, hogy a kézben lévő kupac végleg megsemmisüljön.",
   "Put a stack here to destroy it for good.": "Tegyél ide egy kupacot, hogy végleg megsemmisüljön.",
