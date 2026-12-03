@@ -338,6 +338,10 @@ def warm_up(sounds: Sounds) -> None:
 class Audio:
     """Plays the sounds. Without a sound device every call is a no-op."""
 
+    failed = False
+    """Whether the sound device could not be opened, so the game is silent;
+    `False` too when sound was left off on purpose."""
+
     def __init__(
         self,
         *,
@@ -395,6 +399,7 @@ class Audio:
             self._load_sounds()
         except (ImportError, OSError, RuntimeError, pygame.error) as error:
             LOGGER.info("No sound: %s", error)
+            self.failed = True
             self.sounds.clear()
         else:
             self._ready = bool(self._channels)

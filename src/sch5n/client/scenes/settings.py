@@ -294,6 +294,12 @@ TEXT_OPTIONS = {
 }
 """Options typed in, with the longest text each takes."""
 
+NO_SOUND_NOTE = (
+    "No sound device could be opened, so the game is silent. Check your "
+    "speakers or headphones, then restart the game."
+)
+"""Shown on the Audio page when the sliders have nothing to move."""
+
 PAGE_NOTES: dict[Page, str] = {
     Page.VIDEO: "Left click: next value. Right click: previous.",
     Page.AUDIO: "Music, effects and ambience mix under the master volume.",
@@ -995,6 +1001,8 @@ class SettingsScene(Scene):
         if page is Page.CONTROLS and self.app.touch.enabled:
             note = TOUCH_CONTROLS_NOTE
         self.message = tr(PAGE_NOTES.get(page, note))
+        if page is Page.AUDIO and self.app.audio.failed:
+            self.message = tr(NO_SOUND_NOTE)
         if page is Page.RESOURCES and not self.rows:
             self.message = ""  # the table says what to do; no pack to click
         self._passive = {"", self.message}

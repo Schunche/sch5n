@@ -1125,3 +1125,12 @@ def test_every_hint_is_translated() -> None:
         "Resume",
     ]
     assert all(text in catalog for text in texts)
+
+
+def test_the_audio_page_says_when_there_is_no_sound_device(app: App) -> None:
+    """Sliders that move nothing come with the reason."""
+    scene = open_page(app, Page.AUDIO)
+    assert scene._shown_message() == tr(settings_module.PAGE_NOTES[Page.AUDIO])
+    app.audio.failed = True
+    scene = open_page(app, Page.AUDIO)
+    assert scene._shown_message() == tr(settings_module.NO_SOUND_NOTE)
