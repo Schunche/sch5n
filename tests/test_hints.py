@@ -13,6 +13,9 @@ from sch5n.client.hints import (
     BASICS_SECONDS,
     DARK,
     FISH,
+    MAP_FROM_SECONDS,
+    MINIMAP,
+    MINIMAP_FROM_SECONDS,
     NIGHT,
     PALETTE,
     PECKISH,
@@ -26,6 +29,7 @@ from sch5n.client.hints import (
     SPRINT_FROM_SECONDS,
     SPRINT_UNTIL_SECONDS,
     START,
+    WORLD_MAP,
     Controls,
     Hints,
     Situation,
@@ -315,3 +319,39 @@ def test_a_player_with_a_rod_in_hand_is_told_how_fishing_goes() -> None:
     assert pick(situation(rod=True, seconds_played=1.0)) is FISH
     assert pick(situation(rod=False, seconds_played=1000.0)) is None
     assert "hold Right click" in tip_text(FISH)
+
+
+def test_a_player_who_never_opens_the_maps_is_told_the_keys() -> None:
+    """The world map comes first, the corner map later; use silences them."""
+
+    def walker(**changes: object) -> Situation:
+        return situation(sprinted=True, aimed=True, **changes)
+
+    late = MAP_FROM_SECONDS + 1.0
+    assert pick(walker(seconds_played=late)) is None
+    assert pick(walker(seconds_played=late, map_unused=True)) is WORLD_MAP
+    assert (
+        pick(walker(seconds_played=MAP_FROM_SECONDS - 1.0, map_unused=True))
+        is None
+    )
+    assert pick(walker(seconds_played=late, minimap_unused=True)) is None
+    both = walker(
+        seconds_played=MINIMAP_FROM_SECONDS + 1.0,
+        map_unused=True,
+        minimap_unused=True,
+    )
+    assert pick(both) is WORLD_MAP
+    assert pick(both, {WORLD_MAP.key}) is MINIMAP
+    assert tip_text(WORLD_MAP) == "M opens the map of where you have been."
+    assert tip_text(MINIMAP) == "N shows or hides a small map in the corner."
+    # No key, no tip: the touch screens have a Map button but no corner map.
+    touch = Controls(world_map="Map", minimap=None)
+    assert (
+        pick(
+            both,
+            {WORLD_MAP.key},
+        )
+        is MINIMAP
+    )
+    assert pick(replace(both, controls=touch), {WORLD_MAP.key}) is None
+    assert pick(replace(both, controls=Controls(world_map=None))) is MINIMAP

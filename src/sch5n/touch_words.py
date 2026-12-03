@@ -62,6 +62,9 @@ VARIANTS: dict[str, str] = {
         " Fruit, mushrooms, bread or meat fill it. Hold a finger on the"
         " world to eat what you hold."
     ),
+    "{world_map} opens the map of where you have been.": (
+        "Tap Map to see where you have been."
+    ),
     "Back to the game. Esc does the same.": "Back to the game.",
     "Commands (type / to browse them, Tab to complete):": (
         "Commands (type / to browse them):"
