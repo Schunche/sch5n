@@ -695,7 +695,7 @@ class NewWorldScene(Scene):
         draw_menu_background(app, self.backdrop, DIM)
         app.text.draw_shadowed(
             app.batch,
-            tr("New world"),
+            tr("New World"),
             (app.screen[0] / 2, self.title_y),
             TextStyle(
                 style.font(32), rgba(style.color("text")), Anchor.CENTER

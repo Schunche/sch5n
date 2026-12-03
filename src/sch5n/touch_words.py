@@ -51,8 +51,8 @@ VARIANTS: dict[str, str] = {
         "The stick moves you, {jump} jumps. Hold a finger on a block to mine"
         " it, tap to place."
     ),
-    "No saved worlds yet. Press New world.": (
-        "No saved worlds yet. Tap New world."
+    "No saved worlds yet. Press New World.": (
+        "No saved worlds yet. Tap New World."
     ),
     "T, Enter or / opens the chat, Esc closes it.": (
         "Tap Chat to open the chat."

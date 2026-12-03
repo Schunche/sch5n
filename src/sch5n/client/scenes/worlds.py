@@ -441,7 +441,7 @@ class WorldsScene(Scene):
         style = self.app.ui
         return wrap_to_width(
             self.app.text,
-            tr("No saved worlds yet. Press New world."),
+            tr("No saved worlds yet. Press New World."),
             style.font(EMPTY_SIZE),
             self._panel_width() - 2 * style.px(PANEL_PADDING),
         )
@@ -465,11 +465,11 @@ class WorldsScene(Scene):
         left = self.panel.x + pad
         inner = self.panel.w - 2 * pad
         y = self.panel.y + pad + label_gap(text, style)
-        new_width = fitted_width(text, [tr("New world")], style)
+        new_width = fitted_width(text, [tr("New World")], style)
         self.player_name.rect = Rect(left, y, inner - new_width - gap, field)
         new = Button(
             "new",
-            tr("New world"),
+            tr("New World"),
             Rect(left + inner - new_width, y, new_width, field),
         )
         self.list_top = y + field + label_gap(text, style)
