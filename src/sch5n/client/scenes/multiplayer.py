@@ -38,7 +38,7 @@ from sch5n.client.window import (
     MouseMoveEvent,
     ScrollEvent,
 )
-from sch5n.game.config import MAX_NAME_LENGTH, remember_server
+from sch5n.game.config import MAX_NAME_LENGTH, RecentServer, remember_server
 from sch5n.i18n import tr, translate_line
 from sch5n.log.logger import LOGGER
 from sch5n.math.rect import Rect
@@ -289,6 +289,20 @@ class MultiplayerScene(Scene):
             *self.buttons[1:],
         ]
 
+    def _recent(self) -> list[RecentServer]:
+        """List the recent servers to show: those not found on the network.
+
+        Returns:
+            list[RecentServer]: Newest first.
+
+        """
+        found = {game.address for game in self.games}
+        return [
+            entry
+            for entry in self.app.settings.recent_servers
+            if entry.address not in found
+        ]
+
     def _field_ids(self) -> set[str]:
         return {self.name.id, self.address.id}
 
@@ -381,7 +395,7 @@ class MultiplayerScene(Scene):
         px = style.px
         gap = label_gap(self.app.text, style, FIELD_GAP)
         row = style.fit_height(ROW_HEIGHT) + px(ROW_GAP)
-        recent = len(self.app.settings.recent_servers)
+        recent = len(self._recent())
         games = max(1, min(len(self.games), MAX_LISTED_GAMES))
         recent = min(recent, MAX_LISTED_RECENT)
         line = self._message_line()
@@ -420,7 +434,7 @@ class MultiplayerScene(Scene):
             0,
             min(
                 self.recent_first,
-                len(self.app.settings.recent_servers) - recent,
+                len(self._recent()) - recent,
             ),
         )
 
@@ -494,7 +508,7 @@ class MultiplayerScene(Scene):
             )
         ]
         first, shown = self.recent_first, self.recent_listed
-        recent = self.app.settings.recent_servers[first : first + shown]
+        recent = self._recent()[first : first + shown]
         self.recent_rows = [
             Row(
                 Button(
@@ -524,7 +538,7 @@ class MultiplayerScene(Scene):
             key=lambda g: (not g.compatible, g.name),
         )
         if games != self.games:
-            before = self.games_listed
+            before = self.games_listed, self.recent_listed
             shown = self.games_listed
             if [g.address for g in games[:shown]] != [
                 g.address for g in self.games[:shown]
@@ -532,7 +546,9 @@ class MultiplayerScene(Scene):
                 self.settle_until = self.ticks + SETTLE_TICKS
             self.games = games
             self._fit_lists()
-            if self.games_listed != before:
+            if (self.games_listed, self.recent_listed) != before or bool(
+                self.recent_rows
+            ) != bool(self._recent()):
                 self.layout()
             else:
                 self._place_rows()
@@ -700,6 +716,10 @@ class MultiplayerScene(Scene):
                     self.cancel()
                 else:
                     self.app.switch(self.back)
+            case keys.KEY_DELETE if (
+                not self.joining and self._focused_recent() is not None
+            ):
+                self.forget(self._focused_recent() or 0)
             case _ if self._on_focus_key(event):
                 pass
             case _ if self.joining:
@@ -742,7 +762,7 @@ class MultiplayerScene(Scene):
                 0, min(self.games_first + rows, total - shown)
             )
         else:
-            total = len(self.app.settings.recent_servers)
+            total = len(self._recent())
             shown = self.recent_listed
             self.recent_first = max(
                 0, min(self.recent_first + rows, total - shown)
@@ -793,9 +813,74 @@ class MultiplayerScene(Scene):
             self.join(game.address, game.name)
 
     def _click_recent(self, index: int) -> None:
-        recent = self.app.settings.recent_servers
+        recent = self._recent()
         if index < len(recent):
             self.join(recent[index].address, recent[index].name)
+
+    def forget(self, index: int) -> None:
+        """Take a recent server off the list, keeping the focus near it."""
+        recent = self._recent()
+        if self.joining or index >= len(recent):
+            return
+        gone = recent[index].address
+        focused = (self.focus.focused(self._stops()) or "").startswith(
+            "recent:"
+        )
+        self.app.update_settings(
+            recent_servers=[
+                entry
+                for entry in self.app.settings.recent_servers
+                if entry.address != gone
+            ]
+        )
+        self.layout()
+        left = len(self._recent())
+        if focused and left:
+            self.focus.follow(f"recent:{min(index, left - 1)}", self._stops())
+
+    def _recent_under(self, pos: tuple[float, float]) -> int | None:
+        """Find the recent server row at `pos`.
+
+        Returns:
+            int | None: Its index in the list; `None` if there is none.
+
+        """
+        found = hit_button([r.button for r in self.recent_rows], pos)
+        if found is None:
+            return None
+        return int(found.removeprefix("recent:"))
+
+    def _focused_recent(self) -> int | None:
+        """Find the recent server the keyboard is on.
+
+        Returns:
+            int | None: Its index in the list; `None` if it is elsewhere.
+
+        """
+        active = self.focus.focused(self._stops()) or ""
+        kind, _, number = active.partition(":")
+        return int(number) if kind == "recent" else None
+
+    def _on_mouse_button(self, event: MouseButtonEvent) -> None:
+        """Handle a click: left picks, right forgets a recent server."""
+        if event.button == keys.MOUSE_BUTTON_LEFT and event.touch:
+            # A finger may go on to drag and scroll a list, so its tap acts
+            # when it lifts, unless it scrolled.
+            if event.pressed:
+                self._tap = event.pos
+            elif self._tap is not None:
+                tap, self._tap = self._tap, None
+                self._on_click(tap)
+        elif event.pressed and event.button == keys.MOUSE_BUTTON_LEFT:
+            self._on_click(event.pos)
+        elif event.pressed and event.button == keys.MOUSE_BUTTON_RIGHT:
+            self._on_right_click(event.pos)
+
+    def _on_right_click(self, pos: tuple[float, float]) -> None:
+        """Forget the recent server clicked on, if any."""
+        index = None if self.joining else self._recent_under(pos)
+        if index is not None:
+            self.forget(index)
 
     def _on_click(self, pos: tuple[float, float]) -> None:
         self.focus.index = None
@@ -841,18 +926,8 @@ class MultiplayerScene(Scene):
                 self.focused.type(char)
             case KeyEvent():
                 self._on_key(event)
-            # A finger may go on to drag and scroll a list, so its tap acts
-            # when it lifts, unless it scrolled.
-            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT, touch=True):
-                if event.pressed:
-                    self._tap = event.pos
-                elif self._tap is not None:
-                    tap, self._tap = self._tap, None
-                    self._on_click(tap)
-            case MouseButtonEvent(button=keys.MOUSE_BUTTON_LEFT) if (
-                event.pressed
-            ):
-                self._on_click(event.pos)
+            case MouseButtonEvent():
+                self._on_mouse_button(event)
             case MouseMoveEvent():
                 self.focus.index = None
             case ScrollEvent(dy=dy) if dy and not self.joining:
@@ -927,11 +1002,17 @@ class MultiplayerScene(Scene):
             TextStyle(size, text, Anchor.MIDDLE_LEFT),
         )
 
-    def _draw_message(self, left: float, width: float) -> None:
+    def _draw_message(
+        self,
+        left: float,
+        width: float,
+        text: str = "",
+        color: tuple[float, float, float, float] = ERROR_COLOR,
+    ) -> None:
         size = self.app.ui.font(MESSAGE_SIZE)
         line_height = self._message_line()
         lines = wrap_to_width(
-            self.app.text, translate_line(self.message), size, width
+            self.app.text, translate_line(text or self.message), size, width
         )
         top = (
             self.panel.bottom
@@ -950,7 +1031,7 @@ class MultiplayerScene(Scene):
             self._text(
                 line,
                 (left, top + index * line_height),
-                TextStyle(size, ERROR_COLOR, Anchor.TOP_LEFT),
+                TextStyle(size, color, Anchor.TOP_LEFT),
             )
 
     def _draw_count(
@@ -1019,13 +1100,23 @@ class MultiplayerScene(Scene):
             self._draw_count(
                 self.recent_first,
                 self.recent_rows,
-                len(self.app.settings.recent_servers),
+                len(self._recent()),
                 self.recent_top,
             )
         for row in self.recent_rows:
             self._draw_row(row, mouse, active)
         if self.message:
             self._draw_message(left, self.panel.w - 2 * pad)
+        elif self.recent_rows and (
+            self._focused_recent() is not None
+            or self._recent_under(mouse) is not None
+        ):
+            self._draw_message(
+                left,
+                self.panel.w - 2 * pad,
+                tr("Delete or right-click: forget this server"),
+                dim_color,
+            )
 
     def _status(self) -> str:
         """Say what joining is waiting for.
