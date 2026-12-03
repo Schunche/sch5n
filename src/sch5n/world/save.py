@@ -316,8 +316,17 @@ def list_worlds(directory: Path) -> list[WorldInfo]:
         info = _world_info(file, file.name in favorites)
         if info is not None:
             worlds.append(info)
+    # Worlds saved at the same moment keep a fixed order, by name, not the
+    # one the folder happens to list them in.
     return sorted(
-        worlds, key=lambda w: (not w.favorite, w.damaged, -w.modified)
+        worlds,
+        key=lambda w: (
+            not w.favorite,
+            w.damaged,
+            -w.modified,
+            w.name.casefold(),
+            w.path.name,
+        ),
     )
 
 

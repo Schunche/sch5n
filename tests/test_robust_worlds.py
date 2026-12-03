@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -369,3 +370,14 @@ def test_a_hand_edited_world_name_is_cleaned_in_the_list(
     assert names["a.world.json"] == "World"
     assert names["b.world.json"].startswith("xy z")
     assert len(names["b.world.json"]) <= save_module.MAX_NAME_LENGTH
+
+
+def test_worlds_saved_together_are_listed_in_a_fixed_order(
+    tmp_path: Path,
+) -> None:
+    """Equal times are told apart by name, whatever order the folder lists."""
+    for name in ("b", "C", "a"):
+        file = tmp_path / f"{name}.world.json"
+        file.write_text(json.dumps({"name": name}))
+        os.utime(file, (1_000_000, 1_000_000))
+    assert [w.name for w in list_worlds(tmp_path)] == ["a", "b", "C"]
