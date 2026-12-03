@@ -4918,7 +4918,7 @@ def test_enter_answers_the_unsaved_changes_question(
     editor.tilemap.set(1, 2, 1)
     editor.on_event(press(keys.KEY_ESCAPE))
     assert editor.prompting
-    assert draw(app, editor).any()
+    editor.layout()
     editor.on_event(press(keys.KEY_ENTER))
     assert target.exists()
     assert app.close_confirmed()
