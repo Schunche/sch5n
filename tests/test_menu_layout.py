@@ -43,7 +43,7 @@ from sch5n.client.ui import (
     Button,
 )
 from sch5n.client.window import KeyEvent, MouseButtonEvent, WindowError
-from sch5n.game.config import Difficulty, DisplayMode, Settings
+from sch5n.game.config import Difficulty, DisplayMode, Settings, ShakeLevel
 from sch5n.world.save import WorldInfo
 from tests.test_display import DESKTOP_MODE, MODES, FakeDisplay
 
@@ -390,6 +390,26 @@ def test_the_video_page_follows_f11(app: App) -> None:
     app.toggle_fullscreen()
     settings.tick()
     assert OptionRow(Option.WINDOW_SIZE) in settings.rows
+
+
+def test_the_menu_backdrop_stands_still_with_shake_and_flashes_off(
+    app: App,
+) -> None:
+    """The drifting camera of the menu world stops with the motion off."""
+    world = MainMenu(app).world
+    before = app.settings.screen_shake
+    try:
+        app.update_settings(screen_shake=ShakeLevel.OFF)
+        start = world.camera.center
+        for _ in range(600):
+            world.tick()
+        assert world.camera.center == pytest.approx(start)
+        app.update_settings(screen_shake=ShakeLevel.NORMAL)
+        for _ in range(600):
+            world.tick()
+        assert world.camera.center != pytest.approx(start)
+    finally:
+        app.update_settings(screen_shake=before)
 
 
 def test_reset_page_restores_the_window(
