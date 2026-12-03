@@ -35,6 +35,7 @@ from sch5n.client.scenes.settings import (
 from sch5n.client.textures import TextureSource
 from sch5n.client.window import WindowError
 from sch5n.game.config import Settings
+from sch5n.i18n import set_language, translate_line
 from sch5n.utility import path
 
 if TYPE_CHECKING:
@@ -402,6 +403,19 @@ def test_a_picture_claiming_to_be_huge_is_not_unpacked(
     check_size(b"not a png at all, but long enough to be looked at")
 
 
+def test_a_garbage_picture_is_not_called_too_big() -> None:
+    """A header that only starts like a PNG's is "not valid", with no size."""
+    garbage = b"\x89PNG\r\n\x1a\n" + b"PK\x03\x04 garbage that is no chunk"
+    with pytest.raises(ValueError, match="not a valid picture"):
+        check_size(garbage)
+    with pytest.raises(ValueError, match="not a valid picture"):
+        check_size(png_claiming(0, 16))
+    set_language("hu")
+    assert (
+        translate_line("This is not a valid picture") == "Ez nem érvényes kép"
+    )
+
+
 def test_animations_come_whole_from_one_pack(
     tmp_path: Path, base: Path
 ) -> None:
@@ -594,6 +608,30 @@ def test_reloading_sees_edited_files_and_icons_show(app: App) -> None:
     scene.on_exit()
     assert not scene.icons
     toggle_pack(app, "red")
+
+
+def test_a_garbage_pack_icon_is_left_out(
+    app: App,
+) -> None:
+    """A `pack.png` that is no picture costs its icon, not the page."""
+    from sch5n.client.scenes.base import Scene  # ruff: ignore[import-outside-top-level]
+    from sch5n.client.scenes.settings import Page, SettingsScene  # ruff: ignore[import-outside-top-level]
+
+    (app.packs_dir / "red" / "pack.png").write_bytes(png((4, 4), RED))
+    other = app.packs_dir / "plain"
+    (other / "textures").mkdir(parents=True, exist_ok=True)
+    (other / "textures" / "a.png").write_bytes(png((2, 2), RED))
+    junk = app.packs_dir / "junk"
+    (junk / "textures").mkdir(parents=True, exist_ok=True)
+    (junk / "textures" / "a.png").write_bytes(png((2, 2), RED))
+    (junk / "pack.png").write_bytes(
+        b"\x89PNG\r\n\x1a\n" + b"PK\x03\x04 garbage that is no chunk"
+    )
+    scene = SettingsScene(app, Scene(app), page=Page.RESOURCES)
+    assert "junk" not in scene.icons
+    assert "plain" not in scene.icons
+    assert "red" in scene.icons
+    scene.on_exit()
 
 
 def test_a_pack_zipped_by_a_file_manager_is_found(tmp_path: Path) -> None:

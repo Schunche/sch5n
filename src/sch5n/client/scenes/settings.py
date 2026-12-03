@@ -1002,7 +1002,8 @@ class SettingsScene(Scene):
                 continue
             try:
                 pixels = load_rgba(data)
-            except pygame.error:
+            except pygame.error, ValueError:
+                # A picture that is no picture, or claims to be huge.
                 continue
             self.icons[row.pack.id] = create_texture(self.app.ctx, pixels)
 
@@ -2667,7 +2668,9 @@ class SettingsScene(Scene):
 
         """
         ui = self.app.ui
-        shift = self.table.row_height if info.id in self.icons else 0
+        # Every name keeps clear of the picture column, a pack with a
+        # picture or not, so the names line up.
+        shift = self.table.row_height if self.icons else 0
         room = self.table.label_room - ui.px(8) - shift
         return self.app.text.fit(info.name, ui.font(16), room)
 
@@ -2685,7 +2688,7 @@ class SettingsScene(Scene):
         text = rgba(app.ui.color("text" if info.usable else "text_dim"))
         anchor = table.label_anchor(index, self.scroll)
         icon = self.icons.get(info.id)
-        shift = table.row_height if icon is not None else 0
+        shift = table.row_height if self.icons else 0
         if icon is not None:
             side = table.row_height - px(GAP)
             app.batch.sprite(
