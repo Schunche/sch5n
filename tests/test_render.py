@@ -985,10 +985,11 @@ def test_volume_sliders_drag(app: App) -> None:
     assert app.settings.music_volume == full
     settings.on_event(move((track.x - 500, y - 300)))
     assert app.settings.music_volume == 0
+
+    # The file is written once, when the slider is let go.
+    settings.on_event(release((track.x, y)))
     saved = json.loads(app.settings_file.read_text(encoding="utf-8"))
     assert saved["music_volume"] == 0
-
-    settings.on_event(release((track.x, y)))
     settings.on_event(move((track.right, y)))
     assert app.settings.music_volume == 0
 
