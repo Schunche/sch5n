@@ -552,6 +552,8 @@ def fake_game(**extra: Any) -> SimpleNamespace:
         controls=None,
         calls=[],
         can_open_to_lan=True,
+        lan_address=None,
+        lan_note="",
         notice="Could not open",
         friends_open=False,
         server=None,

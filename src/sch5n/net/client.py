@@ -16,6 +16,7 @@ where the server will put it, so lag delays only what others do.
 
 from __future__ import annotations
 
+import ipaddress
 import socket
 import threading
 from collections import deque
@@ -179,22 +180,50 @@ def parse_address(
 
     """
     text = text.strip()
+    if "://" in text:
+        msg = tr("Type just the host and port, like example.org:47315")
+        raise ValueError(msg)
     if text.startswith("["):
-        host, _, rest = text[1:].partition("]")
+        host, closed, rest = text[1:].partition("]")
+        if not closed:
+            msg = tr("The address is missing a closing ]")
+            raise ValueError(msg)
         port_text = rest.removeprefix(":")
     elif text.count(":") == 1:
         host, _, port_text = text.partition(":")
     else:
         host, port_text = text, ""
+        if text.count(":") > 1 and not _is_ipv6(text):
+            msg = tr("Put an IPv6 address in brackets, like [::1]:47315")
+            raise ValueError(msg)
+    host = host.strip()
     if not host:
         msg = tr("Type the address of a server")
         raise ValueError(msg)
+    port_text = port_text.strip()
     if not port_text:
         return host, default_port
-    if not port_text.isdigit() or not 0 < int(port_text) <= MAX_PORT:
-        msg = tr("{port} is not a port", port=repr(port_text))
+    if (
+        not (port_text.isdigit() and port_text.isascii())
+        or not 0 < int(port_text) <= MAX_PORT
+    ):
+        msg = tr("The port must be a number from 1 to {max}", max=MAX_PORT)
         raise ValueError(msg)
     return host, int(port_text)
+
+
+def _is_ipv6(text: str) -> bool:
+    """Whether `text` is an IPv6 address, scope (`%eth0`) allowed.
+
+    Returns:
+        bool: True for an address that needs no brackets to be read.
+
+    """
+    try:
+        ipaddress.IPv6Address(text)
+    except ValueError:
+        return False
+    return True
 
 
 MOB_MATCH_DISTANCE = 64.0
