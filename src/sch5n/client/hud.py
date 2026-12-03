@@ -34,7 +34,7 @@ from sch5n.i18n import tr
 from sch5n.math.rect import Rect
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from sch5n.client.assets import ClientAssets
     from sch5n.client.render.batch import SpriteBatch
@@ -926,18 +926,24 @@ class Hud:
         batch: SpriteBatch,
         inventory: Inventory,
         where: tuple[Rect, int],
+        tiers: Mapping[str, Color] | None = None,
     ) -> None:
         """Write the name of the held item under the hotbar.
 
-        `where` is the area and the font size.
+        `where` is the area and the font size. With `tiers`, the name takes
+        its material's colour, as in the item's tooltip.
         """
         held = inventory[inventory.selected]
         if held is not None:
             area, size = where
             label = stack_title(held)
-            text_style = TextStyle(
-                size=size, color=rgba(self.style.color("text"))
+            tier = held.item.spec.tier
+            color = (
+                tiers[tier]
+                if tiers is not None and tier in tiers
+                else self.style.color("text")
             )
+            text_style = TextStyle(size=size, color=rgba(color))
             pos = (area.x, area.y)
             draw_plate(
                 batch,

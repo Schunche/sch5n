@@ -4135,6 +4135,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 batch,
                 inventory,
                 (plan.name, scaled(app.ui.button.font_size, self._unit)),
+                app.content.items.tiers,
             )
         if self.inventory_open:
             for button in self.buttons:

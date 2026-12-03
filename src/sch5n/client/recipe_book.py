@@ -315,11 +315,7 @@ def fill_refusal(
         if len(lacking) > MISSING_SHOWN:
             names.append("...")
         return tr("Missing: {items}", items=", ".join(names))
-    if (
-        station
-        and entry.station
-        and entry.station not in inventory.stations
-    ):
+    if station and entry.station and entry.station not in inventory.stations:
         return tr(
             "Needs a workstation nearby: {station}",
             station=tr(station_label(entry.station)),
