@@ -493,3 +493,25 @@ def test_the_screen_behind_a_quick_job_makes_no_button_sounds(
     assert take_hovered() == frozenset()
     scene.job.task.cancel()
     release.set()
+
+
+def test_the_screen_behind_a_quick_job_follows_a_resized_window(
+    app: App,
+) -> None:
+    """The old screen is laid out for the window as it is when it is drawn."""
+    release = threading.Event()
+    menu = MainMenu(app)
+    scene = LoadingScene(app, slow_job(release, menu), menu, menu)
+    menu.update_layout()
+    laid_for = app.screen
+    app.window.set_size((laid_for[0] + 40, laid_for[1] + 40))
+    app._update_viewport()  # ruff: ignore[private-member-access]
+    assert not scene.shown
+    scene.render()
+    assert menu.buttons[0].rect.right <= app.screen[0]
+    assert menu._layout_size is not None  # ruff: ignore[private-member-access]
+    assert menu._layout_size[0] == app.screen  # ruff: ignore[private-member-access]
+    scene.job.task.cancel()
+    release.set()
+    app.window.set_size(laid_for)
+    app._update_viewport()  # ruff: ignore[private-member-access]
