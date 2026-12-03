@@ -108,6 +108,8 @@ class Situation:
     """Whether the inventory is open with many stacks in the backpack."""
     sprinted: bool = False
     """Whether the player has sprinted already in this game."""
+    aimed: bool = False
+    """Whether the player has used the smart cursor already in this game."""
     bag_open: bool = False
     """Whether the inventory is open."""
     rod: bool = False
@@ -234,7 +236,12 @@ def pick(
         (situation.rod, FISH),
         (situation.creative and situation.empty, PALETTE),
         (early, BASICS),
-        (aiming and situation.controls.smart_cursor is not None, AIM),
+        (
+            aiming
+            and situation.controls.smart_cursor is not None
+            and not situation.aimed,
+            AIM,
+        ),
         (
             SPRINT_FROM_SECONDS
             <= situation.seconds_played

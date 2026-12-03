@@ -507,6 +507,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         """Whether the recipe book was opened in this game."""
         self._sprinted = False
         """Whether the player ever ran with the sprint key held."""
+        self._aimed = False
+        """Whether the player ever held Ctrl over the world for the smart
+        cursor."""
         self.pickups = PickupFeed(app.tick_rate)
         """What the player picked up lately, shown beside the hotbar."""
         self.toasts = ToastQueue(app.tick_rate)
@@ -2864,6 +2867,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
         if target is None or player is None or not self._ctrl_held():
             self.smart.reset()
             return
+        self._aimed = True
         using = self._held(Action.USE_ITEM)
         placing = self._held(Action.PLACE_BLOCK) or not using
         held = self.world.inventory.held
@@ -3092,6 +3096,7 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
                 and sum(s is not None for s in self.world.inventory.slots)
                 >= CROWDED_STACKS,
                 sprinted=self._sprinted,
+                aimed=self._aimed,
                 bag_open=self.inventory_open,
                 rod=held is not None
                 and held.item.spec.fishes

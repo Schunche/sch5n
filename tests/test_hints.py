@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import pairwise
 
 from sch5n.client.hints import (
@@ -186,6 +187,13 @@ def test_no_smart_cursor_tip_without_one() -> None:
         pick(situation(seconds_played=30.0, controls=touch), {BASICS.key})
         is None
     )
+
+
+def test_no_smart_cursor_tip_for_a_player_who_already_used_it() -> None:
+    """Holding Ctrl over the world is the thing the tip would teach."""
+    early = situation(seconds_played=30.0)
+    assert pick(early, {BASICS.key}) is AIM
+    assert pick(replace(early, aimed=True), {BASICS.key}) is None
 
 
 def test_a_player_who_opened_the_bag_is_told_about_the_recipe_book() -> None:
