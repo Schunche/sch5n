@@ -6,12 +6,14 @@ from __future__ import annotations
 import errno
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
+from typing import TYPE_CHECKING
 
 from sch5n.client.scenes.play import AUTOSAVE_SECONDS, PlayScene
 from sch5n.world.save import describe_save_error
 from sch5n.world.saver import BackgroundSaver
+
+if TYPE_CHECKING:
+    import pytest
 
 DISK_FULL = (
     "Could not save Home: disk full. Check the free disk space and the "
