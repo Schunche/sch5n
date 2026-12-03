@@ -30,7 +30,7 @@ from sch5n.client.scenes.settings import (
 )
 from sch5n.client.scenes.worlds import MAX_LISTED_WORLDS, WorldsScene
 from sch5n.client.style import Style
-from sch5n.client.ui import Button, set_pointer_down
+from sch5n.client.ui import Button, set_press
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -840,19 +840,24 @@ def test_a_held_mouse_button_pushes_the_button_under_it_in() -> None:
     style = Style(config, config.default_theme)
     button = Button("b", "B", Rect(10, 10, 80, 30))
 
-    def look(mouse: tuple[float, float], *, down: bool) -> list[object]:
+    def look(
+        mouse: tuple[float, float], origin: tuple[float, float] | None
+    ) -> list[object]:
         shapes = _Shapes()
-        set_pointer_down(down=down)
+        set_press(origin)
         try:
             button.draw(shapes, shapes, style, mouse)  # type: ignore[arg-type]
         finally:
-            set_pointer_down(down=False)
+            set_press(None)
         return list(shapes.calls)
 
-    rest = look((200, 200), down=True)
-    hover = look((20, 20), down=False)
-    pressed = look((20, 20), down=True)
-    assert look((200, 200), down=False) == rest
+    on, off = (20.0, 20.0), (200.0, 200.0)
+    rest = look(off, on)
+    hover = look(on, None)
+    pressed = look(on, on)
+    assert look(off, None) == rest
+    # A drag that began elsewhere and crosses the button does not push it.
+    assert look(on, off) == hover
     assert len({str(rest), str(hover), str(pressed)}) == 3  # ruff: ignore[magic-value-comparison]
     assert pressed[0][1] == rest[0][1]
     assert pressed[1][1] != rest[1][1]

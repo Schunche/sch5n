@@ -37,7 +37,7 @@ from sch5n.client.textures import TextureSource
 from sch5n.client.touch import TouchScreen
 from sch5n.client.trophies import FILE_NAME as TROPHIES_FILE
 from sch5n.client.trophies import Trophies
-from sch5n.client.ui import set_pointer_down
+from sch5n.client.ui import set_press
 from sch5n.client.ui_sound import UiSounds
 from sch5n.client.video import apply_display
 from sch5n.client.window import (
@@ -867,9 +867,7 @@ class App:  # ruff: ignore[too-many-public-methods]
                     self.frame_draw_calls = self.batch.draw_calls
                     self.batch.draw_calls = 0
                     scene.update_layout()
-                    set_pointer_down(
-                        down=self.window.is_mouse_down(keys.MOUSE_BUTTON_LEFT)
-                    )
+                    self._drop_stale_press()
                     scene.render()
                     self.batch.flush()
                     self.window.swap()
@@ -942,6 +940,24 @@ class App:  # ruff: ignore[too-many-public-methods]
             if remaining > 0:
                 time.sleep(remaining)
 
+    def _note_press(self, event: Event) -> None:
+        """Note where the main mouse button went down, and click for it.
+
+        Only a press that began on a button pushes it in.
+        """
+        if (
+            isinstance(event, MouseButtonEvent)
+            and event.button == keys.MOUSE_BUTTON_LEFT
+        ):
+            set_press(event.pos if event.pressed and not event.touch else None)
+            if event.pressed:
+                self.ui_sounds.pressed(self.settings)
+
+    def _drop_stale_press(self) -> None:
+        """Forget a press whose release the window never told of."""
+        if not self.window.is_mouse_down(keys.MOUSE_BUTTON_LEFT):
+            set_press(None)
+
     def _dispatch(self, scene: Scene) -> bool:
         """Hand the window's events to the app and the scene.
 
@@ -966,12 +982,7 @@ class App:  # ruff: ignore[too-many-public-methods]
             scene.update_layout()
             if isinstance(event, MouseButtonEvent | MouseMoveEvent):
                 self.ui_sounds.pointer(finger=event.touch)
-            if (
-                isinstance(event, MouseButtonEvent)
-                and event.pressed
-                and event.button == keys.MOUSE_BUTTON_LEFT
-            ):
-                self.ui_sounds.pressed(self.settings)
+            self._note_press(event)
             scene.on_event(event)
             self.ui_sounds.picked(self.settings)
             if isinstance(event, MouseButtonEvent) and event.pressed:

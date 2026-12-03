@@ -112,13 +112,13 @@ def aligned_rect(
             return Rect(x - w, y - h, w, h)
 
 
-_POINTER = {"down": False}
-"""Whether the main mouse button is held, set once a frame."""
+_PRESS: list[tuple[float, float] | None] = [None]
+"""Where the main mouse button went down, while it is held."""
 
 
-def set_pointer_down(*, down: bool) -> None:
-    """Tell the buttons whether the main mouse button is held."""
-    _POINTER["down"] = down
+def set_press(origin: tuple[float, float] | None) -> None:
+    """Tell the buttons where the held main mouse button went down."""
+    _PRESS[0] = origin
 
 
 @dataclass(slots=True)
@@ -176,7 +176,8 @@ class Button:
         if under:
             note_hover(self.id)
         lit = focused or under
-        pressed = under and _POINTER["down"]
+        origin = _PRESS[0]
+        pressed = under and origin is not None and self.contains(origin)
         selected = selected or pressed
         inner = "button_hover" if lit and not pressed else "button_inner"
         radius = style.px(b.border_radius)
