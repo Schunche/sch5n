@@ -4629,7 +4629,9 @@ class PlayScene(Scene):  # ruff: ignore[too-many-public-methods]
 
     def _draw_breath(self, area: Rect, share: float) -> None:
         """Show a row of bubbles while the air runs out under water."""
-        draw_breath(self.app.batch, area, share, self._unit)
+        draw_breath(
+            self.app.batch, area, share, self._unit, self._warning_pulse()
+        )
 
     def _draw_armor(self, mouse: tuple[float, float]) -> None:
         """Draw the worn armor, and what is defended."""

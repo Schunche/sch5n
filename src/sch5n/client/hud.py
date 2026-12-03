@@ -713,16 +713,27 @@ def draw_vitals(  # ruff: ignore[too-many-arguments, too-many-positional-argumen
 
 
 def draw_breath(
-    batch: SpriteBatch, area: Rect, share: float, unit: float
+    batch: SpriteBatch,
+    area: Rect,
+    share: float,
+    unit: float,
+    pulse: float = 0.0,
 ) -> None:
-    """Draw a row of bubbles, a `share` of them lit, in `area`."""
+    """Draw a row of bubbles, a `share` of them lit, in `area`.
+
+    Once the air is low (`LOW_SHARE`) the lit bubbles turn towards
+    `WARNING_COLOR` by `pulse`, 0 to 1, like a low health bar.
+    """
     lit = math.ceil(BUBBLES * share)
+    color = BREATH_COLOR
+    if share <= LOW_SHARE:
+        color = _toward(BREATH_COLOR, WARNING_COLOR, pulse)
     size = scaled(BUBBLE_SIZE, unit)
     step = size + scaled(BUBBLE_GAP, unit)
     for index in range(BUBBLES):
         batch.shape(
             (area.x + index * step, area.y, size, size),
-            rgba(BREATH_COLOR, 0.9 if index < lit else 0.15),
+            rgba(color, 0.9 if index < lit else 0.15),
             radius=size / 2,
             pixel=0,
         )
