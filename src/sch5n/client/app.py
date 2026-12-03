@@ -37,6 +37,7 @@ from sch5n.client.textures import TextureSource
 from sch5n.client.touch import TouchScreen
 from sch5n.client.trophies import FILE_NAME as TROPHIES_FILE
 from sch5n.client.trophies import Trophies
+from sch5n.client.ui import set_pointer_down
 from sch5n.client.ui_sound import UiSounds
 from sch5n.client.video import apply_display
 from sch5n.client.window import (
@@ -866,6 +867,9 @@ class App:  # ruff: ignore[too-many-public-methods]
                     self.frame_draw_calls = self.batch.draw_calls
                     self.batch.draw_calls = 0
                     scene.update_layout()
+                    set_pointer_down(
+                        down=self.window.is_mouse_down(keys.MOUSE_BUTTON_LEFT)
+                    )
                     scene.render()
                     self.batch.flush()
                     self.window.swap()

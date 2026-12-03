@@ -112,6 +112,15 @@ def aligned_rect(
             return Rect(x - w, y - h, w, h)
 
 
+_POINTER = {"down": False}
+"""Whether the main mouse button is held, set once a frame."""
+
+
+def set_pointer_down(*, down: bool) -> None:
+    """Tell the buttons whether the main mouse button is held."""
+    _POINTER["down"] = down
+
+
 @dataclass(slots=True)
 class Button:
     """A clickable labelled rectangle."""
@@ -167,7 +176,9 @@ class Button:
         if under:
             note_hover(self.id)
         lit = focused or under
-        inner = "button_hover" if lit else "button_inner"
+        pressed = under and _POINTER["down"]
+        selected = selected or pressed
+        inner = "button_hover" if lit and not pressed else "button_inner"
         radius = style.px(b.border_radius)
         batch.shape(rect, rgba(style.color(inner)), radius=radius)
         border = "accent" if selected else "button_border"

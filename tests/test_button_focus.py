@@ -29,7 +29,8 @@ from sch5n.client.scenes.settings import (
     SettingsScene,
 )
 from sch5n.client.scenes.worlds import MAX_LISTED_WORLDS, WorldsScene
-from sch5n.client.ui import Button
+from sch5n.client.style import Style
+from sch5n.client.ui import Button, set_pointer_down
 from sch5n.client.window import (
     CharEvent,
     KeyEvent,
@@ -39,8 +40,10 @@ from sch5n.client.window import (
     WindowError,
 )
 from sch5n.game.config import GameMode, RecentServer
+from sch5n.game.content import load_ui
 from sch5n.math.rect import Rect
 from sch5n.net.discovery import LanGame
+from sch5n.utility import path
 from sch5n.world.save import SUFFIX
 
 if TYPE_CHECKING:
@@ -800,3 +803,56 @@ def test_a_finger_drags_the_world_list_and_taps_a_world(
     assert app.pending_scene is scene
     scene.on_event(finger(spot, down=False))
     assert isinstance(app.pending_scene, LoadingScene)
+
+
+class _Shapes:
+    """Stands in for the batch and the text: keeps the shapes drawn."""
+
+    def __init__(self) -> None:
+        self.calls: list[
+            tuple[tuple[float, ...], tuple[float, ...], float]
+        ] = []
+
+    def shape(
+        self,
+        rect: tuple[float, ...],
+        color: tuple[float, ...],
+        *,
+        radius: float = 0,
+        border: float = 0,
+    ) -> None:
+        del radius
+        self.calls.append((rect, color, border))
+
+    @staticmethod
+    def fit(label: str, size: int, room: float) -> str:
+        del size, room
+        return label
+
+    @staticmethod
+    def draw(*args: object, **kwargs: object) -> None:
+        del args, kwargs
+
+
+def test_a_held_mouse_button_pushes_the_button_under_it_in() -> None:
+    """Pressed looks like neither resting nor hovered: dark, accent border."""
+    config = load_ui(path.DATA_DIR)
+    style = Style(config, config.default_theme)
+    button = Button("b", "B", Rect(10, 10, 80, 30))
+
+    def look(mouse: tuple[float, float], *, down: bool) -> list[object]:
+        shapes = _Shapes()
+        set_pointer_down(down=down)
+        try:
+            button.draw(shapes, shapes, style, mouse)  # type: ignore[arg-type]
+        finally:
+            set_pointer_down(down=False)
+        return list(shapes.calls)
+
+    rest = look((200, 200), down=True)
+    hover = look((20, 20), down=False)
+    pressed = look((20, 20), down=True)
+    assert look((200, 200), down=False) == rest
+    assert len({str(rest), str(hover), str(pressed)}) == 3  # ruff: ignore[magic-value-comparison]
+    assert pressed[0][1] == rest[0][1]
+    assert pressed[1][1] != rest[1][1]
